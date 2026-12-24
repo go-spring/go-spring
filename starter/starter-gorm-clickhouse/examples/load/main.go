@@ -29,6 +29,7 @@ import (
 
 	"go-spring.org/cloud/experimental/loadtest"
 	"go-spring.org/cloud/smoke"
+	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	gormcore "go-spring.org/starter-gorm"
 	_ "go-spring.org/starter-gorm-clickhouse"
@@ -53,7 +54,7 @@ func main() {
 }
 
 func runLoad(s *Service) {
-	ctx := context.Background()
+	ctx := log.RootFields()
 	op := func(ctx context.Context) error {
 		var x int
 		// WithContext threads the harness deadline through gorm so the

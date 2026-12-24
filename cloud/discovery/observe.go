@@ -21,6 +21,7 @@ import (
 	"sync"
 	"time"
 
+	"go-spring.org/log"
 	"go-spring.org/stdlib/errutil"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
@@ -61,8 +62,10 @@ type Observer interface {
 	System() string
 	Center() string
 
-	// Close stops reporting and releases the freshness-gauge callback. It must
-	// be safe to call more than once.
+	// Close stops reporting and releases the freshness-gauge callback. The
+	// entry that owns this observer calls it from its PreStop, before any
+	// server stops, so nothing of a closing entry keeps reporting into the
+	// final flush. It must be safe to call more than once.
 	Close() error
 }
 
@@ -259,7 +262,7 @@ func (o *otelObserver) Synced(service string, err error) {
 		return
 	}
 	o.register()
-	ctx := context.Background()
+	ctx := log.RootFields()
 	o.syncTotal.Add(ctx, 1, metric.WithAttributes(
 		o.attrs(
 			attribute.String("service", service),

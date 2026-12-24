@@ -48,6 +48,8 @@ tracer 来自插件安装的全局 provider，业务代码不写任何后端。
 - `trpc_go.yaml`：filter、插件和采样配置
 - `docker-compose.yml`：Jaeger，同时开查询端口和 OTLP 端口
 
+自断言从 `jaeger.addr` 读 Jaeger，未设置时是 `http://127.0.0.1:16686`。
+
 ## 手动验证
 
 ```bash

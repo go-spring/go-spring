@@ -32,7 +32,7 @@ while IFS= read -r d; do
     */check.sh) dirs+=("${d%/check.sh}") ;;
     */scripts/smoke-test.sh) dirs+=("${d%/scripts/smoke-test.sh}") ;;
   esac
-done < <(find starter contrib -type f \( -name check.sh -o -name smoke-test.sh \) -path '*example*' | sort)
+done < <(find cloud starter contrib -type f \( -name check.sh -o -name smoke-test.sh \) -path '*example*' | sort)
 
 if [ "${1:-}" = "--list" ]; then
   for d in ${dirs[@]+"${dirs[@]}"}; do

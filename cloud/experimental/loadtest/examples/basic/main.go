@@ -35,6 +35,7 @@ import (
 	"time"
 
 	"go-spring.org/cloud/experimental/loadtest"
+	"go-spring.org/log"
 	"go-spring.org/stdlib/errutil"
 )
 
@@ -119,7 +120,7 @@ func healthyRun(svr *httptest.Server, client *http.Client) error {
 		Assert("qps-floor", loadtest.AssertMinQPS(150)).
 		Assert("p99-ceiling", loadtest.AssertP99Below(500*time.Millisecond)).
 		Assert("zero-errors", loadtest.AssertErrorRateBelow(0.02)).
-		Run(context.Background(), op)
+		Run(log.RootFields(), op)
 	res.Print(os.Stdout)
 	if !res.Passed() {
 		return errutil.Explain(nil, "healthy run verdict FAILED")
@@ -173,7 +174,7 @@ func flakyRun(svr *httptest.Server, client *http.Client) error {
 			}
 			return nil
 		}).
-		Run(context.Background(), op)
+		Run(log.RootFields(), op)
 	res.Print(os.Stdout)
 	if !res.Passed() {
 		return errutil.Explain(nil, "flaky run verdict FAILED")

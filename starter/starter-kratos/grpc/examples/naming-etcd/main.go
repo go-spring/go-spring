@@ -32,6 +32,7 @@ import (
 	"github.com/go-kratos/kratos/v2/registry"
 	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/cloud/smoke"
+	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	StarterKratosGRPC "go-spring.org/starter-kratos/grpc"
 	clientv3 "go.etcd.io/etcd/client/v3"
@@ -130,7 +131,7 @@ func runTest() {
 	// The app registers after its server starts; wait for the discovery entry.
 	var inst *registry.ServiceInstance
 	smoke.Retry(func() error {
-		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		ctx, cancel := context.WithTimeout(log.RootFields(), 2*time.Second)
 		insts, err := discovery.GetService(ctx, name)
 		cancel()
 		if err != nil {
@@ -158,7 +159,7 @@ func runTest() {
 
 	resp := new(wrapperspb.StringValue)
 	for start := time.Now(); ; {
-		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		ctx, cancel := context.WithTimeout(log.RootFields(), 2*time.Second)
 		err = conn.Invoke(ctx, method, &wrapperspb.StringValue{}, resp)
 		cancel()
 		if err == nil || time.Since(start) > 5*time.Second {

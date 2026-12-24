@@ -134,7 +134,7 @@ func mockAdmin() {
 }
 
 func runTest(s *Service) {
-	ctx := context.Background()
+	ctx := log.RootFields()
 
 	resp, err := http.Post("http://"+adminAddr+"/api/trigger", "application/json", nil)
 	if err != nil {

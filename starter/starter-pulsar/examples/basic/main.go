@@ -71,7 +71,7 @@ func (s *Service) publish(ctx context.Context, value string) error {
 }
 
 func runTest(s *Service) {
-	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	ctx, cancel := context.WithTimeout(log.RootFields(), 15*time.Second)
 	defer cancel()
 
 	// The consumer server is already subscribed; let the subscriber attach

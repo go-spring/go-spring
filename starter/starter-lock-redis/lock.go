@@ -290,7 +290,7 @@ func (l *redisLocker) renewLoop(h *redisLock, ttl, every time.Duration) {
 		case <-l.stop:
 			return
 		case <-ticker.C:
-			ctx, cancel := context.WithTimeout(context.Background(), every)
+			ctx, cancel := context.WithTimeout(log.RootFields(), every)
 			res, err := eval(ctx, l.client, renewLua, renewSHA, []string{h.storeKey}, h.token, ttlMillis)
 			cancel()
 			if err != nil {
@@ -304,7 +304,7 @@ func (l *redisLocker) renewLoop(h *redisLock, ttl, every time.Duration) {
 				// longer provable — declare the lock lost so the critical
 				// section stops even though the backend is unreachable.
 				if time.Since(lastRenew) >= ttl {
-					log.Warn(context.Background(), log.TagAppDef,
+					log.Warn(log.RootFields(), log.TagAppDef,
 						"redis lock lost: renewal failed past ttl",
 						log.String("lock.key", h.key), log.Err(err))
 					h.markLost()
@@ -318,7 +318,7 @@ func (l *redisLocker) renewLoop(h *redisLock, ttl, every time.Duration) {
 				}
 				// The key vanished or a new owner took over: we no longer hold
 				// the lock. Fire Lost() so the critical section can bail.
-				log.Warn(context.Background(), log.TagAppDef,
+				log.Warn(log.RootFields(), log.TagAppDef,
 					"redis lock lost: key released or taken over",
 					log.String("lock.key", h.key))
 				h.markLost()

@@ -22,6 +22,7 @@ import (
 
 	"go-spring.org/cloud/lock"
 	"go-spring.org/cloud/smoke"
+	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	_ "go-spring.org/starter-lock-consul"
 )
@@ -46,7 +47,7 @@ func main() {
 }
 
 func runTest(s *Service) {
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	ctx, cancel := context.WithTimeout(log.RootFields(), 30*time.Second)
 	defer cancel()
 
 	// Feature 1: TryAcquire happy path — acquire, verify token/key surface,

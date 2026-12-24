@@ -281,7 +281,7 @@ func (r *zkRegistry) monitorSession() {
 			degraded, heal = reconcileSession(degraded, r.state())
 			if degraded && !wasDegraded {
 				err := errutil.Explain(nil, "zookeeper session lost in state %s; registered nodes will be re-created", r.state())
-				log.Error(context.Background(), starterTag, err, "zookeeper session lost; registered nodes are gone or going, they will be re-created once the session is re-established",
+				log.Error(log.RootFields(), starterTag, err, "zookeeper session lost; registered nodes are gone or going, they will be re-created once the session is re-established",
 					log.String("system", r.obs.System()),
 					log.String("center", r.obs.Center()),
 					log.String("state", r.state().String()))
@@ -316,14 +316,14 @@ func (r *zkRegistry) healAll() {
 		default:
 		}
 		if service, err := r.reRegisterAll(); err == nil {
-			log.Info(context.Background(), starterTag, "re-created registered zookeeper node(s) after session recovery",
+			log.Info(log.RootFields(), starterTag, "re-created registered zookeeper node(s) after session recovery",
 				log.String("system", r.obs.System()),
 				log.String("center", r.obs.Center()),
 				log.String("operation", "register"),
 				log.String("reason", registration.ReasonSelfHeal))
 			return
 		} else {
-			log.Error(context.Background(), starterTag, err, "re-create zookeeper node(s) failed; retrying",
+			log.Error(log.RootFields(), starterTag, err, "re-create zookeeper node(s) failed; retrying",
 				log.String("system", r.obs.System()),
 				log.String("center", r.obs.Center()),
 				log.String("operation", "register"),
@@ -361,7 +361,7 @@ func (r *zkRegistry) reRegisterAll() (string, error) {
 		// Each re-creation is a registration attempt of its own: it reports as
 		// self_heal so a dashboard can tell "the ensemble lost my node" from the
 		// initial publish, and healAll retrying the whole pass reports again.
-		if err := registration.RegisterAttempt(context.Background(), r.obs, reg.ServiceName, registration.ReasonSelfHeal, func(context.Context) error {
+		if err := registration.RegisterAttempt(log.RootFields(), r.obs, reg.ServiceName, registration.ReasonSelfHeal, func(context.Context) error {
 			return r.reRegister(reg)
 		}); err != nil {
 			return reg.ServiceName, err

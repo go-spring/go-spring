@@ -324,7 +324,7 @@ func (g guardedConn) PrepareContext(ctx context.Context, query string) (driver.S
 
 // Prepare is the context-less Prepare, satisfied through PrepareContext.
 func (g guardedConn) Prepare(query string) (driver.Stmt, error) {
-	return g.PrepareContext(context.Background(), query)
+	return g.PrepareContext(log.RootFields(), query)
 }
 
 // Ping delegates to the wrapped connection's own ping, OUTSIDE the chain. The
@@ -417,7 +417,7 @@ func (s guardedStmt) Query(args []driver.Value) (driver.Rows, error) {
 // run executes call under the chain, the statement's SQL as its identity and
 // the server-reply marking applied to the outcome.
 func (s guardedStmt) run(op string, call func(context.Context) error) error {
-	ctx := context.Background()
+	ctx := log.RootFields()
 	return s.slot.chain.Run(ctx, operation(ctx, s.slot.prop, op, s.query), func(ctx context.Context) error {
 		return answerError(call(ctx))
 	})

@@ -17,11 +17,11 @@
 package main
 
 import (
-	"context"
 	"time"
 
 	"go-spring.org/cloud/lock"
 	"go-spring.org/cloud/smoke"
+	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 
 	// Blank-import the etcd backend. Switching to Redis/Consul is a one-line
@@ -45,7 +45,7 @@ func main() {
 }
 
 func runTest(s *Service) {
-	ctx := context.Background()
+	ctx := log.RootFields()
 	key := "example/resource"
 
 	// Feature 1: TryAcquire succeeds when no one holds the key.

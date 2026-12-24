@@ -27,6 +27,7 @@ import (
 
 	"github.com/gogf/gf/v2/net/gsvc"
 	"go-spring.org/cloud/smoke"
+	"go-spring.org/log"
 )
 
 // searchTimeout bounds one registry lookup; a registry that does not answer
@@ -36,7 +37,7 @@ const searchTimeout = time.Second
 // EndpointCount returns how many endpoints the registry lists under service's
 // name, summed over its instances; a failed lookup ends the process.
 func EndpointCount(service string) int {
-	ctx, cancel := context.WithTimeout(context.Background(), searchTimeout)
+	ctx, cancel := context.WithTimeout(log.RootFields(), searchTimeout)
 	defer cancel()
 	services, err := gsvc.GetRegistry().Search(ctx, gsvc.SearchInput{Name: service})
 	if err != nil {

@@ -46,8 +46,6 @@
 package StarterSessionRedis
 
 import (
-	"context"
-
 	"go-spring.org/cloud/experimental/session"
 	"go-spring.org/log"
 	"go-spring.org/spring/conf"
@@ -81,7 +79,7 @@ func init() {
 				return errutil.Explain(nil, "session-redis: instance %q missing required property %q",
 					name, "spring.session."+name+".client")
 			}
-			log.Debug(context.Background(), log.TagAppDef, "creating session store", func() []log.Field {
+			log.Debug(log.RootFields(), log.TagAppDef, "creating session store", func() []log.Field {
 				return []log.Field{
 					log.String("name", name),
 					log.String("client", c.Client),

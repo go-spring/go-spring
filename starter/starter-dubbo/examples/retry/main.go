@@ -39,6 +39,7 @@ import (
 	"dubbo.apache.org/dubbo-go/v3/protocol/triple/triple_protocol"
 	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/cloud/smoke"
+	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	StarterDubbo "go-spring.org/starter-dubbo"
 	greet "go-spring.org/starter-dubbo/examples/retry/idl/proto"
@@ -119,7 +120,7 @@ func main() {
 }
 
 func runTest() {
-	ctx := context.Background()
+	ctx := log.RootFields()
 
 	// The server serves once the container is ready; retry until it answers,
 	// bounded to 5s. "ready" is not "flaky", so this does not touch the

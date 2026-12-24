@@ -39,14 +39,11 @@ import (
 	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/cloud/smoke"
 	"go-spring.org/cloud/smoke/certs"
+	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	StarterDubbo "go-spring.org/starter-dubbo"
 	greet "go-spring.org/starter-dubbo/examples/tls/idl/proto"
 )
-
-// tlsFiles are the generated certificates, written by certs.Write before the
-// application starts; conf/app.properties names the same paths.
-var tlsFiles certs.Files
 
 // addr is the configured server entry's address; the smoke client dials it
 // directly, so no registry is needed.
@@ -114,12 +111,12 @@ func (p *GreetProvider) Greet(_ context.Context, req *greet.GreetRequest) (*gree
 }
 
 func main() {
-	var err error
-	if tlsFiles, err = certs.Write("certs", certs.Options{DNS: []string{"localhost"}}); err != nil {
+	files, err := certs.Write("certs", certs.Options{DNS: []string{"localhost"}})
+	if err != nil {
 		smoke.Fail("write certificates: %v", err)
 	}
 	smoke.Main(func() {
-		runTest()
+		runTest(files)
 	}, "Follow the README commands in another terminal.")
 }
 
@@ -128,9 +125,9 @@ func main() {
 // but presents no client certificate, so the server rejects it in the
 // handshake. The two clients are separate, so the second never reuses the
 // first one's already-verified connection.
-func runTest() {
-	ctx := context.Background()
-	svc := dial()
+func runTest(files certs.Files) {
+	ctx := log.RootFields()
+	svc := dial(files)
 
 	// The server serves once the container is ready; retry until it answers,
 	// bounded to 5s.
@@ -154,7 +151,7 @@ func runTest() {
 	noCert, err := waitInstance().NewClient(
 		client.WithClientURL(addr),
 		client.WithClientTLSOption(
-			tls.WithCACertFile(tlsFiles.CA),
+			tls.WithCACertFile(files.CA),
 			tls.WithServerName("localhost"),
 		),
 		client.WithClientRetries(0),
@@ -181,13 +178,13 @@ func runTest() {
 // and the instance's tls_config holds the *server's* identity, so the starter's
 // client cannot serve this case; both clients here are derived from the same
 // process-level instance.
-func dial() greet.GreetService {
+func dial(files certs.Files) greet.GreetService {
 	cli, err := waitInstance().NewClient(
 		client.WithClientURL(addr),
 		client.WithClientTLSOption(
-			tls.WithCACertFile(tlsFiles.CA),
-			tls.WithCertFile(tlsFiles.ClientCert),
-			tls.WithKeyFile(tlsFiles.ClientKey),
+			tls.WithCACertFile(files.CA),
+			tls.WithCertFile(files.ClientCert),
+			tls.WithKeyFile(files.ClientKey),
 			tls.WithServerName("localhost"),
 		),
 	)

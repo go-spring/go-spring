@@ -5,7 +5,8 @@
 `scheduling` 跑周期与 cron 调度的后台任务——Spring `@Scheduled` /
 `TaskScheduler` 的 Go 惯用法等价物。一个 `Job`（由 `NewJob` 构造）把运行
 函数、`Trigger` 与执行选项打成一个注册包，由带优雅停机排空的 `Scheduler`
-驱动。`starter-scheduler` 把同一套 API 接进 IoC 容器。
+驱动。在 Go-Spring 应用里，导入这个包就注册了驱动全部 `*Job` bean 的
+`gs.Server`（见 [IoC 容器](#ioc-容器)）。
 
 调度器是单进程的。多副本部署时 `WithLock` 做触发去重（只有持锁者执行）——
 它不提供分片、故障接管或任务编排；需要这些请用外部任务平台（如
@@ -124,6 +125,45 @@ fixed-rate/cron 任务到了触发点而上一次还在跑：
 别的副本持有锁是 `skipped_lock` 且无错误；锁后端真实故障也是
 `skipped_lock`，但其日志行带错误。运行还会在全局 otel 管线上开一个 span
 （`scheduler.job <name>`）；被吞掉的触发没有运行，无 span。
+
+## IoC 容器
+
+在 Go-Spring 应用里导入这个包，就注册了一个不开端口的 `gs.Server`：它收集全部
+`*Job` bean 并驱动——应用就绪后开始触发，`SIGTERM` 时先排空在途运行再退出，
+上限是编排器的 kill deadline，不是配置项。唯一的配置键是 `spring.scheduler.enabled`
+（默认 `true`）。只有存在至少一个 `Job` bean 时这个 server 才激活，所以导入了包
+却不注册 job 没有任何代价。
+
+job 就是具体类型 `*Job` 的 bean——没有接口、不用 `.As[T]()`、Provide 不加 `.Name`
+（job 的身份——任务名、默认锁 key、指标标签——就是 `NewJob` 里的名字，bean 名
+只是同一事物的第二个、用不上的名字）。在工作的构造函数里用 `NewJob` 构造，
+通常传你自己结构体的绑定方法，这样 job 的依赖由容器解析：
+
+```go
+func NewCleanupJob(db *gormcore.DB) (*scheduling.Job, error) {
+    svc := &CleanupService{db: db}
+    return scheduling.NewJob("cleanup", scheduling.FixedRate(5*time.Minute), svc.Cleanup)
+}
+
+func main() {
+    gs.Provide(NewCleanupJob)
+    gs.Run()
+}
+```
+
+`NewJob` 对空名字、nil 运行函数、nil 触发器返回错误，非正时长或坏的 cron 在触发器
+构造函数里就失败——都发生在接线期，错误在启动时暴露，而不是成为一个静默永不触发的
+job。重名是 job 唯一一件自己无法知道的事，由 `Server.Run` 在发出就绪信号前检查。
+
+多副本去重：把 `lock.Locker` bean（来自 `starter-lock-{redis,etcd,consul}`）注入
+job 的构造函数，直接传给 `WithLock`。每次触发抢锁，输者跳过这一次：严格的最大并发
+= 1，不是「某个副本独占 job」——这次输掉的副本下次可能赢。
+
+调度刻意写在代码里——没有逐 job 的调度配置键。job 的节奏是 job *是什么* 的一部分；
+可调的节奏是运维旋钮，那是任务平台（`starter-xxljob`）的事。
+
+`examples/basic/` 是可运行示例：fixed-rate、fixed-delay、cron、带锁的 job，以及一个
+注入配置的结构体 job（用进程内 `MemoryLocker`，默认 profile 不需要 docker）。
 
 ## 包保证的规则
 

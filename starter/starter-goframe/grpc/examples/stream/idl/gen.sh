@@ -4,15 +4,14 @@
 # stream.proto. Run this after editing stream.proto. Requires protoc,
 # protoc-gen-go and protoc-gen-go-grpc on PATH.
 #
-# paths=source_relative keeps the generated files next to the module-relative
-# source path instead of under the go_package import path.
+# paths=source_relative puts the files under idl/stream/, next to the proto,
+# instead of under the go_package import path.
 #
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"
 
-protoc \
-    --go_out=. --go_opt=paths=source_relative \
-    --go-grpc_out=. --go-grpc_opt=paths=source_relative \
-    stream.proto
-
-mv stream.pb.go stream_grpc.pb.go stream/
+mkdir -p stream
+protoc --proto_path=. \
+  --go_out=paths=source_relative:./stream \
+  --go-grpc_out=paths=source_relative:./stream \
+  stream.proto

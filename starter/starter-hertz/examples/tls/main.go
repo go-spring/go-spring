@@ -44,10 +44,6 @@ import (
 	StarterHertz "go-spring.org/starter-hertz"
 )
 
-// tlsFiles are the generated certificates, written by certs.Write before the
-// application starts; conf/app.properties names the same paths.
-var tlsFiles certs.Files
-
 // addr is the configured server entry's address; the smoke client dials it
 // directly.
 const addr = "127.0.0.1:18445"
@@ -74,22 +70,22 @@ func (tlsServer) Build(ctx context.Context, name string, config StarterHertz.Con
 func main() {
 	// Before smoke.Main starts the application, so the server bean construction
 	// finds the files conf/app.properties names.
-	var err error
-	if tlsFiles, err = certs.Write("certs", certs.Options{}); err != nil {
+	files, err := certs.Write("certs", certs.Options{})
+	if err != nil {
 		smoke.Fail("write certificates: %v", err)
 	}
 	smoke.Main(func() {
-		runTest()
+		runTest(files)
 	}, "curl --cacert certs/ca.crt --cert certs/client.crt --key certs/client.key https://127.0.0.1:18445/ping")
 }
 
-func runTest() {
-	pool := readPool()
+func runTest(files certs.Files) {
+	pool := readPool(files)
 
 	// (a) Mutual TLS: the client presents the client pair and verifies the
 	// server against the CA. The server serves once the container is ready,
 	// so retry until it answers, bounded to 5s.
-	pair, err := tls.LoadX509KeyPair(tlsFiles.ClientCert, tlsFiles.ClientKey)
+	pair, err := tls.LoadX509KeyPair(files.ClientCert, files.ClientKey)
 	if err != nil {
 		smoke.Fail("load client pair: %v", err)
 	}
@@ -137,14 +133,14 @@ func runTest() {
 
 // readPool returns the CA the generated certificates chain to; the clients
 // trust the server through it instead of the host's root set.
-func readPool() *x509.CertPool {
-	caPEM, err := os.ReadFile(tlsFiles.CA)
+func readPool(files certs.Files) *x509.CertPool {
+	caPEM, err := os.ReadFile(files.CA)
 	if err != nil {
 		smoke.Fail("read CA: %v", err)
 	}
 	pool := x509.NewCertPool()
 	if !pool.AppendCertsFromPEM(caPEM) {
-		smoke.Fail("no certificate in %s", tlsFiles.CA)
+		smoke.Fail("no certificate in %s", files.CA)
 	}
 	return pool
 }

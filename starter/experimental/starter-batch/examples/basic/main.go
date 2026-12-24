@@ -161,7 +161,7 @@ func main() {
 }
 
 func runTest(r *Runner) {
-	ctx := context.Background()
+	ctx := log.RootFields()
 
 	if phase != "1" {
 		// PHASE 2: show the durable checkpoint left behind by the crashed run.

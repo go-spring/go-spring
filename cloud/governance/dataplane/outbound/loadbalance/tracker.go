@@ -729,6 +729,6 @@ func (t *Tracker) Close() {
 	clear(t.states)
 	t.mu.Unlock()
 	if count > 0 {
-		t.obs.SuspendedDelta(context.Background(), t.service, int64(-count))
+		t.obs.SuspendedDelta(log.RootFields(), t.service, int64(-count))
 	}
 }

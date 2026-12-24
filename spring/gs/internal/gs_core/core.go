@@ -146,3 +146,13 @@ func (c *Container) Close() {
 		c.Injecting.Close()
 	}
 }
+
+// PreStoppers returns the callbacks the app runs before any server stops —
+// one per wired bean implementing gs.PreStopper. Nil when Refresh never
+// reached the injecting phase.
+func (c *Container) PreStoppers() []func(context.Context) {
+	if c.Injecting == nil {
+		return nil
+	}
+	return c.Injecting.PreStoppers()
+}

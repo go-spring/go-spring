@@ -27,6 +27,7 @@ import (
 	"github.com/eclipse/paho.golang/paho"
 	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/cloud/messaging/connstate"
+	"go-spring.org/log"
 	"go-spring.org/starter-mqtt/common"
 )
 
@@ -88,7 +89,7 @@ func (d DefaultDriver) CreateConsumer(ctx context.Context, name string, config c
 			// The restore must outlive the constructor context: reconnects
 			// happen long after startup. The manager itself never changes, so
 			// only the subscriptions need restoring.
-			cc.reconnected(context.Background())
+			cc.reconnected(log.RootFields())
 		})
 	if err != nil {
 		return nil, err

@@ -45,6 +45,7 @@ import (
 	"github.com/cloudwego/kitex/transport"
 	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/cloud/smoke"
+	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	StarterKitex "go-spring.org/starter-kitex"
 	echo "go-spring.org/starter-kitex/examples/retry/kitex_gen/echo"
@@ -119,7 +120,7 @@ func main() {
 
 // runTest self-asserts the retried call and the same call without a policy.
 func runTest() {
-	ctx := context.Background()
+	ctx := log.RootFields()
 	cli, err := echoservice.NewClient("echo-retry",
 		client.WithHostPorts("127.0.0.1:8890"),
 		// TTHeader on both sides is what carries the server's error; the client

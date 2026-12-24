@@ -101,7 +101,7 @@ func runTest() {
 	// Prometheus: the metrics filter counted both calls on each side, by code,
 	// and the handler's own counter is there under the same namespace. Names
 	// are <namespace>_<subsystem>_<metric>.
-	metrics := getBody(metricsURL)
+	metrics := smoke.Get(metricsURL).Body
 	for _, want := range []string{
 		`Development_trpc_ServerFilter_requests{`, `Development_trpc_ClientFilter_requests{`,
 		`Code="0"`, `Code="12001"`, `Development_trpc_GreetRefused`,
@@ -113,7 +113,7 @@ func runTest() {
 	fmt.Println("prometheus: call metrics carry both codes, and the business counter is exported")
 
 	// rpcz: the admin server keeps the most recent calls.
-	rpcz := getBody(adminAddr + "/cmds/rpcz/spans?num=20")
+	rpcz := smoke.Get(adminAddr + "/cmds/rpcz/spans?num=20").Body
 	if !strings.Contains(rpcz, "/trpc.helloworld.observe.Greeter/SayHi") {
 		smoke.Fail("rpcz: %s does not hold a SayHi span: %s", adminAddr, rpcz)
 	}
@@ -127,9 +127,4 @@ func runTest() {
 		return err == nil && strings.Contains(string(body), "SayHi")
 	}, 3*time.Second, "log "+logFile+" to hold a SayHi line")
 	fmt.Println("log: the debuglog filter wrote", logFile)
-}
-
-// getBody fetches url, a backend's own endpoint, and returns its body.
-func getBody(url string) string {
-	return smoke.Get(url).Body
 }

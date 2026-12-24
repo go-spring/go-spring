@@ -46,8 +46,9 @@ import (
 // It handles bean creation, dependency injection, lifecycle management,
 // dynamic property updates, and destroy callbacks.
 type Injecting struct {
-	props      *gs_dync.Properties // dynamic property provider
-	destroyers []func()            // destroy callbacks, in reverse dependency order
+	props       *gs_dync.Properties     // dynamic property provider
+	destroyers  []func()                // destroy callbacks, in reverse dependency order
+	preStoppers []func(context.Context) // PreStop callbacks, in reverse dependency order
 }
 
 // New creates a new Injecting instance.
@@ -84,7 +85,9 @@ func (c *Injecting) RefreshProperties(ctx context.Context, p flatten.Storage) er
 //  1. Builds indexes for bean lookup by name and type.
 //  2. Wires all root beans (entry points of the dependency graph), recursively wiring dependencies.
 //  3. Resolves Lazy-typed slots (deferred dependencies) recorded during wiring.
-//  4. Registers destroyer callbacks for beans in dependency-safe order.
+//  4. Collects the shutdown callbacks for beans in dependency-safe order:
+//     the PreStops the app runs before any server stops, the destroyers the
+//     container runs after.
 //  5. Cleans up metadata.
 //
 // beans holds every registered definition; the ones a condition dropped are
@@ -195,10 +198,10 @@ func (c *Injecting) run(roots, beans []*gs_bean.BeanDefinition, validate bool) (
 		ref.value.Set(b.GetValue())
 	}
 
-	// Step 4: Collect destroyer callbacks in dependency-safe order. Validation
-	// never runs them, so it does not need the list.
+	// Step 4: Collect the shutdown callbacks in dependency-safe order.
+	// Validation never runs them, so it does not need the lists.
 	if !validate {
-		c.destroyers, err = stack.getSortedDestroyers()
+		c.destroyers, c.preStoppers, err = stack.getSortedShutdownCallbacks()
 		if err != nil {
 			return err
 		}
@@ -211,8 +214,15 @@ func (c *Injecting) run(roots, beans []*gs_bean.BeanDefinition, validate bool) (
 	log.Info(context.Background(), gs.BeanWireTag, "wiring beans complete",
 		log.Int("beans_wired", len(stack.beanDepMap)),
 		log.Int("destroyers", len(c.destroyers)),
+		log.Int("pre_stoppers", len(c.preStoppers)),
 	)
 	return nil
+}
+
+// PreStoppers returns the PreStop callbacks collected at wiring time, in
+// reverse dependency order over the wired beans.
+func (c *Injecting) PreStoppers() []func(context.Context) {
+	return c.preStoppers
 }
 
 // Close shuts down the container by invoking all registered destroyer callbacks.
@@ -1144,14 +1154,23 @@ func getBeforeDeps(beanDeps *list.List, elem any) *list.List {
 	return result
 }
 
-// getSortedDestroyers returns destroyer functions in safe execution order.
+// preStopper mirrors gs.PreStopper structurally. The container sits below
+// the package that names the type, so it asserts the method set directly and
+// hands the callbacks up; the app runs them before any server stops.
+type preStopper interface {
+	PreStop(ctx context.Context)
+}
+
+// getSortedShutdownCallbacks returns the destroyers and the PreStoppers in
+// safe execution order.
 //
 // Dependency: A depends on B (A → B)
 // Topo sort result (creation order): B A  (B must be created before A)
 // Destroy order (reverse iteration): A B  (A must be destroyed before B)
 //
-// We iterate from Back() because destruction is the inverse of creation.
-func (s *Stack) getSortedDestroyers() ([]func(), error) {
+// We iterate from Back() because destruction is the inverse of creation; the
+// PreStoppers ride the same walk so both lists cover exactly the wired beans.
+func (s *Stack) getSortedShutdownCallbacks() ([]func(), []func(context.Context), error) {
 
 	// Helper to wrap a bean's destroy method as a no-argument function
 	destroy := func(v reflect.Value, fn any) func() {
@@ -1178,16 +1197,24 @@ func (s *Stack) getSortedDestroyers() ([]func(), error) {
 	// branch is kept only as a safety net.
 	beanDeps, err := gs_util.TopologicalSort(beanDeps, getBeforeDeps)
 	if err != nil {
-		return nil, errutil.Explain(err, "sort destroy callbacks failed")
+		return nil, nil, errutil.Explain(err, "sort destroy callbacks failed")
 	}
 
 	var ret []func()
+	var preStoppers []func(context.Context)
 	for e := beanDeps.Back(); e != nil; e = e.Prev() {
-		if d := e.Value.(*beanDep).current; d.GetDestroy() != nil {
+		d := e.Value.(*beanDep).current
+		if d.GetDestroy() != nil {
 			ret = append(ret, destroy(d.GetValue(), d.GetDestroy()))
 		}
+		// Interface() hands back the concrete value behind an interface-typed
+		// bean (a Server, an Observer), so the method set checked is the one
+		// the bean actually has.
+		if ps, ok := d.Interface().(preStopper); ok {
+			preStoppers = append(preStoppers, ps.PreStop)
+		}
 	}
-	return ret, nil
+	return ret, preStoppers, nil
 }
 
 // ArgContext provides runtime context when calling bean factory functions.

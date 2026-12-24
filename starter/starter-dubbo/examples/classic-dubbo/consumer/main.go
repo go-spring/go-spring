@@ -145,7 +145,7 @@ const greetCalls = 20
 // failure it exits(1); on success it sends SIGTERM so gs.Run() shuts down
 // cleanly, making the process exit code the smoke-test result for scripts/smoke-test.sh.
 func runTest(c *Consumer) {
-	ctx := context.Background()
+	ctx := log.RootFields()
 
 	// Canonical call: deterministic payload the provider echoes back. scripts/smoke-test.sh
 	// asserts on the printed line below, so keep its wording stable.

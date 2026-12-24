@@ -80,7 +80,7 @@ func main() {
 	// Define a handler to GET a value from the hot cache.
 	mux.HandleFunc("/get", func(w http.ResponseWriter, r *http.Request) {
 		s := svrBean.Interface().(*Service)
-		v, err := s.Hot.Get(context.Background(), "key")
+		v, err := s.Hot.Get(log.RootFields(), "key")
 		if err != nil {
 			_, _ = w.Write([]byte(err.Error()))
 			return
@@ -91,7 +91,7 @@ func main() {
 	// Define a handler to SET a value into the hot cache.
 	mux.HandleFunc("/set", func(w http.ResponseWriter, r *http.Request) {
 		s := svrBean.Interface().(*Service)
-		if err := s.Hot.Set(context.Background(), "key", []byte("value")); err != nil {
+		if err := s.Hot.Set(log.RootFields(), "key", []byte("value")); err != nil {
 			_, _ = w.Write([]byte(err.Error()))
 			return
 		}
@@ -113,40 +113,40 @@ func main() {
 }
 
 func runTest(s *Service) {
-	ctx := context.Background()
+	ctx := log.RootFields()
 
 	// Feature 1: SET/GET on the hot cache.
-	if err := s.Hot.Set(context.Background(), "key", []byte("value")); err != nil {
+	if err := s.Hot.Set(ctx, "key", []byte("value")); err != nil {
 		log.Error(ctx, log.TagAppDef, err, "SET failed")
 		os.Exit(1)
 	}
-	v, err := s.Hot.Get(context.Background(), "key")
+	v, err := s.Hot.Get(ctx, "key")
 	if err != nil || string(v) != "value" {
 		log.Error(ctx, log.TagAppDef, err, "GET failed: v", log.String("v", string(v)))
 		os.Exit(1)
 	}
 
 	// Feature 2: DELETE + entry-not-found miss.
-	if err := s.Hot.Delete(context.Background(), "key"); err != nil {
+	if err := s.Hot.Delete(ctx, "key"); err != nil {
 		log.Error(ctx, log.TagAppDef, err, "DELETE failed")
 		os.Exit(1)
 	}
-	if _, err := s.Hot.Get(context.Background(), "key"); !errors.Is(err, bigcache.ErrEntryNotFound) {
+	if _, err := s.Hot.Get(ctx, "key"); !errors.Is(err, bigcache.ErrEntryNotFound) {
 		log.Error(ctx, log.TagAppDef, err, "expected entry-not-found after delete, got err")
 		os.Exit(1)
 	}
 
 	// Feature 3: the second named instance is fully independent — a write to
 	// `cold` must not be visible through `hot`, proving multi-instance wiring.
-	if err := s.Cold.Set(context.Background(), "only-cold", []byte("cold-value")); err != nil {
+	if err := s.Cold.Set(ctx, "only-cold", []byte("cold-value")); err != nil {
 		log.Error(ctx, log.TagAppDef, err, "cold SET failed")
 		os.Exit(1)
 	}
-	if _, err := s.Hot.Get(context.Background(), "only-cold"); !errors.Is(err, bigcache.ErrEntryNotFound) {
+	if _, err := s.Hot.Get(ctx, "only-cold"); !errors.Is(err, bigcache.ErrEntryNotFound) {
 		log.Error(ctx, log.TagAppDef, err, "hot must not see cold's key, got err")
 		os.Exit(1)
 	}
-	cv, err := s.Cold.Get(context.Background(), "only-cold")
+	cv, err := s.Cold.Get(ctx, "only-cold")
 	if err != nil || string(cv) != "cold-value" {
 		log.Error(ctx, log.TagAppDef, err, "cold GET failed: v", log.String("cv", string(cv)))
 		os.Exit(1)
@@ -157,9 +157,9 @@ func runTest(s *Service) {
 	// Feature 4: hit/miss statistics. hot has stats-enabled (from the default
 	// bucket), so a hit and a miss both show up in Stats() - the read side of
 	// cache-effectiveness monitoring.
-	_ = s.Hot.Set(context.Background(), "stat-key", []byte("v"))
-	_, _ = s.Hot.Get(context.Background(), "stat-key")  // hit
-	_, _ = s.Hot.Get(context.Background(), "never-set") // miss
+	_ = s.Hot.Set(ctx, "stat-key", []byte("v"))
+	_, _ = s.Hot.Get(ctx, "stat-key")  // hit
+	_, _ = s.Hot.Get(ctx, "never-set") // miss
 	if st := s.Hot.Stats(); st.Hits == 0 || st.Misses == 0 {
 		log.Error(ctx, log.TagAppDef, fmt.Errorf("Stats() = %+v, want a hit and a miss recorded", st), "Stats()", log.Any("st", st))
 		os.Exit(1)
@@ -287,20 +287,20 @@ func runTest(s *Service) {
 	// life-window marks it stale, and the cleaner is what removes it. So after
 	// waiting past the window, one instance has stopped serving the entry while
 	// the other still serves it.
-	if err := s.Cleaned.Set(context.Background(), "stale", []byte("v")); err != nil {
+	if err := s.Cleaned.Set(ctx, "stale", []byte("v")); err != nil {
 		log.Error(ctx, log.TagAppDef, err, "cleaned SET failed")
 		os.Exit(1)
 	}
-	if err := s.Uncleaned.Set(context.Background(), "stale", []byte("v")); err != nil {
+	if err := s.Uncleaned.Set(ctx, "stale", []byte("v")); err != nil {
 		log.Error(ctx, log.TagAppDef, err, "uncleaned SET failed")
 		os.Exit(1)
 	}
 	time.Sleep(2500 * time.Millisecond)
-	if _, err := s.Cleaned.Get(context.Background(), "stale"); !errors.Is(err, bigcache.ErrEntryNotFound) {
+	if _, err := s.Cleaned.Get(ctx, "stale"); !errors.Is(err, bigcache.ErrEntryNotFound) {
 		log.Error(ctx, log.TagAppDef, err, "cleaned: an entry past its life-window is still served (err", log.Any("err", err))
 		os.Exit(1)
 	}
-	if v, err := s.Uncleaned.Get(context.Background(), "stale"); err != nil || string(v) != "v" {
+	if v, err := s.Uncleaned.Get(ctx, "stale"); err != nil || string(v) != "v" {
 		log.Error(ctx, log.TagAppDef, err, "uncleaned: want the stale value still served, got v", log.String("v", string(v)))
 		os.Exit(1)
 	}

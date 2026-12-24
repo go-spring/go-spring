@@ -173,7 +173,7 @@ gs.Run()
   │     → 仅 ping=true：fail-fast 探测 HealthCheck(ctx, cl)——一次 PingContext，10s
   │       上限，在装配完成之后跑；失败则 Destroy 半成品 client，启动失败
   ├─ readiness：指示器对每实例跑 HealthCheck（即 db.PingContext）
-  └─ SIGTERM → Destroy：exec.Close → db.Close
+  └─ SIGTERM → PreStop（pool observer）：注销池指标；Destroy：exec.Close → db.Close
 ```
 
 DSN 写错、凭据不对或 server 低于驱动下限都会导致启动失败——进程不会带着死的

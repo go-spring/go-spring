@@ -31,6 +31,7 @@ import (
 	"github.com/zeromicro/go-zero/rest/httpx"
 	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/cloud/smoke"
+	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	StarterGoZeroREST "go-spring.org/starter-go-zero/rest"
 	StarterGoZeroZRPC "go-spring.org/starter-go-zero/zrpc"
@@ -153,7 +154,7 @@ func runTest() {
 	}
 	defer func() { _ = conn.Close() }()
 
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	ctx, cancel := context.WithTimeout(log.RootFields(), 3*time.Second)
 	defer cancel()
 
 	resp, err := helloworld.Greet(ctx, conn, "zrpc", nil)

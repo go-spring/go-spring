@@ -6,7 +6,7 @@
 batches and one-shot Cloud Tasks — as part of the Go-Spring application
 lifecycle. Blank-import it, register a `JobDefinition` per job, and either flip
 `run-on-startup=true` (Cloud Task) or trigger the job through the exported
-`*Launcher` bean from another server (e.g. `starter-scheduler`).
+`*Launcher` bean from another server (e.g. a `cloud/scheduling` job).
 
 It follows the *global / infrastructure* archetype (see
 [starter/DESIGN.md](../../DESIGN.md) §2.4): it opens no network port. Instead it
@@ -74,7 +74,7 @@ spring.batch.jobs.report.run-on-startup=true
 spring.batch.jobs.report.params.date=2026-07-19
 
 # "reconcile" has no entry: it is launched on demand by another bean
-# (a StarterScheduler.Job, an HTTP handler) via the *Launcher bean.
+# (a scheduling.Job, an HTTP handler) via the *Launcher bean.
 ```
 
 A configured job with no matching `JobDefinition` bean is a **fail-fast
@@ -89,23 +89,30 @@ common patterns:
 | Shape        | How it fires                                                            | Config                                                     |
 |--------------|------------------------------------------------------------------------|------------------------------------------------------------|
 | Cloud Task   | Once when the application becomes ready.                                | `spring.batch.jobs.<name>.run-on-startup=true`             |
-| Scheduled    | On every fire of a scheduler trigger (cron / fixed-rate / fixed-delay). | `spring.scheduler.jobs.<name>.cron=…` + inject `*Launcher` |
+| Scheduled    | On every fire of a `cloud/scheduling` trigger (cron / fixed-rate / fixed-delay). | a `*scheduling.Job` bean that injects `*Launcher` |
 
-For the scheduled shape, register a `StarterScheduler.Job` that injects `*Launcher`
-and calls `Launch`:
+For the scheduled shape, register a `*scheduling.Job` whose constructor injects
+`*Launcher` and whose run calls `Launch`:
 
 ```go
 import (
-    "go-spring.org/starter-scheduler"
-    "go-spring.org/starter-batch"
     "go-spring.org/cloud/experimental/batch"
+    "go-spring.org/cloud/scheduling"
+    "go-spring.org/starter-batch"
 )
 
 type NightlyReconcile struct {
     Launcher *StarterBatch.Launcher `autowire:""`
 }
 
-func (n *NightlyReconcile) JobName() string { return "nightly-reconcile" }
+func NewNightlyReconcile(l *StarterBatch.Launcher) (*scheduling.Job, error) {
+    tr, err := scheduling.ParseCron("0 2 * * *")
+    if err != nil {
+        return nil, err
+    }
+    n := &NightlyReconcile{Launcher: l}
+    return scheduling.NewJob("nightly-reconcile", tr, n.Run)
+}
 
 func (n *NightlyReconcile) Run(ctx context.Context) error {
     _, err := n.Launcher.Launch(ctx, "reconcile", batch.Params{
@@ -115,15 +122,9 @@ func (n *NightlyReconcile) Run(ctx context.Context) error {
 }
 
 func main() {
-    gs.Provide(&NightlyReconcile{}).
-        Name("nightly-reconcile").
-        As[StarterScheduler.Job]()
+    gs.Provide(NewNightlyReconcile)
     gs.Run()
 }
-```
-
-```properties
-spring.scheduler.jobs.nightly-reconcile.cron=0 2 * * *
 ```
 
 Startup and manual launches share the same repository, so restart semantics are

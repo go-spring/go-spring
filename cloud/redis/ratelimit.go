@@ -224,7 +224,7 @@ func (l *rateLimitLimiter) Allow(ctx context.Context, policy ratelimit.Policy, n
 	}
 	client := l.f.Client.Get()
 	key := l.f.Prefix + l.scope
-	args := []any{policy.RateLimit, float64(burst), nowMilli(), n}
+	args := []any{policy.RateLimit, float64(burst), time.Now().UnixMilli(), n}
 	reply, err := client.NewCommand("EVALSHA", append([]any{scriptSHA, 1, key}, args...)...).Result(ctx)
 	if err != nil && strings.Contains(err.Error(), "NOSCRIPT") {
 		reply, err = client.NewCommand("EVAL", append([]any{tokenBucketScript, 1, key}, args...)...).Result(ctx)
@@ -242,9 +242,6 @@ func (l *rateLimitLimiter) Allow(ctx context.Context, policy ratelimit.Policy, n
 	}
 	return true, nil
 }
-
-// nowMilli is the refill clock the script stamps state with.
-func nowMilli() int64 { return time.Now().UnixMilli() }
 
 // toInt64 converts the drivers' integer replies (both hand back int64 for a
 // Lua integer; be liberal about the neighbors).

@@ -16,8 +16,6 @@
 package StarterOAuth2Client
 
 import (
-	"context"
-
 	"go-spring.org/cloud/experimental/session"
 	"go-spring.org/log"
 	"go-spring.org/spring/conf"
@@ -63,7 +61,7 @@ func init() {
 	// needed: every entry is an instance.
 	gs.Module(gs.OnProperty("spring.security.oauth2.client.provider"), func(r gs.BeanProvider, p flatten.Storage) error {
 		return conf.BindEach(p, "${spring.security.oauth2.client.provider}", func(id string, c ProviderConfig) error {
-			log.Debug(context.Background(), log.TagAppDef, "creating oauth2 provider", func() []log.Field {
+			log.Debug(log.RootFields(), log.TagAppDef, "creating oauth2 provider", func() []log.Field {
 				return []log.Field{log.String("provider", id), log.String("issuer_uri", c.IssuerURI)}
 			})
 			// Calls to the provider's endpoints are governed under its own label,

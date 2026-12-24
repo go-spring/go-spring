@@ -1,4 +1,4 @@
-module go-spring.org/starter-scheduler/examples/basic
+module go-spring.org/cloud/scheduling/examples/basic
 
 go 1.27
 
@@ -59,21 +59,19 @@ require (
 	gopkg.in/yaml.v2 v2.4.0 // indirect
 )
 
-replace go-spring.org/cloud => ../../../../cloud
+replace go-spring.org/cloud => ../../..
 
 require (
 	go-spring.org/cloud v0.0.0
 	go-spring.org/spring v1.3.4
 	go-spring.org/starter-actuator v0.0.0
 	go-spring.org/starter-otel v0.0.0
-	go-spring.org/starter-scheduler v0.0.0-00010101000000-000000000000
 )
 
 replace (
 	go-spring.org/log => ../../../../log
 	go-spring.org/spring => ../../../../spring
-	go-spring.org/starter-actuator => ../../../starter-actuator
-	go-spring.org/starter-otel => ../../../starter-otel
-	go-spring.org/starter-scheduler => ../..
+	go-spring.org/starter-actuator => ../../../../starter/starter-actuator
+	go-spring.org/starter-otel => ../../../../starter/starter-otel
 	go-spring.org/stdlib => ../../../../stdlib
 )

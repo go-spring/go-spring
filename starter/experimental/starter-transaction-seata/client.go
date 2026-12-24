@@ -17,8 +17,6 @@
 package StarterTransactionSeata
 
 import (
-	"context"
-
 	"github.com/seata/seata-go/pkg/client"
 	"github.com/seata/seata-go/pkg/datasource/sql"
 	execconfig "github.com/seata/seata-go/pkg/datasource/sql/exec/config"
@@ -68,7 +66,7 @@ type Client struct {
 // dubbo-go's global registry, which is that starter's business, not gs's.
 func newClient(c Config) (*Client, error) {
 	cfg := c.ToSeata()
-	log.Info(context.Background(), log.TagAppDef, "seata client init",
+	log.Info(log.RootFields(), log.TagAppDef, "seata client init",
 		log.String("application_id", cfg.ApplicationID),
 		log.String("tx_service_group", cfg.TxServiceGroup))
 

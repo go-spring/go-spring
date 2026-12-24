@@ -27,6 +27,7 @@ import (
 	"go-spring.org/cloud/governance/dataplane/outbound/chain"
 	"go-spring.org/cloud/governance/dataplane/outbound/loadbalance"
 	balancer "go-spring.org/cloud/loadbalance"
+	"go-spring.org/log"
 	"go-spring.org/stdlib/errutil"
 	"gorm.io/gorm"
 )
@@ -188,7 +189,7 @@ func (p *endpointPool) sweep(keep string) {
 	p.lastSweep = time.Now()
 	p.mu.Unlock()
 
-	eps, err := p.resolver(context.Background())
+	eps, err := p.resolver(log.RootFields())
 	if err != nil || len(eps) == 0 {
 		return
 	}

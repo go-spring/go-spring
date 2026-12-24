@@ -51,7 +51,7 @@ type GatewayServer struct {
 }
 
 func newGatewayServer(tbl *RouteTable) *GatewayServer {
-	log.Debug(context.Background(), log.TagAppDef, "create gateway server success", nil)
+	log.Debug(log.RootFields(), log.TagAppDef, "create gateway server success", nil)
 	return &GatewayServer{tbl: tbl}
 }
 
@@ -66,14 +66,6 @@ func (s *GatewayServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	route.handler.ServeHTTP(w, r)
 }
 
-// tlsConfig builds the server-side *tls.Config from the bound TLS settings via
-// security.BuildServer, failing fast if certificate files are missing or
-// unreadable. A configured CAFile means "bundle of client CAs" and turns on
-// mTLS (RequireAndVerifyClientCert).
-func (s *GatewayServer) tlsConfig() (*tls.Config, error) {
-	return s.Cfg.TLS.BuildServer()
-}
-
 // Run listens immediately, then serves after readiness is signaled, aligning the
 // gateway with the framework's graceful-drain orchestration.
 func (s *GatewayServer) Run(ctx context.Context, sig gs.ReadySignal) error {
@@ -83,7 +75,7 @@ func (s *GatewayServer) Run(ctx context.Context, sig gs.ReadySignal) error {
 		return err
 	}
 
-	tlsCfg, err := s.tlsConfig()
+	tlsCfg, err := s.Cfg.TLS.BuildServer()
 	if err != nil {
 		return err
 	}

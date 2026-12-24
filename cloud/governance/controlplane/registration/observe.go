@@ -95,8 +95,9 @@ type Observer interface {
 	System() string
 	Center() string
 
-	// Close releases the registered-instances gauge callback. It must be safe to
-	// call more than once.
+	// Close releases the registered-instances gauge callback. The entry that
+	// owns this observer calls it from its PreStop, before any server stops.
+	// It must be safe to call more than once.
 	Close() error
 }
 
@@ -229,7 +230,7 @@ func (o *otelObserver) live() bool {
 // runs once per observer and pairs with [Observer.Close]'s unregistration: a
 // entry that is torn down (and rebuilt later, as a re-registered instance is)
 // must not leave its callback behind, or the same service would be reported
-// twice.
+// twice. Every reporting path calls it, and a repeated call does nothing.
 //
 // RegisterCallback is used rather than a creation-time callback because one
 // instrument descriptor can only be created once per meter: a second observer's
@@ -244,13 +245,6 @@ func (o *otelObserver) register() {
 			o.mu.Unlock()
 		}
 	})
-}
-
-// ready registers this entry's gauge callback. The instruments were resolved at
-// construction; calling this on every reporting path is cheap because [register]
-// is once-only.
-func (o *otelObserver) ready() {
-	o.register()
 }
 
 // observeRegistered reports this entry's per-service publication state.
@@ -271,9 +265,8 @@ func (o *otelObserver) observeRegistered(_ context.Context, ob metric.Observer) 
 }
 
 // Close stops this observer from reporting and unregisters its gauge callback.
-// It is the entry destructor's obligation: an entry that is torn down (and
-// rebuilt later, as a re-registered instance is) must not leave its callback
-// behind, or the same service would be reported twice.
+// It is the owning entry's PreStop that calls it: a closing entry must not
+// leave its callback behind, or the same service would be reported twice.
 func (o *otelObserver) Close() error {
 	if o == nil {
 		return nil
@@ -393,7 +386,7 @@ func (o *otelObserver) RegisterAttempt(ctx context.Context, service, reason stri
 	if !o.live() {
 		return
 	}
-	o.ready()
+	o.register()
 	o.recordDuration(ctx, opRegister, service, a)
 	o.regAttempts.Add(ctx, 1, metric.WithAttributes(
 		o.attrs(
@@ -409,7 +402,7 @@ func (o *otelObserver) DeregisterAttempt(ctx context.Context, service string, a 
 	if !o.live() {
 		return
 	}
-	o.ready()
+	o.register()
 	o.recordDuration(ctx, opDeregister, service, a)
 	if a.Status == "ok" {
 		o.setPublished(service, false)
@@ -421,7 +414,7 @@ func (o *otelObserver) WeightChange(ctx context.Context, service string, a Attem
 	if !o.live() {
 		return
 	}
-	o.ready()
+	o.register()
 	o.recordDuration(ctx, opUpdateWeight, service, a)
 }
 

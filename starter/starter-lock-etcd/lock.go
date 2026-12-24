@@ -208,7 +208,7 @@ func newEtcdLock(key, token string, sess *concurrency.Session, mu *concurrency.M
 			select {
 			case <-h.released:
 			default:
-				log.Warn(context.Background(), log.TagAppDef,
+				log.Warn(log.RootFields(), log.TagAppDef,
 					"lock-etcd: lease lost before unlock",
 					log.String("key", h.key), log.String("token", h.token))
 			}

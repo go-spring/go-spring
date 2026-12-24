@@ -43,6 +43,7 @@ import (
 	"dubbo.apache.org/dubbo-go/v3/server"
 	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/cloud/smoke"
+	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	StarterDubbo "go-spring.org/starter-dubbo"
 	greet "go-spring.org/starter-dubbo/examples/multi-server-different-routes/idl/proto"
@@ -147,7 +148,7 @@ func main() {
 // runTest calls both servers through their own protocol and asserts the
 // replies, proving the two beans were built on one instance and both serve.
 func runTest() {
-	ctx := context.Background()
+	ctx := log.RootFields()
 
 	// Triple server: the generated stub, dialing the address directly.
 	triSvc, err := greet.NewGreetService(dialClient(), client.WithURL(triAddr))

@@ -46,6 +46,7 @@ import (
 	"dubbo.apache.org/dubbo-go/v3/server"
 	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/cloud/smoke"
+	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	StarterDubbo "go-spring.org/starter-dubbo"
 )
@@ -178,7 +179,7 @@ func main() {
 // and what the filter recorded: the filter was built from the injected bean and
 // was selected by the native config, with no code in between.
 func runTest() {
-	ctx := context.Background()
+	ctx := log.RootFields()
 	conn, err := dialClient().Dial(echoInterface,
 		client.WithURL("dubbo://"+addr),
 		client.WithProtocolDubbo(),

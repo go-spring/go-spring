@@ -422,7 +422,7 @@ gauge（§4.2）就是全部信号。如果某次缓存调用确实需要出现�
 | 启动失败：`bigcache: create instance "<name>": ...` | 原生缓存建不起来——最常见是 `shards` 不是 2 的幂 | 修正该实例的取值。 |
 | 启动失败：`bigcache: create gauge "<metric>": ...` | 自定义 `MeterProvider` 拒绝了某个仪器（进程级） | 检查 OTel 配置；消息里点名的就是被拒的那个仪器。 |
 | gauge 全零而 `Len()` 正常 | `stats-enabled` 被设成了 `false` | 对需要观察的实例改回 `true`。 |
-| 一次停机/重启循环后 gauge 消失 | `Close` 注销了它们并关闭了 cache | 预期行为——注册的生命周期就是 cache 的生命周期。 |
+| 一次停机/重启循环后 gauge 消失 | 停机开始时 observer 的 `PreStop` 一次性注销了所有 cache 的 gauge | 预期行为——注册活到停机开始为止，而不是 cache 关闭为止。 |
 | panic："close of closed channel" | `Close()` 调了两次 | 只调一次 `Close()`；容器的销毁注册就是它。 |
 | 值被截断 / realloc 抖动 | `max-entry-size` 估低 | 它是预分配提示——按真实条目大小设。 |
 | 条目提前消失 | `hard-max-cache-size` 硬顶在淘汰最旧条目 | 调高或取消硬顶。 |

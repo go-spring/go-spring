@@ -92,7 +92,7 @@ type apolloCtrl struct {
 }
 
 func newApolloCtrl() *apolloCtrl {
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(log.RootFields())
 	return &apolloCtrl{
 		clients:  map[string]apolloClient{},
 		listened: map[string]struct{}{},
@@ -111,7 +111,7 @@ func (c *apolloCtrl) Reports() []refresh.Report { return c.tracker.Reports() }
 func (c *apolloCtrl) Close() {
 	c.mu.Lock()
 	c.cancel()
-	c.ctx, c.cancel = context.WithCancel(context.Background())
+	c.ctx, c.cancel = context.WithCancel(log.RootFields())
 	clients := c.clients
 	c.clients = map[string]apolloClient{}
 	c.listened = map[string]struct{}{}
@@ -121,7 +121,7 @@ func (c *apolloCtrl) Close() {
 		cli.Close()
 	}
 	if n := len(clients); n > 0 {
-		log.Info(context.Background(), starterTag, "apollo client(s) closed")
+		log.Info(log.RootFields(), starterTag, "apollo client(s) closed")
 	}
 }
 

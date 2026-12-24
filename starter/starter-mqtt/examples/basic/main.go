@@ -74,7 +74,7 @@ func (s *Service) publish(ctx context.Context, payload string) error {
 }
 
 func runTest(s *Service) {
-	ctx := context.Background()
+	ctx := log.RootFields()
 
 	// Let the consumer server establish its subscription before publishing.
 	time.Sleep(2 * time.Second)

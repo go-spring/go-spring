@@ -91,7 +91,7 @@ func main() {
 }
 
 func runTest(d *Demo, p *Pool) {
-	ctx := context.Background()
+	ctx := log.RootFields()
 
 	// Every document published in the pool scenario also carries the
 	// encrypted password, so each refresh re-exercises decryption.

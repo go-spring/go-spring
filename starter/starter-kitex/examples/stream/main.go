@@ -39,6 +39,7 @@ import (
 	"github.com/cloudwego/kitex/server"
 	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/cloud/smoke"
+	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	StarterKitex "go-spring.org/starter-kitex"
 	nums "go-spring.org/starter-kitex/examples/stream/kitex_gen/nums"
@@ -166,7 +167,7 @@ func runTest() {
 	// stream against a not-yet-listening server can leave the client stuck.
 	smoke.WaitPort("127.0.0.1:8891", 5*time.Second)
 
-	ctx := context.Background()
+	ctx := log.RootFields()
 	cli, err := numbers.NewClient("numbers",
 		client.WithHostPorts("127.0.0.1:8891"),
 		client.WithStreamOptions(client.WithStreamMiddleware(countingClientStreamMW)),

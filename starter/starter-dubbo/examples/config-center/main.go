@@ -41,6 +41,7 @@ import (
 	"dubbo.apache.org/dubbo-go/v3/server"
 	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/cloud/smoke"
+	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	StarterDubbo "go-spring.org/starter-dubbo"
 )
@@ -118,7 +119,7 @@ func main() {
 // runTest calls the served method, proving the group the center supplied is the
 // group the provider registered and the consumer selects.
 func runTest() {
-	ctx := context.Background()
+	ctx := log.RootFields()
 	conn, err := dialClient().Dial(echoInterface,
 		client.WithURL("dubbo://"+addr),
 		client.WithProtocolDubbo(),

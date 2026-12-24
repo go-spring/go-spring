@@ -59,18 +59,6 @@ func dbOperation() chain.Operation {
 	}
 }
 
-// TestSuccessQuiet pins the access-log levelling: it is the operation's own
-// declaration that decides, which is how a high-frequency call (a cache GET, a
-// health PING) stays out of the operator's log.
-func TestSuccessQuiet(t *testing.T) {
-	// Per-call detail: quiet.
-	withDetail := dbOperation()
-	withDetail.Observe.Log.QuietSuccess = true
-	assert.That(t, successQuiet(withDetail)).True()
-	// None: a line at Info.
-	assert.That(t, successQuiet(dbOperation())).False()
-}
-
 // TestCallLabelsDoNotAlias proves the labels are built on a fresh slice: the
 // attributes come off the context and are shared, so writing through them would
 // corrupt a sibling call's labels.

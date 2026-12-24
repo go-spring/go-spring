@@ -39,6 +39,7 @@ import (
 	"dubbo.apache.org/dubbo-go/v3/server"
 	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/cloud/smoke"
+	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	StarterDubbo "go-spring.org/starter-dubbo"
 	greet "go-spring.org/starter-dubbo/examples/discovery-zookeeper/idl/proto"
@@ -120,7 +121,7 @@ func main() {
 // the registry, and NewGreetService resolves greet.GreetService in the group
 // the provider registered under.
 func runTest() {
-	ctx := context.Background()
+	ctx := log.RootFields()
 	// Wiring constructs the client bean; smoke.Main starts this check just before
 	// that, so wait for it to appear. The client is built on the instance, so
 	// the file's registry and consumer defaults apply.

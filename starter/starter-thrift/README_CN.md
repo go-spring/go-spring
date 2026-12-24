@@ -71,7 +71,7 @@ type Server interface {
   生成 processor 外面的装饰器。快速开始就是这个形态。
 - **替换。** 按自己的方式构建 `Instance`——`&Instance{Config: config, Processor: proc}`——从
   `Server` bean 里直接返回它。TSimpleServer 所依据的 `Config` 就归你了；生命周期仍由 starter 负责
-  （`Run` 在就绪信号之后监听，`Stop` 中断）。
+  （`Run` 在就绪信号之前监听，`Stop` 中断）。
 
 server 之间的差异放 `Config`；processor 不同的 server 就是另一个 `Server` bean。不要在 `Server` bean
 里按 `name` 分支——`scripts/check-driver-name.sh` 会拒绝。
@@ -85,8 +85,8 @@ server 之间的差异放 `Config`；processor 不同的 server 就是另一个 
 ## 生命周期
 
 未知的 protocol 或 transport、`Server` 返回错误，都在构造期失败。没有 processor 的实例在 `Run` 时失败。
-`Run` 装配好 TSimpleServer，等就绪信号到了再监听——端口冲突或 TLS 配置错误在那里失败——然后一直服务到
-`Stop` 中断 accept 循环、等在途连接结束。
+`Run` 装配好 TSimpleServer，先监听再等就绪信号——端口冲突或 TLS 配置错误在那里失败——信号到了才开始服务，
+一直运行到 `Stop` 中断 accept 循环、等在途连接结束。
 
 ## 需要知道的边界
 

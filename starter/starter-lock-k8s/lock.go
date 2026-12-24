@@ -123,7 +123,7 @@ func (l *k8sLocker) tryOnce(ctx context.Context, key string, o lock.Options) (lo
 		return nil, false, errutil.Explain(nil,
 			"lock-k8s: disabling auto-renew is not supported; the lease renewal loop always runs")
 	}
-	loopCtx, cancel := context.WithCancel(context.Background())
+	loopCtx, cancel := context.WithCancel(log.RootFields())
 	h := &k8sLock{
 		key:           key,
 		token:         o.Token,

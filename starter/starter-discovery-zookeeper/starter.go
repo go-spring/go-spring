@@ -189,11 +189,15 @@ func (b *zkBackend) Close() error {
 	b.reg.Close()
 	b.disc.Close()
 	b.conn.Close()
-	// Drop this entry's gauge callbacks with it: the entry owns them, so nothing
-	// of it may keep reporting after it is gone.
+	return nil
+}
+
+// PreStop drops this entry's gauge callbacks before any server stops: the
+// entry owns them, so nothing of it may keep reporting once the process is on
+// its way down.
+func (b *zkBackend) PreStop(ctx context.Context) {
 	_ = b.obs.Close()
 	_ = b.regObs.Close()
-	return nil
 }
 
 // Register publishes inst into this ensemble (the ephemeral-znode protocol,
@@ -237,7 +241,7 @@ func connectZookeeper(c ZookeeperConfig) (*zk.Conn, error) {
 	}
 	conn, _, err := zk.Connect(c.Servers, c.SessionTimeout)
 	if err != nil {
-		log.Error(context.Background(), starterTag, err, "connect zookeeper failed", log.Strings("servers", c.Servers))
+		log.Error(log.RootFields(), starterTag, err, "connect zookeeper failed", log.Strings("servers", c.Servers))
 		return nil, errutil.Explain(err, "discovery-zookeeper: connect to %v", c.Servers)
 	}
 	if c.Username != "" || c.Password != "" {

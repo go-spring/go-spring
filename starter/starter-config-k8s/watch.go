@@ -58,7 +58,7 @@ func (m *watchManager) stopAll() {
 		close(s)
 	}
 	if len(stops) > 0 {
-		log.Info(context.Background(), starterTag, "k8s informers stopped")
+		log.Info(log.RootFields(), starterTag, "k8s informers stopped")
 	}
 }
 

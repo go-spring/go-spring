@@ -46,7 +46,7 @@ import (
 // newConsulDiscovery builds a Discovery backed by a Consul client. tag is the
 // service tag narrowing every query (empty spans all tags).
 func newConsulDiscovery(client *StarterConsul.Client, tag string, obs discovery.Observer) *consulDiscovery {
-	bgCtx, bgCancel := context.WithCancel(context.Background())
+	bgCtx, bgCancel := context.WithCancel(log.RootFields())
 	return &consulDiscovery{
 		client:   client,
 		tag:      tag,
@@ -162,7 +162,7 @@ func (d *consulDiscovery) watchLoop(name string, e *serviceEntry) {
 				return
 			}
 			d.obs.Synced(name, err)
-			log.Warn(context.Background(), starterTag, "discovery-consul: watch failed (keeping stale snapshot; retrying)",
+			log.Warn(d.bgCtx, starterTag, "discovery-consul: watch failed (keeping stale snapshot; retrying)",
 				log.String("system", d.obs.System()),
 				log.String("center", d.obs.Center()),
 				log.String("service", name),
@@ -180,7 +180,7 @@ func (d *consulDiscovery) watchLoop(name string, e *serviceEntry) {
 			// The agent restarted and its index counter reset; dropping ours makes
 			// the next query answer immediately instead of blocking. Worth a line:
 			// the snapshot about to be served is only as fresh as the restart.
-			log.Info(context.Background(), starterTag, "discovery-consul: watch saw the index go backwards; treating it as an agent restart",
+			log.Info(d.bgCtx, starterTag, "discovery-consul: watch saw the index go backwards; treating it as an agent restart",
 				log.String("system", d.obs.System()),
 				log.String("center", d.obs.Center()),
 				log.String("service", name),

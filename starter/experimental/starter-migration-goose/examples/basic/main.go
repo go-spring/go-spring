@@ -17,7 +17,6 @@
 package main
 
 import (
-	"context"
 	"fmt"
 	"os"
 	"syscall"
@@ -69,7 +68,7 @@ func main() {
 // runTest asserts the guarantees against the already-migrated database and
 // exits non-zero on any deviation so check.sh fails.
 func runTest(app *App) {
-	ctx := context.Background()
+	ctx := log.RootFields()
 
 	// Guarantee 1 — startup apply: the starter's Runner ran both migrations
 	// before this goroutine, so goose_db_version records two versions and

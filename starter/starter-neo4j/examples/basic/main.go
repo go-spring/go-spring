@@ -51,7 +51,7 @@ type AnotherNeo4jDriver struct {
 }
 
 func (d AnotherNeo4jDriver) CreateClient(ctx context.Context, name string, config StarterNeo4j.Config, runtime *outbound.Runtime) (*StarterNeo4j.Client, error) {
-	log.Info(context.Background(), log.TagAppDef, "AnotherNeo4jDriver::CreateClient")
+	log.Info(ctx, log.TagAppDef, "AnotherNeo4jDriver::CreateClient")
 	return d.DefaultDriver.CreateClient(ctx, name, config, runtime)
 }
 
@@ -81,7 +81,7 @@ func runTest(s *Service) {
 }
 
 func neo4jCRUD(s *Service) {
-	ctx := context.Background()
+	ctx := log.RootFields()
 	if err := StarterNeo4j.HealthCheck(ctx, s.Neo4j); err != nil {
 		smoke.Fail("HealthCheck: %v", err)
 	}
@@ -128,7 +128,7 @@ func neo4jCRUD(s *Service) {
 }
 
 func discoveryAndGovernance(c *StarterNeo4j.Client) {
-	ctx := context.Background()
+	ctx := log.RootFields()
 	discRes, err := StarterNeo4j.ExecuteQuery(ctx, c, "RETURN 1 AS ok", nil, neo4j.EagerResultTransformer)
 	if err != nil || len(discRes.Records) == 0 {
 		smoke.Fail("discovery query: %v", err)

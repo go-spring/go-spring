@@ -92,10 +92,9 @@ type server struct {
 	// every guard it builds; a standalone [New] resolves its own (nil disables).
 	obs Observer
 
-	// observeOnce and observeOff are this instance's own state registration (see
-	// observe.go): registered lazily on the first Admit, removed by Close.
+	// observeOnce guards this instance's own state registration (see
+	// observe.go): registered lazily on the first Admit.
 	observeOnce sync.Once
-	observeOff  func()
 }
 
 // newRate builds the counter for scope, or nil when the policy configures no

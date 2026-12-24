@@ -32,6 +32,7 @@ import (
 	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/cloud/smoke"
 	"go-spring.org/cloud/smoke/telemetry"
+	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	StarterKratosGRPC "go-spring.org/starter-kratos/grpc"
 	"go.opentelemetry.io/otel"
@@ -169,7 +170,7 @@ func runTest() {
 
 	resp := new(wrapperspb.StringValue)
 	smoke.Retry(func() error {
-		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		ctx, cancel := context.WithTimeout(log.RootFields(), 2*time.Second)
 		ctx = metadata.AppendToOutgoingContext(ctx, "traceparent", "00-"+traceHex+"-"+spanHex+"-01")
 		err := conn.Invoke(ctx, method, wrapperspb.String("x"), resp)
 		cancel()
@@ -196,7 +197,7 @@ func runTest() {
 	// The metrics middleware recorded the call into the counter the example
 	// registered on the manual reader.
 	var rm metricdata.ResourceMetrics
-	if err := metricReader.Collect(context.Background(), &rm); err != nil {
+	if err := metricReader.Collect(log.RootFields(), &rm); err != nil {
 		smoke.Fail("collect metrics: %v", err)
 	}
 	n := telemetry.SumCounter(rm, reqCount)

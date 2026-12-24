@@ -160,7 +160,7 @@ type logWriter struct{}
 // trailing newline; the newline is stripped before re-logging.
 func (logWriter) Printf(format string, args ...any) {
 	if msg := strings.TrimRight(fmt.Sprintf(format, args...), "\r\n"); msg != "" {
-		log.Warn(context.Background(), log.TagAppDef, "done", log.String("msg", msg))
+		log.Warn(log.RootFields(), log.TagAppDef, "done", log.String("msg", msg))
 	}
 }
 

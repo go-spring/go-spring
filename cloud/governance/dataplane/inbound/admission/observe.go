@@ -25,6 +25,7 @@ import (
 	"sync"
 
 	"go-spring.org/cloud/observability/instrument"
+	"go-spring.org/spring/gs"
 	"go-spring.org/stdlib/errutil"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
@@ -48,13 +49,11 @@ type BulkheadState struct {
 // touching the metric backend.
 type Observer interface {
 	// ObserveBulkhead registers read as the source of one guard's occupancy,
-	// labelled with system and service. The returned off removes it; after off
-	// the reader is never called again.
-	ObserveBulkhead(system, service string, read func() (BulkheadState, bool)) (off func())
-
-	// Close releases the adapter's callback. It must be safe to call more than
-	// once.
-	Close() error
+	// labelled with system and service. The guard releases nothing: a
+	// registration under the same system and service replaces the previous
+	// one, a reader that reports not-live is skipped, and the observer ends
+	// every registration at shutdown, from its PreStop.
+	ObserveBulkhead(system, service string, read func() (BulkheadState, bool))
 }
 
 // NewOTelObserver resolves the state instruments and returns the default
@@ -104,17 +103,13 @@ type otelObserver struct {
 	reg     metric.Registration
 }
 
+var _ gs.PreStopper = (*otelObserver)(nil)
+
 // ObserveBulkhead implements [Observer].
-func (o *otelObserver) ObserveBulkhead(system, service string, read func() (BulkheadState, bool)) func() {
-	key := system + "|" + service
+func (o *otelObserver) ObserveBulkhead(system, service string, read func() (BulkheadState, bool)) {
 	o.mu.Lock()
-	o.readers[key] = bulkheadReader{system: system, service: service, read: read}
+	o.readers[system+"|"+service] = bulkheadReader{system: system, service: service, read: read}
 	o.mu.Unlock()
-	return func() {
-		o.mu.Lock()
-		delete(o.readers, key)
-		o.mu.Unlock()
-	}
 }
 
 // collect reports every registered guard's current occupancy. The reader list is
@@ -143,11 +138,11 @@ func (o *otelObserver) collect(_ context.Context, ob metric.Observer) error {
 	return nil
 }
 
-// Close implements [Observer].
-func (o *otelObserver) Close() error {
-	if o == nil {
-		return nil
-	}
+// PreStop implements [gs.PreStopper]: when shutdown begins, before any server
+// stops, it unregisters the adapter's callback and forgets every reader at
+// once. The guards themselves close later, with their beans, so nothing is
+// left reading a guard that is being torn down into the final flush. Idempotent.
+func (o *otelObserver) PreStop(ctx context.Context) {
 	o.mu.Lock()
 	reg := o.reg
 	o.reg = nil
@@ -156,7 +151,6 @@ func (o *otelObserver) Close() error {
 	if reg != nil {
 		_ = reg.Unregister()
 	}
-	return nil
 }
 
 // readyObserve registers this guard's state reader on the observer its owner
@@ -175,31 +169,28 @@ func (s *server) readyObserve() {
 		if s.closed {
 			return
 		}
-		s.observeOff = s.obs.ObserveBulkhead(s.id.System, s.id.Service, s.bulkheadState)
+		s.obs.ObserveBulkhead(s.id.System, s.id.Service, s.bulkheadState)
 	})
 }
 
-// closeObserve marks the guard closed and removes its state reader. It is
-// idempotent and is shared by Close and the manager's own teardown.
+// closeObserve marks the guard closed. It is idempotent and is shared by Close
+// and the manager's own teardown; the reader the guard registered stays with
+// the observer and reports not-live from here on, so collection skips it.
 func (s *server) closeObserve() {
 	s.mu.Lock()
 	s.closed = true
-	off := s.observeOff
-	s.observeOff = nil
 	s.mu.Unlock()
-	if off != nil {
-		off()
-	}
 }
 
 // bulkheadState snapshots this guard's current generation. The state pointer is
 // copied under s.mu and read after it is released, so a generation swap replaces
-// s.st wholesale and the copied pointer stays valid for this collection.
+// s.st wholesale and the copied pointer stays valid for this collection. A
+// closed guard reports not-live.
 func (s *server) bulkheadState() (BulkheadState, bool) {
 	s.mu.Lock()
-	st := s.st
+	st, closed := s.st, s.closed
 	s.mu.Unlock()
-	if st == nil || st.bulk == nil {
+	if closed || st == nil || st.bulk == nil {
 		return BulkheadState{}, false
 	}
 	stats := st.bulk.Stats()

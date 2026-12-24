@@ -131,7 +131,7 @@ gs.Run()
   │            (autowire "?",compile.go:78)——bean 型 filter 在此解析
   ├─ GatewayServer.Run(server.go:79):
   │    1. tbl.warmup() —— 首次编译;初始配置错误直接启动失败
-  │    2. tlsConfig() —— BuildServer();证书文件坏启动失败
+  │    2. Cfg.TLS.BuildServer() —— 证书文件坏启动失败
   │    3. net.Listen —— 端口冲突启动失败
   │    4. <-sig.TriggerAndWait() —— 应用就绪后才开始对外服务
   ├─ 就绪:health 翻 UP(路由表已编译,metrics.go:150-157)

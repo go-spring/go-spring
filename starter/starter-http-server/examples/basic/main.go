@@ -140,7 +140,7 @@ func runTest() {
 		smoke.Fail("session POST with token: err = %v status = %v, want 200", err, respStatus(resp))
 	}
 
-	log.Info(context.Background(), log.TagAppDef, "smoke ok: all security gates verified")
+	log.Info(log.RootFields(), log.TagAppDef, "smoke ok: all security gates verified")
 }
 
 // do sends GET base+path, carrying token as a bearer header unless it is

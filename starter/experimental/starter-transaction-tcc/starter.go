@@ -70,8 +70,6 @@
 package StarterTransactionTCC
 
 import (
-	"context"
-
 	"go-spring.org/cloud/experimental/transaction"
 	"go-spring.org/cloud/experimental/transaction/tcc"
 	"go-spring.org/log"
@@ -136,6 +134,6 @@ func newCoordinator(c Config, store transaction.Store, metrics transaction.Metri
 	if metrics != nil {
 		coord.Metrics = metrics
 	}
-	log.Info(context.Background(), log.TagAppDef, "create tcc coordinator success", log.Bool("metrics", coord.Metrics != nil))
+	log.Info(log.RootFields(), log.TagAppDef, "create tcc coordinator success", log.Bool("metrics", coord.Metrics != nil))
 	return coord, nil
 }

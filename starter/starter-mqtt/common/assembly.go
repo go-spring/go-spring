@@ -118,7 +118,7 @@ func Dial(ctx context.Context, name string, c ConnConfig, observe connstate.Obse
 	}
 	if c.Ping {
 		if err := awaitConnected(ctx, cm, c.PingTimeout); err != nil {
-			dctx, cancel := context.WithTimeout(context.Background(), time.Second)
+			dctx, cancel := context.WithTimeout(log.RootFields(), time.Second)
 			_ = cm.Disconnect(dctx)
 			cancel()
 			return nil, errutil.Explain(err, "mqtt client connect failed: %s", c.Broker)

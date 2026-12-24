@@ -119,7 +119,7 @@ func (e *Executor) Run(ctx context.Context, sig gs.ReadySignal) error {
 	}
 	go func() {
 		<-ctx.Done()
-		_ = e.srv.Shutdown(context.Background())
+		_ = e.srv.Shutdown(log.RootFields())
 	}()
 	err = e.srv.Serve(ln)
 	if errutil.IsServerClosed(err) {
@@ -136,7 +136,7 @@ func (e *Executor) Stop(ctx context.Context) error {
 }
 
 // Destroy is the bean destroy path.
-func (e *Executor) Destroy() error { return e.Stop(context.Background()) }
+func (e *Executor) Destroy() error { return e.Stop(log.RootFields()) }
 
 // prepare resolves the outbound IP once (for registration) and ensures the
 // log dir exists.
@@ -201,7 +201,7 @@ func (e *Executor) handleRun(w http.ResponseWriter, r *http.Request) {
 		writeTriggerResponse(w, 500, "no handler registered for "+p.ExecutorHandler)
 		return
 	}
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(log.RootFields())
 	entry := e.trackRunning(p.JobID, cancel)
 
 	go func() {

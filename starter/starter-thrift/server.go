@@ -128,8 +128,8 @@ func NewServerStarter(name string, instance *Instance) *ServerStarter {
 	return &ServerStarter{name: name, instance: instance}
 }
 
-// Run assembles the TSimpleServer and listens after Go-Spring signals
-// readiness. Serve blocks until Stop interrupts it.
+// Run assembles the TSimpleServer, listens, and serves once Go-Spring
+// signals readiness. Serve blocks until Stop interrupts it.
 func (s *ServerStarter) Run(ctx context.Context, sig gs.ReadySignal) error {
 	addr := s.instance.Config.Addr
 	if s.instance.Processor == nil {
@@ -148,6 +148,10 @@ func (s *ServerStarter) Run(ctx context.Context, sig gs.ReadySignal) error {
 		return err
 	}
 	s.svr = thrift.NewTSimpleServer4(s.instance.Processor, transport, transFactory, protoFactory)
+
+	if err = s.svr.Listen(); err != nil {
+		return errutil.Explain(err, "thrift: listen on %s", addr)
+	}
 
 	<-sig.TriggerAndWait()
 

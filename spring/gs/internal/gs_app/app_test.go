@@ -101,6 +101,19 @@ func (f *funcServer) PreStop(ctx context.Context) {
 	}
 }
 
+// preStopper is the seam a plain (non-server) bean is registered through: the
+// bean's declared type is the interface, the method lives on the concrete
+// value behind it — the shape a starter's constructor returns.
+type preStopper interface {
+	PreStop(ctx context.Context)
+}
+
+type funcPreStopper struct {
+	preStop func(ctx context.Context)
+}
+
+func (f *funcPreStopper) PreStop(ctx context.Context) { f.preStop(ctx) }
+
 func TestApp(t *testing.T) {
 
 	t.Run("env and default properties merge by layer", func(t *testing.T) {
@@ -431,6 +444,43 @@ func TestApp(t *testing.T) {
 		assert.That(t, preStopAt.IsZero()).False()
 		assert.That(t, stopAt.IsZero()).False()
 		assert.That(t, stopAt.After(preStopAt)).True()
+	})
+
+	t.Run("pre-stop reaches a plain bean through its interface type", func(t *testing.T) {
+		Reset()
+		t.Cleanup(Reset)
+
+		app := NewApp()
+
+		var beanPreStopAt, stopAt time.Time
+		app.c.Provide(func() (preStopper, error) {
+			return &funcPreStopper{preStop: func(ctx context.Context) {
+				beanPreStopAt = time.Now()
+			}}, nil
+		}).As[Rooter]()
+		app.c.Provide(&funcServer{
+			run: func(ctx context.Context, sig ReadySignal) error {
+				<-sig.TriggerAndWait()
+				return nil
+			},
+			stop: func(ctx context.Context) error {
+				stopAt = time.Now()
+				return nil
+			},
+		}).As[Server]()
+
+		go func() {
+			time.Sleep(50 * time.Millisecond)
+			app.ShutDown()
+		}()
+		err := app.Start()
+		assert.That(t, err).Nil()
+		// The plain bean and the funcServer, which carries a PreStop of its own.
+		assert.That(t, len(app.c.PreStoppers())).Equal(2)
+		app.WaitForShutdown()
+
+		assert.That(t, beanPreStopAt.IsZero()).False()
+		assert.That(t, stopAt.After(beanPreStopAt)).True()
 	})
 
 	t.Run("refresh properties before start", func(t *testing.T) {

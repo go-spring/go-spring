@@ -93,13 +93,13 @@ func (c *etcdCtrl) Close() {
 
 	for _, cli := range clients {
 		if err := cli.Close(); err != nil {
-			log.Warn(context.Background(), starterTag, "closing etcd client failed",
+			log.Warn(log.RootFields(), starterTag, "closing etcd client failed",
 				log.Err(err))
 		}
 	}
 
 	if len(clients) > 0 {
-		log.Info(context.Background(), starterTag, "etcd clients closed")
+		log.Info(log.RootFields(), starterTag, "etcd clients closed")
 	}
 }
 

@@ -45,8 +45,6 @@
 package StarterBatchRedis
 
 import (
-	"context"
-
 	"go-spring.org/cloud/experimental/batch"
 	"go-spring.org/log"
 	"go-spring.org/spring/conf"
@@ -80,7 +78,7 @@ func init() {
 				return errutil.Explain(nil, "batch-redis: instance %q missing required property %q",
 					name, "spring.batch-repository."+name+".client")
 			}
-			log.Debug(context.Background(), log.TagAppDef, "creating batch redis repository", func() []log.Field {
+			log.Debug(log.RootFields(), log.TagAppDef, "creating batch redis repository", func() []log.Field {
 				return []log.Field{
 					log.String("name", name),
 					log.String("client", c.Client),

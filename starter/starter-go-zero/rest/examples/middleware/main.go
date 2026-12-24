@@ -38,6 +38,7 @@ import (
 	"github.com/zeromicro/go-zero/rest/httpx"
 	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/cloud/smoke"
+	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	StarterGoZeroREST "go-spring.org/starter-go-zero/rest"
 )
@@ -133,6 +134,6 @@ func runTest() {
 
 // do sends a body-less request to the route at path.
 func do(method, path string) smoke.Resp {
-	req, _ := http.NewRequestWithContext(context.Background(), method, "http://"+addr+path, nil)
+	req, _ := http.NewRequestWithContext(log.RootFields(), method, "http://"+addr+path, nil)
 	return smoke.Do(req)
 }

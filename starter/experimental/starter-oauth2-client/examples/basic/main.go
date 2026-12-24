@@ -16,7 +16,6 @@
 package main
 
 import (
-	"context"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
@@ -31,6 +30,7 @@ import (
 	"time"
 
 	"go-spring.org/cloud/smoke"
+	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	_ "go-spring.org/starter-http-client"
 	StarterOAuth2Client "go-spring.org/starter-oauth2-client"
@@ -182,7 +182,7 @@ func main() {
 }
 
 func runTest(s *Service) {
-	ctx := context.Background()
+	ctx := log.RootFields()
 
 	// Feature 1: confidential client_credentials via HTTPClient().
 	resp, err := s.Downstream.HTTPClient().Get("http://127.0.0.1:9402/api/hello")

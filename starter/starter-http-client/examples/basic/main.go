@@ -37,7 +37,6 @@
 package main
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"net/http"
@@ -47,6 +46,7 @@ import (
 	"go-spring.org/cloud/discovery"
 	"go-spring.org/cloud/governance/dataplane/outbound/chain"
 	"go-spring.org/cloud/smoke"
+	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	_ "go-spring.org/starter-http-client"
 	"go-spring.org/starter-http-client/examples/basic/proto"
@@ -130,7 +130,7 @@ func main() {
 }
 
 func runTest() {
-	ctx := context.Background()
+	ctx := log.RootFields()
 
 	// (1) Direct address: the "direct" client is pinned to backend-A.
 	directClient := &proto.Client{Target: addrBackendA}

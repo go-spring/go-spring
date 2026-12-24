@@ -205,7 +205,6 @@ func addrKey(eps []discovery.Endpoint) string {
 	return strings.Join(addrs, ",")
 }
 
-// Close releases this backend's observability layer. The DNS mode holds no
-// watchers, but it registered gauge callbacks like every other backend, and the
-// bean destructor releases them through this.
-func (d *dnsDiscovery) Close() error { return d.obs.Close() }
+// Close releases nothing: the DNS mode holds no watchers, and the entry's
+// gauge callbacks are dropped by the bean's PreStop.
+func (d *dnsDiscovery) Close() error { return nil }

@@ -44,6 +44,7 @@ import (
 	consul "github.com/kitex-contrib/registry-consul"
 	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/cloud/smoke"
+	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	StarterKitex "go-spring.org/starter-kitex"
 	echo "go-spring.org/starter-kitex/examples/naming-consul/kitex_gen/echo"
@@ -106,7 +107,7 @@ func main() {
 // runTest asserts registration, resolution by name and deregistration against
 // the real Consul started by check.sh.
 func runTest() {
-	ctx := context.Background()
+	ctx := log.RootFields()
 	resolver, err := consul.NewConsulResolver(consulAddr())
 	if err != nil {
 		smoke.Fail("create consul resolver: %v", err)

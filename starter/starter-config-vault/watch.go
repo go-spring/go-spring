@@ -60,7 +60,7 @@ type watchCore struct {
 }
 
 func newWatchCore() watchCore {
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(log.RootFields())
 	return watchCore{
 		tracker:  refresh.NewTracker("config"),
 		listened: map[string]struct{}{},
@@ -75,7 +75,7 @@ func newWatchCore() watchCore {
 func (w *watchCore) Close() {
 	w.mu.Lock()
 	w.cancel()
-	w.ctx, w.cancel = context.WithCancel(context.Background())
+	w.ctx, w.cancel = context.WithCancel(log.RootFields())
 	wg := w.wg
 	w.wg = &sync.WaitGroup{}
 	n := len(w.listened)
@@ -85,7 +85,7 @@ func (w *watchCore) Close() {
 
 	wg.Wait()
 	if n > 0 {
-		log.Info(context.Background(), starterTag, "vault watchers stopped")
+		log.Info(log.RootFields(), starterTag, "vault watchers stopped")
 	}
 }
 

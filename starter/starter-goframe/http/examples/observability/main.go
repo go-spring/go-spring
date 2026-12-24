@@ -48,6 +48,7 @@ import (
 	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/cloud/smoke"
 	"go-spring.org/cloud/smoke/metrics"
+	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	StarterGoFrameHTTP "go-spring.org/starter-goframe/http"
 	"go.opentelemetry.io/otel"
@@ -149,7 +150,7 @@ func setupTelemetry() (*telemetry, error) {
 }
 
 func (t *telemetry) shutdown() {
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(log.RootFields(), 5*time.Second)
 	defer cancel()
 	if t.traces != nil {
 		_ = t.traces.Shutdown(ctx)

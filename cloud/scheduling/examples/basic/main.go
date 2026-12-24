@@ -24,14 +24,11 @@ import (
 	"time"
 
 	"go-spring.org/cloud/lock"
+	// Importing cloud/scheduling registers the gs.Server that collects every
+	// *scheduling.Job bean and drives it; no port is opened.
 	"go-spring.org/cloud/scheduling"
 	"go-spring.org/cloud/smoke"
 	"go-spring.org/spring/gs"
-
-	// Blank-import the scheduler starter: it registers a gs.Server that
-	// collects every *scheduling.Job bean and drives it. No network port is
-	// opened — it is a global/infrastructure starter.
-	_ "go-spring.org/starter-scheduler"
 )
 
 // Fire counters, incremented by the jobs so the smoke test can assert that each
@@ -93,7 +90,7 @@ type ExampleConfig struct {
 // whose constructor the container resolves — the same ctor-injection every
 // other bean uses. Here the injected dependency is bound config; a
 // *gormcore.DB or a client bean would ride along the same way. The constructor
-// hands the struct's Run method (a bound method value) to scheduler.NewJob.
+// hands the struct's Run method (a bound method value) to scheduling.NewJob.
 type reportWork struct {
 	limit int64
 }
@@ -117,8 +114,8 @@ func (w *reportWork) run(ctx context.Context) error {
 func main() {
 	// Every job is a bean of the cloud type *scheduling.Job, registered with
 	// gs.Provide so the container resolves its constructor's dependencies. No
-	// Export is needed: the starter collects beans of exactly this type. The
-	// job constructors are cloud types.
+	// Export is needed: the package's Server collects beans of exactly this
+	// type.
 	// No .Name here: the scheduler collects Job beans by type, and the job's
 	// identity (task name, default lock key, metric label) is the name inside
 	// NewJob — a bean name would be a second, unused name for the same thing.
@@ -174,6 +171,6 @@ func runTest() {
 		os.Exit(1)
 	}
 
-	fmt.Println("starter-scheduler smoke test passed")
+	fmt.Println("scheduling smoke test passed")
 	verifyObservability()
 }

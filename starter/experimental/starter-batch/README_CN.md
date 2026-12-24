@@ -6,7 +6,7 @@
 [`cloud/experimental/batch`](../../../cloud/experimental/batch) 定义的批处理任务——分块(chunk)长批与一次性
 Cloud Task 都覆盖。空导入后,为每个批任务注册一个 `JobDefinition`,然后要么在配置
 里打开 `run-on-startup=true`(Cloud Task),要么在另一个 server(比如
-`starter-scheduler`)里通过导出的 `*Launcher` bean 触发它。
+一个 `cloud/scheduling` job)里通过导出的 `*Launcher` bean 触发它。
 
 它属于 *global / infrastructure*(全局 / 基础设施)形态(见
 [starter/DESIGN.md](../../DESIGN.md) §2.4):不开监听端口,而是导出一个 `gs.Server`,
@@ -70,7 +70,7 @@ func main() {
 spring.batch.jobs.report.run-on-startup=true
 spring.batch.jobs.report.params.date=2026-07-19
 
-# "reconcile" 没有配置项:由其他 bean(StarterScheduler.Job、HTTP handler 等)
+# "reconcile" 没有配置项:由其他 bean(scheduling.Job、HTTP handler 等)
 # 通过注入 *Launcher 按需触发。
 ```
 
@@ -84,22 +84,29 @@ starter 支持两种触发方式,对应 Spring Batch 的两种常见用法:
 | 形态       | 触发方式                                                     | 配置                                                     |
 |------------|--------------------------------------------------------------|----------------------------------------------------------|
 | Cloud Task | 应用就绪时触发一次。                                          | `spring.batch.jobs.<name>.run-on-startup=true`           |
-| 定时批处理 | 每次 scheduler 触发(cron / fixed-rate / fixed-delay)时触发。 | `spring.scheduler.jobs.<name>.cron=…` + 注入 `*Launcher` |
+| 定时批处理 | 每次 `cloud/scheduling` 触发(cron / fixed-rate / fixed-delay)时触发。 | 一个注入 `*Launcher` 的 `*scheduling.Job` bean |
 
-对于定时形态,注册一个 `StarterScheduler.Job` 注入 `*Launcher` 并调用 `Launch`:
+对于定时形态,注册一个 `*scheduling.Job`,构造函数注入 `*Launcher`,运行体调用 `Launch`:
 
 ```go
 import (
-    "go-spring.org/starter-scheduler"
-    "go-spring.org/starter-batch"
     "go-spring.org/cloud/experimental/batch"
+    "go-spring.org/cloud/scheduling"
+    "go-spring.org/starter-batch"
 )
 
 type NightlyReconcile struct {
     Launcher *StarterBatch.Launcher `autowire:""`
 }
 
-func (n *NightlyReconcile) JobName() string { return "nightly-reconcile" }
+func NewNightlyReconcile(l *StarterBatch.Launcher) (*scheduling.Job, error) {
+    tr, err := scheduling.ParseCron("0 2 * * *")
+    if err != nil {
+        return nil, err
+    }
+    n := &NightlyReconcile{Launcher: l}
+    return scheduling.NewJob("nightly-reconcile", tr, n.Run)
+}
 
 func (n *NightlyReconcile) Run(ctx context.Context) error {
     _, err := n.Launcher.Launch(ctx, "reconcile", batch.Params{
@@ -109,15 +116,9 @@ func (n *NightlyReconcile) Run(ctx context.Context) error {
 }
 
 func main() {
-    gs.Provide(&NightlyReconcile{}).
-        Name("nightly-reconcile").
-        As[StarterScheduler.Job]()
+    gs.Provide(NewNightlyReconcile)
     gs.Run()
 }
-```
-
-```properties
-spring.scheduler.jobs.nightly-reconcile.cron=0 2 * * *
 ```
 
 启动触发与手工触发共用同一个 repository,所以无论如何触发,重启语义是一致的。

@@ -89,7 +89,7 @@ func main() {
 // runTest exercises the Greet RPC end-to-end and asserts on the echoed value.
 // scripts/smoke-test.sh greps the printed line, so keep its wording stable.
 func runTest(c *Consumer) {
-	ctx := context.Background()
+	ctx := log.RootFields()
 	want := "Hello, Dubbo-Go!"
 	// The provider registers only once it serves, and Nacos propagates the
 	// registration and its interface mapping asynchronously; retry the

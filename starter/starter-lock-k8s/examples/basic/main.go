@@ -84,7 +84,7 @@ func main() {
 			fmt.Println("The container will start, show wiring, then exit.")
 			fmt.Println("Press Ctrl+C to stop, or see deploy/ for in-cluster run.")
 		}
-		log.Info(context.Background(), log.TagAppDef, "no cluster reachable (no KUBECONFIG, not in-cluster); showing wiring only. See deploy/ to run leader election in a cluster.")
+		log.Info(log.RootFields(), log.TagAppDef, "no cluster reachable (no KUBECONFIG, not in-cluster); showing wiring only. See deploy/ to run leader election in a cluster.")
 		if !*manual {
 			go selfTerminateAfter(500 * time.Millisecond)
 		}
@@ -122,7 +122,7 @@ func main() {
 // once this instance becomes leader (or after a timeout), so the example is a
 // one-shot.
 func (d *ElectionDemo) runElection() {
-	ctx := context.Background()
+	ctx := log.RootFields()
 	if d.Locker == nil {
 		log.Error(ctx, log.TagAppDef, fmt.Errorf("locker was not injected"), "locker was not injected")
 		_ = syscall.Kill(os.Getpid(), syscall.SIGTERM)
@@ -141,7 +141,7 @@ func (d *ElectionDemo) runElection() {
 		return
 	}
 
-	runCtx, cancel := context.WithCancel(context.Background())
+	runCtx, cancel := context.WithCancel(log.RootFields())
 	go func() { _ = e.Run(runCtx) }()
 	defer cancel()
 

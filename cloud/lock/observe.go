@@ -279,7 +279,7 @@ func (l *ObservedLocker) observe(ctx context.Context, inner Lock, key string) Lo
 	// caller's request-scoped values (or passing a cancelled ctx around) for as
 	// long as the lock is held.
 	spanCtx := trace.SpanContextFromContext(ctx)
-	lossCtx := trace.ContextWithSpanContext(context.Background(), spanCtx)
+	lossCtx := trace.ContextWithSpanContext(log.RootFields(), spanCtx)
 	h := &observedLock{
 		locker:   l,
 		inner:    inner,

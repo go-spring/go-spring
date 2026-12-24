@@ -85,7 +85,7 @@ func (c *consulCtrl) Close() {
 	c.clients = map[string]consulClient{}
 	c.clientMu.Unlock()
 	if len(clients) > 0 {
-		log.Info(context.Background(), starterTag, "consul clients dropped")
+		log.Info(log.RootFields(), starterTag, "consul clients dropped")
 	}
 }
 

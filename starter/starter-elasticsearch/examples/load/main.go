@@ -30,6 +30,7 @@ import (
 
 	"go-spring.org/cloud/experimental/loadtest"
 	"go-spring.org/cloud/smoke"
+	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	StarterElasticsearch "go-spring.org/starter-elasticsearch"
 	"go-spring.org/stdlib/errutil"
@@ -56,7 +57,7 @@ func main() {
 }
 
 func runLoad(s *Service) {
-	ctx := context.Background()
+	ctx := log.RootFields()
 	doc := `{"v":"v"}`
 	op := func(ctx context.Context) error {
 		idxRes, err := s.ES.Index(indexName, strings.NewReader(doc),

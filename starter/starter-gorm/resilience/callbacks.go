@@ -149,9 +149,6 @@ func ApplyCallbacks(db *gorm.DB, exec chain.Executor, service string, opFor func
 			}
 			ctx := origCtx
 			if inTx {
-				if ctx == nil {
-					ctx = context.Background()
-				}
 				ctx = resilience.NoRetry(ctx)
 			}
 			if cfg.noRetryWhen != nil && cfg.noRetryWhen(ctx) {
@@ -172,11 +169,7 @@ func ApplyCallbacks(db *gorm.DB, exec chain.Executor, service string, opFor func
 				// actx's values (peer, span) while letting cancellation follow the
 				// caller's origCtx instead.
 				if kind == "row" || inTx {
-					base := origCtx
-					if base == nil {
-						base = context.Background()
-					}
-					tx.Statement.Context = valueCarryContext{Context: base, values: actx}
+					tx.Statement.Context = valueCarryContext{Context: origCtx, values: actx}
 				} else {
 					tx.Statement.Context = actx
 				}
@@ -228,9 +221,6 @@ func ApplyCallbacks(db *gorm.DB, exec chain.Executor, service string, opFor func
 // once, which the document owner controls.
 func runGuard(ctx context.Context, exec chain.Executor, op chain.Operation,
 	translator gorm.ErrorTranslator, call func(context.Context) error) error {
-	if ctx == nil {
-		ctx = context.Background()
-	}
 	opts := []chain.RunOption{
 		// A missing row is a normal query result.
 		chain.AsSuccess(gorm.ErrRecordNotFound),

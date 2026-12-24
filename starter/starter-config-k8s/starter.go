@@ -103,7 +103,7 @@ func (c *k8sCtrl) Close() {
 	c.clients = map[string]k8sClient{}
 	c.clientMu.Unlock()
 	if len(clients) > 0 {
-		log.Info(context.Background(), starterTag, "k8s clients dropped")
+		log.Info(log.RootFields(), starterTag, "k8s clients dropped")
 	}
 }
 

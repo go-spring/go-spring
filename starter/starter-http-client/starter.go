@@ -24,7 +24,6 @@
 package StarterHTTPClient
 
 import (
-	"context"
 	"io"
 	"net/http"
 
@@ -174,7 +173,7 @@ func newDispatchTransport(routes []*route) (*dispatchTransport, error) {
 		dt.routes[r.target] = r.rt
 	}
 	dt.install()
-	log.Info(context.Background(), log.TagAppDef, "init http client success", log.Int("routes", len(dt.routes)))
+	log.Info(log.RootFields(), log.TagAppDef, "init http client success", log.Int("routes", len(dt.routes)))
 	return dt, nil
 }
 
@@ -187,12 +186,7 @@ func assembleTransport(ctx *gs.ContextProvider, name string, c Config, backend d
 	if err = c.validate(); err != nil {
 		return nil, nil, err
 	}
-	// assembleTransport is also exercised directly by tests with a nil provider;
-	// fall back to a bare context so the driver sees a non-nil one regardless.
-	gctx := context.Background()
-	if ctx != nil {
-		gctx = ctx.Context
-	}
+	gctx := ctx.Context
 	// When in-process discovery owns the address, a configured addr can never
 	// take effect — say so instead of dropping it silently. (In mesh mode the
 	// sidecar owns discovery, so it is the service-name that is ignored; that

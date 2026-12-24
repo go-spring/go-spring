@@ -79,6 +79,7 @@ spring.kitex.compatible-unary-middleware=true
 ```
 
 示例跑在宿主机；`JAEGER_OTLP_ADDR`（默认 `127.0.0.1:4317`）指向 collector。
+自断言从 `jaeger.addr` 读 Jaeger，未设置时是 `http://127.0.0.1:16686`。
 
 ## 自断言内容
 

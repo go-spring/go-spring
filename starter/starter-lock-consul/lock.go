@@ -243,7 +243,7 @@ func newConsulLock(al *api.Lock, key, token string, leaderCh <-chan struct{}) *c
 	go func() {
 		<-leaderCh
 		if err := h.release(); err != nil {
-			log.Warn(context.Background(), log.TagAppDef, "lock-consul: release after loss failed",
+			log.Warn(log.RootFields(), log.TagAppDef, "lock-consul: release after loss failed",
 				log.String("key", key), log.Err(err))
 		}
 	}()

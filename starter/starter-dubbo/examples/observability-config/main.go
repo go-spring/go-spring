@@ -41,6 +41,7 @@ import (
 	"dubbo.apache.org/dubbo-go/v3/protocol/triple/triple_protocol"
 	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/cloud/smoke"
+	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	StarterDubbo "go-spring.org/starter-dubbo"
 	greet "go-spring.org/starter-dubbo/examples/observability-config/idl/proto"
@@ -118,7 +119,7 @@ func main() {
 // RPC metrics the filters recorded, and flushes the trace exporter so
 // check.sh can assert the span output after the process exits.
 func runTest() {
-	ctx := context.Background()
+	ctx := log.RootFields()
 	svc := dial()
 
 	// The first call retries until the server answers, so the smoke test does

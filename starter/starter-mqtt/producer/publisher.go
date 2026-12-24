@@ -30,6 +30,7 @@ import (
 	"go-spring.org/cloud/governance/dataplane/outbound/chain"
 	"go-spring.org/cloud/messaging"
 	"go-spring.org/cloud/traffic"
+	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	"go-spring.org/starter-mqtt/common"
 	"go.opentelemetry.io/otel"
@@ -176,7 +177,7 @@ func (p *Publisher) Close() error {
 	if p.cm == nil {
 		return nil
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	ctx, cancel := context.WithTimeout(log.RootFields(), time.Second)
 	defer cancel()
 	return p.cm.Disconnect(ctx)
 }

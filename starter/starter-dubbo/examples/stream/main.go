@@ -34,6 +34,7 @@ import (
 	"dubbo.apache.org/dubbo-go/v3/client"
 	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/cloud/smoke"
+	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	StarterDubbo "go-spring.org/starter-dubbo"
 	streampb "go-spring.org/starter-dubbo/examples/stream/idl/proto"
@@ -139,7 +140,7 @@ func main() {
 // bounded retry because the self-test starts with the process, before the
 // server has finished wiring.
 func runTest() {
-	ctx := context.Background()
+	ctx := log.RootFields()
 	smoke.WaitPort(addr, 5*time.Second)
 	svc := dial(addr)
 

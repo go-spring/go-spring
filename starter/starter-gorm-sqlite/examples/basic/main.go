@@ -20,7 +20,6 @@
 package main
 
 import (
-	"context"
 	"fmt"
 	"os"
 	"time"
@@ -56,7 +55,7 @@ type greeting struct {
 // runTest exercises the SQLite round trip: version query, auto-migrate,
 // create/read/transaction-update.
 func runTest(s *Service) {
-	ctx := context.Background()
+	ctx := log.RootFields()
 
 	var version string
 	if err := s.DB.WithContext(ctx).Raw("SELECT sqlite_version()").Scan(&version).Error; err != nil {

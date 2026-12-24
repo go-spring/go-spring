@@ -84,7 +84,7 @@ spring.kitex.compatible-unary-middleware=true
 ```
 
 The example runs on the host; `JAEGER_OTLP_ADDR` (default `127.0.0.1:4317`) points it at the
-collector.
+collector. The self-test reads Jaeger at `jaeger.addr`, `http://127.0.0.1:16686` unless it is set.
 
 ## What the self-test asserts
 

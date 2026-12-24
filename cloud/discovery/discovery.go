@@ -165,7 +165,7 @@ type Discovery interface {
 // refreshed DNS snapshot, a per-call tagged lookup), and a request-path read
 // owes that I/O its deadline, cancellation and trace. Adapters whose host SDK
 // offers no context (a selector callback, a static address hook) are the only
-// place that should pass context.Background().
+// place that should pass log.RootFields().
 type Resolver func(ctx context.Context) ([]Endpoint, error)
 
 // NewResolver binds the Discovery backend d to the service name, narrowed by

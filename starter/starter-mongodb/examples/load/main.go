@@ -29,6 +29,7 @@ import (
 	"time"
 
 	"go-spring.org/cloud/experimental/loadtest"
+	"go-spring.org/log"
 
 	// The two control-plane roots consume the file sources wired in source.go;
 	// a root is linked in by whoever feeds it, nothing aggregates it.
@@ -60,7 +61,7 @@ func main() {
 }
 
 func runLoad(s *Service) {
-	ctx := context.Background()
+	ctx := log.RootFields()
 	coll := s.Mongo.Database("load").Collection("kv")
 	filter := bson.M{"_id": "load"}
 	op := func(ctx context.Context) error {

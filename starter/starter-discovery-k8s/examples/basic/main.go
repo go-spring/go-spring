@@ -54,7 +54,7 @@ func main() {
 	resolveBean := gs.Provide(newResolveRunner).As[gs.Rooter]()
 	smoke.Main(func() {
 		time.Sleep(500 * time.Millisecond)
-		resolveBean.Interface().(*resolveRunner).resolve(context.Background())
+		resolveBean.Interface().(*resolveRunner).resolve(log.RootFields())
 	}, "Follow the README commands in another terminal.")
 }
 

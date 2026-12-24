@@ -148,7 +148,7 @@ func main() {
 // the states the TCC protocol guarantees, then signals shutdown. Any deviation
 // exits non-zero so check.sh fails.
 func runTest(s *OrderService) {
-	ctx := context.Background()
+	ctx := log.RootFields()
 
 	// Path 1 — commit: 3 stock + 60 balance both fit, so both confirm. The
 	// reserved amounts are finalized: available drops, nothing stays frozen.

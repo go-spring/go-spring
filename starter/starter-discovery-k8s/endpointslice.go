@@ -191,7 +191,7 @@ func (d *endpointSliceDiscovery) watchInformer(name string, e *esEntry) {
 	}
 	if _, err := informer.AddEventHandler(handler); err != nil {
 		d.obs.Synced(name, err)
-		log.Warn(context.Background(), starterTag, "discovery-k8s: informer handler registration failed; serving seed/stale snapshots",
+		log.Warn(log.RootFields(), starterTag, "discovery-k8s: informer handler registration failed; serving seed/stale snapshots",
 			log.String("system", d.obs.System()),
 			log.String("center", d.obs.Center()),
 			log.String("service", name),
@@ -207,7 +207,7 @@ func (d *endpointSliceDiscovery) watchInformer(name string, e *esEntry) {
 		h.stop()
 		err := errutil.Explain(nil, "discovery-k8s: cache sync for %q failed", name)
 		d.obs.Synced(name, err)
-		log.Warn(context.Background(), starterTag, "discovery-k8s: cache sync failed; serving seed snapshots",
+		log.Warn(log.RootFields(), starterTag, "discovery-k8s: cache sync failed; serving seed snapshots",
 			log.String("system", d.obs.System()),
 			log.String("center", d.obs.Center()),
 			log.String("service", name),
@@ -231,7 +231,7 @@ func (d *endpointSliceDiscovery) watchInformer(name string, e *esEntry) {
 			slices, err := lister.List(labels.Everything())
 			if err != nil {
 				d.obs.Synced(name, err)
-				log.Warn(context.Background(), starterTag, "discovery-k8s: refresh from the informer cache failed (keeping stale snapshot)",
+				log.Warn(log.RootFields(), starterTag, "discovery-k8s: refresh from the informer cache failed (keeping stale snapshot)",
 					log.String("system", d.obs.System()),
 					log.String("center", d.obs.Center()),
 					log.String("service", name),
@@ -272,9 +272,7 @@ func (d *endpointSliceDiscovery) Close() error {
 	for _, h := range ws {
 		h.stop()
 	}
-	// Drop this block's gauge callbacks with it: the block owns them, so nothing
-	// of it may keep reporting after it is gone.
-	return d.obs.Close()
+	return nil
 }
 
 // slicesToEndpoints flattens EndpointSlices into discovery endpoints, selecting

@@ -112,7 +112,7 @@ func getWithTimeout(ch *amqp.Channel, queue string, autoAck bool, timeout time.D
 }
 
 func runTest(s *Service) {
-	ctx := context.Background()
+	ctx := log.RootFields()
 
 	// Feature 1: Default-exchange publish/consume on queue "hello".
 	// Purge first so a leftover message from a previous run cannot poison this test.

@@ -198,7 +198,7 @@ func (d *zkDiscovery) watchLoop(name string, e *serviceEntry) {
 			// snapshot and retry arming later. Reported so the stale window is
 			// visible rather than only living inside this retry loop.
 			d.obs.Synced(name, err)
-			log.Warn(context.Background(), starterTag, "discovery-zookeeper: arm watch failed (keeping stale snapshot; retrying)",
+			log.Warn(log.RootFields(), starterTag, "discovery-zookeeper: arm watch failed (keeping stale snapshot; retrying)",
 				log.String("system", d.obs.System()),
 				log.String("center", d.obs.Center()),
 				log.String("service", name),
@@ -238,7 +238,7 @@ func (d *zkDiscovery) fetchWatches(name string, e *serviceEntry) []<-chan zk.Eve
 	children, _, err := d.conn.Children(path)
 	if err != nil {
 		d.obs.Synced(name, err)
-		log.Warn(context.Background(), starterTag, "discovery-zookeeper: list failed (keeping stale snapshot)",
+		log.Warn(log.RootFields(), starterTag, "discovery-zookeeper: list failed (keeping stale snapshot)",
 			log.String("system", d.obs.System()),
 			log.String("center", d.obs.Center()),
 			log.String("service", name),
@@ -266,7 +266,7 @@ func (d *zkDiscovery) fetchWatches(name string, e *serviceEntry) []<-chan zk.Eve
 	}
 	if readErr != nil {
 		d.obs.Synced(name, readErr)
-		log.Warn(context.Background(), starterTag, "discovery-zookeeper: refresh failed (keeping stale snapshot)",
+		log.Warn(log.RootFields(), starterTag, "discovery-zookeeper: refresh failed (keeping stale snapshot)",
 			log.String("system", d.obs.System()),
 			log.String("center", d.obs.Center()),
 			log.String("service", name),
@@ -318,7 +318,7 @@ func valuesToEndpoints(obs discovery.Observer, vals map[string][]byte) []discove
 		var v instanceValue
 		if err := json.Unmarshal(data, &v); err != nil {
 			// A malformed payload is one bad registration.Instance, not a broken snapshot.
-			log.Warn(context.Background(), starterTag, "discovery-zookeeper: skip malformed instance payload",
+			log.Warn(log.RootFields(), starterTag, "discovery-zookeeper: skip malformed instance payload",
 				log.String("system", obs.System()),
 				log.String("center", obs.Center()),
 				log.String("node", name),

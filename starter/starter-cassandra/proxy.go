@@ -32,6 +32,7 @@ import (
 
 	"github.com/gocql/gocql"
 	"go-spring.org/cloud/discovery"
+	"go-spring.org/log"
 	"go-spring.org/stdlib/errutil"
 )
 
@@ -88,7 +89,7 @@ func newProxyTranslator(ctx context.Context, entry proxyEntry, timeout time.Dura
 // Translate implements gocql.AddressTranslator: every discovered address maps
 // to the current proxy entry, with the proxy's own port rather than the node's.
 func (t *proxyTranslator) Translate(net.IP, int) (net.IP, int) {
-	ctx, cancel := context.WithTimeout(context.Background(), t.timeout)
+	ctx, cancel := context.WithTimeout(log.RootFields(), t.timeout)
 	defer cancel()
 	if a, err := t.entry(ctx); err == nil {
 		t.last.Store(&a)

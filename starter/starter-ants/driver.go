@@ -69,7 +69,7 @@ func (t *terminal) Release() { t.pool.Release() }
 type antsLogger struct{}
 
 func (antsLogger) Printf(format string, args ...any) {
-	log.Warn(context.Background(), log.TagAppDef, fmt.Sprintf(format, args...))
+	log.Warn(log.RootFields(), log.TagAppDef, fmt.Sprintf(format, args...))
 }
 
 // Driver defines how to create a Pool from configuration. It is a CONTAINER

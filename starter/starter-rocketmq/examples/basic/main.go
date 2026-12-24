@@ -70,7 +70,7 @@ func main() {
 // consumer server to deliver it back, proving the produce/push-consume round
 // trip (and trace injection/extraction plus the load-test marker) works.
 func runTest(s *Service) {
-	ctx := context.Background()
+	ctx := log.RootFields()
 
 	// Start returns before the first rebalance completes; a new group starts
 	// from the queue's last offset, so publish only once assignment is done.

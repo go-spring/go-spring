@@ -162,7 +162,7 @@ func (d *etcdDiscovery) watchLoop(name string, e *serviceEntry) {
 			return
 		}
 		d.obs.Synced(name, err)
-		log.Error(context.Background(), starterTag, err, "discovery-etcd: watch ended; re-arming",
+		log.Error(d.bgCtx, starterTag, err, "discovery-etcd: watch ended; re-arming",
 			log.String("system", d.obs.System()),
 			log.String("center", d.obs.Center()),
 			log.String("service", name),
@@ -188,12 +188,12 @@ func (d *etcdDiscovery) drainWatch(name string, e *serviceEntry, prefix string, 
 		if err := resp.Err(); err != nil {
 			return errutil.Explain(err, "discovery-etcd: watch %q cancelled", prefix)
 		}
-		fetchCtx, cancel := context.WithTimeout(context.Background(), fetchTimeout)
+		fetchCtx, cancel := context.WithTimeout(log.RootFields(), fetchTimeout)
 		eps, err := d.fetch(fetchCtx, prefix)
 		cancel()
 		if err != nil {
 			d.obs.Synced(name, err)
-			log.Warn(context.Background(), starterTag, "discovery-etcd: refresh failed (keeping stale snapshot)",
+			log.Warn(fetchCtx, starterTag, "discovery-etcd: refresh failed (keeping stale snapshot)",
 				log.String("system", d.obs.System()),
 				log.String("center", d.obs.Center()),
 				log.String("service", name),
@@ -221,7 +221,7 @@ func kvsToEndpoints(obs discovery.Observer, kvs []*mvccpb.KeyValue) []discovery.
 		var v instanceValue
 		if err := json.Unmarshal(kv.Value, &v); err != nil {
 			// A malformed payload is one bad registration.Instance, not a broken snapshot.
-			log.Warn(context.Background(), starterTag, "discovery-etcd: skip malformed instance payload",
+			log.Warn(log.RootFields(), starterTag, "discovery-etcd: skip malformed instance payload",
 				log.String("system", obs.System()),
 				log.String("center", obs.Center()),
 				log.String("key", string(kv.Key)),

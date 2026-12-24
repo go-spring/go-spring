@@ -30,6 +30,7 @@ import (
 
 	"go-spring.org/cloud/experimental/loadtest"
 	"go-spring.org/cloud/smoke"
+	"go-spring.org/log"
 	_ "go-spring.org/starter-http-client"
 	"go-spring.org/stdlib/httpclt"
 )
@@ -55,7 +56,7 @@ func main() {
 }
 
 func runLoad() {
-	ctx := context.Background()
+	ctx := log.RootFields()
 	url := "http://" + backendAddr + "/ping"
 	op := func(ctx context.Context) error {
 		req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)

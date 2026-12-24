@@ -27,6 +27,7 @@ import (
 
 	"dubbo.apache.org/dubbo-go/v3/client"
 	"dubbo.apache.org/dubbo-go/v3/protocol/rest/config"
+	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 
 	// The starter owns dubbo-go's plugins and provides the process-level
@@ -151,7 +152,7 @@ func main() {
 // runTest exercises the Greet RPC end-to-end via the typed stub
 // and asserts on the echoed value.
 func runTest(c *Consumer) {
-	ctx := context.Background()
+	ctx := log.RootFields()
 
 	want := "Hello, Dubbo-Go!"
 	resp, err := c.Svc.Greet(ctx, want)

@@ -30,10 +30,9 @@ import (
 // recordingObserver is the metric-seam fake: it records what the pool reports
 // so the wiring tests can assert the starter handed the Observer through.
 type recordingObserver struct {
-	mu          sync.Mutex
-	submits     []string
-	registered  []string
-	unregCalled int
+	mu         sync.Mutex
+	submits    []string
+	registered []string
 }
 
 func (o *recordingObserver) Submit(instance, status string) {
@@ -42,15 +41,11 @@ func (o *recordingObserver) Submit(instance, status string) {
 	o.submits = append(o.submits, instance+":"+status)
 }
 
-func (o *recordingObserver) ObserveStats(instance string, _ func() gopool.Stats) (func(), error) {
+func (o *recordingObserver) ObserveStats(instance string, _ func() gopool.Stats) error {
 	o.mu.Lock()
+	defer o.mu.Unlock()
 	o.registered = append(o.registered, instance)
-	o.mu.Unlock()
-	return func() {
-		o.mu.Lock()
-		o.unregCalled++
-		o.mu.Unlock()
-	}, nil
+	return nil
 }
 
 type recordingDriver struct {

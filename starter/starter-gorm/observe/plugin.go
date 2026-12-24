@@ -120,7 +120,7 @@ func (p *Plugin) Initialize(db *gorm.DB) error {
 // statement, and the operation is built without detail.
 func (p *Plugin) Operation(tx *gorm.DB, kind string) chain.Operation {
 	if tx == nil || tx.Statement == nil {
-		return operation(context.Background(), p.prop, p.system, kind, "")
+		return operation(log.RootFields(), p.prop, p.system, kind, "")
 	}
 	orig := p.orig[kind]
 	if orig == nil {

@@ -31,9 +31,9 @@ var _ JobDefinition = (*staticJob)(nil)
 // plain "job func" cannot express the whole graph — the app hands the runner a
 // *builder* bean and the runner calls Build to materialise the concrete Job.
 //
-// This mirrors the "app owns the work, starter owns the runner" split used by
-// starter-scheduler (see [go-spring.org/starter-scheduler].Job), adjusted for
-// the fact that steps are typed.
+// This mirrors the "app owns the work, runner owns the lifecycle" split used by
+// cloud/scheduling (its `*scheduling.Job` bean), adjusted for the fact that
+// steps are typed.
 //
 // Register a JobDefinition with [Provide]:
 //

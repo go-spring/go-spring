@@ -17,6 +17,8 @@
 package StarterDiscoveryK8s
 
 import (
+	"context"
+
 	"go-spring.org/cloud/discovery"
 	"go-spring.org/log"
 	"go-spring.org/spring/conf"
@@ -79,14 +81,21 @@ const obsSystem = "k8s"
 // registration. The implementation stays reachable through the open field.
 type Backend struct {
 	discovery.Discovery
+	obs   discovery.Observer
 	close func() error
 }
 
-// Close releases the backend's background resources — the endpointslice
-// mode's watchers, and in both modes the gauge callbacks its observer
-// registered.
+// Close releases the backend's background resources: the endpointslice
+// mode's watchers. The DNS mode holds none.
 func (b *Backend) Close() error {
 	return errutil.Explain(b.close(), "discovery-k8s: close backend")
+}
+
+// PreStop drops this entry's gauge callbacks before any server stops: the
+// entry owns them, so nothing of it may keep reporting once the process is on
+// its way down.
+func (b *Backend) PreStop(ctx context.Context) {
+	_ = b.obs.Close()
 }
 
 // newBackendBean builds the discovery backend for c. It runs at injection
@@ -95,9 +104,9 @@ func newBackendBean(ctx *gs.ContextProvider, c Config, name string, discFactory 
 	log.Debug(ctx.Context, starterTag, "creating k8s discovery backend", func() []log.Field {
 		return []log.Field{log.String("name", name), log.String("namespace", c.Namespace)}
 	})
-	d, closeFn, err := newBackend(ctx, c, name, discFactory)
+	d, obs, closeFn, err := newBackend(ctx, c, name, discFactory)
 	if err != nil {
 		return nil, errutil.Explain(err, "discovery-k8s: build backend")
 	}
-	return &Backend{Discovery: d, close: closeFn}, nil
+	return &Backend{Discovery: d, obs: obs, close: closeFn}, nil
 }

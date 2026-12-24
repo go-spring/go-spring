@@ -144,13 +144,13 @@ func newConsulBackend(c ConsulConfig, name string, discFactory discovery.Observe
 	}
 	client, err := StarterConsul.New(c.Settings)
 	if err != nil {
-		log.Error(context.Background(), starterTag, err, "create consul client failed", log.String("address", c.Address))
+		log.Error(log.RootFields(), starterTag, err, "create consul client failed", log.String("address", c.Address))
 		return nil, errutil.Explain(err, "discovery-consul: create client for %s", c.Address)
 	}
 	if c.Ping {
 		// The shared connectivity check: one catalog read (agent reachable, token
 		// valid). The budget is this entry's own `ping-timeout`.
-		ctx, cancel := context.WithTimeout(context.Background(), c.PingTimeout)
+		ctx, cancel := context.WithTimeout(log.RootFields(), c.PingTimeout)
 		defer cancel()
 		if err := client.Probe(ctx); err != nil {
 			return nil, err
@@ -169,7 +169,7 @@ func newConsulBackend(c ConsulConfig, name string, discFactory discovery.Observe
 		return nil, err
 	}
 	disc := newConsulDiscovery(client, "", obs)
-	log.Debug(context.Background(), starterTag, "consul backend ready", func() []log.Field {
+	log.Debug(log.RootFields(), starterTag, "consul backend ready", func() []log.Field {
 		return []log.Field{log.String("address", c.Address)}
 	})
 	return &consulBackend{reg: reg, disc: disc, obs: obs, regObs: regObs}, nil
@@ -182,11 +182,15 @@ func (b *consulBackend) Close() error {
 		return nil
 	}
 	b.disc.Close()
-	// Drop this entry's gauge callbacks with it: the entry owns them, so nothing
-	// of it may keep reporting after it is gone.
+	return nil
+}
+
+// PreStop drops this entry's gauge callbacks before any server stops: the
+// entry owns them, so nothing of it may keep reporting once the process is on
+// its way down.
+func (b *consulBackend) PreStop(ctx context.Context) {
 	_ = b.obs.Close()
 	_ = b.regObs.Close()
-	return nil
 }
 
 // Register publishes inst into this agent (the TTL-check heartbeat protocol,

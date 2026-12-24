@@ -17,10 +17,10 @@
 package session
 
 import (
-	"context"
 	"net/http"
 	"time"
 
+	"go-spring.org/log"
 	"go-spring.org/stdlib/randutil"
 )
 
@@ -130,7 +130,7 @@ func (m *Manager) countStoreOp(op string, err error, ok bool) {
 	} else if !ok {
 		status = "missed"
 	}
-	m.obs.Operation(context.Background(), op, status)
+	m.obs.Operation(log.RootFields(), op, status)
 }
 
 // readCookie returns the session id carried by the request, or "".

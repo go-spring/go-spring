@@ -17,8 +17,6 @@
 package StarterLuaFilter
 
 import (
-	"context"
-
 	"go-spring.org/log"
 	"go-spring.org/spring/conf"
 	"go-spring.org/spring/gs"
@@ -48,7 +46,7 @@ func init() {
 			return nil
 		})
 	})
-	log.Debug(context.Background(), starterTag, "lua filter module registered", nil)
+	log.Debug(log.RootFields(), starterTag, "lua filter module registered", nil)
 }
 
 var (

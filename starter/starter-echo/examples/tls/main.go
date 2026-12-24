@@ -42,10 +42,6 @@ import (
 	StarterEcho "go-spring.org/starter-echo"
 )
 
-// tlsFiles are the generated certificates, written by certs.Write before the
-// application starts; conf/app.properties names the same paths.
-var tlsFiles certs.Files
-
 // addr is the configured server entry's address; the smoke client dials it
 // directly.
 const addr = "127.0.0.1:18444"
@@ -68,12 +64,12 @@ func (tlsServer) Build(ctx context.Context, name string, config StarterEcho.Conf
 }
 
 func main() {
-	var err error
-	if tlsFiles, err = certs.Write("certs", certs.Options{}); err != nil {
+	files, err := certs.Write("certs", certs.Options{})
+	if err != nil {
 		smoke.Fail("write certificates: %v", err)
 	}
 	smoke.Main(func() {
-		runTest()
+		runTest(files)
 	}, "Follow the README commands in another terminal.")
 }
 
@@ -83,16 +79,16 @@ func main() {
 // handshake. The two clients are separate, so the second never reuses the
 // first's connection. A third client then speaks plain HTTP to the same port;
 // the route must not answer it.
-func runTest() {
+func runTest(files certs.Files) {
 	pool := x509.NewCertPool()
-	caPEM, err := os.ReadFile(tlsFiles.CA)
+	caPEM, err := os.ReadFile(files.CA)
 	if err != nil {
 		smoke.Fail("read CA: %v", err)
 	}
 	if !pool.AppendCertsFromPEM(caPEM) {
-		smoke.Fail("no certificate found in %s", tlsFiles.CA)
+		smoke.Fail("no certificate found in %s", files.CA)
 	}
-	pair, err := tls.LoadX509KeyPair(tlsFiles.ClientCert, tlsFiles.ClientKey)
+	pair, err := tls.LoadX509KeyPair(files.ClientCert, files.ClientKey)
 	if err != nil {
 		smoke.Fail("load client pair: %v", err)
 	}

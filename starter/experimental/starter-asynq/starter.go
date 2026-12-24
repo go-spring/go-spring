@@ -17,12 +17,11 @@
 package StarterAsynq
 
 import (
-	"context"
-
 	"github.com/hibiken/asynq"
 	"go-spring.org/cloud/actuator/health"
 	"go-spring.org/cloud/governance/dataplane/outbound"
 	observability "go-spring.org/cloud/governance/dataplane/outbound/observe"
+	"go-spring.org/log"
 	"go-spring.org/spring/conf"
 	"go-spring.org/spring/gs"
 	"go-spring.org/spring/starter"
@@ -81,7 +80,7 @@ func init() {
 			// unless the user disabled it (health=false).
 			if c.Health {
 				r.Provide(func(d Driver) (*health.Indicator, error) {
-					connOpt, err := d.RedisConnOpt(context.Background(), c)
+					connOpt, err := d.RedisConnOpt(log.RootFields(), c)
 					if err != nil {
 						return nil, err
 					}

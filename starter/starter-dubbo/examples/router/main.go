@@ -42,6 +42,7 @@ import (
 	"dubbo.apache.org/dubbo-go/v3/server"
 	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/cloud/smoke"
+	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	StarterDubbo "go-spring.org/starter-dubbo"
 )
@@ -122,7 +123,7 @@ func main() {
 // runTest proves both halves of the rule: Echo keeps working, Blocked is
 // filtered out by the condition router.
 func runTest() {
-	ctx := context.Background()
+	ctx := log.RootFields()
 
 	// Wiring constructs the client bean; smoke.Main starts this check just before
 	// that, so wait for it to appear. The provider serves the classic dubbo

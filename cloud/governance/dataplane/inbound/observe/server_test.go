@@ -35,7 +35,7 @@ func withMeter(t *testing.T) *metric.ManualReader {
 	rdr := metric.NewManualReader()
 	prev := otel.GetMeterProvider()
 	otel.SetMeterProvider(metric.NewMeterProvider(metric.WithReader(rdr)))
-	ResetInstruments()
+	resetOperationInstruments()
 	t.Cleanup(func() {
 		_ = rdr.Shutdown(context.Background())
 		otel.SetMeterProvider(prev)

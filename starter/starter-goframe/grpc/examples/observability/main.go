@@ -33,6 +33,7 @@ import (
 
 	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/cloud/smoke"
+	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	StarterGoFrameGRPC "go-spring.org/starter-goframe/grpc"
 	"go-spring.org/starter-goframe/grpc/helloworld"
@@ -115,7 +116,7 @@ func main() {
 	provider := sdktrace.NewTracerProvider(sdktrace.WithSyncer(exporter))
 	otel.SetTracerProvider(provider)
 	defer func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		ctx, cancel := context.WithTimeout(log.RootFields(), 5*time.Second)
 		defer cancel()
 		_ = provider.Shutdown(ctx)
 	}()
@@ -173,7 +174,7 @@ func waitGreet(conn *grpc.ClientConn, name string) *wrapperspb.StringValue {
 }
 
 func callGreet(conn *grpc.ClientConn, name string, timeout time.Duration) (*wrapperspb.StringValue, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	ctx, cancel := context.WithTimeout(log.RootFields(), timeout)
 	defer cancel()
 	return helloworld.Greet(ctx, conn, name, nil)
 }

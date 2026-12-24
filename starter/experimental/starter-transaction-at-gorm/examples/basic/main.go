@@ -145,12 +145,12 @@ func (s *BankService) purchase(ctx context.Context, cost, qty int, failStock boo
 	}
 
 	if err != nil {
-		if rbErr := s.coord.Rollback(context.Background(), xid); rbErr != nil {
+		if rbErr := s.coord.Rollback(log.RootFields(), xid); rbErr != nil {
 			return fmt.Errorf("business error %w; rollback error %v", err, rbErr)
 		}
 		return err
 	}
-	return s.coord.Commit(context.Background(), xid)
+	return s.coord.Commit(log.RootFields(), xid)
 }
 
 func (s *BankService) balance() int {
@@ -187,7 +187,7 @@ func main() {
 // isolation guarantee, asserting the databases end where the AT protocol
 // requires. Any deviation exits non-zero so check.sh fails.
 func runTest(s *BankService) {
-	ctx := context.Background()
+	ctx := log.RootFields()
 
 	// Path 1 — commit: debit 30 and decrement 2. Both writes succeed, the global
 	// transaction commits, both changes stick and every undo log is dropped.
@@ -235,8 +235,8 @@ func runTest(s *BankService) {
 		log.Error(ctx, log.TagAppDef, err, "isolation path: want ErrLockConflict, got")
 		os.Exit(1)
 	}
-	_ = s.coord.Rollback(context.Background(), xid2)
-	_ = s.coord.Rollback(context.Background(), xid)
+	_ = s.coord.Rollback(log.RootFields(), xid2)
+	_ = s.coord.Rollback(log.RootFields(), xid)
 	fmt.Println("isolation path OK: second global transaction rejected with ErrLockConflict")
 	verifyObservability()
 

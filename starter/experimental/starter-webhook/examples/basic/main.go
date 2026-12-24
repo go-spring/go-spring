@@ -21,7 +21,6 @@
 package main
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -30,6 +29,7 @@ import (
 	"time"
 
 	"go-spring.org/cloud/smoke"
+	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	StarterWebhook "go-spring.org/starter-webhook"
 )
@@ -69,7 +69,7 @@ func main() {
 }
 
 func runTest(s *Service, received chan map[string]any) {
-	if err := s.Notifier.Send(context.Background(), &StarterWebhook.Notification{Title: "deploy", Text: "example finished"}); err != nil {
+	if err := s.Notifier.Send(log.RootFields(), &StarterWebhook.Notification{Title: "deploy", Text: "example finished"}); err != nil {
 		fmt.Fprintln(os.Stderr, "SEND failed:", err)
 		os.Exit(1)
 	}

@@ -17,7 +17,6 @@
 package main
 
 import (
-	"context"
 	"fmt"
 	"os"
 	"time"
@@ -45,7 +44,7 @@ func main() {
 }
 
 func runTest(s *Service) {
-	ctx := context.Background()
+	ctx := log.RootFields()
 
 	// Create a collection with a float vector field (dim 8).
 	if err := s.Client.NewCollection(ctx, coll, 8); err != nil {

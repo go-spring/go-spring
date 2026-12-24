@@ -61,8 +61,6 @@
 package StarterTransactionSaga
 
 import (
-	"context"
-
 	"go-spring.org/cloud/experimental/transaction"
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
@@ -126,6 +124,6 @@ func newCoordinator(c Config, store transaction.Store, metrics transaction.Metri
 	if metrics != nil {
 		coord.Metrics = metrics
 	}
-	log.Info(context.Background(), log.TagAppDef, "create saga coordinator success", log.Bool("metrics", coord.Metrics != nil))
+	log.Info(log.RootFields(), log.TagAppDef, "create saga coordinator success", log.Bool("metrics", coord.Metrics != nil))
 	return coord, nil
 }

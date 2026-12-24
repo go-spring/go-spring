@@ -56,7 +56,7 @@ func TestDefaultDriverAssembles(t *testing.T) {
 	if _, err := loadbalanceplane.NewCenter(context.Background(), runtime.LoadBalance, source.NewPushSource(loadbalance.Settings{})); err != nil {
 		t.Fatal(err)
 	}
-	rt, _, err := assembleTransport(nil, "x", Config{Addr: "10.0.0.1:8080"}, nil, DefaultDriver{}, runtime)
+	rt, _, err := assembleTransport(&gs.ContextProvider{Context: context.Background()}, "x", Config{Addr: "10.0.0.1:8080"}, nil, DefaultDriver{}, runtime)
 	if err != nil {
 		t.Fatalf("assembleTransport with DefaultDriver failed: %v", err)
 	}
@@ -109,7 +109,7 @@ func TestCustomDriverUsed(t *testing.T) {
 	if _, err := loadbalanceplane.NewCenter(context.Background(), runtime.LoadBalance, source.NewPushSource(loadbalance.Settings{})); err != nil {
 		t.Fatal(err)
 	}
-	rt, _, err := assembleTransport(nil, "x", Config{Addr: "10.0.0.1:8080"}, nil, drv, runtime)
+	rt, _, err := assembleTransport(&gs.ContextProvider{Context: context.Background()}, "x", Config{Addr: "10.0.0.1:8080"}, nil, drv, runtime)
 	if err != nil {
 		t.Fatalf("assembleTransport failed: %v", err)
 	}

@@ -49,10 +49,6 @@ type Client struct {
 	// slot is the per-statement guard every pooled connection consults; the
 	// call chain (and the executor it owns) lives on it.
 	slot *clientSlot
-
-	// stopPoolMetrics unregisters this client's pool from the Observer on
-	// Destroy; nil when pool metrics are off (see [NewClient]).
-	stopPoolMetrics func()
 }
 
 // stats reports the pool's live accounting in the family's shape. The water
@@ -120,9 +116,10 @@ func NewClient(connector driver.Connector, c Config, runtime *outbound.Runtime) 
 	cl := &Client{DB: db, slot: slot}
 	// THE one place pool metrics are wired: when the runtime carries a pool
 	// observer, the client's Stats snapshot is registered under the service
-	// label and pulled at meter collection. [Client.Destroy] unregisters it.
+	// label and pulled at meter collection. The client releases nothing — the
+	// observer ends every registration at shutdown (see [connpool.Observer]).
 	if runtime.PoolObserver != nil {
-		cl.stopPoolMetrics = runtime.PoolObserver.RegisterPool(service, cl.stats)
+		runtime.PoolObserver.RegisterPool(service, cl.stats)
 	}
 	return cl
 }
@@ -130,12 +127,7 @@ func NewClient(connector driver.Connector, c Config, runtime *outbound.Runtime) 
 // Destroy is the gs destroy method: it closes the resilience executor and the
 // connection pool. The executor is always present — [NewClient] installs one
 // unconditionally — and its Close is best-effort; the pool's error is returned.
-// The pool's metric registration is dropped first so its final numbers stop
-// counting.
 func (o *Client) Destroy() error {
-	if o.stopPoolMetrics != nil {
-		o.stopPoolMetrics()
-	}
 	_ = o.slot.chain.Release(true)
 	return o.DB.Close()
 }

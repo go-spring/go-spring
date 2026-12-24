@@ -85,13 +85,13 @@ func (c *watchCore) Close() {
 
 	for _, w := range watchers {
 		if err := w.Close(); err != nil {
-			log.Warn(context.Background(), starterTag, "closing file watcher failed",
+			log.Warn(log.RootFields(), starterTag, "closing file watcher failed",
 				log.Err(err))
 		}
 	}
 
 	if len(watchers) > 0 {
-		log.Info(context.Background(), starterTag, "file watchers stopped")
+		log.Info(log.RootFields(), starterTag, "file watchers stopped")
 	}
 }
 
@@ -195,7 +195,7 @@ func watchLoop(w *fsnotify.Watcher, isCurrent func() bool, tracker *refresh.Trac
 			}
 		case err, ok := <-w.Errors:
 			if ok {
-				log.Warn(context.Background(), starterTag, "file watcher error", log.Err(err))
+				log.Warn(log.RootFields(), starterTag, "file watcher error", log.Err(err))
 				continue
 			}
 		}
@@ -205,7 +205,7 @@ func watchLoop(w *fsnotify.Watcher, isCurrent func() bool, tracker *refresh.Trac
 		// died on its own, and a silent exit there would hide it until restart.
 		if isCurrent() {
 			err := errutil.Explain(nil, "file watcher closed unexpectedly")
-			log.Error(context.Background(), starterTag, err, "file watcher closed; hot-reload is disabled until restart")
+			log.Error(log.RootFields(), starterTag, err, "file watcher closed; hot-reload is disabled until restart")
 		}
 		return
 	}

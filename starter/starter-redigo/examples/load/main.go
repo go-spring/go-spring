@@ -30,6 +30,7 @@ import (
 	"go-spring.org/cloud/experimental/loadtest"
 	gredis "go-spring.org/cloud/redis"
 	"go-spring.org/cloud/smoke"
+	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	_ "go-spring.org/starter-redigo" // turns spring.redis.load into a *gredis.Client
 )
@@ -53,14 +54,14 @@ func main() {
 }
 
 func runLoad(s *Service) {
-	ctx := context.Background()
+	ctx := log.RootFields()
 	op := func(ctx context.Context) error {
 		c := s.Redis
 		defer func() { _ = c.Close() }()
-		if _, err := c.NewCommand("SET", "load", "v").Result(context.Background()); err != nil {
+		if _, err := c.NewCommand("SET", "load", "v").Result(log.RootFields()); err != nil {
 			return err
 		}
-		_, err := redis.String(c.NewCommand("GET", "load").Result(context.Background()))
+		_, err := redis.String(c.NewCommand("GET", "load").Result(log.RootFields()))
 		return err
 	}
 	loadtest.Run(ctx, loadtest.Config{Concurrency: *concurrency, Duration: *duration}, op).Print(os.Stdout)

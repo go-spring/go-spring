@@ -75,7 +75,7 @@ Two customization shapes:
   processor, or to a decorator around the generated one. This is the quick-start shape.
 - **REPLACE.** Build the `Instance` your own way — `&Instance{Config: config, Processor: proc}` —
   and return it from your `Server` bean. You own the `Config` the TSimpleServer is built
-  from; the lifecycle stays with the starter (`Run` listens after the ready signal, `Stop`
+  from; the lifecycle stays with the starter (`Run` listens before the ready signal, `Stop`
   interrupts).
 
 Per-server differences live in `Config`; a server with a different processor is a different
@@ -91,9 +91,10 @@ Per-server differences live in `Config`; a server with a different processor is 
 ## Lifecycle
 
 An unknown protocol or transport, or an error from the `Server`, fails at construction.
-An instance with no processor fails at `Run`. `Run` assembles the TSimpleServer, waits for
-the readiness signal and then listens — a port conflict or a bad TLS block fails there —
-and serves until `Stop` interrupts the accept loop and waits for in-flight connections.
+An instance with no processor fails at `Run`. `Run` assembles the TSimpleServer and listens
+before the readiness signal — a port conflict or a bad TLS block fails there — and serves
+once the signal comes, until `Stop` interrupts the accept loop and waits for in-flight
+connections.
 
 ## Limits worth knowing
 

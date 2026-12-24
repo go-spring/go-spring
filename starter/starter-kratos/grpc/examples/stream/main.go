@@ -29,6 +29,7 @@ import (
 
 	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/cloud/smoke"
+	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	StarterKratosGRPC "go-spring.org/starter-kratos/grpc"
 	"google.golang.org/grpc"
@@ -168,7 +169,7 @@ func runTest() {
 	// Wait for the server to bind its listener: one round trip through the
 	// Feed stream, retried until it answers.
 	smoke.Retry(func() error {
-		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		ctx, cancel := context.WithTimeout(log.RootFields(), 2*time.Second)
 		defer cancel()
 		stream, err := conn.NewStream(ctx, &grpc.StreamDesc{StreamName: "Feed", ServerStreams: true}, "/"+serviceName+"/Feed")
 		if err != nil {
@@ -191,7 +192,7 @@ func serverStream() {
 		smoke.Fail("dial: %v", err)
 	}
 	defer conn.Close()
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(log.RootFields(), 5*time.Second)
 	defer cancel()
 
 	stream, err := conn.NewStream(ctx, &grpc.StreamDesc{StreamName: "Feed", ServerStreams: true}, "/"+serviceName+"/Feed")
@@ -224,7 +225,7 @@ func serverStream() {
 }
 
 func clientStream(conn *grpc.ClientConn) {
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(log.RootFields(), 5*time.Second)
 	defer cancel()
 
 	stream, err := conn.NewStream(ctx, &grpc.StreamDesc{StreamName: "Collect", ClientStreams: true}, "/"+serviceName+"/Collect")
@@ -250,7 +251,7 @@ func clientStream(conn *grpc.ClientConn) {
 }
 
 func bidiStream(conn *grpc.ClientConn) {
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(log.RootFields(), 5*time.Second)
 	defer cancel()
 
 	stream, err := conn.NewStream(ctx, &grpc.StreamDesc{StreamName: "Chat", ServerStreams: true, ClientStreams: true}, "/"+serviceName+"/Chat")

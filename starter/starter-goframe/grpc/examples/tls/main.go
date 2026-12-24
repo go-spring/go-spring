@@ -32,6 +32,7 @@ import (
 	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/cloud/smoke"
 	"go-spring.org/cloud/smoke/certs"
+	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	StarterGoFrameGRPC "go-spring.org/starter-goframe/grpc"
 	"go-spring.org/starter-goframe/grpc/helloworld"
@@ -40,10 +41,6 @@ import (
 	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/protobuf/types/known/wrapperspb"
 )
-
-// tlsFiles are the generated certificates, written by certs.Write before the
-// application starts; conf/app.properties names the same paths.
-var tlsFiles certs.Files
 
 func init() {
 	// One bean, one instance: the bean carries the entry's name (spring.goframe-grpc.api).
@@ -100,8 +97,7 @@ const (
 )
 
 func main() {
-	var err error
-	if tlsFiles, err = certs.Write("certs", certs.Options{RogueCA: true}); err != nil {
+	if _, err := certs.Write("certs", certs.Options{RogueCA: true}); err != nil {
 		smoke.Fail("write certificates: %v", err)
 	}
 	fmt.Println("certificates written to certs/")
@@ -176,7 +172,7 @@ func waitGreet(conn *grpc.ClientConn, name string) *wrapperspb.StringValue {
 }
 
 func callGreet(conn *grpc.ClientConn, name string, timeout time.Duration) (*wrapperspb.StringValue, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	ctx, cancel := context.WithTimeout(log.RootFields(), timeout)
 	defer cancel()
 	return helloworld.Greet(ctx, conn, name, nil)
 }

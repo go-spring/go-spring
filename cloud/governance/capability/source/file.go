@@ -83,7 +83,7 @@ func NewFileSource[T any](path string) (*FileSource[T], error) {
 	}
 	var zero T
 	src.PushSource = *NewPushSource(zero, "file:"+path)
-	src.PushSource.Push(context.Background(), Snapshot[T]{Value: cfg, Version: version})
+	src.PushSource.Push(log.RootFields(), Snapshot[T]{Value: cfg, Version: version})
 	return src, nil
 }
 

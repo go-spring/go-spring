@@ -16,18 +16,12 @@
 
 package observe
 
-// ResetInstruments drops the memoized per-prefix operation sets so the next use
-// resolves fresh ones. It exists for tests that install their own
+// resetOperationInstruments drops the memoized per-prefix operation sets so the
+// next use resolves fresh ones. It exists for tests that install their own
 // MeterProvider: the per-prefix sets are memoized, so a test running after one
 // that already resolved them would otherwise keep reporting into the earlier
 // provider. The always-on server set is resolved by [NewServerObserver] at
 // construction and needs no reset.
-func ResetInstruments() {
-	resetOperationInstruments()
-}
-
-// resetOperationInstruments drops the memoized per-prefix sets, for the same
-// reason [ResetInstruments] does.
 func resetOperationInstruments() {
 	opServerInstruments.mu.Lock()
 	defer opServerInstruments.mu.Unlock()

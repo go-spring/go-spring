@@ -280,7 +280,7 @@ func (r *consulRegistry) UpdateWeight(ctx context.Context, reg discovery.Instanc
 // are the per-instance signal an operator alerts on, and the service name is
 // what joins them to the registration metrics for the same instance.
 func (r *consulRegistry) heartbeat(id, service string, stop <-chan struct{}) {
-	ctx := context.Background()
+	ctx := log.RootFields()
 	checkID := "service:" + id
 	interval := r.ttl / 2
 	if interval <= 0 {

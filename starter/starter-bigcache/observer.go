@@ -21,6 +21,7 @@ package StarterBigCache
 
 import (
 	"context"
+	"sync"
 
 	"go-spring.org/spring/gs"
 	"go-spring.org/stdlib/errutil"
@@ -50,16 +51,17 @@ type Observer interface {
 	Operation(ctx context.Context, instance, operation, status string)
 
 	// ObserveStats registers read as the source of one cache's statistics,
-	// labelled with instance. The returned off removes it; after off the reader
-	// is never called again.
-	ObserveStats(instance string, read func() Stats) (off func(), err error)
+	// labelled with instance. The cache releases nothing: a registration is
+	// replaced by a later one under the same instance, and the observer ends
+	// every registration at shutdown, from its PreStop.
+	ObserveStats(instance string, read func() Stats) error
 }
 
 // NewOTelObserver resolves the layer's instruments and returns the default
 // OTel-backed [Observer].
 func NewOTelObserver() (Observer, error) {
 	m := otel.Meter(componentName)
-	o := &otelObserver{meter: m}
+	o := &otelObserver{meter: m, regs: make(map[string]metric.Registration)}
 
 	o.gauges = make([]metric.Int64ObservableGauge, len(statInstruments))
 	for i, inst := range statInstruments {
@@ -106,7 +108,14 @@ type otelObserver struct {
 	meter  metric.Meter
 	gauges []metric.Int64ObservableGauge
 	total  metric.Int64Counter
+
+	// regs holds one callback per cache instance; a registration under a name
+	// already present replaces the previous callback.
+	mu   sync.Mutex
+	regs map[string]metric.Registration
 }
+
+var _ gs.PreStopper = (*otelObserver)(nil)
 
 // Operation implements [Observer].
 func (o *otelObserver) Operation(ctx context.Context, instance, operation, status string) {
@@ -122,7 +131,7 @@ func (o *otelObserver) Operation(ctx context.Context, instance, operation, statu
 // by name/description/unit/kind and returns the first instrument on every later
 // creation, silently dropping the new callbacks — a process with more than one
 // cache would then report only the first.
-func (o *otelObserver) ObserveStats(instance string, read func() Stats) (func(), error) {
+func (o *otelObserver) ObserveStats(instance string, read func() Stats) error {
 	attrs := metric.WithAttributes(attribute.String("instance", instance))
 	insts := make([]metric.Observable, len(o.gauges))
 	for i, g := range o.gauges {
@@ -136,9 +145,28 @@ func (o *otelObserver) ObserveStats(instance string, read func() Stats) (func(),
 		return nil
 	}, insts...)
 	if err != nil {
-		return nil, err
+		return err
 	}
-	return func() { _ = reg.Unregister() }, nil
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	if old, ok := o.regs[instance]; ok {
+		old.Unregister()
+	}
+	o.regs[instance] = reg
+	return nil
+}
+
+// PreStop implements [gs.PreStopper]: when shutdown begins, before any server
+// stops, it unregisters every cache's callback at once. The caches themselves
+// close later, with their beans, so nothing is left reading a cache that is
+// being torn down into the final flush. Idempotent.
+func (o *otelObserver) PreStop(ctx context.Context) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	for name, reg := range o.regs {
+		reg.Unregister()
+		delete(o.regs, name)
+	}
 }
 
 // The package's default [Observer] bean: an application that contributes its

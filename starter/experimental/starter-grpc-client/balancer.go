@@ -133,7 +133,7 @@ func newConnState(label string, mgr *loadbalance.Manager) (*connState, error) {
 		}
 		return nil, nil
 	}
-	chain, err := mgr.Chain(context.Background(), src, label)
+	chain, err := mgr.Chain(log.RootFields(), src, label)
 	if err != nil {
 		return nil, err
 	}
@@ -354,7 +354,7 @@ func (b resolverBuilder) Build(target resolver.Target, cc resolver.ClientConn, _
 		return nil, errutil.Explain(nil, "grpc: discovery backend %q not found (no discovery.Discovery bean with this name; registered: %v)", backend, b.dir.Names())
 	}
 
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(log.RootFields())
 	poll := b.poll
 	if poll <= 0 {
 		poll = defaultPollInterval

@@ -265,7 +265,7 @@ func newEtcdSource[T any](seedCtx context.Context, hub *etcdHub, key string, opt
 		return nil, err
 	}
 	ps := source.NewPushSource(cfg, "etcd:"+key)
-	ps.Push(context.Background(), source.Snapshot[T]{
+	ps.Push(log.RootFields(), source.Snapshot[T]{
 		Value:   cfg,
 		Version: strconv.FormatInt(kvFirst.ModRevision, 10),
 	})

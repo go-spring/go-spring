@@ -39,10 +39,6 @@ import (
 	"trpc.group/trpc-go/trpc-go/client"
 )
 
-// tlsFiles are the generated certificates, written by certs.Write before the
-// application starts; conf/app.properties names the same paths.
-var tlsFiles certs.Files
-
 func init() {
 	gs.Provide(func() StarterTRPC.Server { return apiServer{} }).Name("trpc")
 }
@@ -68,8 +64,7 @@ func (s *GreetServiceImpl) Greet(ctx context.Context, req *greet.GreetRequest) (
 }
 
 func main() {
-	var err error
-	if tlsFiles, err = certs.Write("certs", certs.Options{DNS: []string{"localhost"}}); err != nil {
+	if _, err := certs.Write("certs", certs.Options{DNS: []string{"localhost"}}); err != nil {
 		smoke.Fail("write certificates: %v", err)
 	}
 	smoke.Main(func() {

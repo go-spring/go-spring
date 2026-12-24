@@ -168,9 +168,6 @@ type Client struct {
 	// probe's own road, bypassing the governed executor the way Envoy's health
 	// checker bypasses the filter chain (see [Client.Probe]).
 	picker loadbalance.Picker
-	// stopPoolMetrics unregisters this client's pool from the Observer on
-	// Close; nil when pool metrics are off (see [NewClient]).
-	stopPoolMetrics func()
 
 	// cmdHandler is the COMPLETE single-command chain: the governed core
 	// [Client.handle], wrapped by the user interceptors as they register
@@ -215,8 +212,9 @@ type ClientConfig struct {
 // without a resilience manager, so a client can never silently exist
 // unprotected), reads rt's traffic convention, and — when rt carries a pool
 // observer — registers the terminal's Stats snapshot under the service label. That registration is THE one place
-// pool metrics are wired, so a starter cannot forget it; [Client.Close]
-// unregisters it.
+// pool metrics are wired, so a starter cannot forget it; the client releases
+// nothing — the observer ends every registration at shutdown (see
+// [connpool.Observer]).
 func NewClient(rt *outbound.Runtime, cfg ClientConfig, terminal Terminal) *Client {
 	c := &Client{
 		exec:         rt.ExecutorFor(cfg.System, cfg.Service, cfg.Picker, cfg.TimeoutRetry),
@@ -226,7 +224,7 @@ func NewClient(rt *outbound.Runtime, cfg ClientConfig, terminal Terminal) *Clien
 		picker:       cfg.Picker,
 	}
 	if rt.PoolObserver != nil {
-		c.stopPoolMetrics = rt.PoolObserver.RegisterPool(cfg.Service, terminal.Stats)
+		rt.PoolObserver.RegisterPool(cfg.Service, terminal.Stats)
 	}
 	// The governed core is the base handler; every user layer wraps it from
 	// the outside as it registers (see [Client.Use]).
@@ -267,9 +265,6 @@ func (c *Client) UseBatch(i ...BatchInterceptor) {
 // starter's Close/Destroy — its bean destroy method — delegates here; there
 // is no separate per-starter teardown order to keep straight.
 func (c *Client) Close() error {
-	if c.stopPoolMetrics != nil {
-		c.stopPoolMetrics()
-	}
 	// An addressing surface that registered itself outside the client — a
 	// discovery-routed load-balance chain — is detached here, so a rebuilt
 	// client can take the service label again.

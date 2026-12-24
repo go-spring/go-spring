@@ -19,7 +19,10 @@ package gopool
 import (
 	"context"
 	"errors"
+	"sync"
 
+	"go-spring.org/log"
+	"go-spring.org/spring/gs"
 	"go-spring.org/stdlib/errutil"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
@@ -51,9 +54,10 @@ type Observer interface {
 	Submit(instance, status string)
 
 	// ObserveStats registers read as the source of one pool's state gauges,
-	// labelled with instance. The returned off removes it; after off the
-	// reader is never called again.
-	ObserveStats(instance string, read func() Stats) (off func(), err error)
+	// labelled with instance. The pool releases nothing: a registration is
+	// replaced by a later one under the same instance, and the observer ends
+	// every registration at shutdown, from its PreStop.
+	ObserveStats(instance string, read func() Stats) error
 }
 
 // SubmitStatus maps a [Pool.Submit] error onto the bounded status label
@@ -92,6 +96,7 @@ func NewOTelObserver() (Observer, error) {
 	o := &otelObserver{
 		meter:  m,
 		gauges: make([]metric.Int64ObservableGauge, len(statInstruments)),
+		regs:   make(map[string]metric.Registration),
 	}
 
 	for i, inst := range statInstruments {
@@ -118,10 +123,17 @@ type otelObserver struct {
 	meter   metric.Meter
 	gauges  []metric.Int64ObservableGauge
 	submits metric.Int64Counter
+
+	// regs holds one callback per pool instance; a registration under a name
+	// already present replaces the previous callback.
+	mu   sync.Mutex
+	regs map[string]metric.Registration
 }
 
+var _ gs.PreStopper = (*otelObserver)(nil)
+
 func (o *otelObserver) Submit(instance, status string) {
-	o.submits.Add(context.Background(), 1, metric.WithAttributes(
+	o.submits.Add(log.RootFields(), 1, metric.WithAttributes(
 		attribute.String("instance", instance),
 		attribute.String("status", status),
 	))
@@ -129,8 +141,8 @@ func (o *otelObserver) Submit(instance, status string) {
 
 // ObserveStats registers a per-pool callback on the shared gauges rather than
 // attaching a creation-time callback (which the OTel SDK drops on subsequent
-// creations of the same instrument descriptor).
-func (o *otelObserver) ObserveStats(instance string, read func() Stats) (func(), error) {
+// creations of the same instrument descriptor). It implements [Observer].
+func (o *otelObserver) ObserveStats(instance string, read func() Stats) error {
 	attrs := metric.WithAttributes(attribute.String("instance", instance))
 	insts := make([]metric.Observable, len(o.gauges))
 	for i, g := range o.gauges {
@@ -144,7 +156,26 @@ func (o *otelObserver) ObserveStats(instance string, read func() Stats) (func(),
 		return nil
 	}, insts...)
 	if err != nil {
-		return nil, err
+		return err
 	}
-	return func() { _ = reg.Unregister() }, nil
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	if old, ok := o.regs[instance]; ok {
+		old.Unregister()
+	}
+	o.regs[instance] = reg
+	return nil
+}
+
+// PreStop implements [gs.PreStopper]: when shutdown begins, before any server
+// stops, it unregisters every pool's callback at once. The pools themselves
+// are released later, with their beans, so nothing is left reporting a pool
+// that is being torn down into the final flush. Idempotent.
+func (o *otelObserver) PreStop(ctx context.Context) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	for name, reg := range o.regs {
+		reg.Unregister()
+		delete(o.regs, name)
+	}
 }

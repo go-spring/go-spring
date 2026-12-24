@@ -28,7 +28,6 @@
 package main
 
 import (
-	"context"
 	"fmt"
 	"os"
 	"time"
@@ -61,7 +60,7 @@ func main() {
 		Timeout: 5 * time.Second,
 	})
 	if err != nil {
-		log.Error(context.Background(), log.TagAppDef, err, "create nacos config client failed")
+		log.Error(log.RootFields(), log.TagAppDef, err, "create nacos config client failed")
 		os.Exit(1)
 	}
 	defer func() { _ = cli.Close() }()
@@ -83,7 +82,7 @@ func main() {
 // publish writes the pool.* properties to the Nacos data id through the SDK's
 // gRPC publish path (POST /nacos/v1/cs/configs is gone in Nacos 3.2+).
 func publish(cli *StarterNacos.ConfigClient, cfg PoolConfig) error {
-	ok, err := cli.PublishConfig(context.Background(), vo.ConfigParam{
+	ok, err := cli.PublishConfig(log.RootFields(), vo.ConfigParam{
 		DataId:  dataID,
 		Group:   group,
 		Content: poolProperties(cfg),

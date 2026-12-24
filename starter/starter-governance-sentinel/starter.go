@@ -28,8 +28,6 @@
 package StarterGovernanceSentinel
 
 import (
-	"context"
-
 	sentinel "github.com/alibaba/sentinel-golang/api"
 	"go-spring.org/cloud/governance/capability/ratelimit"
 	"go-spring.org/log"
@@ -49,5 +47,5 @@ func init() {
 	// and the factory indexes them by [Provider.Algorithms], not by bean name.
 	gs.Provide(func() ratelimit.Provider { return Provider{} }).
 		Name("sentinel")
-	log.Info(context.Background(), log.TagAppDef, "sentinel rate-limit provider available")
+	log.Info(log.RootFields(), log.TagAppDef, "sentinel rate-limit provider available")
 }

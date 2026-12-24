@@ -74,8 +74,6 @@ type Pool struct {
 	terminal Terminal
 	// observer receives submit outcomes; nil disables metrics.
 	observer Observer
-	// off unregisters the stats gauges on Release; nil when metrics are off.
-	off func()
 }
 
 // NewPool assembles a pool over a terminal. A nil terminal is a construction
@@ -88,16 +86,13 @@ func NewPool(name string, terminal Terminal, observer Observer) (*Pool, error) {
 	if terminal == nil {
 		return nil, errutil.Explain(nil, "gopool: nil terminal for pool %q", name)
 	}
-	p := &Pool{Name: name, terminal: terminal, observer: observer}
 	if observer != nil {
-		off, err := observer.ObserveStats(name, terminal.Stats)
-		if err != nil {
+		if err := observer.ObserveStats(name, terminal.Stats); err != nil {
 			terminal.Release()
 			return nil, errutil.Explain(err, "gopool: register stats of pool %q", name)
 		}
-		p.off = off
 	}
-	return p, nil
+	return &Pool{Name: name, terminal: terminal, observer: observer}, nil
 }
 
 // Submit schedules task on a pooled worker, mirroring goutil.Go: task
@@ -141,12 +136,8 @@ func (p *Pool) submit(run func()) error {
 // Stats returns one point-in-time snapshot of the pool's state.
 func (p *Pool) Stats() Stats { return p.terminal.Stats() }
 
-// Release closes the pool, releases all workers and unregisters the stats
-// gauges.
+// Release closes the pool and releases all workers.
 func (p *Pool) Release() {
-	if p.off != nil {
-		p.off()
-	}
 	p.terminal.Release()
 }
 

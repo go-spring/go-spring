@@ -28,6 +28,7 @@ import (
 
 	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/cloud/smoke"
+	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	StarterGoFrameGRPC "go-spring.org/starter-goframe/grpc"
 	"go-spring.org/starter-goframe/grpc/examples/basic/idl/echo"
@@ -109,7 +110,7 @@ func runTest() {
 	// api: no prefix.
 	api := newClient(apiAddr)
 	defer api.Close()
-	resp, err := echo.NewEchoServiceClient(api).Echo(context.Background(), &echo.EchoRequest{Message: "hello"})
+	resp, err := echo.NewEchoServiceClient(api).Echo(log.RootFields(), &echo.EchoRequest{Message: "hello"})
 	if err != nil {
 		smoke.Fail("api echo: %v", err)
 	}
@@ -118,7 +119,7 @@ func runTest() {
 	}
 
 	// business error: the handler's status reaches the caller unchanged.
-	_, err = echo.NewEchoServiceClient(api).Echo(context.Background(), &echo.EchoRequest{Message: "fail"})
+	_, err = echo.NewEchoServiceClient(api).Echo(log.RootFields(), &echo.EchoRequest{Message: "fail"})
 	st, ok := status.FromError(err)
 	if !ok || st.Code() != codes.InvalidArgument || st.Message() != "echo refused" {
 		smoke.Fail("business error: got %v, want InvalidArgument/echo refused", err)
@@ -128,7 +129,7 @@ func runTest() {
 	// admin: different addr, its own Server bean.
 	admin := newClient(adminAddr)
 	defer admin.Close()
-	resp, err = echo.NewEchoServiceClient(admin).Echo(context.Background(), &echo.EchoRequest{Message: "hello"})
+	resp, err = echo.NewEchoServiceClient(admin).Echo(log.RootFields(), &echo.EchoRequest{Message: "hello"})
 	if err != nil {
 		smoke.Fail("admin echo: %v", err)
 	}
@@ -146,7 +147,7 @@ func newClient(addr string) *grpc.ClientConn {
 		smoke.Fail("dial %s: %v", addr, err)
 	}
 	smoke.Retry(func() error {
-		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+		ctx, cancel := context.WithTimeout(log.RootFields(), time.Second)
 		_, err := echo.NewEchoServiceClient(conn).Echo(ctx, &echo.EchoRequest{Message: "probe"})
 		cancel()
 		return err

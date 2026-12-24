@@ -69,29 +69,33 @@ func (s *GreeterServiceImpl) SayHi(ctx context.Context, req *greetpb.SayHiReques
 	return &greetpb.SayHiReply{Greeting: "Hello, " + req.Name + "!"}, nil
 }
 
+// Endpoints is where the self-test finds Jaeger.
+type Endpoints struct {
+	JaegerAddr string `value:"${jaeger.addr:=http://127.0.0.1:16686}"`
+}
+
 func main() {
+	endpoints := gs.Provide(&Endpoints{}).As[gs.Rooter]()
+
 	smoke.Main(func() {
-		runTest()
+		time.Sleep(500 * time.Millisecond)
+		runTest(endpoints.Interface().(*Endpoints))
 	}, "Follow the README commands in another terminal.")
 }
 
-const (
-	jaegerAddr = "http://127.0.0.1:16686"
-	// serviceName is what the tracing plugin names the resource: the app and
-	// server keys of trpc_go.yaml, joined with a dot.
-	serviceName = "go-spring.starter-trpc-example-tracing"
-)
+// serviceName is what the tracing plugin names the resource: the app and
+// server keys of trpc_go.yaml, joined with a dot.
+const serviceName = "go-spring.starter-trpc-example-tracing"
 
 // runTest makes two calls — one succeeding, one failing — and reads each
 // observation backend back.
-func runTest() {
+func runTest(e *Endpoints) {
 	ctx := trpc.BackgroundContext()
 	proxy := greetpb.NewGreeterClientProxy()
 
-	smoke.Retry(func() error {
-		_, err := proxy.SayHi(ctx, &greetpb.SayHiRequest{Name: "Go-Spring"})
-		return err
-	}, 5*time.Second, "call SayHi")
+	if _, err := proxy.SayHi(ctx, &greetpb.SayHiRequest{Name: "Go-Spring"}); err != nil {
+		smoke.Fail("call SayHi: %v", err)
+	}
 	if _, err := proxy.SayHi(ctx, &greetpb.SayHiRequest{Name: "fail"}); errs.Code(err) != 12001 {
 		smoke.Fail("call SayHi(fail): got %v, want code 12001", err)
 	}
@@ -99,11 +103,11 @@ func runTest() {
 	// Jaeger: the trace of a call holds a client span, a server span and the
 	// handler's own, and the failed call is flagged as an error.
 	for start := time.Now(); ; {
-		traces := getBody(jaegerAddr + "/api/traces?service=" + serviceName + "&limit=20")
+		traces := smoke.Get(e.JaegerAddr + "/api/traces?service=" + serviceName + "&limit=20").Body
 		if ok, why := checkTraces(traces); ok {
 			break
 		} else if time.Since(start) > 20*time.Second {
-			smoke.Fail("jaeger: %s: %s", jaegerAddr, why)
+			smoke.Fail("jaeger: %s: %s", e.JaegerAddr, why)
 		}
 		time.Sleep(500 * time.Millisecond)
 	}
@@ -152,9 +156,4 @@ func checkTraces(body string) (bool, string) {
 		}
 	}
 	return false, "no trace holds a client span, a server span, the handler span and an error"
-}
-
-// getBody fetches url, a backend's own endpoint, and returns its body.
-func getBody(url string) string {
-	return smoke.Get(url).Body
 }

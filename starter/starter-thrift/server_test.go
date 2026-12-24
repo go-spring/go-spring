@@ -68,7 +68,7 @@ func TestServerStarterRunStop(t *testing.T) {
 	done := make(chan error, 1)
 	go func() { done <- server.Run(ctx, firedSignal{}) }()
 
-	// Serve listens once Run starts; retry the connect briefly.
+	// Run listens before it reports readiness; retry the connect briefly.
 	var trans thrift.TTransport
 	for {
 		sock := thrift.NewTSocketConf(addr, nil)
@@ -122,8 +122,8 @@ func TestServerStarterWithoutProcessor(t *testing.T) {
 
 // TestServerStarterTLSMisconfigured: TLS enabled without a pair fails from
 // Run, which builds the server transport before the readiness signal. Thrift
-// loads the pair on Listen, so a pair that is named but unreadable surfaces
-// from Serve instead; here none is named at all.
+// loads the pair on Listen, which is before the signal as well, so a pair
+// that is named but unreadable fails there too; here none is named at all.
 func TestServerStarterTLSMisconfigured(t *testing.T) {
 	cfg := newTestConfig("127.0.0.1:0")
 	cfg.TLS = security.TLSConfig{Enabled: true}
@@ -134,6 +134,82 @@ func TestServerStarterTLSMisconfigured(t *testing.T) {
 	err = server.Run(context.Background(), firedSignal{})
 	assert.Error(t, err).Matches("thrift: build TLS")
 }
+
+// TestServerStarterRunPortInUse: Run listens before it reports readiness, so
+// a port that is already held fails Run from Listen and readiness is never
+// reported.
+func TestServerStarterRunPortInUse(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	assert.That(t, err).Nil()
+	t.Cleanup(func() { _ = ln.Close() })
+	instance, err := NewInstance(newTestConfig(ln.Addr().String()))
+	assert.That(t, err).Nil()
+	instance.Processor = echoProcessor{}
+
+	sig := newProbeSignal(ln.Addr().String())
+	err = NewServerStarter("busy", instance).Run(context.Background(), sig)
+	assert.Error(t, err).Matches("thrift: listen on")
+	select {
+	case <-sig.fired:
+		t.Error("readiness was reported for a port in use")
+	default:
+	}
+}
+
+// TestServerStarterRunListensBeforeReady: the port accepts connections by the
+// time Run reports readiness.
+func TestServerStarterRunListensBeforeReady(t *testing.T) {
+	addr := freeAddr(t)
+	instance, err := NewInstance(newTestConfig(addr))
+	assert.That(t, err).Nil()
+	instance.Processor = echoProcessor{}
+	server := NewServerStarter("ready", instance)
+
+	sig := newProbeSignal(addr)
+	done := make(chan error, 1)
+	go func() { done <- server.Run(context.Background(), sig) }()
+	select {
+	case <-sig.fired:
+	case <-time.After(5 * time.Second):
+		t.Fatal("Run did not report readiness")
+	}
+	assert.That(t, sig.answers).True()
+
+	assert.That(t, server.Stop(context.Background())).Nil()
+	select {
+	case err := <-done:
+		assert.That(t, err).Nil()
+	case <-time.After(5 * time.Second):
+		t.Fatal("Run did not return after Stop")
+	}
+}
+
+// probeSignal is a gs.ReadySignal that tries addr once when Run reports
+// readiness and fires at once. fired is closed at that moment, and answers
+// tells whether the port accepted the connection.
+type probeSignal struct {
+	addr    string
+	fired   chan struct{}
+	answers bool
+}
+
+func newProbeSignal(addr string) *probeSignal {
+	return &probeSignal{addr: addr, fired: make(chan struct{})}
+}
+
+func (s *probeSignal) TriggerAndWait() <-chan struct{} {
+	conn, err := net.DialTimeout("tcp", s.addr, time.Second)
+	s.answers = err == nil
+	if err == nil {
+		_ = conn.Close()
+	}
+	close(s.fired)
+	ch := make(chan struct{})
+	close(ch)
+	return ch
+}
+
+var _ gs.ReadySignal = (*probeSignal)(nil)
 
 // firedSignal is a gs.ReadySignal that fires immediately so Run does not block
 // waiting for the container's readiness barrier.

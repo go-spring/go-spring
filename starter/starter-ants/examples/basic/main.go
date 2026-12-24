@@ -65,7 +65,7 @@ func main() {
 }
 
 func runTest(s *Service) {
-	ctx := context.Background()
+	ctx := log.RootFields()
 
 	// Feature 1: Submit mirrors goutil.Go — the task receives ctx and the
 	// returned handle's Wait replaces a caller-side WaitGroup. Submit 100 tasks

@@ -160,7 +160,7 @@ func (c *Consumer) consumeLoop(queue string, deliveries <-chan amqp.Delivery) {
 		// consume's identity, so the executor's consumer span nests under the
 		// producer's rather than starting a new trace root. The load-test marker
 		// the producer put in the AMQP headers is re-entered into the same ctx.
-		msgCtx := extractW3C(context.Background(), &d)
+		msgCtx := extractW3C(log.RootFields(), &d)
 		msgCtx = c.prop.Extract(msgCtx, tableCarrier(d.Headers))
 		herr := inbound.Chain(
 			func(processCtx context.Context) error {

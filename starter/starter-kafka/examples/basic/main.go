@@ -30,6 +30,7 @@ import (
 	"go-spring.org/cloud/messaging"
 	"go-spring.org/cloud/smoke"
 	"go-spring.org/cloud/smoke/telemetry"
+	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	_ "go-spring.org/starter-actuator"
 	_ "go-spring.org/starter-kafka/consumer"
@@ -69,7 +70,7 @@ func main() {
 }
 
 func runTest(s *Service) {
-	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	ctx, cancel := context.WithTimeout(log.RootFields(), 20*time.Second)
 	defer cancel()
 
 	// Let consumer group assignment settle before publishing.

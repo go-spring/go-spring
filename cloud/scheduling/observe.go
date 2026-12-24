@@ -188,7 +188,7 @@ func statusOf(ev event) string {
 // is routine under multi-replica de-duplication — at Debug.
 func recordLog(ev event) {
 	status := statusOf(ev)
-	ctx := context.Background()
+	ctx := log.RootFields()
 	fields := []log.Field{
 		log.String("job", ev.Name),
 		log.String("status", status),
@@ -218,7 +218,7 @@ func recordLog(ev event) {
 // when the fire was simply dropped.
 func recordSkip(scheduled time.Time, name, reason string, err error, obs Observer) {
 	if obs != nil {
-		obs.Skipped(context.Background(), name, reason)
+		obs.Skipped(log.RootFields(), name, reason)
 	}
 	recordLog(event{Name: name, Scheduled: scheduled, Skipped: true, Reason: reason, Err: err})
 }

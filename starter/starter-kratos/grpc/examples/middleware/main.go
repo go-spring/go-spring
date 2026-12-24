@@ -33,6 +33,7 @@ import (
 	ktransport "github.com/go-kratos/kratos/v2/transport"
 	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/cloud/smoke"
+	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	StarterKratosGRPC "go-spring.org/starter-kratos/grpc"
 	"google.golang.org/grpc"
@@ -192,7 +193,7 @@ func assertTag(addr, want string) {
 	resp := new(wrapperspb.StringValue)
 	var md metadata.MD
 	for start := time.Now(); ; {
-		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		ctx, cancel := context.WithTimeout(log.RootFields(), 2*time.Second)
 		err = conn.Invoke(ctx, "/middleware.Tag/Get", &wrapperspb.StringValue{}, resp, grpc.Header(&md))
 		cancel()
 		if err == nil || time.Since(start) > 8*time.Second {

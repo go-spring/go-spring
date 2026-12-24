@@ -457,7 +457,7 @@ to record it.
 | Startup fails: `bigcache: create instance "<name>": ...` | The raw cache could not be built — most often `shards` not a power of two | Fix the value for that instance. |
 | Startup fails: `bigcache: create gauge "<metric>": ...` | A custom `MeterProvider` refused an instrument (process-wide) | Check the OTel setup; the named instrument is the one refused. |
 | Gauges all zero while `Len()` works | `stats-enabled` was set to `false` | Turn it back on for instances you watch. |
-| Gauges vanished after a shutdown/restart cycle | `Close` unregistered them and closed the cache | Expected — the registration's lifetime is the cache's. |
+| Gauges vanished after a shutdown/restart cycle | The observer's `PreStop` unregistered every cache's gauges when shutdown began | Expected — a registration lives until shutdown begins, not until the cache closes. |
 | Panic: "close of closed channel" | `Close()` called twice | Call `Close()` once; it is the container's path too. |
 | Values truncated / realloc churn | `max-entry-size` under-guessed | It is a pre-allocation hint — size it to real entries. |
 | Entries disappear early | `hard-max-cache-size` cap evicting the oldest | Raise or remove the cap. |

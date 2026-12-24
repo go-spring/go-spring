@@ -1148,8 +1148,7 @@ baseline (its identity, wire vocabulary, error catalog, standard drivers).
     nothing to bind them to.
   - *delegation* — signals come wholly from a shared layer (`http-client`,
     `oauth2-client`, the four `lock` backends, the three `transaction` backends,
-    `scheduler` — whose signals live in `cloud/scheduling` — the config
-    providers, the discovery backends); what is checked is that the wiring is
+    the config providers, the discovery backends); what is checked is that the wiring is
     still there.
   - *forward list* — components that must be instrumented. The model discovers
     members by the signals they already carry, so a component that was never

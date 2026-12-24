@@ -17,7 +17,6 @@
 package StarterOAuth2ResourceServer
 
 import (
-	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rsa"
@@ -148,7 +147,7 @@ func (c *jwksCache) key(kid string) (any, error) {
 			}
 			// Serve the cached keys across a failed refresh, but say so: a
 			// long-lived refresh failure silently keeps rotated-out keys valid.
-			log.Warn(context.Background(), log.TagAppDef, "oauth2-resourceserver: JWKS reload failed, serving cached keys",
+			log.Warn(log.RootFields(), log.TagAppDef, "oauth2-resourceserver: JWKS reload failed, serving cached keys",
 				log.String("url", c.url), log.Err(err))
 		}
 	}

@@ -34,6 +34,7 @@ import (
 	"go-spring.org/cloud/discovery"
 	"go-spring.org/cloud/governance/dataplane/outbound"
 	"go-spring.org/cloud/security"
+	"go-spring.org/log"
 	"go-spring.org/stdlib/errutil"
 )
 
@@ -229,9 +230,9 @@ func withHost(uri, addr string) (string, error) {
 // exactly as it was rather than handing it an empty router list to fail on.
 func liveRouterAddresses(resolve discovery.Resolver) neo4j.ServerAddressResolver {
 	// The driver's address-resolver hook carries no context, so this is one of
-	// the adapter boundaries that supplies context.Background() itself.
+	// the adapter boundaries that supplies log.RootFields() itself.
 	return func(current neo4j.ServerAddress) []neo4j.ServerAddress {
-		eps, err := resolve(context.Background())
+		eps, err := resolve(log.RootFields())
 		if err != nil {
 			return []neo4j.ServerAddress{current}
 		}

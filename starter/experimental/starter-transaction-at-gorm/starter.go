@@ -69,8 +69,6 @@
 package StarterTransactionATGorm
 
 import (
-	"context"
-
 	"go-spring.org/cloud/experimental/transaction"
 	"go-spring.org/cloud/experimental/transaction/at"
 	"go-spring.org/log"
@@ -135,6 +133,6 @@ func newCoordinator(c Config, lock at.GlobalLock, store transaction.Store) *at.A
 	coord := at.NewCoordinator()
 	coord.Lock = lock
 	coord.Store = store
-	log.Debug(context.Background(), log.TagAppDef, "creating at coordinator", nil)
+	log.Debug(log.RootFields(), log.TagAppDef, "creating at coordinator", nil)
 	return coord
 }

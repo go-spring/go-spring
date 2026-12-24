@@ -39,7 +39,6 @@
 package main
 
 import (
-	"context"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -90,7 +89,7 @@ func main() {
 const initialConfig = "pool.max-idle=4\npool.max-conn-age=2s\n"
 
 func runTest(p *Pool) {
-	ctx := context.Background()
+	ctx := log.RootFields()
 	fail := func(format string, args ...any) {
 		log.Error(ctx, log.TagAppDef, errutil.Explain(nil, format, args...), "self-test failed")
 		os.Exit(1)

@@ -27,6 +27,7 @@ import (
 
 	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/cloud/smoke"
+	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	StarterGRPCServer "go-spring.org/starter-grpc-server"
 	"go-spring.org/starter-grpc-server/examples/basic/idl/proto"
@@ -91,7 +92,7 @@ func main() {
 
 // runTest performs a real Echo call and a health check; fail exits non-zero.
 func runTest() {
-	ctx := context.Background()
+	ctx := log.RootFields()
 
 	conn, err := grpc.NewClient(appAddr, grpc.WithTransportCredentials(insecure.NewCredentials()))
 	if err != nil {

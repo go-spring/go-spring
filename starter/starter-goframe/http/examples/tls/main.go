@@ -44,13 +44,9 @@ import (
 	StarterGoFrameHTTP "go-spring.org/starter-goframe/http"
 )
 
-// tlsFiles are the generated certificates, written by certs.Write before the
-// application starts; conf/app.properties names the same paths.
-var tlsFiles certs.Files
-
 func init() {
 	// One bean, one instance: the bean carries the entry's name (spring.goframe-http.api).
-	// Its certificate paths are relative to this directory; the init below
+	// Its certificate paths are relative to this directory; smoke.Main
 	// chdirs there. The starter has already set the entry's addr; enabling
 	// HTTPS makes ghttp move it to the HTTPS listener and drop the plaintext
 	// one at Start, so the port serves TLS only.
@@ -81,12 +77,12 @@ const (
 )
 
 func main() {
-	var err error
-	if tlsFiles, err = certs.Write("certs", certs.Options{RogueCA: true}); err != nil {
+	files, err := certs.Write("certs", certs.Options{RogueCA: true})
+	if err != nil {
 		smoke.Fail("write certificates: %v", err)
 	}
 	smoke.Main(func() {
-		runTest()
+		runTest(files)
 	}, "curl --cacert certs/ca.crt https://127.0.0.1:18443/hello")
 
 	// smoke.Main returns after the container has shut down. The listener must be
@@ -100,7 +96,7 @@ func main() {
 // client verifying against the wrong CA fails the handshake. The trusted
 // request is repeated at the end, so a failed handshake cannot leave the
 // server broken.
-func runTest() {
+func runTest(files certs.Files) {
 	trusted := newTLSClient("certs/ca.crt")
 
 	status, body := waitForTLS(trusted, base+"/hello")
@@ -127,7 +123,7 @@ func runTest() {
 
 	// The self-test trusts a CA that did not sign the server certificate, so
 	// verification fails in the handshake.
-	rogue := newTLSClient(tlsFiles.RogueCA)
+	rogue := newTLSClient(files.RogueCA)
 	_, _, err = get(rogue, base+"/hello")
 	if err == nil {
 		smoke.Fail("a client trusting the wrong CA completed the request")
@@ -148,7 +144,7 @@ func runTest() {
 	fmt.Println("HTTPS still serving after rejected handshakes")
 }
 
-// newTLSClient returns a client that trusts the CA in tlsFiles.CA and verifies the
+// newTLSClient returns a client that trusts the CA in caFile and verifies the
 // server name from the URL. It disables proxy lookup so the example always
 // dials the local listener.
 func newTLSClient(caFile string) *http.Client {

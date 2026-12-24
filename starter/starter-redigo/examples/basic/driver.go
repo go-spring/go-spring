@@ -43,7 +43,7 @@ type AnotherRedisDriver struct {
 // then customize the pool via its public API. The runtime carries the
 // container's facilities, applied inside NewClient.
 func (d AnotherRedisDriver) CreateClient(ctx context.Context, name string, config StarterRedigo.Config, runtime *outbound.Runtime) (*gredis.Client, error) {
-	log.Info(context.Background(), log.TagAppDef, "AnotherRedisDriver::CreateClient", log.String("external", d.external))
+	log.Info(ctx, log.TagAppDef, "AnotherRedisDriver::CreateClient", log.String("external", d.external))
 	return StarterRedigo.DefaultDriver{}.CreateClient(ctx, name, config, runtime)
 }
 

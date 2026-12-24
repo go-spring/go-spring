@@ -23,7 +23,7 @@
 | --- | --- | --- |
 | 问题 | **这一次调用**发生了什么：状态、耗时、错误类型、值不值得记录？ | **这个器官**现在持有什么状态？ |
 | 输入 | 调用的结果与 `Recorder` | 器官自己的字段 |
-| 生命周期 | 一次调用 | 器官实例（`Close` 时反注册） |
+| 生命周期 | 一次调用 | 器官实例（`PreStop` 时反注册） |
 | 发布方式 | 每次调用（span、指标、日志） | 每次采集，拉取（observable 仪器） |
 | 所在包 | `outbound/observe`、`inbound/observe` | `inbound/admission`、`../capability/loadbalance`、`../../discovery` |
 
@@ -42,7 +42,8 @@
    不需要与之保持同步的 gauge，也不需要把按规则的 key 变成 label。
 3. **能力包不 import 任何 observability SDK。** 它们只暴露只读访问器
    （`Breaker.Stats`、`Bulkhead.Stats`）；确有自己序列需求的器官（状态无法从调用结果
-   派生），自己注册 observable 回调，并在 `Close` 时反注册。不存在跨层状态 listener，
+   派生），自己注册 observable 回调，并在 `PreStop` 时反注册（gs.PreStopper，在所有 server
+   停止之前）。不存在跨层状态 listener，
    `chain.Executor` 上也没有状态查询方法。
 
 ## 谁发布什么

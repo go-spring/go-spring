@@ -36,6 +36,12 @@
 // entirely in-process; when the same job must run on only one replica of a
 // multi-replica deployment, attach a [lock.Locker] to the [Job] (see
 // [WithLock]) so only the lock holder executes each fire.
+//
+// Inside a Go-Spring application the package wires itself in: importing it
+// registers a [Server] that drives every [Job] bean once the application is
+// ready, so the application only registers its job constructors (each
+// returning a *Job) and imports nothing else. Without the container, drive a
+// [Scheduler] by hand through Start and Stop.
 package scheduling
 
 import (
@@ -623,7 +629,7 @@ func (t *task) runOnce(parent context.Context, scheduled time.Time) {
 	finish := time.Now()
 	endRun(span, err)
 	if t.obs != nil {
-		t.obs.Run(context.Background(), t.job.name, statusOfRun(err),
+		t.obs.Run(log.RootFields(), t.job.name, statusOfRun(err),
 			finish.Sub(start), start.Sub(scheduled))
 	}
 

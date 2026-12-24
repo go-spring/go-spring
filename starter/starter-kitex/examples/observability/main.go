@@ -46,6 +46,7 @@ import (
 	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/cloud/smoke"
 	"go-spring.org/cloud/smoke/metrics"
+	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	StarterKitex "go-spring.org/starter-kitex"
 	echo "go-spring.org/starter-kitex/examples/observability/kitex_gen/echo"
@@ -53,9 +54,8 @@ import (
 )
 
 const (
-	// addr and serviceName match conf/app.properties. The client talks to the
-	// instance directly; no registry is involved.
-	addr        = "127.0.0.1:8893"
+	// serviceName is the name the traces are exported under and the self-test
+	// queries them by.
 	serviceName = "starter-kitex-examples/observability"
 
 	// metricsAddr is the address NewServerTracer serves the Prometheus text
@@ -63,7 +63,6 @@ const (
 	metricsAddr = "127.0.0.1:9090"
 	metricsPath = "/metrics"
 
-	jaegerAddr = "http://127.0.0.1:16686"
 	// serverSpanName is what the OpenTelemetry middleware names the server
 	// span: <thrift namespace>.<service>/<method>.
 	serverSpanName = "echo.EchoService/Echo"
@@ -103,6 +102,12 @@ func (s *EchoServiceImpl) Echo(ctx context.Context, req *echo.EchoRequest) (*ech
 	return &echo.EchoResponse{Message: "Hello, " + req.Message}, nil
 }
 
+// Endpoints is where the self-test finds this example's server and Jaeger.
+type Endpoints struct {
+	ServerAddr string `value:"${spring.kitex.addr}"`
+	JaegerAddr string `value:"${jaeger.addr:=http://127.0.0.1:16686}"`
+}
+
 func main() {
 	// The provider installs the global tracer provider the suites read when
 	// they are constructed. The suite and the provider are separate: the
@@ -116,11 +121,14 @@ func main() {
 		provider.WithEnableMetrics(false),
 		provider.WithInsecure(),
 	)
-	defer func() { _ = otelProvider.Shutdown(context.Background()) }()
+	defer func() { _ = otelProvider.Shutdown(log.RootFields()) }()
+
+	endpoints := gs.Provide(&Endpoints{}).As[gs.Rooter]()
 
 	smoke.Main(func() {
-		runTest()
-	}, "The observability server listens on "+addr+"; metrics on http://"+metricsAddr+metricsPath+", traces in Jaeger at "+jaegerAddr+".")
+		time.Sleep(500 * time.Millisecond)
+		runTest(endpoints.Interface().(*Endpoints))
+	}, "The observability server listens on spring.kitex.addr; metrics on http://"+metricsAddr+metricsPath+", traces in Jaeger at jaeger.addr.")
 }
 
 // otlpAddr returns the OTLP gRPC endpoint Jaeger's collector listens on.
@@ -132,9 +140,10 @@ func otlpAddr() string {
 }
 
 // runTest makes a few calls, then reads both observation backends.
-func runTest() {
-	ctx := context.Background()
-	clientOpts := []client.Option{client.WithHostPorts(addr)}
+func runTest(e *Endpoints) {
+	ctx := log.RootFields()
+	// The client talks to the instance directly; no registry is involved.
+	clientOpts := []client.Option{client.WithHostPorts(e.ServerAddr)}
 	// The client suite adds the middleware that starts the client span and
 	// injects its context, plus the meta handlers the server side expects.
 	clientOpts = append(clientOpts, tracing.NewClientSuite().Options()...)
@@ -143,12 +152,9 @@ func runTest() {
 		smoke.Fail("create client: %v", err)
 	}
 
-	// Kitex binds the listener inside Run, so the first calls can race the
-	// server becoming ready.
-	smoke.Retry(func() error {
-		_, err := cli.Echo(ctx, &echo.EchoRequest{Message: "warmup"})
-		return err
-	}, 5*time.Second, "call before the assertions")
+	if _, err := cli.Echo(ctx, &echo.EchoRequest{Message: "warmup"}); err != nil {
+		smoke.Fail("call Echo(warmup): %v", err)
+	}
 
 	// A few calls, so the counter's value is larger than the readiness call.
 	for i := 0; i < 3; i++ {
@@ -163,7 +169,7 @@ func runTest() {
 	fmt.Println("calls: 3 Echo calls succeeded")
 
 	// ---- metrics: the server tracer counted the calls ----
-	body := getBody("http://" + metricsAddr + metricsPath)
+	body := smoke.Get("http://" + metricsAddr + metricsPath).Body
 	// Names come from monitor-prometheus' tracer.go: kitex_server_throughput
 	// and kitex_server_latency_us, labelled caller/callee/method/status/retry.
 	for _, want := range []string{
@@ -185,11 +191,11 @@ func runTest() {
 
 	// ---- tracing: Jaeger indexed the server span of a call ----
 	for start := time.Now(); ; {
-		traces := getBody(jaegerAddr + "/api/traces?service=" + serviceName + "&limit=20")
+		traces := smoke.Get(e.JaegerAddr + "/api/traces?service=" + serviceName + "&limit=20").Body
 		if ok, why := checkTraces(traces); ok {
 			break
 		} else if time.Since(start) > 30*time.Second {
-			smoke.Fail("jaeger: %s: %s", jaegerAddr, why)
+			smoke.Fail("jaeger: %s: %s", e.JaegerAddr, why)
 		}
 		time.Sleep(500 * time.Millisecond)
 	}
@@ -231,11 +237,4 @@ func checkTraces(body string) (bool, string) {
 		}
 	}
 	return false, fmt.Sprintf("no server span %q; spans seen: %s", serverSpanName, strings.Join(names, ", "))
-}
-
-// getBody fetches url, an OTel collector's own endpoint, and returns its body;
-// the status is the caller's to judge, since a collector still starting up
-// answers differently.
-func getBody(url string) string {
-	return smoke.Get(url).Body
 }

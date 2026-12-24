@@ -50,11 +50,6 @@ const (
 type statObserver struct {
 	obs  Observer
 	name string
-
-	// off removes this cache's statistics reader. Its lifetime is the cache's —
-	// [statObserver.close] takes it away — because the values the gauges report
-	// come from this cache. Leaving it would report a destroyed cache and pin it.
-	off func()
 }
 
 // newStatObserverWith is the injection point: obs may be nil, which disables
@@ -64,7 +59,7 @@ func newStatObserverWith(client *bigcache.BigCache, name string, obs Observer) *
 	if obs == nil {
 		return o
 	}
-	if off, err := obs.ObserveStats(name, func() Stats {
+	_ = obs.ObserveStats(name, func() Stats {
 		s := client.Stats()
 		return Stats{
 			Hits:         s.Hits,
@@ -75,20 +70,8 @@ func newStatObserverWith(client *bigcache.BigCache, name string, obs Observer) *
 			Entries:      int64(client.Len()),
 			Capacity:     int64(client.Capacity()),
 		}
-	}); err == nil {
-		o.off = off
-	}
+	})
 	return o
-}
-
-// close takes away this cache's statistics registration. It comes first on the
-// way down: once the cache is closed its statistics are meaningless, and a
-// registration left behind would both report a dead cache and pin it.
-func (o *statObserver) close() {
-	if o.off != nil {
-		o.off()
-		o.off = nil
-	}
 }
 
 // statusOf maps an outcome to the metric's status axis. A miss is not a failure:

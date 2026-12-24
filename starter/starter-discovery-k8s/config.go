@@ -121,31 +121,33 @@ func (c Config) validate() error {
 	return nil
 }
 
-// newBackend builds the mode implementation for the given Config, with the
-// function that releases its background resources.
-func newBackend(ctx *gs.ContextProvider, c Config, name string, discFactory discovery.ObserverFactory) (discovery.Discovery, func() error, error) {
+// newBackend builds the mode implementation for the given Config, the entry's
+// observer, and the function that releases its background resources. The
+// observer is handed back separately: its callbacks are dropped from the
+// bean's PreStop, before any server stops, not with the background resources.
+func newBackend(ctx *gs.ContextProvider, c Config, name string, discFactory discovery.ObserverFactory) (discovery.Discovery, discovery.Observer, func() error, error) {
 	if err := c.validate(); err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	if discFactory == nil {
-		return nil, nil, errutil.Explain(nil, "discovery: observer factory is required")
+		return nil, nil, nil, errutil.Explain(nil, "discovery: observer factory is required")
 	}
 	obs, err := discFactory.New(obsSystem, name)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	switch c.Mode {
 	case ModeDNS:
 		d := newDNSDiscovery(c, nil, obs)
-		return d, d.Close, nil
+		return d, obs, d.Close, nil
 	case ModeEndpointSlice:
 		d, err := newEndpointSliceDiscovery(c, obs)
 		if err != nil {
-			return nil, nil, err
+			return nil, nil, nil, err
 		}
-		return d, d.Close, nil
+		return d, obs, d.Close, nil
 	default:
 		// Unreachable: validate already rejected unknown modes.
-		return nil, nil, errutil.Explain(nil, "discovery-k8s: invalid mode %q", c.Mode)
+		return nil, nil, nil, errutil.Explain(nil, "discovery-k8s: invalid mode %q", c.Mode)
 	}
 }

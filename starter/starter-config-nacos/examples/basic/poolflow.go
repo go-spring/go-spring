@@ -29,7 +29,6 @@ package main
 //  5. watch a connection under the current config be reused
 
 import (
-	"context"
 	"fmt"
 	"os"
 	"time"
@@ -48,7 +47,7 @@ func poolProperties(c PoolConfig) string {
 // the backend the pool imports its config from, and returns once it is visible
 // to the provider's watcher.
 func runPoolTest(p *Pool, publish func(PoolConfig) error) {
-	ctx := context.Background()
+	ctx := log.RootFields()
 	fail := func(format string, args ...any) {
 		log.Error(ctx, log.TagAppDef, errutil.Explain(nil, format, args...), "self-test failed")
 		os.Exit(1)

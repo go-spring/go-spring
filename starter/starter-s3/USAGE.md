@@ -178,8 +178,9 @@ gs.Run()
   │    │      straight to the pool (no executor); unreachable endpoint or rejected credentials
   │    │      abort startup and release the client (Destroy)
   ├─ Run / serve: readyz folds in every s3:<name> indicator (needs starter-actuator)
-  └─ SIGTERM: Destroy() unregisters the pool metrics, closes idle connections,
-        closes the resilience executor; minio holds no session to close
+  └─ SIGTERM: the pool observer's PreStop unregisters every pool metric at once;
+        Destroy() then closes idle connections and the resilience executor;
+        minio holds no session to close
 ```
 
 ### 2.2 Why the dynamicTransport exists (rationale from source)

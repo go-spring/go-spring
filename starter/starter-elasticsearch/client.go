@@ -36,6 +36,7 @@ import (
 	"go-spring.org/cloud/governance/dataplane/outbound/loadbalance"
 	"go-spring.org/cloud/governance/dataplane/outbound/resilience"
 	"go-spring.org/cloud/traffic"
+	"go-spring.org/log"
 	"go-spring.org/stdlib/errutil"
 )
 
@@ -186,7 +187,7 @@ func NewClient(client *elasticsearch.Client, transport http.RoundTripper, cfg Co
 // endpoint itself and there is nothing for go-spring to choose.
 func pickerFor(cfg Config, serviceLabel string, runtime *outbound.Runtime) (loadbalance.Picker, error) {
 	if runtime.UsesDiscovery(cfg.ServiceName) {
-		return runtime.DiscoveryChain(context.Background(), "elasticsearch", cfg.Discovery, cfg.ServiceName, cfg.Scheme)
+		return runtime.DiscoveryChain(log.RootFields(), "elasticsearch", cfg.Discovery, cfg.ServiceName, cfg.Scheme)
 	}
 	if len(cfg.Addresses) == 0 {
 		return nil, nil
@@ -263,7 +264,7 @@ func (c *Client) Destroy() error {
 	if c.exec != nil {
 		_ = c.exec.Close()
 	}
-	return c.Client.Close(context.Background())
+	return c.Client.Close(log.RootFields())
 }
 
 // dynamicTransport is a thin http.RoundTripper indirection whose behavior can

@@ -44,6 +44,7 @@ import (
 	"go-spring.org/cloud/discovery"
 	"go-spring.org/cloud/governance/dataplane/outbound/loadbalance"
 	balancer "go-spring.org/cloud/loadbalance"
+	"go-spring.org/log"
 	StarterGRPCClient "go-spring.org/starter-grpc-client"
 	"go-spring.org/starter-grpc-client/examples/basic/idl/proto"
 	"google.golang.org/grpc"
@@ -130,7 +131,7 @@ func send(client proto.EchoServiceClient, n int) (map[string]int, int) {
 	hits := map[string]int{}
 	errs := 0
 	for range n {
-		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		ctx, cancel := context.WithTimeout(log.RootFields(), 2*time.Second)
 		resp, err := client.Echo(ctx, &proto.EchoRequest{Message: "hi"})
 		cancel()
 		if err != nil {
@@ -148,7 +149,7 @@ func waitReady(client proto.EchoServiceClient, want int) {
 	seen := map[string]bool{}
 	deadline := time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {
-		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+		ctx, cancel := context.WithTimeout(log.RootFields(), time.Second)
 		resp, err := client.Echo(ctx, &proto.EchoRequest{Message: "warmup"})
 		cancel()
 		if err == nil {
@@ -197,7 +198,7 @@ func main() {
 	// by the global base, knobs included. The ejection cap defaults to 10% of
 	// the pool, which rounds down to zero endpoints here, so a three-endpoint
 	// pool needs the cap lifted to evict one.
-	lbMgr.Apply(context.Background(), loadbalance.Settings{Rules: []loadbalance.Rule{{
+	lbMgr.Apply(log.RootFields(), loadbalance.Settings{Rules: []loadbalance.Rule{{
 		Service: StarterGRPCClient.GovernLabel("echo"),
 		Selection: loadbalance.Selection{
 			Balancer:           balancer.RoundRobin,

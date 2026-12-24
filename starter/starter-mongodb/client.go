@@ -39,6 +39,7 @@ import (
 	"go-spring.org/cloud/governance/capability/label"
 	"go-spring.org/cloud/governance/dataplane/outbound"
 	"go-spring.org/cloud/governance/dataplane/outbound/resilience"
+	"go-spring.org/log"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
@@ -176,7 +177,7 @@ func (c *Client) WithTransaction(ctx context.Context, fn func(context.Context) (
 // disconnects the raw client. It is the gs destroy method.
 func (c *Client) Destroy() error {
 	_ = c.chain.Release(true)
-	return c.raw.Disconnect(context.Background())
+	return c.raw.Disconnect(log.RootFields())
 }
 
 // Database is a governed handle for one database on a [Client].

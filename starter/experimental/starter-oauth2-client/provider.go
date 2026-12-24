@@ -26,6 +26,7 @@ import (
 	"go-spring.org/cloud/governance/dataplane/outbound"
 	"go-spring.org/cloud/governance/dataplane/outbound/resilience"
 	"go-spring.org/cloud/security"
+	"go-spring.org/log"
 	"go-spring.org/stdlib/errutil"
 	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
 	"golang.org/x/oauth2"
@@ -92,7 +93,7 @@ func newProvider(id string, c ProviderConfig, runtime *outbound.Runtime) (*Provi
 	exec := executorFor(runtime, service, resilience.TimeoutRetry{})
 	rt := resilience.NewRoundTripper(base, exec, service, nil)
 	p.client = &http.Client{Transport: rt}
-	p.tokenCtx = context.WithValue(context.Background(), oauth2.HTTPClient, p.client)
+	p.tokenCtx = context.WithValue(log.RootFields(), oauth2.HTTPClient, p.client)
 	if closer, ok := rt.(io.Closer); ok {
 		p.closer = closer
 	}

@@ -123,7 +123,7 @@ func globalTx(ctx context.Context, name string, fn func(ctx context.Context) err
 // the outcomes Seata guarantees, prints a marker per path and shuts the
 // application down. Any deviation exits non-zero so check.sh fails.
 func runTest(s *Service) {
-	ctx := context.Background()
+	ctx := log.RootFields()
 
 	// Path 1 — AT commit: a row inserted under a global transaction stays, the
 	// branch's undo log is cleaned up by the TC-driven branch commit.
@@ -262,7 +262,7 @@ func (s *Service) expectUndoLog(ctx context.Context, n int64) error {
 // expectPhases compares the resource's recorded phases, polling because the
 // TC's branch callback arrives asynchronously.
 func (c *couponTCC) expectPhases(want ...string) error {
-	return poll(context.Background(), 10*time.Second, func() error {
+	return poll(log.RootFields(), 10*time.Second, func() error {
 		got := c.recorded()
 		if len(got) != len(want) {
 			return fmt.Errorf("phases=%v, want %v", got, want)

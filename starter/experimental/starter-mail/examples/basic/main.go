@@ -23,6 +23,7 @@ import (
 	"time"
 
 	"go-spring.org/cloud/smoke"
+	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	StarterMail "go-spring.org/starter-mail"
 )
@@ -44,7 +45,7 @@ func main() {
 }
 
 func runTest(s *Service) {
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	ctx, cancel := context.WithTimeout(log.RootFields(), 10*time.Second)
 	defer cancel()
 
 	// Send one HTML email with a plain-text alternative, an attachment, and

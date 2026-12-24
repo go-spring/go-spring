@@ -229,9 +229,6 @@ func (m *Manager) Close() error {
 	for _, g := range guards {
 		g.closeLocal()
 	}
-	if m.obs != nil {
-		_ = m.obs.Close()
-	}
 	return nil
 }
 

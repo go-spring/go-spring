@@ -168,13 +168,13 @@ func newEtcdBackend(c EtcdConfig, name string, discFactory discovery.ObserverFac
 	}
 	cli, err := StarterEtcd.New(c.Settings)
 	if err != nil {
-		log.Error(context.Background(), starterTag, err, "create etcd client failed", log.Strings("endpoints", c.Endpoints))
+		log.Error(log.RootFields(), starterTag, err, "create etcd client failed", log.Strings("endpoints", c.Endpoints))
 		return nil, errutil.Explain(err, "discovery-etcd: failed to create etcd client")
 	}
 	if c.Ping {
 		// The probe honors the ctx it is given; the budget is this entry's own
 		// `ping-timeout`, never a number of the starter's own.
-		ctx, cancel := context.WithTimeout(context.Background(), c.PingTimeout)
+		ctx, cancel := context.WithTimeout(log.RootFields(), c.PingTimeout)
 		defer cancel()
 		if err := cli.Probe(ctx); err != nil {
 			_ = cli.Close()
@@ -197,7 +197,7 @@ func newEtcdBackend(c EtcdConfig, name string, discFactory discovery.ObserverFac
 		_ = cli.Close()
 		return nil, err
 	}
-	bgCtx, bgCancel := context.WithCancel(context.Background())
+	bgCtx, bgCancel := context.WithCancel(log.RootFields())
 	return &etcdBackend{
 		reg:      reg,
 		disc:     &etcdDiscovery{client: kv, keyPrefix: c.KeyPrefix, bgCtx: bgCtx, entries: map[string]*serviceEntry{}, obs: obs},
@@ -216,10 +216,6 @@ func (b *etcdBackend) Close() error {
 	// Retire the watch loops before the client they read through goes away, so
 	// they exit on their lifetime signal rather than reading a closed client.
 	b.bgCancel()
-	// Drop this entry's gauge callbacks with it: the entry is the unit that owns
-	// them, so nothing of it may keep reporting after it is gone.
-	_ = b.obs.Close()
-	_ = b.regObs.Close()
 	// Explain(nil, ...) BUILDS an error rather than passing one through, so it
 	// must only be reached with a real cause: wrapping unconditionally here
 	// reported a failure on every clean shutdown.
@@ -227,6 +223,14 @@ func (b *etcdBackend) Close() error {
 		return errutil.Explain(err, "discovery-etcd: close backend client")
 	}
 	return nil
+}
+
+// PreStop drops this entry's gauge callbacks before any server stops: the
+// entry is the unit that owns them, so nothing of it may keep reporting once
+// the process is on its way down.
+func (b *etcdBackend) PreStop(ctx context.Context) {
+	_ = b.obs.Close()
+	_ = b.regObs.Close()
 }
 
 // Register publishes inst into this cluster (the lease + keep-alive protocol,

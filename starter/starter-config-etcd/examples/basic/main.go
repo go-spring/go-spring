@@ -33,6 +33,7 @@ import (
 	"time"
 
 	"go-spring.org/cloud/smoke"
+	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 
 	// Blank-import registers the "etcd" config provider, consumable via
@@ -73,7 +74,7 @@ func publish(cfg PoolConfig) error {
 		return err
 	}
 	defer func() { _ = cli.Close() }()
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(log.RootFields(), 5*time.Second)
 	defer cancel()
 	_, err = cli.Put(ctx, etcdKey, poolProperties(cfg))
 	return err

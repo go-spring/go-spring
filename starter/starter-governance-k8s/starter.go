@@ -207,7 +207,7 @@ func newK8sSource[T any](seedCtx context.Context, hub *k8sHub, name, dataKey str
 		return nil, err
 	}
 	ps := source.NewPushSource(cfg, "k8s:"+hub.namespace+"/"+name+"#"+dataKey)
-	ps.Push(context.Background(), source.Snapshot[T]{
+	ps.Push(log.RootFields(), source.Snapshot[T]{
 		Value:   cfg,
 		Version: cm.ResourceVersion,
 	})
@@ -229,7 +229,7 @@ func (s *K8sSource[T]) Init() error {
 		AddFunc:    func(obj any) { s.applyObject(obj) },
 		UpdateFunc: func(_, newObj any) { s.applyObject(newObj) },
 		DeleteFunc: func(any) {
-			log.Warn(context.Background(), starterTag,
+			log.Warn(log.RootFields(), starterTag,
 				"governance k8s configmap deleted; keeping last good config",
 				log.String("namespace", s.hub.namespace), log.String("configmap", s.name))
 		},
@@ -271,7 +271,7 @@ func (s *K8sSource[T]) applyObject(obj any) {
 	}
 	doc, ok := cm.Data[s.dataKey]
 	if !ok || doc == "" {
-		log.Warn(context.Background(), starterTag,
+		log.Warn(log.RootFields(), starterTag,
 			"governance k8s configmap key is empty; keeping last good config",
 			log.String("namespace", s.hub.namespace), log.String("configmap", s.name), log.String("key", s.dataKey))
 		return

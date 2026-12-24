@@ -30,6 +30,7 @@ import (
 	"github.com/neo4j/neo4j-go-driver/v5/neo4j"
 	"go-spring.org/cloud/experimental/loadtest"
 	"go-spring.org/cloud/smoke"
+	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	StarterNeo4j "go-spring.org/starter-neo4j"
 )
@@ -53,7 +54,7 @@ func main() {
 }
 
 func runLoad(s *Service) {
-	ctx := context.Background()
+	ctx := log.RootFields()
 	op := func(ctx context.Context) error {
 		// MERGE is an idempotent write; RETURN count(n) makes the round-trip a
 		// write+read in one Cypher call. The node is reused across iterations.

@@ -29,6 +29,7 @@ import (
 	"github.com/apache/thrift/lib/go/thrift"
 	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/cloud/smoke"
+	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	StarterThrift "go-spring.org/starter-thrift"
 	"go-spring.org/starter-thrift/examples/basic/idl/proto"
@@ -139,7 +140,7 @@ func main() {
 // TFramedTransport and uses TCompactProtocol. A protocol or transport
 // mismatch between client and server would deadlock or corrupt reads.
 func runTest() {
-	ctx := context.Background()
+	ctx := log.RootFields()
 
 	socket := thrift.NewTSocketConf(appAddr, nil)
 	// Framed transport must match the server's framed transport factory.

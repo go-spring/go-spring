@@ -37,8 +37,6 @@
 package StarterTransactionGorm
 
 import (
-	"context"
-
 	"go-spring.org/cloud/experimental/transaction"
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
@@ -75,9 +73,9 @@ var enabled = gs.Or(
 // *gorm.DB and returns it as the concrete [GormStore], creating the transaction_logs table if absent (fail-fast on error).
 func newGormStore(_ gormConfig, db *gorm.DB) (*GormStore, error) {
 	if err := db.AutoMigrate(&transactionLogRow{}); err != nil {
-		log.Error(context.Background(), log.TagAppDef, err, "auto-migrate transaction_logs failed")
+		log.Error(log.RootFields(), log.TagAppDef, err, "auto-migrate transaction_logs failed")
 		return nil, err
 	}
-	log.Info(context.Background(), log.TagAppDef, "create gorm transaction store success")
+	log.Info(log.RootFields(), log.TagAppDef, "create gorm transaction store success")
 	return &GormStore{DB: db}, nil
 }

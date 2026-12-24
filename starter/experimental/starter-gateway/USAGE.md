@@ -133,7 +133,7 @@ gs.Run()
   │                (autowire "?", compile.go:78) — bean-backed filters resolve here
   ├─ GatewayServer.Run (server.go:79):
   │    1. tbl.warmup() — first compile; a bad initial config FAILS STARTUP
-  │    2. tlsConfig() — BuildServer(); bad cert files fail startup
+  │    2. Cfg.TLS.BuildServer() — bad cert files fail startup
   │    3. net.Listen — port clash fails startup
   │    4. <-sig.TriggerAndWait() — serves only after app readiness
   ├─ readiness: health flips UP (route table compiled, metrics.go:150-157)

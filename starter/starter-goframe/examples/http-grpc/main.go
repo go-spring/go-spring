@@ -29,6 +29,7 @@ import (
 	"github.com/gogf/gf/v2/net/ghttp"
 	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/cloud/smoke"
+	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	StarterGoFrameGRPC "go-spring.org/starter-goframe/grpc"
 	StarterGoFrameHTTP "go-spring.org/starter-goframe/http"
@@ -172,7 +173,7 @@ func runTest() {
 
 	resp := new(wrapperspb.StringValue)
 	smoke.Retry(func() error {
-		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		ctx, cancel := context.WithTimeout(log.RootFields(), 2*time.Second)
 		err := conn.Invoke(ctx, method, wrapperspb.String("grpc"), resp)
 		cancel()
 		return err

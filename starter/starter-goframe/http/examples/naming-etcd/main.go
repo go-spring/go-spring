@@ -32,6 +32,7 @@ import (
 	"github.com/gogf/gf/v2/net/gsvc"
 	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/cloud/smoke"
+	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	StarterGoFrameHTTP "go-spring.org/starter-goframe/http"
 	"go-spring.org/starter-goframe/registry"
@@ -114,7 +115,7 @@ func runTest() {
 
 // get performs one discovery-routed request and returns the trimmed body.
 func get(client *gclient.Client, url string) (string, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	ctx, cancel := context.WithTimeout(log.RootFields(), time.Second)
 	defer cancel()
 	resp, err := client.Get(ctx, url)
 	if err != nil {

@@ -170,8 +170,8 @@ gs.Run()
   │    ├─ 仅 ping=true：fail-fast 探测 client.Probe(ctx)——一次直达连接池（不过
   │    │      executor）的 ListBuckets；端点不可达或凭据被拒都会中止启动并释放 client
   ├─ Run / 服务：readyz 并入每个 s3:<name> 指示器（需 starter-actuator）
-  └─ SIGTERM：Destroy() 注销池指标、关闭空闲连接、关闭 resilience executor；
-        minio 侧无会话可关
+  └─ SIGTERM：pool observer 的 PreStop 一次性注销全部池指标；Destroy() 再关闭
+        空闲连接和 resilience executor；minio 侧无会话可关
 ```
 
 ### 2.2 dynamicTransport 为何存在（源码理由）

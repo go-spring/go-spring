@@ -696,8 +696,7 @@ check_self_emitting() {
 # 另加一条自建断言:这些组件不委托任何后端,信号应当自己发 —— 没有 otel.Meter( 说明
 # 插桩被拆掉了(或这个组件根本还没插桩,那它该进正向清单而不是这里)。
 #
-# 注:scheduler 与 mail 已不在本段。scheduler 自身零插桩,信号全在 cloud/scheduling
-# (见 §委托);mail 走声明式(见 §声明族的 email),不再是"自建插桩的单例"。
+# 注:mail 已不在本段。mail 走声明式(见 §声明族的 email),不再是"自建插桩的单例"。
 BASELINE_MEMBERS="starter-gateway"
 
 # 载荷豁免:日志行自身的叙述,不是被观测实体的身份。新增一个都要在这里登记并说明理由。
@@ -758,7 +757,7 @@ check_baseline() {
 #
 # 这些组件自己不建仪器、也不发每调用信号 —— 信号全部来自它们装配的共享层
 # (starter-http-client:metric 与 span 由 httpx 包里的 otelhttp 发出,每调用的日志由
-# cloud/governance/dataplane/outbound/resilience 的发射点发;scheduler 的 span/指标/日志全在 cloud/scheduling)。
+# cloud/governance/dataplane/outbound/resilience 的发射点发)。
 # 因此这里能查的**不是**"词汇齐不齐",而是"接线还在不在":每条登记必须能 grep 到全部
 # 接入点,少一处即报错。
 #
@@ -778,7 +777,6 @@ DELEGATES="
   starter-lock-etcd:ObservedLocker\{Locker:[[:space:]]*inner,[[:space:]]*System:[[:space:]]*\"etcd\"
   starter-lock-k8s:ObservedLocker\{Locker:[[:space:]]*inner,[[:space:]]*System:[[:space:]]*\"k8s\"
   starter-lock-redis:ObservedLocker\{Locker:[[:space:]]*inner,[[:space:]]*System:[[:space:]]*\"redis\"
-  starter-scheduler:scheduling.NewScheduler\(
   starter-transaction-at-gorm:\.WithObserver\(transaction\.AtObserver\{\}\)
   starter-transaction-saga:\.WithObserver\(transaction\.SagaObserver\{\}\)
   starter-transaction-tcc:\.WithObserver\(transaction\.TccObserver\{\}\)

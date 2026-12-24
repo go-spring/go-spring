@@ -18,7 +18,6 @@ package main
 
 import (
 	"bytes"
-	"context"
 	"fmt"
 	"io"
 	"os"
@@ -51,7 +50,7 @@ func main() {
 // runTest exercises the object-storage round trip: put an object, read it
 // back, stat it, and remove it again.
 func runTest(s *Service) {
-	ctx := context.Background()
+	ctx := log.RootFields()
 
 	exists, err := s.Client.BucketExists(ctx, bucket)
 	if err != nil {

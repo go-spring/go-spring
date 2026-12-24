@@ -23,7 +23,9 @@ package connpool
 
 import (
 	"context"
+	"sync"
 
+	"go-spring.org/spring/gs"
 	"go-spring.org/stdlib/errutil"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
@@ -34,20 +36,24 @@ import (
 // under.
 const componentName = "go-spring.org/cloud/connpool"
 
-// Observer is the seam a pool-reporting system plugs into: a pooled
-// client registers its name and status source at construction, and the
-// Observer's implementation pulls the status whenever ITS system wants
-// numbers — the OTel adapter at meter collection, another system on its own
-// schedule. The pull shape is the contract: pools push nothing, so a pool
-// costs zero until someone asks.
+// Observer is the seam a pool-reporting system plugs into: a pooled client
+// registers its name and status source at construction, and the Observer's
+// implementation pulls the status whenever ITS system wants numbers — the OTel
+// adapter at meter collection, another system on its own schedule. The pull
+// shape is the contract: pools push nothing, so a pool costs zero until
+// someone asks.
+//
+// RegisterPool is the whole lifecycle, and the client releases nothing: a
+// registration is replaced by a later one under the same name, and ends when
+// shutdown begins. The OTel adapter ends them all at once from its PreStop,
+// before any server stops; a client that closes mid-process goes on
+// reporting its last numbers until then.
 type Observer interface {
 	// RegisterPool declares one pool. pool is the identity a consumer
 	// filters or aggregates by when one process holds several pools (the
 	// service label the starters already scope their governance by); status
-	// reports the pool's instantaneous [PoolStats]. The returned func
-	// unregisters — a closing client calls it so its final numbers stop
-	// counting.
-	RegisterPool(pool string, status func() PoolStats) (unregister func())
+	// reports the pool's instantaneous [PoolStats].
+	RegisterPool(pool string, status func() PoolStats)
 }
 
 // NewOTelObserver resolves the layer's instruments and returns the
@@ -56,7 +62,7 @@ type Observer interface {
 // contributes its own Observer instead.
 func NewOTelObserver() (Observer, error) {
 	m := otel.Meter(componentName)
-	r := &otelObserver{}
+	r := &otelObserver{regs: map[string]metric.Registration{}}
 	var err error
 	r.acquire, err = m.Int64ObservableCounter("connpool.acquire.total",
 		metric.WithDescription("Connection acquires by outcome: hit (idle reused), dialed, exhausted, failed"),
@@ -97,10 +103,17 @@ type otelObserver struct {
 	idle    metric.Int64ObservableGauge
 	active  metric.Int64ObservableGauge
 	limit   metric.Int64ObservableGauge
+
+	// regs holds one callback per pool name; a registration under a name
+	// already present replaces the previous callback.
+	mu   sync.Mutex
+	regs map[string]metric.Registration
 }
 
+var _ gs.PreStopper = (*otelObserver)(nil)
+
 // RegisterPool implements [Observer].
-func (r *otelObserver) RegisterPool(pool string, status func() PoolStats) (unregister func()) {
+func (r *otelObserver) RegisterPool(pool string, status func() PoolStats) {
 	reg, err := r.m.RegisterCallback(func(_ context.Context, o metric.Observer) error {
 		s := status()
 		poolAttr := attribute.String("pool", pool)
@@ -118,7 +131,25 @@ func (r *otelObserver) RegisterPool(pool string, status func() PoolStats) (unreg
 		// Instrument registration already succeeded at construction; a
 		// callback failure here means the meter is broken for everyone —
 		// report the pool as unobserved rather than fail the client.
-		return func() {}
+		return
 	}
-	return func() { _ = reg.Unregister() }
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if old, ok := r.regs[pool]; ok {
+		old.Unregister()
+	}
+	r.regs[pool] = reg
+}
+
+// PreStop implements [gs.PreStopper]: when shutdown begins, before any server
+// stops, it unregisters every pool callback at once. The pools themselves
+// close later, with their beans, so nothing is left reporting a pool that is
+// being torn down into the final flush. Idempotent.
+func (r *otelObserver) PreStop(ctx context.Context) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for name, reg := range r.regs {
+		reg.Unregister()
+		delete(r.regs, name)
+	}
 }

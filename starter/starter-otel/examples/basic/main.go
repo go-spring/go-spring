@@ -96,7 +96,7 @@ func runTest() {
 	// (1) Trace ↔ log correlation. Start a span, then confirm the log hook
 	// this example installed lifts the span's trace_id/span_id off the context.
 	// Emitting a real log line proves the same ids render in the log output.
-	ctx, span := otel.Tracer("example").Start(context.Background(), "demo-request")
+	ctx, span := otel.Tracer("example").Start(log.RootFields(), "demo-request")
 	log.Info(ctx, tag, "handling demo request")
 
 	fields := log.FieldsFromContext(ctx)

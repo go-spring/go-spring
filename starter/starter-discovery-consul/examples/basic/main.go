@@ -46,7 +46,7 @@ func main() {
 	verifyBean := gs.Provide(NewVerifyRunner).As[gs.Rooter]()
 	smoke.Main(func() {
 		time.Sleep(500 * time.Millisecond)
-		verifyBean.Interface().(*VerifyRunner).verify(context.Background())
+		verifyBean.Interface().(*VerifyRunner).verify(log.RootFields())
 	}, "Follow the README commands in another terminal.")
 }
 

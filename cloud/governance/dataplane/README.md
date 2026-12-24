@@ -50,7 +50,8 @@ Three consequences, all normative:
 3. **The capability packages never import an observability SDK.** They expose read-only
    accessors (`Breaker.Stats`, `Bulkhead.Stats`); an organ that still needs its
    own series — because its state is not derivable from call outcomes — registers
-   its own observable callback and unregisters it on `Close`. There is no
+   its own observable callback and unregisters it from `PreStop` (gs.PreStopper),
+   before any server stops. There is no
    cross-layer state listener, and no state query method on `chain.Executor`.
 
 ## Who publishes what

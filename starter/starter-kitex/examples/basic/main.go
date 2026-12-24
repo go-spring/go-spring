@@ -38,6 +38,7 @@ import (
 	"github.com/cloudwego/kitex/transport"
 	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/cloud/smoke"
+	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	StarterKitex "go-spring.org/starter-kitex"
 	echo "go-spring.org/starter-kitex/examples/basic/kitex_gen/echo"
@@ -134,7 +135,7 @@ func main() {
 // runTest self-asserts the server, both middlewares, the business error and
 // the graceful stop, then exits non-zero on the first failed assertion.
 func runTest() {
-	ctx := context.Background()
+	ctx := log.RootFields()
 	greeter := &Greeter{Word: "Hello"}
 
 	cli, err := echoservice.NewClient("echo-api",

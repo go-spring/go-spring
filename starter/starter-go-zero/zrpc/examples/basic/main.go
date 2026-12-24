@@ -27,6 +27,7 @@ import (
 
 	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/cloud/smoke"
+	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	StarterGoZeroZRPC "go-spring.org/starter-go-zero/zrpc"
 	"go-spring.org/starter-go-zero/zrpc/helloworld"
@@ -126,7 +127,7 @@ func runTest() {
 	}
 
 	// The native health service is on because the config file sets Health.
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	ctx, cancel := context.WithTimeout(log.RootFields(), 3*time.Second)
 	defer cancel()
 	healthResp, err := grpc_health_v1.NewHealthClient(conn).Check(ctx, &grpc_health_v1.HealthCheckRequest{})
 	if err != nil {
@@ -156,7 +157,7 @@ func dial(addr string) *grpc.ClientConn {
 }
 
 func callGreet(conn *grpc.ClientConn, name string) (*wrapperspb.StringValue, metadata.MD) {
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	ctx, cancel := context.WithTimeout(log.RootFields(), 3*time.Second)
 	defer cancel()
 	var md metadata.MD
 	resp := new(wrapperspb.StringValue)
@@ -167,7 +168,7 @@ func callGreet(conn *grpc.ClientConn, name string) (*wrapperspb.StringValue, met
 }
 
 func callGreetErr(conn *grpc.ClientConn, name string) (*wrapperspb.StringValue, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	ctx, cancel := context.WithTimeout(log.RootFields(), 3*time.Second)
 	defer cancel()
 	resp := new(wrapperspb.StringValue)
 	return resp, conn.Invoke(ctx, helloworld.Method, wrapperspb.String(name), resp)

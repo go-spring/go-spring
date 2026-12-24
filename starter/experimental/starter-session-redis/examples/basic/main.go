@@ -17,7 +17,6 @@
 package main
 
 import (
-	"context"
 	"fmt"
 	"io"
 	"net/http"
@@ -27,6 +26,7 @@ import (
 	"go-spring.org/cloud/experimental/session"
 	gredis "go-spring.org/cloud/redis"
 	"go-spring.org/cloud/smoke"
+	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	StarterHTTPServer "go-spring.org/starter-http-server"
 
@@ -81,7 +81,7 @@ func main() {
 const base = "http://127.0.0.1:9090"
 
 func runTest() {
-	ctx := context.Background()
+	ctx := log.RootFields()
 	if webStore == nil || altStore == nil || redisClient == nil {
 		smoke.Fail("session store/client beans were not wired")
 	}

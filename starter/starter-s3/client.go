@@ -79,10 +79,6 @@ type Client struct {
 	// is not swappable is a construction error, not an ungoverned client.
 	dyn *DynamicTransport
 
-	// stopPoolMetrics unregisters this client's connection pool from the
-	// Observer on Destroy; nil when pool metrics are off (see [NewClient]).
-	stopPoolMetrics func()
-
 	// exec is the resilience executor protecting requests, built by [NewClient]
 	// from the [outbound.Runtime] the container supplied; the runtime is
 	// required to carry a resilience.Manager rather than a bare client.
@@ -122,8 +118,9 @@ func (c *Client) SetTransportWrapper(wrap func(http.RoundTripper) http.RoundTrip
 // construction error rather than handed out bare. The pool under the
 // indirection is the driver's: when it is the counted [Transport], its live
 // accounting is registered with the runtime's pool observer — THE one place
-// pool metrics are wired, so a driver cannot forget it; [Client.Destroy]
-// unregisters it.
+// pool metrics are wired, so a driver cannot forget it; the client releases
+// nothing, the observer ends every registration at shutdown (see
+// [connpool.Observer]).
 //
 // runtime carries the container's facilities (see [outbound.Runtime]), and is
 // applied HERE so a Client cannot exist half-assembled: there is no Init step,
@@ -145,7 +142,7 @@ func NewClient(client *minio.Client, dyn *DynamicTransport, cfg Config, runtime 
 		serviceLabel: label.ServiceLabel("s3", cfg.Endpoint),
 	}
 	if pt, ok := dyn.Base().(*Transport); ok && runtime.PoolObserver != nil {
-		c.stopPoolMetrics = runtime.PoolObserver.RegisterPool(c.serviceLabel, pt.Stats)
+		runtime.PoolObserver.RegisterPool(c.serviceLabel, pt.Stats)
 	}
 	c.exec = runtime.ExecutorFor("s3", c.serviceLabel, nil, cfg.TimeoutRetry)
 	c.prop = runtime.Traffic
@@ -177,13 +174,10 @@ func (c *Client) Probe(ctx context.Context) error {
 	return err
 }
 
-// Destroy tears the client down completely: the pool's metrics registration
-// and its idle connections first, then the resilience executor. The minio
-// client holds no server-side session to close. It is the gs destroy method.
+// Destroy tears the client down completely: the pool's idle connections
+// first, then the resilience executor. The minio client holds no server-side
+// session to close. It is the gs destroy method.
 func (c *Client) Destroy() error {
-	if c.stopPoolMetrics != nil {
-		c.stopPoolMetrics()
-	}
 	if pt, ok := c.dyn.Base().(*Transport); ok {
 		pt.CloseIdleConnections()
 	}

@@ -36,6 +36,7 @@ import (
 	"dubbo.apache.org/dubbo-go/v3/server"
 	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/cloud/smoke"
+	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	StarterDubbo "go-spring.org/starter-dubbo"
 	greet "go-spring.org/starter-dubbo/examples/basic/idl/proto"
@@ -158,7 +159,7 @@ func main() {
 // injected-bean, business-error, timeout and metadata paths; fail exits
 // non-zero.
 func runTest() {
-	ctx := context.Background()
+	ctx := log.RootFields()
 	alpha := dial(alphaAddr, "alpha")
 
 	// The Server bean had the GreetingWord bean injected, and the reply

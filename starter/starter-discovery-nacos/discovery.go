@@ -149,7 +149,7 @@ func (d *nacosDiscovery) subscribe(ctx context.Context, name string, e *nacosEnt
 	cb := func(services []model.Instance, err error) {
 		if err != nil {
 			d.obs.Synced(name, err)
-			log.Warn(context.Background(), starterTag, "discovery-nacos: push failed (keeping last snapshot)", []log.Field{
+			log.Warn(log.RootFields(), starterTag, "discovery-nacos: push failed (keeping last snapshot)", []log.Field{
 				log.String("system", d.obs.System()),
 				log.String("center", d.obs.Center()),
 				log.String("service", name),

@@ -37,6 +37,7 @@ import (
 	"strings"
 	"time"
 
+	"go-spring.org/log"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
@@ -109,7 +110,7 @@ func AssertJaegerTraces(service string) error {
 // AssertJaegerTracesAt is AssertJaegerTraces against an explicit Jaeger base URL.
 func AssertJaegerTracesAt(jaegerURL, service string) error {
 	if flusher, ok := otel.GetTracerProvider().(interface{ ForceFlush(context.Context) error }); ok {
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		ctx, cancel := context.WithTimeout(log.RootFields(), 5*time.Second)
 		err := flusher.ForceFlush(ctx)
 		cancel()
 		if err != nil {

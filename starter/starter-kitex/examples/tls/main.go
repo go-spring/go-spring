@@ -41,15 +41,12 @@ import (
 	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/cloud/smoke"
 	"go-spring.org/cloud/smoke/certs"
+	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	StarterKitex "go-spring.org/starter-kitex"
 	echo "go-spring.org/starter-kitex/examples/tls/kitex_gen/echo"
 	"go-spring.org/starter-kitex/examples/tls/kitex_gen/echo/echoservice"
 )
-
-// tlsFiles are the generated certificates, written by certs.Write before the
-// application starts; conf/app.properties names the same paths.
-var tlsFiles certs.Files
 
 // addr is the fixed listen address; the self-test runs in the same process
 // and connects to it.
@@ -67,7 +64,8 @@ type apiServer struct{}
 // the gonet transport, which accepts from a tls.Listener directly. Then it
 // registers the service.
 func (apiServer) Build(ctx context.Context, name string, config StarterKitex.Config, _ *inbound.Runtime) (*StarterKitex.Instance, error) {
-	cert, err := tls.LoadX509KeyPair(tlsFiles.ServerCert, tlsFiles.ServerKey)
+	// The pair main wrote to certs/ before smoke.Main started the application.
+	cert, err := tls.LoadX509KeyPair("certs/server.crt", "certs/server.key")
 	if err != nil {
 		return nil, fmt.Errorf("load server certificate: %w", err)
 	}
@@ -120,22 +118,22 @@ func (c *tlsConn) Reader() *bufiox.DefaultReader { return c.r }
 func (c *tlsConn) Writer() *bufiox.DefaultWriter { return c.w }
 
 func main() {
-	var err error
-	if tlsFiles, err = certs.Write("certs", certs.Options{DNS: []string{"localhost"}}); err != nil {
+	files, err := certs.Write("certs", certs.Options{DNS: []string{"localhost"}})
+	if err != nil {
 		smoke.Fail("write certificates: %v", err)
 	}
 	smoke.Main(func() {
-		runTest()
+		runTest(files)
 	}, "The TLS server listens on "+addr+"; follow the README commands in another terminal.")
 }
 
 // runTest asserts the TLS round trip and the plaintext client's rejection.
-func runTest() {
-	ctx := context.Background()
+func runTest(files certs.Files) {
+	ctx := log.RootFields()
 
 	// The client trusts the generated CA and verifies the server certificate
 	// against "localhost", which is one of its SANs.
-	caPEM, err := os.ReadFile(tlsFiles.CA)
+	caPEM, err := os.ReadFile(files.CA)
 	if err != nil {
 		smoke.Fail("read CA: %v", err)
 	}

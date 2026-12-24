@@ -65,6 +65,7 @@ import (
 	"go-spring.org/cloud/propagate"
 	"go-spring.org/cloud/security"
 	"go-spring.org/cloud/traffic"
+	"go-spring.org/log"
 	"go-spring.org/stdlib/errutil"
 	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
 )
@@ -210,7 +211,7 @@ func NewTransport(cfg Config, runtime *outbound.Runtime) (rt http.RoundTripper, 
 		if cfg.Discovery == nil {
 			return nil, nil, errutil.Explain(nil, "httpx: service-name %q is set without a discovery backend", cfg.ServiceName)
 		}
-		resolver, err := discovery.NewResolver(context.Background(), cfg.Discovery, cfg.ServiceName, cfg.Scheme)
+		resolver, err := discovery.NewResolver(log.RootFields(), cfg.Discovery, cfg.ServiceName, cfg.Scheme)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -230,7 +231,7 @@ func NewTransport(cfg Config, runtime *outbound.Runtime) (rt http.RoundTripper, 
 		// The resolver (bound by-name re-read of the backend snapshot) feeds the
 		// chain as its endpoint source, so it follows the naming service in real
 		// time.
-		ch, cerr := runtime.LoadBalance.Chain(context.Background(), resolver, cfg.service())
+		ch, cerr := runtime.LoadBalance.Chain(log.RootFields(), resolver, cfg.service())
 		if cerr != nil {
 			return nil, nil, cerr
 		}

@@ -166,7 +166,7 @@ func (o *Server) Stop(ctx context.Context) error {
 
 // Destroy shuts the worker down, draining in-flight tasks (bean destroy path).
 func (o *Server) Destroy() error {
-	return o.Stop(context.Background())
+	return o.Stop(log.RootFields())
 }
 
 // asynqSystem is the value the family's messaging.system label carries for this

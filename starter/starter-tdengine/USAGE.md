@@ -184,7 +184,7 @@ gs.Run()
   │       by 10s, run AFTER assembly; on error the half-built client is Destroyed and
   │       the boot fails
   ├─ readiness: indicator runs HealthCheck (a db.PingContext) per instance
-  └─ SIGTERM → Destroy: unregister pool metrics → exec.Close → db.Close
+  └─ SIGTERM → PreStop (pool observer): unregister pool metrics; Destroy: exec.Close → db.Close
 ```
 
 A wrong DSN, wrong credentials, or a server older than the driver's minimum fails the boot —

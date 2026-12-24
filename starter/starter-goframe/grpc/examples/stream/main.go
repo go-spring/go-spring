@@ -32,6 +32,7 @@ import (
 
 	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/cloud/smoke"
+	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	StarterGoFrameGRPC "go-spring.org/starter-goframe/grpc"
 	"go-spring.org/starter-goframe/grpc/examples/stream/idl/stream"
@@ -108,7 +109,7 @@ func main() {
 
 // runTest drives both streaming modes; any mismatch exits non-zero.
 func runTest() {
-	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	ctx, cancel := context.WithTimeout(log.RootFields(), 15*time.Second)
 	defer cancel()
 
 	conn := dial(addr)

@@ -5,8 +5,9 @@
 `scheduling` runs periodic and cron-scheduled background jobs — the Go-idiomatic
 equivalent of Spring's `@Scheduled` / `TaskScheduler`. A `Job` (built by
 `NewJob`) bundles a run function, a `Trigger` and the execution options; a
-`Scheduler` drives it with graceful-shutdown drain. `starter-scheduler` wires
-the same API into the IoC container.
+`Scheduler` drives it with graceful-shutdown drain. Inside a Go-Spring
+application, importing the package registers the `gs.Server` that drives every
+`*Job` bean (see [IoC container](#ioc-container)).
 
 The scheduler is single-process by design. On a multi-replica deployment
 `WithLock` de-duplicates fires (only the lock holder runs) — it adds no
@@ -167,6 +168,55 @@ over the dimension is the number of fires. A lock held by another replica is
 `skipped_lock` but its log line carries the error. Runs additionally open a
 span on the global otel pipeline (`scheduler.job <name>`); a swallowed fire has
 no run to trace.
+
+## IoC container
+
+Importing the package in a Go-Spring application registers a `gs.Server` that
+opens no port: it collects every `*Job` bean and drives it — jobs start firing
+once the application is ready and, on `SIGTERM`, in-flight runs drain before
+the process exits, bounded by the orchestrator's kill deadline rather than a
+config value. The only configuration key is `spring.scheduler.enabled`
+(`true` by default). The server is active only once at least one `Job` bean
+exists, so importing the package without jobs costs nothing.
+
+A job is a bean of exactly the concrete type `*Job` — no interface, no
+`.As[T]()`, no `.Name` on the Provide (the job's identity — task name, default
+lock key, metric label — is the name inside `NewJob`; a bean name would be a
+second, unused name for the same thing). Build it with `NewJob` in the work's
+constructor, typically from a bound method of your own struct so the job's
+dependencies are resolved by the container:
+
+```go
+func NewCleanupJob(db *gormcore.DB) (*scheduling.Job, error) {
+    svc := &CleanupService{db: db}
+    return scheduling.NewJob("cleanup", scheduling.FixedRate(5*time.Minute), svc.Cleanup)
+}
+
+func main() {
+    gs.Provide(NewCleanupJob)
+    gs.Run()
+}
+```
+
+`NewJob` rejects an empty name, a nil run function or a nil trigger with an
+error, and a non-positive duration or a bad cron fails in the trigger
+constructor — all during wiring, so a mistake surfaces at boot rather than as
+a job that silently never fires. A duplicate job name is the one thing a job
+cannot know about itself; `Server.Run` checks it before signalling readiness.
+
+For multi-replica de-duplication, inject a `lock.Locker` bean (from
+`starter-lock-{redis,etcd,consul}`) into the job's constructor and pass it
+straight to `WithLock`. Each fire acquires the lock and the loser skips that
+fire: strict max-concurrency = 1, not "one replica owns the job" — a replica
+that lost one fire can win the next.
+
+The schedule lives in code, deliberately — there are no per-job schedule keys.
+A job's cadence is part of what the job *is*; a retunable cadence is an ops
+knob, which is what a job platform (`starter-xxljob`) is for.
+
+`examples/basic/` is a runnable demo of fixed-rate, fixed-delay, cron and a
+lock-guarded job plus a struct job with injected config (backed by an in-process
+`MemoryLocker`, so no docker is required for the default profile).
 
 ## Rules the package guarantees
 

@@ -31,6 +31,7 @@ import (
 	"github.com/neo4j/neo4j-go-driver/v5/neo4j"
 	"go-spring.org/cloud/governance/capability/label"
 	"go-spring.org/cloud/governance/dataplane/outbound"
+	"go-spring.org/log"
 )
 
 // Client is the wrapper bean Neo4j drivers are injected as: the governed entry
@@ -111,7 +112,7 @@ func (c *Client) VerifyConnectivity(ctx context.Context) error {
 // the gs destroy method.
 func (c *Client) Destroy() error {
 	_ = c.chain.Release(true)
-	return c.raw.Close(context.Background())
+	return c.raw.Close(log.RootFields())
 }
 
 // session is the slice of neo4j.SessionWithContext the wrapper calls. It is

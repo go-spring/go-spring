@@ -53,6 +53,8 @@ before succeeding: the proxy is slow reaching GitHub. Retry; afterwards it is ca
 - `trpc_go.yaml`: the filters, the plugin and the sampling
 - `docker-compose.yml`: Jaeger, with its query and OTLP ports
 
+The self-test reads Jaeger at `jaeger.addr`, `http://127.0.0.1:16686` unless it is set.
+
 ## Manual Testing
 
 ```bash

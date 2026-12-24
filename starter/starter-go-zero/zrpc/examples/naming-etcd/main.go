@@ -30,6 +30,7 @@ import (
 	"github.com/zeromicro/go-zero/zrpc"
 	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/cloud/smoke"
+	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	StarterGoZeroZRPC "go-spring.org/starter-go-zero/zrpc"
 	"go-spring.org/starter-go-zero/zrpc/helloworld"
@@ -118,7 +119,7 @@ func runTest() {
 }
 
 func callGreet(conn *grpc.ClientConn, name string) (*wrapperspb.StringValue, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	ctx, cancel := context.WithTimeout(log.RootFields(), 2*time.Second)
 	defer cancel()
 	return helloworld.Greet(ctx, conn, name, nil)
 }

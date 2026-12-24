@@ -164,7 +164,7 @@ func newConsulHub(c transportConfig) (*consulHub, error) {
 		return nil, errutil.Explain(err, "governance consul source: create client for %s failed", c.Address)
 	}
 	if c.Ping {
-		ctx, cancel := context.WithTimeout(context.Background(), c.PingTimeout)
+		ctx, cancel := context.WithTimeout(log.RootFields(), c.PingTimeout)
 		defer cancel()
 		if err := cli.Probe(ctx); err != nil {
 			return nil, errutil.Explain(err, "governance consul source: startup probe failed")
@@ -213,7 +213,7 @@ func newConsulSource[T any](seedCtx context.Context, hub *consulHub, key string,
 		return nil, err
 	}
 	ps := source.NewPushSource(cfg, "consul:"+key)
-	ps.Push(context.Background(), source.Snapshot[T]{
+	ps.Push(log.RootFields(), source.Snapshot[T]{
 		Value:   cfg,
 		Version: strconv.FormatUint(pair.ModifyIndex, 10),
 	})

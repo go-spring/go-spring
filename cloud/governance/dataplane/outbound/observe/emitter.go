@@ -46,15 +46,6 @@ type callEmitter struct {
 	metrics Metrics
 }
 
-// successQuiet reports whether a successful call's access line is logged at
-// Debug (true) or Info (false). Every call declares an operation, so the level
-// is the producer's own decision: a high-frequency call (a cache GET, a health
-// PING) sets [chain.Observe.Log.QuietSuccess], one whose success is worth a line
-// does not.
-func successQuiet(op chain.Operation) bool {
-	return op.Observe.Log.QuietSuccess
-}
-
 // call runs one observed call and emits its signals. invoke is the call itself:
 // for [observingExecutor] it enters the governance executor, for
 // [OperationObserver] it is the client's own work. selfRound records one
@@ -214,7 +205,7 @@ func (e *callEmitter) emit(ctx context.Context, start time.Time, status string, 
 		log.String("system", e.system),
 		log.String("service", e.target(op)),
 	}
-	quietSuccess := successQuiet(op)
+	quietSuccess := op.Observe.Log.QuietSuccess
 	if op.Observe.Log.Tag != nil {
 		tag = op.Observe.Log.Tag
 	}

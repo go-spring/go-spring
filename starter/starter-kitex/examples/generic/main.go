@@ -21,6 +21,7 @@ import (
 	"github.com/cloudwego/kitex/pkg/generic"
 	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/cloud/smoke"
+	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	StarterKitex "go-spring.org/starter-kitex"
 	echo "go-spring.org/starter-kitex/examples/generic/kitex_gen/echo"
@@ -89,7 +90,7 @@ func runTest() {
 
 	// Invoke by method name with a JSON body — the flat request struct as JSON.
 	reqJSON := fmt.Sprintf(`{"message":%q}`, wantBody)
-	respJSON, err := call(context.Background(), cli, "Echo", reqJSON)
+	respJSON, err := call(log.RootFields(), cli, "Echo", reqJSON)
 	if err != nil {
 		smoke.Fail("generic call Echo: %v", err)
 	}

@@ -57,7 +57,7 @@ func (e *Executor) register(ctx context.Context) func() {
 	}()
 	return func() {
 		close(done)
-		stopCtx := context.Background()
+		stopCtx := log.RootFields()
 		if err := e.registryRemove(stopCtx); err != nil {
 			log.Warn(stopCtx, log.TagAppDef, "xxl-job deregistration failed", log.Err(err))
 		}

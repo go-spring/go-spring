@@ -168,10 +168,10 @@ func (r *etcdRegistry) keyFor(reg discovery.Instance) string {
 // supersede path) holds the registry lock — an unbounded revoke against a
 // dead cluster would block Register, and every later operation, forever.
 func (r *etcdRegistry) revokeQuietly(id clientv3.LeaseID, what string) {
-	ctx, cancel := context.WithTimeout(context.Background(), revokeTimeout)
+	ctx, cancel := context.WithTimeout(log.RootFields(), revokeTimeout)
 	defer cancel()
 	if _, err := r.client.Revoke(ctx, id); err != nil {
-		log.Warn(context.Background(), starterTag, "discovery-etcd revoke lease failed (it expires with its TTL)",
+		log.Warn(ctx, starterTag, "discovery-etcd revoke lease failed (it expires with its TTL)",
 			log.String("after", what), log.Err(err))
 	}
 }
@@ -270,7 +270,7 @@ func (r *etcdRegistry) etcdPublish(ctx context.Context, h *hold) (<-chan *client
 
 	// KeepAlive runs until its context is cancelled (on stop). The returned
 	// channel must be drained or the lease will not be renewed.
-	kaCtx, kaCancel := context.WithCancel(context.Background())
+	kaCtx, kaCancel := context.WithCancel(log.RootFields())
 	ka, err := r.client.KeepAlive(kaCtx, grant.ID)
 	if err != nil {
 		kaCancel()

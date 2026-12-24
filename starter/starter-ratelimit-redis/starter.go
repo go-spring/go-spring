@@ -48,8 +48,6 @@
 package StarterRatelimitRedis
 
 import (
-	"context"
-
 	"go-spring.org/cloud/governance/capability/ratelimit"
 	gredis "go-spring.org/cloud/redis"
 	"go-spring.org/log"
@@ -77,7 +75,7 @@ func init() {
 		if err := conf.Bind(p, &c, "${spring.redis-ratelimit}"); err != nil {
 			return err
 		}
-		log.Debug(context.Background(), log.TagAppDef, "contributing redis rate-limit counters", func() []log.Field {
+		log.Debug(log.RootFields(), log.TagAppDef, "contributing redis rate-limit counters", func() []log.Field {
 			return []log.Field{log.String("client", c.Client)}
 		})
 		// TagArg names the *gredis.Client bean — the seam that ties the limiter to

@@ -30,6 +30,7 @@ import (
 	"go-spring.org/cloud/governance/dataplane/outbound/resilience"
 	"go-spring.org/cloud/security"
 	"go-spring.org/cloud/traffic"
+	"go-spring.org/spring/gs"
 	"go-spring.org/stdlib/testing/assert"
 )
 
@@ -60,11 +61,11 @@ func TestNewRoute_ResolvesDiscoveryLabel(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	_, err = newRoute(nil, "x", Config{ServiceName: "user-svc", Discovery: "nope"}, DefaultDriver{}, center, nil)
+	_, err = newRoute(&gs.ContextProvider{Context: context.Background()}, "x", Config{ServiceName: "user-svc", Discovery: "nope"}, DefaultDriver{}, center, nil)
 	assert.Error(t, err).Matches("no such backend")
 	assert.String(t, err.Error()).Contains("default") // the registered labels are reported
 
-	rt, err := newRoute(nil, "x", Config{ServiceName: "user-svc", Discovery: "default"}, DefaultDriver{}, center, nil)
+	rt, err := newRoute(&gs.ContextProvider{Context: context.Background()}, "x", Config{ServiceName: "user-svc", Discovery: "default"}, DefaultDriver{}, center, nil)
 	assert.That(t, err).Nil()
 	assert.That(t, rt).NotNil()
 	_ = rt.Close()

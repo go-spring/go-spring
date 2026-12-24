@@ -42,10 +42,6 @@ import (
 	StarterGoZeroREST "go-spring.org/starter-go-zero/rest"
 )
 
-// tlsFiles are the generated certificates, written by certs.Write before the
-// application starts; conf/api.yaml names the same paths.
-var tlsFiles certs.Files
-
 func init() {
 	// The Server bean mounts the example's one route.
 	gs.Provide(func() StarterGoZeroREST.Server { return apiServer{} }).Name("go-zero-rest")
@@ -72,23 +68,23 @@ func (apiServer) Build(_ context.Context, _ string, config StarterGoZeroREST.Con
 }
 
 func main() {
-	var err error
-	if tlsFiles, err = certs.Write("certs", certs.Options{DNS: []string{"localhost"}}); err != nil {
+	files, err := certs.Write("certs", certs.Options{DNS: []string{"localhost"}})
+	if err != nil {
 		smoke.Fail("generate certificates: %v", err)
 	}
 
 	smoke.Main(func() {
 		time.Sleep(500 * time.Millisecond)
-		runTest()
+		runTest(files)
 	}, "curl --cacert <ca.crt> 'https://127.0.0.1:8888/greet?name=world'")
 }
 
 // runTest asserts the two sides of the TLS switch: a client that trusts the
 // generated CA succeeds over HTTPS, and a plaintext client is rejected by the
 // HTTPS listener.
-func runTest() {
+func runTest(files certs.Files) {
 	pool := x509.NewCertPool()
-	caPEM, err := os.ReadFile(tlsFiles.CA)
+	caPEM, err := os.ReadFile(files.CA)
 	if err != nil {
 		smoke.Fail("read CA: %v", err)
 	}

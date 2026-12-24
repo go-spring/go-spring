@@ -41,6 +41,7 @@ import (
 	"github.com/gogf/gf/v2/net/gsvc"
 	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/cloud/smoke"
+	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	StarterGoFrameGRPC "go-spring.org/starter-goframe/grpc"
 	"go-spring.org/starter-goframe/grpc/examples/naming-etcd/idl/echo"
@@ -130,7 +131,7 @@ func runTest() {
 	client := echo.NewEchoServiceClient(conn)
 	seen := map[string]bool{}
 	for start := time.Now(); time.Since(start) < callDeadline && len(seen) < 2; {
-		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+		ctx, cancel := context.WithTimeout(log.RootFields(), time.Second)
 		resp, err := client.Echo(ctx, &echo.EchoRequest{Message: "hello"})
 		cancel()
 		if err != nil {

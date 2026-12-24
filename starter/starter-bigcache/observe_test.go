@@ -40,24 +40,33 @@ import (
 // reports that collision only through a logr logger at V(1) - which nothing
 // installs by default, so the failure is silent: a process holding two caches
 // simply exports the first one's statistics and none of the second's. This test
-// holds two caches and asserts both are exported, then that destroying one takes
-// away only its own series.
+// holds two caches and asserts both are exported, then that closing one leaves
+// its series to the observer, whose PreStop ends every series at once.
 func TestGaugesReportEveryInstance(t *testing.T) {
-	reader := sdkmetric.NewManualReader()
-	otel.SetMeterProvider(sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader)))
+	reader := installIsolatedMeterProvider(t)
 
-	hot := newTestCache(t, "hot")
-	cold := newTestCache(t, "cold")
+	obs, err := NewOTelObserver()
+	if err != nil {
+		t.Fatalf("NewOTelObserver: %v", err)
+	}
+	hot := newTestCacheWith(t, "hot", obs)
+	cold := newTestCacheWith(t, "cold", obs)
 
 	if got, want := gaugeCacheNames(t, reader, "bigcache.entries"), []string{"cold", "hot"}; !slices.Equal(got, want) {
 		t.Fatalf("bigcache.entries reported instance = %v, want %v", got, want)
 	}
 
+	// A cache releases nothing: its series stays until the observer's PreStop.
 	if err := cold.Close(); err != nil {
-		t.Fatalf("Destroy(cold): %v", err)
+		t.Fatalf("Close(cold): %v", err)
 	}
-	if got, want := gaugeCacheNames(t, reader, "bigcache.entries"), []string{"hot"}; !slices.Equal(got, want) {
-		t.Fatalf("after destroying cold, bigcache.entries reported instance = %v, want %v", got, want)
+	if got, want := gaugeCacheNames(t, reader, "bigcache.entries"), []string{"cold", "hot"}; !slices.Equal(got, want) {
+		t.Fatalf("after closing cold, bigcache.entries reported instance = %v, want %v", got, want)
+	}
+
+	obs.(*otelObserver).PreStop(context.Background())
+	if got := gaugeCacheNames(t, reader, "bigcache.entries"); len(got) != 0 {
+		t.Fatalf("after PreStop, bigcache.entries reported instance = %v, want none", got)
 	}
 	_ = hot
 }
@@ -266,7 +275,33 @@ func (errMeterProvider) Meter(string, ...metric.MeterOption) metric.Meter { retu
 // newTestCache builds a Cache the way a standalone caller does - the raw client
 // and the instance name, wrapped by NewCache - which is what gs does for each
 // configured instance, minus the container.
+// installIsolatedMeterProvider installs a fresh provider backed by a manual
+// reader and restores the previous one when the test ends. Before the test's
+// own provider it installs a scratch one: the global meter is a proxy that
+// queues every callback registered while no provider is installed, then
+// replays the whole backlog onto the first real provider. Earlier tests in
+// this package build observers that way, so the scratch provider absorbs their
+// registrations and the reader the test collects from holds only its own.
+func installIsolatedMeterProvider(t *testing.T) *sdkmetric.ManualReader {
+	t.Helper()
+	prev := otel.GetMeterProvider()
+	otel.SetMeterProvider(sdkmetric.NewMeterProvider())
+	reader := sdkmetric.NewManualReader()
+	otel.SetMeterProvider(sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader)))
+	t.Cleanup(func() { otel.SetMeterProvider(prev) })
+	return reader
+}
+
 func newTestCache(t *testing.T, name string) *Cache {
+	t.Helper()
+	obs, err := NewOTelObserver()
+	if err != nil {
+		t.Fatalf("NewOTelObserver: %v", err)
+	}
+	return newTestCacheWith(t, name, obs)
+}
+
+func newTestCacheWith(t *testing.T, name string, obs Observer) *Cache {
 	t.Helper()
 	client, err := bigcache.New(context.Background(), bigcache.DefaultConfig(time.Minute))
 	if err != nil {
@@ -274,10 +309,6 @@ func newTestCache(t *testing.T, name string) *Cache {
 	}
 	if err := client.Set("k", []byte("v")); err != nil {
 		t.Fatalf("Set(%q): %v", name, err)
-	}
-	obs, err := NewOTelObserver()
-	if err != nil {
-		t.Fatalf("NewOTelObserver: %v", err)
 	}
 	c, err := NewCache(client, name, obs)
 	if err != nil {
@@ -326,9 +357,9 @@ func (o *recordingObserver) Operation(_ context.Context, instance, operation, st
 	o.ops = append(o.ops, instance+":"+operation+":"+status)
 }
 
-func (o *recordingObserver) ObserveStats(_ string, _ func() Stats) (func(), error) {
+func (o *recordingObserver) ObserveStats(_ string, _ func() Stats) error {
 	o.statsSet = true
-	return func() {}, nil
+	return nil
 }
 
 func TestObserverSeam(t *testing.T) {

@@ -21,6 +21,7 @@ import (
 	"github.com/cloudwego/kitex/transport"
 	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/cloud/smoke"
+	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	StarterKitex "go-spring.org/starter-kitex"
 	echo "go-spring.org/starter-kitex/examples/protobuf/kitex_gen/echo"
@@ -67,7 +68,7 @@ func main() {
 // runTest calls the server once over each protobuf transport and asserts both
 // answer, proving one generated server speaks both protocols.
 func runTest() {
-	ctx := context.Background()
+	ctx := log.RootFields()
 	want := "Hello, Kitex!"
 
 	for _, tc := range []struct {

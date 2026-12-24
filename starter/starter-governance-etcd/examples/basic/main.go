@@ -98,7 +98,7 @@ func main() {
 // owns one chain per service, so the chain is created at startup and polled for
 // the selection a pushed document resolves to.
 func selectionChain(center *outbound.Runtime) (*govlb.Chain, error) {
-	return center.LoadBalance.Chain(context.Background(),
+	return center.LoadBalance.Chain(log.RootFields(),
 		func(context.Context) ([]discovery.Endpoint, error) {
 			return []discovery.Endpoint{{Addr: "10.0.0.1:8080", Healthy: true, Weight: 1}}, nil
 		}, "demo:service")

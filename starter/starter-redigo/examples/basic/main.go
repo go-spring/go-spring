@@ -32,7 +32,6 @@
 package main
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"net/http"
@@ -43,6 +42,7 @@ import (
 	gredis "go-spring.org/cloud/redis"
 	"go-spring.org/cloud/smoke"
 	"go-spring.org/cloud/smoke/telemetry"
+	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	_ "go-spring.org/starter-actuator" // aggregates the redigo health.Indicator
 	_ "go-spring.org/starter-otel"     // OTel providers on the process globals
@@ -84,7 +84,7 @@ func runTest(s *Service) {
 
 // redigo exercises the client's own features against the "cache" instance.
 func redigo(c *gredis.Client) {
-	ctx := context.Background()
+	ctx := log.RootFields()
 
 	// Strings: SET then GET.
 	if _, err := redis.String(c.NewCommand("SET", "key", "value").Result(ctx)); err != nil {
@@ -154,7 +154,7 @@ func redigo(c *gredis.Client) {
 // pool is built through: a PING and the pool's own counters both come off the
 // instance it assembled.
 func customDriver(c *gredis.Client) {
-	if _, err := c.NewCommand("PING").Result(context.Background()); err != nil {
+	if _, err := c.NewCommand("PING").Result(log.RootFields()); err != nil {
 		smoke.Fail("PING: %v", err)
 	}
 	stats := c.Stats()
@@ -164,7 +164,7 @@ func customDriver(c *gredis.Client) {
 // discoveryRoundTrip proves the "discovery" instance dials the address the backend in
 // discovery.go handed out (its conf addr is a dummy), not one from config.
 func discoveryRoundTrip(dc *gredis.Client) {
-	ctx := context.Background()
+	ctx := log.RootFields()
 	if _, err := redis.String(dc.NewCommand("SET", "disc-key", "disc-value").Result(ctx)); err != nil {
 		smoke.Fail("discovery SET: %v", err)
 	}
@@ -181,7 +181,7 @@ func discoveryRoundTrip(dc *gredis.Client) {
 func rateLimit(c *gredis.Client) {
 	var admitted, rejected int
 	for range 15 {
-		_, err := redis.Int(c.NewCommand("INCR", "rl-counter").Result(context.Background()))
+		_, err := redis.Int(c.NewCommand("INCR", "rl-counter").Result(log.RootFields()))
 		switch {
 		case err == nil:
 			admitted++
@@ -198,7 +198,7 @@ func rateLimit(c *gredis.Client) {
 	// burst is mostly rejected; after a second's idle the stockpile is back
 	// and a second burst is partly admitted. That pair is what proves the
 	// rule governs INCR (and only INCR: a GET never trips it).
-	if _, err := c.NewCommand("GET", "rl-counter").Result(context.Background()); err != nil {
+	if _, err := c.NewCommand("GET", "rl-counter").Result(log.RootFields()); err != nil {
 		smoke.Fail("GET under a rate-limited service: %v", err)
 	}
 	fmt.Printf("governance: INCR rate limit admitted=%d rejected=%d, GET ungoverned\n", admitted, rejected)

@@ -42,7 +42,6 @@
 package main
 
 import (
-	"context"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -113,7 +112,7 @@ func main() {
 }
 
 func runTest(d *Demo) {
-	ctx := context.Background()
+	ctx := log.RootFields()
 
 	// Every flat key file becomes one property; all three are visible at startup.
 	if got := d.Config.Value().User; got != "alice" {

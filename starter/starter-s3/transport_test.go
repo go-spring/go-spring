@@ -204,33 +204,25 @@ func TestTransportCountedUnderTLS(t *testing.T) {
 	assert.That(t, tr.Stats().Idle).Equal(0)
 }
 
-// poolRecorder is the Observer stand-in: it records the pools registered with
-// it and drops them on unregister.
+// poolRecorder is the Observer stand-in: it records the pools registered
+// with it.
 type poolRecorder struct {
 	mu    sync.Mutex
-	live  map[string]bool
 	stats map[string]func() connpool.PoolStats
 }
 
-func (r *poolRecorder) RegisterPool(pool string, status func() connpool.PoolStats) func() {
+func (r *poolRecorder) RegisterPool(pool string, status func() connpool.PoolStats) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if r.live == nil {
-		r.live = make(map[string]bool)
+	if r.stats == nil {
 		r.stats = make(map[string]func() connpool.PoolStats)
 	}
-	r.live[pool] = true
 	r.stats[pool] = status
-	return func() {
-		r.mu.Lock()
-		defer r.mu.Unlock()
-		delete(r.live, pool)
-	}
 }
 
 // TestClientRegistersPool proves the pool's metrics registration is wired by
-// the constructor and unwired by Destroy — the one place each happens — and
-// that the pool reported under the service label is the driver's own.
+// the constructor — the one place it happens — and that the pool reported
+// under the service label is the driver's own.
 func TestClientRegistersPool(t *testing.T) {
 	fact, err := ratelimit.NewFactory([]ratelimit.Provider{ratelimit.NewLocalProvider()})
 	assert.Error(t, err).Nil()
@@ -247,11 +239,10 @@ func TestClientRegistersPool(t *testing.T) {
 	c, err := NewClient(&minio.Client{}, dyn, Config{Endpoint: "127.0.0.1:9000"}, runtime)
 	assert.Error(t, err).Nil()
 
-	assert.That(t, obs.live).Equal(map[string]bool{"s3:127.0.0.1:9000": true})
+	assert.That(t, len(obs.stats)).Equal(1)
 	assert.That(t, obs.stats["s3:127.0.0.1:9000"]().MaxActive).Equal(4)
 
 	assert.Error(t, c.Destroy()).Nil()
-	assert.That(t, obs.live).Equal(map[string]bool{})
 }
 
 // TestClientWithoutPoolObserver proves a runtime that carries no pool
@@ -267,7 +258,6 @@ func TestClientWithoutPoolObserver(t *testing.T) {
 	}
 	c, err := NewClient(&minio.Client{}, NewDynamicTransport(NewTransport(connpool.Settings{})), Config{Endpoint: "e"}, runtime)
 	assert.Error(t, err).Nil()
-	assert.That(t, c.stopPoolMetrics == nil).True()
 	assert.Error(t, c.Destroy()).Nil()
 }
 

@@ -50,6 +50,7 @@ import (
 	"os"
 
 	"go-spring.org/cloud/observability/attrs"
+	"go-spring.org/log"
 	"go-spring.org/stdlib/errutil"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
@@ -116,7 +117,7 @@ func checkLayer() error {
 	}
 
 	for i, fn := range calls {
-		attrs, err := call(context.Background(), fn)
+		attrs, err := call(log.RootFields(), fn)
 		if err != nil {
 			return errutil.Explain(err, "call %d", i)
 		}
@@ -127,7 +128,7 @@ func checkLayer() error {
 
 	// The span's context never travels back out: the caller's own context still
 	// carries no span once the calls return.
-	if oteltrace.SpanFromContext(context.Background()).IsRecording() {
+	if oteltrace.SpanFromContext(log.RootFields()).IsRecording() {
 		return errutil.Explain(nil, "the operation's span leaked back to the caller")
 	}
 	return nil
@@ -152,7 +153,7 @@ func (onlyOnStart) ForceFlush(context.Context) error { return nil }
 // the contract, and starter-otel's NewTracerProvider registers it already, so an
 // application under the framework writes none of this.
 func checkCarrier() error {
-	ctx := attrs.WithSpanAttributes(context.Background(), attribute.String("biz.line", "orders"))
+	ctx := attrs.WithSpanAttributes(log.RootFields(), attribute.String("biz.line", "orders"))
 	attrs, err := call(ctx, nop, sdktrace.WithSpanProcessor(attrs.SpanAttributesProcessor()))
 	if err != nil {
 		return err
@@ -174,7 +175,7 @@ func checkBaggage() error {
 	if err != nil {
 		return errutil.Explain(err, "baggage")
 	}
-	ctx := baggage.ContextWithBaggage(context.Background(), bag)
+	ctx := baggage.ContextWithBaggage(log.RootFields(), bag)
 
 	attrs, err := call(ctx, nop, sdktrace.WithSpanProcessor(baggageAttrsProcessor{}))
 	if err != nil {

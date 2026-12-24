@@ -55,7 +55,7 @@ type AnotherESDriver struct {
 }
 
 func (d AnotherESDriver) CreateClient(ctx context.Context, name string, config StarterElasticsearch.Config, runtime *outbound.Runtime) (*StarterElasticsearch.Client, error) {
-	log.Info(context.Background(), log.TagAppDef, "AnotherESDriver::CreateClient")
+	log.Info(ctx, log.TagAppDef, "AnotherESDriver::CreateClient")
 	return d.DefaultDriver.CreateClient(ctx, name, config, runtime)
 }
 
@@ -84,7 +84,7 @@ func runTest(s *Service) {
 }
 
 func esCRUD(es *StarterElasticsearch.Client) {
-	ctx := context.Background()
+	ctx := log.RootFields()
 	if err := StarterElasticsearch.HealthCheck(ctx, es); err != nil {
 		smoke.Fail("HealthCheck: %v", err)
 	}
@@ -124,7 +124,7 @@ func esCRUD(es *StarterElasticsearch.Client) {
 }
 
 func discoveryAndGovernance(es *StarterElasticsearch.Client) {
-	ctx := context.Background()
+	ctx := log.RootFields()
 	if err := StarterElasticsearch.HealthCheck(ctx, es); err != nil {
 		smoke.Fail("discovery HealthCheck: %v", err)
 	}
@@ -173,7 +173,7 @@ func discoverySwitch(es *StarterElasticsearch.Client) {
 	defer fake.Close()
 	fakeAddr := strings.TrimPrefix(fake.URL, "http://")
 
-	ctx := context.Background()
+	ctx := log.RootFields()
 	if err := StarterElasticsearch.HealthCheck(ctx, es); err != nil {
 		smoke.Fail("discovery switch baseline: %v", err)
 	}

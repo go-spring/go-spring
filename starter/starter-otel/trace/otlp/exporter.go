@@ -21,9 +21,9 @@
 package otlp
 
 import (
-	"context"
 	"time"
 
+	"go-spring.org/log"
 	"go-spring.org/starter-otel/internal/probe"
 	"go-spring.org/starter-otel/trace"
 	"go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracegrpc"
@@ -51,7 +51,7 @@ func newGRPC(cfg trace.TraceConfig) (sdktrace.SpanExporter, error) {
 		opts = append(opts, otlptracegrpc.WithInsecure())
 	}
 	probe.WarnOnce("trace", orDefault(cfg.Endpoint, "localhost:4317"), 3*time.Second)
-	return otlptracegrpc.New(context.Background(), opts...)
+	return otlptracegrpc.New(log.RootFields(), opts...)
 }
 
 // newHTTP builds an OTLP/HTTP span exporter from the trace config. Endpoint is
@@ -67,7 +67,7 @@ func newHTTP(cfg trace.TraceConfig) (sdktrace.SpanExporter, error) {
 		opts = append(opts, otlptracehttp.WithInsecure())
 	}
 	probe.WarnOnce("trace", orDefault(cfg.Endpoint, "localhost:4318"), 3*time.Second)
-	return otlptracehttp.New(context.Background(), opts...)
+	return otlptracehttp.New(log.RootFields(), opts...)
 }
 
 func orDefault(endpoint, def string) string {

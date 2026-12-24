@@ -29,6 +29,7 @@ import (
 	khttp "github.com/go-kratos/kratos/v2/transport/http"
 	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/cloud/smoke"
+	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	StarterKratosGRPC "go-spring.org/starter-kratos/grpc"
 	StarterKratosHTTP "go-spring.org/starter-kratos/http"
@@ -169,7 +170,7 @@ func runTest() {
 
 	resp := new(wrapperspb.StringValue)
 	smoke.Retry(func() error {
-		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		ctx, cancel := context.WithTimeout(log.RootFields(), 2*time.Second)
 		err := conn.Invoke(ctx, method, wrapperspb.String("grpc"), resp)
 		cancel()
 		return err

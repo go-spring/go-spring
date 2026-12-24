@@ -165,7 +165,7 @@ func newNacosBackend(c NacosConfig, name string, discFactory discovery.ObserverF
 		_ = client.Close()
 		return nil, err
 	}
-	log.Debug(context.Background(), starterTag, "nacos backend ready", func() []log.Field {
+	log.Debug(log.RootFields(), starterTag, "nacos backend ready", func() []log.Field {
 		return []log.Field{log.String("servers", strings.Join(c.Servers, ",")), log.String("group", c.Group)}
 	})
 	return &nacosBackend{
@@ -191,11 +191,15 @@ func (b *nacosBackend) Close() error {
 		return nil
 	}
 	_ = b.disc.client.Close()
-	// Drop this entry's gauge callbacks with it: the entry owns them, so nothing
-	// of it may keep reporting after it is gone.
+	return nil
+}
+
+// PreStop drops this entry's gauge callbacks before any server stops: the
+// entry owns them, so nothing of it may keep reporting once the process is on
+// its way down.
+func (b *nacosBackend) PreStop(ctx context.Context) {
 	_ = b.obs.Close()
 	_ = b.regObs.Close()
-	return nil
 }
 
 // Register publishes inst into this server's namespace/group.
@@ -227,11 +231,11 @@ func (b *nacosBackend) Resolve(ctx context.Context, name string) ([]discovery.En
 func newNamingClient(c NacosConfig) (*StarterNacos.NamingClient, error) {
 	client, err := StarterNacos.NewNamingClient(c.Settings)
 	if err != nil {
-		log.Error(context.Background(), starterTag, err, "create nacos naming client failed", log.String("servers", strings.Join(c.Servers, ",")))
+		log.Error(log.RootFields(), starterTag, err, "create nacos naming client failed", log.String("servers", strings.Join(c.Servers, ",")))
 		return nil, errutil.Explain(err, "discovery-nacos: create naming client for %s", strings.Join(c.Servers, ","))
 	}
 	if c.Ping {
-		if err := client.Probe(context.Background(), c.Namespace, c.Group); err != nil {
+		if err := client.Probe(log.RootFields(), c.Namespace, c.Group); err != nil {
 			return nil, err
 		}
 	}

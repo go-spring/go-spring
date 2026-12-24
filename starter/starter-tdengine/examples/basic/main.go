@@ -17,7 +17,6 @@
 package main
 
 import (
-	"context"
 	"fmt"
 	"os"
 	"time"
@@ -49,7 +48,7 @@ func main() {
 // prepared statement, read the aggregate back, and check that the server's
 // rejection of a bad statement is blamed on the statement, not the endpoint.
 func runTest(s *Service) {
-	ctx := context.Background()
+	ctx := log.RootFields()
 
 	stmts := []string{
 		"CREATE DATABASE IF NOT EXISTS power",

@@ -34,6 +34,7 @@ import (
 	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/cloud/smoke"
 	"go-spring.org/cloud/smoke/telemetry"
+	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	StarterKratosHTTP "go-spring.org/starter-kratos/http"
 	"go.opentelemetry.io/otel"
@@ -150,7 +151,7 @@ func runTest() {
 
 	// The metrics middleware recorded the call into the counter.
 	var rm metricdata.ResourceMetrics
-	if err := metricReader.Collect(context.Background(), &rm); err != nil {
+	if err := metricReader.Collect(log.RootFields(), &rm); err != nil {
 		smoke.Fail("collect metrics: %v", err)
 	}
 	n := telemetry.SumCounter(rm, reqCount)

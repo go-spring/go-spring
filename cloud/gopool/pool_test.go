@@ -62,11 +62,10 @@ func (t *fakeTerminal) Stats() Stats {
 func (t *fakeTerminal) Release() { t.released = true }
 
 type recordingObserver struct {
-	mu          sync.Mutex
-	submits     []string
-	registered  []string
-	stats       []Stats
-	unregCalled int
+	mu         sync.Mutex
+	submits    []string
+	registered []string
+	stats      []Stats
 }
 
 func (o *recordingObserver) Submit(instance, status string) {
@@ -75,16 +74,12 @@ func (o *recordingObserver) Submit(instance, status string) {
 	o.submits = append(o.submits, instance+":"+status)
 }
 
-func (o *recordingObserver) ObserveStats(instance string, read func() Stats) (func(), error) {
+func (o *recordingObserver) ObserveStats(instance string, read func() Stats) error {
 	o.mu.Lock()
+	defer o.mu.Unlock()
 	o.registered = append(o.registered, instance)
 	o.stats = append(o.stats, read())
-	o.mu.Unlock()
-	return func() {
-		o.mu.Lock()
-		o.unregCalled++
-		o.mu.Unlock()
-	}, nil
+	return nil
 }
 
 func TestSubmitStatus(t *testing.T) {
@@ -120,13 +115,19 @@ func TestOTelObserverEmitsSubmitCounterAndPoolGauges(t *testing.T) {
 	}
 	ioRaw := &fakeTerminal{cap: 1}
 	// A pool registers its gauges and reports outcomes through the Observer;
-	// releasing it unregisters the gauges.
-	if _, err := obs.ObserveStats("cpu", (&fakeTerminal{cap: 4}).Stats); err != nil {
+	// the pool releases nothing, the observer's PreStop ends every series.
+	if err := obs.ObserveStats("cpu", (&fakeTerminal{cap: 4}).Stats); err != nil {
 		t.Fatalf("ObserveStats(cpu): %v", err)
 	}
-	ioOff, err := obs.ObserveStats("io", ioRaw.Stats)
-	if err != nil {
+	if err := obs.ObserveStats("io", ioRaw.Stats); err != nil {
 		t.Fatalf("ObserveStats(io): %v", err)
+	}
+	// A registration under a name already present replaces the previous one.
+	if err := obs.ObserveStats("cpu", (&fakeTerminal{cap: 8}).Stats); err != nil {
+		t.Fatalf("ObserveStats(cpu) again: %v", err)
+	}
+	if n := len(obs.(*otelObserver).regs); n != 2 {
+		t.Fatalf("registrations after re-registering cpu = %d, want 2", n)
 	}
 
 	// Both pools must appear in the shared observable gauge.
@@ -138,11 +139,14 @@ func TestOTelObserverEmitsSubmitCounterAndPoolGauges(t *testing.T) {
 	for _, err := range []error{nil, ErrPoolOverload, ErrPoolClosed} {
 		obs.Submit("io", SubmitStatus(err))
 	}
-	ioOff()
-
-	// Only cpu remains reported by the gauge after io is released.
-	if got, want := gaugeInstances(t, reader, "ants.pool.cap"), []string{"cpu"}; !slices.Equal(got, want) {
-		t.Fatalf("after releasing io, ants.pool.cap instances = %v, want %v", got, want)
+	// PreStop ends every series at once; a second call is a no-op.
+	obs.(*otelObserver).PreStop(context.Background())
+	if got := gaugeInstances(t, reader, "ants.pool.cap"); len(got) != 0 {
+		t.Fatalf("after PreStop, ants.pool.cap instances = %v, want none", got)
+	}
+	obs.(*otelObserver).PreStop(context.Background())
+	if got := gaugeInstances(t, reader, "ants.pool.cap"); len(got) != 0 {
+		t.Fatalf("after a second PreStop, ants.pool.cap instances = %v, want none", got)
 	}
 
 	got := submitTotals(t, reader)
@@ -278,9 +282,6 @@ func TestPoolReportsThroughObserver(t *testing.T) {
 	if !slices.Equal(obs.submits, want) {
 		t.Fatalf("submits = %v, want %v", obs.submits, want)
 	}
-	if obs.unregCalled != 1 {
-		t.Fatalf("unregistrations = %d, want 1", obs.unregCalled)
-	}
 	if !term.released {
 		t.Fatal("Release did not release the terminal")
 	}
@@ -300,7 +301,7 @@ type failingObserver struct{ err error }
 
 func (o failingObserver) Submit(string, string) {}
 
-func (o failingObserver) ObserveStats(string, func() Stats) (func(), error) { return nil, o.err }
+func (o failingObserver) ObserveStats(string, func() Stats) error { return o.err }
 
 // A registration failure fails construction, and the terminal the pool was
 // handed is released: a pool that was never built owns nothing.

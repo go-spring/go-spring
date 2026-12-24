@@ -257,7 +257,7 @@ func newNacosSource[T any](ctx context.Context, hub *nacosHub, dataID string, op
 		return nil, err
 	}
 	ps := source.NewPushSource(cfg, "nacos:"+hub.group+"/"+dataID)
-	ps.Push(context.Background(), source.Snapshot[T]{
+	ps.Push(log.RootFields(), source.Snapshot[T]{
 		Value:   cfg,
 		Version: source.ContentVersion([]byte(content)),
 	})
@@ -300,7 +300,7 @@ func (s *NacosSource[T]) Init() error {
 // there, after every source has been destroyed. Implements the optional-close
 // contract the root's center probes for on Destroy.
 func (s *NacosSource[T]) Close() error {
-	return s.hub.cli.CancelListenConfig(context.Background(), vo.ConfigParam{DataId: s.dataID, Group: s.hub.group})
+	return s.hub.cli.CancelListenConfig(log.RootFields(), vo.ConfigParam{DataId: s.dataID, Group: s.hub.group})
 }
 
 // apply parses one delivered document and, when the rules actually changed,

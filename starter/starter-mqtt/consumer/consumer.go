@@ -97,7 +97,7 @@ func (c *ConsumerConn) Close() error {
 	if m == nil {
 		return nil
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	ctx, cancel := context.WithTimeout(log.RootFields(), time.Second)
 	defer cancel()
 	return m.Disconnect(ctx)
 }
@@ -334,7 +334,7 @@ func (c *Consumer) removeSubscription(topic string) error {
 	if m == nil {
 		return nil
 	}
-	_, err := m.Unsubscribe(context.Background(), &paho.Unsubscribe{Topics: []string{sharedTopic}})
+	_, err := m.Unsubscribe(log.RootFields(), &paho.Unsubscribe{Topics: []string{sharedTopic}})
 	return err
 }
 
@@ -401,7 +401,7 @@ func (c *Consumer) close() {
 		c.mu.Unlock()
 		for _, topic := range topics {
 			if err := c.removeSubscription(topic); err != nil {
-				log.Warn(context.Background(), log.TagAppDef, "mqtt: unsubscribe failed", log.String("topic", topic), log.Err(err))
+				log.Warn(log.RootFields(), log.TagAppDef, "mqtt: unsubscribe failed", log.String("topic", topic), log.Err(err))
 			}
 		}
 		c.stopErr = c.ConsumerConn.Close()
@@ -428,7 +428,7 @@ func (c *Consumer) route(topic string, p *paho.Publish) bool {
 // redelivered.
 func (c *Consumer) deliver(topic string, p *paho.Publish) {
 	msg := fromPublish(p)
-	msgCtx := otel.GetTextMapPropagator().Extract(context.Background(), common.NewUserCarrier(p.Properties))
+	msgCtx := otel.GetTextMapPropagator().Extract(log.RootFields(), common.NewUserCarrier(p.Properties))
 	if c.prop != nil {
 		msgCtx = c.prop.Extract(msgCtx, common.NewUserCarrier(p.Properties))
 	}

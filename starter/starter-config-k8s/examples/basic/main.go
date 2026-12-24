@@ -30,7 +30,6 @@
 package main
 
 import (
-	"context"
 	"fmt"
 	"os"
 	"time"
@@ -68,7 +67,7 @@ func main() {
 // hot-reload it (the next Get then retires connections dialed under the old
 // config, see pool.go).
 func runTest(p *Pool) {
-	ctx := context.Background()
+	ctx := log.RootFields()
 	cfg := p.Cfg.Value()
 	fmt.Printf("pool config: %+v\n", cfg)
 	log.Info(ctx, log.TagAppDef, "config-k8s example wired",

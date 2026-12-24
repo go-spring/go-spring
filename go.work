@@ -6,6 +6,7 @@ use (
 	./cloud/experimental/session/examples/basic
 	./cloud/lock/examples/basic
 	./cloud/observability/examples/otel
+	./cloud/scheduling/examples/basic
 	./cloud/security/examples/basic
 	./contrib/conformance
 	./contrib/discovery/consul
@@ -288,8 +289,6 @@ use (
 	./starter/starter-rocketmq/examples/basic
 	./starter/starter-s3
 	./starter/starter-s3/examples/basic
-	./starter/starter-scheduler
-	./starter/starter-scheduler/examples/basic
 	./starter/starter-tdengine
 	./starter/starter-tdengine/examples/basic
 	./starter/starter-thrift

@@ -40,6 +40,7 @@ run gofmt          "所有 Go 源码的格式与 import 分组(goimports)"   bas
 run config-namespace "配置命名空间规约"   bash scripts/check-config-namespace.sh
 run schemas        "schema.json 与 Config 一致" bash scripts/check-schemas.sh
 run driver-name    "Driver 的 name 保持不透明"   bash scripts/check-driver-name.sh
+run ctx-root       "非测试代码的孤儿 ctx 根走 log.RootFields()"   bash scripts/check-ctx-root.sh
 run versions       "BOM 依赖版本无漂移（versions.yaml）" bash scripts/versions.sh check
 run starter-conformance "十类 server starter 的 Driver 契约" bash -c 'cd contrib/conformance && go test -count=1 ./starters/...'
 run build-all       "go.work 里全部模块可编译"   bash scripts/check-build-all.sh

@@ -66,7 +66,7 @@ func main() {
 // feature uses keys namespaced by the run timestamp and is deleted at the end,
 // so repeated runs against a shared Redis never collide or leak state.
 func runTest(s *Service) {
-	ctx := context.Background()
+	ctx := log.RootFields()
 	runID := time.Now().UnixNano()
 
 	var keys []string
@@ -283,7 +283,7 @@ func runTest(s *Service) {
 
 func failf(format string, args ...any) {
 	msg := fmt.Sprintf(format, args...)
-	log.Error(context.Background(), log.TagAppDef, errors.New(msg), msg)
+	log.Error(log.RootFields(), log.TagAppDef, errors.New(msg), msg)
 	os.Exit(1)
 }
 

@@ -129,14 +129,14 @@ func (p *Publisher) Ping(ctx context.Context) error { return p.kafka.Ping(ctx) }
 // in-flight messages are not dropped on shutdown) and the client closes. It is
 // the gs destroy method.
 func (p *Publisher) Close() error {
-	ctx, cancel := context.WithTimeout(context.Background(), flushTimeout)
+	ctx, cancel := context.WithTimeout(log.RootFields(), flushTimeout)
 	defer cancel()
 	flushErr := p.kafka.Flush(ctx)
 	p.kafka.Close()
 	if flushErr != nil {
 		// A failed flush means buffered produce records were never delivered:
 		// those messages are lost, so shutdown must not swallow the error.
-		log.Error(context.Background(), log.TagAppDef, flushErr, "kafka: flush before close failed, buffered messages may be LOST")
+		log.Error(ctx, log.TagAppDef, flushErr, "kafka: flush before close failed, buffered messages may be LOST")
 		return flushErr
 	}
 	return nil

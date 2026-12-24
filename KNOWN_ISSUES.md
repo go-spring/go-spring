@@ -28,8 +28,8 @@
 
 来自 2026-09-06「扩展特化」全仓审计的**仍 open 低优先项**。都**不阻断扩展**,属遗留打磨。**2026-10-06 复核:仍成立**,但部分文件路径已迁移(见各条注)。
 
-- **F-5 `starter-scheduler` 缺 bean 缝**:`Server.Run` 里无条件 `scheduling.NewScheduler()`,私有无 `OnMissingBean`(同族 lock 用 `Lockers map[string]lock.Locker autowire:"?"` 真 bean 缝)。已判分布式/编排调度排除(转 `starter-xxljob`)。**触发条件 = 第二个进程内后端落地**才加 `Scheduler autowire:"?"`——勿为单一实现预开抽象。
-  - *注(2026-10-06):路径已从 `starter/experimental/starter-scheduler` 变为 `starter/starter-scheduler`;`NewScheduler()` 仍无条件调用,条目仍成立。*
+- **F-5 `cloud/scheduling` 缺 bean 缝**:`scheduling.Server.Run` 里无条件 `NewScheduler(s.Observer)`,私有无 `OnMissingBean`。已判分布式/编排调度排除(转 `starter-xxljob`)。**触发条件 = 第二个进程内后端落地**才加 `Scheduler autowire:"?"`——勿为单一实现预开抽象。
+  - *注(2026-12-22):`starter-scheduler` 已并入 `cloud/scheduling/starter.go`(`scheduling.Server`)——单实现、无第三方依赖,不值得单独立 starter;`NewScheduler()` 仍无条件调用,条目仍成立。*
 - **`starter-grpc` 的扩展缝是包级 registry**:`RegisterBalancer` 等走包级注册 + RWMutex(init 期注册、wiring 期读),进程级共享、无法逐 server 组合(对照 redigo 折叠单 wrap / gin 的 bean 形)。experimental 阶段可接受,**转正前宜改 bean 缝**。
   - *注(2026-10-06):原记录写的 `UseUnaryInterceptor` **在代码里不存在**(全仓零命中)。grpc 实际导出的是拦截器构造器(`AccessLogUnaryInterceptor` / `LoadTest...` / `Fault...` / `Recover...` / `Metrics...` / `Tracing...`,各有 Unary/Stream)加 `RegisterBalancer` 这一族。*
 
@@ -131,20 +131,19 @@
     让 foundation 回到零第三方依赖；B（日志配置改走 conf 嵌套绑定）只在配置模型
     换代时考虑。
 
-- **F-12 8 个机制型 starter 未声明 `starter.Component`（C5）**（2026-12-21 复核）。
+- **F-12 7 个机制型 starter 未声明 `starter.Component`（C5）**（2026-12-21 复核）。
   缺声明的是 6 个 config-center（`apollo`、`consul`、`etcd`、`k8s`、`nacos`、`vault`）
-  以及 `starter-scheduler`、`starter-governance-sentinel`；因此 `/components` 和
-  gs-schema 静态 catalog 看不到它们，`check-schemas.sh` 也把这 8 家放在 MANUAL 中跳过。
-  - *复核校正*：这 8 家的 `schema.json` 只用 `title`、`type`、`description`、`properties`
+  以及 `starter-governance-sentinel`；因此 `/components` 和
+  gs-schema 静态 catalog 看不到它们，`check-schemas.sh` 也把这 7 家放在 MANUAL 中跳过。
+  - *复核校正*：这 7 家的 `schema.json` 只用 `title`、`type`、`description`、`properties`
     （含 `default`），现有 `starter.Schema` 已经能表达；真正需要
     `patternProperties`/`additionalProperties` 扩展的是另外 3 家 MANUAL：
     `batch`、`gateway`、`lua-filter`。迁移前有一个前置缺口：gs-schema 的静态
     `schemaLiteral` 尚未读取 `starter.Schema.Default`，直接迁移会丢默认值。
   - *建议拆分*：6 个 config provider 加 governance-sentinel 可直接用
-    `starter.Component` + `ConfigSchema` 迁移；scheduler 拥有
-    `spring.scheduler.enabled`，但当前校验禁止 `ConfigSchema` 与
-    `Claims`/`Config` 同时使用，需先决定这条契约如何放开。batch、gateway、
-    lua-filter 继续暂缓，等 Schema 扩展后再做。
+    `starter.Component` + `ConfigSchema` 迁移。batch、gateway、
+    lua-filter 继续暂缓，等 Schema 扩展后再做。（`starter-scheduler` 已于
+    2026-12-22 并入 `cloud/scheduling`，不再是 starter，从本条移除。）
 
 ---
 
@@ -199,7 +198,7 @@
 - Kafka sarama 版：已删，只保留 franz-go，并拆成 producer/consumer 两个 starter。
 - `starter-memcached`：已删；复活需先有 Dapr 式 state-store 抽象。
 - `cloud/websocket` 与 gorilla/coder starter：已删。
-- 出站 `PoolObserver`、connpool 事件缝、`resilience` server 侧 Driver：已删，不复活。
+- 旧版出站 `PoolObserver` 与 connpool 事件缝（与现行的 `outbound.Runtime.PoolObserver` / `connpool.Observer` 指标缝无关）、`resilience` server 侧 Driver：已删，不复活。
 
 ### 家族边界（别再提议合并/恢复）
 - RPC server：kitex/go-zero 单实例，dubbo 一 Instance 多 Server，goframe/grpc/thrift 多实例，trpc 进程级特例；没有 server 纯库，`ServiceRegister` 已删。

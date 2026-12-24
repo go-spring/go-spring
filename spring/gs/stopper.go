@@ -37,7 +37,8 @@ import (
 // bean autowires it, so the bean destroyer (gated by reachability) would never
 // fire for it. Ordinary resources (connection pools, clients, ...) belong on a
 // bean's Destroy hook, which respects dependency order and reachability as
-// intended; misusing RegisterStopper for them bypasses those guarantees.
+// intended, and a before-servers-stop flag flip belongs on [PreStopper];
+// misusing RegisterStopper for either bypasses those guarantees.
 //
 // It is a plain function (not an interface) so a resource's existing
 // Shutdown(context.Context) error method can be registered directly, e.g.
@@ -54,6 +55,30 @@ import (
 // may want to log during flush). If an ordering requirement emerges, the model
 // will need redesigning.
 type Stopper func(context.Context) error
+
+// PreStopper is an optional interface a bean implements to be told first when
+// shutdown begins: PreStop is invoked on every bean that implements it —
+// servers included, a server being a bean — before any server is stopped, so
+// the bean can stop advertising itself or stop producing new work (flip a
+// readiness probe to OUT_OF_SERVICE, deregister from discovery, stop a
+// scheduler from firing) while in-flight requests keep being served. This is
+// what lets a Kubernetes rolling update be lossless: on SIGTERM the readiness
+// probe goes false, the endpoint controller removes the pod from Service
+// endpoints, and — after whatever drain wait the server itself decides on
+// inside Stop — the servers are then actually stopped.
+//
+// PreStop is a flag flip, not a release: it must return promptly and must not
+// close anything. Resources go to the bean's destroy hook, which runs after
+// the servers have stopped. PreStoppers are independent and run in no defined
+// order relative to one another; one must not wait for another.
+//
+// The three shutdown hooks, in the order they run: PreStopper (per bean,
+// before the servers stop) -> destroy hook (per bean, reverse dependency
+// order, after the servers stopped) -> [RegisterStopper] (process-global,
+// after the container closed, so a global can flush what the drain produced).
+type PreStopper interface {
+	PreStop(ctx context.Context)
+}
 
 var (
 	stopperMu sync.RWMutex

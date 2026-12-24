@@ -167,13 +167,12 @@ func NewObsCacheWith(next InnerCache, raw *bigcache.BigCache, instanceName strin
 	return &ObsCache{obs: newStatObserverWith(raw, instanceName, obs), next: next}, nil
 }
 
-// Release takes away this layer's gauge registration — its own resource,
-// released at either depth, because a replacement head registers its own —
-// then hands the same releaseRaw to the layer under it: every layer
+// Release hands the same releaseRaw to the layer under it: every layer
 // self-cleans, and only the instance layer at the bottom acts on it to close
-// the instance.
+// the instance. This layer's statistics registration is not its to release —
+// a replacement head's registration replaces it, and the observer ends every
+// registration at shutdown.
 func (o *ObsCache) Release(releaseRaw bool) error {
-	o.obs.close()
 	return o.next.Release(releaseRaw)
 }
 

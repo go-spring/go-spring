@@ -88,20 +88,6 @@ type Server interface {
 	Stop(ctx context.Context) error
 }
 
-// PreStopper is an optional interface a Server may implement to participate in
-// graceful drain. When shutdown begins, PreStop is invoked on every server that
-// implements it — before any server is stopped — so the server can start refusing to advertise itself as ready (for
-// example, flip a readiness probe to OUT_OF_SERVICE) while in-flight requests
-// keep being served.
-//
-// This is what lets a Kubernetes rolling update be lossless: on SIGTERM the
-// readiness probe goes false, the endpoint controller removes the pod from
-// Service endpoints, and — after whatever drain wait the server itself decides
-// on — the servers are then actually stopped.
-type PreStopper interface {
-	PreStop(ctx context.Context)
-}
-
 // ContextProvider is a wrapper that provides explicit access to the
 // application's root context. It allows users to inject the context into
 // their beans without ambiguity.
@@ -364,29 +350,29 @@ func (app *App) Start() error {
 
 // WaitForShutdown blocks until the application is signaled to shut down.
 // After shutdown is triggered:
-//  1. All servers are stopped concurrently
-//  2. Waits for all server goroutines to complete
-//  3. Closes the IoC container
+//  1. Every bean implementing gs.PreStopper — servers included — is told first
+//  2. All servers are stopped concurrently
+//  3. Waits for all server goroutines to complete
+//  4. Closes the IoC container
 //
 // Process-global cleanup (gs.RegisterStopper stoppers, which include the logging
 // system) is NOT done here: it lives in the top-level defer in Run/RunTest so the
 // same cleanup also covers the Start-failure path that never reaches here. The
 // defer runs right after this returns, preserving the intended sequence:
-// servers stop -> container closes -> stoppers flush (log last).
+// pre-stop -> servers stop -> container closes -> stoppers flush (log last).
 func (app *App) WaitForShutdown() {
 	// Block until the root context is cancelled
 	<-app.ctx.Done()
 
-	// Graceful drain: give drain-aware servers a chance to stop advertising
-	// readiness (e.g. actuator /readiness -> OUT_OF_SERVICE) before we stop
-	// serving. The app imposes no delay and no timeout here: how long to wait
-	// for load balancers to de-route, and how long shutdown may take, are
-	// decided by each server itself (e.g. inside PreStop / Stop).
+	// Graceful drain: every bean implementing PreStopper flips to "stopping"
+	// before we stop serving, so drain-aware servers stop advertising
+	// readiness (e.g. actuator /readiness -> OUT_OF_SERVICE) while in-flight
+	// requests keep being served. The app imposes no delay and no timeout
+	// here: how long to wait for load balancers to de-route, and how long
+	// shutdown may take, are decided by each server itself (inside its Stop).
 	drainCtx := context.WithoutCancel(app.ctx)
-	for _, svr := range app.Servers {
-		if ps, ok := svr.(PreStopper); ok {
-			ps.PreStop(drainCtx)
-		}
+	for _, preStop := range app.c.PreStoppers() {
+		preStop(drainCtx)
 	}
 
 	// Stop all servers concurrently. The context passed to Stop is the root

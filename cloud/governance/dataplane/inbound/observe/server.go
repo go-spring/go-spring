@@ -84,7 +84,7 @@ func (o *ServerObserver) Begin(ctx context.Context, op ServerOperation) (context
 	ctx, span := otel.Tracer(instrument.ComponentName).Start(ctx, o.serverSpanName(op),
 		trace.WithSpanKind(kind),
 		trace.WithLinks(op.Observe.Span.Links...),
-		trace.WithAttributes(o.serverSpanAttrs(op)...))
+		trace.WithAttributes(op.Observe.Span.Attrs...))
 
 	if o.metrics != nil {
 		o.metrics.Active(ctx, o.requestOf(op), 1)
@@ -189,7 +189,7 @@ func (ob *Observation) end(err error) {
 	// resilience.server.* is the inbound layer's own signal and keeps its shape
 	// independent of the route family's metrics. The emission context is the
 	// span's own, not a request context the caller owns.
-	emitCtx := context.Background()
+	emitCtx := log.RootFields()
 	if o.metrics != nil {
 		req := o.requestOf(op)
 		req.Attrs = op.Observe.Metric.Attrs
@@ -326,12 +326,6 @@ func (e *serverEmitter) serverSpanName(op ServerOperation) string {
 		return op.Action
 	}
 	return e.service
-}
-
-// serverSpanAttrs is what the route's span carries: its declared
-// [ServerObserve.Span] attributes.
-func (e *serverEmitter) serverSpanAttrs(op ServerOperation) []attribute.KeyValue {
-	return op.Observe.Span.Attrs
 }
 
 // The response holder carries the half of a SERVER operation's identity that

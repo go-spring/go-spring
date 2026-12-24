@@ -75,7 +75,7 @@ func handleGreet(ctx context.Context, task *asynq.Task) error {
 }
 
 func runTest(s *Service) {
-	ctx := context.Background()
+	ctx := log.RootFields()
 
 	payload, _ := json.Marshal(map[string]string{"msg": "hello asynq"})
 	info, err := s.Client.Enqueue(ctx, asynq.NewTask(taskType, payload), asynq.Queue("default"))

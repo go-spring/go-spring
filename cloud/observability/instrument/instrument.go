@@ -25,7 +25,6 @@
 package instrument
 
 import (
-	"context"
 	"time"
 
 	"go-spring.org/log"
@@ -86,7 +85,7 @@ func ReportInstrumentError(family string, err error) {
 	if err == nil {
 		return
 	}
-	log.Warn(context.Background(), Tag,
+	log.Warn(log.RootFields(), Tag,
 		"observability: metric instruments could not be registered — a declared metric family is not a legal instrument name, so this operation's metrics are dropped",
 		log.String("metric_family", family), log.Err(err))
 }

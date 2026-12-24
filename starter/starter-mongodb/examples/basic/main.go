@@ -20,7 +20,6 @@
 package main
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"net/http"
@@ -29,6 +28,7 @@ import (
 	"go-spring.org/cloud/governance/dataplane/outbound/chain"
 	"go-spring.org/cloud/smoke"
 	"go-spring.org/cloud/smoke/telemetry"
+	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	_ "go-spring.org/starter-actuator"
 	StarterMongoDB "go-spring.org/starter-mongodb"
@@ -62,7 +62,7 @@ func runTest(s *Service) {
 }
 
 func mongoCRUD(s *Service) {
-	ctx := context.Background()
+	ctx := log.RootFields()
 	if err := StarterMongoDB.HealthCheck(ctx, s.Mongo); err != nil {
 		smoke.Fail("HealthCheck: %v", err)
 	}
@@ -101,7 +101,7 @@ func mongoCRUD(s *Service) {
 }
 
 func discoveryAndGovernance(c *StarterMongoDB.Client) {
-	ctx := context.Background()
+	ctx := log.RootFields()
 	discColl := c.Database("test").Collection("disc")
 	if err := discColl.Drop(ctx); err != nil {
 		smoke.Fail("discovery DROP: %v", err)

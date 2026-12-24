@@ -30,6 +30,7 @@ import (
 
 	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/cloud/smoke"
+	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	StarterGoZeroZRPC "go-spring.org/starter-go-zero/zrpc"
 	"google.golang.org/grpc"
@@ -104,7 +105,7 @@ func countNumbers(conn *grpc.ClientConn, n int32) []int32 {
 }
 
 func tryCount(conn *grpc.ClientConn, n int32) ([]int32, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	ctx, cancel := context.WithTimeout(log.RootFields(), 3*time.Second)
 	defer cancel()
 
 	stream, err := conn.NewStream(ctx, &grpc.StreamDesc{ServerStreams: true}, countMethod)
@@ -148,7 +149,7 @@ func sumNumbers(conn *grpc.ClientConn, n int32) int32 {
 }
 
 func trySum(conn *grpc.ClientConn, n int32) (int32, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	ctx, cancel := context.WithTimeout(log.RootFields(), 3*time.Second)
 	defer cancel()
 
 	stream, err := conn.NewStream(ctx, &grpc.StreamDesc{ClientStreams: true}, sumMethod)

@@ -35,8 +35,6 @@
 package StarterLuohua
 
 import (
-	"context"
-
 	"go-spring.org/cloud/cache"
 	"go-spring.org/cloud/governance/dataplane/outbound/loadbalance"
 	"go-spring.org/cloud/lock"
@@ -62,7 +60,7 @@ func init() {
 		if !c.Enabled {
 			return nil
 		}
-		log.Info(context.Background(), tagAppLuohua, "luohua baseline armed")
+		log.Info(log.RootFields(), tagAppLuohua, "luohua baseline armed")
 		return apply(r, c)
 	})
 }

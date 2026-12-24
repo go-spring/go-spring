@@ -58,7 +58,7 @@
 // lives on [Instance.Processor], and a Server bean binds its own there,
 // optionally wrapping the generated one in a decorator. The lifecycle
 // contract is the starter's: [ServerStarter.Run] assembles the TSimpleServer
-// from [Instance.Config] and listens after the ready signal,
+// from [Instance.Config] and listens before the ready signal,
 // [ServerStarter.Stop] interrupts it. Do not add policy in the starter:
 // processor middleware, tracing, metrics, access logs and the like belong to
 // the application's Server bean, which means them. Never branch on the name a
@@ -69,9 +69,9 @@
 //
 // An unknown protocol or transport, or an error from the [Server] bean, fails
 // at construction. An instance with no processor fails at
-// [ServerStarter.Run]. Run assembles the TSimpleServer, waits for the
-// readiness signal and then listens — a port conflict or a bad TLS block
-// fails there — and serves until Stop. [ServerStarter.Stop] interrupts the
+// [ServerStarter.Run]. Run assembles the TSimpleServer, listens before the
+// readiness signal — a port conflict or a bad TLS block fails there — and
+// serves once the signal comes, until Stop. [ServerStarter.Stop] interrupts the
 // accept loop and waits for in-flight connections through TSimpleServer.Stop.
 //
 // # Limits worth knowing

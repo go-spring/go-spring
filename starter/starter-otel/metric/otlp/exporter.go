@@ -21,9 +21,9 @@
 package otlp
 
 import (
-	"context"
 	"time"
 
+	"go-spring.org/log"
 	"go-spring.org/starter-otel/internal/probe"
 	"go-spring.org/starter-otel/metric"
 	"go.opentelemetry.io/otel/exporters/otlp/otlpmetric/otlpmetricgrpc"
@@ -51,7 +51,7 @@ func newGRPC(cfg metric.MetricsConfig) (sdkmetric.Reader, *metric.PromServe, err
 		opts = append(opts, otlpmetricgrpc.WithInsecure())
 	}
 	probe.WarnOnce("metrics", orDefault(cfg.Endpoint, "localhost:4317"), 3*time.Second)
-	exp, err := otlpmetricgrpc.New(context.Background(), opts...)
+	exp, err := otlpmetricgrpc.New(log.RootFields(), opts...)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -71,7 +71,7 @@ func newHTTP(cfg metric.MetricsConfig) (sdkmetric.Reader, *metric.PromServe, err
 		opts = append(opts, otlpmetrichttp.WithInsecure())
 	}
 	probe.WarnOnce("metrics", orDefault(cfg.Endpoint, "localhost:4318"), 3*time.Second)
-	exp, err := otlpmetrichttp.New(context.Background(), opts...)
+	exp, err := otlpmetrichttp.New(log.RootFields(), opts...)
 	if err != nil {
 		return nil, nil, err
 	}

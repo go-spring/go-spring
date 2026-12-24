@@ -64,7 +64,7 @@ func main() {
 }
 
 func runTest() {
-	ctx := context.Background()
+	ctx := log.RootFields()
 
 	// Feature 1: the UI shell is served at the base path and references the
 	// Swagger UI assets plus our own spec URL.
