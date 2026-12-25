@@ -1,0 +1,21 @@
+starter/starter-discovery-consul/examples/basic/main.go
+  s_6e42187e930f5d::t_fe65bab2c33b40 75-78,80-84
+starter/starter-discovery-nacos/examples/basic/main.go
+  s_6e42187e930f5d::t_158605cf11a465 77-80,82-86
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "835d12e0abd675d167181d975518a4ed50d3aeeb",
+  "prompts": {},
+  "sessions": {
+    "s_6e42187e930f5d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4a38837d-0219-4f1e-8ea6-83acb7dcfdb8",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
