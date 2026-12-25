@@ -1,0 +1,45 @@
+cloud/lock/examples/basic/main.go
+  s_bd4dca716b026f::t_115578233cb0f7 27,30,35-37
+contrib/conformance/e2e-http/provider/main.go
+  s_bd4dca716b026f::t_513eeae29e7257 23,29,52-54
+contrib/discovery/consul/consumer/main.go
+  s_bd4dca716b026f::t_df7f35dc902232 27,53-56,59
+contrib/discovery/consul/provider/main.go
+  s_bd4dca716b026f::t_02df808d5a47f2 20,22,30-32
+starter/starter-dubbo/examples/classic-dubbo/provider/main.go
+  s_bd4dca716b026f::t_ae52062df0021b 23,33-35
+starter/starter-dubbo/examples/discovery-etcd/provider/main.go
+  s_bd4dca716b026f::t_7385dda9e2b0a4 23,32-34
+starter/starter-dubbo/examples/discovery-nacos/provider/main.go
+  s_bd4dca716b026f::t_bf42b57d5c99e4 23,32-34
+starter/starter-dubbo/examples/discovery-polaris/provider/main.go
+  s_bd4dca716b026f::t_b8306a36cb2e25 23,32-34
+starter/starter-dubbo/examples/jsonrpc/provider/main.go
+  s_bd4dca716b026f::t_3454236fa1f5e6 23,32-34
+starter/starter-dubbo/examples/observability-stack/provider/main.go
+  s_bd4dca716b026f::t_1386fafdd85f5b 23,32-34
+starter/starter-dubbo/examples/rest/provider/main.go
+  s_bd4dca716b026f::t_047e8643aaedbe 23,31-33
+starter/starter-lock-k8s/examples/basic/main.go
+  s_bd4dca716b026f::t_ff838e09175a50 40,70-73,87-94
+starter/starter-trpc/examples/naming-consul/provider/main.go
+  s_bd4dca716b026f::t_a0d3320aada06e 32,66-68
+starter/starter-trpc/examples/naming-polaris/provider/main.go
+  s_bd4dca716b026f::t_63be2b13fc6699 31,65-67
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "81c84b7d935baa7b76413852ec03c20cc853f298",
+  "prompts": {},
+  "sessions": {
+    "s_bd4dca716b026f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3e6164b6-e181-48d7-ba7a-02cfa8fd7cfe",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
