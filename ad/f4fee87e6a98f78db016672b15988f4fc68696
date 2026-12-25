@@ -1,0 +1,25 @@
+spring/gs/app.go
+  s_3c3c25a7bef9d5::t_baecfd88ce36b6 207-212,243-248
+spring/gs/app_test.go
+  s_3c3c25a7bef9d5::t_5c2a7ac81a8ede 161-203
+spring/gs/internal/gs_app/app.go
+  s_3c3c25a7bef9d5::t_d23699461704be 81-83,163-169,335,342,428-429,431-450,453-460
+spring/gs/internal/gs_app/stop_test.go
+  s_3c3c25a7bef9d5::t_20f51bdbad9e64 1-100
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "adf4fee87e6a98f78db016672b15988f4fc68696",
+  "prompts": {},
+  "sessions": {
+    "s_3c3c25a7bef9d5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6bb25481-846a-4dfb-a40f-9703b619f70b",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
