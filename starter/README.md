@@ -118,6 +118,7 @@ already runs.
 | `starter-milvus` | [milvus-sdk-go/v2](https://github.com/milvus-io/milvus-sdk-go) | Milvus vector database |
 | `starter-tdengine` | [driver-go/v3 (taosWS)](https://github.com/taosdata/driver-go) | TDengine time-series database (websocket, zero CGO) |
 | `starter-cassandra` | [gocql](https://github.com/gocql/gocql) | Cassandra / ScyllaDB wide-column database |
+| `starter-iotdb` | [iotdb-client-go/v2](https://github.com/apache/iotdb-client-go) | Apache IoTDB 2.x table and tree models (native session pools) |
 
 ## Cache
 

@@ -17,6 +17,7 @@
 package main
 
 import (
+	"encoding/json"
 	"go/types"
 	"os"
 	"path/filepath"
@@ -308,6 +309,71 @@ func TestStructNodeMinItemsRequired(t *testing.T) {
 		}
 	}
 	t.Fatalf("endpoints is missing from required %v", n.Required)
+}
+
+func TestStructNodeEnum(t *testing.T) {
+	st := types.NewStruct(
+		[]*types.Var{types.NewField(0, nil, "Model", types.Typ[types.String], false)},
+		[]string{`value:"${model:=table}" expr:"$ == 'table' || $ == 'tree'"`},
+	)
+	n := structNode(st, nil)
+	model, ok := n.Properties["model"]
+	if !ok || model.Type != "string" {
+		t.Fatalf("model property = %+v", model)
+	}
+	if got := strings.Join(model.Enum, ","); got != "table,tree" {
+		t.Fatalf("model enum = %q, want table,tree", got)
+	}
+	if model.Const != "" {
+		t.Fatalf("model const = %q, want empty", model.Const)
+	}
+	if !model.HasDefault || model.Default != "table" {
+		t.Fatalf("model default = %v/%v, want table/true", model.Default, model.HasDefault)
+	}
+	for _, k := range n.Required {
+		if k == "model" {
+			t.Fatalf("defaulted enum model is unexpectedly required: %v", n.Required)
+		}
+	}
+}
+
+func TestStructNodeConst(t *testing.T) {
+	st := types.NewStruct(
+		[]*types.Var{types.NewField(0, nil, "Backend", types.Typ[types.String], false)},
+		[]string{`value:"${backend}" expr:"$ == 'redis'"`},
+	)
+	n := structNode(st, nil)
+	backend, ok := n.Properties["backend"]
+	if !ok {
+		t.Fatalf("backend property missing")
+	}
+	if backend.Const != "redis" || len(backend.Enum) != 0 {
+		t.Fatalf("backend const=%q enum=%v, want redis and no enum", backend.Const, backend.Enum)
+	}
+	for _, k := range n.Required {
+		if k == "backend" {
+			return
+		}
+	}
+	t.Fatalf("backend is missing from required %v", n.Required)
+}
+
+func TestNodeEnumJSON(t *testing.T) {
+	in := &Node{Type: "string", Enum: []string{"table", "tree"}}
+	raw, err := json.Marshal(in)
+	if err != nil {
+		t.Fatalf("Marshal returned error: %v", err)
+	}
+	if !strings.Contains(string(raw), `"enum":["table","tree"]`) {
+		t.Fatalf("marshaled node %s does not carry the enum", raw)
+	}
+	var out Node
+	if err := json.Unmarshal(raw, &out); err != nil {
+		t.Fatalf("Unmarshal returned error: %v", err)
+	}
+	if !reflect.DeepEqual(out.Enum, in.Enum) {
+		t.Fatalf("round-tripped enum = %v, want %v", out.Enum, in.Enum)
+	}
 }
 
 // TestStripPrefixDefault pins that a tag's default — "${spring.kafka:=}" makes

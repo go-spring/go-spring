@@ -30,7 +30,7 @@ failure for Component-enabled starters; the script keeps covering the rest until
 they migrate.
 
 From the bound type(s) it derives `properties`, `type`, `default`, `const`,
-`required`, nested objects/arrays, and descriptions from field doc comments —
+`enum`, `required`, nested objects/arrays, and descriptions from field doc comments —
 including embedded structs from other packages. It never executes the starter.
 
 ## Build
@@ -92,7 +92,7 @@ table is skipped.
 
 ## Status
 
-The 62 starters that bind a config struct or declare a `ConfigSchema` are
+The 63 starters that bind a config struct or declare a `ConfigSchema` are
 generated and `-check`-clean. The 15 starters that describe a mechanism rather
 than a config struct (config providers, scheduler, batch, gateway, ...) still
 carry a hand-written schema and are skipped; they are the natural input for a
@@ -105,8 +105,9 @@ future declarative model.
 - Free-form prose is kept from the existing file: object-level descriptions
   always win, and a hand-written leaf description is kept when the code has no
   doc comment.
-- Only the tag forms used today are mapped (`$ == 'x'`, `$ != ''`); other
-  expressions are left out rather than guessed.
+- Only the tag forms used today are mapped (`$ == 'x'`, `$ != ''`, and a chain of
+  `$ == 'x'` comparisons as an enum); other expressions are left out rather than
+  guessed.
 - `starter.ConfigSchema` is read from the composite literal (Title, Type,
   Description, Const, Required, Properties); a shape computed at runtime is
   rejected rather than silently carried.
