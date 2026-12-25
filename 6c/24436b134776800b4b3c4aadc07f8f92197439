@@ -1,0 +1,27 @@
+starter/starter-kitex/examples/basic/main.go
+  s_bd4dca716b026f::t_2cbc7bcb66fec8 81
+starter/starter-kitex/examples/generic/main.go
+  s_bd4dca716b026f::t_a2718f31e5e61c 92,96-99
+starter/starter-kitex/examples/middleware/main.go
+  s_bd4dca716b026f::t_d5e7b8790bf5cc 167
+starter/starter-kitex/examples/naming-consul/main.go
+  s_bd4dca716b026f::t_9b384c909ee77e 112,114-115,144-145,156-162
+starter/starter-kitex/examples/protobuf/main.go
+  s_bd4dca716b026f::t_9e3967c5260a90 83
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "6c24436b134776800b4b3c4aadc07f8f92197439",
+  "prompts": {},
+  "sessions": {
+    "s_bd4dca716b026f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3e6164b6-e181-48d7-ba7a-02cfa8fd7cfe",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
