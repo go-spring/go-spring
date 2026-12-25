@@ -1,0 +1,31 @@
+starter/experimental/starter-asynq/client.go
+  s_6e42187e930f5d::t_279dc13af7abc1 169
+starter/experimental/starter-asynq/starter.go
+  s_6e42187e930f5d::t_d7c619b285cd6b 132
+starter/experimental/starter-xxljob/executor.go
+  s_6e42187e930f5d::t_4e5838e8e2b18d 140,205
+starter/experimental/starter-xxljob/executor_test.go
+  s_6e42187e930f5d::t_ce97b93bd0c002 141,238
+starter/starter-kafka/producer/publisher.go
+  s_6e42187e930f5d::t_b2183f4625710a 97,132
+starter/starter-lock-redis/lock.go
+  s_6e42187e930f5d::t_1ffec4054e1afe 293,307,321
+starter/starter-lock-redis/lock_test.go
+  s_6e42187e930f5d::t_516b0803dc29dd 110
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "4424172107da84bcf9d7703defbc2597973e581d",
+  "prompts": {},
+  "sessions": {
+    "s_6e42187e930f5d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4a38837d-0219-4f1e-8ea6-83acb7dcfdb8",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
