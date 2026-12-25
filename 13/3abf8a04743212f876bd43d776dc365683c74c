@@ -1,0 +1,51 @@
+starter/experimental/starter-migration-goose/config.go
+  s_3c3c25a7bef9d5::t_18e35d2794791f 27-28
+starter/experimental/starter-migration-goose/examples/basic/main.go
+  s_3c3c25a7bef9d5::t_c8debbec75f798 28-29,35-36,38,71
+starter/experimental/starter-migration-goose/runner.go
+  s_3c3c25a7bef9d5::t_f37f46d67d99ab 27,39-40,43,73,75,79,89,91,98,105-106,160
+starter/experimental/starter-migration-goose/runner_test.go
+  s_3c3c25a7bef9d5::t_c7fd64ea3d9402 1-65
+starter/experimental/starter-migration-goose/starter.go
+  s_3c3c25a7bef9d5::t_f8eebb84ce30f2 18,26,43
+starter/experimental/starter-transaction-gorm/README.md
+  s_3c3c25a7bef9d5::t_5b85615d6e7483 29,31,36,93-95
+starter/experimental/starter-transaction-gorm/README_CN.md
+  s_3c3c25a7bef9d5::t_72943fb8b800f2 25,27,32,86
+starter/experimental/starter-transaction-gorm/USAGE.md
+  s_3c3c25a7bef9d5::t_5b549fc12760a5 44,124,129,180,236-237,308,312
+starter/experimental/starter-transaction-gorm/USAGE_CN.md
+  s_3c3c25a7bef9d5::t_80dc5e08d68049 39,115,121,172,222,290,294
+starter/experimental/starter-transaction-gorm/config.go
+  s_3c3c25a7bef9d5::t_945804d884ca93 21
+starter/experimental/starter-transaction-gorm/go.mod
+  s_3c3c25a7bef9d5::t_b2deea3a3b704c 38,45-46
+starter/experimental/starter-transaction-gorm/starter.go
+  s_3c3c25a7bef9d5::t_b114249e8fd66c 27-30,44,56-57,73-75,81
+starter/experimental/starter-transaction-gorm/starter_test.go
+  s_3c3c25a7bef9d5::t_1f9dca1350db57 1-49
+starter/experimental/starter-migration-goose/README.md
+  s_3c3c25a7bef9d5::t_a5df4c1019dcd9 6-7,24,43,54-55
+starter/experimental/starter-migration-goose/README_CN.md
+  s_3c3c25a7bef9d5::t_585556c095de1d 5-6,24,41,51
+starter/experimental/starter-migration-goose/examples/basic/conf/app.properties
+  s_3c3c25a7bef9d5::t_4263cec7df93c4 1-9
+starter/experimental/starter-migration-goose/go.mod
+  s_3c3c25a7bef9d5::t_fd70f7d86a8169 33-34,43-48
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "133abf8a04743212f876bd43d776dc365683c74c",
+  "prompts": {},
+  "sessions": {
+    "s_3c3c25a7bef9d5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6bb25481-846a-4dfb-a40f-9703b619f70b",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
