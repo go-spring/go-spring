@@ -1,0 +1,91 @@
+spring/conf/conf.go
+  s_6e42187e930f5d::t_774d69e37aa8ee 175-181,186-188
+starter/DESIGN.md
+  s_6e42187e930f5d::t_41994a40706e13 316-319
+starter/DESIGN_CN.md
+  s_6e42187e930f5d::t_b9f9d23d621c17 218
+starter/experimental/starter-asynq/driver_default_test.go
+  s_6e42187e930f5d::t_a8157629834623 18
+starter/experimental/starter-asynq/starter.go
+  s_6e42187e930f5d::t_0b6bce264720b0 54,56
+starter/experimental/starter-lua-filter/starter.go
+  s_6e42187e930f5d::t_186cebd57399f4 39
+starter/starter-ants/driver_default_test.go
+  s_6e42187e930f5d::t_f7f59eaa20233f 18
+starter/starter-ants/starter.go
+  s_6e42187e930f5d::t_e9b20a0188ad3e 61,63
+starter/starter-bigcache/driver_default_test.go
+  s_6e42187e930f5d::t_2f80d7e9ee79a5 18
+starter/starter-bigcache/starter.go
+  s_6e42187e930f5d::t_3d65445ec5e78a 51,53
+starter/starter-cassandra/starter.go
+  s_6e42187e930f5d::t_c37a1e40686c62 62
+starter/starter-cassandra/starter_test.go
+  s_6e42187e930f5d::t_abe30714022d04 34
+starter/starter-dubbo/starter.go
+  s_6e42187e930f5d::t_8f6f1d09269779 74-78
+starter/starter-echo/starter.go
+  s_6e42187e930f5d::t_528568a8d83bda 41
+starter/starter-elasticsearch/driver_default_test.go
+  s_6e42187e930f5d::t_9e0cc2b7abe4e9 18
+starter/starter-elasticsearch/starter.go
+  s_6e42187e930f5d::t_a882f0d8a4e182 60,62
+starter/starter-gin/starter.go
+  s_6e42187e930f5d::t_3cfd7f56dc32f8 41
+starter/starter-goframe/grpc/starter.go
+  s_6e42187e930f5d::t_83d4298218eadb 41
+starter/starter-goframe/http/starter.go
+  s_6e42187e930f5d::t_aa5593554efd3a 41
+starter/starter-goframe/tcp/starter.go
+  s_6e42187e930f5d::t_346a5a1a896810 41
+starter/starter-goframe/ws/starter.go
+  s_6e42187e930f5d::t_b962a2d23f882a 41
+starter/starter-grpc-server/starter.go
+  s_6e42187e930f5d::t_88dea8505ab1aa 39
+starter/starter-hertz/starter.go
+  s_6e42187e930f5d::t_d548c7d163919e 41
+starter/starter-http-client/driver_default_test.go
+  s_6e42187e930f5d::t_d313a61f889d34 18
+starter/starter-http-client/starter.go
+  s_6e42187e930f5d::t_6e5ed8fa344469 72,80
+starter/starter-http-server/starter.go
+  s_6e42187e930f5d::t_596cce34ec7dc1 41
+starter/starter-kratos/grpc/starter.go
+  s_6e42187e930f5d::t_0a9059f1fb1566 39
+starter/starter-kratos/http/starter.go
+  s_6e42187e930f5d::t_57cb7a263182ea 39
+starter/starter-kratos/ws/starter.go
+  s_6e42187e930f5d::t_9c2d1faadc10f9 39
+starter/starter-neo4j/driver_default_test.go
+  s_6e42187e930f5d::t_9cc18da9a3de1c 18
+starter/starter-neo4j/starter.go
+  s_6e42187e930f5d::t_4bf8d63db39e6d 55,57
+starter/starter-s3/driver_default_test.go
+  s_6e42187e930f5d::t_52a9b103b92738 18
+starter/starter-s3/starter.go
+  s_6e42187e930f5d::t_e794a1c2ed6bdd 55,57
+starter/starter-tdengine/driver_default_test.go
+  s_6e42187e930f5d::t_19230199428c16 18
+starter/starter-tdengine/starter.go
+  s_6e42187e930f5d::t_6e9538f53d66ac 57,59
+starter/starter-thrift/starter.go
+  s_6e42187e930f5d::t_5b38d4939cf5c0 41
+spring/conf/conf_test.go
+  s_6e42187e930f5d::t_4ce1d94f45ab50 229,231,233-264,267
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "e3c629e96566bdd73f7f74baf275adae0d77ceb5",
+  "prompts": {},
+  "sessions": {
+    "s_6e42187e930f5d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4a38837d-0219-4f1e-8ea6-83acb7dcfdb8",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
