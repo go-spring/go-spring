@@ -1,0 +1,19 @@
+spring/gs/app.go
+  s_3c3c25a7bef9d5::t_3154b2687b2acb 212-221
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "ae2904feb79373f616a7508b836789c4aa149428",
+  "prompts": {},
+  "sessions": {
+    "s_3c3c25a7bef9d5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6bb25481-846a-4dfb-a40f-9703b619f70b",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
