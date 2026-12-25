@@ -1,0 +1,21 @@
+starter/starter-http-server/examples/basic/go.mod
+  s_6e42187e930f5d::t_33c17e27e7aa5b 28
+starter/starter-http-server/examples/basic/main.go
+  s_6e42187e930f5d::t_15f318111e7f9c 107-112
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "5e130d9ad51ed897ca238143ecf9aaac8bfe9e44",
+  "prompts": {},
+  "sessions": {
+    "s_6e42187e930f5d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4a38837d-0219-4f1e-8ea6-83acb7dcfdb8",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
