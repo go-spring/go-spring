@@ -1,0 +1,19 @@
+spring/gs/internal/gs_core/injecting/injecting.go
+  s_d264bb89441bd0::t_e37eaf97285039 96,99,101,157,184-186
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "c9d34d9f1c5bc299aaed033e596ccee60a98156d",
+  "prompts": {},
+  "sessions": {
+    "s_d264bb89441bd0": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "dca473f1-35c6-4157-9221-2ff08f26fcab",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
