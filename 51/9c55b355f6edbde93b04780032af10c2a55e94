@@ -1,0 +1,27 @@
+starter/experimental/starter-webhook/USAGE.md
+  s_3c3c25a7bef9d5::t_1d91ac4c1fc613 169-171
+starter/experimental/starter-webhook/USAGE_CN.md
+  s_3c3c25a7bef9d5::t_4538f8268fe66a 164-165
+starter/experimental/starter-webhook/payload.go
+  s_3c3c25a7bef9d5::t_9b0c3160d25f84 76-80,88
+starter/experimental/starter-webhook/starter.go
+  s_3c3c25a7bef9d5::t_7e91b5f767aae6 223
+starter/experimental/starter-webhook/webhook_test.go
+  s_3c3c25a7bef9d5::t_aa010ee3ff76aa 21-23,28,63-64,68-70,189-205
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "519c55b355f6edbde93b04780032af10c2a55e94",
+  "prompts": {},
+  "sessions": {
+    "s_3c3c25a7bef9d5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6bb25481-846a-4dfb-a40f-9703b619f70b",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
