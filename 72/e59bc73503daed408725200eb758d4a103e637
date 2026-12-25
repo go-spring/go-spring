@@ -1,0 +1,63 @@
+cloud/gopool/observer.go
+  s_3c3c25a7bef9d5::t_77ba07c0d5e3de 93-95
+cloud/gopool/pool_test.go
+  s_3c3c25a7bef9d5::t_d08a1784e6df2c 129,143,147
+cloud/governance/controlplane/registration/starter.go
+  s_3c3c25a7bef9d5::t_6c3d48bfe73ad0 38
+cloud/governance/dataplane/inbound/admission/observe.go
+  s_3c3c25a7bef9d5::t_b3fe29887e6ddb 61-63
+cloud/governance/dataplane/inbound/admission/starter.go
+  s_3c3c25a7bef9d5::t_82600c45fa3b74 39-40
+cloud/governance/dataplane/outbound/connpool/observe.go
+  s_3c3c25a7bef9d5::t_14aa53927821cb 63-65
+cloud/governance/dataplane/outbound/connpool/observe_test.go
+  s_3c3c25a7bef9d5::t_a774c6e363e0b2 100,102
+cloud/governance/dataplane/outbound/connpool/starter.go
+  s_3c3c25a7bef9d5::t_a29d6b1f913180 27-28
+spring/README.md
+  s_3c3c25a7bef9d5::t_29461c7c9872ef 1072
+spring/README_CN.md
+  s_3c3c25a7bef9d5::t_bdd5b2853642cc 921
+spring/gs/gs.go
+  s_3c3c25a7bef9d5::t_264779ce3bc738 414-418
+spring/gs/internal/gs_app/app.go
+  s_3c3c25a7bef9d5::t_d8dc84cb13e734 94-122,178-181,393,407-412,414-415
+spring/gs/internal/gs_app/app_test.go
+  s_3c3c25a7bef9d5::t_c1a7e494f28717 434,449,456-457,462,472,480,487-506
+spring/gs/internal/gs_core/injecting/injecting.go
+  s_3c3c25a7bef9d5::t_6c4bbd62a103f9 49-50,200-201,203,1149,1155-1156,1183,1193
+starter/starter-actuator/starter.go
+  s_3c3c25a7bef9d5::t_fd94ed3e9bf023 91
+starter/starter-ants/starter.go
+  s_3c3c25a7bef9d5::t_0a925354b2f6ef 41-43
+starter/starter-bigcache/observe_test.go
+  s_3c3c25a7bef9d5::t_38075a39a2f29d 67
+starter/starter-bigcache/observer.go
+  s_3c3c25a7bef9d5::t_3ff79b068ba188 62-64,177-179
+starter/starter-discovery-consul/starter.go
+  s_3c3c25a7bef9d5::t_641b1ea443a5b5 84
+starter/starter-discovery-etcd/starter.go
+  s_3c3c25a7bef9d5::t_4681468f0ffa60 88
+starter/starter-discovery-k8s/starter.go
+  s_3c3c25a7bef9d5::t_bb9c4e886c1798 59
+starter/starter-discovery-nacos/starter.go
+  s_3c3c25a7bef9d5::t_726bb3774d9be0 88
+starter/starter-discovery-zookeeper/starter.go
+  s_3c3c25a7bef9d5::t_b666997e0816d7 90
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "72e59bc73503daed408725200eb758d4a103e637",
+  "prompts": {},
+  "sessions": {
+    "s_3c3c25a7bef9d5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6bb25481-846a-4dfb-a40f-9703b619f70b",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
