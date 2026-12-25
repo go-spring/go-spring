@@ -1,0 +1,57 @@
+cloud/governance/dataplane/outbound/loadbalance/manager.go
+  s_6e42187e930f5d::t_4bb3bfb5ae819e 308-310,321
+cloud/governance/dataplane/outbound/loadbalance/pool.go
+  s_6e42187e930f5d::t_71cafcb4db6a4a 197
+cloud/governance/dataplane/outbound/loadbalance/tracker.go
+  s_6e42187e930f5d::t_9755b2209e3366 715-717,733
+cloud/governance/dataplane/outbound/loadbalance/tracker_test.go
+  s_6e42187e930f5d::t_63da1118b4d350 47,131,137,143,241,257
+cloud/governance/dataplane/outbound/resilience/executor_test.go
+  s_6e42187e930f5d::t_43dfe8944b958d 1195
+starter/starter-discovery-etcd/discovery.go
+  s_6e42187e930f5d::t_531ff97b694dc5 55-56,117,191,218,224
+starter/starter-discovery-etcd/discovery_test.go
+  s_6e42187e930f5d::t_0da369f3020db8 67,93
+starter/starter-discovery-etcd/starter.go
+  s_6e42187e930f5d::t_e4ae512b60a4f7 85-86,159-162,174,180,182,203
+starter/starter-discovery-consul/discovery.go
+  s_6e42187e930f5d::t_236df64cb2a78e 47-50
+starter/starter-discovery-consul/discovery_test.go
+  s_6e42187e930f5d::t_45f0131493ca56 137
+starter/starter-discovery-consul/starter.go
+  s_6e42187e930f5d::t_4c2fc3f40e60b7 81-82,138-141,150,156,158,174-175
+starter/starter-discovery-k8s/config.go
+  s_6e42187e930f5d::t_d9f13e7cab4b0a 144
+starter/starter-discovery-k8s/endpointslice.go
+  s_6e42187e930f5d::t_8e833c190d31b3 60-63,105,114,199,215,239
+starter/starter-discovery-nacos/discovery.go
+  s_6e42187e930f5d::t_86d1dbbaad1d48 50-53,73,78,157
+starter/starter-discovery-nacos/discovery_test.go
+  s_6e42187e930f5d::t_70ad84be1e40ea 94,134,165,173
+starter/starter-discovery-nacos/starter.go
+  s_6e42187e930f5d::t_596b5ae192928a 85-86,142-145,152,171,176,234,237,241
+starter/starter-discovery-zookeeper/discovery.go
+  s_6e42187e930f5d::t_449b38dd82a29f 68-71,83,86,178,206,246,274,285,320,326
+starter/starter-discovery-zookeeper/discovery_test.go
+  s_6e42187e930f5d::t_2d7a685d58ddb3 20,71,92,106
+starter/starter-discovery-zookeeper/registry.go
+  s_6e42187e930f5d::t_504ed482d4ebad 86-89,104,117,289,324,331,369
+starter/starter-discovery-zookeeper/starter.go
+  s_6e42187e930f5d::t_5bb7f52dd767ea 87-88,144,151,165,170,238,244
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "692757457ab7a8b3850a96e3944eede94ec17d6b",
+  "prompts": {},
+  "sessions": {
+    "s_6e42187e930f5d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4a38837d-0219-4f1e-8ea6-83acb7dcfdb8",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
