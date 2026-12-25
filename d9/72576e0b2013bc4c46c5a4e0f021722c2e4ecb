@@ -1,0 +1,33 @@
+starter/experimental/starter-oauth2-client/starter.go
+  s_6e42187e930f5d::t_5ebfc2b61ebe61 66
+starter/experimental/starter-oauth2-resourceserver/starter.go
+  s_6e42187e930f5d::t_dee50689eaab35 59,86
+starter/experimental/starter-oauth2-resourceserver/validator.go
+  s_6e42187e930f5d::t_60e2ab9beb0aa2 140,142-151
+starter/experimental/starter-xxljob/executor.go
+  s_6e42187e930f5d::t_4bbc4d346ed8ba 69-73,91,128-129,146,211-214
+starter/experimental/starter-xxljob/executor_test.go
+  s_6e42187e930f5d::t_cd5f9e95d0c95c 31,55,65-67,146,243
+starter/experimental/starter-xxljob/registry.go
+  s_6e42187e930f5d::t_a3ec7f11d77bda 60-61
+starter/experimental/starter-asynq/starter.go
+  s_6e42187e930f5d::t_0438cf9c1abf17 82-83,88
+starter/experimental/starter-oauth2-resourceserver/jwks.go
+  s_6e42187e930f5d::t_3394d04b3c1afc 20,138,151
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "d972576e0b2013bc4c46c5a4e0f021722c2e4ecb",
+  "prompts": {},
+  "sessions": {
+    "s_6e42187e930f5d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4a38837d-0219-4f1e-8ea6-83acb7dcfdb8",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
