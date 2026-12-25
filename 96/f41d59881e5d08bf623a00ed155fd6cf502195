@@ -1,0 +1,89 @@
+contrib/conformance/discovery/both/main.go
+  s_6e42187e930f5d::t_d886158975ed29 52
+spring/gs/internal/gs_dync/dync.go
+  s_6e42187e930f5d::t_3ed4adeb96cfdb 54,76,92-96,121-122,126,222
+spring/gs/internal/gs_dync/dync_test.go
+  s_6e42187e930f5d::t_bc0ddb22513734 41,89
+starter/experimental/starter-grpc-client/examples/basic/main.go
+  s_6e42187e930f5d::t_a6675c68e4133c 221-223,225,230,247,252,262,281
+starter/starter-config-apollo/examples/basic/main.go
+  s_6e42187e930f5d::t_70d12d9b7e70ee 51
+starter/starter-config-consul/examples/basic/main.go
+  s_6e42187e930f5d::t_3a6e3124020594 54
+starter/starter-config-etcd/examples/basic/main.go
+  s_6e42187e930f5d::t_554e1b66cfb5b0 56
+starter/starter-config-file/examples/basic/main.go
+  s_6e42187e930f5d::t_7b93f7297063ee 74
+starter/starter-config-file/examples/configtree/main.go
+  s_6e42187e930f5d::t_bf7a00acb7bf66 94
+starter/starter-config-k8s/examples/basic/main.go
+  s_6e42187e930f5d::t_c75b9b6833e9e0 51
+starter/starter-config-nacos/examples/basic/main.go
+  s_6e42187e930f5d::t_37f565e604a4f3 59
+starter/starter-config-vault/examples/basic/main.go
+  s_6e42187e930f5d::t_165f9900d64f6d 72,77
+starter/starter-go-zero/zrpc/examples/observability/main.go
+  s_6e42187e930f5d::t_b2487d1bf7da10 112,119,134,162
+starter/starter-go-zero/zrpc/examples/stream/main.go
+  s_6e42187e930f5d::t_bfc66a0ae16485 74,87,98,138
+starter/starter-goframe/grpc/examples/observability/main.go
+  s_6e42187e930f5d::t_6a661df559db57 147,171
+starter/starter-goframe/grpc/examples/tls/main.go
+  s_6e42187e930f5d::t_1d4de0e57d9da2 132,152,160
+starter/starter-nats/consumer/consumer.go
+  s_6e42187e930f5d::t_933d9befb42afb 132,138,143
+starter/starter-trpc/examples/basic/main.go
+  s_6e42187e930f5d::t_75f9298110cddd 166
+cloud/experimental/session/manager.go
+  s_6e42187e930f5d::t_e2a6fcdaf29aa1 20,102,123,133,220,236,244
+cloud/experimental/session/observe_test.go
+  s_6e42187e930f5d::t_255a7109e54199 42-43,50
+cloud/smoke/smoke.go
+  s_6e42187e930f5d::t_026fa33ae39aa9 43,138
+starter/starter-discovery-consul/registry.go
+  s_6e42187e930f5d::t_0e786dc960dbb4 173,282-283
+starter/starter-discovery-etcd/registry.go
+  s_6e42187e930f5d::t_b42e718063ace3 170-171,222,267,277
+starter/starter-goframe/http/examples/observability/main.go
+  s_6e42187e930f5d::t_da9266541b1399 51,188
+starter/starter-gorm/endpoint.go
+  s_6e42187e930f5d::t_64681dcdec9a2e 122,131,179,191
+starter/starter-neo4j/driver.go
+  s_6e42187e930f5d::t_0f902e309558af 148,230-232,234
+starter/starter-neo4j/router_test.go
+  s_6e42187e930f5d::t_48485a8829a5d2 80,94
+starter/starter-trpc/examples/naming-consul/consumer/main.go
+  s_6e42187e930f5d::t_f99b8ad0d1f4ad 69
+starter/starter-trpc/examples/naming-polaris/consumer/main.go
+  s_6e42187e930f5d::t_44d9e80003bc8b 53
+starter/starter-trpc/examples/observability/main.go
+  s_6e42187e930f5d::t_7b825fc6fcf6f6 87
+starter/starter-trpc/examples/restful/main.go
+  s_6e42187e930f5d::t_d6d9f49c39870a 118
+starter/starter-trpc/examples/retry/main.go
+  s_6e42187e930f5d::t_ce373842cc7a9e 97
+starter/starter-trpc/examples/stream/main.go
+  s_6e42187e930f5d::t_028e37fa3255f0 124
+starter/starter-trpc/examples/tls/main.go
+  s_6e42187e930f5d::t_422e4a50a30e43 78
+starter/starter-trpc/examples/tracing/main.go
+  s_6e42187e930f5d::t_4f0deb19f8474f 84
+starter/starter-trpc/examples/validation/main.go
+  s_6e42187e930f5d::t_1e151928de5733 72
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "96f41d59881e5d08bf623a00ed155fd6cf502195",
+  "prompts": {},
+  "sessions": {
+    "s_6e42187e930f5d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4a38837d-0219-4f1e-8ea6-83acb7dcfdb8",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
