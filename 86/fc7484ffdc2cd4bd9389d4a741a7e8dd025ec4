@@ -1,0 +1,21 @@
+starter/starter-actuator/starter.go
+  s_bd4dca716b026f::t_b1c30d5c96c4e0 36-45,51,58,63,72,82
+starter/starter-actuator/starter_test.go
+  s_bd4dca716b026f::t_496f4512b06dc9 116-140
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "86fc7484ffdc2cd4bd9389d4a741a7e8dd025ec4",
+  "prompts": {},
+  "sessions": {
+    "s_bd4dca716b026f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3e6164b6-e181-48d7-ba7a-02cfa8fd7cfe",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
