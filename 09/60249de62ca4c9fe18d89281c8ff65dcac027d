@@ -1,0 +1,51 @@
+cloud/experimental/loadtest/README.md
+  s_3c3c25a7bef9d5::t_2cf3d1cf4c0510 17,20-24,26,29-33
+cloud/experimental/loadtest/README_CN.md
+  s_3c3c25a7bef9d5::t_51c86c318153d8 15,18-22,24,27-30
+cloud/experimental/loadtest/driver.go
+  s_3c3c25a7bef9d5::t_5389c6bb3cae54 59-60
+cloud/experimental/loadtest/examples/basic/main.go
+  s_3c3c25a7bef9d5::t_2d7008b583c014 131
+cloud/experimental/loadtest/loadtest.go
+  s_3c3c25a7bef9d5::t_456660c763b4ea 37-42
+cloud/experimental/loadtest/loadtest_test.go
+  s_3c3c25a7bef9d5::t_b450c834b3908e 32,34-36,42-43,45-46,69,71,78-79,94-97,101,103,106-107
+cloud/experimental/loadtest/runner.go
+  s_3c3c25a7bef9d5::t_0c7dc7c21ed86f 39
+cloud/experimental/loadtest/runner_test.go
+  s_3c3c25a7bef9d5::t_50c7a675128238 53-55,87
+starter/starter-elasticsearch/examples/load/main.go
+  s_3c3c25a7bef9d5::t_d4d1f4d0a98dbd 86-94
+starter/starter-gorm-clickhouse/examples/load/main.go
+  s_3c3c25a7bef9d5::t_5a4f4897d0a3f4 67-75
+starter/starter-gorm-mysql/examples/load/main.go
+  s_3c3c25a7bef9d5::t_b5315e7912b2f1 64-72
+starter/starter-gorm-postgres/examples/load/main.go
+  s_3c3c25a7bef9d5::t_cd7f2ff8feb87d 64-72
+starter/starter-gorm-sqlserver/examples/load/main.go
+  s_3c3c25a7bef9d5::t_f932487d585d64 64-72
+starter/starter-http-client/examples/load/main.go
+  s_3c3c25a7bef9d5::t_484e9013edb4f2 71-79
+starter/starter-mongodb/examples/load/main.go
+  s_3c3c25a7bef9d5::t_6e03288634effb 79-87
+starter/starter-neo4j/examples/load/main.go
+  s_3c3c25a7bef9d5::t_fe50fc006f39de 67-75
+starter/starter-redigo/examples/load/main.go
+  s_3c3c25a7bef9d5::t_7e2ccd3f821d7e 19-20,61,64,67-75
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "0960249de62ca4c9fe18d89281c8ff65dcac027d",
+  "prompts": {},
+  "sessions": {
+    "s_3c3c25a7bef9d5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6bb25481-846a-4dfb-a40f-9703b619f70b",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
