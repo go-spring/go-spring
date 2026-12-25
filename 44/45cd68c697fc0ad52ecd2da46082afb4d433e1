@@ -1,0 +1,23 @@
+starter/experimental/starter-asynq/client.go
+  s_6e42187e930f5d::t_9716b3b1ddf6be 114-118,174
+starter/experimental/starter-asynq/starter.go
+  s_6e42187e930f5d::t_15980f537e5c03 132
+starter/starter-config-file/watch.go
+  s_6e42187e930f5d::t_2a6f56484517a9 133,172,198,208
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "4445cd68c697fc0ad52ecd2da46082afb4d433e1",
+  "prompts": {},
+  "sessions": {
+    "s_6e42187e930f5d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4a38837d-0219-4f1e-8ea6-83acb7dcfdb8",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
