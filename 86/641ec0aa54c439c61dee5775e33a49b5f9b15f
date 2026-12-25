@@ -1,0 +1,51 @@
+starter/experimental/starter-gateway/go.mod
+  s_6e42187e930f5d::t_a9dc58b5bab25e 30
+starter/experimental/starter-gateway/go.sum
+  s_6e42187e930f5d::t_4738ebe205e631 48-49
+starter/experimental/starter-gateway/luafilter/luafilter.go
+  s_6e42187e930f5d::t_617db3c2332052 17-42,57-59,66,69-73,77-78,91,115-139,183
+starter/experimental/starter-gateway/luafilter/luafilter_test.go
+  s_6e42187e930f5d::t_5b8f37f1a10b7e 17,20-26,29-39,41-47,50-77,79-116
+starter/experimental/starter-gateway/README.md
+  s_6e42187e930f5d::t_582e0c4ecee379 159-163
+starter/experimental/starter-gateway/README_CN.md
+  s_6e42187e930f5d::t_f9649de4dfdfff 139-142
+starter/experimental/starter-gateway/USAGE.md
+  s_6e42187e930f5d::t_1f724eedd586f4 259
+starter/experimental/starter-gateway/USAGE_CN.md
+  s_6e42187e930f5d::t_4d46b96b6acc64 254
+starter/experimental/starter-gateway/compile.go
+  s_6e42187e930f5d::t_b237de15128067 42-46
+starter/experimental/starter-gateway/examples/basic/README.md
+  s_6e42187e930f5d::t_b51b4a583d9ab8 9
+starter/experimental/starter-gateway/examples/basic/README_CN.md
+  s_6e42187e930f5d::t_3f8be11fe99462 9
+starter/experimental/starter-gateway/examples/basic/conf/app.properties
+  s_6e42187e930f5d::t_535bb0705b2119 9-13
+starter/experimental/starter-gateway/examples/basic/go.mod
+  s_6e42187e930f5d::t_7c8dd84393b474 6,38,40
+starter/experimental/starter-gateway/examples/basic/go.sum
+  s_6e42187e930f5d::t_93a9ee7c69d363 72-73
+starter/experimental/starter-gateway/examples/basic/main.go
+  s_6e42187e930f5d::t_0dbc9a7658cc2b 30,32-33,39-47,88-100
+starter/experimental/starter-gateway/examples/basic/scripts/guard.lua
+  s_6e42187e930f5d::t_e3ed867c528e44 1,4,7,10-15
+starter/experimental/starter-gateway/route.go
+  s_6e42187e930f5d::t_afdbf4b53fd719 47
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "86641ec0aa54c439c61dee5775e33a49b5f9b15f",
+  "prompts": {},
+  "sessions": {
+    "s_6e42187e930f5d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4a38837d-0219-4f1e-8ea6-83acb7dcfdb8",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
