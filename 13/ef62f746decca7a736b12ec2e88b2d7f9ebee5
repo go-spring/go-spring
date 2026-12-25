@@ -1,0 +1,77 @@
+cloud/lock/examples/basic/service/service.go
+  s_ad823de91330cd::t_25187d69dc0f94 25,31,139,143,156,162-164
+contrib/conformance/discovery/both/main.go
+  s_ad823de91330cd::t_c1a4eb29a82191 57,59-60,62-69
+contrib/conformance/e2e-http/consumer/main.go
+  s_ad823de91330cd::t_8d956318c6b5e9 60,62-66,70,75,78-79
+starter/experimental/starter-grpc-client/examples/basic/main.go
+  s_ad823de91330cd::t_1e34deea174210 47,151,158-159
+starter/experimental/starter-transaction-seata-gorm/examples/basic/main.go
+  s_ad823de91330cd::t_a6e5c1aa7f5985 135-136,153-154,172,186,198-199,218,222,224,232,237-238,249
+starter/experimental/starter-xxljob/examples/basic/main.go
+  s_ad823de91330cd::t_f489765508157b 199-200,214-215,219-221
+starter/starter-actuator/examples/basic/main.go
+  s_ad823de91330cd::t_109a1412e5b61e 168-172
+starter/starter-config-apollo/examples/basic/poolflow.go
+  s_ad823de91330cd::t_6362540791bdcd 51,53-56
+starter/starter-config-consul/examples/basic/poolflow.go
+  s_ad823de91330cd::t_6e8d28c0c84ba1 51,53-56
+starter/starter-config-etcd/examples/basic/poolflow.go
+  s_ad823de91330cd::t_ce107c314e5f7c 51,53-56
+starter/starter-config-file/examples/basic/main.go
+  s_ad823de91330cd::t_599701d9e239df 116-117
+starter/starter-config-file/examples/configtree/main.go
+  s_ad823de91330cd::t_c812afedf35161 139-141
+starter/starter-config-nacos/conformance/publish/main.go
+  s_ad823de91330cd::t_128ca8fa8e9b3f 30,66,74,92-99
+starter/starter-config-nacos/examples/basic/poolflow.go
+  s_ad823de91330cd::t_cd6e39fab9dbbd 51,53-56
+starter/starter-config-vault/examples/basic/poolflow.go
+  s_ad823de91330cd::t_dd2fc2efbf103c 51,53-56
+starter/starter-dubbo/examples/router/main.go
+  s_ad823de91330cd::t_eebbb1df980bd8 132,135-136,138-139
+starter/starter-go-zero/rest/examples/observability/main.go
+  s_ad823de91330cd::t_cb45d0c4ad1d7d 130,132-133,135-146,148-149
+starter/starter-go-zero/zrpc/examples/observability/main.go
+  s_ad823de91330cd::t_2c6ca0945791ca 134-137,146-147,149-153,155-157
+starter/starter-go-zero/zrpc/examples/stream/main.go
+  s_ad823de91330cd::t_cf062c3b640cc5 140-145
+starter/starter-goframe/grpc/examples/naming-etcd/main.go
+  s_ad823de91330cd::t_4c48ffc26c0045 130,134-138,141-142
+starter/starter-governance-consul/examples/basic/main.go
+  s_ad823de91330cd::t_8c7b5e9032c101 101-105
+starter/starter-governance-etcd/examples/basic/main.go
+  s_ad823de91330cd::t_32f87bb1319a28 101-105
+starter/starter-governance-k8s/examples/basic/main.go
+  s_ad823de91330cd::t_d74a6c104fb73d 109-113
+starter/starter-governance-nacos/examples/basic/main.go
+  s_ad823de91330cd::t_b0be57e4fb367a 102-106
+starter/starter-kratos/grpc/examples/middleware/main.go
+  s_ad823de91330cd::t_b12d93dee2b5fc 187-192
+starter/starter-kratos/grpc/examples/naming-etcd/main.go
+  s_ad823de91330cd::t_892d43d67780c2 162-166
+starter/starter-rabbitmq/examples/basic/main.go
+  s_ad823de91330cd::t_76e8f311271cd5 91-96,98,100-101,103-106,191,222
+starter/starter-trpc/examples/naming-consul/consumer/main.go
+  s_ad823de91330cd::t_e976968a555b90 73-74,78-80,83,85-86
+starter/starter-trpc/examples/naming-polaris/consumer/main.go
+  s_ad823de91330cd::t_600c2fb2ca1bae 110,115,117-119
+starter/starter-trpc/examples/tracing/main.go
+  s_ad823de91330cd::t_d03fd786ecdd3d 124-126,163-166,168-169
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "13ef62f746decca7a736b12ec2e88b2d7f9ebee5",
+  "prompts": {},
+  "sessions": {
+    "s_ad823de91330cd": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "25a52d94-cffd-4a3f-a0c7-228cbd7c532d",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
