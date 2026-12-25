@@ -1,0 +1,25 @@
+starter/starter-discovery-nacos/registry.go
+  s_bd4dca716b026f::t_4a50ee063a9179 50-51
+starter/starter-discovery-nacos/starter.go
+  s_bd4dca716b026f::t_b3b6b56dd25a34 138-139,160-162,166
+starter/starter-gorm-mysql/starter.go
+  s_bd4dca716b026f::t_aa7b3aa28ca51c 128-129,135,137,171-186,188-189,211-215
+starter/starter-gorm-mysql/starter_test.go
+  s_bd4dca716b026f::t_c8c99cfc828346 21,26,174-225
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "7662406d96b1720e8eccd6933d751f030e418bba",
+  "prompts": {},
+  "sessions": {
+    "s_bd4dca716b026f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3e6164b6-e181-48d7-ba7a-02cfa8fd7cfe",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
