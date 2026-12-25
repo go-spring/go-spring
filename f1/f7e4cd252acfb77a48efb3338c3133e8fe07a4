@@ -1,0 +1,37 @@
+starter/starter-kitex/examples/basic/main.go
+  s_bd4dca716b026f::t_dc53a9d417fd25 20-21,23,40-41,44,47-48,50-51,55,59,61-62,64,71,77,81-82,86,89
+starter/starter-kitex/examples/middleware/main.go
+  s_bd4dca716b026f::t_61b0cd4ea3b70e 20-23,25,30,32,46-47,50,53-54,56-59,61-63,68,71-81,84-93,95-96,98-99,101-104,108-111,113-120,124-132,135-139,141-143,150-152,158,160,166-176,180-184,187,189-192,194-196,198-210,212
+starter/starter-kitex/README.md
+  s_bd4dca716b026f::t_bc940d464ca8bd 90,93
+starter/starter-kitex/README_CN.md
+  s_bd4dca716b026f::t_bd063128111a2f 79,82
+starter/starter-kitex/examples/basic/README.md
+  s_bd4dca716b026f::t_b07a68dd25ee9d 1-3,7-28,53-54,62-64
+starter/starter-kitex/examples/basic/README_CN.md
+  s_bd4dca716b026f::t_fca0b77c80df8a 1-3,6-24,48-49,57-58
+starter/starter-kitex/examples/basic/conf/app.properties
+  s_bd4dca716b026f::t_2bbb14b998d078 2
+starter/starter-kitex/examples/middleware/README.md
+  s_bd4dca716b026f::t_cca03312358297 6-7,12-13,16,18-22,27,31-33,35-51,53-56,66,72-74
+starter/starter-kitex/examples/middleware/README_CN.md
+  s_bd4dca716b026f::t_df4699bcb4f053 5-6,10-11,14,16-20,25,29-30,32-47,49-51,67-68
+starter/starter-kitex/examples/middleware/conf/app.properties
+  s_bd4dca716b026f::t_1607ba86a3bb4a 1-2
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "f1f7e4cd252acfb77a48efb3338c3133e8fe07a4",
+  "prompts": {},
+  "sessions": {
+    "s_bd4dca716b026f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3e6164b6-e181-48d7-ba7a-02cfa8fd7cfe",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
