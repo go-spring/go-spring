@@ -1,0 +1,23 @@
+cloud/experimental/session/examples/basic/main.go
+  s_6e42187e930f5d::t_c98467552f4366 115
+cloud/scheduling/examples/basic/main.go
+  s_6e42187e930f5d::t_c797e26436d8ab 143
+spring/gs/examples/bean-release/main.go
+  s_6e42187e930f5d::t_524a0dc737a314 20,51
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "d7602f1fbaf710f7ed394c36caf1427aaecb6c0f",
+  "prompts": {},
+  "sessions": {
+    "s_6e42187e930f5d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4a38837d-0219-4f1e-8ea6-83acb7dcfdb8",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
