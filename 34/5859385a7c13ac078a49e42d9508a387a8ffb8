@@ -1,0 +1,27 @@
+starter/starter-dubbo/examples/observability-config/main.go
+  s_bd4dca716b026f::t_d7a9f39735c095 41-42,125-128,130-131,137-138,141-143
+starter/starter-echo/examples/observability/main.go
+  s_bd4dca716b026f::t_2185e472c5fe0c 38,163-166
+starter/starter-go-zero/zrpc/examples/observability/main.go
+  s_bd4dca716b026f::t_b7a6e695e14a71 38,181-192,195
+starter/starter-gorm-mysql/examples/basic/main.go
+  s_bd4dca716b026f::t_3bc69f683dc896 36,266-267
+starter/starter-otel/examples/basic/main.go
+  s_bd4dca716b026f::t_4f6ebfc86c1b63 39,133-134
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "345859385a7c13ac078a49e42d9508a387a8ffb8",
+  "prompts": {},
+  "sessions": {
+    "s_bd4dca716b026f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3e6164b6-e181-48d7-ba7a-02cfa8fd7cfe",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
