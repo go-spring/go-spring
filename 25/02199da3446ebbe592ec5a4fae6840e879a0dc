@@ -1,0 +1,35 @@
+starter/experimental/starter-oauth2-resourceserver/opaque_test.go
+  s_d264bb89441bd0::t_eca8112a4cb2af 30,32,219-238
+starter/starter-governance-consul/backend_test.go
+  s_d264bb89441bd0::t_bdf69e0d8a7b4f 1-95
+starter/starter-governance-consul/starter.go
+  s_d264bb89441bd0::t_16f4b24ed77677 95-97,99-100,107-154
+starter/starter-governance-etcd/backend_test.go
+  s_d264bb89441bd0::t_8597036d163487 1-95
+starter/starter-governance-etcd/starter.go
+  s_d264bb89441bd0::t_eb01ed9e4d722a 123-125,127-128,138-185
+starter/starter-governance-k8s/backend_test.go
+  s_d264bb89441bd0::t_f5212abf2368e1 1-87
+starter/starter-governance-k8s/starter.go
+  s_d264bb89441bd0::t_b775473b9b5b47 101-103,105-106,113-165
+starter/starter-governance-nacos/backend_test.go
+  s_d264bb89441bd0::t_e9a84b1d4cdc46 1-95
+starter/starter-governance-nacos/starter.go
+  s_d264bb89441bd0::t_6db0929e76a221 122-124,126-127,137-184
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "2502199da3446ebbe592ec5a4fae6840e879a0dc",
+  "prompts": {},
+  "sessions": {
+    "s_d264bb89441bd0": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "dca473f1-35c6-4157-9221-2ff08f26fcab",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
