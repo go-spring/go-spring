@@ -1,0 +1,25 @@
+starter/starter-k8s/README.md
+  s_d264bb89441bd0::t_4daedc646e7fbf 12-14,67,76-77
+starter/starter-k8s/README_CN.md
+  s_d264bb89441bd0::t_411ac60afaf2ce 11-12,57,65
+starter/starter-k8s/client.go
+  s_d264bb89441bd0::t_184f22d57db6ff 33-36
+starter/starter-k8s/doc.go
+  s_d264bb89441bd0::t_3e5b829a9a313e 21-22,24-28
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "76e5cd150062742a0f847392b0ce9dd883f33fae",
+  "prompts": {},
+  "sessions": {
+    "s_d264bb89441bd0": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "dca473f1-35c6-4157-9221-2ff08f26fcab",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
