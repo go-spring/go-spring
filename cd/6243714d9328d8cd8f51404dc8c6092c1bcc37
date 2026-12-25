@@ -1,0 +1,23 @@
+cloud/governance/dataplane/inbound/admission/README.md
+  s_3c3c25a7bef9d5::t_18df6beee955e8 171-179,183
+cloud/governance/dataplane/inbound/inbound.go
+  s_3c3c25a7bef9d5::t_9da209fc179415 104-105,107,142-147
+starter/starter-http-server/server_policy.go
+  s_3c3c25a7bef9d5::t_d37ece1876f352 33-35,42-45
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "cd6243714d9328d8cd8f51404dc8c6092c1bcc37",
+  "prompts": {},
+  "sessions": {
+    "s_3c3c25a7bef9d5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6bb25481-846a-4dfb-a40f-9703b619f70b",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
