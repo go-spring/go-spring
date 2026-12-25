@@ -1,0 +1,25 @@
+cloud/governance/dataplane/inbound/admission/starter.go
+  s_6e42187e930f5d::t_3e19237015b668 39-42
+cloud/governance/dataplane/outbound/connpool/starter.go
+  s_6e42187e930f5d::t_59345b2236b1d5 25-27,29
+starter/experimental/starter-transaction-at-gorm/examples/basic/main.go
+  s_6e42187e930f5d::t_d994e164f15b6d 146,151
+starter/starter-bigcache/examples/basic/main.go
+  s_6e42187e930f5d::t_2422a4c393ebe6 80,91
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "e49813e39cf5f38d8a1c2f231e96f3980fed191e",
+  "prompts": {},
+  "sessions": {
+    "s_6e42187e930f5d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4a38837d-0219-4f1e-8ea6-83acb7dcfdb8",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
