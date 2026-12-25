@@ -1,0 +1,69 @@
+starter/starter-dubbo/examples/classic-dubbo/README.md
+  s_3c3c25a7bef9d5::t_0f50a7afe16fed 47
+starter/starter-dubbo/examples/classic-dubbo/README_CN.md
+  s_3c3c25a7bef9d5::t_710ae248c94a85 41
+starter/starter-dubbo/examples/classic-dubbo/consumer/main.go
+  s_3c3c25a7bef9d5::t_5fcd1619431cfd 25,82,94-100,103-106,108-113,116,124,126,129
+starter/starter-dubbo/examples/classic-dubbo/scripts/smoke-test.sh
+  s_3c3c25a7bef9d5::t_3dbfd6ab3271fc 23,28,71-73,75-83
+starter/starter-dubbo/examples/client-filter/README.md
+  s_3c3c25a7bef9d5::t_ec4fcbea3ab100 41,79-82
+starter/starter-dubbo/examples/client-filter/README_CN.md
+  s_3c3c25a7bef9d5::t_f63822bdac7846 31,66-67
+starter/starter-dubbo/examples/client-filter/check.sh
+  s_3c3c25a7bef9d5::t_6772dbb73ed5d6 15-16
+starter/starter-dubbo/examples/client-filter/main.go
+  s_3c3c25a7bef9d5::t_8c2d656944ca4b 28-30,47,61-62,98,112-121,123-127,136-138,144,155,190
+starter/starter-dubbo/examples/discovery-etcd/consumer/main.go
+  s_3c3c25a7bef9d5::t_0629f0a6bda22c 23,38,43-47,51-62
+starter/starter-dubbo/examples/discovery-etcd/scripts/smoke-test.sh
+  s_3c3c25a7bef9d5::t_7c5f443a8cbb33 16,22,39-41,43-51
+starter/starter-dubbo/examples/discovery-nacos/consumer/main.go
+  s_3c3c25a7bef9d5::t_6354f5d265bed6 23,38,43-47,51-62
+starter/starter-dubbo/examples/discovery-nacos/scripts/smoke-test.sh
+  s_3c3c25a7bef9d5::t_31a6d16bd46407 16,22,48-50,52-60
+starter/starter-dubbo/examples/discovery-polaris/consumer/main.go
+  s_3c3c25a7bef9d5::t_cde9ce87e9179d 23,39,44-48,52-63
+starter/starter-dubbo/examples/discovery-polaris/scripts/smoke-test.sh
+  s_3c3c25a7bef9d5::t_6dcf1dc80e464e 16,22,39-41,43-51
+starter/starter-dubbo/examples/jsonrpc/README.md
+  s_3c3c25a7bef9d5::t_edb59a10decf08 46
+starter/starter-dubbo/examples/jsonrpc/README_CN.md
+  s_3c3c25a7bef9d5::t_8407873f310b45 41
+starter/starter-dubbo/examples/jsonrpc/consumer/main.go
+  s_3c3c25a7bef9d5::t_833204be241d66 25,79,91-97,100-103,105-110,113,121,123,126
+starter/starter-dubbo/examples/jsonrpc/scripts/smoke-test.sh
+  s_3c3c25a7bef9d5::t_207ad774a57b64 32,37,81-83,85-93
+starter/starter-dubbo/examples/observability-stack/README.md
+  s_3c3c25a7bef9d5::t_ac30a8eb521c94 47
+starter/starter-dubbo/examples/observability-stack/README_CN.md
+  s_3c3c25a7bef9d5::t_007a77580a19bf 42
+starter/starter-dubbo/examples/observability-stack/consumer/main.go
+  s_3c3c25a7bef9d5::t_5175225e329197 24,46,59-64,66,69-70,72-80,82,88,90,92-93,95
+starter/starter-dubbo/examples/observability-stack/scripts/smoke-test.sh
+  s_3c3c25a7bef9d5::t_47916d9319e93a 47,52,104-106,108-116
+starter/starter-dubbo/examples/rest/README.md
+  s_3c3c25a7bef9d5::t_f0f658c3072c2a 48
+starter/starter-dubbo/examples/rest/README_CN.md
+  s_3c3c25a7bef9d5::t_d3e7d0ebea1085 41
+starter/starter-dubbo/examples/rest/consumer/main.go
+  s_3c3c25a7bef9d5::t_dc3200a8dec5d1 26,110,113-119,123-130,133
+starter/starter-dubbo/examples/rest/scripts/smoke-test.sh
+  s_3c3c25a7bef9d5::t_749e9a95b631fe 29,34,74-77,79-80,82
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "d8cdce45bd512ae8af0cb84e8927f0153b808d65",
+  "prompts": {},
+  "sessions": {
+    "s_3c3c25a7bef9d5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6bb25481-846a-4dfb-a40f-9703b619f70b",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
