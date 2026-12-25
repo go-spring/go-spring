@@ -1,0 +1,25 @@
+starter/experimental/starter-session-redis/examples/basic/conf/app.properties
+  s_bd4dca716b026f::t_2a1bfc7b5d0943 16-17
+cloud/smoke/smoke.go
+  s_bd4dca716b026f::t_acf6a2a135b5d7 81-86,116-123
+starter/experimental/starter-session-redis/examples/basic/main.go
+  s_bd4dca716b026f::t_785f99a3e56312 56-61
+starter/starter-lock-k8s/examples/basic/main.go
+  s_bd4dca716b026f::t_edaf9327781b03 78-88
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "0a3d7fa9cd620f35504dfd599d373dd60473cdd6",
+  "prompts": {},
+  "sessions": {
+    "s_bd4dca716b026f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3e6164b6-e181-48d7-ba7a-02cfa8fd7cfe",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
