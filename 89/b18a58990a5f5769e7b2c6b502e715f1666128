@@ -1,0 +1,21 @@
+AI_COLLABORATION.md
+  s_0f80e9fbb5d993::t_4f1a590f8e13a9 26-27
+AI_COLLABORATION_CN.md
+  s_0f80e9fbb5d993::t_14c3187efe655a 26-27,50-51
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "89b18a58990a5f5769e7b2c6b502e715f1666128",
+  "prompts": {},
+  "sessions": {
+    "s_0f80e9fbb5d993": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "58b1635d-0015-4205-b118-283cecf81249",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
