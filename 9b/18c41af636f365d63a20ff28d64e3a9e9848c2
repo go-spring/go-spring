@@ -1,0 +1,411 @@
+cloud/scheduling/examples/basic/observability.go
+  s_af7e373f24d608::t_c9c7c6c3af277a 30-33,35,48,50
+cloud/smoke/smoke.go
+  s_3c3c25a7bef9d5::t_ed4d9774aa886b 36,48-57,59-69,73-78,93,95-96,106-138,366-369,373
+cloud/smoke/smoke_test.go
+  s_3c3c25a7bef9d5::t_ed349cfb450911 214,218-221,224-231,234-275
+contrib/conformance/discovery/both/main.go
+  s_27a6aaa512c3fe::t_420c9f06d0dc07 44-64,66,68-71
+contrib/conformance/discovery/multi/main.go
+  s_27a6aaa512c3fe::t_29cdabd331e67b 44-54
+contrib/conformance/e2e-http/consumer/main.go
+  s_27a6aaa512c3fe::t_52caef85a36f6e 46-48,50-57,59-88
+spring/gs/examples/bean-release/main.go
+  s_27a6aaa512c3fe::t_4f11b229e032b2 42-62,64-65
+starter/experimental/starter-batch/examples/basic/main.go
+  s_3c3c25a7bef9d5::t_09166d477b7fed 154,156,159-162
+starter/experimental/starter-casbin/examples/basic/main.go
+  s_3c3c25a7bef9d5::t_124cce2a6ea13f 101,103,106-109
+starter/experimental/starter-mail/examples/basic/main.go
+  s_3c3c25a7bef9d5::t_c358d9d2aa81fe 39,41,44-47
+starter/experimental/starter-milvus/examples/basic/main.go
+  s_3c3c25a7bef9d5::t_a6b571812b5cd4 38,40,43-48
+starter/experimental/starter-oauth2-client/examples/basic/main.go
+  s_3c3c25a7bef9d5::t_1a01e5a8f980f3 175,177,180-183
+starter/starter-ants/examples/basic/main.go
+  s_3c3c25a7bef9d5::t_2beb177b4262f7 58,60,63-66
+starter/starter-cassandra/examples/basic/main.go
+  s_3c3c25a7bef9d5::t_5fb807795e5fe0 37,39,45-48
+starter/starter-config-apollo/examples/basic/main.go
+  s_27a6aaa512c3fe::t_b4cf3146a89d42 47,53,55-66
+starter/starter-config-consul/examples/basic/main.go
+  s_27a6aaa512c3fe::t_4b927aa12bb6c3 50,56,58-66
+starter/starter-config-etcd/examples/basic/main.go
+  s_27a6aaa512c3fe::t_0d827336c968a0 53,59,61-69
+starter/starter-config-file/examples/basic/main.go
+  s_27a6aaa512c3fe::t_225c153964c5da 73,79,81,88-91
+starter/starter-config-file/examples/configtree/main.go
+  s_27a6aaa512c3fe::t_1593df027d3633 93,107-109,112-115
+starter/starter-config-k8s/examples/basic/main.go
+  s_27a6aaa512c3fe::t_e656104635cab9 49,55,57,65-68,70
+starter/starter-config-nacos/examples/basic/main.go
+  s_27a6aaa512c3fe::t_6ccfd406c779ab 56-73,84
+starter/starter-config-vault/examples/basic/main.go
+  s_3c3c25a7bef9d5::t_74b9147f1eaf16 71-72,83-84,86,89-93
+starter/starter-discovery-consul/examples/basic/main.go
+  s_3c3c25a7bef9d5::t_32ddd967a40139 45-46,60-68
+starter/starter-discovery-etcd/examples/basic/main.go
+  s_27a6aaa512c3fe::t_e936b09c29b2ca 46-47,61-68
+starter/starter-discovery-k8s/examples/basic/main.go
+  s_27a6aaa512c3fe::t_f25ccb321543d9 52-53,69-78
+starter/starter-discovery-nacos/examples/basic/main.go
+  s_27a6aaa512c3fe::t_893393f2135403 49-50,64-71
+starter/starter-discovery-zookeeper/examples/basic/main.go
+  s_27a6aaa512c3fe::t_5c3fb92d890e9a 50-51,66-73
+starter/starter-elasticsearch/examples/basic/main.go
+  s_3c3c25a7bef9d5::t_e106bb0d7595dd 69,71,74-77
+starter/starter-go-zero/rest/examples/validation/main.go
+  s_9935646599511d::t_9fa086ab8cfef5 107-108,138-141,144,205
+starter/starter-go-zero/zrpc/examples/naming-etcd/main.go
+  s_27a6aaa512c3fe::t_89d73c9ace8100 85
+starter/starter-goframe/grpc/examples/naming-etcd/main.go
+  s_af7e373f24d608::t_df40a99ace2800 109
+starter/starter-goframe/grpc/examples/stream/main.go
+  s_af7e373f24d608::t_d6da1f91b14da8 100,170-171
+starter/starter-goframe/grpc/examples/tls/main.go
+  s_af7e373f24d608::t_842ef5c468c86b 105
+starter/starter-goframe/http/examples/naming-etcd/main.go
+  s_af7e373f24d608::t_4750a7e203aa2a 91
+starter/starter-goframe/ws/examples/basic/main.go
+  s_27a6aaa512c3fe::t_2a62da1fe63ac3 73,79-80
+starter/starter-gorm-clickhouse/examples/basic/main.go
+  s_3c3c25a7bef9d5::t_06bde08855ead2 52,54,57-60
+starter/starter-gorm-mysql/examples/basic/main.go
+  s_3c3c25a7bef9d5::t_abfcc644f7e5af 59,61,64-67
+starter/starter-gorm-postgres/examples/basic/main.go
+  s_3c3c25a7bef9d5::t_d47f3749d728f6 50,52,55-58
+starter/starter-gorm-sqlite/examples/basic/main.go
+  s_3c3c25a7bef9d5::t_d2ccb56af2a9d6 41,43,53-56
+starter/starter-gorm-sqlserver/examples/basic/main.go
+  s_3c3c25a7bef9d5::t_00780116f956e7 50,52,55-58
+starter/starter-governance-consul/examples/basic/main.go
+  s_27a6aaa512c3fe::t_074450f7ed0016 62,71,85-89,92-97
+starter/starter-governance-etcd/examples/basic/main.go
+  s_27a6aaa512c3fe::t_d4f77676e21205 62,71,85-89,92-97
+starter/starter-governance-k8s/examples/basic/main.go
+  s_27a6aaa512c3fe::t_737cc42fffd098 69,78,92-96,99
+starter/starter-grpc-server/examples/basic/main.go
+  s_af7e373f24d608::t_f1750ebeabf61b 86,131-132
+starter/starter-hertz/examples/basic/main.go
+  s_3c3c25a7bef9d5::t_6e096196c03c29 57,61-67,71
+starter/starter-http-client/examples/basic/observability.go
+  s_af7e373f24d608::t_cb00079cbe2a41 30-33,35,48,50
+starter/starter-http-client/examples/load/main.go
+  s_9935646599511d::t_4e674eb5ad58cc 52
+starter/starter-kafka/examples/basic/main.go
+  s_3c3c25a7bef9d5::t_3768c8f56a4113 64,66,69-72
+starter/starter-kitex/examples/naming-consul/main.go
+  s_27a6aaa512c3fe::t_46e94eb7a49e59 102
+starter/starter-kitex/examples/observability/main.go
+  s_3c3c25a7bef9d5::t_11b8eab4fbbd84 120,131-136,139,187,191
+starter/starter-lock-consul/examples/basic/main.go
+  s_3c3c25a7bef9d5::t_124f3928bc9247 41,43,46-49
+starter/starter-lock-etcd/examples/basic/main.go
+  s_3c3c25a7bef9d5::t_039197cb7b97e9 39,41,44-47
+starter/starter-lock-redis/examples/basic/main.go
+  s_3c3c25a7bef9d5::t_77c8e4f7ec1715 58-60,66-69
+starter/starter-mongodb/examples/basic/main.go
+  s_3c3c25a7bef9d5::t_44e8af34b685e7 48,50,53-56
+starter/starter-mqtt/examples/basic/main.go
+  s_3c3c25a7bef9d5::t_9c609c634c59d0 63,65,73-76
+starter/starter-nats/examples/basic/main.go
+  s_3c3c25a7bef9d5::t_aab8138aa459b2 82,84,87-90
+starter/starter-neo4j/examples/basic/main.go
+  s_3c3c25a7bef9d5::t_0bf3d17b443016 67,69,72-75
+starter/starter-pulsar/examples/basic/main.go
+  s_3c3c25a7bef9d5::t_6fbd8c5b6418ef 60,62,70-73
+starter/starter-rabbitmq/examples/basic/main.go
+  s_3c3c25a7bef9d5::t_6b8beb11ae4aa9 48,50,111-114
+starter/starter-redigo/examples/basic/main.go
+  s_3c3c25a7bef9d5::t_9194978b3ed4d3 61-62,66-70,81-82,209-210,219-220
+starter/starter-rocketmq/examples/basic/main.go
+  s_3c3c25a7bef9d5::t_7ed98aacce7c83 61,63,69-72
+starter/starter-s3/examples/basic/main.go
+  s_3c3c25a7bef9d5::t_2f231df027aad3 41,43,48-51
+starter/starter-tdengine/examples/basic/main.go
+  s_3c3c25a7bef9d5::t_1e76731f0273d8 38,40,47-50
+starter/starter-trpc/examples/basic/main.go
+  s_9935646599511d::t_f1c445acd05c55 160
+starter/starter-trpc/examples/naming-consul/consumer/main.go
+  s_af7e373f24d608::t_cf316d9117e066 61
+starter/starter-trpc/examples/naming-polaris/consumer/main.go
+  s_9935646599511d::t_fb22ca86a75bdc 49-65
+starter/starter-trpc/examples/observability/main.go
+  s_9935646599511d::t_4aeec285f2a2fb 77
+starter/starter-trpc/examples/restful/main.go
+  s_9935646599511d::t_4eb6d7f12a4b6f 105,180-181
+starter/starter-trpc/examples/stream/main.go
+  s_9935646599511d::t_e4d21433dfe44e 106,110
+starter/starter-trpc/examples/tls/main.go
+  s_9935646599511d::t_656e9c86986b95 70
+starter/starter-trpc/examples/tracing/main.go
+  s_3c3c25a7bef9d5::t_d38a43c0f8a6f9 73,81-84,98,102
+starter/starter-trpc/examples/validation/main.go
+  s_9935646599511d::t_8c1403f41a2fa8 69
+cloud/experimental/session/examples/basic/main.go
+  s_3c3c25a7bef9d5::t_b8f0054b03e9a4 110,113-118,122,129,135,142,148,151,158,160,171
+cloud/scheduling/examples/basic/main.go
+  s_3c3c25a7bef9d5::t_c0abaeb794da40 139,142-151,178
+starter/experimental/starter-asynq/examples/basic/main.go
+  s_3c3c25a7bef9d5::t_cad3b55bf251e2 54,56,74-77
+starter/experimental/starter-gateway/examples/basic/main.go
+  s_3c3c25a7bef9d5::t_65e3f999acedd3 35,40,57-63,66,68,74,80,86,93
+starter/experimental/starter-lua-filter/examples/basic/main.go
+  s_3c3c25a7bef9d5::t_823e4122c89151 64-65,87-92,95,102,108,122,125,134-135
+starter/experimental/starter-migration-goose/examples/basic/main.go
+  s_3c3c25a7bef9d5::t_348d4dd8f0ff41 59-61,66-69,73
+starter/experimental/starter-oauth2-authorization-server/examples/basic/main.go
+  s_3c3c25a7bef9d5::t_cd90385b6b93d0 86,134-141,155,158,171,174,177,182,190,199,211,216,222,231,238,259,270-271,282,300,302,310,319
+starter/experimental/starter-oauth2-resourceserver/examples/basic/main.go
+  s_3c3c25a7bef9d5::t_42372826708f8b 82-85,90-91,96,102-104,106,109,113,116,119,124,128,138,143,146,152,156,165-166
+starter/experimental/starter-session-redis/examples/basic/driver.go
+  s_3c3c25a7bef9d5::t_b36ca22f41de7b 31
+starter/experimental/starter-session-redis/examples/basic/main.go
+  s_3c3c25a7bef9d5::t_a2eda36e41bacf 53,65,68-75,77-78,82,88,117,121,124,135,166-167,175-176,182
+starter/experimental/starter-swagger/examples/basic/main.go
+  s_3c3c25a7bef9d5::t_084732b09fbae1 59,62-64,66,70,77,83
+starter/experimental/starter-transaction-at-gorm/examples/basic/main.go
+  s_3c3c25a7bef9d5::t_6df96b4d811f12 177,179,185-189,241
+starter/experimental/starter-transaction-at-gorm/examples/basic/observability.go
+  s_3c3c25a7bef9d5::t_00c9bb38b9390d 31-34,36,49,51
+starter/experimental/starter-transaction-seata-gorm/examples/basic/main.go
+  s_3c3c25a7bef9d5::t_2b5b65d7e7ec70 108,110,120-125
+starter/experimental/starter-transaction-tcc/examples/basic/main.go
+  s_3c3c25a7bef9d5::t_8ea40a7380ebbc 138,140,144-150,187
+starter/experimental/starter-transaction-tcc/examples/basic/observability.go
+  s_3c3c25a7bef9d5::t_f4001eb95d2c57 31-34,36,49,51
+starter/experimental/starter-webhook/examples/basic/main.go
+  s_3c3c25a7bef9d5::t_69aa6f827c193d 43-46,65,67,71-74
+starter/experimental/starter-xxljob/examples/basic/main.go
+  s_3c3c25a7bef9d5::t_8060739ce264bf 89,91,133-135,137,179,189
+starter/starter-actuator/examples/basic/main.go
+  s_3c3c25a7bef9d5::t_0ddf98dc38412b 89,98-106,114,118,122,126,130-131,135-136,140-141,145-147,153-154,160,170-171,183,189,197-198,210,225-226,241-242
+starter/starter-admin-ui/examples/basic/main.go
+  s_3c3c25a7bef9d5::t_e98ea6ebc51f52 99,105-117,120,127,148,214-216,220-222,224
+starter/starter-bigcache/examples/basic/main.go
+  s_3c3c25a7bef9d5::t_ceb7dbc8de78cd 98,110-115,236-240,296
+starter/starter-bigcache/examples/basic/observability.go
+  s_3c3c25a7bef9d5::t_d70797e2b7fb6a 32-34,36,49,51,55
+starter/starter-dubbo/examples/basic/main.go
+  s_3c3c25a7bef9d5::t_4b25ef872e28ab 118,123-129,131,160,182-197,200-203,210
+starter/starter-dubbo/examples/config-center/main.go
+  s_3c3c25a7bef9d5::t_f8d68e3118ca4e 94,99-105,107-108
+starter/starter-dubbo/examples/discovery-zookeeper/main.go
+  s_3c3c25a7bef9d5::t_b7f58077eb338c 96,103-108,110
+starter/starter-dubbo/examples/multi-server-different-routes/main.go
+  s_3c3c25a7bef9d5::t_b892df8495540b 52-55,121,126-133,137,167-168
+starter/starter-dubbo/examples/observability-config/main.go
+  s_3c3c25a7bef9d5::t_d59ae8500f59ef 88-89,92,98-104,106-112
+starter/starter-dubbo/examples/provider-filter/main.go
+  s_3c3c25a7bef9d5::t_a4c2be73d453bc 103-105,151,157-164,166-167,182
+starter/starter-dubbo/examples/retry/main.go
+  s_3c3c25a7bef9d5::t_25e15de813bb8a 51-54,61,70,94,97-106,112,123-124,129,136,140-141,149,152,155-158
+starter/starter-dubbo/examples/router/main.go
+  s_3c3c25a7bef9d5::t_7732cb8f144282 98,103-109,112-114
+starter/starter-dubbo/examples/stream/main.go
+  s_3c3c25a7bef9d5::t_df8a4fc5746a9a 114,118-126,128-134,215
+starter/starter-dubbo/examples/tls/main.go
+  s_3c3c25a7bef9d5::t_6472dc26ef4f51 90-92,100-107,109-130,149-151
+starter/starter-echo/examples/basic/main.go
+  s_3c3c25a7bef9d5::t_b2dee965bb3e2e 64,68-74
+starter/starter-echo/examples/idl/main.go
+  s_3c3c25a7bef9d5::t_44004b5bc7b7c2 99,104-110
+starter/starter-echo/examples/middleware/main.go
+  s_3c3c25a7bef9d5::t_1ae30b42786a9d 194,199-205,207,214,220,222,243,245-246
+starter/starter-echo/examples/multi-server-different-routes/main.go
+  s_3c3c25a7bef9d5::t_5f289d145a45ab 71,76-84
+starter/starter-echo/examples/multi-server-shared-routes/main.go
+  s_3c3c25a7bef9d5::t_63d5ccc5ba32df 73,77-83,87
+starter/starter-echo/examples/observability/main.go
+  s_3c3c25a7bef9d5::t_80562689f6e142 121,126-134,163,182-184,187,197
+starter/starter-echo/examples/stream/main.go
+  s_3c3c25a7bef9d5::t_9320dc1d6acfeb 108,113-119
+starter/starter-echo/examples/tls/main.go
+  s_3c3c25a7bef9d5::t_195e591e26af4b 67-69,78-85,113,130,145
+starter/starter-echo/examples/validation/main.go
+  s_3c3c25a7bef9d5::t_e883e51beff279 191,195-200
+starter/starter-elasticsearch/examples/load/main.go
+  s_3c3c25a7bef9d5::t_2952d9c89cdf8b 52-53,56-59
+starter/starter-gin/examples/basic/main.go
+  s_3c3c25a7bef9d5::t_a72f321dc427c9 56,60-67,71
+starter/starter-gin/examples/idl/main.go
+  s_3c3c25a7bef9d5::t_578f763524dbd4 110,115-121
+starter/starter-gin/examples/middleware/main.go
+  s_3c3c25a7bef9d5::t_70572809155cbf 149,156-162,165,171,176,182,199-202
+starter/starter-gin/examples/multi-server-different-routes/main.go
+  s_3c3c25a7bef9d5::t_10f7d72087e269 71,76-83
+starter/starter-gin/examples/multi-server-shared-routes/main.go
+  s_3c3c25a7bef9d5::t_80abf072547741 71,75-80,84
+starter/starter-gin/examples/observability/main.go
+  s_3c3c25a7bef9d5::t_f864800160d384 82,90-97
+starter/starter-gin/examples/stream/main.go
+  s_3c3c25a7bef9d5::t_ce5ba9f23e2097 99,104-110
+starter/starter-gin/examples/tls/main.go
+  s_3c3c25a7bef9d5::t_d6a197d374d90b 73-75,78-84,89,102,117,126
+starter/starter-gin/examples/validation/main.go
+  s_3c3c25a7bef9d5::t_9af70309a23c45 135,140-147
+starter/starter-go-zero/examples/rest-zrpc/main.go
+  s_3c3c25a7bef9d5::t_818d2409db0913 136,139-144,146,153,180
+starter/starter-go-zero/rest/examples/basic/main.go
+  s_3c3c25a7bef9d5::t_15f33c201b3de5 122,125-134,141,149
+starter/starter-go-zero/rest/examples/config/main.go
+  s_3c3c25a7bef9d5::t_2be90ac628038f 85,88-94,96,99,107,115
+starter/starter-go-zero/rest/examples/middleware/main.go
+  s_3c3c25a7bef9d5::t_73c5468f9d2e65 107,110-116,118,124,128,136-137
+starter/starter-go-zero/rest/examples/observability/main.go
+  s_3c3c25a7bef9d5::t_7cef57b7e10928 48-49,86,89-93,95
+starter/starter-go-zero/rest/examples/stream/main.go
+  s_3c3c25a7bef9d5::t_9442d0678432e1 82,85-90
+starter/starter-go-zero/rest/examples/tls/main.go
+  s_3c3c25a7bef9d5::t_ee58f415101e32 71-72,77-78,80,86-92,94,108,117
+starter/starter-go-zero/rest/examples/websocket/main.go
+  s_3c3c25a7bef9d5::t_024dd3040421e2 116,121-127,166
+starter/starter-go-zero/zrpc/examples/basic/main.go
+  s_3c3c25a7bef9d5::t_cd8abdab59cf06 107,110-117
+starter/starter-go-zero/zrpc/examples/observability/main.go
+  s_3c3c25a7bef9d5::t_9974855d86044b 51-53,102,107-113,135,139,157
+starter/starter-go-zero/zrpc/examples/stream/main.go
+  s_3c3c25a7bef9d5::t_f717a28fa02f4a 60,65-71,97-98
+starter/starter-go-zero/zrpc/examples/tls/main.go
+  s_3c3c25a7bef9d5::t_eb82273589df52 97,102-107,118,142
+starter/starter-goframe/examples/http-grpc/main.go
+  s_3c3c25a7bef9d5::t_f80e64ca248757 147,150-156,159,166,168,185,192,194,196
+starter/starter-goframe/grpc/examples/basic/main.go
+  s_3c3c25a7bef9d5::t_55d0aedde9b7f1 90-92,99
+starter/starter-goframe/grpc/examples/observability/main.go
+  s_3c3c25a7bef9d5::t_f3f3fa21e2ce21 80-83,124-125,127,135-140,160
+starter/starter-goframe/http/examples/basic/main.go
+  s_3c3c25a7bef9d5::t_7849df28267c2c 109-111,118
+starter/starter-goframe/http/examples/middleware/main.go
+  s_3c3c25a7bef9d5::t_56aca14a4f592a 78-80,87
+starter/starter-goframe/http/examples/observability/main.go
+  s_3c3c25a7bef9d5::t_e8aad52c59c2cf 163-165,183-184,186,198-203,226
+starter/starter-goframe/http/examples/tls/main.go
+  s_3c3c25a7bef9d5::t_99759db1c39457 74-76,87-89,102-107,134,176-177
+starter/starter-goframe/http/examples/validation/main.go
+  s_3c3c25a7bef9d5::t_5b49999ffff137 126-128,135
+starter/starter-goframe/tcp/examples/basic/main.go
+  s_3c3c25a7bef9d5::t_9c705f3ab9158c 78,85-87
+starter/starter-gorm-clickhouse/examples/load/main.go
+  s_3c3c25a7bef9d5::t_504237ae4a01ce 49-50,53-56
+starter/starter-gorm-mysql/examples/load/main.go
+  s_3c3c25a7bef9d5::t_130097142dbef6 49-50,53-56
+starter/starter-gorm-postgres/examples/load/main.go
+  s_3c3c25a7bef9d5::t_18dc43fd06b56e 49-50,53-56
+starter/starter-gorm-sqlserver/examples/load/main.go
+  s_3c3c25a7bef9d5::t_87f1d368d3409d 49-50,53-56
+starter/starter-governance-nacos/examples/basic/main.go
+  s_3c3c25a7bef9d5::t_f7ed0b72efd177 66,71,85-89,92-97,108,130-141
+starter/starter-hertz/examples/idl/main.go
+  s_3c3c25a7bef9d5::t_b1c9d319df46d1 110,115-121
+starter/starter-hertz/examples/middleware/main.go
+  s_3c3c25a7bef9d5::t_6b5be8c1c55732 159,166-172,175,181,186,192,209-212
+starter/starter-hertz/examples/multi-server-different-routes/main.go
+  s_3c3c25a7bef9d5::t_f51bb95f081bfc 71,76-84
+starter/starter-hertz/examples/multi-server-shared-routes/main.go
+  s_3c3c25a7bef9d5::t_6cfdc9b5f2a0b7 71,75-81,85
+starter/starter-hertz/examples/observability/main.go
+  s_3c3c25a7bef9d5::t_782f5d72342f41 139,147-154
+starter/starter-hertz/examples/stream/main.go
+  s_3c3c25a7bef9d5::t_52c3d14e3ec3f3 123,128-134
+starter/starter-hertz/examples/tls/main.go
+  s_3c3c25a7bef9d5::t_2adc7432c53596 73-75,78-84,89,102,117,127
+starter/starter-hertz/examples/validation/main.go
+  s_3c3c25a7bef9d5::t_3423e8aae120df 166,171-178,200-201
+starter/starter-http-client/examples/basic/main.go
+  s_3c3c25a7bef9d5::t_ff19236e6c796a 126,129-133,199
+starter/starter-http-server/examples/basic/main.go
+  s_3c3c25a7bef9d5::t_cb60381d317362 55,100-108,111,114,117,149
+starter/starter-kitex/examples/basic/main.go
+  s_3c3c25a7bef9d5::t_397480f7ee0e10 130,135-139,144
+starter/starter-kitex/examples/generic/main.go
+  s_3c3c25a7bef9d5::t_2a68a422e1c752 66,70-74,87
+starter/starter-kitex/examples/middleware/main.go
+  s_3c3c25a7bef9d5::t_3353f150ddc69b 130,135-139,144
+starter/starter-kitex/examples/protobuf/main.go
+  s_3c3c25a7bef9d5::t_6571aab3f34794 31-32,61,66-70,81
+starter/starter-kitex/examples/retry/main.go
+  s_3c3c25a7bef9d5::t_68768803ff7ebc 56-59,63-65,70,75,116,120-127,130,148,151,153,159,164
+starter/starter-kitex/examples/stream/main.go
+  s_3c3c25a7bef9d5::t_9d2e2e3df26dca 156,162-166,169,256-257
+starter/starter-kitex/examples/tls/main.go
+  s_3c3c25a7bef9d5::t_9f056d3dce3e04 121-123,127-133,138,147,182
+starter/starter-kratos/examples/http-grpc/main.go
+  s_3c3c25a7bef9d5::t_cf318b0beb123d 144,147-153,156,163,165,182,189,191,193
+starter/starter-kratos/grpc/examples/basic/main.go
+  s_3c3c25a7bef9d5::t_d3cc6fbe3fa1bf 109,112-117,119
+starter/starter-kratos/grpc/examples/middleware/main.go
+  s_3c3c25a7bef9d5::t_1ae0e460e54286 48,152,155-164,172
+starter/starter-kratos/grpc/examples/naming-etcd/main.go
+  s_3c3c25a7bef9d5::t_3a8115c7204b7c 118,121-126
+starter/starter-kratos/grpc/examples/observability/main.go
+  s_3c3c25a7bef9d5::t_9839af7e398256 131,158-162,166,168
+starter/starter-kratos/grpc/examples/stream/main.go
+  s_3c3c25a7bef9d5::t_854ed9cbf1bee6 40,154,157-162,164,182,188
+starter/starter-kratos/http/examples/basic/main.go
+  s_3c3c25a7bef9d5::t_53e231a6614ad1 68,71-76,78,85
+starter/starter-kratos/http/examples/middleware/main.go
+  s_3c3c25a7bef9d5::t_bac70df57764f9 45,127,130-141
+starter/starter-kratos/http/examples/observability/main.go
+  s_3c3c25a7bef9d5::t_92179dba54fbf1 99,126-130,134
+starter/starter-kratos/http/examples/validation/main.go
+  s_3c3c25a7bef9d5::t_09496dca448677 94,97-102,105,112,117
+starter/starter-kratos/ws/examples/basic/main.go
+  s_3c3c25a7bef9d5::t_cc2fe103d2edea 71,74-80
+starter/starter-mongodb/examples/load/main.go
+  s_3c3c25a7bef9d5::t_94d9c225f96114 56-57,60-63
+starter/starter-neo4j/examples/load/main.go
+  s_3c3c25a7bef9d5::t_faedc481fa8996 49-50,53-56
+starter/starter-otel/examples/basic/main.go
+  s_3c3c25a7bef9d5::t_b8efc406995ef6 87,92-97,137-138,143,146
+starter/starter-pprof/examples/basic/main.go
+  s_3c3c25a7bef9d5::t_0b381c59147451 30,43-50,81
+starter/starter-ratelimit-redis/examples/basic/main.go
+  s_3c3c25a7bef9d5::t_86bb7a482d9939 87,90-95,106,126,138-139
+starter/starter-redigo/examples/load/main.go
+  s_3c3c25a7bef9d5::t_078e913acd8eb4 49-50,53-56
+starter/starter-thrift/examples/basic/main.go
+  s_3c3c25a7bef9d5::t_384c7a351e80fe 128,138-143,146
+starter/starter-trpc/examples/retry/main.go
+  s_3c3c25a7bef9d5::t_d809f123608b32 44-47,51-53,55,60,89,92-97,109,114,121,129
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "9b18c41af636f365d63a20ff28d64e3a9e9848c2",
+  "prompts": {},
+  "sessions": {
+    "s_27a6aaa512c3fe": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-a0ff0d0b2fc5dc65b",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    },
+    "s_3c3c25a7bef9d5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6bb25481-846a-4dfb-a40f-9703b619f70b",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    },
+    "s_9935646599511d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-a30e7a8088083ea86",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    },
+    "s_af7e373f24d608": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-afced7f3da704a27a",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
