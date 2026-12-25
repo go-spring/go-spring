@@ -1,0 +1,41 @@
+cloud/gopool/observer.go
+  s_6e42187e930f5d::t_6b806e74c425fa 52-54,136-137
+cloud/gopool/pool.go
+  s_6e42187e930f5d::t_f895d8297c7ef1 109,120,127-128,131
+cloud/gopool/pool_test.go
+  s_6e42187e930f5d::t_99d82343d16b06 71,140,302
+cloud/governance/controlplane/registration/server_test.go
+  s_6e42187e930f5d::t_df9cd35125a4d9 246-247,262-263
+cloud/scheduling/observe.go
+  s_6e42187e930f5d::t_5b2c56c637296c 189-191,220,222,224
+cloud/scheduling/scheduling.go
+  s_6e42187e930f5d::t_2e2b57eb75edc8 508,535,605,610,632-634,642
+starter/starter-ants/starter_test.go
+  s_6e42187e930f5d::t_b42095b65c72d6 38
+starter/starter-kafka/producer/publisher.go
+  s_6e42187e930f5d::t_a8775e6fd0ff59 70-74,102,137
+starter/starter-lock-redis/lock.go
+  s_6e42187e930f5d::t_8e2b05c6fda887 129-133,156,299,313,327
+starter/starter-lock-redis/lock_test.go
+  s_6e42187e930f5d::t_087e950c157ee0 110-111
+cloud/governance/controlplane/registration/server.go
+  s_6e42187e930f5d::t_25b3947063dfa9 21,152-159,161-163
+starter/starter-rabbitmq/consumer/consumer.go
+  s_6e42187e930f5d::t_a6cfebeca16f28 40,147,157,160,164-166,183-187
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "6ddd118d030ac15ddf9cf3b4b641737959250246",
+  "prompts": {},
+  "sessions": {
+    "s_6e42187e930f5d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4a38837d-0219-4f1e-8ea6-83acb7dcfdb8",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
