@@ -1,0 +1,19 @@
+KNOWN_ISSUES.md
+  s_ad823de91330cd::t_516aabe95f32bd 25-32
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "80f98d3fd820d6299d17ed858aa6378e4c93549d",
+  "prompts": {},
+  "sessions": {
+    "s_ad823de91330cd": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "25a52d94-cffd-4a3f-a0c7-228cbd7c532d",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
