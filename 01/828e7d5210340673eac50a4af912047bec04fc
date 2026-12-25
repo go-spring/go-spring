@@ -1,0 +1,83 @@
+CODING_GUIDELINES.md
+  s_3c3c25a7bef9d5::t_69efb7b7650576 147
+scripts/check-config-namespace.sh
+  s_3c3c25a7bef9d5::t_fa61472dc7e175 19,97
+spring/README.md
+  s_3c3c25a7bef9d5::t_b09decaaeb62c7 788,790-791,796-806,824-825,831,842
+spring/README_CN.md
+  s_3c3c25a7bef9d5::t_41e0754cad6bbb 660,662-663,667-677,694,700,711
+spring/gs/gs_test.go
+  s_3c3c25a7bef9d5::t_70750604c73279 17-18
+starter/DESIGN.md
+  s_3c3c25a7bef9d5::t_82a3de5c58f308 236,509,1295-1297,1331
+starter/DESIGN_CN.md
+  s_3c3c25a7bef9d5::t_a5cd0d6a26ae14 160,337,842-843,863
+starter/experimental/starter-batch-redis/USAGE.md
+  s_3c3c25a7bef9d5::t_3a01d4687211d2 151
+starter/experimental/starter-batch-redis/USAGE_CN.md
+  s_3c3c25a7bef9d5::t_85ba992ec2a098 147
+starter/experimental/starter-casbin/starter.go
+  s_3c3c25a7bef9d5::t_ca459dda1351fe 45
+starter/experimental/starter-mail/USAGE.md
+  s_3c3c25a7bef9d5::t_ba40780f2f5495 156
+starter/experimental/starter-mail/USAGE_CN.md
+  s_3c3c25a7bef9d5::t_58ff544b25c29f 155
+starter/experimental/starter-mail/starter.go
+  s_3c3c25a7bef9d5::t_273181dc0a8a1e 43
+starter/experimental/starter-milvus/starter.go
+  s_3c3c25a7bef9d5::t_950b4bc21c9ed3 33
+starter/experimental/starter-oauth2-client/starter.go
+  s_3c3c25a7bef9d5::t_cccf6612aacfe4 57
+starter/experimental/starter-webhook/starter.go
+  s_3c3c25a7bef9d5::t_6643d78ca7ca26 68
+starter/starter-ants/USAGE.md
+  s_3c3c25a7bef9d5::t_0b24c9cc9c10c8 185
+starter/starter-ants/USAGE_CN.md
+  s_3c3c25a7bef9d5::t_c6966842377c22 179
+starter/starter-ants/starter.go
+  s_3c3c25a7bef9d5::t_e85a324871ae9b 56
+starter/starter-bigcache/starter.go
+  s_3c3c25a7bef9d5::t_8d2a0e3795c447 42
+starter/starter-cassandra/starter.go
+  s_3c3c25a7bef9d5::t_dca48c324b159f 56
+starter/starter-elasticsearch/starter.go
+  s_3c3c25a7bef9d5::t_78a9aa679aa520 54
+starter/starter-mongodb/starter.go
+  s_3c3c25a7bef9d5::t_5bedcbd049505f 46
+starter/starter-neo4j/starter.go
+  s_3c3c25a7bef9d5::t_516de768be4e56 48
+starter/starter-redigo/starter.go
+  s_3c3c25a7bef9d5::t_1be757d4a49e53 61
+starter/starter-s3/USAGE.md
+  s_3c3c25a7bef9d5::t_1d0fa33f94ecd6 151
+starter/starter-s3/USAGE_CN.md
+  s_3c3c25a7bef9d5::t_0e65bf91c5dc04 147
+starter/starter-s3/starter.go
+  s_3c3c25a7bef9d5::t_a8eb92136a2b0c 48
+starter/starter-tdengine/starter.go
+  s_3c3c25a7bef9d5::t_6cdd066ae76ad7 50
+website/cn/docs/2.guides/02-ioc-container.md
+  s_3c3c25a7bef9d5::t_46444433d23c75 1236,1238-1240,1243-1248,1261-1271,1288,1655
+website/cn/docs/2.guides/06-components.md
+  s_3c3c25a7bef9d5::t_5511c09fa15be2 29,106,108-109,115,117,121-128,143,149
+website/en/docs/2.guides/02-ioc-container.md
+  s_3c3c25a7bef9d5::t_3ffa2403ead404 1233,1235-1237,1240-1245,1258-1268,1285,1655
+website/en/docs/2.guides/06-components.md
+  s_3c3c25a7bef9d5::t_9e674637db8eca 29,106,108-109,115,117,121-128,143,149
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "01828e7d5210340673eac50a4af912047bec04fc",
+  "prompts": {},
+  "sessions": {
+    "s_3c3c25a7bef9d5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6bb25481-846a-4dfb-a40f-9703b619f70b",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
