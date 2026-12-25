@@ -1,0 +1,89 @@
+starter/experimental/starter-gateway/compile.go
+  s_ad823de91330cd::t_d80d43c8089369 39,570
+starter/experimental/starter-webhook/starter.go
+  s_ad823de91330cd::t_367720162a7ab9 54,122,155,173,178
+starter/experimental/starter-webhook/webhook_test.go
+  s_ad823de91330cd::t_3c48c781995a86 206-213
+starter/starter-admin-ui/config.go
+  s_ad823de91330cd::t_e5973bf66f1f41 25,102
+starter/starter-config-apollo/starter.go
+  s_ad823de91330cd::t_7fa24225af5562 42,139,142,149
+starter/starter-config-consul/starter.go
+  s_ad823de91330cd::t_0040a6991f2549 41,107,110,117
+starter/starter-config-etcd/starter.go
+  s_ad823de91330cd::t_ac506d26c7ff2b 41,121,124,131
+starter/starter-config-nacos/starter.go
+  s_ad823de91330cd::t_dd93fe9389e661 42,117,120,139
+starter/starter-config-vault/starter.go
+  s_ad823de91330cd::t_cde0e2478a4fc8 42,121,124,131
+starter/starter-elasticsearch/client.go
+  s_ad823de91330cd::t_7273d33a70cd0e 41,161,200
+starter/starter-elasticsearch/driver.go
+  s_ad823de91330cd::t_8b055b853f1bda 30,141-143
+starter/starter-elasticsearch/starter.go
+  s_ad823de91330cd::t_1fbd1872cda16e 30,129-132,134
+starter/starter-mongodb/client.go
+  s_ad823de91330cd::t_9d3e97ca2152df 43,97
+starter/starter-mongodb/selection_test.go
+  s_ad823de91330cd::t_7568b80a1f6bbd 117-121
+starter/starter-mongodb/starter.go
+  s_ad823de91330cd::t_cd2e55eb5eaf8a 33,101,104,135,151,181,183,203,205,208,212
+starter/starter-mqtt/common/assembly.go
+  s_ad823de91330cd::t_8036dde5469a5c 38,62,64,68-69,93,101,107,127,130
+starter/starter-mqtt/common/record.go
+  s_ad823de91330cd::t_603908ebe8b3a9 29,39-42
+starter/starter-mqtt/common/record_test.go
+  s_ad823de91330cd::t_13f7417df76b23 48-52
+starter/starter-nats/common/assembly.go
+  s_ad823de91330cd::t_fac7b78007348b 34,74,118,120,124-126,130-132,134,150-151,153
+starter/starter-nats/common/record.go
+  s_ad823de91330cd::t_bcb1000ad16347 32,43-46
+starter/starter-nats/common/record_test.go
+  s_ad823de91330cd::t_6b85324c61c4a3 24,62-66
+starter/starter-neo4j/client.go
+  s_ad823de91330cd::t_2ca3e654d365fe 35,71
+starter/starter-neo4j/config.go
+  s_ad823de91330cd::t_602e000038247c 30,151
+starter/starter-neo4j/config_test.go
+  s_ad823de91330cd::t_9099f55551054d 22,113-121
+starter/starter-neo4j/driver.go
+  s_ad823de91330cd::t_c0bc4b841eaeab 38,153,214
+starter/starter-neo4j/starter.go
+  s_ad823de91330cd::t_d5e3afde89ceb4 30,131,134,144,162,165,169
+starter/starter-pulsar/common/assembly.go
+  s_ad823de91330cd::t_b078c69fb0dc78 33,70,72,76-78,96,98-99,101
+starter/starter-pulsar/common/probe_test.go
+  s_ad823de91330cd::t_412e6435db03e5 85-91
+starter/starter-pulsar/common/record.go
+  s_ad823de91330cd::t_c0356c61ef3256 32,44-47
+starter/starter-rabbitmq/common/assembly.go
+  s_ad823de91330cd::t_8485be11e5405e 35,59,62,84-86,101,105,116,120,139,142,144,147
+starter/starter-rabbitmq/common/assembly_test.go
+  s_ad823de91330cd::t_5adced94db8117 21,43-58
+starter/starter-rabbitmq/common/record.go
+  s_ad823de91330cd::t_5d2a6f9d703a56 27,37-40
+stdlib/netutil/README.md
+  s_ad823de91330cd::t_541c9d9515b73b 6-7,17,25-30
+stdlib/netutil/README_CN.md
+  s_ad823de91330cd::t_06d3062bfa6e4e 5-7,15,22-25
+stdlib/netutil/netutil.go
+  s_ad823de91330cd::t_a192f6da616246 19-20,27,29,99-199
+stdlib/netutil/netutil_test.go
+  s_ad823de91330cd::t_707df682eb0cb6 21-22,82-111
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "9ac23752d172434b5606bf50ea56dde8cfbac164",
+  "prompts": {},
+  "sessions": {
+    "s_ad823de91330cd": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "25a52d94-cffd-4a3f-a0c7-228cbd7c532d",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
