@@ -1,0 +1,203 @@
+go.work
+  s_421f7477b2fa77::t_faaf2e123df372 187,189,192,194,197,199,202-203,206,208
+starter/starter-gorm-clickhouse/examples/basic/check.sh
+  s_421f7477b2fa77::t_aa0be9abac8f09 4-6,11,16
+starter/starter-gorm-clickhouse/examples/basic/conf/app.properties
+  s_421f7477b2fa77::t_65a080a51e6893 30
+starter/starter-gorm-clickhouse/examples/basic/main.go
+  s_421f7477b2fa77::t_c62e3b02e5d9f6 18-20
+starter/starter-gorm-clickhouse/examples/customizer/README.md
+  s_421f7477b2fa77::t_9de8547efce1bf 1-22
+starter/starter-gorm-clickhouse/examples/customizer/README_CN.md
+  s_421f7477b2fa77::t_99330e29dbb37b 1-21
+starter/starter-gorm-clickhouse/examples/customizer/check.sh
+  s_421f7477b2fa77::t_5b48ec9936a31c 1-19
+starter/starter-gorm-clickhouse/examples/customizer/conf/app.properties
+  s_421f7477b2fa77::t_42cf71f5457d0d 1-6
+starter/starter-gorm-clickhouse/examples/customizer/docker-compose.yml
+  s_421f7477b2fa77::t_61375b2adc5a0f 1-16
+starter/starter-gorm-clickhouse/examples/customizer/go.mod
+  s_421f7477b2fa77::t_06160c67e7800e 1-96
+starter/starter-gorm-clickhouse/examples/customizer/go.sum
+  s_421f7477b2fa77::t_94feaab95f6f02 1-237
+starter/starter-gorm-clickhouse/examples/customizer/main.go
+  s_421f7477b2fa77::t_85e2b762687a32 1-98
+starter/starter-gorm-clickhouse/examples/observability/README.md
+  s_421f7477b2fa77::t_019785d237e7ff 1-28
+starter/starter-gorm-clickhouse/examples/observability/README_CN.md
+  s_421f7477b2fa77::t_b4a5f8680b7a99 1-25
+starter/starter-gorm-clickhouse/examples/observability/check.sh
+  s_421f7477b2fa77::t_91e7fcee7cb82d 1-23
+starter/starter-gorm-clickhouse/examples/observability/conf/app.properties
+  s_421f7477b2fa77::t_1934f3e733e88f 1-14,16-18
+starter/starter-gorm-clickhouse/examples/observability/docker-compose.yml
+  s_421f7477b2fa77::t_b7050b763f9c0c 1-16
+starter/starter-gorm-clickhouse/examples/observability/go.mod
+  s_421f7477b2fa77::t_61ebf48db4fb91 1-96
+starter/starter-gorm-clickhouse/examples/observability/go.sum
+  s_421f7477b2fa77::t_7cbaf62f771c6f 1-237
+starter/starter-gorm-clickhouse/examples/observability/main.go
+  s_421f7477b2fa77::t_b73d5e8f3fc80b 1-91
+starter/starter-gorm-mysql/examples/basic/README.md
+  s_421f7477b2fa77::t_181dce77e9b811 34
+starter/starter-gorm-mysql/examples/basic/README_CN.md
+  s_421f7477b2fa77::t_477d3bf486393a 34
+starter/starter-gorm-mysql/examples/basic/check.sh
+  s_421f7477b2fa77::t_f9b8a5d2546598 4-5,10,12,15
+starter/starter-gorm-mysql/examples/basic/conf/app.properties
+  s_421f7477b2fa77::t_0988883d8d64eb 31
+starter/starter-gorm-mysql/examples/basic/main.go
+  s_421f7477b2fa77::t_8ec67ee79be284 18-20
+starter/starter-gorm-mysql/examples/customizer/README.md
+  s_421f7477b2fa77::t_60d980cfdc025f 1-21
+starter/starter-gorm-mysql/examples/customizer/README_CN.md
+  s_421f7477b2fa77::t_fcadefd7453fe6 1-20
+starter/starter-gorm-mysql/examples/customizer/check.sh
+  s_421f7477b2fa77::t_21da9f787c4f09 1-19
+starter/starter-gorm-mysql/examples/customizer/conf/app.properties
+  s_421f7477b2fa77::t_8dc52877d4a2f0 1-6
+starter/starter-gorm-mysql/examples/customizer/docker-compose.yml
+  s_421f7477b2fa77::t_847753e65c4fb7 1-14
+starter/starter-gorm-mysql/examples/customizer/go.mod
+  s_421f7477b2fa77::t_9de069571be5fa 1-86
+starter/starter-gorm-mysql/examples/customizer/go.sum
+  s_421f7477b2fa77::t_dcd37938ef6608 1-154
+starter/starter-gorm-mysql/examples/customizer/main.go
+  s_421f7477b2fa77::t_49b95e33ed8f7c 1-98
+starter/starter-gorm-mysql/examples/observability/README.md
+  s_421f7477b2fa77::t_405e9a4f967198 1-27
+starter/starter-gorm-mysql/examples/observability/README_CN.md
+  s_421f7477b2fa77::t_ad5142c5ee1e63 1-24
+starter/starter-gorm-mysql/examples/observability/check.sh
+  s_421f7477b2fa77::t_a330ae232af814 1-23
+starter/starter-gorm-mysql/examples/observability/conf/app.properties
+  s_421f7477b2fa77::t_d7ab0b7ac195e7 1-14,16-18
+starter/starter-gorm-mysql/examples/observability/docker-compose.yml
+  s_421f7477b2fa77::t_eb19e389e95d2d 1-14
+starter/starter-gorm-mysql/examples/observability/go.mod
+  s_421f7477b2fa77::t_99ac783a89663b 1-86
+starter/starter-gorm-mysql/examples/observability/go.sum
+  s_421f7477b2fa77::t_fc9b070f885ce5 1-154
+starter/starter-gorm-mysql/examples/observability/main.go
+  s_421f7477b2fa77::t_b7fc499767f14d 1-91
+starter/starter-gorm-postgres/examples/basic/check.sh
+  s_421f7477b2fa77::t_f054bd8c23fe9f 4-6,11,13,16
+starter/starter-gorm-postgres/examples/basic/conf/app.properties
+  s_421f7477b2fa77::t_313cff99981940 36
+starter/starter-gorm-postgres/examples/basic/main.go
+  s_421f7477b2fa77::t_d09c71985a3b33 18-19
+starter/starter-gorm-postgres/examples/customizer/README.md
+  s_421f7477b2fa77::t_a79eb86d336eb5 1-22
+starter/starter-gorm-postgres/examples/customizer/README_CN.md
+  s_421f7477b2fa77::t_c88f25d29ba136 1-21
+starter/starter-gorm-postgres/examples/customizer/check.sh
+  s_421f7477b2fa77::t_12a8cb0440a588 1-19
+starter/starter-gorm-postgres/examples/customizer/conf/app.properties
+  s_421f7477b2fa77::t_39ccd4e966003a 1-8
+starter/starter-gorm-postgres/examples/customizer/docker-compose.yml
+  s_421f7477b2fa77::t_7748d3a614e88f 1-14
+starter/starter-gorm-postgres/examples/customizer/go.mod
+  s_421f7477b2fa77::t_4d8fe80573fd1d 1-89
+starter/starter-gorm-postgres/examples/customizer/go.sum
+  s_421f7477b2fa77::t_17c13b2006dab6 1-166
+starter/starter-gorm-postgres/examples/customizer/main.go
+  s_421f7477b2fa77::t_87d00f163ba299 1-98
+starter/starter-gorm-postgres/examples/observability/README.md
+  s_421f7477b2fa77::t_2960b229d1edd8 1-28
+starter/starter-gorm-postgres/examples/observability/README_CN.md
+  s_421f7477b2fa77::t_616db3e4f909ae 1-25
+starter/starter-gorm-postgres/examples/observability/check.sh
+  s_421f7477b2fa77::t_7cda8cb65253d7 1-23
+starter/starter-gorm-postgres/examples/observability/conf/app.properties
+  s_421f7477b2fa77::t_396d3d5bc8a32f 1-16,18-20
+starter/starter-gorm-postgres/examples/observability/docker-compose.yml
+  s_421f7477b2fa77::t_9098b3ae151036 1-14
+starter/starter-gorm-postgres/examples/observability/go.mod
+  s_421f7477b2fa77::t_f2e74a1e808473 1-89
+starter/starter-gorm-postgres/examples/observability/go.sum
+  s_421f7477b2fa77::t_1662562ad03336 1-166
+starter/starter-gorm-postgres/examples/observability/main.go
+  s_421f7477b2fa77::t_221d858db86703 1-91
+starter/starter-gorm-sqlite/examples/customizer/README.md
+  s_421f7477b2fa77::t_b792d473dc5079 1-20
+starter/starter-gorm-sqlite/examples/customizer/README_CN.md
+  s_421f7477b2fa77::t_3502181be61e77 1-19
+starter/starter-gorm-sqlite/examples/customizer/check.sh
+  s_421f7477b2fa77::t_84e96a50936206 1-16
+starter/starter-gorm-sqlite/examples/customizer/conf/app.properties
+  s_421f7477b2fa77::t_f47bdb6ee932a8 1-8
+starter/starter-gorm-sqlite/examples/customizer/go.mod
+  s_421f7477b2fa77::t_357234069b2d27 1-33
+starter/starter-gorm-sqlite/examples/customizer/go.sum
+  s_421f7477b2fa77::t_06d9711aa25abc 1-61
+starter/starter-gorm-sqlite/examples/customizer/main.go
+  s_421f7477b2fa77::t_57b8d250637635 1-98
+starter/starter-gorm-sqlite/examples/observability/README.md
+  s_421f7477b2fa77::t_538b0d73aa5bac 1-27
+starter/starter-gorm-sqlite/examples/observability/README_CN.md
+  s_421f7477b2fa77::t_651534699e9eac 1-24
+starter/starter-gorm-sqlite/examples/observability/check.sh
+  s_421f7477b2fa77::t_608fe790f4ad35 1-20
+starter/starter-gorm-sqlite/examples/observability/conf/app.properties
+  s_421f7477b2fa77::t_b57c8dcd9a67cf 1-14,16-18
+starter/starter-gorm-sqlite/examples/observability/go.mod
+  s_421f7477b2fa77::t_80397740bf0144 1-33
+starter/starter-gorm-sqlite/examples/observability/go.sum
+  s_421f7477b2fa77::t_ec4dc60fe94ff8 1-61
+starter/starter-gorm-sqlite/examples/observability/main.go
+  s_421f7477b2fa77::t_23f0a3a8848d33 1-86
+starter/starter-gorm-sqlserver/examples/basic/check.sh
+  s_421f7477b2fa77::t_3af0a800a3b972 4-6,11,16
+starter/starter-gorm-sqlserver/examples/basic/conf/app.properties
+  s_421f7477b2fa77::t_40f44e07bdf532 34
+starter/starter-gorm-sqlserver/examples/basic/main.go
+  s_421f7477b2fa77::t_2d084b4a1642cc 18-19
+starter/starter-gorm-sqlserver/examples/customizer/README.md
+  s_421f7477b2fa77::t_8961795bc33c44 1-22
+starter/starter-gorm-sqlserver/examples/customizer/README_CN.md
+  s_421f7477b2fa77::t_a1d8764d48893e 1-21
+starter/starter-gorm-sqlserver/examples/customizer/check.sh
+  s_421f7477b2fa77::t_02126d8d28684e 1-19
+starter/starter-gorm-sqlserver/examples/customizer/conf/app.properties
+  s_421f7477b2fa77::t_69109158e20044 1-9
+starter/starter-gorm-sqlserver/examples/customizer/docker-compose.yml
+  s_421f7477b2fa77::t_5e9196610549f8 1-19
+starter/starter-gorm-sqlserver/examples/customizer/go.mod
+  s_421f7477b2fa77::t_3ef55f9458a28b 1-88
+starter/starter-gorm-sqlserver/examples/customizer/go.sum
+  s_421f7477b2fa77::t_a7d45958fd47e7 1-323
+starter/starter-gorm-sqlserver/examples/customizer/main.go
+  s_421f7477b2fa77::t_ad06161f91dd82 1-98
+starter/starter-gorm-sqlserver/examples/observability/README.md
+  s_421f7477b2fa77::t_b160aab232da51 1-30
+starter/starter-gorm-sqlserver/examples/observability/README_CN.md
+  s_421f7477b2fa77::t_2c7313018cdf71 1-25
+starter/starter-gorm-sqlserver/examples/observability/check.sh
+  s_421f7477b2fa77::t_c68ac929c94c07 1-23
+starter/starter-gorm-sqlserver/examples/observability/conf/app.properties
+  s_421f7477b2fa77::t_221b8292282120 1-21
+starter/starter-gorm-sqlserver/examples/observability/docker-compose.yml
+  s_421f7477b2fa77::t_67400ae94abfbc 1-19
+starter/starter-gorm-sqlserver/examples/observability/go.mod
+  s_421f7477b2fa77::t_7b223c0b305809 1-88
+starter/starter-gorm-sqlserver/examples/observability/go.sum
+  s_421f7477b2fa77::t_9266dadd292a9d 1-323
+starter/starter-gorm-sqlserver/examples/observability/main.go
+  s_421f7477b2fa77::t_f85683ce09a860 1-91
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "72ad3f597168f7ef0184e12a9cf6f4c0a92c2a19",
+  "prompts": {},
+  "sessions": {
+    "s_421f7477b2fa77": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "82d6e5c7-99d6-41f7-92a1-091ed7cc38bf",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
