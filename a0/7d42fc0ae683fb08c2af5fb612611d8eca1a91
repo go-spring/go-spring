@@ -1,0 +1,167 @@
+go.work
+  s_421f7477b2fa77::t_742b57f58c5bd5 187,192,197,202,206
+starter/starter-gorm-clickhouse/USAGE.md
+  s_421f7477b2fa77::t_40bdcf158e618a 9-10,200
+starter/starter-gorm-clickhouse/USAGE_CN.md
+  s_421f7477b2fa77::t_1730d0696aa3a7 10,198
+starter/starter-gorm-clickhouse/config.go
+  s_421f7477b2fa77::t_51722ca7986cc9 34-39
+starter/starter-gorm-clickhouse/driver.go
+  s_421f7477b2fa77::t_827a70f6ab60aa 1-60
+starter/starter-gorm-clickhouse/examples/driver/README.md
+  s_421f7477b2fa77::t_fab18788976d60 1,3-7,9
+starter/starter-gorm-clickhouse/examples/driver/README_CN.md
+  s_421f7477b2fa77::t_195b2db6a6929a 1,3-5,7
+starter/starter-gorm-clickhouse/examples/driver/check.sh
+  s_421f7477b2fa77::t_1379383dbbba9b 3,5,12,14
+starter/starter-gorm-clickhouse/examples/driver/conf/app.properties
+  s_421f7477b2fa77::t_3c29c207da17eb 7
+starter/starter-gorm-clickhouse/examples/driver/docker-compose.yml
+  s_421f7477b2fa77::t_7836beceac727b 4
+starter/starter-gorm-clickhouse/examples/driver/go.mod
+  s_421f7477b2fa77::t_3a04023168b39b 1
+starter/starter-gorm-clickhouse/examples/driver/main.go
+  s_421f7477b2fa77::t_ebcfe7b422ae6f 17-20,27,31,44,46,59-77,79,90,110,113
+starter/starter-gorm-clickhouse/starter.go
+  s_421f7477b2fa77::t_709a35c2fa559b 62-66,76-80,95-114
+starter/starter-gorm-mysql/USAGE.md
+  s_421f7477b2fa77::t_7d2d22ac9f4580 12,174-175
+starter/starter-gorm-mysql/USAGE_CN.md
+  s_421f7477b2fa77::t_3f0e12e1658baf 12,174-175
+starter/starter-gorm-mysql/config.go
+  s_421f7477b2fa77::t_872bb1e135f8c9 34-39
+starter/starter-gorm-mysql/driver.go
+  s_421f7477b2fa77::t_638c8698c92ffb 17,20,22-23,26-33,35-46,49-57,59
+starter/starter-gorm-mysql/examples/driver/README.md
+  s_421f7477b2fa77::t_226ffb136d1ffc 1,3-7
+starter/starter-gorm-mysql/examples/driver/README_CN.md
+  s_421f7477b2fa77::t_ac70241318fd6f 1,3-5
+starter/starter-gorm-mysql/examples/driver/check.sh
+  s_421f7477b2fa77::t_da15f2f0428713 3-4,12,14
+starter/starter-gorm-mysql/examples/driver/conf/app.properties
+  s_421f7477b2fa77::t_753970548fbe93 7
+starter/starter-gorm-mysql/examples/driver/docker-compose.yml
+  s_421f7477b2fa77::t_8649ae2e69a051 4
+starter/starter-gorm-mysql/examples/driver/go.mod
+  s_421f7477b2fa77::t_111ea5856701cb 1
+starter/starter-gorm-mysql/examples/driver/main.go
+  s_421f7477b2fa77::t_15740b0ce681a7 17-20,27,31,44,46,59-75,77,88,108,111
+starter/starter-gorm-mysql/starter.go
+  s_421f7477b2fa77::t_a150cc9ad189f7 63-67,77-81,99-118
+starter/starter-gorm-postgres/USAGE.md
+  s_421f7477b2fa77::t_e479ad25fddad9 13,154-155
+starter/starter-gorm-postgres/USAGE_CN.md
+  s_421f7477b2fa77::t_1c451619ec94e7 12,152-153
+starter/starter-gorm-postgres/config.go
+  s_421f7477b2fa77::t_07c700ee510704 34-39
+starter/starter-gorm-postgres/driver.go
+  s_421f7477b2fa77::t_e0613b5dc76a63 1-60
+starter/starter-gorm-postgres/examples/driver/README.md
+  s_421f7477b2fa77::t_49a40332f270a2 1,3-7,9
+starter/starter-gorm-postgres/examples/driver/README_CN.md
+  s_421f7477b2fa77::t_4438be0b305303 1,3-5,7
+starter/starter-gorm-postgres/examples/driver/check.sh
+  s_421f7477b2fa77::t_4a690cb0d09841 3,5,12,14
+starter/starter-gorm-postgres/examples/driver/conf/app.properties
+  s_421f7477b2fa77::t_54a6953a3a5255 9
+starter/starter-gorm-postgres/examples/driver/docker-compose.yml
+  s_421f7477b2fa77::t_87e53d7a554a24 4
+starter/starter-gorm-postgres/examples/driver/go.mod
+  s_421f7477b2fa77::t_7c995f37b8c8a0 1
+starter/starter-gorm-postgres/examples/driver/main.go
+  s_421f7477b2fa77::t_8e3c161e6753a9 17-20,27,31,44,46,59-77,79,90,110,113
+starter/starter-gorm-postgres/starter.go
+  s_421f7477b2fa77::t_0b024d5ef98061 63-67,77-81,96-115
+starter/starter-gorm-sqlite/USAGE.md
+  s_421f7477b2fa77::t_bbee53e172353b 8,144-145,234-235
+starter/starter-gorm-sqlite/USAGE_CN.md
+  s_421f7477b2fa77::t_d89767649adf38 8,139-140,222-223
+starter/starter-gorm-sqlite/config.go
+  s_421f7477b2fa77::t_281d5b75fedd0a 34-39
+starter/starter-gorm-sqlite/driver.go
+  s_421f7477b2fa77::t_63ea402dd75238 1-60
+starter/starter-gorm-sqlite/driver_test.go
+  s_421f7477b2fa77::t_456a4f77682512 1-85
+starter/starter-gorm-sqlite/examples/driver/README.md
+  s_421f7477b2fa77::t_16ab2192bd0be6 1,3-9
+starter/starter-gorm-sqlite/examples/driver/README_CN.md
+  s_421f7477b2fa77::t_9f017de2f9f714 1,3-7
+starter/starter-gorm-sqlite/examples/driver/check.sh
+  s_421f7477b2fa77::t_cf4955d39fc626 3-4,11
+starter/starter-gorm-sqlite/examples/driver/conf/app.properties
+  s_421f7477b2fa77::t_eb3c4bd4ede288 9
+starter/starter-gorm-sqlite/examples/driver/go.mod
+  s_421f7477b2fa77::t_03b33e7398cd97 1
+starter/starter-gorm-sqlite/examples/driver/main.go
+  s_421f7477b2fa77::t_bb568a0b3df8ee 17-20,27,31,44,46,59-77,79,90,110,113
+starter/starter-gorm-sqlite/starter.go
+  s_421f7477b2fa77::t_60067b4a23550d 37,55-59,69-73,88-107
+starter/starter-gorm-sqlserver/USAGE.md
+  s_421f7477b2fa77::t_035eaa0bfa87a4 10,193
+starter/starter-gorm-sqlserver/USAGE_CN.md
+  s_421f7477b2fa77::t_d2d1be42156dce 10,189
+starter/starter-gorm-sqlserver/config.go
+  s_421f7477b2fa77::t_699d4a3039a6b6 34-39
+starter/starter-gorm-sqlserver/driver.go
+  s_421f7477b2fa77::t_ef0e4d4208dc92 1-60
+starter/starter-gorm-sqlserver/examples/driver/README.md
+  s_421f7477b2fa77::t_86c3585484c5bb 1,3-7,9
+starter/starter-gorm-sqlserver/examples/driver/README_CN.md
+  s_421f7477b2fa77::t_3d55d1688b2704 1,3-5,7
+starter/starter-gorm-sqlserver/examples/driver/check.sh
+  s_421f7477b2fa77::t_c900bde6e0026e 3,5,12,14
+starter/starter-gorm-sqlserver/examples/driver/conf/app.properties
+  s_421f7477b2fa77::t_30d6c2d4804709 10
+starter/starter-gorm-sqlserver/examples/driver/docker-compose.yml
+  s_421f7477b2fa77::t_a176e64509377b 4
+starter/starter-gorm-sqlserver/examples/driver/go.mod
+  s_421f7477b2fa77::t_0de7e3b5ea9b21 1
+starter/starter-gorm-sqlserver/examples/driver/main.go
+  s_421f7477b2fa77::t_33e5105b7bbcd0 17-20,27,31,44,46,59-77,79,90,110,113
+starter/starter-gorm-sqlserver/starter.go
+  s_421f7477b2fa77::t_909ec432d0df5a 64-68,78-82,97-116
+starter/starter-gorm/README.md
+  s_421f7477b2fa77::t_2bd7abfd98024a 20-22,32-37
+starter/starter-gorm/README_CN.md
+  s_421f7477b2fa77::t_eb3f1ae49d8159 18-19,27-29
+starter/starter-gorm/USAGE.md
+  s_421f7477b2fa77::t_0cc4b9659f3d97 7,95-98,100-101,103-107,109-118,135,207-213,226,229
+starter/starter-gorm/USAGE_CN.md
+  s_421f7477b2fa77::t_f4ddf6e2e18be2 6,88-91,93-94,96-100,102-111,128,198-203,214,216
+starter/starter-gorm/gorm.go
+  s_421f7477b2fa77::t_d566470510a1ad 18-23
+starter/starter-gorm/gorm_test.go
+  s_421f7477b2fa77::t_65ac7e6b13198c 25,40,44-48,51,59-66,77-79,87-90,99-100
+starter/starter-gorm/module.go
+  s_421f7477b2fa77::t_9f2dfeec80018f 96,98,104-121
+starter/starter-gorm/module_test.go
+  s_421f7477b2fa77::t_b4d113c8ecc4cd 92-93,96-98
+starter/starter-gorm/open.go
+  s_421f7477b2fa77::t_336ebdd96a30ea 45-48
+starter/starter-gorm-clickhouse/schema.json
+  s_421f7477b2fa77::t_4fb1ee63d509e8 40-44,87
+starter/starter-gorm-mysql/schema.json
+  s_421f7477b2fa77::t_ef9d58ded2db32 40-44,101
+starter/starter-gorm-postgres/schema.json
+  s_421f7477b2fa77::t_e855fd0b00e5ca 35-39,86
+starter/starter-gorm-sqlite/schema.json
+  s_421f7477b2fa77::t_542762c4f3c340 25-29
+starter/starter-gorm-sqlserver/schema.json
+  s_421f7477b2fa77::t_bc916e38d20098 40-44,91
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "a07d42fc0ae683fb08c2af5fb612611d8eca1a91",
+  "prompts": {},
+  "sessions": {
+    "s_421f7477b2fa77": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "82d6e5c7-99d6-41f7-92a1-091ed7cc38bf",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
