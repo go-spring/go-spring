@@ -1,0 +1,77 @@
+starter/starter-bigcache/examples/basic/check.sh
+  s_421f7477b2fa77::t_f4262e975395c4 10-11
+starter/starter-bigcache/examples/basic/conf/app.properties
+  s_421f7477b2fa77::t_a806dc1074c098 54
+starter/starter-bigcache/observe.go
+  s_421f7477b2fa77::t_fd0e058c895c42 23-25,32,35-43,103-107,109-111,113-126
+starter/starter-dubbo/examples/classic-dubbo/consumer/conf/dubbogo.yaml
+  s_421f7477b2fa77::t_29c3892b5c9805 22
+starter/starter-dubbo/examples/classic-dubbo/provider/conf/dubbogo.yaml
+  s_421f7477b2fa77::t_3e0b7986861f27 21
+starter/starter-dubbo/examples/classic-dubbo/scripts/smoke-test.sh
+  s_421f7477b2fa77::t_8b840f4711d25a 48,111-115
+starter/starter-dubbo/examples/jsonrpc/consumer/conf/dubbogo.yaml
+  s_421f7477b2fa77::t_a2ca0e0de4968c 22
+starter/starter-dubbo/examples/jsonrpc/provider/conf/dubbogo.yaml
+  s_421f7477b2fa77::t_986ce3e26588d7 21
+starter/starter-dubbo/examples/jsonrpc/scripts/smoke-test.sh
+  s_421f7477b2fa77::t_adf3b7266f8007 58,121-125
+starter/starter-dubbo/examples/observability-stack/consumer/conf/dubbogo.yaml
+  s_421f7477b2fa77::t_6d5f2ae1b8fa94 22
+starter/starter-dubbo/examples/observability-stack/provider/conf/dubbogo.yaml
+  s_421f7477b2fa77::t_d76993417728b4 21
+starter/starter-dubbo/examples/observability-stack/scripts/smoke-test.sh
+  s_421f7477b2fa77::t_4cccedbd510042 55,117-121
+starter/starter-dubbo/examples/rest/consumer/conf/dubbogo.yaml
+  s_421f7477b2fa77::t_7b2814fc4a65ce 22
+starter/starter-dubbo/examples/rest/provider/conf/dubbogo.yaml
+  s_421f7477b2fa77::t_81cdfaa078d63a 21
+starter/starter-dubbo/examples/rest/scripts/smoke-test.sh
+  s_421f7477b2fa77::t_8f4c4c16d7bf32 56,97-101
+starter/starter-echo/examples/observability/check.sh
+  s_421f7477b2fa77::t_e3c71efea1153a 12
+starter/starter-gin/examples/observability/check.sh
+  s_421f7477b2fa77::t_77fd32158860d1 13
+starter/starter-go-zero/rest/examples/observability/check.sh
+  s_421f7477b2fa77::t_9ef5ba64c82fc9 13
+starter/starter-go-zero/zrpc/examples/observability/check.sh
+  s_421f7477b2fa77::t_b660c6e63f4b86 13
+starter/starter-goframe/grpc/examples/observability/check.sh
+  s_421f7477b2fa77::t_80f32e7a1fc33d 13
+starter/starter-goframe/http/examples/observability/check.sh
+  s_421f7477b2fa77::t_8517ffa21f9e04 13
+starter/starter-hertz/examples/observability/check.sh
+  s_421f7477b2fa77::t_6d8ec210d8ce74 13
+starter/starter-kitex/examples/observability/check.sh
+  s_421f7477b2fa77::t_ff3a4eda6ed56a 3-5,11-12
+starter/starter-kitex/examples/observability/main.go
+  s_421f7477b2fa77::t_b0ad53be1455a6 26-28,30-31,51-54,57-58,105,110-112,114-119,174
+starter/starter-kratos/grpc/examples/observability/check.sh
+  s_421f7477b2fa77::t_3500871e024a83 12
+starter/starter-kratos/http/examples/observability/check.sh
+  s_421f7477b2fa77::t_f92b801c523365 12
+starter/starter-trpc/examples/observability/check.sh
+  s_421f7477b2fa77::t_7f0f52fccfb826 11
+starter/starter-trpc/examples/tracing/check.sh
+  s_421f7477b2fa77::t_46357148275f49 3-5,10-12,15
+starter/starter-trpc/examples/tracing/main.go
+  s_421f7477b2fa77::t_1806e120a4c8be 17-19,24,26-27,36-38,76-130,132-142,149-151,162,165,169
+starter/starter-trpc/examples/tracing/trpc_go.yaml
+  s_421f7477b2fa77::t_2607818f1c96c9 52
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "10dbd364c1040dfc401dbcb509a69b3b8b7744fc",
+  "prompts": {},
+  "sessions": {
+    "s_421f7477b2fa77": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "82d6e5c7-99d6-41f7-92a1-091ed7cc38bf",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
