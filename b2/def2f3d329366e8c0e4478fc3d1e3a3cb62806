@@ -1,0 +1,21 @@
+starter/experimental/starter-milvus/schema.json
+  s_bd4dca716b026f::t_d2cce09ae48252 3-78,80-91,93-98
+starter/experimental/starter-milvus/starter.go
+  s_bd4dca716b026f::t_227b049f87157a 26,32-38
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "b2def2f3d329366e8c0e4478fc3d1e3a3cb62806",
+  "prompts": {},
+  "sessions": {
+    "s_bd4dca716b026f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3e6164b6-e181-48d7-ba7a-02cfa8fd7cfe",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
