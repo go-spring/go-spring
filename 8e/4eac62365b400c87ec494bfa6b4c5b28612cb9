@@ -1,0 +1,29 @@
+starter/starter-bigcache/examples/basic/README.md
+  s_bd4dca716b026f::t_11fd643bdf9c3a 20-22
+starter/starter-bigcache/examples/basic/README_CN.md
+  s_bd4dca716b026f::t_9bf24553d8b113 18-19
+starter/starter-bigcache/examples/basic/conf/app.properties
+  s_bd4dca716b026f::t_d054e3ebed62a8 1,4-6
+starter/starter-bigcache/examples/basic/driver.go
+  s_bd4dca716b026f::t_8bb85d7ce33782 35
+starter/starter-elasticsearch/examples/basic/conf/app.properties
+  s_bd4dca716b026f::t_f99fbcc5a4919d 3-6
+starter/starter-neo4j/examples/basic/conf/app.properties
+  s_bd4dca716b026f::t_4f7ee755f83dd2 2-5
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "8e4eac62365b400c87ec494bfa6b4c5b28612cb9",
+  "prompts": {},
+  "sessions": {
+    "s_bd4dca716b026f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3e6164b6-e181-48d7-ba7a-02cfa8fd7cfe",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
