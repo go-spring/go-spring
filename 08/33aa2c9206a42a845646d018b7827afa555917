@@ -1,0 +1,27 @@
+starter/starter-luohua/examples/basic/README.md
+  s_bd4dca716b026f::t_91f2a8d349f2cf 1-65
+starter/starter-luohua/examples/basic/README_CN.md
+  s_bd4dca716b026f::t_653324ede6e486 1-59
+starter/starter-luohua/examples/basic/check.sh
+  s_bd4dca716b026f::t_746461c949ac21 1-30
+starter/starter-luohua/examples/basic/conf/app.properties
+  s_bd4dca716b026f::t_d4bd5ec4fb94e4 1-11
+starter/starter-luohua/examples/basic/main.go
+  s_bd4dca716b026f::t_f54aaf12367428 20,24-25,31,83-127
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "0833aa2c9206a42a845646d018b7827afa555917",
+  "prompts": {},
+  "sessions": {
+    "s_bd4dca716b026f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3e6164b6-e181-48d7-ba7a-02cfa8fd7cfe",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
