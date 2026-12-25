@@ -27,7 +27,7 @@ import (
 // interface at registration, so both autowire shapes resolve to one bean and
 // the mode implementation stays reachable through the open field.
 func TestBeanIsExportedAsDiscovery(t *testing.T) {
-	gs.Web(false).Configure(func(app gs.App) {
+	gs.Configure(func(app gs.App) {
 		app.Property("spring.discovery.orders.backend", "k8s")
 		app.Property("spring.discovery.orders.port", "8080")
 	}).RunTest(t, func(ts *struct {

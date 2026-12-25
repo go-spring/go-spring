@@ -2,7 +2,7 @@
 
 Detailed usage reference. Overview: [README.md](README.md). All behavior claims are verified
 against the starter source (`starter.go`, `config.go`, `driver.go`) plus the shared contract in `cloud/gopool`
-and the runnable [example/](example/) (`example/check.sh` — self-asserting, no external
+and the runnable [examples/basic/wiring_test.go/](examples/basic/wiring_test.go/) (`examples/basic/wiring_test.go/check.sh` — self-asserting, no external
 dependencies). **ants' own semantics (worker pool, purge, overload) are in
 [ants docs](https://github.com/panjf2000/ants)** — everything below is go-spring's increment:
 wiring, panic policy, OTel metrics, and graceful shutdown.
@@ -121,7 +121,7 @@ func init() {
 }
 ```
 
-**conf/app.properties** — the complete, commented surface (from the example):
+**conf/app.properties** — the complete, commented surface (from the examples/basic/wiring_test.go):
 
 ```properties
 # --- io pool: small, fails fast instead of queueing ------------------------
@@ -139,14 +139,14 @@ spring.ants.cpu.expiry-duration=10s
 # spring.ants.cpu.disable-purge=false
 ```
 
-**Verify** (isomorphic to `example/check.sh`):
+**Verify** (isomorphic to `examples/basic/wiring_test.go/check.sh`):
 
 ```bash
 cd demo && go run .                       # watch for "init ants pool success"
 grep -c "recovered panic" <log>           # after submitting a panicking task
 ```
 
-The example asserts programmatically: 100/100 tasks ran, `IO.Stats().Cap==2`, `CPU.Stats().Cap==8`,
+The examples/basic/wiring_test.go asserts programmatically: 100/100 tasks ran, `IO.Stats().Cap==2`, `CPU.Stats().Cap==8`,
 the third submit to a full nonblocking pool returns `gopool.ErrPoolOverload`, the panic
 handler fired.
 
@@ -262,7 +262,8 @@ bind directly via `conf.BindEach` (no `backend` discriminator).
 
 | Key | Type | Default | Validation | Behavior / interactions | Misconfiguration consequence |
 |-----|------|---------|------------|-------------------------|------------------------------|
-| `driver` | string | `""` | — | Names the `Driver` bean that assembles the pool. Empty means the single `Driver` bean in the container — fine while the bundled `DefaultDriver` is the only one; once the application registers its own `Driver`, an empty key is an ambiguity error, so name the bean to use. | Naming a missing bean → startup error. |
+| `driver` | string | `""` | — | Names the `Driver` bean that assembles the pool. Empty inherits `spring.ants.default-driver`; when that is empty too, the single `Driver` bean in the container — fine while the bundled `DefaultDriver` is the only one; once the application registers its own `Driver`, an empty key is an ambiguity error, so name the bean to use. | Naming a missing bean → startup error. |
+| `spring.ants.default-driver` | string | `""` | — | Family-level key beside the entries (an instance cannot be named `default-driver`): the Driver bean every entry with an empty `driver` is built through. Set it once in the organization's baseline instead of on every entry; an entry's own `driver` overrides. | Typo → the first entry that inherits it fails at boot. A map under this key → boot error. |
 | `size` | int | `256` | `> 0` when `pre-alloc=true` | Max concurrent workers; `<= 0` = unbounded (`Stats().Cap` / `Stats().Free` return `-1`). | Too small + `nonblocking=false` → submitters block; too large → no backpressure. |
 | `expiry-duration` | duration | `1s` | `>= 0` | Idle-worker reclaim interval for ants' periodic purger (`0` uses ants' 1s default). ⚠ Ignored when `disable-purge=true`. | Negative → bind error. Very low → worker churn; very high → idle goroutines linger. |
 | `pre-alloc` | bool | `false` | requires `size > 0` | Pre-allocates worker-queue memory. | `pre-alloc=true` with `size <= 0` → bind error (`Config.Validate`). |
@@ -276,12 +277,12 @@ Reconciled against `schema.json` and `config.go` — exactly these 7 keys.
 
 ## 4. Verification & fault drills
 
-### 4.1 Unit tests & example smoke
+### 4.1 Unit tests & examples/basic/wiring_test.go smoke
 
 ```bash
 go test -race -v ./starter/starter-ants/...
-go test -race -v ./starter/starter-ants/example/...
-cd starter/starter-ants/example && ./check.sh
+go test -race -v ./starter/starter-ants/examples/basic/...
+cd starter/starter-ants/examples/basic && ./check.sh
 # expects: "Nonblocking pool correctly rejected submit",
 #          "Panic handler fired: 1 times", "== OK ==", exit 0
 ```

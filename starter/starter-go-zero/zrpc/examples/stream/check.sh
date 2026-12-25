@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
 # Smoke test for starter-go-zero/zrpc streaming. The example registers a
-# hand-written grpc.ServiceDesc through a RegisterFunc, then drives a
+# hand-written grpc.ServiceDesc through a ServiceRegistrar, then drives a
 # server-streaming and a client-streaming method with raw grpc.ClientConn
 # streams, asserting the ordered replies and the clean end of each. It exits
 # non-zero on failure. No external service is needed.

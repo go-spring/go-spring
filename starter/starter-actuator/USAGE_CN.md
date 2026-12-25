@@ -1,7 +1,7 @@
 # starter-actuator 使用与设计 — 参考手册
 
 详细参考。先读 [README_CN](README_CN.md) 有整体印象。文中一切行为都对照过源码
-（`starter.go`、`actuator.go`、`probes.go`）和自校验的 [example/](example/)。Kubernetes 探针语义以
+（`starter.go`、`actuator.go`、`probes.go`）和自校验的 [examples/basic/wiring_test.go/](examples/basic/wiring_test.go/)。Kubernetes 探针语义以
 [kubelet](https://kubernetes.io/docs/tasks/configure-pod-container/configure-liveness-readiness-startup-probes/)
 的行为为准；Spring Boot Actuator 的名字只是照护熟悉度。
 
@@ -184,6 +184,7 @@ curl -i :9370/healthz           # 200 {"status": "UP"}
 curl -i :9370/readyz            # 200 UP（带 components，见 §2.3）
 curl -i :9370/startupz          # 启动完成后 200
 curl -i :9370/info              # 构建/版本元数据
+curl -i :9370/refresh           # 动态刷新项的生效版本
 curl -i :9370/metrics           # starter-otel 贡献，同一端口
 ```
 
@@ -308,7 +309,7 @@ curl -s -o /dev/null -w '%{http_code}\n' :9370/healthz  # 503——所有探针�
 ```
 
 `PreStop` 在 server 停止**之前**置 `draining`，Kubernetes 趁 in-flight 请求收尾把 pod
-摘出 Service。example 的 `runTest` 自动化了全程（SIGTERM + 轮询）。`/startupz` 按设计
+摘出 Service。examples/basic/wiring_test.go 的 `runTest` 自动化了全程（SIGTERM + 轮询）。`/startupz` 按设计
 无视排空。
 
 ### 3.5 端点可见性

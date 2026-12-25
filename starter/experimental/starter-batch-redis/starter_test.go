@@ -28,7 +28,7 @@ import (
 // backend=redis becomes a batch.JobRepository bean named "<impl>.<name>",
 // reusing the named *gredis.Client bean.
 func TestClaimedEntryRegistersRepository(t *testing.T) {
-	gs.Web(false).Configure(func(app gs.App) {
+	gs.Configure(func(app gs.App) {
 		app.Provide(func() *gredis.Client { return &gredis.Client{} }).Name("cache")
 		app.Property("spring.batch-repository.main.backend", "redis")
 		app.Property("spring.batch-repository.main.client", "cache")
@@ -46,7 +46,7 @@ func TestClaimedEntryRegistersRepository(t *testing.T) {
 // schema, so even an entry this schema would reject (missing client) does not
 // affect boot.
 func TestOtherBackendEntryIsNotValidated(t *testing.T) {
-	gs.Web(false).Configure(func(app gs.App) {
+	gs.Configure(func(app gs.App) {
 		app.Property("spring.batch-repository.other.backend", "other")
 	}).RunTest(t, func(ts *struct {
 		Repository batch.JobRepository `autowire:"redis.other"`

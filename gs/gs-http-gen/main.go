@@ -35,7 +35,6 @@ func main() {
 		goPackage     string
 		enableServer  bool
 		enableClient  bool
-		enableSwagger bool
 		enableOpenAPI bool
 	)
 
@@ -52,7 +51,6 @@ PHP, Java, or other supported languages.`,
 	root.Flags().StringVar(&language, "language", "go", "Target language for code generation (go, php, java, etc.)")
 	root.Flags().BoolVar(&enableServer, "server", false, "Generate server-side code")
 	root.Flags().BoolVar(&enableClient, "client", false, "Generate client-side code")
-	root.Flags().BoolVar(&enableSwagger, "swagger", false, "Generate Swagger 2.0 document")
 	root.Flags().BoolVar(&enableOpenAPI, "openapi", false, "Generate OpenAPI 3.0 document")
 	root.Flags().StringVar(&outputDir, "output", ".", "Output directory for generated code (default: current directory)")
 	root.Flags().StringVar(&goPackage, "go_package", "proto", "Go package name for generated code")
@@ -64,17 +62,8 @@ PHP, Java, or other supported languages.`,
 			return nil
 		}
 
-		if enableSwagger && enableOpenAPI {
-			return fmt.Errorf("--swagger and --openapi cannot be used together")
-		}
-		if (enableSwagger || enableOpenAPI) && (enableServer || enableClient) {
-			return fmt.Errorf("--swagger/--openapi cannot be used with --server or --client")
-		}
-		if enableSwagger {
-			return docgen.GenSwagger(&docgen.Config{
-				IDLSrcDir: ".",
-				OutputDir: outputDir,
-			})
+		if enableOpenAPI && (enableServer || enableClient) {
+			return fmt.Errorf("--openapi cannot be used with --server or --client")
 		}
 		if enableOpenAPI {
 			return docgen.GenOpenAPI(&docgen.Config{

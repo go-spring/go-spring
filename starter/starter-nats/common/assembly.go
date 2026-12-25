@@ -110,8 +110,8 @@ func Options(ctx context.Context, c ConnConfig, observe connstate.Observer) ([]n
 // Dial gives a complete connection: the base [Options] plus extra, nats.Connect
 // and the construction logs. It does not probe. A custom driver composes it:
 //
-//	func (d CorpDriver) CreateProducerConn(ctx context.Context, name string, c PublisherConfig, rt *governance.Runtime) (*nats.Conn, error) {
-//		return common.Dial(ctx, name, c.ConnConfig, d.Observe, nats.UserInfo(user, pass))
+//	func (d CorpDriver) CreateProducerConn(ctx context.Context, name string, config PublisherConfig, rt *outbound.Runtime) (*nats.Conn, error) {
+//		return common.Dial(ctx, name, config.ConnConfig, d.Observe, nats.UserInfo(user, pass))
 //	}
 func Dial(ctx context.Context, name string, c ConnConfig, observe connstate.Observer, extra ...nats.Option) (*nats.Conn, error) {
 	log.Debug(ctx, log.TagAppDef, "creating nats connection", func() []log.Field {

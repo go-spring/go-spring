@@ -79,6 +79,8 @@ import (
 
 	// Import the Go-Spring core package.
 	"go-spring.org/spring/gs"
+	"context"
+	StarterHTTPServer "go-spring.org/starter-http-server"
 )
 
 // UserService is a business service. The whole application only needs one instance.
@@ -115,19 +117,27 @@ func init() {
 	// Register UserController. The container automatically resolves constructor parameters and injects dependencies.
 	gs.Provide(NewUserController)
 
-	// Register HTTP route configuration. Function-style Bean definitions are supported.
-	// The returned HttpServeMux is recognized by the container and automatically starts an HTTP service.
-	gs.Provide(func(c *UserController) *gs.HttpServeMux {
-		mux := http.NewServeMux()
-		mux.HandleFunc("/hello", c.Hello)
-		return &gs.HttpServeMux{Handler: mux}
-	})
+	// Register the net/http server's Driver. Function-style Bean definitions are supported.
+	// The entry spring.http.api names it, and the server starts as a gs.Server.
+	gs.Provide(func(c *UserController) StarterHTTPServer.Driver { return &apiDriver{c} }).Name("api")
 }
 
 func main() {
 	// Start the Go-Spring application.
 	// It automatically creates all Beans, injects dependencies, and starts the HTTP service.
 	gs.Run()
+}
+
+// apiDriver mounts the controller's route on the server's mux.
+type apiDriver struct{ c *UserController }
+
+func (d *apiDriver) CreateServer(ctx context.Context, name string, config StarterHTTPServer.Config, runtime *inbound.Runtime) (*StarterHTTPServer.Server, error) {
+	s, err := StarterHTTPServer.DefaultDriver{}.CreateServer(ctx, name, config, runtime)
+	if err != nil {
+		return nil, err
+	}
+	s.ServeMux().HandleFunc("/hello", d.c.Hello)
+	return s, nil
 }
 ```
 

@@ -40,7 +40,7 @@ func init() {
 	// The package's default Driver bean, registered unconditionally so a driver
 	// parameter is never nil. An application or company Driver bean does not
 	// displace it: the instance's ${driver} key names the one to use.
-	gs.Provide(func() Driver { return DefaultDriver{} }).Name("rabbitmq-producer.driver")
+	gs.Provide(func() Driver { return DefaultDriver{} }).Name("DefaultDriver")
 
 	// Outbound: one messaging.Publisher per publisher entry.
 	gs.Module(gs.OnProperty("spring.messaging.publisher"), func(r gs.BeanProvider, p flatten.Storage) error {

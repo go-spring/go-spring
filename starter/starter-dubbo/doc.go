@@ -16,7 +16,9 @@
 
 // Package StarterDubbo registers dubbo-go servers as Go-Spring starter beans,
 // following dubbo-go's own model: ONE process-level instance and MANY servers,
-// with exactly one configuration path.
+// with exactly one configuration path. Each "${spring.dubbo.server.<name>}"
+// entry becomes one [ServerStarter] bean, named after the entry and exported
+// as a gs.Server.
 //
 // # Configuration
 //
@@ -35,36 +37,61 @@
 // The file must declare application.name. dubbo-go would otherwise default it
 // to "dubbo.io", an identity the application never chose.
 //
-// Each "${spring.dubbo.server.<name>}" entry becomes one [Server] bean, named
-// after the entry, built on the shared instance:
+// Each entry supplies the endpoint (addr) and the protocol id, and both are
+// required:
 //
 //	spring.dubbo.server.tri.addr=127.0.0.1:20000
 //	spring.dubbo.server.tri.protocol=tri
-//	spring.dubbo.server.tri.register-func=triRegister
 //
-// The entry supplies the endpoint (addr) and the protocol id (the entry name);
-// both addr and protocol are required. The file's protocols:<kind> entry
-// supplies the protocol configuration, so triple keep-alive and message-size
-// limits are configuration too.
+// The entry name is the protocol config ID dubbo-go accepts, and the file's
+// protocols:<kind> entry supplies the protocol configuration, so triple
+// keep-alive and message-size limits are configuration too.
 //
-// The starter registers no service and installs no interceptor or middleware.
-// The application must provide a [RegisterFunc] bean, called once per server
-// with that server's name; a configured server without one fails at startup
-// instead of silently serving nothing. The entry's ${register-func} key
-// selects the bean by explicit config (empty = the single RegisterFunc bean in
-// the container). One bean can serve every server when its function dispatches
-// on the name:
+// # Building the server
 //
-//	gs.Provide(func(repo *Repo) StarterDubbo.RegisterFunc {
-//		return func(name string, s *server.Server) error {
-//			return greet.RegisterGreetServiceHandler(s, &GreetServiceImpl{repo: repo})
+// Every entry requires exactly one [Server] bean, named <name>, and an entry
+// without one fails construction. There is no selection key. The starter
+// registers no service: the application's Server bean injects the [*Assembly]
+// bean, calls [Assembly.NewServer] — the standard assembly on the shared
+// instance — and registers its services on [Instance.Native]:
+//
+//	type apiServer struct {
+//		asm  *Assembly
+//		repo *Repo
+//	}
+//
+//	func (s *apiServer) Build(ctx context.Context, name string, config ServerConfig, runtime *inbound.Runtime) (*Instance, error) {
+//		instance, err := s.asm.NewServer(name, config)
+//		if err != nil {
+//			return nil, err
 //		}
-//	})
+//		return instance, greet.RegisterGreetServiceHandler(instance.Native, &GreetServiceImpl{repo: s.repo})
+//	}
+//
+//	gs.Provide(func(asm *Assembly, repo *Repo) Server { return &apiServer{asm, repo} }).Name("tri")
+//
+// Because Server is a bean type, it injects whatever the services need.
+// Services are registered on Native, so every service-level option —
+// group/version, cluster, load balance, retries, serialization, accesslog,
+// tps/execute limit, token, auth, filters — is passed at registration time.
+//
+// Two customization shapes:
+//
+//   - ADD to the default: inject [*Assembly], call [Assembly.NewServer], then
+//     register services on [Instance.Native]. This is the shape above.
+//   - REPLACE the server options: the same call with native server.Options,
+//     appended after the protocol and provider ones, then register the
+//     services on the result.
+//
+// A server with different services is another Server bean, never a branch on
+// the name a Server bean is handed — `scripts/check-driver-name.sh` rejects
+// it. The starter wraps the returned [Instance] as the entry's
+// [ServerStarter], which owns the lifecycle.
 //
 // # Clients
 //
 // The starter provides one process-level *client.Client, built on the same
-// instance and therefore from the same native file. [Instance.NewClient] copies
+// instance and therefore from the same native file. dubbo.Instance.NewClient copies
 // the file's application, registries, consumer, metrics, otel, TLS and shutdown
 // blocks into it, so the consumer side is configured there — consumer.protocol
 // defaults to tri, consumer.request-timeout to 3s. The starter mirrors none of
@@ -88,6 +115,17 @@
 // the application's one line, and the rule "one bean per reference" keeps the
 // reference dialed once instead of once per consumer.
 //
+// # Lifecycle
+//
+// An unresolvable addr, an ambiguous protocol match, an unparsable config file
+// or an error from the [Server] bean fails at construction. [ServerStarter.Run]
+// serves after the readiness signal and returns when Serve fails or
+// [ServerStarter.Stop] is called. dubbo-go's *server.Server has no Stop: Serve
+// blocks on an unbounded select, and graceful shutdown is driven by dubbo-go's
+// own OS signal handler, configured through the file's shutdown: block. Stop
+// therefore only makes Run return and lets Go-Spring finish; the listener is
+// released when the process exits.
+//
 // # Limits worth knowing
 //
 //   - At most one served server per protocol kind. dubbo-go exports its
@@ -96,10 +134,10 @@
 //     kind fails at startup with "service already defined". Servers on
 //     different kinds (tri + dubbo) serve side by side.
 //   - Provider/consumer config applies to the whole instance. Per-server
-//     differentiation is the protocol kind and the registered services; there
-//     is deliberately no per-server native option hook. The same holds for the
-//     client: one client, one consumer default protocol; a reference needing
-//     another protocol passes client.WithProtocol itself.
+//     differentiation is the protocol kind, the registered services and the
+//     server.Options a Server bean hands to [Assembly.NewServer]. The same
+//     holds for the client: one client, one consumer default protocol; a
+//     reference needing another protocol passes client.WithProtocol itself.
 //   - *client.Client has no Close. Its lifecycle follows the file's shutdown
 //     block and dubbo-go's graceful shutdown, not a starter Destroy hook.
 //   - Graceful shutdown is dubbo-go's. Its server constructor installs the

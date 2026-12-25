@@ -34,7 +34,7 @@ import (
 	"strings"
 	"time"
 
-	"go-spring.org/cloud/governance"
+	"go-spring.org/cloud/governance/dataplane/outbound"
 	"go-spring.org/cloud/governance/dataplane/outbound/chain"
 	"go-spring.org/cloud/governance/dataplane/outbound/connpool"
 	"go-spring.org/cloud/governance/dataplane/outbound/loadbalance"
@@ -211,13 +211,13 @@ type ClientConfig struct {
 }
 
 // NewClient assembles the governed client over a starter's terminal: it pulls
-// the executor from rt ([governance.Runtime.ExecutorFor] — which panics
+// the executor from rt ([outbound.Runtime.ExecutorFor] — which panics
 // without a resilience manager, so a client can never silently exist
 // unprotected), reads rt's traffic convention, and — when rt carries a pool
 // observer — registers the terminal's Stats snapshot under the service label. That registration is THE one place
 // pool metrics are wired, so a starter cannot forget it; [Client.Close]
 // unregisters it.
-func NewClient(rt *governance.Runtime, cfg ClientConfig, terminal Terminal) *Client {
+func NewClient(rt *outbound.Runtime, cfg ClientConfig, terminal Terminal) *Client {
 	c := &Client{
 		exec:         rt.ExecutorFor(cfg.System, cfg.Service, cfg.Picker, cfg.TimeoutRetry),
 		serviceLabel: cfg.Service,

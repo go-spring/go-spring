@@ -22,6 +22,7 @@ import (
 	"testing"
 	"time"
 
+	"go-spring.org/cloud/actuator/refresh"
 	"go-spring.org/stdlib/errutil"
 	"go-spring.org/stdlib/testing/assert"
 	pb "go.etcd.io/etcd/api/v3/etcdserverpb"
@@ -336,4 +337,36 @@ func TestWatchLoopConsumesEvents(t *testing.T) {
 	}
 	assert.That(t, fake.delivered()).Equal(1)
 	assert.That(t, fake.watchCalls()).Equal(1)
+}
+
+// TestLoadRecordsRefreshReport pins the refresh-report wiring: Load records the
+// source, the delivered version and a ready state.
+func TestLoadRecordsRefreshReport(t *testing.T) {
+	src := "127.0.0.1:2379/app.properties"
+	fake := newFakeEtcd().get(kvResponse(7, "a=1\n"), nil)
+	c, err := newCtrlWithFake(src, fake)
+	assert.That(t, err).Nil()
+	defer c.Close()
+
+	m, err := c.Load(context.Background(), false, src)
+	assert.That(t, err).Nil()
+
+	reps := c.Reports()
+	assert.That(t, len(reps)).Equal(1)
+	r := reps[0]
+	assert.That(t, r.Item).Equal("config")
+	assert.That(t, r.Source).Equal(src)
+	assert.That(t, r.Version).Equal(refresh.MapVersion(m))
+	assert.That(t, r.State).Equal(refresh.StateReady)
+
+	// A malformed source is recorded as failed.
+	_, err = c.Load(context.Background(), false, "%zz")
+	assert.That(t, err).NotNil()
+	reps = c.Reports()
+	assert.That(t, len(reps)).Equal(2)
+	for _, rr := range reps {
+		if rr.Source == "%zz" {
+			assert.That(t, rr.State).Equal(refresh.StateFailed)
+		}
+	}
 }

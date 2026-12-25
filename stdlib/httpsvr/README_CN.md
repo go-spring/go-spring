@@ -52,6 +52,8 @@ func main() {
 | `ReadRequest(r, obj)` | 先解码 body（按 Content-Type 选 JSON / form），再 `Bind`，再 `Validate` |
 | `ReadBody`（var） | 可覆写的 body 读取，默认上限 10 MiB |
 | `ErrorHandler`（var） | 可覆写的错误出口，默认 500 + 错误信息 |
+| `JSONErrorHandler` | 现成的 `ErrorHandler`：请求被 `ReadRequest` 拒绝回 400 JSON，否则 500 JSON |
+| `RequestError` / `IsRequestError` | `ReadRequest` 返回的错误类型及其判定 |
 | `HandleJSON[Req, Resp]` | 泛型 JSON handler 包装 |
 | `HandleStream[Req, Resp, T]` + `Event[T]` | SSE handler 包装；`Resp` 须为 `*Event[T]` |
 | `NewEvent[T]` / `Event[T]` 方法 | 构造一条 SSE 事件：`ID` / `Event` / `Data` / `Retry` 设置器 + `Has*` / `Get*` |

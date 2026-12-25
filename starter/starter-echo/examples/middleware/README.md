@@ -2,7 +2,7 @@
 
 [English](README.md) | [中文](README_CN.md)
 
-One instance whose `RegisterFunc` mounts a middleware chain the application wrote itself:
+One instance whose `Server` mounts a middleware chain the application wrote itself:
 recovery, request ID, access log and CORS. The starter ships no middleware — recovery
 included — so every cross-cutting behavior is the application's job, and this example is
 what that job looks like on Echo.
@@ -10,7 +10,7 @@ what that job looks like on Echo.
 ## Verification
 
 `check.sh` runs the example in-process: one server built from `spring.echo.api`, a
-`RegisterFunc` bean that mounts the chain and two routes, and a client that walks them. The
+`Server` bean that mounts the chain and two routes, and a client that walks them. The
 assertions cover a generated and an echoed request ID, a 500 JSON answer to a panicking
 handler with the process still serving afterwards, a CORS preflight answered by the policy,
 and the access log; the script then confirms the listener was released.
@@ -35,12 +35,10 @@ and the access log; the script then confirms the listener was released.
 `conf/app.properties`:
 
 ```properties
-spring.http.server.enabled=false
-
 spring.echo.api.addr=127.0.0.1:8022
 ```
 
-There is no middleware key: the chain is code, mounted by the `RegisterFunc` bean.
+There is no middleware key: the chain is code, mounted by the `Server` bean.
 
 ## Manual Testing
 
@@ -75,6 +73,6 @@ Press Ctrl+C to stop the service after verification.
 ```
 
 `check.sh` builds and runs the example through `scripts/smoke/lib.sh`. The example self-asserts
-every feature above with `gs.RunSmoke` and prints `SMOKE OK` at the end; `check.sh` requires that
+every feature above with `smoke.Main` and prints `SMOKE OK` at the end; `check.sh` requires that
 marker, then verifies that port 8022 no longer accepts connections after the graceful exit. Exit
 code 0 means pass. No external service is needed.

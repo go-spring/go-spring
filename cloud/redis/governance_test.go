@@ -22,9 +22,9 @@ import (
 	"net"
 	"testing"
 
-	"go-spring.org/cloud/governance"
 	"go-spring.org/cloud/governance/capability/matcher"
 	"go-spring.org/cloud/governance/capability/ratelimit"
+	"go-spring.org/cloud/governance/dataplane/outbound"
 	"go-spring.org/cloud/governance/dataplane/outbound/chain"
 	"go-spring.org/cloud/governance/dataplane/outbound/connpool"
 	clientfault "go-spring.org/cloud/governance/dataplane/outbound/fault"
@@ -58,8 +58,8 @@ func (*countingTerminal) Stats() connpool.PoolStats { return connpool.PoolStats{
 
 // governedRuntime builds the runtime the family constructor derives its
 // executor from, over the caller's (document-loaded) manager.
-func governedRuntime(m *resilience.Manager) *governance.Runtime {
-	return &governance.Runtime{
+func governedRuntime(m *resilience.Manager) *outbound.Runtime {
+	return &outbound.Runtime{
 		Resilience:  m,
 		ClientFault: clientfault.NewManager(),
 		Traffic:     testProp,

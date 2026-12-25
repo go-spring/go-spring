@@ -1,0 +1,35 @@
+package StarterPulsarProducer
+
+import (
+	"testing"
+
+	"go-spring.org/spring/conf"
+	"go-spring.org/stdlib/flatten"
+	"go-spring.org/stdlib/testing/assert"
+)
+
+// TestDefaultDriver pins the backend's family-level key: it is never an entry,
+// an entry without its own driver inherits it, an entry's own driver wins, and
+// it alone (no entries) is legal — a baseline may set it for every app.
+func TestDefaultDriver(t *testing.T) {
+	bind := func(data map[string]string) map[string]PublisherConfig {
+		p := flatten.NewPropertiesStorage(flatten.NewProperties(data))
+		m, err := conf.BindByBackend[PublisherConfig](p, "${spring.messaging.publisher}", "pulsar")
+		assert.Error(t, err).Nil()
+		return m
+	}
+
+	m := bind(map[string]string{
+		"spring.pulsar.producer.default-driver":    "corp",
+		"spring.messaging.publisher.main.backend":  "pulsar",
+		"spring.messaging.publisher.main.url":      "x",
+		"spring.messaging.publisher.other.backend": "pulsar",
+		"spring.messaging.publisher.other.url":     "x",
+		"spring.messaging.publisher.other.driver":  "own",
+	})
+	assert.That(t, m["main"].Driver).Equal("corp") // inherited
+	assert.That(t, m["other"].Driver).Equal("own") // own key wins
+	assert.That(t, len(m)).Equal(2)
+
+	assert.That(t, bind(map[string]string{"spring.pulsar.producer.default-driver": "corp"})).Equal(map[string]PublisherConfig{})
+}

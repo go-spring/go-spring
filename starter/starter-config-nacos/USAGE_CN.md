@@ -4,7 +4,7 @@
 （`starter.go`、`starter_test.go`、`fake_client_test.go`）、
 核心 import 文法（`spring/conf/provider/provider.go:74-104`）、refresh 链路
 （`spring/gs/internal/gs_app/app.go`）以及 docker 门控冒烟验证过的
-[example/](example/)。**Nacos 自身语义（dataId / group / namespace、服务端部署、控制台
+[examples/basic/wiring_test.go/](examples/basic/wiring_test.go/)。**Nacos 自身语义（dataId / group / namespace、服务端部署、控制台
 使用）见 [Nacos 官方文档](https://nacos.io/en/docs/v2/guide/user/config-history/)** —— 本文只写
 go-spring 的增量。
 
@@ -21,7 +21,7 @@ nacos 治理规则源现已独立为 `go-spring.org/starter-governance-nacos` �
 ## 1. 完整工程示例
 
 一个配置托管在 Nacos 的服务：一个可热更新字段。目录结构
-（与冒烟验证过的 [example/](example/) 同构）：
+（与冒烟验证过的 [examples/basic/wiring_test.go/](examples/basic/wiring_test.go/) 同构）：
 
 ```
 demo/
@@ -74,7 +74,7 @@ func main() { gs.Run() }
 spring.config.import=optional:nacos:127.0.0.1:8848/gs-config-demo?group=DEFAULT_GROUP&format=properties
 ```
 
-**docker-compose.yml**（照抄 example 的——注意 gRPC 端口 `9848`；v2 SDK 在主端口 +1000 上
+**docker-compose.yml**（照抄 examples/basic/wiring_test.go 的——注意 gRPC 端口 `9848`；v2 SDK 在主端口 +1000 上
 走 gRPC，只暴露 8848 会连不上）：
 
 ```yaml
@@ -105,11 +105,11 @@ go run .          # 应用启动；日志出现 "loaded nacos config from DEFAUL
 # 热更新：发布新版本；应用的 gs.Dync 字段不重启即更新
 curl -fsS -X POST 'http://127.0.0.1:8848/nacos/v1/cs/configs' \
      -d 'dataId=gs-config-demo&group=DEFAULT_GROUP&content=demo.message=hello-v2'
-# 观察应用日志/字段；自动化形式见 ./example/check.sh
+# 观察应用日志/字段；自动化形式见 ./examples/basic/wiring_test.go/check.sh
 ```
 
-[example](example/main.go) 把这个闭环自动化（发布 + 最多 15 秒轮询 + 断言），
-`example/check.sh` 是 docker 门控的冒烟门禁。
+[examples/basic/wiring_test.go](examples/basic/wiring_test.go/main.go) 把这个闭环自动化（发布 + 最多 15 秒轮询 + 断言），
+`examples/basic/wiring_test.go/check.sh` 是 docker 门控的冒烟门禁。
 
 ---
 
@@ -225,7 +225,7 @@ curl -fsS -X POST 'http://127.0.0.1:8848/nacos/v1/cs/configs' \
 # 数秒内 gs.Dync[string] 字段观察到 "hello-DRILL"，无需重启
 ```
 
-只有 `gs.Dync[T]` 字段会变。自动化形式：`cd example && ./check.sh`（docker 门控、
+只有 `gs.Dync[T]` 字段会变。自动化形式：`cd examples/basic/wiring_test.go && ./check.sh`（docker 门控、
 自断言、60 秒看门狗）。
 
 ### 4.3 治理规则推送（已移出）
@@ -285,7 +285,7 @@ nacos 治理规则源现已独立为 `go-spring.org/starter-governance-nacos` �
 - **刷新粒度**：一个 dataId 变更触发全部来源与 import 的整体重载——正确但偏重；
   listener 去重是保障其安全的关键。
 - **无 listener 存活信号**：无健康指示器/指标；listener 静默死亡只能表现为配置过期。
-- **example 配置里的死 key**：`example/conf/app.properties` 中曾出现的
+- **examples/basic/wiring_test.go 配置里的死 key**：`examples/basic/wiring_test.go/conf/app.properties` 中曾出现的
   `spring.nacos.ip-addr` / `spring.nacos.port` 在本 starter 内无任何绑定（兄弟 starter 约定
   的残留）→ 已删除。
 - **`optional:` 把错 group 当跳过**：optional 导入里 group 拼错与"尚未发布"在启动时无法区分。

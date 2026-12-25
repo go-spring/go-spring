@@ -33,8 +33,8 @@ import (
 	"github.com/jackc/pgx/v5/stdlib"
 	"go-spring.org/cloud/actuator/health"
 	"go-spring.org/cloud/discovery"
-	"go-spring.org/cloud/governance"
 	"go-spring.org/cloud/governance/capability/label"
+	"go-spring.org/cloud/governance/dataplane/outbound"
 	"go-spring.org/cloud/governance/dataplane/outbound/loadbalance"
 	"go-spring.org/log"
 	"go-spring.org/spring/conf"
@@ -69,7 +69,7 @@ func init() {
 			return err
 		}
 		for name, c := range claimed {
-			r.Provide(func(ctx *gs.ContextProvider, runtime *governance.Runtime) (*gormcore.DB, error) {
+			r.Provide(func(ctx *gs.ContextProvider, runtime *outbound.Runtime) (*gormcore.DB, error) {
 				spec, err := build(ctx.Context, c, runtime)
 				if err != nil {
 					return nil, err
@@ -101,7 +101,7 @@ func init() {
 // endpoint set takes effect without a restart. In mesh mode a sidecar owns
 // discovery+LB, so the configured Host is used as-is. When c.ServiceName is
 // empty this is a plain DSN dial, unchanged from before.
-func build(ctx context.Context, c Config, runtime *governance.Runtime) (gormcore.Spec, error) {
+func build(ctx context.Context, c Config, runtime *outbound.Runtime) (gormcore.Spec, error) {
 	if c.Host == "" && c.ServiceName == "" {
 		return gormcore.Spec{}, errutil.Explain(nil, "gorm postgres: one of host or service-name must be set")
 	}
@@ -112,6 +112,16 @@ func build(ctx context.Context, c Config, runtime *governance.Runtime) (gormcore
 	if c.TLS.Enabled && c.SSLMode == "disable" {
 		return gormcore.Spec{}, errutil.Explain(nil,
 			"gorm postgres: tls.enabled=true conflicts with sslmode=disable; set sslmode to require (or a verifying mode) or turn tls off")
+	}
+
+	// When in-process discovery owns the address, a configured host can never
+	// take effect — say so instead of dropping it silently. (In mesh mode the
+	// sidecar owns discovery, so it is the service-name that is ignored; that
+	// is the documented, shared-config case and stays quiet.)
+	if runtime.UsesDiscovery(c.ServiceName) && c.Host != "" {
+		log.Warn(ctx, log.TagAppDef, "gorm postgres: host is ignored for an instance with a service-name: the address is resolved via service discovery",
+			log.String("host", c.Host),
+			log.String("service_name", c.ServiceName))
 	}
 
 	log.Debug(ctx, log.TagAppDef, "creating gorm postgres client", func() []log.Field {

@@ -1,6 +1,6 @@
 # starter-dubbo 流式示例
 
-Triple 的三种流式模式各一个 RPC：服务端流、客户端流、双向流。starter 不注册服务；`RegisterFunc` 注册生成的
+Triple 的三种流式模式各一个 RPC：服务端流、客户端流、双向流。starter 不注册服务；`Server` bean 注册生成的
 handler，流式方法就是 `protoc-gen-go-triple` 生成的普通 `server.MethodInfo` 条目。
 
 [English](README.md) | [中文](README_CN.md)
@@ -81,7 +81,7 @@ if err := count.Err(); err != nil {
 GOWORK=off ./check.sh
 ```
 
-`check.sh` 通过 `scripts/smoke/lib.sh` 构建并运行示例。示例用 `gs.RunSmoke` 自断言三种模式
+`check.sh` 通过 `scripts/smoke/lib.sh` 构建并运行示例。示例用 `smoke.Main` 自断言三种模式
 （服务端流顺序、客户端流求和、双向流回显，以及流正常关闭），最后打印 `SMOKE OK`；`check.sh`
 要求这个 marker，然后确认优雅退出后 20000 端口不再接受连接。退出码 0 表示通过。不需要任何外部服务。
 

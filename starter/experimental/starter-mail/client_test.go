@@ -24,13 +24,10 @@ import (
 
 	"github.com/wneessen/go-mail"
 	"go-spring.org/cloud/discovery"
-	"go-spring.org/cloud/governance"
 	"go-spring.org/cloud/governance/capability/ratelimit"
 	"go-spring.org/cloud/governance/capability/source"
-	admissionplane "go-spring.org/cloud/governance/controlplane/admission"
 	loadbalanceplane "go-spring.org/cloud/governance/controlplane/loadbalance"
-	"go-spring.org/cloud/governance/dataplane/inbound/admission"
-	serverfault "go-spring.org/cloud/governance/dataplane/inbound/fault"
+	"go-spring.org/cloud/governance/dataplane/outbound"
 	"go-spring.org/cloud/governance/dataplane/outbound/chain"
 	clientfault "go-spring.org/cloud/governance/dataplane/outbound/fault"
 	"go-spring.org/cloud/governance/dataplane/outbound/loadbalance"
@@ -81,31 +78,18 @@ func newChainMailer(t *testing.T, tail InnerMailer) *Mailer {
 	if err != nil {
 		t.Fatal(err)
 	}
-	fact2, err := ratelimit.NewFactory([]ratelimit.Provider{ratelimit.NewLocalProvider()})
-	if err != nil {
-		t.Fatal(err)
-	}
 	res, err := resilience.NewManager(fact)
 	if err != nil {
 		t.Fatal(err)
 	}
-	adm, err := admission.NewManager(fact2)
-	if err != nil {
-		t.Fatal(err)
-	}
-	ctr := &governance.Runtime{
+	ctr := &outbound.Runtime{
 		Resilience:  res,
 		LoadBalance: mustLbManager(t),
-		Admission:   adm,
 		ClientFault: clientfault.NewManager(),
-		ServerFault: serverfault.NewManager(),
 		Directory:   discovery.NewManager(nil),
 		Traffic:     traffic.NewDefaultPropagator(traffic.DefaultBinding()),
 	}
 	if _, err := loadbalanceplane.NewCenter(context.Background(), ctr.LoadBalance, source.NewPushSource(loadbalance.Settings{})); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := admissionplane.NewCenter(context.Background(), ctr.Admission, source.NewPushSource(admission.Settings{})); err != nil {
 		t.Fatal(err)
 	}
 	raw := NewRawMailer(nil, "")
@@ -135,15 +119,15 @@ func TestMailerWrapperRewritesMessages(t *testing.T) {
 	fake := &fakeMailer{}
 	m := newChainMailer(t, fake)
 	m.SetMailerWrapper(func(head InnerMailer) InnerMailer {
-		return bccLayer{InnerMailer: head, bcc: "audit@example.com"}
+		return bccLayer{InnerMailer: head, bcc: "audit@examples/basic/wiring_test.go.com"}
 	})
 
-	msg := &Message{From: "a@example.com", To: []string{"b@example.com"}, Subject: "s"}
+	msg := &Message{From: "a@examples/basic/wiring_test.go.com", To: []string{"b@examples/basic/wiring_test.go.com"}, Subject: "s"}
 	assert.Error(t, m.Send(context.Background(), msg)).Nil()
 
 	got := fake.batches[0][0]
 	assert.That(t, len(got.Bcc)).Equal(1)
-	assert.That(t, got.Bcc[0]).Equal("audit@example.com")
+	assert.That(t, got.Bcc[0]).Equal("audit@examples/basic/wiring_test.go.com")
 }
 
 // TestChainRelease pins the teardown: Close is the head's Release(true) and
@@ -182,7 +166,7 @@ func attrsLine(attrs []attribute.KeyValue) string {
 // labels and this starter's access-log tag. Retry is governance-only — a resend
 // would deliver a second mail — so the operation carries nothing about it.
 func TestOperationDeclaresFamilyVocabulary(t *testing.T) {
-	op := operation(context.Background(), testProp, []*Message{{To: []string{"alice@example.com"}, Subject: "hi"}})
+	op := operation(context.Background(), testProp, []*Message{{To: []string{"alice@examples/basic/wiring_test.go.com"}, Subject: "hi"}})
 	assert.String(t, op.Request.Action).Equal("mail.send")
 	assert.String(t, op.Observe.Metric.Name).Equal("email.client")
 	assert.String(t, attrsLine(op.Observe.Metric.Attrs)).Equal("email.system=smtp,email.operation=send")
@@ -195,12 +179,12 @@ func TestOperationDeclaresFamilyVocabulary(t *testing.T) {
 // Asserted over Attrs and Detail together, because either one would record it.
 func TestOperationDetailCarriesNoPII(t *testing.T) {
 	op := operation(context.Background(), testProp, []*Message{{
-		To:      []string{"alice@example.com", "bob@example.com"},
-		Cc:      []string{"carol@example.com"},
+		To:      []string{"alice@examples/basic/wiring_test.go.com", "bob@examples/basic/wiring_test.go.com"},
+		Cc:      []string{"carol@examples/basic/wiring_test.go.com"},
 		Subject: "daily report",
 	}})
 	rendered := op.Request.Action + "," + attrsLine(op.Observe.Metric.Attrs) + "," + attrsLine(detailAttrs(op))
-	for _, pii := range []string{"alice@example.com", "bob@example.com", "carol@example.com", "daily report"} {
+	for _, pii := range []string{"alice@examples/basic/wiring_test.go.com", "bob@examples/basic/wiring_test.go.com", "carol@examples/basic/wiring_test.go.com", "daily report"} {
 		assert.That(t, strings.Contains(rendered, pii)).False()
 	}
 }
@@ -209,8 +193,8 @@ func TestOperationDetailCarriesNoPII(t *testing.T) {
 // batch was, aggregating To and Cc across every message of the call.
 func TestOperationCountsEveryRecipient(t *testing.T) {
 	op := operation(context.Background(), testProp, []*Message{
-		{To: []string{"alice@example.com"}, Cc: []string{"carol@example.com"}},
-		{To: []string{"bob@example.com"}},
+		{To: []string{"alice@examples/basic/wiring_test.go.com"}, Cc: []string{"carol@examples/basic/wiring_test.go.com"}},
+		{To: []string{"bob@examples/basic/wiring_test.go.com"}},
 	})
 	assert.String(t, attrsLine(detailAttrs(op))).Equal("email.recipients.count=3")
 }

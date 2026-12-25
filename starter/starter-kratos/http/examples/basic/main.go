@@ -15,7 +15,7 @@
  */
 
 // Command example is the basic kratos HTTP example: one configured server and
-// one RegisterFunc that mounts a route through the native kratos Router. The
+// one Server bean that mounts a route through the native kratos Router. The
 // handler bean is injected, so the bean graph reaches the native server through
 // the starter. The app self-asserts with a real HTTP client.
 package main
@@ -23,100 +23,67 @@ package main
 import (
 	"context"
 	"fmt"
-	"io"
 	"net/http"
-	"os"
-	"path/filepath"
-	"runtime"
 	"time"
 
 	"github.com/go-kratos/kratos/v2/errors"
 	khttp "github.com/go-kratos/kratos/v2/transport/http"
+	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/spring/gs"
+	"go-spring.org/cloud/smoke"
 	StarterKratosHTTP "go-spring.org/starter-kratos/http"
 )
 
 const addr = "127.0.0.1:18201"
 
 func init() {
+	// One bean, one instance: the bean carries the entry's name (spring.kratos-http.api).
 	gs.Provide(func() *Greeter { return &Greeter{prefix: "Hello"} })
-
-	// The RegisterFunc is required: without it the configured entry fails at
-	// dependency resolution. It receives the live starter Server and mounts
-	// routes on the native kratos HTTP server through s.HTTP().
-	gs.Provide(func(g *Greeter) StarterKratosHTTP.RegisterFunc {
-		return func(_ string, s *StarterKratosHTTP.Server) error {
-			s.HTTP().Route("/").GET("/greet", func(ctx khttp.Context) error {
-				name := ctx.Query().Get("name")
-				if name == "" {
-					return errors.BadRequest("INVALID_ARGUMENT", "name is required")
-				}
-				return ctx.String(http.StatusOK, g.greet(name))
-			})
-			return nil
-		}
-	}).Name("apiRegister")
+	gs.Provide(func(g *Greeter) StarterKratosHTTP.Server { return &apiServer{g} }).Name("api")
 }
 
-// Greeter is the bean the RegisterFunc injects.
+// apiServer mounts this example's routes on a server built by NewInstance.
+type apiServer struct {
+	g *Greeter
+}
+
+func (d *apiServer) Build(ctx context.Context, _ string, config StarterKratosHTTP.Config, _ *inbound.Runtime) (*StarterKratosHTTP.Instance, error) {
+	s, err := StarterKratosHTTP.NewInstance(config)
+	if err != nil {
+		return nil, err
+	}
+	s.HTTP.Route("/").GET("/greet", func(ctx khttp.Context) error {
+		who := ctx.Query().Get("name")
+		if who == "" {
+			return errors.BadRequest("INVALID_ARGUMENT", "name is required")
+		}
+		return ctx.String(http.StatusOK, d.g.greet(who))
+	})
+	return s, nil
+}
+
+// Greeter is the bean the Server injects.
 type Greeter struct{ prefix string }
 
 func (g *Greeter) greet(name string) string { return g.prefix + ", " + name }
 
 func main() {
-	gs.RunSmoke(func() {
+	smoke.Main(func() {
 		runTest()
 	}, "curl 'http://127.0.0.1:18201/greet?name=world'")
 }
 
 func runTest() {
-	body, status := get("/greet?name=world")
-	if status != http.StatusOK || body != "Hello, world" {
-		fail("GET /greet?name=world: status %d body %q", status, body)
-	}
-	fmt.Println("greeting:", body)
+	smoke.WaitReady("http://"+addr, 8*time.Second)
+
+	resp := smoke.Get("http://" + addr + "/greet?name=world").
+		AssertStatus(http.StatusOK).
+		AssertBody("Hello, world")
+	fmt.Println("greeting:", resp.Body)
 
 	// A business error is a native kratos error: the server's default error
 	// encoder turns it into the documented JSON shape and status.
-	_, status = get("/greet")
-	if status != http.StatusBadRequest {
-		fail("GET /greet: got status %d want 400", status)
-	}
+	smoke.Get("http://" + addr + "/greet").AssertStatus(http.StatusBadRequest)
 	fmt.Println("missing name arrived as 400")
 
-	fmt.Println("SMOKE OK")
-}
-
-func get(path string) (string, int) {
-	var body string
-	var status int
-	for start := time.Now(); ; {
-		req, _ := http.NewRequestWithContext(context.Background(), http.MethodGet, "http://"+addr+path, nil)
-		resp, err := http.DefaultClient.Do(req)
-		if err == nil {
-			b, _ := io.ReadAll(resp.Body)
-			_ = resp.Body.Close()
-			body, status = string(b), resp.StatusCode
-			break
-		}
-		if time.Since(start) > 8*time.Second {
-			fail("GET %s: %v", path, err)
-		}
-		time.Sleep(50 * time.Millisecond)
-	}
-	return body, status
-}
-
-func fail(format string, args ...any) {
-	fmt.Fprintf(os.Stderr, "FAIL: "+format+"\n", args...)
-	os.Exit(1)
-}
-
-func init() {
-	_, filename, _, ok := runtime.Caller(0)
-	if ok {
-		if err := os.Chdir(filepath.Dir(filename)); err != nil {
-			panic(err)
-		}
-	}
 }

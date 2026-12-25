@@ -2,7 +2,7 @@
 
 详细使用参考。概览见 [README_CN.md](README_CN.md)。所有行为声明均对照源码
 （`starter.go`、`config.go`、`redisrepo.go`）与可运行的冒烟示例
-[starter-batch/example](../starter-batch/example)（`example/check.sh`，docker 门控）核对。
+[starter-batch/examples/basic/conf/app.properties](../starter-batch/examples/basic/conf/app.properties)（`example/check.sh`，docker 门控）核对。
 批量语义本身（JobExecution / StepExecution、chunk 模型、断点续跑）属于
 `go-spring.org/cloud/experimental/batch`——本文只讲 Redis 后端与 go-spring 接线。
 
@@ -102,7 +102,7 @@ func init() {
 ```
 
 （seqReader 与 writeChunk 属应用代码——完整带 checkpoint 的 reader 见
-`../starter-batch/example/main.go:117-145`。）
+`../starter-batch/examples/basic/conf/app.properties/main.go:117-145`。）
 
 **conf/app.properties** —— 全量配置面：
 
@@ -246,7 +246,7 @@ redis-cli get demo:batch:seq               # 单调递增
 
 ### 4.2 崩溃续跑演练（本 starter 的核心保证）
 
-这正是 `starter-batch/example/check.sh:53-86` 自动化的内容：
+这正是 `starter-batch/examples/basic/conf/app.properties/check.sh:53-86` 自动化的内容：
 
 ```bash
 PHASE=1 go run .   # 示例的 writer 在约半数提交后 os.Exit(1)；预期非零退出
@@ -255,7 +255,7 @@ PHASE=2 go run .   # 新进程，同一 (name, params) → 续跑；打印
                   # "Completed: read=10000 write=10000 SCARD=10000 (no item reprocessed)"
 ```
 
-或直接 `cd ../starter-batch/example && ./check.sh`（docker 门控；无 docker 时优雅跳过）。
+或直接 `cd ../starter-batch/examples/basic/conf/app.properties && ./check.sh`（docker 门控；无 docker 时优雅跳过）。
 
 ### 4.3 TTL 演练
 

@@ -22,7 +22,7 @@ go get go-spring.org/starter-actuator
 
 ### 1. 引入包
 
-参考 [main.go](example/main.go)。
+参考 [main.go](examples/basic/wiring_test.go/main.go)。
 
 ```go
 import _ "go-spring.org/starter-actuator"
@@ -30,7 +30,7 @@ import _ "go-spring.org/starter-actuator"
 
 ### 2. 打开开关
 
-在[配置文件](example/conf/app.properties)里加一行：
+在[配置文件](examples/basic/wiring_test.go/conf/app.properties)里加一行：
 
 ```properties
 spring.actuator.addr=:9370
@@ -83,7 +83,7 @@ actuator 和所有 `gs.Server` 一样，应用就绪后才开始服务——等�
 唯一合理的工作模型就是上面这套：微服务必须配 startupProbe，预算覆盖最坏启动时长；
 liveness 只判死、readiness 只判流量，启动期探 readiness 无消费者。所以**没有**任何
 "提前应答 / 早期监听"逻辑：actuator 的 `Run` 绑定监听后 `<-sig.TriggerAndWait()` 再
-`Serve(ln)`，与 `SimpleHttpServer` 完全同构（旁路 goroutine 与 `ready` 标志已删——
+`Serve(ln)`，与所有 `gs.Server` 完全同构（旁路 goroutine 与 `ready` 标志已删——
 `Serve` 即就绪，且没有消费者要更早的信号）（2026-10-03）。排空期三个探针统一 `503`
 OUT_OF_SERVICE（liveness 也判 draining）；非排空期 liveness/startup 无门槛，readiness
 才看 indicator。
@@ -97,11 +97,12 @@ OUT_OF_SERVICE（liveness 也判 draining）；非排空期 liveness/startup 无
 | `/readyz`（别名 `/readiness`） | 关键依赖都通过则 `200`；关键依赖挂了或优雅排空期间 `503`。只是非关键依赖挂了：`200`、状态 `DEGRADED`——还在服务，问题写在响应体里。 |
 | `/startupz`（别名 `/startup`） | startup 组 indicator 的聚合。应用就绪前端口无人应答（connection refused 烧 startupProbe 预算——见上面的工作模型）；开始服务后由它报告启动健康度。 |
 | `/info` | 编译进二进制的版本信息（模块路径/版本、Go 版本、从代码库构建时的 git 版本/时间）。 |
+| `/refresh` | 每个动态刷新项的生效版本（各配置源、各治理 root）：来源、版本、状态、最后变更时间，以及由该源触发的那一轮刷新结果；另有跨项推导出的最近一轮刷新。`?item=<name>` 过滤。无上报项时为空。 |
 | `/metrics` | 不是本 starter 提供的。引入 `starter-otel` 并配 Prometheus exporter 后，它的抓取 handler 会挂到这里——同一个端口，监控只看一处。 |
 
 健康指示器就是一个 bean：把任何东西（redis 客户端、db 连接池）导出为
 `health.Indicator`，它就自动进 `/readyz` 的聚合——零接线，组件也不用 import 本
-starter。写法见 [example](example/main.go)。
+starter。写法见 [examples/basic/wiring_test.go](examples/basic/wiring_test.go/main.go)。
 
 ### 指标挂载
 

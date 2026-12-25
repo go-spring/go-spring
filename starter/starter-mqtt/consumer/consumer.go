@@ -32,7 +32,6 @@ import (
 
 	"github.com/eclipse/paho.golang/autopaho"
 	"github.com/eclipse/paho.golang/paho"
-	"go-spring.org/cloud/governance"
 	"go-spring.org/cloud/governance/dataplane/inbound"
 	inboundobserve "go-spring.org/cloud/governance/dataplane/inbound/observe"
 	"go-spring.org/cloud/messaging"
@@ -147,7 +146,7 @@ type Consumer struct {
 }
 
 // newConsumer assembles one inbound instance and waits for its first connection.
-func newConsumer(ctx *gs.ContextProvider, name string, c ConsumerConfig, d Driver, handler messaging.Handler, runtime *governance.Runtime, mw messaging.Middleware) (*Consumer, error) {
+func newConsumer(ctx *gs.ContextProvider, name string, c ConsumerConfig, d Driver, handler messaging.Handler, runtime *inbound.Runtime, mw messaging.Middleware) (*Consumer, error) {
 	conn, err := d.CreateConsumer(ctx.Context, name, c.ConnConfig, runtime)
 	if err != nil {
 		return nil, err

@@ -1,5 +1,7 @@
 # starter-hertz Example
 
+[English](README.md) | [中文](README_CN.md)
+
 One instance instrumented with OpenTelemetry. Observability is **configured once**, in
 `spring.observability`: `starter-otel` builds the tracer and meter providers and installs them
 as the OpenTelemetry process globals, and `starter-actuator` serves the Prometheus `/metrics`
@@ -51,8 +53,6 @@ The histogram is created with the name and unit `otelhttp` uses (`http.server.re
 `conf/app.properties`:
 
 ```properties
-spring.http.server.enabled=false
-
 spring.hertz.api.addr=127.0.0.1:8055
 
 spring.observability.enable=true
@@ -95,6 +95,6 @@ Press Ctrl+C to stop the service after verification.
 ```
 
 `check.sh` builds and runs the example through `scripts/smoke/lib.sh`. The example self-asserts
-every feature above with `gs.RunSmoke` and prints `SMOKE OK` at the end; `check.sh` requires that
+every feature above with `smoke.Main` and prints `SMOKE OK` at the end; `check.sh` requires that
 marker and the exported spans, then verifies that ports 8055 and 9985 no longer accept
 connections after the graceful exit. Exit code 0 means pass. No collector or docker is needed.

@@ -44,12 +44,12 @@ type Service struct {
 
 ```go
 // Register the handler before the worker starts.
-s.Server.RegisterHandler("example:greet", func(ctx context.Context, t *asynq.Task) error {
+s.Server.RegisterHandler("examples/basic/wiring_test.go:greet", func(ctx context.Context, t *asynq.Task) error {
     return nil
 })
 
 // Enqueue from the producer.
-info, err := s.Client.Enqueue(ctx, asynq.NewTask("example:greet", payload))
+info, err := s.Client.Enqueue(ctx, asynq.NewTask("examples/basic/wiring_test.go:greet", payload))
 ```
 
 ## Core Features
@@ -58,7 +58,7 @@ info, err := s.Client.Enqueue(ctx, asynq.NewTask("example:greet", payload))
   a `Server` (only when `server.enabled=true`; a long-running worker is an
   opt-in). Both share the same Redis connection settings.
 - **One injected center** — the constructor takes the governance family's sole
-  injection point, the required `*governance.Runtime` (the `center` parameter),
+  injection point, the required `*outbound.Runtime` (the `center` parameter),
   the one object a client reads its resilience/fault authorities from
   (`center.ResilienceClient()`, `center.FaultClient()`). An asynq producer client exposes no
   seam for a resilience executor, so nothing from the center governs the enqueue
@@ -103,7 +103,7 @@ unless `starter-otel` installs providers.
   asynq's `Start` + wait-on-ctx rather than `asynq.Server.Run`, whose own signal
   handler would race Go-Spring's shutdown.
 * **Register handlers any time before the worker runs.** `RegisterHandler` may be
-  called after the constructor (for example from your own `Init`): the mux is built
+  called after the constructor (for examples/basic/wiring_test.go from your own `Init`): the mux is built
   lazily on first use and shared with the running server.
 * **The payload is your own `[]byte`.** Serialization, retry/queue policy (asynq
   `Options` pass through unchanged) and cron scheduling are asynq's own concerns —

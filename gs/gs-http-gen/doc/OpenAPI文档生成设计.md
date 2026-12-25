@@ -4,32 +4,26 @@
 
 `gs-http-gen` 当前以 IDL 项目为输入，主要生成 Go 语言服务端和客户端代码。IDL 中已经包含 HTTP 接口文档所需的核心信息，包括项目元信息、RPC 方法、请求路径、请求参数、响应类型、字段必填性、枚举、注释和自定义注解。
 
-本次目标是在现有代码生成能力之外，新增从 IDL 项目生成接口文档的能力。第一阶段先支持 OpenAPI 3.0，保留 Swagger 2.0 的命令行入口设计。
+本次目标是在现有代码生成能力之外，新增从 IDL 项目生成接口文档的能力，只支持 OpenAPI 3.0。
 
 ## 命令行目标
 
-新增两个独立开关：
+新增独立开关：
 
 ```bash
 gs-http-gen --openapi --output ./docs
-gs-http-gen --swagger --output ./docs
 ```
 
-第一阶段实现：
-
 - `--openapi`：生成 OpenAPI 3.0 JSON 文档。
-- `--swagger`：预留 Swagger 2.0 开关，第一阶段可以返回明确的未支持错误。
 
 文档生成命令作为单独模式使用，不和代码生成命令混合：
 
-- `--openapi` 和 `--swagger` 互斥。
-- `--openapi` / `--swagger` 不与 `--server` / `--client` 混用。
+- `--openapi` 不与 `--server` / `--client` 混用。
 - 开启文档生成时不执行 `--language` 对应的代码生成器。
 
 输出文件名按常见约定：
 
 - OpenAPI 3.0：`openapi.json`
-- Swagger 2.0：`swagger.json`
 
 `--output` 仍表示输出目录，默认当前目录。第一阶段只负责生成文档文件，不额外校验生成结果是否符合 OpenAPI 规范。
 
@@ -164,7 +158,6 @@ IDL 类型到 OpenAPI schema 的基本映射：
 
 第一阶段暂不处理以下内容：
 
-- Swagger 2.0 实际文档生成。
 - YAML 输出。
 - `validate` 表达式到 `minimum`、`maximum`、`minLength`、`maxLength`、`pattern` 等 OpenAPI 约束的转换。
 - 根据错误码枚举自动生成非 200 response。
@@ -173,7 +166,7 @@ IDL 类型到 OpenAPI schema 的基本映射：
 
 ## 建议实现路径
 
-1. 在 `main.go` 中增加 `--openapi` 和 `--swagger` 开关，并校验它们与 `--server` / `--client` 的互斥关系。
+1. 在 `main.go` 中增加 `--openapi` 开关，并校验它与 `--server` / `--client` 的互斥关系。
 2. 新增独立文档生成入口，例如 `gen/docgen`，避免把文档生成伪装成某个 `--language` 代码生成器。
 3. 新增 `gen/docgen/openapi` 包，直接基于 `httpidl.ParseDir` 生成 OpenAPI 文档。
 4. 实现 OpenAPI 内部结构体，并使用 `encoding/json` 输出带缩进的 `openapi.json`。

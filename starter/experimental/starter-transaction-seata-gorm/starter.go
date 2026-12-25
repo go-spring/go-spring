@@ -58,8 +58,8 @@ import (
 	seatasql "github.com/seata/seata-go/pkg/datasource/sql"
 	"github.com/seata/seata-go/pkg/tm"
 	"go-spring.org/cloud/actuator/health"
-	"go-spring.org/cloud/governance"
 	"go-spring.org/cloud/governance/capability/label"
+	"go-spring.org/cloud/governance/dataplane/outbound"
 	"go-spring.org/log"
 	"go-spring.org/spring/conf"
 	"go-spring.org/spring/gs"
@@ -88,7 +88,7 @@ func init() {
 		// needed.
 		return conf.BindEach(p, "${spring.transaction.seata.datasource}", func(name string, c Config) error {
 			beanName := "seata." + name
-			r.Provide(func(ctx *gs.ContextProvider, runtime *governance.Runtime, client *seataclient.Client) (*gormcore.DB, error) {
+			r.Provide(func(ctx *gs.ContextProvider, runtime *outbound.Runtime, client *seataclient.Client) (*gormcore.DB, error) {
 				return newDB(ctx.Context, c, runtime, client)
 			}).Name(beanName).Destroy((*gormcore.DB).Destroy)
 
@@ -107,7 +107,7 @@ func init() {
 // that keeps a statement inside a global transaction to one attempt. The
 // The Client parameter is injected for ordering — the seata client's sql.Init
 // registers the driver before the datasource opens — and is not called.
-func newDB(ctx context.Context, c Config, runtime *governance.Runtime, _ *seataclient.Client) (*gormcore.DB, error) {
+func newDB(ctx context.Context, c Config, runtime *outbound.Runtime, _ *seataclient.Client) (*gormcore.DB, error) {
 	if c.Addr == "" {
 		return nil, errutil.Explain(nil, "seata datasource: addr must be set")
 	}

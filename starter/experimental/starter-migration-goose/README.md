@@ -50,5 +50,5 @@ directives); the Down halves are never executed (forward-only).
   gorm dialector; anything else fails fast).
 - For a self-contained single binary, copy the embedded migrations to a temp
   dir at startup and point `dir` there.
-- See [example/](example/) for a runnable end-to-end demo (in-memory sqlite,
+- See [examples/basic/wiring_test.go/](examples/basic/wiring_test.go/) for a runnable end-to-end demo (in-memory sqlite,
   startup apply + idempotency self-assertions, `check.sh` smoke).

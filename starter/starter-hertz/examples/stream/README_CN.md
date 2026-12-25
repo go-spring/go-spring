@@ -1,5 +1,7 @@
 # starter-hertz Example
 
+[English](README.md) | [中文](README_CN.md)
+
 单实例，用 hertz 的 body 流式输出（`SetBodyStream` 接一根 pipe）提供 server-sent-events 流。`GET /ticks`
 逐个发出 N 个事件，然后结束响应。starter 只拥有监听器——而它的写超时约束的是整个响应，所以这个实例
 把它调大了。
@@ -51,8 +53,6 @@ spring.hertz.api.write-timeout=60s
 `conf/app.properties`：
 
 ```properties
-spring.http.server.enabled=false
-
 spring.hertz.api.addr=127.0.0.1:8056
 spring.hertz.api.write-timeout=60s
 ```
@@ -84,6 +84,6 @@ curl -i 'http://127.0.0.1:8056/ticks?count=11'
 ./check.sh
 ```
 
-`check.sh` 通过 `scripts/smoke/lib.sh` 构建并运行示例。示例用 `gs.RunSmoke` 自断言上面每个功能，
+`check.sh` 通过 `scripts/smoke/lib.sh` 构建并运行示例。示例用 `smoke.Main` 自断言上面每个功能，
 最后打印 `SMOKE OK`；`check.sh` 要求这个 marker，然后确认优雅退出后 8056 端口不再接受连接。
 退出码 0 表示通过。不需要任何外部服务。

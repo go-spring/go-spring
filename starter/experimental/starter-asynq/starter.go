@@ -21,7 +21,7 @@ import (
 
 	"github.com/hibiken/asynq"
 	"go-spring.org/cloud/actuator/health"
-	"go-spring.org/cloud/governance"
+	"go-spring.org/cloud/governance/dataplane/outbound"
 	observability "go-spring.org/cloud/governance/dataplane/outbound/observe"
 	"go-spring.org/spring/conf"
 	"go-spring.org/spring/gs"
@@ -41,7 +41,7 @@ func init() {
 	// is never nil. Which Driver an instance uses is the config's call: an
 	// application that contributes its own names it in the entry's ${driver}
 	// key; nothing is displaced implicitly.
-	gs.Provide(func() Driver { return DefaultDriver{} }).Name("asynq.driver")
+	gs.Provide(func() Driver { return DefaultDriver{} }).Name("DefaultDriver")
 
 	// Register one Asynq instance per entry under "${spring.asynq}". The prefix
 	// names the implementation, so there is no `backend` discriminator: every
@@ -50,7 +50,12 @@ func init() {
 	// (default off — a long-running worker is an opt-in, per the starter
 	// conventions).
 	gs.Module(gs.OnProperty("spring.asynq"), func(r gs.BeanProvider, p flatten.Storage) error {
-		return conf.BindEach(p, "${spring.asynq}", func(name string, c Config) error {
+		// `default-driver` is the one family-level key beside the entries: hidden
+		// from the binder through this Storage view, it reaches the entries as
+		// the `driver` tag's default. `${spring.asynq:=}`: a baseline that sets it
+		// for every app must not fail the apps that have no entry at all.
+		p = flatten.WithoutMapKeys(p, "spring.asynq", []string{"default-driver"})
+		return conf.BindEach(p, "${spring.asynq:=}", func(name string, c Config) error {
 			// The Driver param (index 2) is selected by the entry's ${driver} key:
 			// unset → the single Driver bean (an error when more than one is
 			// registered — then name the one to use); set → that bean name, and
@@ -99,7 +104,7 @@ func init() {
 // manager is required — the container supplies it via the runtime —
 // so a bundle carrying none is a construction error, never a graceful
 // downgrade.
-func newClient(ctx *gs.ContextProvider, c Config, d Driver, runtime *governance.Runtime, obsFactory observability.Metrics) (*Client, error) {
+func newClient(ctx *gs.ContextProvider, c Config, d Driver, runtime *outbound.Runtime, obsFactory observability.Metrics) (*Client, error) {
 	connOpt, err := d.RedisConnOpt(ctx.Context, c)
 	if err != nil {
 		return nil, err

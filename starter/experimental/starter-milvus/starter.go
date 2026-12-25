@@ -20,7 +20,7 @@ import (
 	"context"
 
 	"go-spring.org/cloud/actuator/health"
-	"go-spring.org/cloud/governance"
+	"go-spring.org/cloud/governance/dataplane/outbound"
 	"go-spring.org/spring/conf"
 	"go-spring.org/spring/gs"
 	"go-spring.org/stdlib/errutil"
@@ -72,7 +72,7 @@ func init() {
 //
 // cp carries the application context gs injects into a constructor (a bare
 // context.Context is not an injectable bean).
-func newClient(cp *gs.ContextProvider, c Config, runtime *governance.Runtime) (*Client, error) {
+func newClient(cp *gs.ContextProvider, c Config, runtime *outbound.Runtime) (*Client, error) {
 	ctx := cp.Context
 	w, err := NewClient(ctx, c, runtime)
 	if err != nil {

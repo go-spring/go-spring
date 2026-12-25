@@ -2,7 +2,7 @@
 
 详细使用参考。总览见 [README_CN.md](README_CN.md)。所有行为声明均已对照 starter 源码
 （`starter.go`、`client.go`、`driver.go`、`config.go`、`health/health.go`）与可运行的
-[example/](example/)（docker 门控冒烟：`example/check.sh`）核实。**asynq 自身语义——
+[examples/basic/wiring_test.go/](examples/basic/wiring_test.go/)（docker 门控冒烟：`examples/basic/wiring_test.go/check.sh`）核实。**asynq 自身语义——
 任务类型、重试、调度、队列、Inspector——见 [asynq 官方文档](https://github.com/hibiken/asynq)**；
 本文只写 go-spring 的增量（装配、观测、健康检查）。
 
@@ -17,8 +17,8 @@ worker `*Server` 仅当 `<name>.server.enabled=true`
 
 ## 1. 完整工程示例
 
-单实例双角色：生产者投递 `example:greet` 任务，worker（配置中开启）执行，断言往返成功后
-进程自退出——与 [example/main.go](example/main.go) 同构。文件树：
+单实例双角色：生产者投递 `examples/basic/wiring_test.go:greet` 任务，worker（配置中开启）执行，断言往返成功后
+进程自退出——与 [examples/basic/wiring_test.go/main.go](examples/basic/wiring_test.go/main.go) 同构。文件树：
 
 ```
 demo/
@@ -29,7 +29,7 @@ demo/
 └── docker-compose.yml          # redis:7
 ```
 
-**go.mod**（关键依赖——见 `example/go.mod`）：
+**go.mod**（关键依赖——见 `examples/basic/wiring_test.go/go.mod`）：
 
 ```
 module demo
@@ -61,7 +61,7 @@ import (
     _ "go-spring.org/starter-actuator"
 )
 
-const taskType = "example:greet"
+const taskType = "examples/basic/wiring_test.go:greet"
 
 // Service 持有生产者与 worker bean。autowire tag 是实例名与派生的 server bean
 // 名（"<name>:server"）。
@@ -74,7 +74,7 @@ type Service struct {
 var completed = make(chan string, 1)
 
 // Init 在 gs 字段注入两个 bean 之后运行——这是 worker 开始消费前注册 handler 的
-// 正确时机（gs 的 Rooter Init 阶段先于 Runner/server，见 example/main.go:49-55）。
+// 正确时机（gs 的 Rooter Init 阶段先于 Runner/server，见 examples/basic/wiring_test.go/main.go:49-55）。
 func (s *Service) Init() error {
     s.Server.RegisterHandler(taskType, handleGreet)
     return nil
@@ -128,7 +128,7 @@ spring.asynq.a.server.enabled=true
 spring.actuator.addr=:9370
 ```
 
-**docker-compose.yml**（复制自 `example/docker-compose.yml`）：
+**docker-compose.yml**（复制自 `examples/basic/wiring_test.go/docker-compose.yml`）：
 
 ```yaml
 services:
@@ -143,7 +143,7 @@ services:
 ```bash
 docker compose up -d
 go run .                          # 期望输出："Asynq round trip OK: hello asynq"
-./example/check.sh                # 完整冒烟：起 compose、运行、断言、拆除
+./examples/basic/wiring_test.go/check.sh                # 完整冒烟：起 compose、运行、断言、拆除
 curl -s :9370/healthz | grep asynq   # Redis 应答后 "asynq:a": UP
 ```
 
@@ -168,7 +168,7 @@ gs.Run()
   ├─ bean 装配：应用 bean 按实例名 autowire *Client / *Server
   ├─ ctor newClient（starter.go）：解析 RedisConnOpt，再由 NewClient 固定服务标签
   │    （label.ServiceLabel("asynq", addr)）并挂上 observer；ctor 注入必填的
-  │    *governance.Runtime（center），但 asynq client 没有 resilience 缝，
+  │    *outbound.Runtime（center），但 asynq client 没有 resilience 缝，
   │    故它不作用于本路径——无 Init 钩子
   ├─ ctor NewServer（starter.go）：asynq.NewServer(connOpt, Config{...})
   │    ——无 Init 钩子
@@ -201,7 +201,7 @@ gs.Run()
    span 名 `enqueue`、`messaging.system`/`messaging.operation` 标签、任务类型作
    `messaging.destination.name` detail），放到 ctx 上，自身不发射任何信号。
 3. 入队在 **observer** 下执行，而非 executor。`newClient` 注入必填的
-   `*governance.Runtime`（`center`）——治理家族唯一的注入点，client 正是从这一个对象上
+   `*outbound.Runtime`（`center`）——治理家族唯一的注入点，client 正是从这一个对象上
    读取其 resilience/fault 职权（`center.ResilienceClient()`、`center.FaultClient()`）——但 asynq 生产者
    client 没有可挂 resilience executor 的缝（client.go:57-59），故中心里的职权都不作用于本路径：
    既不限流也不重试，服务 `asynq:<addr>` 上的限流/熔断/故障规则从不被查询。observer 负责
@@ -234,7 +234,8 @@ gs.Run()
 | `..shutdown-timeout` | duration | 8s | worker 排空上限（`srv.Shutdown()`）；传给 `Stop` 的 ctx 不被使用——排空由该 timeout 兜底（client.go:176-183）。 | 过短 → 发布时在途任务被弃。 |
 | `..server.enabled` | bool | false | **worker 选配开关**。同时决定 `*Server` bean 是否存在——不开却 `autowire:"a:server"` 会在装配期失败。 | 注入 worker 但没开 → 容器报 bean 不存在。 |
 | `..health` | bool | true | 为实例注册 `asynq:<name>` 健康指示器（经新建 inspector 探 Redis）；false 让该实例不卷入聚合健康。 | false → 无指示器 bean，不再上报该 Redis 的就绪。 |
-| `..driver` | string | `""` | 按名指定装配该实例的 Driver bean。留空表示容器中唯一的 `Driver` bean——仅当只有内置 `DefaultDriver`（始终注册）时成立；应用自己注册了 `Driver` 后留空即歧义报错，须写明用哪个 bean。指定的 bean 不存在则启动失败。 | 存在多个 `Driver` bean 而留空 → 启动歧义报错（`found 2 beans for tag "" and type ...`）；每实例按名选定一个。 |
+| `..driver` | string | `""` | 按名指定装配该实例的 Driver bean。留空则取 `spring.asynq.default-driver`；它也留空则取容器中唯一的 `Driver` bean——仅当只有内置 `DefaultDriver`（始终注册）时成立；应用自己注册了 `Driver` 后留空即歧义报错，须写明用哪个 bean。指定的 bean 不存在则启动失败。 | 存在多个 `Driver` bean 而留空 → 启动歧义报错（`found 2 beans for tag "" and type ...`）；每实例按名选定一个。 |
+| `..default-driver` | string | `""` | 族级键，与条目并列（实例不能叫 `default-driver`）：所有自身 `driver` 留空的条目都经它指定的 Driver bean 构建。在公司基线里写一次，不用逐条目写；条目自己的 `driver` 可覆盖。 | 拼错 → 第一个继承它的条目启动失败。该键下写成 map → 启动报错。 |
 
 ---
 
@@ -244,7 +245,7 @@ gs.Run()
 
 ```bash
 docker compose up -d && go run .        # "Asynq round trip OK: hello asynq"
-./example/check.sh                      # 脚本化：compose -p gs-asynq-example、marker 断言
+./examples/basic/wiring_test.go/check.sh                      # 脚本化：compose -p gs-asynq-example、marker 断言
 ```
 
 ### 4.2 健康检查
@@ -282,7 +283,7 @@ grep -c "boom" <log>                     # handler 错误经 asynq 日志浮出
 
 入队路径不挂 resilience executor（见 §2.3 步骤 3）：服务 `asynq:<addr>` 上的治理规则——
 限流、熔断、注入故障——从不被查询，故 `Client.Enqueue` 总会触达 Redis。`newClient` 仍注入
-必填的 `*governance.Runtime`（`center`，治理家族唯一的注入点），但 asynq 生产者 client
+必填的 `*outbound.Runtime`（`center`，治理家族唯一的注入点），但 asynq 生产者 client
 没有可挂它的缝。
 
 ---
@@ -293,10 +294,10 @@ grep -c "boom" <log>                     # handler 错误经 asynq 日志浮出
 |------|----------|------|
 | 容器报 bean `a:server` 不存在 | 未开 `server.enabled`（worker 选配） | 设 `spring.asynq.<n>.server.enabled=true` 或去掉注入。 |
 | 任务投了没人跑 | worker 未开启；投到 `queues` 之外的队列；生产者与 worker 不同 `db` | 对齐配置；用 `asynq.Queue("<已列出>")` 投递。 |
-| 入队路径没有治理 | asynq 生产者 client 没有可挂 resilience executor 的缝，注入的 `*governance.Runtime` 无法作用（client.go:57-59） | 设计如此：调用只被观测（span/指标/访问日志），从不限流；观测路径请用 wrapper 的 `Enqueue`（client.go:71）。 |
+| 入队路径没有治理 | asynq 生产者 client 没有可挂 resilience executor 的缝，注入的 `*outbound.Runtime` 无法作用（client.go:57-59） | 设计如此：调用只被观测（span/指标/访问日志），从不限流；观测路径请用 wrapper 的 `Enqueue`（client.go:71）。 |
 | 能投递但健康 DOWN | `default` 队列从未创建 / ACL 限制 Inspector | 健康检查固定探 `default` 队列；确认 Redis 可达与权限。 |
 | 发布丢任务 | `shutdown-timeout` 短于在途任务 | 调到高于最长任务时长。 |
-| 启动报错 `found 2 beans for tag "" and type "...asynq.Driver"` | 应用注册了自己的 `Driver`，但有条目的 `driver` 留空；内置 `DefaultDriver` 也始终注册，容器不会替用户挑一个 | 给 bean 起名（`.Name("corp")`）并逐实例选用：每个要经它构建的实例写 `spring.asynq.<name>.driver = corp`（留空 = 容器中唯一的 Driver bean；指定的 bean 不存在则启动失败）。 |
+| 启动报错 `found 2 beans for tag "" and type "...asynq.Driver"` | 应用注册了自己的 `Driver`，但有条目的 `driver` 留空；内置 `DefaultDriver` 也始终注册，容器不会替用户挑一个 | 给 bean 起名（`.Name("corp")`）并选用它：写一次 `spring.asynq.default-driver = corp`，或只在要经它构建的实例上写 `spring.asynq.<name>.driver = corp`（留空 = 容器中唯一的 Driver bean；指定的 bean 不存在则启动失败）。 |
 
 ## 6. 设计体检表
 
@@ -312,6 +313,6 @@ grep -c "boom" <log>                     # handler 错误经 asynq 日志浮出
 - 生产者与 worker 共用一份 Config，真正共用的只有 addr/认证/tls；
   concurrency/queues/shutdown-timeout 是 worker 专属 key 却放顶层。
 - 提升的 `*asynq.Client` 方法（`EnqueueContext` 等）绕过观测 seam——容易误调；且 ctor 注入的
-  必填 `*governance.Runtime` 在 asynq 生产者 client 上没有可作用的缝，本路径暂未使用该参数。
+  必填 `*outbound.Runtime` 在 asynq 生产者 client 上没有可作用的缝，本路径暂未使用该参数。
 - 实例级观测 key 只有偏离绑定默认值（brief/512/无 skip）才算"已设置"——这是按差异
   合并的代价，与 starter-s3 相同。

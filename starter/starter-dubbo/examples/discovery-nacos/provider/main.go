@@ -17,12 +17,15 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
 
+	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/spring/gs"
+	StarterDubbo "go-spring.org/starter-dubbo"
 )
 
 // The provider is a long-lived process: gs.Run() starts the Dubbo server
@@ -34,6 +37,24 @@ func main() {
 	_ = os.Unsetenv("TERM")
 	_ = os.Unsetenv("TERM_SESSION_ID")
 	gs.Run()
+}
+
+// apiServer registers this example's services on a server built by
+// Assembly.NewServer.
+type apiServer struct {
+	asm *StarterDubbo.Assembly
+}
+
+func (s *apiServer) Build(ctx context.Context, name string, config StarterDubbo.ServerConfig, _ *inbound.Runtime) (*StarterDubbo.Instance, error) {
+	instance, err := s.asm.NewServer(name, config)
+	if err != nil {
+		return nil, err
+	}
+	n := instance.Native
+	if err := register(n); err != nil {
+		return nil, err
+	}
+	return instance, nil
 }
 
 // init sets the working directory of the application to the directory

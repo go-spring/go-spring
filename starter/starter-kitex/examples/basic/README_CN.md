@@ -1,16 +1,18 @@
 # starter-kitex 示例
 
-在 `spring.kitex` 下配置一个 Kitex server。starter 不注册服务、不装中间件：应用提供
-`RegisterFunc`（注册服务）与 `OptionsFunc`（原生 server middleware 和 TTHeader meta handler）。
+在 `spring.kitex` 下配置一个 Kitex server。starter 不注册服务、不装中间件：应用提供一个
+名为 `kitex` 的 `Server` bean（注册服务，并安装原生 server middleware 和 TTHeader meta handler）。
 不使用注册中心，也不需要 docker，客户端直接连 `host:port`。
 
 ## 功能
 
 - **一个 server**：监听 `:8888`，服务名 `echo-api`
-- **注入 `RegisterFunc`**：`Greeter` 是 Go-Spring bean，被注入到 `RegisterFunc` 构造函数
+- **注入 `Server`**：`Greeter` 是 Go-Spring bean，被注入到 `Server` 构造函数
   以及它注册的 handler 中，所以配置的问候词会出现在响应里
-- **`OptionsFunc`**：返回 `server.WithMiddleware(countingServerMW)` 与 TTHeader meta handler；
-  starter 把它们追加在配置生成的 option 之后
+- **原生 option**：`Build` 把 `server.WithMiddleware(countingServerMW)` 与 TTHeader meta handler 交给
+  `NewInstance`，由它追加在配置生成的 option 之后
+- **bean 名为 `kitex`**：每进程一个 server，进程里必须有且只有一个叫这个名字的 `Server` bean；
+  没有的话进程校验失败
 - **server middleware**：`countingServerMW` 通过原生 `server.WithMiddleware` 安装，围绕每次
   handler 调用执行
 - **client middleware**：`countingClientMW` 通过原生 `client.WithMiddleware` 安装，围绕客户端的
@@ -18,7 +20,7 @@
 - **业务错误**：`fail` 请求返回 `kerrors.NewBizStatusError(12001, ...)`；客户端用
   `kerrors.FromBizStatusError` 读回。Kitex 通过 TTHeader 传输错误码，因此两端都安装了
   `transmeta` handler
-- **优雅停机**：示例通过 `gs.RunSmoke` 退出，`check.sh` 随后断言 listener 已释放
+- **优雅停机**：示例通过 `smoke.Main` 退出，`check.sh` 随后断言 listener 已释放
 - **Thrift 桩代码**：`idl/echo.thrift` 由 `scripts/gen-code.sh` 编译到 `kitex_gen/`；
   生成物属于示例，不属于 starter
 

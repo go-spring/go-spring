@@ -24,6 +24,16 @@ import "go-spring.org/starter-pulsar/common"
 type ConsumerConfig struct {
 	common.ConnConfig
 
+	// Driver names this direction's [Driver] bean that assembles the instance,
+	// selected by bean name. An entry that does not set it inherits the
+	// implementation's family-level key `spring.pulsar.consumer.default-driver` (set
+	// once for every entry — the form an organization's baseline uses for "all
+	// our pulsar instances share a driver"); an empty value means the single Driver
+	// bean in the container — fine while the bundled [DefaultDriver] is the only
+	// one, an error once a company contributes its own. Naming a bean that does
+	// not exist fails construction.
+	Driver string `value:"${driver:=${spring.pulsar.consumer.default-driver:=}}"`
+
 	// Group is the subscription name, required.
 	Group string `value:"${group}" expr:"$ != ''"`
 

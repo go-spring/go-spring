@@ -3,20 +3,26 @@
 [English](README.md) | [中文](README_CN.md)
 
 Runs Echo inside a Go-Spring application: one server per configured entry. The starter
-decides which servers exist, where they listen and how they time out; the application mounts
-its routes and middleware on the engine each server hands it. Design notes live in the
-package docs (`go doc go-spring.org/starter-echo`).
+decides which servers exist, where they listen and how they time out; the application's
+`Server` bean builds each server and mounts its routes and middleware. Design notes live in
+the package docs (`go doc go-spring.org/starter-echo`).
 
 ## Quick start
 
 ```go
+type apiServer struct{}
+
+func (apiServer) Build(ctx context.Context, name string, config StarterEcho.Config, runtime *inbound.Runtime) (*StarterEcho.Instance, error) {
+	instance, err := StarterEcho.NewInstance(config)
+	if err != nil {
+		return nil, err
+	}
+	instance.Echo.GET("/ping", func(c echo.Context) error { return c.String(http.StatusOK, "pong") })
+	return instance, nil
+}
+
 func init() {
-	gs.Provide(func() StarterEcho.RegisterFunc {
-		return func(name string, s *StarterEcho.Server) error {
-			s.Echo().GET("/ping", func(c echo.Context) error { return c.String(http.StatusOK, "pong") })
-			return nil
-		}
-	})
+	gs.Provide(func() StarterEcho.Server { return apiServer{} }).Name("api")
 }
 ```
 
@@ -31,7 +37,6 @@ spring.echo.api.addr=127.0.0.1:8000
 | Key | Default | Description |
 | --- | --- | --- |
 | `spring.echo.<name>.addr` | — (required) | listen address; the server does not exist without it |
-| `spring.echo.<name>.register-func` | — | name of the `RegisterFunc` bean that mounts this server's routes. Empty means the single `RegisterFunc` bean in the container — an error once several are registered |
 | `spring.echo.<name>.read-timeout` | `5s` | HTTP read timeout (also bounds header reads) |
 | `spring.echo.<name>.write-timeout` | `5s` | HTTP write timeout |
 | `spring.echo.<name>.idle-timeout` | `60s` | idle keep-alive timeout |
@@ -42,58 +47,70 @@ spring.echo.api.addr=127.0.0.1:8000
 
 The server bean is named `<name>`.
 
-## Registering routes
+The starter builds a bare `echo.New()` engine: it registers no route and installs no middleware,
+not even recovery. Everything the engine serves is the application's.
 
-`RegisterFunc func(name string, s *Server) error` is the only code seam, and it is required:
-a configured server without one fails at startup. It is called once per entry with the
-entry's name and the live `*Server`, and the engine it returns from `Server.Echo()` is
-mutable — routes, middleware and per-engine tuning all live in the register function. The
-listener, timeouts and TLS stay in `Config`, owned by the starter.
+## Building the server
+
+`Server` is the only code seam:
 
 ```go
-gs.Provide(func(repo *Repo) StarterEcho.RegisterFunc {
-	return func(name string, s *StarterEcho.Server) error {
-		s.Echo().GET("/greet", func(c echo.Context) error { return c.String(200, repo.Greet()) })
-		return nil
-	}
-})
+type Server interface {
+	Build(ctx context.Context, name string, config Config, runtime *inbound.Runtime) (*Instance, error)
+}
 ```
 
-The entry's `register-func` key selects the bean; an empty key means the single
-`RegisterFunc` bean in the container. Two shapes:
+It is called once per entry with the entry's name and `Config`, and returns the server
+ready to serve; the starter wraps it as the entry's `ServerStarter`, which owns the
+lifecycle. Every entry `spring.echo.<name>` requires exactly one `Server` bean, named
+`<name>`; an entry without one fails construction. There is no selection key. The bundled
+`NewInstance` — the standard assembly of a bare engine, an `http.Server` configured from
+`Config` and TLS — is not registered as a bean; an application's `Server` bean calls it
+inside `Build` and mounts routes on what comes back. Because `Server` is a bean type, it
+injects whatever the routes need.
 
-- **One dispatcher.** One bean; every entry omits `register-func` and the function switches
-  on `name`.
-- **One bean per server.** N named beans; each entry names its own.
+Two customization shapes:
 
-The shapes cannot be mixed through the empty key: once more than one `RegisterFunc` bean
-exists, an entry that omits `register-func` is an ambiguity error.
+- **ADD to the default.** Call `NewInstance`, then mount routes, middleware and engine
+  tuning on `Instance.Echo`. This is the quick-start shape.
+- **REPLACE.** Build the `Instance` your own way — your own `echo.Echo`, your own
+  `*http.Server`, a wrapped listener — and return it from your `Server` bean. You own what
+  the standard assembly would have done; the lifecycle stays with the starter (`Run` binds
+  before the ready signal, `Stop` drains).
+
+Per-server differences live in `Config`; a server with different routes is a different
+`Server` bean. Never branch on `name` inside a `Server` bean —
+`scripts/check-driver-name.sh` rejects it.
 
 ## Examples
 
 | Directory | What it shows |
 | --- | --- |
-| [`examples/basic`](examples/basic/) | one server: a `RegisterFunc` bean that mounts routes and the application's own middleware on `Server.Echo()` |
-| [`examples/middleware`](examples/middleware/) | one server with a middleware chain the application wrote itself — recovery, request ID, access log and CORS; shows that the starter ships none of them, recovery included |
-| [`examples/tls`](examples/tls/) | one server over mutual TLS configured through `spring.echo.tls.tls`; certificates are generated at startup, a client without one is rejected and a plaintext request never reaches the route |
-| [`examples/multi-server-dispatch`](examples/multi-server-dispatch/) | the centralized shape: TWO servers and a single `RegisterFunc` dispatching on the entry name; same two instances as above, no `register-func` keys |
-| [`examples/multi-server-named-register`](examples/multi-server-named-register/) | TWO servers, each selecting its own named `RegisterFunc` via `register-func`; selection is explicit config, so neither instance can pick up the other's routes |
+| [`examples/basic`](examples/basic/) | the simplest shape: one server, one `Server` bean, two routes |
+| [`examples/middleware`](examples/middleware/) | the application's own middleware chain — recovery, request ID, access log and CORS, all hand-written, since the starter ships none |
+| [`examples/tls`](examples/tls/) | mutual TLS from configuration alone: the entry's `tls` block, with `ca-file` requiring client certificates; certificates are generated at startup, and a client without one is rejected |
+| [`examples/multi-server-shared-routes`](examples/multi-server-shared-routes/) | two servers with the same routes: one server type registered under both entry names, since the bean must carry the entry's name; `api` and `admin` differ only in `addr` |
+| [`examples/multi-server-different-routes`](examples/multi-server-different-routes/) | two servers with different routes, each built by the server bean that carries its own name; a bean only ever serves the entry it is named after |
 | [`examples/validation`](examples/validation/) | binding and validation are the framework's: `c.Bind` with `json` / `query` tags and a validator the application installs on the engine, with a 400 JSON body naming the failed field; the starter validates nothing |
-| [`examples/observability`](examples/observability/) | OpenTelemetry configured once in `spring.observability`: trace propagation, spans on stdout and Prometheus `/metrics` on the actuator port; the application's line is one `otelhttp` middleware on the engine, and the README says why echo can mount it there |
+| [`examples/observability`](examples/observability/) | OpenTelemetry configured once in `spring.observability`: trace propagation, spans on stdout and Prometheus `/metrics` on the actuator port; the application's line is one `otelhttp` middleware on the engine |
 | [`examples/stream`](examples/stream/) | server-sent events written and flushed per event, then the response ends; shows why a streaming instance raises `write-timeout`, which bounds the whole response |
 | [`examples/idl`](examples/idl/) | an API defined in `idl/greet.idl` and served through `gs-http-gen`: generated binding, validation and OpenAPI document, with a ~40-line echo adapter as the only framework-specific code; `check.sh` proves the committed generated code is current |
 
 ## Lifecycle
 
-A misconfigured TLS block, an error from `RegisterFunc` or a configured server without a
-`RegisterFunc` fails at construction. `Run` binds the listener immediately — a port conflict
-fails at startup — and serves after the readiness signal. `Stop` drains in-flight requests
-through `http.Server.Shutdown`, so the listener is released when the server stops.
+A misconfigured TLS block or an error from the `Server` fails at construction. `Run` binds
+the listener immediately — a port conflict fails at startup — and serves after the readiness
+signal. `Stop` drains in-flight requests through `http.Server.Shutdown`, so the listener is
+released when the server stops.
 
 ## Limits worth knowing
 
-- **The engine is bare.** Recovery, tracing, metrics, request IDs, CORS, compression,
-  security headers, health routes and governance are not built in. Add them in your
-  `RegisterFunc`.
-- **Timeouts are server-wide.** They are properties of the listener the starter owns, so
-  there is no per-route override.
+- **No policy is built in.** Recovery, tracing, request IDs, CORS, compression, security headers,
+  health routes and governance belong to the application's `Server`, which means them; `echo.New()`
+  is the bare engine, so nothing is logged or recovered unless the application mounts it.
+- **Two server starters in one process must not share a port.** The application assigns
+  non-conflicting addresses.
+- **`ca-file` means mTLS.** Setting it requires and verifies client certificates; leave it empty
+  for plain TLS.
+- **Timeouts are server-wide.** They are properties of the listener the standard assembly owns;
+  a server that replaces the assembly owns them.

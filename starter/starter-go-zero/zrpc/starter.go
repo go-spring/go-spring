@@ -17,30 +17,50 @@
 package StarterGoZeroZRPC
 
 import (
+	"go-spring.org/cloud/governance/dataplane/inbound"
+	"go-spring.org/log"
+	"go-spring.org/spring/conf"
 	"go-spring.org/spring/gs"
 	"go-spring.org/spring/starter"
+	"go-spring.org/stdlib/errutil"
+	"go-spring.org/stdlib/flatten"
 )
 
 func init() {
-	// Component declares what this starter contributes: one server under the
-	// go-zero-zrpc family prefix. zrpc holds one server per process, so the key
-	// has no instance name.
+	// go-zero zrpc holds one server per process, so the key has no instance
+	// name.
 	starter.Component("go-zero-zrpc",
 		starter.Kind("go-zero-zrpc"),
 		starter.Claims("${spring.go-zero-zrpc}", ""),
 		starter.Config[Config](),
 	)
 
-	// One gs.Server bean under "${spring.go-zero-zrpc}", exported so the
-	// application never wires the server lifecycle itself. The RegisterFunc is
-	// required: a configured server without one fails at dependency resolution
-	// instead of silently serving nothing. A process with no go-zero-zrpc
-	// configuration registers no beans.
-	gs.Provide(NewServer,
-		gs.IndexArg(0, gs.TagArg("${spring.go-zero-zrpc}")),
-		gs.IndexArg(1, gs.TagArg("?")),
-		gs.IndexArg(2, gs.TagArg("?")),
-	).Condition(gs.OnProperty("spring.go-zero-zrpc")).
-		Name("go-zero-zrpc").
-		As[gs.Server]()
+	// One gs.Server bean under "${spring.go-zero-zrpc}", built by the [Server]
+	// bean named "go-zero-zrpc". A process with no go-zero-zrpc configuration
+	// registers no beans.
+	gs.Module(gs.OnProperty("spring.go-zero-zrpc"), func(r gs.BeanProvider, p flatten.Storage) error {
+		var c Config
+		if err := conf.Bind(p, &c, "${spring.go-zero-zrpc}"); err != nil {
+			return err
+		}
+		r.Provide(newServer,
+			gs.IndexArg(1, gs.ValueArg(c)),
+			gs.IndexArg(2, gs.TagArg("go-zero-zrpc")),
+		).Name("go-zero-zrpc")
+		return nil
+	})
+}
+
+// newServer builds the gs.Server through the [Server] bean named
+// "go-zero-zrpc".
+func newServer(ctx *gs.ContextProvider, c Config, server Server, runtime *inbound.Runtime) (gs.Server, error) {
+	instance, err := server.Build(ctx.Context, "go-zero-zrpc", c, runtime)
+	if err != nil {
+		log.Error(ctx.Context, log.TagAppDef, err, "go-zero zrpc create server failed")
+		return nil, errutil.Explain(err, "go-zero zrpc: create server")
+	}
+	if instance == nil {
+		return nil, errutil.Explain(nil, "go-zero zrpc: server bean returned a nil instance")
+	}
+	return NewServerStarter("go-zero-zrpc", instance), nil
 }

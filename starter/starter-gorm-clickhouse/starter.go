@@ -31,8 +31,8 @@ import (
 	ch "github.com/ClickHouse/clickhouse-go/v2"
 	"go-spring.org/cloud/actuator/health"
 	"go-spring.org/cloud/discovery"
-	"go-spring.org/cloud/governance"
 	"go-spring.org/cloud/governance/capability/label"
+	"go-spring.org/cloud/governance/dataplane/outbound"
 	"go-spring.org/cloud/governance/dataplane/outbound/loadbalance"
 	"go-spring.org/log"
 	"go-spring.org/spring/conf"
@@ -68,7 +68,7 @@ func init() {
 			return err
 		}
 		for name, c := range claimed {
-			r.Provide(func(ctx *gs.ContextProvider, runtime *governance.Runtime) (*gormcore.DB, error) {
+			r.Provide(func(ctx *gs.ContextProvider, runtime *outbound.Runtime) (*gormcore.DB, error) {
 				spec, err := build(ctx.Context, c, runtime)
 				if err != nil {
 					return nil, err
@@ -99,9 +99,19 @@ func init() {
 // endpoint set takes effect without a restart. In mesh mode a sidecar owns
 // discovery+LB, so the configured Addr is used as-is. When c.ServiceName is
 // empty this is a plain DSN dial, unchanged from before.
-func build(ctx context.Context, c Config, runtime *governance.Runtime) (gormcore.Spec, error) {
+func build(ctx context.Context, c Config, runtime *outbound.Runtime) (gormcore.Spec, error) {
 	if c.Addr == "" && c.ServiceName == "" {
 		return gormcore.Spec{}, errutil.Explain(nil, "gorm clickhouse: one of addr or service-name must be set")
+	}
+
+	// When in-process discovery owns the address, a configured addr can never
+	// take effect — say so instead of dropping it silently. (In mesh mode the
+	// sidecar owns discovery, so it is the service-name that is ignored; that
+	// is the documented, shared-config case and stays quiet.)
+	if runtime.UsesDiscovery(c.ServiceName) && c.Addr != "" {
+		log.Warn(ctx, log.TagAppDef, "gorm clickhouse: addr is ignored for an instance with a service-name: the address is resolved via service discovery",
+			log.String("addr", c.Addr),
+			log.String("service_name", c.ServiceName))
 	}
 
 	log.Debug(ctx, log.TagAppDef, "creating gorm clickhouse client", func() []log.Field {

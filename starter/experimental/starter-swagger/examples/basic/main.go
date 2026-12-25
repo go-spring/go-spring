@@ -1,0 +1,114 @@
+/*
+ * Copyright 2025 The Go-Spring Authors.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+package main
+
+import (
+	"context"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"strings"
+	"time"
+
+	"go-spring.org/cloud/governance/dataplane/inbound"
+	"go-spring.org/log"
+	"go-spring.org/spring/gs"
+	"go-spring.org/cloud/smoke"
+	StarterHTTPServer "go-spring.org/starter-http-server"
+	StarterSwagger "go-spring.org/starter-swagger"
+)
+
+func init() {
+	// The swagger starter contributes the Swagger UI as an endpoint.Endpoint
+	// (auto-mounted by the actuator) and as a concrete *StarterSwagger.UI. This
+	// example does not run the actuator, so the net/http server's Server bean
+	// mounts the UI's subtree on the mux itself.
+	gs.Provide(func(ui *StarterSwagger.UI) StarterHTTPServer.Server { return &apiServer{ui} }).Name("api")
+}
+
+// apiServer is the net/http server's Server bean: the standard assembly, then
+// the Swagger UI's subtree mounted on the mux.
+type apiServer struct {
+	ui *StarterSwagger.UI
+}
+
+func (d *apiServer) Build(ctx context.Context, name string, config StarterHTTPServer.Config, runtime *inbound.Runtime) (*StarterHTTPServer.Instance, error) {
+	s, err := StarterHTTPServer.NewInstance(config)
+	if err != nil {
+		return nil, err
+	}
+	s.ServeMux.Handle(d.ui.Path(), d.ui)
+	return s, nil
+}
+
+func main() {
+	smoke.Main(func() {
+		time.Sleep(time.Millisecond * 500)
+		runTest()
+	}, "Follow the README commands in another terminal.")
+}
+
+func runTest() {
+	ctx := context.Background()
+
+	// Feature 1: the UI shell is served at the base path and references the
+	// Swagger UI assets plus our own spec URL.
+	page := mustGet(ctx, "http://127.0.0.1:9696/swagger/")
+	if !strings.Contains(page, "swagger-ui") || !strings.Contains(page, "openapi.json") {
+		log.Error(ctx, log.TagAppDef, fmt.Errorf("UI page missing expected markers: %q", page), "UI page missing expected markers", log.String("page", page))
+		os.Exit(1)
+	}
+	fmt.Println("Response from server: /swagger/ served the Swagger UI shell")
+
+	// Feature 2: index.html resolves to the same shell.
+	if idx := mustGet(ctx, "http://127.0.0.1:9696/swagger/index.html"); !strings.Contains(idx, "swagger-ui") {
+		log.Error(ctx, log.TagAppDef, fmt.Errorf("index.html missing UI markers: %q", idx), "index.html missing UI markers", log.String("idx", idx))
+		os.Exit(1)
+	}
+	fmt.Println("Response from server: /swagger/index.html served the same shell")
+
+	// Feature 3: the generated OpenAPI document is served verbatim.
+	spec := mustGet(ctx, "http://127.0.0.1:9696/swagger/openapi.json")
+	if !strings.Contains(spec, "\"openapi\"") || !strings.Contains(spec, "Greeter API") {
+		log.Error(ctx, log.TagAppDef, fmt.Errorf("spec missing expected content: %q", spec), "spec missing expected content", log.String("spec", spec))
+		os.Exit(1)
+	}
+	fmt.Println("Response from server: /swagger/openapi.json served the OpenAPI document")
+
+}
+
+// mustGet fetches url and returns its body, exiting the process on any error or
+// non-200 status so the smoke test fails loudly.
+func mustGet(ctx context.Context, url string) string {
+	resp, err := http.Get(url)
+	if err != nil {
+		log.Error(ctx, log.TagAppDef, err, "GET", log.String("url", url))
+		os.Exit(1)
+	}
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(resp.Body)
+	if resp.StatusCode != http.StatusOK {
+		log.Error(ctx, log.TagAppDef, fmt.Errorf("GET %s status=%d body=%q", url, resp.StatusCode, string(body)), "GET", log.String("url", url), log.Int("status_code", resp.StatusCode), log.String("body", string(body)))
+		os.Exit(1)
+	}
+	return string(body)
+}
+
+// ----------------------------------------------------------------------------
+// Change working directory
+// ----------------------------------------------------------------------------

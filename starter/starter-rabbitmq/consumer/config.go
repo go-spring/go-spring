@@ -24,6 +24,16 @@ import "go-spring.org/starter-rabbitmq/common"
 type ConsumerConfig struct {
 	common.ConnConfig
 
+	// Driver names this direction's [Driver] bean that assembles the instance,
+	// selected by bean name. An entry that does not set it inherits the
+	// implementation's family-level key `spring.rabbitmq.consumer.default-driver` (set
+	// once for every entry — the form an organization's baseline uses for "all
+	// our rabbitmq instances share a driver"); an empty value means the single Driver
+	// bean in the container — fine while the bundled [DefaultDriver] is the only
+	// one, an error once a company contributes its own. Naming a bean that does
+	// not exist fails construction.
+	Driver string `value:"${driver:=${spring.rabbitmq.consumer.default-driver:=}}"`
+
 	// Topics are the queues to consume, at least one required.
 	Topics []string `value:"${topics}" expr:"len($) > 0"`
 }

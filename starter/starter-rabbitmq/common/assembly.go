@@ -47,8 +47,8 @@ const (
 // bridge all live here, so a company driver composes this instead of rewriting
 // them:
 //
-//	func (d CorpDriver) CreateConn(ctx context.Context, name string, c PublisherConfig, rt *governance.Runtime) (*amqp.Connection, error) {
-//		return common.Dial(ctx, name, c.ConnConfig, d.Observe)
+//	func (d CorpDriver) CreateConn(ctx context.Context, name string, config PublisherConfig, rt *outbound.Runtime) (*amqp.Connection, error) {
+//		return common.Dial(ctx, name, config.ConnConfig, d.Observe)
 //	}
 //
 // It does not probe: the opt-in startup probe runs in the direction bean

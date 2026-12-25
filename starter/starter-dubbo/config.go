@@ -54,14 +54,6 @@ type GlobalConfig struct {
 type ServerConfig struct {
 	Addr     string `value:"${addr}" expr:"$ != ''"`
 	Protocol string `value:"${protocol}" expr:"$ != ''"`
-
-	// RegisterFunc names the [RegisterFunc] bean that registers this server's
-	// services. Empty means the single RegisterFunc bean in the container — an
-	// error once the application contributes several, then name the one to
-	// use. Naming a bean that does not exist fails construction. One bean may
-	// serve several servers when its function dispatches on the name it is
-	// handed.
-	RegisterFunc string `value:"${register-func:=}"`
 }
 
 // configFile is the parsed native dubbogo.yaml: the koanf tree of the whole

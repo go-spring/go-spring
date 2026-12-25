@@ -135,6 +135,32 @@ func Parse(data string) (path []Segment, err error) {
 	return l.Path, nil
 }
 
+// ToColonPath converts a path into the colon syntax gin, echo and hertz route
+// on: /greet/{name} -> /greet/:name, /files/{path...} -> /files/*path. Unlike
+// Format's Colon style, a wildcard keeps its name and takes a "*" prefix, which
+// is what the three routers accept.
+func ToColonPath(data string) (string, error) {
+	path, err := Parse(data)
+	if err != nil {
+		return "", err
+	}
+	var sb strings.Builder
+	for _, s := range path {
+		sb.WriteString("/")
+		switch s.Type {
+		case Static:
+			sb.WriteString(s.Value)
+		case Param:
+			sb.WriteString(":")
+			sb.WriteString(s.Value)
+		case Wildcard:
+			sb.WriteString("*")
+			sb.WriteString(s.Value)
+		}
+	}
+	return sb.String(), nil
+}
+
 // ErrorListener implements a custom ANTLR error listener that records syntax errors.
 type ErrorListener struct {
 	*antlr.DefaultErrorListener

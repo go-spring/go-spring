@@ -25,12 +25,11 @@ import (
 	"testing"
 	"time"
 
+	"go-spring.org/log"
+	zapadapter "go-spring.org/log/adapters/zap"
+	"go-spring.org/stdlib/testing/assert"
 	"go.uber.org/zap"
 	"go.uber.org/zap/zapcore"
-
-	"go-spring.org/log"
-	"go-spring.org/log/adapters/zap"
-	"go-spring.org/stdlib/testing/assert"
 )
 
 // Tags are registered at package init, before TestMain refreshes the config.

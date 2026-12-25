@@ -1,8 +1,8 @@
 # starter-kitex TLS Example
 
-A standard thrift Kitex service served over TLS. The TLS side lives entirely in the `OptionsFunc`:
+A standard thrift Kitex service served over TLS. The TLS side lives entirely in the `Server` bean:
 it wraps a listener with `tls.NewListener`, switches to the gonet transport and hands the options to
-the starter; the client supplies a TLS-dialing `remote.Dialer` with the same transport. No starter
+`NewInstance`; the client supplies a TLS-dialing `remote.Dialer` with the same transport. No starter
 key changes, no registry, no docker. The certificates are generated at startup, so nothing secret is
 committed.
 
@@ -10,20 +10,21 @@ committed.
 
 ## What it teaches
 
-**1. TLS is an `OptionsFunc` concern, not a starter key.** The function owns the listener, so it
-owns TLS:
+**1. TLS is a `Server` bean concern, not a starter key.** The Server bean owns the
+listener, so it owns TLS:
 
 ```go
-gs.Provide(func() StarterKitex.OptionsFunc {
-    return func(c StarterKitex.Config) ([]server.Option, error) {
-        ln, _ := net.Listen("tcp", c.Addr)
-        return []server.Option{
-            server.WithTransServerFactory(gonet.NewTransServerFactory()),
-            server.WithTransHandlerFactory(gonet.NewSvrTransHandlerFactory()),
-            server.WithListener(tls.NewListener(ln, &tls.Config{Certificates: []tls.Certificate{cert}})),
-        }, nil
-    }
-})
+gs.Provide(func() StarterKitex.Server { return apiServer{} }).Name("kitex")
+
+func (apiServer) Build(ctx context.Context, name string, config StarterKitex.Config, runtime *inbound.Runtime) (*StarterKitex.Instance, error) {
+    ln, _ := net.Listen("tcp", config.Addr)
+    instance, _ := StarterKitex.NewInstance(config,
+        server.WithTransServerFactory(gonet.NewTransServerFactory()),
+        server.WithTransHandlerFactory(gonet.NewSvrTransHandlerFactory()),
+        server.WithListener(tls.NewListener(ln, &tls.Config{Certificates: []tls.Certificate{cert}})),
+    )
+    return instance, echoservice.RegisterService(instance.Server, &EchoServiceImpl{})
+}
 ```
 
 **2. The transport has to be gonet.** Kitex's default netpoll server converts the listener it is
@@ -53,7 +54,7 @@ the `tls.Conn` it created, so the example provides the small `tlsConn` wrapper u
 **4. A plaintext client is rejected in the handshake.** The server's TLS reader cannot parse thrift
 bytes as a ClientHello, so it closes the connection; the client call fails instead of succeeding.
 
-**5. Certificates are generated, not committed.** `certs.go` builds a CA and a server pair for
+**5. Certificates are generated, not committed.** `smoke/certs` builds a CA and a server pair for
 `localhost` / `127.0.0.1` and writes them under `certs/` (gitignored) before the application starts.
 
 ## What the self-test asserts
@@ -65,8 +66,8 @@ bytes as a ClientHello, so it closes the connection; the client call fails inste
 
 - `idl/echo.thrift`: the service
 - `kitex_gen/`: the generated stubs
-- `certs.go`: the certificate authority and the server pair
-- `main.go`: the extension functions, the handler and the self-test
+- `smoke/certs` (a shared package): the certificate authority and the server pair
+- `main.go`: the Server bean, the handler and the self-test
 - `conf/app.properties`: the server's addr and name
 
 ## Manual Testing

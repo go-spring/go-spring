@@ -20,101 +20,85 @@ import (
 	"context"
 	"net"
 
+	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	"go-spring.org/stdlib/errutil"
 	"google.golang.org/grpc"
 )
 
-// RegisterFunc registers the application's services on this server, after the
-// starter has built the *grpc.Server from Config and before it serves. It is
-// the switch that creates the server beans: without one there is nothing to
-// serve, so the starter registers no gs.Server at all.
-//
-// It is called once per ${spring.grpc.<name>} entry, and name is that entry's
-// name. Which bean an entry uses is explicit config, never a naming
-// convention: the entry's ${register-func} key names it, and an empty key means
-// the single RegisterFunc bean in the container (an error once several are
-// registered). A single bean therefore serves every instance when its function
-// dispatches on the name it is handed:
-//
-//	gs.Provide(func(svc *EchoService) StarterGRPCServer.RegisterFunc {
-//		return func(name string, s *StarterGRPCServer.Server) error {
-//			proto.RegisterEchoServiceServer(s.GRPC(), svc)
-//			return nil
-//		}
-//	})
-//
-// The *grpc.Server is built from [Config] (sizes, keepalive, TLS).
-type RegisterFunc func(name string, s *Server) error
+// serverTag tags this starter's server logs.
+var serverTag = log.RegisterAppTag("grpc", "server")
 
-// OptionsFunc optionally contributes native grpc.ServerOption values appended
-// after the configured ones — the construction seam for unary and stream
-// interceptors and other options that must be set when the *grpc.Server is
-// built. When no OptionsFunc bean is registered, no extra options are passed.
-// An error stops construction.
-type OptionsFunc func(c Config) ([]grpc.ServerOption, error)
-
-// Server adapts a grpc.Server to the Go-Spring server lifecycle.
-type Server struct {
-	addr string
-	svr  *grpc.Server
+// Server is the bean that assembles a gRPC [Instance]. Every entry
+// spring.grpc.<name> requires exactly one Server bean, named <name>;
+// [NewInstance] is the standard assembly an application's Server bean builds
+// on.
+//
+// The name a Server receives is OPAQUE: it identifies the entry and is
+// good for logs and labels only. A server with different services is another
+// Server bean, named after its own entry.
+type Server interface {
+	Build(ctx context.Context, name string, config Config, runtime *inbound.Runtime) (*Instance, error)
 }
 
-// NewServer builds a *grpc.Server from c via [Config.ServerOptions], hands it to
-// the application's [RegisterFunc], and returns it ready to serve.
-//
-// A misconfigured TLS block or an error from [RegisterFunc] is a construction
-// error, so a bad configuration or a failing registration stops startup instead
-// of surfacing on the first request.
-func NewServer(name string, c Config, opt OptionsFunc, r RegisterFunc) (*Server, error) {
-	opts, err := c.ServerOptions()
+// Instance is what a gRPC server serves with: the native *grpc.Server, built
+// from Config (sizes, timeouts, keepalive, TLS), and the address it listens
+// on.
+type Instance struct {
+	Addr string
+	GRPC *grpc.Server
+}
+
+// NewInstance builds the standard [Instance]: a *grpc.Server with
+// [Config.ServerOptions] applied. It registers no service; a Server bean
+// calls it and registers what the application owns. Invalid TLS
+// configuration fails construction.
+func NewInstance(config Config) (*Instance, error) {
+	opts, err := config.ServerOptions()
 	if err != nil {
 		return nil, err
 	}
-	var extra []grpc.ServerOption
-	if opt != nil {
-		extra, err = opt(c)
-		if err != nil {
-			return nil, errutil.Explain(err, "grpc: build server options")
-		}
-	}
-	svr := &Server{addr: c.Addr, svr: grpc.NewServer(append(opts, extra...)...)}
-	if err := r(name, svr); err != nil {
-		return nil, errutil.Explain(err, "grpc: register services on server %q", name)
-	}
-	log.Debug(context.Background(), log.TagAppDef, "create grpc server success", func() []log.Field {
-		return []log.Field{log.String("name", name), log.String("addr", c.Addr)}
-	})
-	return svr, nil
+	return &Instance{Addr: config.Addr, GRPC: grpc.NewServer(opts...)}, nil
 }
 
-// GRPC returns the native server, for registering services inside a
-// [RegisterFunc].
-func (s *Server) GRPC() *grpc.Server { return s.svr }
+// ServerStarter adapts a gRPC [Instance] to the Go-Spring server lifecycle.
+type ServerStarter struct {
+	name     string
+	instance *Instance
+}
 
-// Run binds the listener immediately (a port conflict fails startup) and
-// serves after Go-Spring signals readiness.
-func (s *Server) Run(ctx context.Context, sig gs.ReadySignal) error {
-	listener, err := net.Listen("tcp", s.addr)
+// NewServerStarter wraps a gRPC [Instance] for the Go-Spring lifecycle.
+func NewServerStarter(name string, instance *Instance) *ServerStarter {
+	return &ServerStarter{name: name, instance: instance}
+}
+
+// Run binds the listener immediately and serves after Go-Spring signals readiness.
+func (s *ServerStarter) Run(ctx context.Context, sig gs.ReadySignal) error {
+	addr := s.instance.Addr
+	ln, err := net.Listen("tcp", addr)
 	if err != nil {
-		log.Error(ctx, log.TagAppDef, err, "grpc server failed to listen", log.String("addr", s.addr))
-		return errutil.Explain(err, "failed to listen on %s", s.addr)
+		return errutil.Explain(err, "grpc: listen on %s", addr)
 	}
 	<-sig.TriggerAndWait()
-	log.Info(ctx, log.TagAppDef, "grpc server starting", log.String("addr", s.addr))
-	if err = s.svr.Serve(listener); err != nil && !errutil.IsServerClosed(err) {
-		log.Error(ctx, log.TagAppDef, err, "grpc server failed", log.String("addr", s.addr))
-		return errutil.Explain(err, "failed to serve on %s", s.addr)
+
+	log.Info(ctx, serverTag, "grpc server starting",
+		log.String("name", s.name), log.String("addr", addr))
+
+	if err = s.instance.GRPC.Serve(ln); err != nil {
+		log.Error(ctx, serverTag, err, "grpc server failed",
+			log.String("name", s.name), log.String("addr", addr))
+		return errutil.Explain(err, "grpc: serve server %q", s.name)
 	}
-	log.Debug(ctx, log.TagAppDef, "grpc server stopped", nil)
 	return nil
 }
 
-// Stop gracefully stops the underlying gRPC server. grpc's GracefulStop
-// takes no context, so ctx only tags the shutdown log.
-func (s *Server) Stop(ctx context.Context) error {
-	log.Info(ctx, log.TagAppDef, "grpc server shutting down", log.String("addr", s.addr))
-	s.svr.GracefulStop()
+// Stop gracefully stops the gRPC server.
+func (s *ServerStarter) Stop(ctx context.Context) error {
+	log.Info(ctx, serverTag, "grpc server shutting down",
+		log.String("name", s.name), log.String("addr", s.instance.Addr))
+	s.instance.GRPC.GracefulStop()
 	return nil
 }
+
+var _ gs.Server = (*ServerStarter)(nil)

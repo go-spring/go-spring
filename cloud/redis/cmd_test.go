@@ -22,8 +22,8 @@ import (
 	"slices"
 	"testing"
 
-	"go-spring.org/cloud/governance"
 	"go-spring.org/cloud/governance/capability/ratelimit"
+	"go-spring.org/cloud/governance/dataplane/outbound"
 	"go-spring.org/cloud/governance/dataplane/outbound/connpool"
 	clientfault "go-spring.org/cloud/governance/dataplane/outbound/fault"
 	"go-spring.org/cloud/governance/dataplane/outbound/resilience"
@@ -69,7 +69,7 @@ func (*replyTerm) Stats() connpool.PoolStats { return connpool.PoolStats{} }
 // testRuntime builds the minimal governance runtime the family constructor
 // derives its executor from: a resilience manager over the local limiter, an
 // unarmed fault manager, the default traffic convention.
-func testRuntime() *governance.Runtime {
+func testRuntime() *outbound.Runtime {
 	fact, err := ratelimit.NewFactory([]ratelimit.Provider{ratelimit.NewLocalProvider()})
 	if err != nil {
 		panic(err)
@@ -78,7 +78,7 @@ func testRuntime() *governance.Runtime {
 	if err != nil {
 		panic(err)
 	}
-	return &governance.Runtime{
+	return &outbound.Runtime{
 		Resilience:  res,
 		ClientFault: clientfault.NewManager(),
 		Traffic:     traffic.NewDefaultPropagator(traffic.DefaultBinding()),

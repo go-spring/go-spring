@@ -1,6 +1,9 @@
 {
   "scripts": {
+    "sync-docs": "node scripts/sync-starter-docs.mjs",
+    "predev": "npm run sync-docs",
     "dev": "vitepress dev .",
+    "prebuild": "npm run sync-docs",
     "build": "vitepress build .",
     "preview": "vitepress preview ."
   },

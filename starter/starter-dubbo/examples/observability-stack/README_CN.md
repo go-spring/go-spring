@@ -5,7 +5,7 @@
 一个由 **protobuf** IDL 通过 `protoc-gen-go-triple` 生成的
 [Dubbo-go](https://dubbo.apache.org/zh-cn/overview/mannual/golang-sdk/)
 `GreetService` 示例,并通过可复用的 **starter-dubbo** 库以 Go-Spring 的方式装配:
-provider 提供 `RegisterFunc`,`spring.dubbo.global.config-file` 指向原生
+provider 提供 `Server` bean,`spring.dubbo.global.config-file` 指向原生
 `dubbogo.yaml`(应用身份、etcd 注册中心、metrics 与 tracing 都在文件里配置),
 `gs.Run()` 驱动条目对应的 `gs.Server` bean 的生命周期。`docker-compose.yml`
 拉起 etcd、Prometheus、Jaeger、Loki 与 Promtail,指标和 span 落到真实后端,
@@ -52,15 +52,16 @@ starter/starter-dubbo/examples/observability-stack/
 ├── idl/greet.pb.go          # protoc 生成的消息(请勿手改)
 ├── idl/greet.triple.go      # Triple 生成的桩代码(请勿手改)
 ├── idl/gen-code.sh          # 从 IDL 重新生成 idl/*.go
-├── provider/handler.go      # GreetProvider + RegisterFunc(服务注册;registry/metrics/tracing 来自 conf/dubbogo.yaml)
+├── provider/handler.go      # GreetProvider + Server bean(服务注册;registry/metrics/tracing 来自 conf/dubbogo.yaml)
 ├── provider/main.go         # gs.Run(),长驻并注册到 etcd
 ├── provider/conf/app.properties  # provider 配置(server 角色 + 注册中心 + 可观测,metrics :9090)
 ├── consumer/main.go         # gs 装配的消费方:starter 的 *client.Client + 一个 reference bean;断言后退出
 ├── consumer/conf/app.properties  # consumer 配置(关闭 HTTP server + 日志文件 + 原生配置文件)
 ├── consumer/conf/dubbogo.yaml    # 应用名 + etcd 注册中心 + consumer metrics/tracing
-├── docker/                  # 后端栈的 Prometheus 与 Promtail 配置
-├── docker-compose.yml       # 本地 etcd + Prometheus + Jaeger + Loki + Promtail
-└── scripts/smoke-test.sh    # 冒烟脚本:起后端+provider,跑 consumer,断言后自动清理
+├── docker/                  # 默认后端栈的 Prometheus 与 Promtail 配置
+├── docker-compose.yml       # 默认栈:etcd + Prometheus + Jaeger + Loki + Promtail
+├── stacks/                  # 备选后端栈(collector 扇出、LGTM、Elastic)
+└── scripts/smoke-test.sh    # 冒烟脚本 [栈名]:起后端+provider,跑 consumer,断言后自动清理
 ```
 
 ## 如何生成
@@ -90,7 +91,7 @@ provider 与 consumer 共享。重新执行 `./idl/gen-code.sh` 只会再生成�
 | 关注点   | Dubbo-go 脚手架                            | Go-Spring 版本                                                            |
 | -------- | ------------------------------------------ | ------------------------------------------------------------------------- |
 | 启动     | `main()` 中 `srv.Serve()` 阻塞             | starter 为每个实例注册一个 `gs.Server` bean,由 `gs.Run()` 驱动 Run/Stop |
-| handler  | `RegisterGreetServiceHandler(svr, &impl)`  | 应用自己的 `RegisterFunc` bean,由它注册服务 |
+| handler  | `RegisterGreetServiceHandler(svr, &impl)`  | 应用自己的 `Server` bean,由它注册服务 |
 | 是否启用 | 总是开启                                   | 每个 `spring.dubbo.server.<name>` 条目一个 `gs.Server` bean(`addr`、`protocol`) |
 | 端口     | 写死的默认值                               | 取自 `conf/app.properties` 的 `${spring.dubbo.server.api.addr}` |
 | 服务注册 | 无(直连)                                | `conf/dubbogo.yaml` 的 `registries:` → 注册进 etcd |
@@ -181,6 +182,45 @@ Response from discovered provider: Hello, Dubbo-Go!
 ```bash
 bash scripts/smoke-test.sh
 ```
+
+## 后端栈
+
+应用只向 `127.0.0.1:4317` 说 OTLP、在 `:9090` 暴露 Prometheus、把 JSON 日志写到 `logs/`,
+所以后端管道可以随意替换而代码零改动。顶层 `docker-compose.yml` 是 classic 栈;另外三套
+在 `stacks/` 下,每套都是独立的 compose 工程:
+
+| # | 栈 | 管道 | Metrics | Traces | Logs | 看点 |
+|---|-------|----------|---------|--------|------|-----------|
+| **1** | 默认(`docker-compose.yml`) | 应用 → 后端**直连**(无 collector) | Prometheus(抓取) | Jaeger(OTLP) | Loki(Promtail) | 最常见的起点;每种信号一个后端 |
+| **2** | [`stacks/2-collector`](stacks/2-collector/) | 应用 → **OTel Collector** → 扇出 | Prometheus | Jaeger | Loki | 厂家中立的单一管道;埋点与后端解耦 |
+| **3** | [`stacks/3-lgtm`](stacks/3-lgtm/) | 应用 → OTel Collector → **LGTM** | Prometheus(exemplar) | **Tempo** | Loki | **关联**:Grafana 里 trace↔日志↔指标 exemplar 互相跳转 |
+| **5** | [`stacks/5-elastic`](stacks/5-elastic/) | 应用 → OTel Collector → **Elasticsearch** | Elasticsearch | Elasticsearch | Elasticsearch | 三种信号进同一个存储,在 Kibana 里看(OTel 原生,不用 Beats) |
+
+用别的栈代替默认栈——冒烟脚本接受栈名,跑同一套断言:
+
+```bash
+docker compose -f stacks/3-lgtm/docker-compose.yml -p triple-demo-lgtm up -d   # 手动
+bash scripts/smoke-test.sh 3-lgtm                                              # 一键
+```
+
+栈 5 镜像最重、预热要一分钟(冒烟脚本会等 Elasticsearch 就绪)。编号沿用当初调研时的编号:
+单 ClickHouse 存储(SigNoz/Uptrace 一类)与 VictoriaMetrics 是刻意没做的。
+
+### 各栈去哪儿看
+
+所有 UI 都在 `127.0.0.1`;服务名统一是应用的 `triple-demo`。
+
+- **2-collector** —— Prometheus http://127.0.0.1:9099(查
+  `dubbo_provider_requests_total`);Jaeger http://127.0.0.1:16686(服务
+  `triple-demo`);Grafana http://127.0.0.1:3000 → Explore → Loki →
+  `{service_name="triple-demo"}`(这里的日志由 collector 而不是 Promtail 送)。
+- **3-lgtm** —— Grafana http://127.0.0.1:3000 → Explore:Tempo 的 trace 链到
+  Loki(按 `trace_id` 过滤)和 Prometheus;Prometheus 面板开启 *Exemplars* 后点一个点
+  跳到 Tempo trace;Loki `{service_name="triple-demo"} | json` 把 `trace_id` 作为
+  派生字段链到 Tempo。
+- **5-elastic** —— Kibana http://127.0.0.1:5601 → *Discover* / *Observability*。
+  三种信号经 collector 的 `elasticsearch` exporter 进 Elasticsearch
+  (`logs-triple-demo`、`traces-triple-demo`、`metrics-triple-demo`)。
 
 ## 可观测
 

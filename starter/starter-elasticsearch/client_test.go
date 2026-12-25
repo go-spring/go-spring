@@ -24,7 +24,7 @@ import (
 	"testing"
 
 	"go-spring.org/cloud/discovery"
-	"go-spring.org/cloud/governance"
+	"go-spring.org/cloud/governance/dataplane/outbound"
 	"go-spring.org/cloud/governance/dataplane/outbound/chain"
 	balancer "go-spring.org/cloud/loadbalance"
 	"go-spring.org/stdlib/testing/assert"
@@ -78,7 +78,7 @@ func TestRoutedTransportPassthroughWithoutPeer(t *testing.T) {
 // chain.Peer.Addr is what URL.Host becomes.
 func TestPickerForStaticAddresses(t *testing.T) {
 	cfg := Config{Addresses: []string{"http://127.0.0.1:9200", "https://10.0.0.2:9201"}}
-	p, err := pickerFor(cfg, "elasticsearch:test", &governance.Runtime{})
+	p, err := pickerFor(cfg, "elasticsearch:test", &outbound.Runtime{})
 	assert.That(t, err).Nil()
 
 	seen := map[string]bool{}
@@ -94,7 +94,7 @@ func TestPickerForStaticAddresses(t *testing.T) {
 // Cloud ID client has no go-spring picker, so the library resolves its single
 // endpoint itself.
 func TestPickerForCloudIDLeavesSelectionToLibrary(t *testing.T) {
-	p, err := pickerFor(Config{CloudID: "deployment"}, "elasticsearch:test", &governance.Runtime{})
+	p, err := pickerFor(Config{CloudID: "deployment"}, "elasticsearch:test", &outbound.Runtime{})
 	assert.That(t, err).Nil()
 	assert.That(t, p).Nil()
 }

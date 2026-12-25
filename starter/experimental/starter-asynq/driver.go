@@ -43,7 +43,7 @@ import (
 // for customizing the Redis dial (e.g. a sentinel topology the default URI form
 // cannot express).
 type Driver interface {
-	RedisConnOpt(ctx context.Context, c Config) (asynq.RedisConnOpt, error)
+	RedisConnOpt(ctx context.Context, config Config) (asynq.RedisConnOpt, error)
 }
 
 // DefaultDriver builds the standard host:port RedisConnOpt.
@@ -52,31 +52,31 @@ type DefaultDriver struct{}
 // RedisConnOpt builds the Redis connection options from Config. TLS is
 // enabled only when requested (security shared block); asynq's URI form
 // otherwise matches the plain host:port dial.
-func (DefaultDriver) RedisConnOpt(ctx context.Context, c Config) (asynq.RedisConnOpt, error) {
-	if c.TLS.Enabled {
-		cfg, err := c.TLS.BuildClient()
+func (DefaultDriver) RedisConnOpt(ctx context.Context, config Config) (asynq.RedisConnOpt, error) {
+	if config.TLS.Enabled {
+		cfg, err := config.TLS.BuildClient()
 		if err != nil {
 			return nil, errutil.Explain(err, "asynq: build tls config")
 		}
-		cfg.ServerName = c.TLS.ServerName
+		cfg.ServerName = config.TLS.ServerName
 		return &asynq.RedisClientOpt{
-			Addr:     c.Addr,
-			Username: c.Username,
-			Password: c.Password,
-			DB:       c.DB,
+			Addr:     config.Addr,
+			Username: config.Username,
+			Password: config.Password,
+			DB:       config.DB,
 			TLSConfig: &tls.Config{
 				ServerName:         cfg.ServerName,
-				InsecureSkipVerify: c.TLS.InsecureSkipVerify,
+				InsecureSkipVerify: config.TLS.InsecureSkipVerify,
 				RootCAs:            cfg.RootCAs,
 				Certificates:       cfg.Certificates,
 			},
 		}, nil
 	}
 	return asynq.RedisClientOpt{
-		Addr:     c.Addr,
-		Username: c.Username,
-		Password: c.Password,
-		DB:       c.DB,
+		Addr:     config.Addr,
+		Username: config.Username,
+		Password: config.Password,
+		DB:       config.DB,
 	}, nil
 }
 

@@ -20,7 +20,7 @@
 // extension.SetFilter, selects it by name in the native dubbogo.yaml, and the
 // filter is built from a bean the container injected — no starter API involved.
 //
-// The registration happens inside the RegisterFunc, after the container has
+// The registration happens inside the Server bean, after the container has
 // built its beans and before the server exports its services. dubbo-go builds
 // the provider filter chain at Export time (Serve), so the name is resolvable
 // when it is needed. A plugin that is resolved while dubbo.NewInstance builds
@@ -35,9 +35,6 @@ package main
 import (
 	"context"
 	"fmt"
-	"os"
-	"path/filepath"
-	"runtime"
 	"sync"
 	"time"
 
@@ -47,6 +44,8 @@ import (
 	"dubbo.apache.org/dubbo-go/v3/protocol/base"
 	"dubbo.apache.org/dubbo-go/v3/protocol/result"
 	"dubbo.apache.org/dubbo-go/v3/server"
+	"go-spring.org/cloud/governance/dataplane/inbound"
+	"go-spring.org/cloud/smoke"
 	"go-spring.org/spring/gs"
 	StarterDubbo "go-spring.org/starter-dubbo"
 )
@@ -104,7 +103,7 @@ func (f *gateFilter) OnResponse(ctx context.Context, res result.Result, invoker 
 var gateBean = &gate{}
 
 // smokeClient is the starter's *client.Client, captured when the container
-// wires the bean below. RunSmoke starts the check before wiring completes, so
+// wires the bean below. smoke.Main starts the check before wiring completes, so
 // dialClient waits for it. Exporting the bean as a Rooter is what makes an
 // otherwise uninjected bean get built at all.
 var smokeClient *client.Client
@@ -112,18 +111,12 @@ var smokeClient *client.Client
 type clientRef struct{}
 
 func dialClient() *client.Client {
-	start := time.Now()
-	for smokeClient == nil {
-		if time.Since(start) > 30*time.Second {
-			fail("starter client bean was never constructed")
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
+	smoke.Until(func() bool { return smokeClient != nil }, 30*time.Second, "starter client bean to be wired")
 	return smokeClient
 }
 
 func init() {
-	// The bean exists before the RegisterFunc bean is built; the filter factory
+	// The bean exists before the Server bean is built; the filter factory
 	// closes over the same instance, so the smoke test can observe it.
 	gs.Provide(func() *gate { return gateBean }).Name("gate")
 
@@ -132,19 +125,34 @@ func init() {
 		return &clientRef{}
 	}).As[gs.Rooter]()
 
-	gs.Provide(func(g *gate) StarterDubbo.RegisterFunc {
-		return func(_ string, s *server.Server) error {
-			// dubbo-go's own extension point: no starter wrapper. The closure
-			// captures the injected bean, which is what a starter API would have
-			// made awkward to express.
-			extension.SetFilter(filterName, func() filter.Filter {
-				return &gateFilter{gate: g}
-			})
-			// The filter is selected by provider.filter in the native file, not
-			// by an option here.
-			return s.Register(&EchoProvider{}, nil, server.WithInterface(echoInterface))
-		}
+	gs.Provide(func(asm *StarterDubbo.Assembly, g *gate) StarterDubbo.Server { return &apiServer{asm: asm, g: g} }).Name("api")
+}
+
+// apiServer registers this example's services on a server built by
+// Assembly.NewServer.
+type apiServer struct {
+	asm *StarterDubbo.Assembly
+	g   *gate
+}
+
+func (s *apiServer) Build(ctx context.Context, name string, config StarterDubbo.ServerConfig, _ *inbound.Runtime) (*StarterDubbo.Instance, error) {
+	instance, err := s.asm.NewServer(name, config)
+	if err != nil {
+		return nil, err
+	}
+	n := instance.Native
+	// dubbo-go'n own extension point: no starter wrapper. The closure
+	// captures the injected bean, which is what a starter API would have
+	// made awkward to express.
+	extension.SetFilter(filterName, func() filter.Filter {
+		return &gateFilter{gate: s.g}
 	})
+	// The filter is selected by provider.filter in the native file, not
+	// by an option here.
+	if err := n.Register(&EchoProvider{}, nil, server.WithInterface(echoInterface)); err != nil {
+		return nil, err
+	}
+	return instance, nil
 }
 
 // EchoProvider implements the classic-Dubbo EchoService. There is no code
@@ -161,7 +169,7 @@ func (p *EchoProvider) Echo(_ context.Context, name string) (string, error) {
 func (p *EchoProvider) Reference() string { return echoInterface }
 
 func main() {
-	gs.RunSmoke(func() {
+	smoke.Main(func() {
 		runTest()
 	}, "Follow the README commands in another terminal.")
 }
@@ -176,45 +184,24 @@ func runTest() {
 		client.WithProtocolDubbo(),
 	)
 	if err != nil {
-		fail("dial %s: %v", echoInterface, err)
+		smoke.Fail("dial %s: %v", echoInterface, err)
 	}
 	var reply string
 	if err := conn.CallUnary(ctx, []any{"filter"}, &reply, "Echo"); err != nil {
-		fail("dubbo call: %v", err)
+		smoke.Fail("dubbo call: %v", err)
 	}
 	if want := "Hello, filter!"; reply != want {
-		fail("reply: got %q want %q", reply, want)
+		smoke.Fail("reply: got %q want %q", reply, want)
 	}
 	fmt.Println("reply:", reply)
 
 	calls, methods := gateBean.snapshot()
 	if calls != 1 {
-		fail("filter calls: got %d want 1 (provider.filter did not select %q)", calls, filterName)
+		smoke.Fail("filter calls: got %d want 1 (provider.filter did not select %q)", calls, filterName)
 	}
 	if len(methods) != 1 || methods[0] != "Echo" {
-		fail("filter methods: got %v want [Echo]", methods)
+		smoke.Fail("filter methods: got %v want [Echo]", methods)
 	}
 	fmt.Println("filter:", filterName, "calls:", calls, "methods:", methods)
 
-	// The marker check.sh greps: a green exit alone would also cover a process
-	// that shut down before the assertions ran.
-	fmt.Println("SMOKE OK")
-}
-
-func fail(format string, args ...any) {
-	fmt.Fprintf(os.Stderr, "FAIL: "+format+"\n", args...)
-	os.Exit(1)
-}
-
-// init sets the working directory of the application to the directory where
-// this source file resides, so relative config loading works from any cwd.
-func init() {
-	var execDir string
-	_, filename, _, ok := runtime.Caller(0)
-	if ok {
-		execDir = filepath.Dir(filename)
-	}
-	if err := os.Chdir(execDir); err != nil {
-		panic(err)
-	}
 }

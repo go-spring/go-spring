@@ -25,7 +25,7 @@ import (
 	"context"
 
 	"github.com/twmb/franz-go/pkg/kgo"
-	"go-spring.org/cloud/governance"
+	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/starter-kafka/common"
 )
 
@@ -41,17 +41,18 @@ import (
 // construction (a franz-go reality), constructed and logged. A Driver does NOT
 // probe — the optional startup probe (config Ping/PingTimeout) belongs to the
 // starter's bean construction path and runs only after the driver has returned
-// the complete client. name is the instance name, used by the construction logs.
+// the complete client. name is the instance name, used by the construction logs;
+// it is OPAQUE to the driver — never branch on it: per-instance differences belong in ConsumerConfig, and picking another implementation belongs to the entry's ${driver} key.
 //
 // [DefaultDriver] is the base: a company driver embeds it, calls
 // [common.BaseOptions], appends its own options and calls [common.Dial].
 //
 // runtime supplies the container's service-governance capabilities (see
-// [governance.Runtime]). The bundled default ignores it — governance is applied
+// [inbound.Runtime]). The bundled default ignores it — governance is applied
 // one step up, by the direction bean that owns the returned client — but it
 // stays in the interface so company drivers that need it keep a stable seam.
 type Driver interface {
-	CreateConsumerClient(ctx context.Context, name string, c ConsumerConfig, runtime *governance.Runtime) (*kgo.Client, error)
+	CreateConsumerClient(ctx context.Context, name string, config ConsumerConfig, runtime *inbound.Runtime) (*kgo.Client, error)
 }
 
 // DefaultDriver is the base driver. It owns consumer-specific assembly and is
@@ -63,16 +64,16 @@ type DefaultDriver struct{}
 // change afterwards. Offsets are committed only when a record is explicitly
 // MARKED: a record the governance layer refused is never committed, so it is
 // redelivered instead of silently lost.
-func (d DefaultDriver) CreateConsumerClient(ctx context.Context, name string, c ConsumerConfig, runtime *governance.Runtime) (*kgo.Client, error) {
-	opts, err := common.BaseOptions(ctx, c.ConnConfig)
+func (d DefaultDriver) CreateConsumerClient(ctx context.Context, name string, config ConsumerConfig, runtime *inbound.Runtime) (*kgo.Client, error) {
+	opts, err := common.BaseOptions(ctx, config.ConnConfig)
 	if err != nil {
 		return nil, err
 	}
 	opts = append(opts,
-		kgo.ConsumerGroup(c.Group),
-		kgo.ConsumeTopics(c.Topics...),
+		kgo.ConsumerGroup(config.Group),
+		kgo.ConsumeTopics(config.Topics...),
 		kgo.AutoCommitMarks(),
 	)
 	_ = runtime // governance is applied by the direction bean, one step up
-	return common.Dial(ctx, name, c.Brokers, opts)
+	return common.Dial(ctx, name, config.Brokers, opts)
 }

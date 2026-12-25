@@ -33,8 +33,8 @@ import (
 	"errors"
 
 	"github.com/wneessen/go-mail"
-	"go-spring.org/cloud/governance"
 	"go-spring.org/cloud/governance/capability/label"
+	"go-spring.org/cloud/governance/dataplane/outbound"
 	"go-spring.org/cloud/governance/dataplane/outbound/chain"
 	"go-spring.org/cloud/governance/dataplane/outbound/resilience"
 	"go-spring.org/cloud/traffic"
@@ -253,10 +253,10 @@ type GuardMailer struct {
 }
 
 // NewGuardMailer builds the governance layer over next, constructing its own
-// executor: center carries the container's facilities (see [governance.Runtime])
+// executor: center carries the container's facilities (see [outbound.Runtime])
 // and instanceName/host fix the governance label its limiter and breaker state
 // scope by.
-func NewGuardMailer(next InnerMailer, instanceName, host string, defaults resilience.TimeoutRetry, runtime *governance.Runtime) *GuardMailer {
+func NewGuardMailer(next InnerMailer, instanceName, host string, defaults resilience.TimeoutRetry, runtime *outbound.Runtime) *GuardMailer {
 	label := label.ServiceLabel("mail", instanceName, host)
 	return &GuardMailer{exec: runtime.ExecutorFor("mail", label, nil, defaults), service: label, next: next, prop: runtime.Traffic}
 }

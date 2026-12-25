@@ -2,7 +2,7 @@
 
 Detailed usage reference. Overview: [README.md](README.md). All behavior claims are verified
 against the starter source (`starter.go`, `config.go`, `provider.go`, `client.go`, `authcode.go`,
-`tokensource.go`) and the runnable [example/](example/) (smoke: `example/check.sh`). **Protocol
+`tokensource.go`) and the runnable [examples/basic/wiring_test.go/](examples/basic/wiring_test.go/) (smoke: `examples/basic/wiring_test.go/check.sh`). **Protocol
 semantics are [RFC 6749](https://datatracker.ietf.org/doc/html/rfc6749) and the
 [x/oauth2 docs](https://pkg.go.dev/golang.org/x/oauth2)** — everything below is go-spring's
 increment: binding, beans, discovery, the governance wiring.
@@ -16,11 +16,11 @@ implementation and there is no `backend` discriminator; empty tables register no
 
 ## 1. Complete worked project
 
-The example is this layout: a discoverable stand-in authorization server (:9401) and a protected
+The examples/basic/wiring_test.go is this layout: a discoverable stand-in authorization server (:9401) and a protected
 resource (:9402) inside its own process, so it needs nothing external:
 
 ```
-example/
+examples/basic/wiring_test.go/
 ├── go.mod
 ├── main.go            # the app: two registrations + the self-check
 ├── source.go          # governance rule file sources (retry/breaker, live-reloaded)
@@ -42,7 +42,7 @@ spring.security.oauth2.client.registration.downstream.client-secret=demo-secret
 spring.security.oauth2.client.registration.downstream.client-auth-method=basic
 spring.security.oauth2.client.registration.downstream.scopes=read,write
 spring.security.oauth2.client.registration.downstream.timeout=5s
-spring.security.oauth2.client.registration.downstream.token-params.audience=https://api.example.com
+spring.security.oauth2.client.registration.downstream.token-params.audience=https://api.examples/basic/wiring_test.go.com
 
 spring.security.oauth2.client.registration.login.provider=corp
 spring.security.oauth2.client.registration.login.client-id=web-client
@@ -50,7 +50,7 @@ spring.security.oauth2.client.registration.login.redirect-uri=http://127.0.0.1:9
 spring.security.oauth2.client.registration.login.scopes=openid,profile
 ```
 
-**main.go** (what the example does):
+**main.go** (what the examples/basic/wiring_test.go does):
 
 ```go
 type Service struct {
@@ -60,10 +60,10 @@ type Service struct {
 }
 
 svr := gs.Provide(&Service{}).As[gs.Rooter]()
-gs.RunSmoke(func() { runTest(svr.Interface().(*Service)) }, "...")
+smoke.Main(func() { runTest(svr.Interface().(*Service)) }, "...")
 ```
 
-**Verify**: `bash example/check.sh` (needs docker: the otel profile starts Jaeger for a second run).
+**Verify**: `bash examples/basic/wiring_test.go/check.sh` (needs docker: the otel profile starts Jaeger for a second run).
 
 ---
 
@@ -187,9 +187,9 @@ The default `*session.Manager` (`oauth2-client.session-manager`, `OnMissingBean`
 ## 4. Verification and drills
 
 ```bash
-bash example/check.sh     # asserts: client_credentials, TokenSource cache, composable Transport,
+bash examples/basic/wiring_test.go/check.sh     # asserts: client_credentials, TokenSource cache, composable Transport,
                            # public-client PKCE + Exchange + Refresh, retry recovery, actuator/metrics
-cd example && go test ./  # the wiring check
+cd examples/basic/wiring_test.go && go test ./  # the wiring check
 ```
 
 Drills:
@@ -248,4 +248,4 @@ Registered gaps (open):
   POST yourself if needed.
 - The OIDC `id_token` is not surfaced separately (x/oauth2's `Exchange` does not return it); to be
   added together with the login flow.
-- The example's second run (otel profile) needs docker for Jaeger.
+- The examples/basic/wiring_test.go's second run (otel profile) needs docker for Jaeger.

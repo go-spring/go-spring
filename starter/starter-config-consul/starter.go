@@ -30,9 +30,11 @@ import (
 	"sync"
 
 	"github.com/hashicorp/consul/api"
+	"go-spring.org/cloud/actuator/refresh"
 	"go-spring.org/log"
 	"go-spring.org/spring/conf"
 	"go-spring.org/spring/conf/reader"
+	"go-spring.org/spring/gs"
 	StarterConsul "go-spring.org/starter-consul"
 	"go-spring.org/stdlib/errutil"
 	"go-spring.org/stdlib/flatten"
@@ -41,7 +43,9 @@ import (
 var starterTag = log.RegisterAppTag("config", "consul")
 
 func init() {
-	conf.RegisterProvider("consul", newConsulCtrl())
+	ctrl := newConsulCtrl()
+	conf.RegisterProvider("consul", ctrl)
+	gs.Provide(func() refresh.Reporter { return ctrl }).Name("configConsulRefreshReporter")
 }
 
 // consulClient is the slice of the Consul API surface this starter consumes. It
@@ -67,6 +71,10 @@ func newConsulCtrl() *consulCtrl {
 	}
 }
 
+// Reports implements refresh.Reporter: the source rows recorded by Load and
+// updated by the change watcher.
+func (c *consulCtrl) Reports() []refresh.Report { return c.watch.tracker.Reports() }
+
 // Close stops the watch side; it satisfies conf/provider.Provider.
 func (c *consulCtrl) Close() {
 	c.watch.Close()
@@ -81,6 +89,9 @@ type configSource struct {
 	datacenter string
 	format     string
 	retryMs    int
+	// display is the redacted source string identifying the row in the
+	// refresh report; set by Load.
+	display string
 }
 
 // redactSource masks the token query parameter of a source string so the
@@ -189,12 +200,15 @@ func (c *consulCtrl) clientFor(ctx context.Context, cs configSource) (consulClie
 // installs a blocking-query watcher that triggers an application property
 // refresh on change.
 func (c *consulCtrl) Load(ctx context.Context, optional bool, source string) (map[string]string, error) {
+	display := redactSource(source)
 	cs, err := parseSource(source)
 	if err != nil {
+		c.watch.tracker.Record(display, "", err)
 		log.Error(ctx, starterTag, err, "parse consul source failed",
-			log.String("source", redactSource(source)))
+			log.String("source", display))
 		return nil, err
 	}
+	cs.display = display
 
 	log.Debug(ctx, starterTag, "loading consul config", func() []log.Field {
 		return []log.Field{
@@ -207,6 +221,7 @@ func (c *consulCtrl) Load(ctx context.Context, optional bool, source string) (ma
 
 	cli, err := c.clientFor(ctx, cs)
 	if err != nil {
+		c.watch.tracker.Record(display, "", err)
 		log.Error(ctx, starterTag, err, "create consul client failed",
 			log.String("address", cs.address),
 			log.String("kv_path", cs.kvPath),
@@ -222,6 +237,7 @@ func (c *consulCtrl) Load(ctx context.Context, optional bool, source string) (ma
 	// regardless of the read's outcome keeps the "missing optional key is
 	// still watched" behaviour.
 	m, since, err := loadFromClient(ctx, cli, cs, optional)
+	c.watch.tracker.Record(display, refresh.MapVersion(m), err)
 	c.watch.registerWatch(cli, cs, optional, since)
 	if err != nil {
 		return nil, err

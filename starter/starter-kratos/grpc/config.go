@@ -26,13 +26,6 @@ import (
 // the server does not start without it. Network empty means kratos' default
 // (tcp); Timeout is the transport's per-request timeout.
 type Config struct {
-	// RegisterFunc names the [RegisterFunc] bean that registers this instance's
-	// services. Empty means the single RegisterFunc bean in the container — an
-	// error once the application contributes several (then name the one to use).
-	// Naming a bean that does not exist fails construction. One bean may serve
-	// several instances when its function dispatches on the name it is handed.
-	RegisterFunc string `value:"${register-func:=}"`
-
 	Addr    string        `value:"${addr}" expr:"$ != ''"`
 	Name    string        `value:"${name:=kratos-grpc}"`
 	Network string        `value:"${network:=}"`
@@ -40,7 +33,7 @@ type Config struct {
 }
 
 // ServerOptions maps the bound Config onto kgrpc.ServerOption values for the
-// transport server NewServer builds.
+// transport server [NewInstance] builds.
 func (c Config) ServerOptions() []kgrpc.ServerOption {
 	opts := []kgrpc.ServerOption{kgrpc.Address(c.Addr)}
 	if c.Network != "" {

@@ -2,12 +2,12 @@
 
 [English](README.md) | [中文](README_CN.md)
 
-一个裸 TCP 服务端，应用通过 `RegisterFunc` 的 `SetHandler` 绑定行处理器。
+一个裸 TCP 服务端，应用的 `Server` bean 通过 `Instance.TCP` 上的 `SetHandler` 绑定行处理器。
 
 ## 展示内容
 
-**1. `Server.TCP()` 是原生服务端。** `RegisterFunc` 拿到它并挂处理器；starter
-不绑定任何东西。
+**1. `Instance.TCP` 是原生服务端。** `Server` bean 调用 `NewInstance`，拿到它并挂上
+处理器；starter 不绑定任何东西。
 
 **2. 连接归处理器所有。** 它读取换行分隔的行、回显，并在对端断开时关闭
 `*gtcp.Conn`。

@@ -34,7 +34,6 @@ import (
 	"time"
 
 	"github.com/hashicorp/consul/api"
-
 	"go-spring.org/cloud/governance/capability/source"
 	_ "go-spring.org/cloud/governance/controlplane/admission"
 	_ "go-spring.org/cloud/governance/controlplane/circuitbreaker"

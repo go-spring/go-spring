@@ -2,22 +2,27 @@
 
 [English](README.md) | [中文](README_CN.md)
 
-`starter-trpc` 把一个进程的那个 tRPC server 变成 bean，并导出为 `gs.Server`。tRPC 这一侧按 tRPC-Go 自己的方式配置：一份 `trpc_go.yaml`，starter 不翻译其中任何内容——监听、filter、
+把一个进程的那个 tRPC server 变成 bean，并导出为 `gs.Server`。tRPC 这一侧按 tRPC-Go 自己的方式配置：一份 `trpc_go.yaml`，starter 不翻译其中任何内容——监听、filter、
 客户端后端、插件、admin 服务都是这份文件的，和 [tRPC-Go 文档][framework-conf] 写的一字不差。
-starter 按 `trpc.NewServer` 的顺序把文件启动起来，Go-Spring 在外面加上生命周期和容器。
+starter 按 `trpc.NewServer` 的顺序把文件启动起来，Go-Spring 在外面加上生命周期和容器。设计说明见包文档
+（`go doc go-spring.org/starter-trpc`）。
 
-starter 不注册任何服务：应用交付一个 `StarterTRPC.RegisterFunc` 函数，server 加载完文件后把自己传给它调用。里面的注册和对 `trpc.NewServer` 的返回值做的是同一个调用：
+## 快速开始
 
 ```go
-import StarterTRPC "go-spring.org/starter-trpc"
+type apiServer struct{ repo *Repo }
+
+func (s *apiServer) Build(ctx context.Context, name string, config StarterTRPC.Config, runtime *inbound.Runtime) (*StarterTRPC.Instance, error) {
+	instance, err := StarterTRPC.NewInstance(config)
+	if err != nil {
+		return nil, err
+	}
+	greet.RegisterGreetServiceService(instance, &GreetServiceImpl{repo: s.repo})
+	return instance, nil
+}
 
 func init() {
-	gs.Provide(func(repo *Repo) StarterTRPC.RegisterFunc {
-		return func(s *StarterTRPC.Server) error {
-			greet.RegisterGreetServiceService(s, &GreetServiceImpl{repo: repo})
-			return nil
-		}
-	})
+	gs.Provide(func(repo *Repo) StarterTRPC.Server { return &apiServer{repo} }).Name("trpc")
 }
 ```
 
@@ -53,51 +58,58 @@ client:
 | --- | --- | --- |
 | `spring.trpc.conf` | `trpc_go.yaml` | 框架配置文件 `trpc_go.yaml` 的路径。其余一切都配置在这个文件里，用 tRPC-Go 自己的键 |
 
-只有应用交付了 `RegisterFunc`才会创建 server；starter 自己不启动任何东西。
+server bean 名为 `trpc`。只有应用提供同名 `Server` bean 时它才存在；starter 自己不启动任何东西。
 
-## starter 对这份文件做了什么
+## 装配 server
 
-`NewServer` 执行 `trpc.NewServer` 的启动顺序：加载文件、发布为全局 `Config`、初始化插件
-（`plugins:`）、注册客户端后端（`client:`）、按容器规格设置 `GOMAXPROCS`、带上文件点名的 filter
-构建 server，然后调用 `RegisterFunc`。option 覆盖文件，和上游一致。server 关闭时插件随之关闭。
+`Server` 是唯一的代码接缝——和 server 一样，一个进程一个：
 
-它与 `trpc.NewServer` 的区别只在失败方式：文件加载不了、点了名却没有 import 的插件或 filter，
-都作为构造错误返回；上游是 panic。
+```go
+type Server interface {
+	Build(ctx context.Context, name string, config Config, runtime *inbound.Runtime) (*Instance, error)
+}
+```
 
-## 注册服务
+它被调用一次，拿到 family 名和 `Config`，返回可直接服务的 server；starter 再把它包成 `ServerStarter`
+bean `trpc`，由它负责生命周期。它返回错误会让 server 构造失败。`Server` 是 bean 类型，所以服务需要
+什么它就能注入什么。
 
-`RegisterFunc` 和 server 一样，一个进程一个。它通常由构造函数产出，构造函数的入参会被注入；直接给函数值也行，
-只是没有注入。它返回错误会让 server 构造失败。
+两种定制形态：
 
-用于覆盖文件的 server option（`WithMaxRoutines`、`WithTLS` 等）在这里没有配置键：它们是
-`NewServer(c, r, opts...)` 的入参。
+- **在默认之上加。** 调 `NewInstance`，然后在 `Instance` 内嵌的 `*server.Server` 上注册服务。
+  快速开始就是这个形态。
+- **替换。** 用于覆盖文件的 server option（`WithMaxRoutines`、`WithTLS` 等）没有配置键：需要它们的
+  `Server` bean 自己调 `NewInstance(c, opts...)`，再在结果上注册服务。
+
+不要在 `Server` bean 里按 `name` 分支——`scripts/check-driver-name.sh` 会拒绝。
 
 ## 示例
 
 | 目录 | 演示什么 |
 | --- | --- |
-| [`example-basic`](example-basic/) | 基础：框架文件、filter、插件、链路透传、超时、admin、业务错误码、异步处理 |
-| [`example-tls`](example-tls/) | TLS 与双向 TLS：服务端、客户端条目各自携带证书对与 CA |
-| [`example-validation`](example-validation/) | 由 `validate` 注解声明、`validation` filter 执行的请求参数校验 |
-| [`example-retry`](example-retry/) | `slime` 插件的重试与对冲：按错误码重试，第一次响应前就发起第二次尝试 |
-| [`example-stream`](example-stream/) | 服务端流、客户端流、双向流，以及两端的流式 filter |
-| [`example-restful`](example-restful/) | 一套 protobuf 服务同时提供 tRPC 协议、泛 HTTP RPC 和 RESTful，外加标准 HTTP 处理器 |
-| [`example-tracing`](example-tracing/) | 用 OpenTelemetry filter 做链路追踪，经 OTLP 导出到 Jaeger |
-| [`example-observability`](example-observability/) | Prometheus 格式的调用指标、业务计数器、rpcz 和 debuglog filter |
-| [`example-naming-consul`](example-naming-consul/) | 两个实例注册到 Consul，按服务名调用并负载均衡；停止时反注册 |
-| [`example-naming-polaris`](example-naming-polaris/) | 北极星做名字服务：加权负载均衡与熔断，跑在一份 fork 过的 Polaris Go SDK 上 |
+| [`examples/basic/wiring_test.go`](examples/basic/wiring_test.go/) | 基础：框架文件、filter、插件、链路透传、超时、admin、业务错误码、异步处理 |
+| [`examples/tls/wiring_test.go`](examples/tls/wiring_test.go/) | TLS 与双向 TLS：服务端、客户端条目各自携带证书对与 CA |
+| [`examples/validation/wiring_test.go`](examples/validation/wiring_test.go/) | 由 `validate` 注解声明、`validation` filter 执行的请求参数校验 |
+| [`examples/retry/wiring_test.go`](examples/retry/wiring_test.go/) | `slime` 插件的重试与对冲：按错误码重试，第一次响应前就发起第二次尝试 |
+| [`examples/stream/wiring_test.go`](examples/stream/wiring_test.go/) | 服务端流、客户端流、双向流，以及两端的流式 filter |
+| [`examples/restful/wiring_test.go`](examples/restful/wiring_test.go/) | 一套 protobuf 服务同时提供 tRPC 协议、泛 HTTP RPC 和 RESTful，外加标准 HTTP 处理器 |
+| [`examples/tracing/wiring_test.go`](examples/tracing/wiring_test.go/) | 用 OpenTelemetry filter 做链路追踪，经 OTLP 导出到 Jaeger |
+| [`examples/observability/wiring_test.go`](examples/observability/wiring_test.go/) | Prometheus 格式的调用指标、业务计数器、rpcz 和 debuglog filter |
+| [`examples/naming-consul/wiring_test.go`](examples/naming-consul/wiring_test.go/) | 两个实例注册到 Consul，按服务名调用并负载均衡；停止时反注册 |
+| [`examples/naming-polaris/provider/trpc_go.yaml`](examples/naming-polaris/provider/trpc_go.yaml/) | 北极星做名字服务：加权负载均衡与熔断，跑在一份 fork 过的 Polaris Go SDK 上 |
 
 每个都是独立的模块，有自己的 `trpc_go.yaml`、`check.sh` 和按教程写的 README。
 
 ## 生命周期
 
-`Run` 在收到就绪信号后于 goroutine 中调用 `Serve` 并等待 server 退出；`Stop` 用 `server.Close(nil)`
+文件加载不了、点了名却没有 import 的插件或 filter、`Server` 返回错误，都在构造期失败。`Run` 在收到
+就绪信号后于 goroutine 中调用 `Serve` 并等待 server 退出；`Stop` 用 `server.Close(nil)`
 关闭 server，这会执行关停钩子（插件的 `Close`）、解除 `Serve` 阻塞并让 `Run` 返回。
 
 ## 只调用不提供服务的进程
 
 定时任务、一次性工具或测试，只调用 tRPC 服务而不提供，同样需要框架文件被加载——插件初始化、客户端后端注册。
-它交付 `StarterTRPC.SetupFunc` 而不是 `RegisterFunc`，starter 加载文件后调用它：
+它交付 `StarterTRPC.SetupFunc` 而不提供 `Server` bean，starter 加载文件后调用它：
 
 ```go
 ready := make(chan struct{})
@@ -109,7 +121,7 @@ gs.Provide(func() StarterTRPC.SetupFunc {
 })
 ```
 
-两者不会同时生效：有 `RegisterFunc` 的进程，server 已经替它加载了文件。
+两者不会同时生效：有 `Server` bean 的进程，server 已经替它加载了文件，不会再创建 framework bean。
 
 ## 需要知道的边界
 

@@ -2,8 +2,8 @@
 
 详细使用参考。概述见 [README_CN.md](README_CN.md)。所有行为声明均已对照 starter 源码
 （`starter.go`、`config.go`、`client.go`、`run.go`、`result.go`、`driver.go`、`health.go`）与
-可运行示例（[example/](example/)、[example-otel/](example-otel/)、
-[example-cloudnative/](example-cloudnative/)、[example-load/](example-load/)）核对——文中方括号
+可运行示例（[examples/load/wiring_test.go/](examples/load/wiring_test.go/)、[example-otel/](example-otel/)、
+[example-cloudnative/](example-cloudnative/)、[examples/load/source.go/](examples/load/source.go/)）核对——文中方括号
 为 file:line 抽查点。**Cypher 语义与 neo4j-go-driver API 属于
 [驱动官方文档](https://neo4j.com/docs/go-manual/current/)**——以下只写 go-spring 的增量。
 
@@ -141,7 +141,7 @@ spring.observability.metrics.exporter=prometheus
 spring.actuator.addr=:9370
 
 # --- governance：wrapper 上每个调用的保护 -----------------------------------
-# NOTE: governance RULES go in conf/governance.properties, wired by the example's source starter (source.go) (see cloud/governance/controlplane/source's USAGE).
+# NOTE: governance RULES go in conf/governance.properties, wired by the examples/load/wiring_test.go's source starter (source.go) (see cloud/governance/controlplane/source's USAGE).
 spring.resilience.driver=default
 spring.governance.client.resilience.rate-limit=100
 spring.governance.client.resilience.max-retries=1
@@ -149,7 +149,7 @@ spring.governance.client.resilience.timeout=500ms
 ```
 
 **验证**（先启动 Neo4j —— `docker run -d -e NEO4J_AUTH=neo4j/password -p 7687:7687 -p 7474:7474 neo4j:5`，
-或用 [example/docker-compose.yml](example/docker-compose.yml)）：
+或用 [examples/load/wiring_test.go/docker-compose.yml](examples/load/wiring_test.go/docker-compose.yml)）：
 
 ```bash
 go run .                          # Neo4j 不可达时启动 fail fast（需 ping=true；默认关闭）
@@ -190,11 +190,11 @@ gs.Run()
   │   │  必须命名并显式指定，否则启动报歧义错）；指定的 bean 不存在则启动失败
   │   ├─ d.CreateClient(ctx, name, c, center)（auth + 连接池参数 + TLS）返回 *Client
   │   │  已完整——身份（session + 服务标签）与治理均已应用
-  │   │  [DefaultDriver.CreateClient]；center 为注入的 *governance.Runtime，
+  │   │  [DefaultDriver.CreateClient]；center 为注入的 *outbound.Runtime，
   │   │  交出 resilience/fault 权威（resilience manager 必填）
   │   ├─ [NewClient]：service = label.ServiceLabel("neo4j",
   │   │  ServiceName, URI) → center.ExecutorFor("neo4j", service)——受治理的
-  │   │  executor（fault → resilience → observe，见 [governance.Runtime.ExecutorFor]）；runtime 始终
+  │   │  executor（fault → resilience → observe，见 [outbound.Runtime.ExecutorFor]）；runtime 始终
   │   │  存在（resilience manager 必填）
   │   └─ 仅 ping=true：fail-fast HealthCheck（直达裸 driver 的 VerifyConnectivity），
   │      受 ping-timeout 约束；失败时销毁 client，启动中止
@@ -211,13 +211,13 @@ gs.Run()
 **装配扩展点**：client 装配由 `Driver`（接口，`driver.go`）负责。公司/伞包 starter 可把
 自己的 `Driver` 作为**具名容器 bean** 提供（`gs.Provide(func() StarterNeo4j.Driver{...}).Name("corp")`，
 因为是 bean，可在装配期注入从配置文件绑定的配置）；`driver` 键指向它的每个实例都经它构建。
-`CreateClient(ctx, name, c, center)` 接收注入的 `*governance.Runtime`；发现后端由 driver 自行从
+`CreateClient(ctx, name, c, center)` 接收注入的 `*outbound.Runtime`；发现后端由 driver 自行从
 `center.Directory.Get(c.Discovery)` 解析——该条目 `${discovery}` label 挂在 config 上
 （没有家族级回退），因此不传入预解析的后端。starter 无条件注册内置
 `DefaultDriver`——没有任何东西覆盖或取代它。每个实例用 `spring.neo4j.<name>.driver = <bean 名>`
-选择自己的 Driver；留空表示容器中唯一的 `Driver` bean，仅当只有内置 `DefaultDriver` 时成立。
-应用自己注册了 `Driver` 之后，留空即启动报错（两个候选）：给 bean 命名，并在每个要经它
-构建的实例上写 `driver`。模块注册自己的实现，配置决定用哪一个。
+选择自己的 Driver；留空则取 `spring.neo4j.default-driver`；它也留空则取容器中唯一的 `Driver` bean，仅当只有内置 `DefaultDriver` 时成立。
+应用自己注册了 `Driver` 之后，留空即启动报错（两个候选）：给 bean 命名，写一次
+`spring.neo4j.default-driver`，或只在要经它构建的实例上写 `driver`。模块注册自己的实现，配置决定用哪一个。
 
 服务器不可达、TLS 材料坏——启动即失败，进程不会带着一个死 Neo4j 进入
 "服务中"状态。
@@ -333,7 +333,8 @@ globals 上为空操作，访问日志则恒按 log 包原生级别输出。
 | Key | 类型 | 默认值 | 行为 / 联动 | 配错后果 |
 |-----|------|---------|-------------------------|------------------------------|
 | `driver` | string | — | 指定装配 client 的 `Driver` bean 名。留空表示容器中唯一的 `Driver` bean——仅当只有内置 `DefaultDriver` 时成立；应用自己注册了 `Driver` 后留空即歧义报错，须写明用哪个 bean。 | 指定不存在的 bean → 启动报错。 |
-| `uri` | string | — | **必填**（`expr:"$ != ''"`）。scheme 决定路由+加密：`bolt`/`neo4j` 明文，`neo4j+s`/`bolt+s` TLS，`+ssc` 自签。⚠ 设置 `service-name` 时 host 被发现种子替换（example 故意用哑地址 `neo4j://0.0.0.0:0`）。`service-name` 要求 routing scheme（`neo4j*`）。 | 缺失 → 绑定报错并点名实例；scheme 非法 → 构造期 driver 报错；`bolt*` + `service-name` → 绑定期 Validate 报错。 |
+| `spring.neo4j.default-driver` | string | `""` | | 族级键，与条目并列（实例不能叫 `default-driver`）：所有自身 `driver` 留空的条目都经它指定的 Driver bean 构建。在公司基线里写一次，不用逐条目写；条目自己的 `driver` 可覆盖。 | 拼错 → 第一个继承它的条目启动失败。该键下写成 map → 启动报错。 |
+| `uri` | string | — | **必填**（`expr:"$ != ''"`）。scheme 决定路由+加密：`bolt`/`neo4j` 明文，`neo4j+s`/`bolt+s` TLS，`+ssc` 自签。⚠ 设置 `service-name` 时 host 被发现种子替换（examples/load/wiring_test.go 故意用哑地址 `neo4j://0.0.0.0:0`）。`service-name` 要求 routing scheme（`neo4j*`）。 | 缺失 → 绑定报错并点名实例；scheme 非法 → 构造期 driver 报错；`bolt*` + `service-name` → 绑定期 Validate 报错。 |
 | `service-name` | string | — | 经发现后端解析**路由种子**，并把同一 resolver 保留为 driver `AddressResolver` 的兜底（§2.4）。⚠ 需 routing scheme 且需匹配的命名后端 bean。 | 后端未注册 → 启动报错 "neo4j: resolve service …"；直连 scheme → Validate 报错。 |
 | `scheme` | string | — | 把发现收窄到单一传输 scheme 的端点；仅 `service-name` 生效时被读取。 | — |
 | `discovery` | string | — | 用哪个已注册后端解析 `service-name`。由条目自己声明，没有家族级兜底。 | service-name 已设但未配置或名字无对应 bean → 启动报错。 |
@@ -398,10 +399,10 @@ curl -s :9464/metrics | grep -E 'db.client.(operation|attempt).duration|db.clien
 反向演练：`neo4j.ExecuteQuery(ctx, c.Raw(), ...)`——无 span、无指标、无访问日志。这份
 静默是 `Raw()` 路径，不是管线坏了（§2.2）。
 
-### 4.3 韧性演练（example-cloudnative / example-load 形态）
+### 4.3 韧性演练（example-cloudnative / examples/load/source.go 形态）
 
 ```properties
-# NOTE: governance RULES go in conf/governance.properties, wired by the example's source starter (source.go) (see cloud/governance/controlplane/source's USAGE).
+# NOTE: governance RULES go in conf/governance.properties, wired by the examples/load/wiring_test.go's source starter (source.go) (see cloud/governance/controlplane/source's USAGE).
 spring.resilience.driver=default
 spring.governance.client.resilience.rate-limit=5
 ```
@@ -411,13 +412,13 @@ go run ./example-cloudnative -manual   # 自校验：15 连发 → 部分放行�
                                        # 部分以 resilience.ErrRateLimited 拒绝
 ```
 
-故障注入（热切换，example-load）：压测进程运行中把 `conf/governance.properties` 的
+故障注入（热切换，examples/load/source.go）：压测进程运行中把 `conf/governance.properties` 的
 `spring.fault.client.rules[0].service=neo4j:<service-name|uri>` 加上 `.rate=0.5`、`.error=timeout`
 配上——错误分布即时变化，无需重启。
 
 ### 4.4 发现演练
 
-注册后端 bean（见 example/discovery.go），设
+注册后端 bean（见 examples/load/wiring_test.go/discovery.go），设
 `spring.neo4j.graph.service-name=neo4j-cluster` 与哑 `uri=neo4j://0.0.0.0:0`。启动日志
 `neo4j client initialized, uri=neo4j://127.0.0.1:7687`——拼接后的种子，不是哑值。
 示例用的静态后端永远返回同一地址，杀掉实例后无处可恢复；换成会重新发布集群的真实后端时，
@@ -430,7 +431,7 @@ go run ./example-cloudnative -manual   # 自校验：15 连发 → 部分放行�
 | 症状 | 可能原因 | 处置 |
 |---------|--------------|-----|
 | 启动报 "failed to verify neo4j connectivity" | 服务器不可达 / 凭证错误 / TLS 不匹配 | fail-fast 探测仅在 `ping=true` 时执行（默认关闭）[newClient]；修连通性或认证，或去掉 `ping` 把失败推迟到首次查询。 |
-| 启动报 "neo4j: resolve service X" | 设了 `service-name` 但 `discovery` 名下无后端 | 注册后端（example/discovery.go）或去掉 service-name。 |
+| 启动报 "neo4j: resolve service X" | 设了 `service-name` 但 `discovery` 名下无后端 | 注册后端（examples/load/wiring_test.go/discovery.go）或去掉 service-name。 |
 | 查询正常但无 span/指标/访问日志 | 代码经 `Raw()`（或自己建的驱动）到达驱动 | 走 wrapper：`StarterNeo4j.ExecuteQuery`，或 `Client.NewSession` 及其交出的句柄（§2.2）；真实导出需 import starter-otel。 |
 | 治理已开却没有保护 | 同上：调用没经过 wrapper | 同上。另：managed transaction 治理层绝不重跑（§2.2）。 |
 | TLS 配置似乎不起作用 | URI scheme 是明文 `bolt://`/`neo4j://` | 把 scheme 换成 `neo4j+s://`/`bolt+s://`；tls.* 只定制加密 scheme 的信任 [applyTLS]。 |

@@ -27,7 +27,7 @@ import (
 // a *cache.Cache bean under the one company-wide name "luohua", autowirable by
 // that name and backed by the standard luohua in-process cache.
 func TestLuohuaCacheBean(t *testing.T) {
-	gs.Web(false).RunTest(t, func(ts *struct {
+	gs.RunTest(t, func(ts *struct {
 		Cache *cache.Cache `autowire:"luohua"`
 	}) {
 		if ts.Cache == nil {

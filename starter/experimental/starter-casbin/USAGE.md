@@ -2,7 +2,7 @@
 
 Detailed usage reference. Overview: [README.md](README.md). All behavior claims are verified
 against the starter source (`starter.go`, `config.go`) and the runnable,
-self-asserting [example/](example/) (`example/check.sh`, zero external dependencies).
+self-asserting [examples/basic/wiring_test.go/](examples/basic/wiring_test.go/) (`examples/basic/wiring_test.go/check.sh`, zero external dependencies).
 **Casbin's own semantics (model language, policy formats, Enforce/API, adapters, watchers) are
 [the official docs](https://casbin.org/docs/overview)** — everything below is go-spring's
 increment.
@@ -22,7 +22,7 @@ and a fully inert starter.
 ## 1. Complete worked project
 
 An HTTP service answering authorization questions from an RBAC enforcer, with hot policy
-reload through a registered watcher. File tree (isomorphic to `example/`):
+reload through a registered watcher. File tree (isomorphic to `examples/basic/wiring_test.go/`):
 
 ```
 demo/
@@ -149,10 +149,10 @@ spring.casbin.rbac.watcher=local
 spring.casbin.rbac.auto-save=true
 ```
 
-**Verify** (from `example/`, which self-asserts all of this in `runTest`):
+**Verify** (from `examples/basic/wiring_test.go/`, which self-asserts all of this in `runTest`):
 
 ```bash
-cd example && ./check.sh                      # exits 0; prints "hot reload applied"
+cd examples/basic/wiring_test.go && ./check.sh                      # exits 0; prints "hot reload applied"
 go run . -manual &                            # keep the server up
 curl 'http://127.0.0.1:9090/enforce?sub=alice&obj=/data&act=write'   # allow
 curl 'http://127.0.0.1:9090/enforce?sub=bob&obj=/data&act=write'     # deny
@@ -238,7 +238,7 @@ is a fail-fast startup error (`casbin: `policy` and `adapter` are mutually exclu
 
 ## 4. Verification & fault drills
 
-### 4.1 Enforcement decision drill (matches example `runTest`)
+### 4.1 Enforcement decision drill (matches examples/basic/wiring_test.go `runTest`)
 
 ```bash
 curl '...?sub=alice&obj=/data&act=read'    # allow (admin role)
@@ -250,9 +250,9 @@ curl '...?sub=carol&obj=/data&act=read'    # deny (unknown subject)
 
 ### 4.2 Hot-reload drill (watcher path, no restart)
 
-1. Start the example with `-manual` (its `localWatcher` stands in for a distributed watcher).
+1. Start the examples/basic/wiring_test.go with `-manual` (its `localWatcher` stands in for a distributed watcher).
 2. Append a grant to the backing store: `echo 'g, carol, admin' >> <policyPath>`.
-3. Fire the watcher — in the example, `watcher.Update()`; with Redis/etcd watchers, the
+3. Fire the watcher — in the examples/basic/wiring_test.go, `watcher.Update()`; with Redis/etcd watchers, the
    peer's `Update()` call does it.
 4. Re-ask: `curl '...?sub=carol&obj=/data&act=read'` → **allow**. The callback ran
    `LoadPolicy` (starter.go:85) before you asked.

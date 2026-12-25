@@ -47,7 +47,7 @@ git diff --stat
 
 | 信息类型 | 载体 |
 | --- | --- |
-| 项目级约定、目录/分层规则、编码风格 | 项目 `CLAUDE.md` / `CODING_STYLE.md` / `docs/agent-rules/` |
+| 项目级约定、目录/分层规则、编码风格 | 项目 `CLAUDE.md` / `CODING_GUIDELINES.md` / `docs/agent-rules/` |
 | 某个工具的具体做法、踩坑、命令 | `tools/` 对应工具文档 |
 | PES 流程 / 判定门 / 工具集调整 | 本 skill `SKILL.md` 或对应环节文档 |
 | 跨会话的用户偏好 / 项目背景 | auto memory(不是项目文件) |

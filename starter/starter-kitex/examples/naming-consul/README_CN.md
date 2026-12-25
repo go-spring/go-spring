@@ -7,20 +7,22 @@
 
 ## 它教什么
 
-**1. 提供方如何注册。** 注册是 `OptionsFunc` 返回的原生 server option：
+**1. 提供方如何注册。** 注册是 `Server` bean 交给 `NewInstance` 的原生 server option：
 
 ```go
-gs.Provide(func() StarterKitex.OptionsFunc {
-    return func(StarterKitex.Config) ([]server.Option, error) {
-        r, _ := consul.NewConsulRegister(consulAddr())
-        return []server.Option{server.WithRegistry(r)}, nil
-    }
-})
-gs.Provide(func() StarterKitex.RegisterFunc {
-    return func(name string, s server.Server) error {
-        return echoservice.RegisterService(s, &EchoServiceImpl{})
-    }
-})
+gs.Provide(func() StarterKitex.Server { return apiServer{} }).Name("kitex")
+
+func (apiServer) Build(ctx context.Context, name string, config StarterKitex.Config, runtime *inbound.Runtime) (*StarterKitex.Instance, error) {
+	r, err := consul.NewConsulRegister(consulAddr())
+	if err != nil {
+		return nil, err
+	}
+	instance, err := StarterKitex.NewInstance(config, server.WithRegistry(r)) // 注册中心随原生 server 一起在构造期生效
+	if err != nil {
+		return nil, err
+	}
+	return instance, echoservice.RegisterService(instance.Server, &EchoServiceImpl{})
+}
 ```
 
 Kitex 在 `Run` 开始服务后注册，在 `Stop` 内部注销，因此 starter 的生命周期同时驱动这两件事。
@@ -40,7 +42,7 @@ cli, _ := echoservice.NewClient(
 `Resolve` 通过 Consul 健康接口取 passing 的实例；Kitex 会缓存结果并刷新（默认每 5s 一次），
 因此被注销的实例会在 `Stop` 后不久从调用方视野中消失。
 
-**3. 注销是 `Stop` 的职责。** 示例保存 `RegisterFunc` 拿到的原生 server 并调用其 `Stop`，
+**3. 注销是 `Stop` 的职责。** 示例保存 `Server` bean 构建的原生 server 并调用其 `Stop`，
 然后重新读 resolver：Consul 报告没有服务，客户端调用也不再成功。客户端仍会缓存端点若干秒，
 所以断言会轮询到第一次失败，而不是要求立即失败。
 

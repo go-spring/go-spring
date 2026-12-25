@@ -21,6 +21,7 @@ import (
 	"sync"
 	"time"
 
+	"go-spring.org/cloud/actuator/refresh"
 	"go-spring.org/cloud/observability/conf"
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
@@ -36,7 +37,9 @@ import (
 // etcdCtrl embeds it and contributes the client cache and the load path; the
 // shared mutex also guards that client cache.
 type watchCore struct {
-	mu       sync.Mutex
+	mu      sync.Mutex
+	tracker *refresh.Tracker
+	// listened is the dedup set of registered watches.
 	listened map[string]struct{}
 
 	// ctx is the watch generation: Close cancels it — stopping every watch
@@ -52,6 +55,7 @@ type watchCore struct {
 func newWatchCore() watchCore {
 	ctx, cancel := context.WithCancel(context.Background())
 	return watchCore{
+		tracker:  refresh.NewTracker("config"),
 		listened: map[string]struct{}{},
 		ctx:      ctx,
 		cancel:   cancel,
@@ -103,7 +107,7 @@ func (w *watchCore) registerWatch(cli etcdClient, cs configSource, optional bool
 
 	goutil.Go(ctx, func(ctx context.Context) {
 		defer wg.Done()
-		watchLoop(ctx, cli, cs, optional, since)
+		watchLoop(ctx, cli, cs, optional, since, w.tracker)
 	}, goutil.InheritCancel)
 }
 
@@ -127,7 +131,7 @@ const failLogInterval = 5 * time.Minute
 // during the gap is replayed rather than lost, and it throttles the failure
 // alarm: a failure warns, a sustained one re-warns every failLogEvery
 // consecutive failures, and recovery logs once.
-func watchLoop(wctx context.Context, cli etcdClient, cs configSource, optional bool, since int64) {
+func watchLoop(wctx context.Context, cli etcdClient, cs configSource, optional bool, since int64, tracker *refresh.Tracker) {
 	// failLogEvery is how many failure events pass between alarm logs, derived
 	// from the alarm cadence and the retry cadence so a sustained failure
 	// re-warns about every failLogInterval. Clamped to at least 1, so a retry
@@ -165,9 +169,10 @@ func watchLoop(wctx context.Context, cli etcdClient, cs configSource, optional b
 			log.Int("mod_revision", rev))...)
 		log.Info(ctx, starterTag, "etcd key changed, triggering refresh")
 
-		_ = conf.Refresh(ctx, func(ctx context.Context) error {
+		err := conf.Refresh(ctx, func(ctx context.Context) error {
 			return gs.RefreshProperties(ctx)
 		})
+		tracker.Triggered(cs.display, err)
 	}
 
 	for {

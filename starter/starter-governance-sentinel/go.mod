@@ -2,8 +2,6 @@ module go-spring.org/starter-governance-sentinel
 
 go 1.27
 
-require github.com/alibaba/sentinel-golang v1.0.4
-
 require (
 	github.com/antlr4-go/antlr/v4 v4.13.1 // indirect
 	github.com/beorn7/perks v1.0.1 // indirect
@@ -50,6 +48,7 @@ require (
 )
 
 require (
+	github.com/alibaba/sentinel-golang v1.0.4
 	go-spring.org/cloud v0.0.0
 	go-spring.org/log v0.1.4
 	go-spring.org/spring v1.3.4

@@ -16,7 +16,7 @@
 
 // Command example serves one gin server over mutual TLS. TLS is pure
 // configuration — the spring.gin.tls.tls block of the server's entry — so the
-// RegisterFunc mounts plain routes and knows nothing about it: cert-file and
+// Server mounts plain routes and knows nothing about it: cert-file and
 // key-file are the server pair, and ca-file makes the server require and
 // verify client certificates.
 //
@@ -26,45 +26,59 @@
 package main
 
 import (
+	"context"
 	"crypto/tls"
 	"crypto/x509"
 	"fmt"
 	"io"
 	"net/http"
 	"os"
-	"path/filepath"
-	"runtime"
 	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/spring/gs"
+	"go-spring.org/cloud/smoke"
+	"go-spring.org/cloud/smoke/certs"
 	StarterGin "go-spring.org/starter-gin"
 )
+
+// tlsFiles are the generated certificates, written by certs.Write before the
+// application starts; conf/app.properties names the same paths.
+var tlsFiles certs.Files
 
 // addr is the configured server entry's address; the smoke client dials it
 // directly.
 const addr = "127.0.0.1:18443"
 
 func init() {
-	// The starter mounts nothing: this RegisterFunc mounts the example's one
-	// route. There is no TLS code here — the listener, and the TLS config it
+	// The starter mounts nothing: this Server mounts the example's one
+	// route; the bean carries the entry's name, spring.gin.tls. There is no TLS code here — the listener, and the TLS config it
 	// serves with, belong to the starter.
-	gs.Provide(func() StarterGin.RegisterFunc {
-		return func(_ string, s *StarterGin.Server) error {
-			s.Engine().GET("/ping", func(c *gin.Context) { c.String(http.StatusOK, "pong") })
-			return nil
-		}
-	})
+	gs.Provide(func() StarterGin.Server { return tlsServer{} }).Name("tls")
+}
+
+// tlsServer mounts this example's routes on a server built by NewInstance.
+type tlsServer struct{}
+
+func (tlsServer) Build(ctx context.Context, name string, config StarterGin.Config, runtime *inbound.Runtime) (*StarterGin.Instance, error) {
+	s, err := StarterGin.NewInstance(config)
+	if err != nil {
+		return nil, err
+	}
+	s.Engine.GET("/ping", func(c *gin.Context) { c.String(http.StatusOK, "pong") })
+	return s, nil
 }
 
 func main() {
-	// Before RunSmoke starts the application, so the server bean construction
+	// Before smoke.Main starts the application, so the server bean construction
 	// finds the files conf/app.properties names.
-	if err := writeCerts(); err != nil {
-		fail("write certificates: %v", err)
+	var err error
+	if tlsFiles, err = certs.Write("certs", certs.Options{}); err != nil {
+		smoke.Fail("write certificates: %v", err)
 	}
-	gs.RunSmoke(func() {
+	smoke.Main(func() {
 		runTest()
 	}, "curl --cacert certs/ca.crt --cert certs/client.crt --key certs/client.key https://127.0.0.1:18443/ping")
 }
@@ -75,9 +89,9 @@ func runTest() {
 	// (a) Mutual TLS: the client presents the client pair and verifies the
 	// server against the CA. The server serves once the container is ready,
 	// so retry until it answers, bounded to 5s.
-	pair, err := tls.LoadX509KeyPair(clientCert, clientKey)
+	pair, err := tls.LoadX509KeyPair(tlsFiles.ClientCert, tlsFiles.ClientKey)
 	if err != nil {
-		fail("load client pair: %v", err)
+		smoke.Fail("load client pair: %v", err)
 	}
 	withCert := &http.Client{
 		Transport: &http.Transport{
@@ -86,19 +100,13 @@ func runTest() {
 		Timeout: 5 * time.Second,
 	}
 	var body string
-	for start := time.Now(); ; {
+	smoke.Retry(func() error {
 		var err error
 		body, err = get(withCert, "https://"+addr+"/ping")
-		if err == nil {
-			break
-		}
-		if time.Since(start) > 5*time.Second {
-			fail("call over mutual TLS: %v", err)
-		}
-		time.Sleep(100 * time.Millisecond)
-	}
+		return err
+	}, 5*time.Second, "call over mutual TLS")
 	if want := "pong"; body != want {
-		fail("mutual TLS reply: got %q want %q", body, want)
+		smoke.Fail("mutual TLS reply: got %q want %q", body, want)
 	}
 	fmt.Println("mutual TLS call succeeded:", body)
 
@@ -110,7 +118,7 @@ func runTest() {
 		Timeout:   5 * time.Second,
 	}
 	if _, err := get(noCert, "https://"+addr+"/ping"); err == nil {
-		fail("call without a client certificate succeeded; the server requires one")
+		smoke.Fail("call without a client certificate succeeded; the server requires one")
 	} else {
 		fmt.Println("call without a client certificate rejected:", err)
 	}
@@ -119,26 +127,23 @@ func runTest() {
 	// by the TLS layer itself with 400 and never reaches a handler.
 	plain := &http.Client{Timeout: 5 * time.Second}
 	if _, err := get(plain, "http://"+addr+"/ping"); err == nil {
-		fail("plaintext HTTP call succeeded; the server serves TLS only")
+		smoke.Fail("plaintext HTTP call succeeded; the server serves TLS only")
 	} else {
 		fmt.Println("plaintext HTTP call rejected:", err)
 	}
 
-	// The marker check.sh greps: a green exit alone would also cover a process
-	// that shut down before the assertions ran.
-	fmt.Println("SMOKE OK")
 }
 
 // readPool returns the CA the generated certificates chain to; the clients
 // trust the server through it instead of the host's root set.
 func readPool() *x509.CertPool {
-	caPEM, err := os.ReadFile(caFile)
+	caPEM, err := os.ReadFile(tlsFiles.CA)
 	if err != nil {
-		fail("read CA: %v", err)
+		smoke.Fail("read CA: %v", err)
 	}
 	pool := x509.NewCertPool()
 	if !pool.AppendCertsFromPEM(caPEM) {
-		fail("no certificate in %s", caFile)
+		smoke.Fail("no certificate in %s", tlsFiles.CA)
 	}
 	return pool
 }
@@ -156,25 +161,4 @@ func get(client *http.Client, url string) (string, error) {
 		return "", fmt.Errorf("status %d for %s", resp.StatusCode, url)
 	}
 	return strings.TrimSpace(string(body)), nil
-}
-
-func fail(format string, args ...any) {
-	fmt.Fprintf(os.Stderr, "FAIL: "+format+"\n", args...)
-	os.Exit(1)
-}
-
-func init() {
-	var execDir string
-	_, filename, _, ok := runtime.Caller(0)
-	if ok {
-		execDir = filepath.Dir(filename)
-	}
-	if err := os.Chdir(execDir); err != nil {
-		panic(err)
-	}
-	workDir, err := os.Getwd()
-	if err != nil {
-		panic(err)
-	}
-	fmt.Println(workDir)
 }

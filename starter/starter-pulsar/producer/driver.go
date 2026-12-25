@@ -25,7 +25,7 @@ import (
 	"context"
 
 	"github.com/apache/pulsar-client-go/pulsar"
-	"go-spring.org/cloud/governance"
+	"go-spring.org/cloud/governance/dataplane/outbound"
 	"go-spring.org/starter-pulsar/common"
 )
 
@@ -42,16 +42,18 @@ import (
 // the starter's bean construction path and runs only after the driver has
 // returned the complete client. Governance is not attached here: it belongs to
 // the direction bean, which owns its chain. name is the instance name, used by
-// the construction logs.
+// the construction logs; it is OPAQUE to the driver — never branch on it, as
+// per-instance differences belong in PublisherConfig and picking another
+// implementation belongs to the entry's ${driver} key.
 //
-// runtime supplies the container's facilities (see [governance.Runtime]); it is
+// runtime supplies the container's facilities (see [outbound.Runtime]); it is
 // one object rather than a parameter per capability so this interface stays
 // stable as capabilities are added.
 //
 // A custom driver composes [DefaultDriver] and calls [common.Dial], inheriting
 // the option assembly and construction logging.
 type Driver interface {
-	CreateProducerClient(ctx context.Context, name string, c PublisherConfig, runtime *governance.Runtime) (pulsar.Client, error)
+	CreateProducerClient(ctx context.Context, name string, config PublisherConfig, runtime *outbound.Runtime) (pulsar.Client, error)
 }
 
 // DefaultDriver is the base driver. It owns the generic client assembly —
@@ -66,6 +68,6 @@ type DefaultDriver struct{}
 
 // CreateProducerClient dials the base configuration. Governance is not attached
 // here: it belongs to the direction bean, which owns its chain.
-func (d DefaultDriver) CreateProducerClient(ctx context.Context, name string, c PublisherConfig, _ *governance.Runtime) (pulsar.Client, error) {
-	return common.Dial(ctx, name, c.ConnConfig)
+func (d DefaultDriver) CreateProducerClient(ctx context.Context, name string, config PublisherConfig, _ *outbound.Runtime) (pulsar.Client, error) {
+	return common.Dial(ctx, name, config.ConnConfig)
 }

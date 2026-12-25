@@ -47,5 +47,5 @@ Down 半边永不执行(只进不退)。
 - 方言:mysql、postgres、sqlite、sqlserver、clickhouse(从 gorm
   dialector 映射;其他直接 fail-fast)。
 - 单一自包含二进制可在启动时把 embed 的迁移拷到临时目录,`dir` 指过去。
-- 端到端可运行演示见 [example/](example/)(内存 sqlite、启动应用 + 幂等
+- 端到端可运行演示见 [examples/basic/wiring_test.go/](examples/basic/wiring_test.go/)(内存 sqlite、启动应用 + 幂等
   自断言、`check.sh` 冒烟)。

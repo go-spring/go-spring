@@ -2,7 +2,7 @@
 
 Detailed usage reference. Overview: [README.md](README.md). All behavior claims are verified
 against the starter source (`starter.go`, `config.go`, and the embedded HTML template) and
-the runnable, self-asserting [example/](example/) (`example/check.sh`, zero external
+the runnable, self-asserting [examples/basic/wiring_test.go/](examples/basic/wiring_test.go/) (`examples/basic/wiring_test.go/check.sh`, zero external
 dependencies — it stands up two fake actuator instances itself). Actuator endpoint semantics
 belong to starter-actuator — only the dashboard server wiring is covered here.
 
@@ -26,7 +26,7 @@ belong to starter-actuator — only the dashboard server wiring is covered here.
 ## 1. Complete worked project
 
 A process that serves the aggregated dashboard for two actuator instances. File tree
-(isomorphic to `example/`):
+(isomorphic to `examples/basic/wiring_test.go/`):
 
 ```
 demo/
@@ -62,7 +62,7 @@ That is the whole application: the starter's `init()` declares `starter.Componen
 and registers `NewServer` as bean `adminUIServer`, binding `${spring.admin-ui}` into `Config`
 and exporting `gs.Server`.
 
-**conf/app.properties** — complete, commented surface (from the example):
+**conf/app.properties** — complete, commented surface (from the examples/basic/wiring_test.go):
 
 ```properties
 # Listen address — REQUIRED to activate (spring.admin-ui.enabled defaults to
@@ -72,7 +72,7 @@ spring.admin-ui.addr=:9280
 
 # Optional dashboard auth (cloud/security.Guard): Bearer token, or HTTP Basic
 # (username + password). Without either on a non-loopback addr, startup logs a
-# warning. The example uses a token.
+# warning. The examples/basic/wiring_test.go uses a token.
 spring.admin-ui.token=example-token
 
 # Optional outgoing auth sent to guarded actuator instances:
@@ -93,12 +93,12 @@ spring.admin-ui.timeout=500ms
 # Page title — label the dashboard per environment.
 spring.admin-ui.title=Go-Spring Admin
 
-# This example only needs the Admin UI server, so the default main HTTP
+# This examples/basic/wiring_test.go only needs the Admin UI server, so the default main HTTP
 # server is disabled to keep the ports clean.
 spring.http.server.enabled=false
 ```
 
-**Verify** (isomorphic to `example/main.go runTest`):
+**Verify** (isomorphic to `examples/basic/wiring_test.go/main.go runTest`):
 
 ```bash
 go run . -manual &
@@ -185,7 +185,7 @@ Bound from the `spring.admin-ui` tree (`schema.json` is auto-checked by `gs-sche
 
 ## 4. Verification & fault drills
 
-### 4.1 Dashboard renders (matches example `runTest`)
+### 4.1 Dashboard renders (matches examples/basic/wiring_test.go `runTest`)
 
 ```bash
 body=$(curl -s -H "Authorization: Bearer example-token" http://127.0.0.1:9280/)

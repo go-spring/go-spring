@@ -29,7 +29,7 @@ func main() {
     //   1. 加载 ./conf/app.*、./conf/app-{profile}.* 等配置文件
     //   2. 初始化日志系统
     //   3. 启动 IoC 容器，完成 Bean 创建和依赖注入
-    //   4. 启动内置 HTTP Server（默认端口 9090）
+    //   4. 启动已配置的 starter 贡献的每个 gs.Server（没配置就没有）
     //   5. 监听 Ctrl+C 和 SIGTERM，触发优雅关闭
     gs.Run()
 }
@@ -90,25 +90,23 @@ func main() {
 ## 启动配置
 
 Go-Spring 提供了若干启动定制的能力，
-例如关闭内置 HTTP Server、设置默认配置、注册 Root Bean 或者自定义 Banner。
+例如设置默认配置、注册 Root Bean 或者自定义 Banner。
 这些配置需要在应用启动前完成。
 
-### 禁用内置 HTTP Server
+### 没有内置 HTTP Server
 
-`gs.Web()` 用于控制内置 HTTP Server 是否启动。
-
-```go
-// 关闭内置 HTTP Server
-gs.Web(false).Run()
-```
-
-实际上 `gs.Web(false)` 等价于设置以下配置项：
+每个 server 都来自 starter，且只在配置了条目时才存在：没有 `${spring.http.*}` 条目（也没有其他 server 条目）的
+进程不会监听任何端口。显式开启也可以走代码：`gs.ListenAndServe(addr, h)`（或
+`gs.Configure(...).ListenAndServe(addr, h)`）像 `gs.Run` 一样运行应用，并在 `addr` 上多起一个朴素的
+`net/http` server；`h` 为 nil 时服务 `http.DefaultServeMux`。
 
 ```go
-app.Property("spring.http.server.enabled", "false")
-```
+http.HandleFunc("/ping", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("pong")) })
 
-使用 `gs.Web(false)` 可以避免直接书写具体配置键名。
+func main() {
+    gs.ListenAndServe(":8080", nil)
+}
+```
 
 ### 设置默认配置
 
@@ -116,7 +114,7 @@ app.Property("spring.http.server.enabled", "false")
 
 ```go
 gs.Configure(func(app gs.App) {
-    app.Property("spring.http.server.addr", ":8080")
+    app.Property("spring.http.api.addr", ":8080")
     app.Property("env", "production")
 })
 ```
@@ -147,7 +145,7 @@ gs.Configure(func(app gs.App) {
 ```
 
 Go-Spring 的 IoC 容器会从 Root Bean 开始递归创建依赖图。
-在与旧项目集成时，如果关闭了内置 HTTP Server，且没有提供其他 `gs.Runner` 或者 `gs.Server`，
+在与旧项目集成时，如果没有配置任何 server starter，且没有提供其他 `gs.Runner` 或者 `gs.Server`，
 那么可能不会有 Bean 被主动创建。
 此时我们可以通过 `app.Root()` 方法指定入口 Bean，确保相关依赖完成初始化。
 
@@ -228,7 +226,7 @@ Go-Spring 支持多层配置源，优先级从高到低依次为：
 当没有显式赋值时，该配置项会被视为 `true`。
 
 ```bash
-go run main.go -Dspring.http.server.addr=:8080
+go run main.go -Dspring.http.api.addr=:8080
 go run main.go -Denv=production -Dlogging.level=error
 go run main.go -Ddebug
 ```
@@ -246,7 +244,7 @@ docker run -e GS_ENV=production my-app
 ```
 
 带 `GS_` 前缀的环境变量会先移除前缀，再将下划线 `_` 转为点号 `.`，并转换为小写。
-因此 `GS_SPRING_HTTP_SERVER_ADDR` 就对应了配置键 `spring.http.server.addr`。
+因此 `GS_SPRING_HTTP_API_ADDR` 就对应了配置键 `spring.http.api.addr`。
 
 不带 `GS_` 前缀的环境变量会保留原始键名，通常不建议用于 Go-Spring 应用配置。
 
@@ -263,8 +261,9 @@ Go-Spring 默认支持 `.properties`、`.yaml`、`.toml`、`.json` 格式的配�
 # ./conf/app.yaml
 spring:
   http:
-    server:
+    api:
       addr: :9090
+      driver: api
 env: development
 logging:
   level: info
@@ -305,7 +304,7 @@ env: development
 
 ```go
 gs.Configure(func(app gs.App) {
-    app.Property("spring.http.server.addr", ":9090")
+    app.Property("spring.http.api.addr", ":9090")
     app.Property("env", "development")
 })
 ```

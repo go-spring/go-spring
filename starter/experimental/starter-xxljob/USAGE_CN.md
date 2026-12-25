@@ -2,7 +2,7 @@
 
 详细使用参考。总览见 [README_CN.md](README_CN.md)。所有行为声明均已对照 starter 源码
 （`starter.go`、`config.go`、`executor.go`、`protocol.go`、`registry.go`）与自包含可运行的
-[example/](example/)（冒烟：`example/check.sh`，无需 docker）核实。**任务语义——调度、
+[examples/basic/wiring_test.go/](examples/basic/wiring_test.go/)（冒烟：`examples/basic/wiring_test.go/check.sh`，无需 docker）核实。**任务语义——调度、
 路由/阻塞策略、admin 控制台——见 [xxl-job 官方文档](https://www.xxl-job.com)**。executor
 协议为本仓手写（无第三方 Go SDK），覆盖 admin 回调 `/run`、`/beat`、`/idleBeat`、
 `/kill`、`/log`；本文写 go-spring 增量与我们实现的确切协议面。
@@ -16,8 +16,8 @@ executor。三个 key 绑定期必填（`app-name`、`admin-addresses`、`port`�
 
 ## 1. 完整工程示例
 
-example 内嵌 mock admin（仅够注册与触发的 REST），让 触发→执行→回调 全链路本地跑通——
-即 [example/main.go](example/main.go)。生产环境把 `admin-addresses` 指向真实
+examples/basic/wiring_test.go 内嵌 mock admin（仅够注册与触发的 REST），让 触发→执行→回调 全链路本地跑通——
+即 [examples/basic/wiring_test.go/main.go](examples/basic/wiring_test.go/main.go)。生产环境把 `admin-addresses` 指向真实
 xxl-job-admin。文件树：
 
 ```
@@ -28,7 +28,7 @@ demo/
     └── app.properties
 ```
 
-**go.mod**（见 `example/go.mod`）：
+**go.mod**（见 `examples/basic/wiring_test.go/go.mod`）：
 
 ```
 module demo
@@ -39,7 +39,7 @@ require (
 )
 ```
 
-**main.go**（节选自 example——mock admin 脚手架省略，见原文件）：
+**main.go**（节选自 examples/basic/wiring_test.go——mock admin 脚手架省略，见原文件）：
 
 ```go
 package main
@@ -75,7 +75,7 @@ func main() {
 }
 ```
 
-**conf/app.properties**——完整注释配置面（复制自 `example/conf/app.properties`）：
+**conf/app.properties**——完整注释配置面（复制自 `examples/basic/wiring_test.go/conf/app.properties`）：
 
 ```properties
 # --- xxl-job executor 实例 "a" -------------------------------------------------
@@ -85,7 +85,7 @@ spring.xxljob.a.app-name=go-spring-demo          # 注册到 admin 的名字
 spring.xxljob.a.admin-addresses=http://127.0.0.1:18081
 # 回调 server 端口——admin 必须能回拨；显式运维决策（无默认端口）。
 spring.xxljob.a.port=9999
-# 重注册/心跳周期（默认 10s；example 为冒烟调小）。
+# 重注册/心跳周期（默认 10s；examples/basic/wiring_test.go 为冒烟调小）。
 spring.xxljob.a.registry-interval=5s
 # 任务日志目录，经 /log 回传；目录由 starter 建/读，文件由你的 TaskFunc 写。
 spring.xxljob.a.log-dir=./logs
@@ -93,11 +93,11 @@ spring.xxljob.a.log-dir=./logs
 # spring.xxljob.a.access-token=...
 ```
 
-**验证**（与 `example/check.sh` 同构）：
+**验证**（与 `examples/basic/wiring_test.go/check.sh` 同构）：
 
 ```bash
 go run .                          # 期望输出："xxl-job round trip OK: demoJob ran"
-./example/check.sh                # 脚本化 marker 断言
+./examples/basic/wiring_test.go/check.sh                # 脚本化 marker 断言
 # 手动模式（go run . -manual）直接驱动回调 server：
 curl -s -XPOST :9999/beat                          # {"code":200,"msg":""}
 curl -s -XPOST -d '{"jobId":1,"executorHandler":"demoJob","executorParams":"a=1","logId":1}' :9999/run
@@ -198,7 +198,7 @@ gs.Run()
 
 ```bash
 go run .                                        # "xxl-job round trip OK: demoJob ran"
-./example/check.sh                              # 脚本化 marker 断言
+./examples/basic/wiring_test.go/check.sh                              # 脚本化 marker 断言
 ```
 
 ### 4.2 探测回调端点（手动模式）
@@ -218,8 +218,8 @@ curl -s ":9999/log?logId=1001&fromLineNum=0" ; echo
 注册一个 `select { case <-ctx.Done(): ... case <-time.After(30*time.Second): }` 的
 handler，触发后向 `/kill` POST `{"jobId":1}`——任务观察到 ctx 取消，完成回调上报中断。
 运行中任务按 `jobId` 记账（admin 对 /kill 与 /idleBeat 用的键）；触发参数里的 `logId`
-只透传到 `/api/callback` 载荷与 `/log`。example 用 `jobId=2, logId=2002` 触发并按
-jobId kill，证明二者分离（`example/main.go` 的 "kill round trip OK"）。
+只透传到 `/api/callback` 载荷与 `/log`。examples/basic/wiring_test.go 用 `jobId=2, logId=2002` 触发并按
+jobId kill，证明二者分离（`examples/basic/wiring_test.go/main.go` 的 "kill round trip OK"）。
 
 ### 4.4 失败上报
 
@@ -253,7 +253,7 @@ recover（goutil 链）并按失败上报——进程存活。
 |------|------|
 | 配置 key 总数 | 7 |
 | 其中必填 | 3（app-name、admin-addresses、port） |
-| quickstart 前置外部依赖数 | 1（xxl-job admin；example 用 mock） |
+| quickstart 前置外部依赖数 | 1（xxl-job admin；examples/basic/wiring_test.go 用 mock） |
 | 注意/坑条数 | 4 |
 
 设计嫌疑清单（保留旧版条目，另加新发现）：
@@ -262,11 +262,11 @@ recover（goutil 链）并按失败上报——进程存活。
   记账，`/kill`+`/idleBeat` 按 `jobId` 查询参数查，对原版 admin kill 永远落空）：现
   running 表按 `jobId` 记账，`logId` 只透传给 `/api/callback` 与 `/log`；/kill 与
   /idleBeat 解码官方 JSON body（`KillParam`/`IdleBeatParam`）。由
-  `executor_test.go`（TestKillByJobIDNotLogID）与 example kill 演练覆盖。
+  `executor_test.go`（TestKillByJobIDNotLogID）与 examples/basic/wiring_test.go kill 演练覆盖。
 - **2026-08-28 已修——/api/callback 载荷形状**（原状：`LogResult` 形状的 body，原版
   admin 会静默丢弃）：现 POST 官方 `HandleCallbackParam` JSON 数组
   （`logId`/`logDateTime`/`handleCode`/`handleMsg`）；回调上下文也不受 kill 取消
-  影响。由 TestCallbackPayloadShape 与 example 覆盖。
+  影响。由 TestCallbackPayloadShape 与 examples/basic/wiring_test.go 覆盖。
 - 健康指示器只检查"server 已构建"，不校验向 admin 注册是否成功——admin 不可达只能在
   注册日志里发现。
 - **2026-08-28 已修——健康指示器显示名与 bean 名不一致**（原状：显示名用 `app-name`

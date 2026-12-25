@@ -16,7 +16,7 @@ a single starter's happy-path example cannot show.
 | `discovery/multi` | two named discovery backends coexist in one process; one failing backend does not decide for the other |
 | `e2e-http` | real registry → discovery → `loadbalance.Pick` → real HTTP call (E2E-02) |
 | `discovery/namespace` | a provider in namespace A is invisible to a consumer in namespace B (Nacos only; skipped where the v1 console namespace API is absent) |
-| `starters` | the runtime contract shared by the go-zero/kitex/kratos/goframe server starters: required `RegisterFunc`, `register-func` selection, native-config ownership and endpoint ownership (`go test ./starters/...`, no docker) |
+| `starters` | the runtime contract shared by the go-zero/kitex/kratos/goframe server starters: Driver selection and ambiguity, native-config ownership and endpoint ownership (`go test ./starters/...`, no docker) |
 
 ## Running
 

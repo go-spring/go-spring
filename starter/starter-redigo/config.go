@@ -32,11 +32,14 @@ type Config struct {
 	Backend string `value:"${backend}" expr:"$ == 'redigo'"`
 
 	// Driver names the [Driver] bean that assembles this instance's pool, selected
-	// by bean name. Empty means the single Driver bean in the container — fine while
-	// the bundled [DefaultDriver] is the only one, an error once the application
-	// contributes its own (then name the one to use). Naming a bean that does not
-	// exist fails construction.
-	Driver string `value:"${driver:=}"`
+	// by bean name. An entry that does not set it inherits the implementation's
+	// family-level key `spring.redigo.default-driver` (set once for every
+	// entry — the form an organization's baseline uses for "all our redigo
+	// instances share a driver"); an empty value means the single Driver bean in
+	// the container — fine while the bundled [DefaultDriver] is the only one, an
+	// error once the application contributes its own. Naming a bean that does
+	// not exist fails construction.
+	Driver string `value:"${driver:=${spring.redigo.default-driver:=}}"`
 
 	// Addr is the Redis server address, e.g., "127.0.0.1:6379".
 	// Either Addr or ServiceName must be set.

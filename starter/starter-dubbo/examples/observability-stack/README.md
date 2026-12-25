@@ -5,7 +5,7 @@
 A [Dubbo-go](https://dubbo.apache.org/en/overview/mannual/golang-sdk/) `GreetService`
 example generated from a **protobuf** IDL via `protoc-gen-go-triple`, then
 wired the Go-Spring way via the reusable **starter-dubbo** library: the
-provider supplies a `RegisterFunc`, `spring.dubbo.global.config-file` points at
+provider supplies a `Server` bean, `spring.dubbo.global.config-file` points at
 a native `dubbogo.yaml` (application identity, etcd registry, metrics and
 tracing are all configured there), and `gs.Run()` drives the lifecycle of the
 `gs.Server` bean created for the entry. `docker-compose.yml` brings up etcd,
@@ -57,15 +57,16 @@ starter/starter-dubbo/examples/observability-stack/
 ├── idl/greet.pb.go          # protoc-generated messages (DO NOT EDIT)
 ├── idl/greet.triple.go      # Triple-generated stubs (DO NOT EDIT)
 ├── idl/gen-code.sh          # regenerates idl/*.go from the IDL
-├── provider/handler.go      # GreetProvider + RegisterFunc (service registration; registry/metrics/tracing come from conf/dubbogo.yaml)
+├── provider/handler.go      # GreetProvider + Server bean (service registration; registry/metrics/tracing come from conf/dubbogo.yaml)
 ├── provider/main.go         # gs.Run(); long-lived, registers into etcd
 ├── provider/conf/app.properties  # provider config (listen address + log file; registry/metrics/tracing are code options)
 ├── consumer/main.go         # gs-wired consumer: the starter's *client.Client + one reference bean; asserts and exits
 ├── consumer/conf/app.properties  # consumer config (HTTP server off + log file + native config file)
 ├── consumer/conf/dubbogo.yaml    # application name + etcd registry + consumer metrics/tracing
-├── docker/                  # Prometheus & Promtail config for the backend stack
-├── docker-compose.yml       # local etcd + Prometheus + Jaeger + Loki + Promtail
-└── scripts/smoke-test.sh    # smoke test: bring up backends+provider, run consumer, tear down
+├── docker/                  # Prometheus & Promtail config for the default backend stack
+├── docker-compose.yml       # default stack: etcd + Prometheus + Jaeger + Loki + Promtail
+├── stacks/                  # alternative backend stacks (collector fan-out, LGTM, Elastic)
+└── scripts/smoke-test.sh    # smoke test [stack]: bring up backends+provider, run consumer, tear down
 ```
 
 ## How it was generated
@@ -96,7 +97,7 @@ regenerates only those files without touching the refactored business code.
 | Concern         | Dubbo-go scaffold                          | Go-Spring version                                                              |
 | --------------- | ------------------------------------------ | ------------------------------------------------------------------------------ |
 | Startup         | `srv.Serve()` blocks in `main()`           | starter registers one `gs.Server` bean per instance; `gs.Run()` drives Run/Stop |
-| Handler wiring  | `RegisterGreetServiceHandler(svr, &impl)`  | the application's `RegisterFunc` bean, which registers the service |
+| Handler wiring  | `RegisterGreetServiceHandler(svr, &impl)`  | the application's `Server` bean, which registers the service |
 | Server enable   | always on                                  | one `gs.Server` bean per `spring.dubbo.server.<name>` entry (`addr`, `protocol`)   |
 | Port            | hard-coded default                         | `${spring.dubbo.server.api.addr}` from `conf/app.properties`                |
 | Registration    | none (direct)                              | `registries:` in conf/dubbogo.yaml → etcd                                               |
@@ -196,6 +197,53 @@ tears everything down):
 ```bash
 bash scripts/smoke-test.sh
 ```
+
+## Backend stacks
+
+The app only ever speaks OTLP to `127.0.0.1:4317`, serves Prometheus on `:9090`
+and writes JSON logs under `logs/`, so the backend pipeline is pluggable with
+no code change. The top-level `docker-compose.yml` is the classic stack; three
+alternatives live under `stacks/`, each a self-contained compose project:
+
+| # | Stack | Pipeline | Metrics | Traces | Logs | Highlight |
+|---|-------|----------|---------|--------|------|-----------|
+| **1** | default (`docker-compose.yml`) | app → backend **directly** (no collector) | Prometheus (scrape) | Jaeger (OTLP) | Loki (Promtail) | The common starting point; each signal has its own backend |
+| **2** | [`stacks/2-collector`](stacks/2-collector/) | app → **OTel Collector** → fan-out | Prometheus | Jaeger | Loki | Vendor-neutral single pipeline; instrumentation decoupled from the backends |
+| **3** | [`stacks/3-lgtm`](stacks/3-lgtm/) | app → OTel Collector → **LGTM** | Prometheus (exemplars) | **Tempo** | Loki | **Correlation**: trace↔logs↔metric-exemplar jumps in Grafana |
+| **5** | [`stacks/5-elastic`](stacks/5-elastic/) | app → OTel Collector → **Elasticsearch** | Elasticsearch | Elasticsearch | Elasticsearch | All three signals in one store, viewed in Kibana (OTel-native, no Beats) |
+
+Run one stack instead of the default — the smoke script takes the stack name
+and runs the same assertions against it:
+
+```bash
+docker compose -f stacks/3-lgtm/docker-compose.yml -p triple-demo-lgtm up -d   # manual
+bash scripts/smoke-test.sh 3-lgtm                                              # one-shot
+```
+
+Stack 5 pulls the heaviest images and takes a minute to warm up (the smoke
+script waits for Elasticsearch there). Numbering follows the survey done while
+designing the set: a single ClickHouse store à la SigNoz/Uptrace and
+VictoriaMetrics were deliberately left out.
+
+### Where to look (per stack)
+
+All UIs are on `127.0.0.1`; the service name everywhere is the app's
+`triple-demo`.
+
+- **2-collector** — Prometheus http://127.0.0.1:9099 (query
+  `dubbo_provider_requests_total`); Jaeger http://127.0.0.1:16686 (service
+  `triple-demo`); Grafana http://127.0.0.1:3000 → Explore → Loki →
+  `{service_name="triple-demo"}` (the collector, not Promtail, ships the logs
+  here).
+- **3-lgtm** — Grafana http://127.0.0.1:3000 → Explore: a Tempo trace links to
+  Loki (filtered by `trace_id`) and to Prometheus; a Prometheus panel with
+  *Exemplars* enabled jumps from a dot to the Tempo trace; Loki
+  `{service_name="triple-demo"} | json` exposes `trace_id` as a derived field
+  into Tempo.
+- **5-elastic** — Kibana http://127.0.0.1:5601 → *Discover* / *Observability*.
+  All three signals land in Elasticsearch (`logs-triple-demo`,
+  `traces-triple-demo`, `metrics-triple-demo`) through the collector's
+  `elasticsearch` exporter.
 
 ## Observability
 

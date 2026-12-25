@@ -56,6 +56,7 @@ require (
 	github.com/spf13/cast v1.10.0 // indirect
 	github.com/titanous/json5 v1.0.0 // indirect
 	github.com/x448/float16 v0.8.4 // indirect
+	github.com/zeromicro/go-zero v1.10.1 // indirect
 	go-spring.org/gs-mock v0.0.9 // indirect
 	go-spring.org/log v0.1.4 // indirect
 	go-spring.org/stdlib v0.1.7 // indirect
@@ -107,7 +108,6 @@ require (
 )
 
 require (
-	github.com/zeromicro/go-zero v1.10.1
 	go-spring.org/spring v1.3.4
 	go-spring.org/starter-go-zero v0.0.0-00010101000000-000000000000
 	google.golang.org/grpc v1.80.0

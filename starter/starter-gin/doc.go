@@ -14,60 +14,73 @@
  * limitations under the License.
  */
 
-// Package StarterGin registers Gin servers as Go-Spring starter beans: one
-// gs.Server per configured entry, each a bare engine in an http.Server the
-// starter owns and the application fills through a [RegisterFunc].
+// Package StarterGin registers Gin servers as Go-Spring starter beans. Each
+// "${spring.gin.<name>}" entry becomes one [ServerStarter] bean, named after
+// the entry and exported as a gs.Server.
 //
 // # Configuration
 //
-// Each "${spring.gin.<name>}" entry becomes one [Server] bean, named after the
-// entry and built from [Config]:
+// Each entry supplies the listen address; every other key has a default:
 //
 //	spring.gin.api.addr=127.0.0.1:8000
-//	spring.gin.api.register-func=apiRegister
 //
-// The entry supplies the endpoint (addr, required) and may tune the HTTP
-// timeouts and TLS. The starter assumes no endpoint on the application's
-// behalf: an entry that omits addr fails at config bind. The server bean is
-// named "<name>".
+// [Config] carries the listener settings — read, write and idle timeouts and
+// the server-side TLS block.
 //
-// # Registering routes
+// Every entry requires exactly one [Server] bean, named after the
+// entry: spring.gin.api is served by the bean named "api", and an entry
+// without one fails construction. There is no selection key. The bundled
+// [NewInstance] is the standard assembly — a bare engine, an
+// http.Server configured from Config and TLS — and mounts no route; it is not
+// registered as a bean. The application's Server bean calls it and mounts its
+// routes and middleware on what comes back:
 //
-// The starter registers no route and installs no middleware. The application
-// must provide a [RegisterFunc] bean, called once per server with that
-// server's name; a configured server without one fails at startup instead of
-// silently serving nothing. The entry's ${register-func} key selects the bean
-// by explicit config (empty = the single RegisterFunc bean in the container).
-// One bean can serve every server when its function dispatches on the name:
+//	type apiServer struct{ repo *Repo }
 //
-//	gs.Provide(func(repo *Repo) StarterGin.RegisterFunc {
-//		return func(name string, s *StarterGin.Server) error {
-//			s.Engine().GET("/greet", func(c *gin.Context) { c.JSON(200, repo.Greet()) })
-//			return nil
+//	func (s *apiServer) Build(ctx context.Context, name string, config Config, runtime *inbound.Runtime) (*Instance, error) {
+//		instance, err := NewInstance(config)
+//		if err != nil {
+//			return nil, err
 //		}
-//	})
+//		instance.Engine.GET("/greet", func(c *gin.Context) { c.JSON(200, repo.Greet()) })
+//		return instance, nil
+//	}
 //
-// With several servers, one named bean per entry is the recommended shape, so
-// no single switch grows into an invisible registry. The shapes cannot be
-// mixed through the empty key: once more than one RegisterFunc bean exists, an
-// entry that omits register-func is an ambiguity error.
+//	gs.Provide(func(repo *Repo) Server { return &apiServer{repo} }).Name("api")
+//
+// The starter wraps the returned [Instance] as the entry's [ServerStarter],
+// which owns the lifecycle.
+//
+// # Building the server
+//
+// [Server] is the one code seam, and it owns the full assembly. Routes,
+// middleware and per-engine tuning live on the mutable engine
+// [Instance.Engine]; a Server bean that wants a different engine, a different
+// http.Server or a wrapped listener builds its own [Instance]. The lifecycle
+// contract is the starter's: [ServerStarter.Run] binds before the ready
+// signal, [ServerStarter.Stop] drains. Do not add policy in the starter:
+// recovery, tracing, request IDs, CORS and the like belong to the
+// application's Server bean, which means them. Never branch on the name a
+// Server bean is handed — a server with different routes is another Server
+// bean, named after its own entry.
 //
 // # Lifecycle
 //
-// A misconfigured TLS block, a failing [RegisterFunc] or a port already taken
-// fails at construction or when Run binds — never on the first request. Run
-// binds the listener immediately and serves after the readiness signal; Stop
-// drains in-flight requests through http.Server.Shutdown.
+// A misconfigured TLS block or an error from the [Server] bean fails at
+// construction. [ServerStarter.Run] binds the listener immediately — a port
+// conflict fails at startup — and serves after the readiness signal.
+// [ServerStarter.Stop] drains in-flight requests through http.Server.Shutdown.
 //
 // # Limits worth knowing
 //
-//   - The starter adds no policy: recovery, tracing, request IDs, CORS,
-//     compression, security headers, health routes and governance belong to
-//     the application's RegisterFunc, which means them. gin.New() is the bare
-//     engine, so nothing is logged or recovered unless the application mounts
-//     it.
+//   - The engine is bare: gin.New() is the bare engine, so nothing is logged
+//     or recovered unless the application mounts it. Recovery, request
+//     logging, CORS, compression and the like are the application's
+//     Server bean's.
 //   - Two server starters in one process must not share a port; the
 //     application assigns non-conflicting addresses.
 //   - ca-file means mTLS: when set, the server requires and verifies client
 //     certificates.
+//   - Timeouts have no per-route override. They are server-wide, because they
+//     are properties of the listener the standard assembly owns.
 package StarterGin

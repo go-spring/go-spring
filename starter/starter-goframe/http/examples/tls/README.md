@@ -2,16 +2,16 @@
 
 [English](README.md) | [中文](README_CN.md)
 
-TLS is native goframe code, so it is enabled on the server the `RegisterFunc`
-receives. The starter binds only the address.
+TLS is native goframe code, so it is enabled on `Instance.HTTP`, the server
+the `Server` bean builds with `NewInstance`. The starter binds only the address.
 
 ## What it teaches
 
-**1. EnableHTTPS is the seam.** The `RegisterFunc` calls
-`s.HTTP().EnableHTTPS(cert, key, tlsConfig)`; ghttp moves the configured address
-to its HTTPS listener and drops the plaintext one at Start.
+**1. EnableHTTPS is the seam.** The `Server` bean calls
+`instance.HTTP.EnableHTTPS(cert, key, tlsConfig)`; ghttp moves the configured
+address to its HTTPS listener and drops the plaintext one at Start.
 
-**2. Certificates are generated at startup.** `certs.go` writes a CA, a server
+**2. Certificates are generated at startup.** `smoke/certs` writes a CA, a server
 pair and an unrelated rogue CA. Nothing is committed and nothing expires.
 
 **3. The self-test covers all three outcomes.** A client trusting the example CA

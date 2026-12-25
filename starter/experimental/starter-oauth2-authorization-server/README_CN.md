@@ -28,11 +28,11 @@ inert，不显式开启不会装配任何 bean。
 
 ```properties
 spring.security.oauth2.authorizationserver.enabled=true
-spring.security.oauth2.authorizationserver.issuer=https://auth.example.com/oauth2
+spring.security.oauth2.authorizationserver.issuer=https://auth.examples/basic/wiring_test.go.com/oauth2
 spring.security.oauth2.authorizationserver.secret=example-shared-secret
 
 spring.security.oauth2.authorizationserver.clients.spa.public=true
-spring.security.oauth2.authorizationserver.clients.spa.redirect-uris=https://app.example.com/callback
+spring.security.oauth2.authorizationserver.clients.spa.redirect-uris=https://app.examples/basic/wiring_test.go.com/callback
 spring.security.oauth2.authorizationserver.clients.spa.scopes=read,write
 
 spring.security.oauth2.authorizationserver.clients.svc.secret=svc-secret
@@ -92,7 +92,7 @@ func init() {
 运行自断言示例（内置 `starter-oauth2-resourceserver` 端到端互验）：
 
 ```bash
-cd example
+cd examples/basic/wiring_test.go
 ./check.sh
 ```
 

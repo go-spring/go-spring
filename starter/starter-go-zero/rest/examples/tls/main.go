@@ -29,47 +29,58 @@ import (
 	"io"
 	"net/http"
 	"os"
-	"path/filepath"
-	"runtime"
 	"strings"
 	"time"
 
+	"context"
+
 	"github.com/zeromicro/go-zero/rest"
 	"github.com/zeromicro/go-zero/rest/httpx"
+	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/spring/gs"
+	"go-spring.org/cloud/smoke"
+	"go-spring.org/cloud/smoke/certs"
 	StarterGoZeroREST "go-spring.org/starter-go-zero/rest"
 )
 
+// tlsFiles are the generated certificates, written by certs.Write before the
+// application starts; conf/api.yaml names the same paths.
+var tlsFiles certs.Files
+
 func init() {
-	// The RegisterFunc mounts the example's one route.
-	gs.Provide(func() StarterGoZeroREST.RegisterFunc {
-		return func(_ string, s *rest.Server) error {
-			s.AddRoute(rest.Route{
-				Method: http.MethodGet,
-				Path:   "/greet",
-				Handler: func(w http.ResponseWriter, r *http.Request) {
-					httpx.OkJson(w, map[string]string{
-						"message": "Hi, " + r.URL.Query().Get("name"),
-					})
-				},
+	// The Server bean mounts the example's one route.
+	gs.Provide(func() StarterGoZeroREST.Server { return apiServer{} }).Name("go-zero-rest")
+}
+
+// apiServer mounts this example's route on a server built by NewInstance.
+type apiServer struct{}
+
+func (apiServer) Build(_ context.Context, _ string, config StarterGoZeroREST.Config, _ *inbound.Runtime) (*StarterGoZeroREST.Instance, error) {
+	instance, err := StarterGoZeroREST.NewInstance(config, nil)
+	if err != nil {
+		return nil, err
+	}
+	instance.REST.AddRoute(rest.Route{
+		Method: http.MethodGet,
+		Path:   "/greet",
+		Handler: func(w http.ResponseWriter, r *http.Request) {
+			httpx.OkJson(w, map[string]string{
+				"message": "Hi, " + r.URL.Query().Get("name"),
 			})
-			return nil
-		}
+		},
 	})
+	return instance, nil
 }
 
 func main() {
-	files, err := generateTLSFiles()
-	if err != nil {
-		fail("generate certificates: %v", err)
+	var err error
+	if tlsFiles, err = certs.Write("certs", certs.Options{DNS: []string{"localhost"}}); err != nil {
+		smoke.Fail("generate certificates: %v", err)
 	}
-	tlsCertFiles = files
-	fmt.Println("certificates written to certs/")
 
-	gs.RunSmoke(func() {
+	smoke.Main(func() {
 		time.Sleep(500 * time.Millisecond)
 		runTest()
-		fmt.Println("SMOKE OK")
 	}, "curl --cacert <ca.crt> 'https://127.0.0.1:8888/greet?name=world'")
 }
 
@@ -78,12 +89,12 @@ func main() {
 // HTTPS listener.
 func runTest() {
 	pool := x509.NewCertPool()
-	caPEM, err := os.ReadFile(tlsCertFiles.caCert)
+	caPEM, err := os.ReadFile(tlsFiles.CA)
 	if err != nil {
-		fail("read CA: %v", err)
+		smoke.Fail("read CA: %v", err)
 	}
 	if !pool.AppendCertsFromPEM(caPEM) {
-		fail("append CA: no certificate parsed")
+		smoke.Fail("append CA: no certificate parsed")
 	}
 	client := &http.Client{
 		Transport: &http.Transport{
@@ -95,7 +106,7 @@ func runTest() {
 	body := getJSON(client, "https://127.0.0.1:8888/greet?name=world", http.StatusOK)
 	fmt.Println("Response over HTTPS:", body)
 	if body["message"] != "Hi, world" {
-		fail("unexpected HTTPS greeting: got %q", body["message"])
+		smoke.Fail("unexpected HTTPS greeting: got %q", body["message"])
 	}
 
 	// Plain HTTP to a TLS listener never reaches the route: net/http answers
@@ -109,7 +120,7 @@ func runTest() {
 	defer func() { _ = resp.Body.Close() }()
 	plain, _ := io.ReadAll(resp.Body)
 	if resp.StatusCode == http.StatusOK {
-		fail("plaintext request to the TLS listener succeeded with 200: %s", plain)
+		smoke.Fail("plaintext request to the TLS listener succeeded with 200: %s", plain)
 	}
 	fmt.Printf("plaintext request rejected: HTTP %d (%s)\n", resp.StatusCode, strings.TrimSpace(string(plain)))
 }
@@ -119,40 +130,16 @@ func runTest() {
 func getJSON(client *http.Client, url string, wantStatus int) map[string]any {
 	resp, err := client.Get(url)
 	if err != nil {
-		fail("request %s: %v", url, err)
+		smoke.Fail("request %s: %v", url, err)
 	}
 	body, _ := io.ReadAll(resp.Body)
 	_ = resp.Body.Close()
 	if resp.StatusCode != wantStatus {
-		fail("request %s: got status %d want %d (%s)", url, resp.StatusCode, wantStatus, body)
+		smoke.Fail("request %s: got status %d want %d (%s)", url, resp.StatusCode, wantStatus, body)
 	}
 	var v map[string]any
 	if err := json.Unmarshal(body, &v); err != nil {
-		fail("request %s: invalid JSON %q: %v", url, body, err)
+		smoke.Fail("request %s: invalid JSON %q: %v", url, body, err)
 	}
 	return v
-}
-
-func fail(format string, args ...any) {
-	fmt.Fprintf(os.Stderr, "FAIL: "+format+"\n", args...)
-	os.Exit(1)
-}
-
-// init sets the working directory of the application to the directory where
-// this source file resides, so conf/app.properties resolves the same however
-// the binary is launched.
-func init() {
-	var execDir string
-	_, filename, _, ok := runtime.Caller(0)
-	if ok {
-		execDir = filepath.Dir(filename)
-	}
-	if err := os.Chdir(execDir); err != nil {
-		panic(err)
-	}
-	workDir, err := os.Getwd()
-	if err != nil {
-		panic(err)
-	}
-	fmt.Println(workDir)
 }

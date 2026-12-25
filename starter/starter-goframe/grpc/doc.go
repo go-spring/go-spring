@@ -15,65 +15,78 @@
  */
 
 // Package StarterGoFrameGRPC registers goframe gRPC servers as Go-Spring
-// starter beans. Each ${spring.goframe-grpc.<name>} entry becomes one [Server]
-// bean exported as a gs.Server.
+// starter beans. Each "${spring.goframe-grpc.<name>}" entry becomes one
+// [ServerStarter] bean, named "goframe-grpc.<name>" and exported as a
+// gs.Server.
 //
 // # Configuration
 //
-// Each entry binds only the endpoint and identity:
+// Each entry supplies the listen address; the name has a default:
 //
 //	spring.goframe-grpc.api.addr=127.0.0.1:8001
-//	spring.goframe-grpc.api.name=goframe-grpc-api
 //
-// addr is required. name is the service name reported to goframe and, when a
-// registry is installed, to that registry. The entry's server bean is named
-// "goframe-grpc.<name>". The family prefix is deliberate: one process may run
-// http, grpc, tcp and ws entries that share an instance name, and the prefix
-// keeps their beans distinct.
+// [Config] carries the listen address and the goframe service name, which is
+// reported to goframe and, when a registry is installed, to that registry.
+// TLS credentials, interceptors and every other native setting are
+// grpc.ServerOptions the application's Server bean hands to [NewInstance];
+// the starter adds no keys for them.
 //
-// # Registering services
+// Every entry requires exactly one [Server] bean, named after the entry:
+// spring.goframe-grpc.api is served by the bean named "api", and an entry
+// without one fails construction. There is no selection key. The bundled
+// [NewInstance] is the standard assembly — a *grpcx.GrpcServer from Config
+// with no service registered — and is not registered as a bean. The
+// application's Server bean calls it, registers its services on
+// [Instance.GRPC] and adds what else the application owns:
 //
-// The starter registers no service. The application must provide a
-// [RegisterFunc] bean, called once per entry with that entry's name; a
-// configured entry without one fails at startup instead of silently serving
-// nothing:
+//	type apiServer struct{ svc *Greeter }
 //
-//	gs.Provide(func() StarterGoFrameGRPC.RegisterFunc {
-//		return func(name string, s *StarterGoFrameGRPC.Server) error {
-//			healthpb.RegisterHealthServer(s.GRPC(), health.NewServer())
-//			return nil
+//	func (s *apiServer) Build(ctx context.Context, name string, config Config, runtime *inbound.Runtime) (*Instance, error) {
+//		instance, err := NewInstance(config)
+//		if err != nil {
+//			return nil, err
 //		}
-//	})
+//		pb.RegisterGreeterServer(instance.GRPC, s.svc)
+//		return instance, nil
+//	}
 //
-// The entry's ${register-func} key selects the bean by explicit config (empty
-// = the single RegisterFunc bean in the container). One bean can serve every
-// entry when its function dispatches on the name it is handed.
+//	gs.Provide(func(svc *Greeter) Server { return &apiServer{svc} }).Name("api")
 //
-// [OptionsFunc] is the native grpc.ServerOption hook: TLS credentials,
-// interceptors and message-size limits that must exist when the server is
-// built. The starter registers a no-op default; an application bean of the
-// same type replaces it. It is not a second config path — anything goframe
-// reads as configuration stays out of it.
+// The starter wraps the returned [Instance] as the entry's [ServerStarter],
+// which owns the lifecycle.
+//
+// # Building the server
+//
+// [Server] is the one code seam, and it owns the full assembly. Native
+// grpc.ServerOptions (TLS credentials, interceptors, message limits) go into
+// [NewInstance] as its variadic options, appended after the ones
+// [Config.GrpcServerConfig] derives, and the services go onto [Instance.GRPC].
+// The lifecycle runs the grpcx server that NewInstance builds, so a Server
+// bean always starts from NewInstance and adds its options to the call. The
+// lifecycle contract is the starter's: [ServerStarter.Run] starts after the
+// ready signal, [ServerStarter.Stop] stops. Do not add policy in the starter:
+// recovery, access logs, health and business interceptors belong to the
+// application's Server bean, which means them. Never branch on the name a
+// Server bean is handed — a server with different services is another Server
+// bean, named after its own entry.
 //
 // # Lifecycle
 //
-// A bad address, an [OptionsFunc] error or a [RegisterFunc] error fails at
-// construction. Run calls grpcx's non-blocking Start after the readiness
-// signal, and Stop calls the native grpcx Stop (a GracefulStop). grpcx also
-// installs its own gproc shutdown handler; Go-Spring still decides when
-// shutdown begins.
+// A bad address or an error from the [Server] bean fails at construction.
+// [ServerStarter.Run] calls grpcx's non-blocking Start after the readiness
+// signal, and [ServerStarter.Stop] calls the native grpcx Stop (a
+// GracefulStop); Run then returns nil. grpcx also installs its own gproc
+// shutdown handler, and Go-Spring still decides when shutdown begins.
 //
 // # Limits worth knowing
 //
-//   - No service registration is built in. grpcx snapshots gsvc's registry when
-//     the server is constructed; call gsvc.SetRegistry before construction to
-//     register. Without one, grpcx installs its file resolver for clients but
-//     registers no service.
+//   - No service registration is built in. grpcx snapshots gsvc's registry
+//     when the server is constructed; call gsvc.SetRegistry before
+//     construction to register. Without one, grpcx installs its file
+//     resolver for clients but registers no service.
 //   - Observability is native. grpcx installs its tracing interceptors on
 //     every server; they export only after a global OpenTelemetry provider is
 //     installed. The starter adds no switches.
 //   - No policy is built in. Recovery, access logs, health and business
-//     interceptors belong to the application. Interceptors that must exist at
-//     construction go through OptionsFunc; per-service registration through
-//     RegisterFunc.
+//     interceptors belong to the application's Server bean.
 package StarterGoFrameGRPC

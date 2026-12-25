@@ -51,7 +51,8 @@ type Config struct {
 	//
 	// The file is the one path for RestConf. There is no second, code-level
 	// mirror of its fields; a value that needs to be computed at runtime
-	// belongs in a rest.RunOption via [OptionsFunc], not in a starter key.
+	// belongs in a rest.RunOption handed to [NewInstance] by the [Server]
+	// bean, not in a starter key.
 	ConfigFile string `value:"${config-file:=}"`
 }
 

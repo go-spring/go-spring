@@ -1,8 +1,8 @@
 # starter-scheduler 使用说明 — 参考手册
 
 详细使用参考。总览见 [README_CN.md](README_CN.md)。所有行为声明均已对照 starter 源码
-（`starter.go`、`config.go`、`job.go`）与可运行的 [example/](example/)（冒烟：
-`example/check.sh`，无需 docker）及 [example-otel/](example-otel/)（docker 门控 Jaeger）
+（`starter.go`、`config.go`、`job.go`）与可运行的 [examples/basic/wiring_test.go/](examples/basic/wiring_test.go/)（冒烟：
+`examples/basic/wiring_test.go/check.sh`，无需 docker）及 [example-otel/](example-otel/)（docker 门控 Jaeger）
 核实。**触发器语义——cron 解析、fixed-rate/fixed-delay、并发策略——来自
 [go-spring.org/cloud/scheduling](../../cloud/scheduling)**；
 本 starter 把它们接进 gs 生命周期并加上按 job 的跨副本锁。
@@ -17,7 +17,7 @@
 ## 1. 完整工程示例
 
 四个 job——fixed-rate、fixed-delay、cron、带锁 fixed-rate——与
-[example/main.go](example/main.go) 同构。文件树：
+[examples/basic/wiring_test.go/main.go](examples/basic/wiring_test.go/main.go) 同构。文件树：
 
 ```
 demo/
@@ -27,7 +27,7 @@ demo/
     └── app.properties
 ```
 
-**go.mod**（见 `example/go.mod`）：
+**go.mod**（见 `examples/basic/wiring_test.go/go.mod`）：
 
 ```
 module demo
@@ -35,7 +35,7 @@ module demo
 require (
     go-spring.org/spring           v1.3.x
     go-spring.org/starter-scheduler latest
-    // 可选，跨副本锁（example 用进程内 locker 替代）：
+    // 可选，跨副本锁（examples/basic/wiring_test.go 用进程内 locker 替代）：
     go-spring.org/starter-lock-redis latest
 )
 ```
@@ -93,7 +93,7 @@ func main() {
 }
 ```
 
-**conf/app.properties**——完整配置面（复制自 `example/conf/app.properties`）。调度不在这
+**conf/app.properties**——完整配置面（复制自 `examples/basic/wiring_test.go/conf/app.properties`）。调度不在这
 里：每个 job 在注册处声明自己的触发方式。
 
 ```properties
@@ -115,7 +115,7 @@ spring.scheduler.enabled=true
 ```bash
 go run .                    # "fires: tick(fixed-rate)=N delay(fixed-delay)=M locked(lock)=K"
                             # 随后 "starter-scheduler smoke test passed"
-./example/check.sh          # 脚本化 marker 断言
+./examples/basic/wiring_test.go/check.sh          # 脚本化 marker 断言
 # 观察触发日志：
 grep 'scheduler: job' <log>
 ```
@@ -141,7 +141,7 @@ spring.observability.metrics.path=/metrics
 ```bash
 cd example-otel && docker compose up -d && go run .
 # 之后：curl -s 'http://127.0.0.1:16686/api/traces?service=scheduler-otel-example&limit=1'
-# example 自身会在退出前断言 "OK: traces found in Jaeger ..."
+# examples/basic/wiring_test.go 自身会在退出前断言 "OK: traces found in Jaeger ..."
 ```
 
 范围说明（已对源码核实）：每次 job 运行会在**全局** otel 管路上开一个 span
@@ -224,7 +224,7 @@ gs.Run()
 
 1. 容器内所有 `lock.Locker` bean 被收进 `Server.Lockers`，按 **bean 名**索引
    （`autowire:"?"` map，starter.go）。可用后端：starter-lock-redis / -etcd /
-   -consul（或像 example 那样自给 bean）。
+   -consul（或像 examples/basic/wiring_test.go 那样自给 bean）。
 2. job 用 `WithLock(lk, key, ttl)` 选配开启——`lock.Locker` bean 注入 job
    构造函数，给的是 bean 本体经桥接
    bean 还不存在。`build()` 解析，bean 不存在则**快速失败**（starter.go）。
@@ -279,13 +279,13 @@ gs.Run()
 
 ```bash
 go run .                       # fires: tick(...)≥3 delay(...)≥2 locked(...)≥1
-./example/check.sh             # 断言 marker "starter-scheduler smoke test passed"
+./examples/basic/wiring_test.go/check.sh             # 断言 marker "starter-scheduler smoke test passed"
 grep 'scheduler: job' <log>    # "job \"tick\" ran in ..."、"job \"locked\" ran in ..."
 ```
 
 ### 4.2 锁去重（跨副本演练）
 
-并发跑两份 example（同机双副本）；进程内 `memory` locker 只在进程内去重，真实演练请换
+并发跑两份 examples/basic/wiring_test.go（同机双副本）；进程内 `memory` locker 只在进程内去重，真实演练请换
 starter-lock-redis：
 
 ```bash

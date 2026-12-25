@@ -22,13 +22,10 @@ import (
 	"time"
 
 	"go-spring.org/cloud/discovery"
-	"go-spring.org/cloud/governance"
 	"go-spring.org/cloud/governance/capability/ratelimit"
 	"go-spring.org/cloud/governance/capability/source"
-	admissionplane "go-spring.org/cloud/governance/controlplane/admission"
 	loadbalanceplane "go-spring.org/cloud/governance/controlplane/loadbalance"
-	"go-spring.org/cloud/governance/dataplane/inbound/admission"
-	serverfault "go-spring.org/cloud/governance/dataplane/inbound/fault"
+	"go-spring.org/cloud/governance/dataplane/outbound"
 	clientfault "go-spring.org/cloud/governance/dataplane/outbound/fault"
 	"go-spring.org/cloud/governance/dataplane/outbound/loadbalance"
 	"go-spring.org/cloud/governance/dataplane/outbound/resilience"
@@ -39,14 +36,10 @@ import (
 // testCenter returns a process runtime — an unarmed resilience manager
 // (observe-only pass-through) plus an injector with no rules (transparent
 // pass-through) — what a hand-built client takes now that Open receives a
-// *governance.Runtime rather than a bundle of authorities.
-func testCenter(t *testing.T) *governance.Runtime {
+// *outbound.Runtime rather than a bundle of authorities.
+func testCenter(t *testing.T) *outbound.Runtime {
 	t.Helper()
 	fact, err := ratelimit.NewFactory([]ratelimit.Provider{ratelimit.NewLocalProvider()})
-	if err != nil {
-		t.Fatal(err)
-	}
-	fact2, err := ratelimit.NewFactory([]ratelimit.Provider{ratelimit.NewLocalProvider()})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -54,23 +47,14 @@ func testCenter(t *testing.T) *governance.Runtime {
 	if err != nil {
 		t.Fatal(err)
 	}
-	adm, err := admission.NewManager(fact2)
-	if err != nil {
-		t.Fatal(err)
-	}
-	center := &governance.Runtime{
+	center := &outbound.Runtime{
 		Resilience:  res,
 		LoadBalance: mustLbManager(t),
-		Admission:   adm,
 		ClientFault: clientfault.NewManager(),
-		ServerFault: serverfault.NewManager(),
 		Directory:   discovery.NewManager(nil),
 		Traffic:     traffic.NewDefaultPropagator(traffic.DefaultBinding()),
 	}
 	if _, err := loadbalanceplane.NewCenter(context.Background(), center.LoadBalance, source.NewPushSource(loadbalance.Settings{})); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := admissionplane.NewCenter(context.Background(), center.Admission, source.NewPushSource(admission.Settings{})); err != nil {
 		t.Fatal(err)
 	}
 	return center

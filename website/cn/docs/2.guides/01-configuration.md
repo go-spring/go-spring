@@ -921,5 +921,5 @@ func (p *Pool) stale(c *Conn, cfg PoolConfig) bool {
 这里 `PoolConfig` 保持可比较（不含 slice/map），`!=` 本身就是前面所说的"版本号"，
 不需要再单独维护一个版本字段。
 
-完整的可运行示例见 [starter-config-file example](https://github.com/go-spring/spring-boot/tree/main/starter/starter-config-file/example)，
+完整的可运行示例见 [starter-config-file example](https://github.com/go-spring/spring-boot/tree/main/starter/starter-config-file/examples/basic)，
 各个配置中心的 starter（Nacos、Consul、Etcd、Apollo、Vault、K8s）也都带有同样的示例。

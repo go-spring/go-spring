@@ -26,8 +26,8 @@ import (
 	"time"
 
 	"github.com/minio/minio-go/v7"
-	"go-spring.org/cloud/governance"
 	"go-spring.org/cloud/governance/capability/ratelimit"
+	"go-spring.org/cloud/governance/dataplane/outbound"
 	"go-spring.org/cloud/governance/dataplane/outbound/connpool"
 	"go-spring.org/cloud/governance/dataplane/outbound/resilience"
 	"go-spring.org/cloud/traffic"
@@ -237,7 +237,7 @@ func TestClientRegistersPool(t *testing.T) {
 	res, err := resilience.NewManager(fact)
 	assert.Error(t, err).Nil()
 	obs := &poolRecorder{}
-	runtime := &governance.Runtime{
+	runtime := &outbound.Runtime{
 		Resilience:   res,
 		Traffic:      traffic.NewDefaultPropagator(traffic.DefaultBinding()),
 		PoolObserver: obs,
@@ -261,7 +261,7 @@ func TestClientWithoutPoolObserver(t *testing.T) {
 	assert.Error(t, err).Nil()
 	res, err := resilience.NewManager(fact)
 	assert.Error(t, err).Nil()
-	runtime := &governance.Runtime{
+	runtime := &outbound.Runtime{
 		Resilience: res,
 		Traffic:    traffic.NewDefaultPropagator(traffic.DefaultBinding()),
 	}
@@ -290,7 +290,7 @@ func TestNewClientRejectsUnswappable(t *testing.T) {
 	assert.Error(t, err).Nil()
 	res, err := resilience.NewManager(fact)
 	assert.Error(t, err).Nil()
-	runtime := &governance.Runtime{
+	runtime := &outbound.Runtime{
 		Resilience: res,
 		Traffic:    traffic.NewDefaultPropagator(traffic.DefaultBinding()),
 	}

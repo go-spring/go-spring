@@ -2,18 +2,14 @@ module go-spring.org/starter-gorm-sqlite
 
 go 1.27
 
-require (
-	github.com/glebarez/sqlite v1.11.0
-	go-spring.org/log v0.1.4 // indirect
-	go-spring.org/stdlib v0.1.7
-)
-
 // Local, not-yet-published observe kit and gorm bridge. Removed once tagged.
 
 require (
+	github.com/glebarez/sqlite v1.11.0
 	go-spring.org/cloud v0.0.0
 	go-spring.org/spring v1.3.4
 	go-spring.org/starter-gorm v0.0.0
+	go-spring.org/stdlib v0.1.7
 )
 
 require (
@@ -39,6 +35,7 @@ require (
 	github.com/smartystreets/goconvey v1.8.1 // indirect
 	github.com/spf13/cast v1.10.0 // indirect
 	go-spring.org/gs-mock v0.0.9 // indirect
+	go-spring.org/log v0.1.4 // indirect
 	go.opentelemetry.io/auto/sdk v1.2.1 // indirect
 	go.opentelemetry.io/otel v1.45.0 // indirect
 	go.opentelemetry.io/otel/metric v1.45.0 // indirect

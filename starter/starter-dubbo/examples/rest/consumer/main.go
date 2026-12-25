@@ -28,6 +28,7 @@ import (
 	"dubbo.apache.org/dubbo-go/v3/client"
 	"dubbo.apache.org/dubbo-go/v3/protocol/rest/config"
 	"go-spring.org/spring/gs"
+
 	// The starter owns dubbo-go's plugins and provides the process-level
 	// *client.Client built from conf/dubbogo.yaml.
 	_ "go-spring.org/starter-dubbo"

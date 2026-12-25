@@ -21,10 +21,12 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/spring/gs"
 	StarterGoZeroZRPC "go-spring.org/starter-go-zero/zrpc"
 	"google.golang.org/grpc"
@@ -75,35 +77,50 @@ var pingDesc = grpc.ServiceDesc{
 	Metadata: "ping.proto",
 }
 
+// zrpcServer is an application Server bean for the go-zero/zrpc side: it
+// builds the server through StarterGoZeroZRPC.NewInstance, handing it the
+// register function that binds the ping service once zrpc builds the
+// *grpc.Server, and recording that it ran.
+type zrpcServer struct {
+	reply string
+	ran   atomic.Bool
+}
+
+func (d *zrpcServer) Build(_ context.Context, name string, config StarterGoZeroZRPC.Config, _ *inbound.Runtime) (*StarterGoZeroZRPC.Instance, error) {
+	d.ran.Store(true)
+	register := func(_ string, s *grpc.Server) error {
+		s.RegisterService(&pingDesc, pingImpl{reply: d.reply})
+		return nil
+	}
+	return StarterGoZeroZRPC.NewInstance(config, nil, register)
+}
+
 // TestGoZeroZRPCNativeConfigOwnsEndpoint pins the zrpc side of the contract:
 // ListenOn/Health come from the native file (Health: false really disables the
 // health service), and the entry's addr owns the listener.
 func TestGoZeroZRPCNativeConfigOwnsEndpoint(t *testing.T) {
 	fileAddr := freeAddr(t)
 	entryAddr := freeAddr(t)
-
 	cfg := filepath.Join(t.TempDir(), "server.yaml")
 	body := fmt.Sprintf("Name: conformance\nMode: dev\nListenOn: %s\nTimeout: 2000\nHealth: false\n", fileAddr)
 	if err := os.WriteFile(cfg, []byte(body), 0o600); err != nil {
 		t.Fatalf("write config: %v", err)
 	}
+	d := &zrpcServer{reply: "served"}
 
-	gs.Web(false).Configure(func(app gs.App) {
+	gs.Configure(func(app gs.App) {
 		app.Property("spring.go-zero-zrpc.addr", entryAddr)
 		app.Property("spring.go-zero-zrpc.config-file", cfg)
-		app.Provide(func() StarterGoZeroZRPC.RegisterFunc {
-			return func(_ string, s *grpc.Server) error {
-				s.RegisterService(&pingDesc, pingImpl{reply: "served"})
-				return nil
-			}
-		})
+		app.Provide(func() StarterGoZeroZRPC.Server { return d }).Name("go-zero-zrpc")
 	}).RunTest(t, func(*serverSet) {
 		conn := dialGRPC(t, entryAddr)
 		defer func() { _ = conn.Close() }()
 		if got := callPing(t, conn); got != "served" {
 			t.Fatalf("Ping = %q, want served", got)
 		}
-
+		if !d.ran.Load() {
+			t.Fatal("the Server bean's Build did not run")
+		}
 		// Health: false is a native field from the file; disabling it removes
 		// the health service zrpc would otherwise register.
 		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
@@ -112,46 +129,25 @@ func TestGoZeroZRPCNativeConfigOwnsEndpoint(t *testing.T) {
 		if status.Code(err) != codes.Unimplemented {
 			t.Fatalf("health check = %v, want codes.Unimplemented from Health: false", err)
 		}
-
 		assertNotListening(t, fileAddr)
 	})
 }
 
-// TestGoZeroZRPCRegisterFuncSelection pins the explicit register-func key on
-// the gRPC side: only the named RegisterFunc runs.
-func TestGoZeroZRPCRegisterFuncSelection(t *testing.T) {
-	addr := freeAddr(t)
-	var one, two atomic.Bool
-
-	gs.Web(false).Configure(func(app gs.App) {
-		app.Property("spring.go-zero-zrpc.addr", addr)
-		app.Property("spring.go-zero-zrpc.register-func", "one")
-		app.Provide(func() StarterGoZeroZRPC.RegisterFunc {
-			return func(_ string, s *grpc.Server) error {
-				one.Store(true)
-				s.RegisterService(&pingDesc, pingImpl{reply: "one"})
-				return nil
-			}
-		}).Name("one")
-		app.Provide(func() StarterGoZeroZRPC.RegisterFunc {
-			return func(_ string, _ *grpc.Server) error {
-				two.Store(true)
-				return nil
-			}
-		}).Name("two")
-	}).RunTest(t, func(*serverSet) {
-		conn := dialGRPC(t, addr)
-		defer func() { _ = conn.Close() }()
-		if got := callPing(t, conn); got != "one" {
-			t.Fatalf("Ping = %q, want one", got)
-		}
-		if !one.Load() {
-			t.Fatal("the selected RegisterFunc (one) did not run")
-		}
-		if two.Load() {
-			t.Fatal("the unselected RegisterFunc (two) ran")
-		}
-	})
+// TestGoZeroZRPCServerBeanMustCarryTheFamilyName pins the single-instance
+// naming rule on the gRPC side: a Server bean under any other name serves
+// nothing, and the configured family fails validation naming the bean it
+// looked for.
+func TestGoZeroZRPCServerBeanMustCarryTheFamilyName(t *testing.T) {
+	err := gs.Configure(func(app gs.App) {
+		app.Property("spring.go-zero-zrpc.addr", "127.0.0.1:0")
+		app.Provide(func() StarterGoZeroZRPC.Server { return &zrpcServer{} }).Name("api")
+	}).Validate()
+	if err == nil {
+		t.Fatal("Validate() = nil, want an error for the missing Server bean named go-zero-zrpc")
+	}
+	if !strings.Contains(err.Error(), "go-zero-zrpc") {
+		t.Fatalf("Validate() = %v, want it to name the missing Server bean", err)
+	}
 }
 
 func dialGRPC(t *testing.T, addr string) *grpc.ClientConn {

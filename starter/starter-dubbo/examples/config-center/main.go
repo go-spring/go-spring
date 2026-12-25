@@ -35,13 +35,12 @@ package main
 import (
 	"context"
 	"fmt"
-	"os"
-	"path/filepath"
-	"runtime"
 	"time"
 
 	"dubbo.apache.org/dubbo-go/v3/client"
 	"dubbo.apache.org/dubbo-go/v3/server"
+	"go-spring.org/cloud/governance/dataplane/inbound"
+	"go-spring.org/cloud/smoke"
 	"go-spring.org/spring/gs"
 	StarterDubbo "go-spring.org/starter-dubbo"
 )
@@ -56,7 +55,7 @@ const (
 )
 
 // smokeClient is the starter's *client.Client, captured when the container
-// wires the bean below. RunSmoke starts the check before wiring completes, so
+// wires the bean below. smoke.Main starts the check before wiring completes, so
 // dialClient waits for it. Exporting the bean as a Rooter is what makes an
 // otherwise uninjected bean get built at all.
 var smokeClient *client.Client
@@ -64,29 +63,37 @@ var smokeClient *client.Client
 type clientRef struct{}
 
 func dialClient() *client.Client {
-	start := time.Now()
-	for smokeClient == nil {
-		if time.Since(start) > 30*time.Second {
-			fail("starter client bean was never constructed")
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
+	smoke.Until(func() bool { return smokeClient != nil }, 30*time.Second, "starter client bean to be wired")
 	return smokeClient
 }
 
 func init() {
-	gs.Provide(func() StarterDubbo.RegisterFunc {
-		return func(_ string, s *server.Server) error {
-			// No group here: it comes from the config center through the
-			// provider.services entry that check.sh seeds into ZooKeeper.
-			return s.Register(&EchoProvider{}, nil, server.WithInterface(echoInterface))
-		}
-	})
+	gs.Provide(func(asm *StarterDubbo.Assembly) StarterDubbo.Server { return &apiServer{asm: asm} }).Name("api")
 
 	gs.Provide(func(cli *client.Client) *clientRef {
 		smokeClient = cli
 		return &clientRef{}
 	}).As[gs.Rooter]()
+}
+
+// apiServer registers this example's services on a server built by
+// Assembly.NewServer.
+type apiServer struct {
+	asm *StarterDubbo.Assembly
+}
+
+func (s *apiServer) Build(ctx context.Context, name string, config StarterDubbo.ServerConfig, _ *inbound.Runtime) (*StarterDubbo.Instance, error) {
+	instance, err := s.asm.NewServer(name, config)
+	if err != nil {
+		return nil, err
+	}
+	n := instance.Native
+	// No group here: it comes from the config center through the
+	// provider.services entry that check.sh seeds into ZooKeeper.
+	if err := n.Register(&EchoProvider{}, nil, server.WithInterface(echoInterface)); err != nil {
+		return nil, err
+	}
+	return instance, nil
 }
 
 // EchoProvider implements the classic-Dubbo EchoService. There is no code
@@ -103,7 +110,7 @@ func (p *EchoProvider) Echo(_ context.Context, name string) (string, error) {
 func (p *EchoProvider) Reference() string { return echoInterface }
 
 func main() {
-	gs.RunSmoke(func() {
+	smoke.Main(func() {
 		runTest()
 	}, "Follow the README commands in another terminal.")
 }
@@ -118,36 +125,17 @@ func runTest() {
 		client.WithGroup(group),
 	)
 	if err != nil {
-		fail("dial %s with group %s: %v", echoInterface, group, err)
+		smoke.Fail("dial %s with group %s: %v", echoInterface, group, err)
 	}
 	var reply string
 	if err := conn.CallUnary(ctx, []any{"config-center"}, &reply, "Echo"); err != nil {
-		fail("dubbo call: %v", err)
+		smoke.Fail("dubbo call: %v", err)
 	}
 	if want := "Hello from the config center, config-center!"; reply != want {
-		fail("reply: got %q want %q", reply, want)
+		smoke.Fail("reply: got %q want %q", reply, want)
 	}
 	fmt.Println("reply:", reply)
 
 	// The marker check.sh greps; check.sh additionally greps the exported
 	// service URL for group=center-group, which is what proves the center won.
-	fmt.Println("SMOKE OK")
-}
-
-func fail(format string, args ...any) {
-	fmt.Fprintf(os.Stderr, "FAIL: "+format+"\n", args...)
-	os.Exit(1)
-}
-
-// init sets the working directory of the application to the directory where
-// this source file resides, so relative config loading works from any cwd.
-func init() {
-	var execDir string
-	_, filename, _, ok := runtime.Caller(0)
-	if ok {
-		execDir = filepath.Dir(filename)
-	}
-	if err := os.Chdir(execDir); err != nil {
-		panic(err)
-	}
 }

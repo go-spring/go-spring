@@ -6,7 +6,7 @@
 [Dubbo-go](https://dubbo.apache.org/zh-cn/overview/mannual/golang-sdk/)
 `GreetService` 示例,并通过可复用的 **starter-dubbo** 库以 Go-Spring 的方式装配:
 `spring.dubbo.global.config-file` 指向原生 `dubbogo.yaml`(应用身份、注册中心、metrics 与
-tracing 都在文件里配置),provider 提供 `RegisterFunc`,`gs.Run()` 驱动条目对应的
+tracing 都在文件里配置),provider 提供 `Server` bean,`gs.Run()` 驱动条目对应的
 `gs.Server` bean 的生命周期。
 
 与 [`../observability-stack`](../observability-stack) 中的 Triple 版本不同:JSON-RPC 协议在 dubbo-go v3
@@ -49,7 +49,7 @@ dubbo 指标、后端容器保持运行；验证口径是"端点 + 存活性"。
 starter/starter-dubbo/examples/jsonrpc/
 ├── idl/greet.go             # 「IDL」:接口名与方法名常量
 ├── idl/gen-code.sh          # no-op —— JSON-RPC 无 IDL codegen
-├── provider/handler.go      # GreetProvider + RegisterFunc(服务注册;registry/metrics/tracing 来自 conf/dubbogo.yaml)
+├── provider/handler.go      # GreetProvider + Server bean(服务注册;registry/metrics/tracing 来自 conf/dubbogo.yaml)
 ├── provider/main.go         # gs.Run(),长驻并注册到 etcd
 ├── provider/conf/app.properties  # provider 配置(server 角色 + 注册中心 + 可观测,metrics :9090)
 ├── consumer/main.go         # gs 装配的消费方:starter 的 *client.Client + 一个 reference bean;断言后退出

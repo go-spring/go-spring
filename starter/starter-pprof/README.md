@@ -23,7 +23,7 @@ import _ "go-spring.org/starter-pprof"
 
 ### 2. Configure the pprof Server
 
-Add pprof configuration in your project's [configuration file](example/conf/app.properties):
+Add pprof configuration in your project's [configuration file](examples/basic/wiring_test.go/conf/app.properties):
 
 ```properties
 spring.pprof.enabled=true
@@ -52,15 +52,15 @@ curl -H 'Authorization: Bearer s3cr3t' http://127.0.0.1:9981/debug/pprof/heap
 
 ## Core Features
 
-The example exercises three representative pprof endpoints served on the
-dedicated pprof HTTP server (the example pins `127.0.0.1:9981`):
+The examples/basic/wiring_test.go exercises three representative pprof endpoints served on the
+dedicated pprof HTTP server (the examples/basic/wiring_test.go pins `127.0.0.1:9981`):
 
 - **`GET /debug/pprof/`** — index page listing every available profile.
 - **`GET /debug/pprof/heap`** — snapshot of the heap allocation profile.
 - **`GET /debug/pprof/cmdline`** — the running program's command line, useful
   for correlating profiles with build/run parameters.
 
-Each is asserted to return HTTP 200 before the example shuts itself down.
+Each is asserted to return HTTP 200 before the examples/basic/wiring_test.go shuts itself down.
 
 ## Configuration
 

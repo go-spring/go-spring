@@ -15,31 +15,39 @@
  */
 
 // Command example is the goframe/tcp example: one configured instance whose
-// line-echo handler is bound by a RegisterFunc bean.
+// line-echo handler is bound by a Server bean.
 package main
 
 import (
 	"bufio"
+	"context"
 	"fmt"
-	"net"
-	"os"
-	"path/filepath"
-	"runtime"
 	"strings"
 	"time"
 
 	"github.com/gogf/gf/v2/net/gtcp"
+	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/spring/gs"
+	"go-spring.org/cloud/smoke"
 	StarterGoFrameTCP "go-spring.org/starter-goframe/tcp"
 )
 
 func init() {
-	gs.Provide(func() StarterGoFrameTCP.RegisterFunc {
-		return func(_ string, s *StarterGoFrameTCP.Server) error {
-			register(s.TCP())
-			return nil
-		}
-	})
+	// One bean, one instance: the bean carries the entry's name (spring.goframe-tcp.api).
+	gs.Provide(func() StarterGoFrameTCP.Server { return apiServer{} }).Name("api")
+}
+
+// apiServer binds this example's handler on a server built by NewInstance.
+type apiServer struct{}
+
+func (apiServer) Build(ctx context.Context, name string, config StarterGoFrameTCP.Config,
+	runtime *inbound.Runtime) (*StarterGoFrameTCP.Instance, error) {
+	s, err := StarterGoFrameTCP.NewInstance(config)
+	if err != nil {
+		return nil, err
+	}
+	register(s.TCP)
+	return s, nil
 }
 
 // register attaches a line-echo handler onto the raw *gtcp.Server via
@@ -68,15 +76,14 @@ func register(s *gtcp.Server) {
 }
 
 func main() {
-	gs.RunSmoke(func() {
+	smoke.Main(func() {
 		time.Sleep(500 * time.Millisecond)
 		runTest()
 	}, "nc 127.0.0.1 8003   # type a line, get it echoed back")
 
-	// RunSmoke returns after the container has shut down.
-	assertPortClosed(appAddr)
+	// smoke.Main returns after the container has shut down.
+	smoke.AssertPortClosed(appAddr)
 	fmt.Println("listener is closed after shutdown")
-	fmt.Println("SMOKE OK")
 }
 
 const appAddr = "127.0.0.1:18003"
@@ -86,66 +93,36 @@ const appAddr = "127.0.0.1:18003"
 func runTest() {
 	conn, err := gtcp.NewConn(appAddr)
 	if err != nil {
-		fail("dial failed: %v", err)
+		smoke.Fail("dial failed: %v", err)
 	}
 	defer conn.Close()
 
 	// Two lines in one write: the same connection stays bidirectional and
 	// each line comes back in order.
 	if err := conn.Send([]byte("ping\npong\n")); err != nil {
-		fail("send failed: %v", err)
+		smoke.Fail("send failed: %v", err)
 	}
 	for _, want := range []string{"ping", "pong"} {
 		line, err := conn.RecvLine()
 		if err != nil {
-			fail("recv %s: %v", want, err)
+			smoke.Fail("recv %s: %v", want, err)
 		}
 		if got := string(line); got != want {
-			fail("unexpected echo: got %q want %q", got, want)
+			smoke.Fail("unexpected echo: got %q want %q", got, want)
 		}
 	}
 	fmt.Println("echoed two lines on one connection")
 
 	// business error path.
 	if err := conn.Send([]byte("fail\n")); err != nil {
-		fail("send fail: %v", err)
+		smoke.Fail("send fail: %v", err)
 	}
 	line, err := conn.RecvLine()
 	if err != nil {
-		fail("recv error: %v", err)
+		smoke.Fail("recv error: %v", err)
 	}
 	if got := string(line); got != "ERROR: refused" {
-		fail("unexpected error reply: got %q want %q", got, "ERROR: refused")
+		smoke.Fail("unexpected error reply: got %q want %q", got, "ERROR: refused")
 	}
 	fmt.Println("business error:", string(line))
-}
-
-// assertPortClosed fails unless dialing addr is refused.
-func assertPortClosed(addr string) {
-	conn, err := net.DialTimeout("tcp", addr, time.Second)
-	if err == nil {
-		_ = conn.Close()
-		fail("%s still accepts connections after shutdown", addr)
-	}
-}
-
-func fail(format string, args ...any) {
-	fmt.Fprintf(os.Stderr, "FAIL: "+format+"\n", args...)
-	os.Exit(1)
-}
-
-func init() {
-	var execDir string
-	_, filename, _, ok := runtime.Caller(0)
-	if ok {
-		execDir = filepath.Dir(filename)
-	}
-	if err := os.Chdir(execDir); err != nil {
-		panic(err)
-	}
-	workDir, err := os.Getwd()
-	if err != nil {
-		panic(err)
-	}
-	fmt.Println(workDir)
 }

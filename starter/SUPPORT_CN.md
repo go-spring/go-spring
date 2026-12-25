@@ -23,8 +23,8 @@
 | Polaris（Nacos 协议兼容） | **Tier 1** | **Tier 1** | **Tier 1** | 1.19.0-alpha | `check-control-plane.sh polaris`；复用同一套 Nacos 示例 |
 | Consul | **Tier 1** | **Tier 1** | **Tier 1** | 1.21.5 | `check-control-plane.sh consul`；CI matrix |
 | etcd | **Tier 1** | **Tier 1** | **Tier 1** | 3.5 | `check-control-plane.sh etcd`；CI matrix |
-| ZooKeeper | — | **Tier 2** | — | 3.9 | `starter-discovery-zookeeper/example/check.sh` |
-| Vault | **Tier 2** | — | — | 1.16（KV v2，轮询） | `starter-config-vault/example/check.sh` |
+| ZooKeeper | — | **Tier 2** | — | 3.9 | `starter-discovery-zookeeper/examples/basic/check.sh/check.sh` |
+| Vault | **Tier 2** | — | — | 1.16（KV v2，轮询） | `starter-config-vault/examples/basic/README_CN.md/check.sh` |
 | Kubernetes | **Tier 2** | **Tier 2** | **Tier 2** | 1.29+ | 单测（fake clientset）；无集群时示例显式 skip |
 | Apollo | **Tier 3** | — | — | — | 接线/单测；本地无镜像 |
 
@@ -49,4 +49,4 @@ bash scripts/check-control-plane.sh namespace    # Nacos namespace 隔离
 NACOS_IMAGE=nacos/nacos-server:v3.2.2 bash scripts/check-control-plane.sh nacos
 ```
 
-Tier 2 通过各自 `example/check.sh` 验证；Tier 3 只有单测。
+Tier 2 通过各自 `examples/basic/check.sh` 验证；Tier 3 只有单测。

@@ -2,7 +2,7 @@
 
 Detailed usage reference. Overview: [README.md](README.md). Every behavior claim below is
 verified against this starter's source (`starter.go`, `config.go`, `client.go`, `driver.go`,
-`bytecache.go`, `observe.go`) and the self-asserting [example/](example/) — spot-checks are
+`bytecache.go`, `observe.go`) and the self-asserting [examples/basic/wiring_test.go/](examples/basic/wiring_test.go/) — spot-checks are
 given as `file:line`. **BigCache semantics — sharding, life-window eviction, the hard size
 cap, byte-only values — are [the official README](https://github.com/allegro/bigcache)**;
 everything below is go-spring's increment: the wiring, the config binding, the signal
@@ -17,7 +17,7 @@ health indicator — there is no reachability to probe.
 
 ## 1. Complete worked project
 
-The runnable project is [example/](example/); this is what it contains, in order.
+The runnable project is [examples/basic/wiring_test.go/](examples/basic/wiring_test.go/); this is what it contains, in order.
 
 ### 1.1 Dependency
 
@@ -25,12 +25,12 @@ The runnable project is [example/](example/); this is what it contains, in order
 go get go-spring.org/starter-bigcache
 ```
 
-**Prerequisite external systems: none.** The example is self-contained; `example/check.sh`
+**Prerequisite external systems: none.** The examples/basic/wiring_test.go is self-contained; `examples/basic/wiring_test.go/check.sh`
 runs it and exits non-zero if any assertion fails.
 
 ### 1.2 Configuration
 
-Copy [example/conf/app.properties](example/conf/app.properties) — three instances, each
+Copy [examples/basic/wiring_test.go/conf/app.properties](examples/basic/wiring_test.go/conf/app.properties) — three instances, each
 showing a different shape:
 
 ```properties
@@ -71,7 +71,9 @@ spring.bigcache.evict.hard-max-cache-size=1
 
 Every entry is complete and carries every value it wants. There is no family-wide
 default bucket — a value shared by several instances is written on
-each (or imported through a config-center document).
+each (or imported through a config-center document). The one exception is the
+family-level selection key `spring.bigcache.default-driver` (§1.2), which is not a
+shared value but the answer to "which Driver do entries without one use".
 
 ### 1.3 Code
 
@@ -173,13 +175,13 @@ func runTest(s *Service) {
 ```
 
 The full file, including the manual-verification flag, the HTTP round-trip assertion and the
-graceful shutdown, is [example/main.go](example/main.go); the custom `Driver` it registers lives
-in [example/driver.go](example/driver.go) (§3.2).
+graceful shutdown, is [examples/basic/wiring_test.go/main.go](examples/basic/wiring_test.go/main.go); the custom `Driver` it registers lives
+in [examples/basic/wiring_test.go/driver.go](examples/basic/wiring_test.go/driver.go) (§3.2).
 
 ### 1.4 Run and verify
 
 ```bash
-cd example && ./check.sh      # runs the example; exits non-zero on any failed assertion
+cd examples/basic/wiring_test.go && ./check.sh      # runs the examples/basic/wiring_test.go; exits non-zero on any failed assertion
 ```
 
 To poke it by hand, run with `-manual` and use the two handlers:
@@ -219,13 +221,10 @@ gs.Run()
   │        → NewCache(client, name)                          [client.go:78]
   │             → NewRawCache(client)                        [client.go:116]
   │             → NewObsCache(tail, client, name)            [client.go:161]
-  │                  → newStatObserver(client, name)         [observe.go:229]
-  │                      → buildInstruments()                [observe.go:170]
-  │                        process-wide, resolved ONCE per process via
-  │                        singleton.Singleton — the first cache built binds the
-  │                        instrument set for every later one
-  │                      registers THIS cache's statistics against the shared
-  │                      gauges, labelled instance=<name>
+  │                  → newStatObserverWith(client, name, obs) [observe.go:62]
+  │                      obs == nil → observation off for this cache
+  │                      registers THIS cache's statistics with the Observer
+  │                      via ObserveStats, labelled instance=<name>
   │             the chain head becomes the Cache's private chain; the raw
   │             instance stays private to the Cache
   │    The bean is complete when the ctor returns: no Init step; the only thing
@@ -264,7 +263,7 @@ private chain (`SetCacheWrapper`). That decides the shape of the public type:
 
 No executor sits under these calls: nothing here reaches out of the process, so there is no
 protection to apply and no access log worth writing. The starter consequently takes no
-governance bean and no `*governance.Runtime` — a seam with nothing behind it.
+governance bean and no `*outbound.Runtime` — a seam with nothing behind it.
 
 ### 2.3 One `Get("key")` on a miss, layer by layer
 
@@ -291,7 +290,8 @@ All keys live under `spring.bigcache.<name>.` ([config.go:26](config.go#L26)).
 
 | Key | Type | Default | Behavior / interactions | Misconfiguration consequence |
 |-----|------|---------|-------------------------|------------------------------|
-| `driver` | string | — | Driver bean name. Empty means the single `Driver` bean in the container — fine while the bundled `DefaultDriver` is the only one; once the application registers its own `Driver`, an empty key is an ambiguity error, so name the bean to use. | Named bean missing → boot error; empty key with two `Driver` beans → boot ambiguity error. |
+| `driver` | string | — | Driver bean name. Empty inherits `spring.bigcache.default-driver`; when that is empty too, the single `Driver` bean in the container — fine while the bundled `DefaultDriver` is the only one; once the application registers its own `Driver`, an empty key is an ambiguity error, so name the bean to use. | Named bean missing → boot error; empty key with two `Driver` beans → boot ambiguity error. |
+| `spring.bigcache.default-driver` | string | — | Family-level key beside the entries (an instance cannot be named `default-driver`): the Driver bean every entry with an empty `driver` is built through. Set it once in the organization's baseline instead of on every entry; an entry's own `driver` overrides. | Typo → the first entry that inherits it fails at boot. A map under this key → boot error. |
 | `shards` | int | 1024 | Shard count; bigcache requires a power of two. | Non-power-of-two → `bigcache.New` fails at startup, naming the instance. |
 | `life-window` | duration | 10m | How long an entry may live before it is **stale**. One value for the whole instance — not per entry. Truncated to whole seconds internally, and staleness is a strict `>`: an entry goes stale after more than `life-window` whole seconds. **A stale entry is still served** — see the ⚠ below. | Short → churn; long → stale reads. |
 | `clean-window` | duration | 1m | How often the background cleaner removes stale entries. This — not `life-window` — decides when a value stops being readable. 0 disables the cleaner goroutine. | 0 → stale entries are served until capacity eviction removes them. |
@@ -303,15 +303,17 @@ All keys live under `spring.bigcache.<name>.` ([config.go:26](config.go#L26)).
 **Driver selection** — `spring.bigcache.<name>.driver`
 ([starter.go:51](starter.go#L51)): the starter registers its bundled `DefaultDriver` bean
 unconditionally — the module registers the implementation, the config selects which one is
-used. Empty = the single `Driver` bean in the container, which holds only while
-`DefaultDriver` is the only one; set = that bean name, and naming a missing bean fails startup.
-There is no family-wide fallback: an application that contributes its own `Driver` names the
-bean (`gs.Provide(...).Name("hook")`) and sets `driver` on every instance built through it.
+used. Empty = inherited from `spring.bigcache.default-driver` (the family-level key, set once in
+an organization's baseline for "all our caches share a driver"); when that is empty too, the
+single `Driver` bean in the container, which holds only while `DefaultDriver` is the only one;
+set = that bean name, and naming a missing bean fails startup. An application that contributes
+its own `Driver` names the bean (`gs.Provide(...).Name("hook")`) and sets `default-driver` once
+— or `driver` on the individual instances built through it.
 
 **⚠ `life-window` is not a read-side TTL.** It marks an entry stale; it does not hide it. `Get`
 returns an entry whatever its age, and removal is the cleaner's job — every `clean-window`. With
 `clean-window=0` a value therefore outlives its `life-window` indefinitely, until capacity
-eviction takes it. `example/` asserts both halves of this: the same 1s `life-window` under two
+eviction takes it. `examples/basic/wiring_test.go/` asserts both halves of this: the same 1s `life-window` under two
 cleaner settings, one entry gone and one still served.
 
 **⚠ One TTL for the whole instance.** BigCache expires by the single global `life-window`;
@@ -339,7 +341,7 @@ Cache assembly is owned by the `Driver` interface
 
 ```go
 type Driver interface {
-	CreateClient(ctx context.Context, name string, c Config) (*Cache, error)
+	CreateClient(ctx context.Context, name string, config Config) (*Cache, error)
 }
 ```
 
@@ -355,9 +357,9 @@ spring.bigcache.<name>.driver=hook
 ```
 
 This is the only way to reach `bigcache.Config` fields the starter does not bind, such as
-`OnRemove`. [example/driver.go](example/driver.go) registers one such Driver bean, named `hook`
+`OnRemove`. [examples/basic/wiring_test.go/driver.go](examples/basic/wiring_test.go/driver.go) registers one such Driver bean, named `hook`
 and selected by `spring.bigcache.evict.driver=hook`; it owns the whole assembly and wires
-`OnRemove`, which is what lets `example/` assert the hook actually fires.
+`OnRemove`, which is what lets `examples/basic/wiring_test.go/` assert the hook actually fires.
 
 A driver **attributes its own construction failures**: the error it returns reaches the
 container unwrapped, so it should name the stage and the instance, e.g.
@@ -371,7 +373,7 @@ container unwrapped, so it should name the stage and the instance, e.g.
 ### 4.1 Observe the per-operation signals and the statistics gauges
 
 [example-otel/](example-otel/) wires starter-otel with the in-process Prometheus exporter
-(the example also disables gs's default `:9090` HTTP server to stay focused on the cache demo):
+(the examples/basic/wiring_test.go also disables gs's default `:9090` HTTP server to stay focused on the cache demo):
 
 ```properties
 spring.http.server.enabled=false
@@ -402,11 +404,11 @@ is an event (reported once something happened). An empty `grep` right after boot
 wiring fault — drive one `Get` first. `example-otel` asserts these series too, including that a
 miss counts as `status="ok"` and that no cache key ever becomes a label.
 
-### 4.2 Eviction drill (the example's `evict` instance)
+### 4.2 Eviction drill (the examples/basic/wiring_test.go's `evict` instance)
 
 With `hard-max-cache-size=1` (1 MB) and `max-entry-size=1024`, writing past the cap evicts the
 oldest entries. Observable shape: `bigcache_entries{instance="evict"}` plateaus at capacity
-while `bigcache_misses` climbs for the evicted keys. `example/` asserts it from the cache side:
+while `bigcache_misses` climbs for the evicted keys. `examples/basic/wiring_test.go/` asserts it from the cache side:
 resident entries below what was written, and the `OnRemove` hook having fired.
 
 ### 4.3 Cache-abstraction wiring, and the ignored TTL
@@ -424,7 +426,7 @@ The façade serializes with JSON and reports a miss as `cache.ErrMiss`; the wrap
 
 To see the ignored TTL: set with `ttlSeconds=1`, sleep past a second, read again — the value is
 still there, because expiry follows the instance's `life-window` and nothing else
-([bytecache.go:58](bytecache.go#L58)). This is asserted by `example/main.go` Feature 5, and
+([bytecache.go:58](bytecache.go#L58)). This is asserted by `examples/basic/wiring_test.go/main.go` Feature 5, and
 by `bytecache_test.go` at the adapter level.
 
 ### 4.4 Startup-failure drill: a refusing meter

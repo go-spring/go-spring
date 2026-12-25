@@ -17,7 +17,7 @@ go get go-spring.org/starter-neo4j
 
 ### 1. 引入 `starter-neo4j` 包
 
-参见 [main.go](example/main.go) 文件。
+参见 [main.go](examples/load/wiring_test.go/main.go) 文件。
 
 ```go
 import _ "go-spring.org/starter-neo4j"
@@ -25,7 +25,7 @@ import _ "go-spring.org/starter-neo4j"
 
 ### 2. 配置 Neo4j 实例
 
-在项目的[配置文件](example/conf/app.properties)中添加 Neo4j 配置，比如：
+在项目的[配置文件](examples/load/wiring_test.go/conf/app.properties)中添加 Neo4j 配置，比如：
 
 ```properties
 spring.neo4j.graph.uri=bolt://127.0.0.1:7687
@@ -35,7 +35,7 @@ spring.neo4j.graph.password=password
 
 ### 3. 注入 Neo4j 实例
 
-参见 [main.go](example/main.go) 文件。
+参见 [main.go](examples/load/wiring_test.go/main.go) 文件。
 
 ```go
 import StarterNeo4j "go-spring.org/starter-neo4j"
@@ -47,7 +47,7 @@ type Service struct {
 
 ### 4. 使用 Neo4j 实例
 
-参见 [main.go](example/main.go) 文件。
+参见 [main.go](examples/load/wiring_test.go/main.go) 文件。
 
 ```go
 res, err := StarterNeo4j.ExecuteQuery(ctx, s.Neo4j,
@@ -58,7 +58,7 @@ res, err := StarterNeo4j.ExecuteQuery(ctx, s.Neo4j,
 
 ## 核心功能
 
-[main.go](example/main.go) 文件演示了以下核心 Neo4j 功能：
+[main.go](examples/load/wiring_test.go/main.go) 文件演示了以下核心 Neo4j 功能：
 
 * **创建节点**：使用 `MERGE ... SET` 创建或更新带属性的节点。
 * **查询节点**：使用 `MATCH` 读取节点并检查其属性。
@@ -82,7 +82,7 @@ explicit transaction 的一条消息）和结果取数，治理层绝不重跑�
 * **服务发现**：在实例上设置 `service-name` 后，将通过已注册的 discovery 后端解析**路由种子地址**，
   而非直接使用 URI 中的 host。种子在构造期拼接进 URI 的 host；随后驱动从它读取 routing table
   并自行选择服务器，同一个 resolver 继续作为驱动的 `AddressResolver` 兜底，用于路由表重建。
-  用 `discovery` 选择后端；公司只需贡献一个 `discovery.Discovery` bean（见 `example/discovery.go`）。
+  用 `discovery` 选择后端；公司只需贡献一个 `discovery.Discovery` bean（见 `examples/load/wiring_test.go/discovery.go`）。
 
   ```properties
   spring.neo4j.disc.uri=neo4j://0.0.0.0:0

@@ -417,18 +417,22 @@ CLASSIFIED=''
 # 自己的连接回调驱动,不是每调用信号,归 starter 自己。故负检查只禁 span 与
 # duration/in-flight 两类仪器,不去碰 Int64Counter。
 declare_members() {
-  local prefix="$1" d name src
+  local prefix="$1" builder="${2:-}" d src
   for d in starter/*/ starter/experimental/*/; do
     [ -d "$d" ] || continue
     case "$d" in starter/experimental/|*/example/|*/example-*/|*/examples/) continue;; esac
     src=$(find "$d" -maxdepth 3 -name '*.go' ! -name '*_test.go' \
       ! -path '*/example/*' ! -path '*/example-*/*' ! -path '*/examples/*' -exec cat {} + 2>/dev/null)
-    # here-string, not `printf | grep -q`: $src is the whole module's source, and
-    # under `set -o pipefail` a `grep -q` that matches early closes the pipe,
-    # SIGPIPEs the printf, and the non-zero pipeline makes the member look
-    # unclassified (a false failure that appears only under load).
-    grep -q "Metric: *\"$prefix\"" <<<"$src" || continue
-    grep -q 'observability\.WithOperation(' <<<"$src" || continue
+    # 三种声明形态都算成员:逐 starter 的旧字面量(Metric: "prefix" + WithOperation)、
+    # 内联的 chain.Observe 字面量(chain.Metric{Name: "prefix"})、以及 cloud 里的族构造器
+    # chain.<Builder>Op()(声明随构造器走,成员只调用它)。少任何一种,整族都会"静默熄灭"。
+    # here-string, not `printf | grep -q`: see the note in check_declare.
+    if [ -n "$builder" ] && grep -qE "chain\.${builder}Op\(" <<<"$src"; then
+      printf '%s\n' "${d%/}"
+      continue
+    fi
+    grep -qE "(Metric|Name): *\"$prefix\"" <<<"$src" || continue
+    grep -qE 'observability\.WithOperation\(|chain\.Observe\{' <<<"$src" || continue
     printf '%s\n' "${d%/}"
   done
 }
@@ -511,12 +515,23 @@ check_self_built_instruments() {
 }
 
 check_declare() {
-  local fam="$1" prefix="$2" attrs="$3" needs_kind="${4:-}"
-  local d comp src code k n=0 nkind=0
+  local fam="$1" prefix="$2" attrs="$3" needs_kind="${4:-}" builder="${5:-}"
+  local d comp src code k n=0 nkind=0 bsrc
   local members
-  members=$(declare_members "$prefix")
+  members=$(declare_members "$prefix" "$builder")
   # 与族规同一个防漏检要求:扫不到任何成员不是"这个族还没有成员",是声明字面量漂了。
-  [ -n "$members" ] || { report "[$fam] 未扫到任何成员 —— 声明字面量 Metric: \"$prefix\" 可能已与代码漂开(整族静默熄灭)"; return; }
+  [ -n "$members" ] || { report "[$fam] 未扫到任何成员 —— 声明字面量 $prefix 可能已与代码漂开(整族静默熄灭)"; return; }
+
+  # 构造器形态:声明住在 cloud 的 chain 包里,对族查一次,而不是逐成员查。
+  if [ -n "$builder" ]; then
+    bsrc="cloud/governance/dataplane/outbound/chain/operation.go"
+    grep -qE "metric${builder} *= *\"$prefix\"" "$bsrc" \
+      || report "[$fam] 构造器 chain.${builder}Op 的 Metric 前缀不是 \"$prefix\"(词汇须与发射点同名)"
+    for k in $attrs; do
+      grep -q "attribute\.String(\"$k\"" "$bsrc" \
+        || report "[$fam] 构造器 chain.${builder}Op 声明缺有界属性 $k(有界属性进 metric label/span/日志)"
+    done
+  fi
 
   for d in $members; do
     n=$((n+1))
@@ -527,20 +542,33 @@ check_declare() {
     code="$src.code"
     code_only "$src" > "$code" 2>/dev/null || cp "$src" "$code"
 
-    # 正:声明齐不齐
-    grep -q 'observability\.WithOperation(' "$code" \
-      || report "[$fam] $comp: 未声明 operation(缺 observability.WithOperation)"
-    grep -qE "Metric: *\"$prefix\"" "$code" \
+    if [ -n "$builder" ] && grep -qE "chain\.${builder}Op\(" "$code"; then
+      # 构造器成员:声明是构造器的,成员自己欠的是三件事 —— 调用路由进 executor、
+      # 注册自己的 access 日志 tag、不退回去自建仪器。
+      grep -qE 'ExecutorFor\(|resilience\.Run\(|exec\.Execute\(|chain\.Run\(' "$code" \
+        || report "[$fam] $comp: 调用未路由进 resilience executor —— chain.${builder}Op 的声明不会被任何人读到"
+      grep -qE 'RegisterAppTag\([^)]*"access"' "$code" \
+        || report "[$fam] $comp: 未注册自己的 access 日志 tag(访问日志的 tag 归 client 自己)"
+      grep -qE 'otel\.Tracer\(' "$code" \
+        && report "[$fam] $comp: 自建 span(otel.Tracer)—— span 归发射点,client 只声明"
+      check_self_built_instruments "$fam" "$comp" "$code"
+      continue
+    fi
+
+    # 正:声明齐不齐(字面量形态:旧式 observability.WithOperation,或内联 chain.Observe)
+    grep -qE "(Metric|Name): *\"$prefix\"" "$code" \
       || report "[$fam] $comp: 声明的 Metric 前缀不是 \"$prefix\""
+    grep -qE 'observability\.WithOperation\(|chain\.Observe\{' "$code" \
+      || report "[$fam] $comp: 未声明 operation(缺 observability.WithOperation / chain.Observe)"
     for k in $attrs; do
       grep -q "attribute\.String(\"$k\"" "$code" \
         || report "[$fam] $comp: 声明缺有界属性 $k(有界属性进 metric label/span/日志)"
     done
-    grep -qE 'LogTag:' "$code" \
+    grep -qE 'LogTag:|Log: *chain\.Log\{' "$code" \
       || report "[$fam] $comp: 声明的 Operation 未带 LogTag(访问日志的 tag 归 client 自己)"
     grep -qE 'RegisterAppTag\([^)]*"access"' "$code" \
       || report "[$fam] $comp: 未注册自己的 access 日志 tag"
-    grep -qE 'ExecutorFor\(|resilience\.Run\(|exec\.Execute\(' "$code" \
+    grep -qE 'ExecutorFor\(|resilience\.Run\(|exec\.Execute\(|chain\.Run\(' "$code" \
       || report "[$fam] $comp: 调用未路由进 resilience executor —— 声明不会被任何人读到"
 
     # 负:不得退回自建(齐整归发射点)
@@ -568,7 +596,7 @@ check_declare() {
 
 # ── 声明式 server 成员(方向相反,模型相同)────────────────────────────
 #
-check_declare DB 'db.client' 'db.system db.operation'
+check_declare DB 'db.client' 'db.system db.operation' '' DB
 check_declare email 'email.client' 'email.system email.operation'
 
 # ── 只实现可观测:对 executor 不友好的 client ─────────────────────────────
@@ -599,48 +627,12 @@ check_observability_only \
   starter-rabbitmq starter-rocketmq starter-mqtt starter-asynq starter-webhook \
   starter-http-server
 
-# ── 登记缺口:mongodb 在 command 层自建发射 ──────────────────────────────
+# ── 原登记缺口:mongodb 已闭合 ─────────────────────────────────────────────
 #
-# starter-mongodb 是**唯一**不走声明式的 client:它必须在自己的 command 层自建发射。
-# 原因(登记在 starter/DESIGN{,_CN}.md §3 的已登记缺口):mongo driver v2 没有 per-command
-# 的 execute 钩子(只有 SetMonitor / 各种 observer,都是"只看不能拦"),所以 resilience
-# executor 只在 **dial** 缝上可达 —— 而连接池让 dial 很稀少,把每 command 信号挂上去就等于
-# 没有。于是它用 CommandMonitor 观测(纯观察者,不能返回错误),保护仍留在 dial 缝。
-#
-# 正因为它是自建,这段查的就该是"自建得对不对":词汇与发射点一致(同两个 metric 名、
-# 同两个有界 label、statement 只进 span/日志),并且**保护确实在 dial 层**。
-# 它不在 §声明族 里,所以不会被那里"不得自建"的负检查误伤。
-check_mongodb_gap() {
-  local d="starter/starter-mongodb" src k
-  [ -d "$d" ] || { report "[DB] 登记缺口 starter-mongodb: 目录不存在(登记漂移)"; return; }
-  CLASSIFIED="$CLASSIFIED starter-mongodb"
-  src="$TMPDIR_PREP/mongo.go"
-  component_src "$d" "$src"
-  code_only "$src" > "$src.code" 2>/dev/null || cp "$src" "$src.code"
+# starter-mongodb 曾是唯一不走声明式的 client(driver v2 没有 per-command 钩子,只能在
+# command 层用 CommandMonitor 自建发射)。它现在是普通的声明式成员:chain.DBOp 声明、
+# ExecutorFor 路由,由上面的 DB 族一并检查,不再单列。
 
-  grep -qE 'Float64Histogram\("db\.client\.operation\.duration"' "$src.code" \
-    || report "[DB] starter-mongodb: 缺调用级时长 db.client.operation.duration(词汇须与发射点同名)"
-  grep -qE 'Int64UpDownCounter\("db\.client\.active_requests"' "$src.code" \
-    || report "[DB] starter-mongodb: 缺在途 gauge db.client.active_requests(词汇须与发射点同名)"
-  grep -qE 'otel\.Tracer\(' "$src.code" \
-    || report "[DB] starter-mongodb: 无 span(未起 tracer)"
-  grep -qE 'RegisterAppTag\("mongodb", "access"\)' "$src.code" \
-    || report "[DB] starter-mongodb: 无自己的 access 日志 tag"
-  for k in db.system db.operation db.statement; do
-    grep -q "attribute\.String(\"$k\"" "$src.code" \
-      || report "[DB] starter-mongodb: 缺属性 $k(db.system/db.operation 有界,db.statement 只进 span/日志)"
-  done
-  grep -qE '"status"' "$src.code" \
-    || report "[DB] starter-mongodb: 访问日志/metric 缺 status(分不出成败)"
-  grep -qE 'log\.Float\("duration_ms"' "$src.code" \
-    || report "[DB] starter-mongodb: 访问日志缺 duration_ms"
-  # 保护已撤:mongo driver v2 没有 per-command 钩子,而 dial 缝把四个策略挂在了"连接"而非
-  # "操作"上,所以这个 starter 收敛为**只实现可观测** —— 不再断言 resilience.NewDialer。
-  # (2026-10 起;原 dial 层保护随之删除,见 starter/starter-mongodb/dial.go)
-  echo "[DB] 登记缺口 starter-mongodb:command 层自建发射(无保护,仅可观测)"
-}
-
-check_mongodb_gap
 
 # ── 发射点:唯一的发射点一次性满足齐整 ──────────────────────────────────
 #
@@ -1126,9 +1118,9 @@ check_cloud_join
 # 谓词是「有插桩迹象」,不是「有 access tag」:后者只覆盖自己发访问日志的 starter,
 # 而真正会漏的恰恰是不发的那种(kitex/kratos 的仪器由库发、http-client 连日志都由共享层发)。
 # 用纯 otel 谓词同样会漏掉 http-client —— 它自己一行 otel.Tracer( 都没有。
-# 声明迹象(observability.WithOperation() 也算:声明式成员只声明、不自建仪器,
-# 少这一项它们会被漏掉。
-INSTRUMENTED_SIGNAL='otel\.Tracer\(|otel\.Meter\(|GetMeterProvider\(\)\.Meter\(|otelhttp\.|metric\.WithAttributes\(|semconv\.|observability\.NewOperationObserver\(|observability\.NewServerObserver\('
+# 声明迹象也算:声明式成员只声明、不自建仪器——出向用 chain.{DB,Messaging,HTTP}Op() 声明操作,
+# 入向 server 用 observability.ServerObserve{} 声明;少这几项它们会被漏掉(http-server、milvus 曾因此被误报)。
+INSTRUMENTED_SIGNAL='otel\.Tracer\(|otel\.Meter\(|GetMeterProvider\(\)\.Meter\(|otelhttp\.|metric\.WithAttributes\(|semconv\.|observability\.NewOperationObserver\(|observability\.NewServerObserver\(|chain\.(DB|Messaging|HTTP)Op\(|observability\.ServerObserve\{'
 
 unclassified=''
 for name in $(grep -rlE "$INSTRUMENTED_SIGNAL" --include='*.go' starter/ 2>/dev/null \

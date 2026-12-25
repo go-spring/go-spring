@@ -45,17 +45,34 @@ Create `main.go`:
 package main
 
 import (
+	"context"
 	"net/http"
 
 	"go-spring.org/spring/gs"
+	StarterHTTPServer "go-spring.org/starter-http-server"
 )
 
-func main() {
-	// Register an HTTP handler using the standard library
-	http.HandleFunc("/echo", func(w http.ResponseWriter, r *http.Request) {
+// The Driver assembles the net/http server: the standard assembly from the
+// starter, then the routes on its mux.
+type apiDriver struct{}
+
+func (apiDriver) CreateServer(ctx context.Context, name string, config StarterHTTPServer.Config, runtime *inbound.Runtime) (*StarterHTTPServer.Server, error) {
+	s, err := StarterHTTPServer.DefaultDriver{}.CreateServer(ctx, name, config, runtime)
+	if err != nil {
+		return nil, err
+	}
+	s.ServeMux().HandleFunc("/echo", func(w http.ResponseWriter, _ *http.Request) {
 		_, _ = w.Write([]byte("Hello Go-Spring!"))
 	})
+	return s, nil
+}
 
+func init() {
+	// Register the Driver bean the ${spring.http.api} entry names.
+	gs.Provide(func() StarterHTTPServer.Driver { return apiDriver{} }).Name("api")
+}
+
+func main() {
 	// Start the Go-Spring application
 	// Compared with `http.ListenAndServe(":8080", nil)`, `gs.Run()` additionally provides:
 	//   ✅ automatic configuration file loading (YAML/properties/ENV)
@@ -66,7 +83,13 @@ func main() {
 }
 ```
 
-By default, Go-Spring starts an HTTP server listening on port `9090`. You can change this port through a configuration file.
+```properties
+# conf/app.properties — one net/http server instance
+spring.http.api.addr=127.0.0.1:9090
+spring.http.api.driver=api
+```
+
+The `spring.http.api` entry becomes one HTTP server; its address and port are yours to set.
 
 Run the application:
 
@@ -94,6 +117,7 @@ import (
 	"net/http"
 
 	"go-spring.org/spring/gs"
+	StarterHTTPServer "go-spring.org/starter-http-server"
 )
 
 func init() {
@@ -103,13 +127,10 @@ func init() {
 	// Register a HelloHandler object in the IoC container
 	gs.Provide(&HelloHandler{})
 
-	// Register a gs.HttpServeMux object in the IoC container, while also receiving a HelloHandler object
-	gs.Provide(func(h *HelloHandler) *gs.HttpServeMux {
-		mux := http.NewServeMux()
-		mux.HandleFunc("/hello", h.ServeHTTP)
-		// Wrapping http.Handler with gs.HttpServeMux enables middleware support
-		return &gs.HttpServeMux{Handler: mux}
-	})
+	// Register the HTTP server's Driver, while also receiving a HelloHandler object
+	gs.Provide(func(h *HelloHandler) StarterHTTPServer.Driver {
+		return &apiDriver{h: h}
+	}).Name("api")
 }
 
 type HelloService struct{}
@@ -127,12 +148,24 @@ func (h *HelloHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write([]byte(msg))
 }
 
+// apiDriver mounts the handler on the net/http server's mux.
+type apiDriver struct{ h *HelloHandler }
+
+func (d *apiDriver) CreateServer(ctx context.Context, name string, config StarterHTTPServer.Config, runtime *inbound.Runtime) (*StarterHTTPServer.Server, error) {
+	s, err := StarterHTTPServer.DefaultDriver{}.CreateServer(ctx, name, config, runtime)
+	if err != nil {
+		return nil, err
+	}
+	s.ServeMux().HandleFunc("/hello", d.h.ServeHTTP)
+	return s, nil
+}
+
 func main() {
 	gs.Run()
 }
 ```
 
-After running, visit:
+With `spring.http.api.addr=127.0.0.1:9090` and `spring.http.api.driver=api` in the configuration file, run it and visit:
 
 ```bash
 curl http://127.0.0.1:9090/hello

@@ -24,18 +24,16 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"io"
 	"net/http"
-	"os"
-	"path/filepath"
-	"runtime"
 	"strings"
 	"sync/atomic"
 	"time"
 
 	"github.com/go-kratos/kratos/v2/errors"
 	khttp "github.com/go-kratos/kratos/v2/transport/http"
+	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/spring/gs"
+	"go-spring.org/cloud/smoke"
 	StarterKratosHTTP "go-spring.org/starter-kratos/http"
 )
 
@@ -63,110 +61,61 @@ type Service struct{ handled atomic.Int64 }
 
 func init() {
 	gs.Provide(func() *Service { return &Service{} })
+	gs.Provide(func(biz *Service) StarterKratosHTTP.Server { return &apiServer{biz} }).Name("api")
+}
 
-	gs.Provide(func(biz *Service) StarterKratosHTTP.RegisterFunc {
-		return func(_ string, s *StarterKratosHTTP.Server) error {
-			r := s.HTTP().Route("/")
-			r.POST("/greet", func(ctx khttp.Context) error {
-				var req Request
-				if err := json.NewDecoder(ctx.Request().Body).Decode(&req); err != nil {
-					return errors.BadRequest("INVALID_JSON", "malformed request body").WithCause(err)
-				}
-				if err := req.validate(); err != nil {
-					return err
-				}
-				// Past validation: this is the only counter increment.
-				biz.handled.Add(1)
-				return ctx.String(http.StatusOK, fmt.Sprintf("Hello, %s (age %d)", req.Name, req.Age))
-			})
-			r.GET("/stats", func(ctx khttp.Context) error {
-				return ctx.String(http.StatusOK, fmt.Sprintf("handled=%d", biz.handled.Load()))
-			})
-			return nil
+// apiServer mounts this example's routes on a server built by NewInstance.
+type apiServer struct {
+	biz *Service
+}
+
+func (d *apiServer) Build(ctx context.Context, _ string, config StarterKratosHTTP.Config, _ *inbound.Runtime) (*StarterKratosHTTP.Instance, error) {
+	s, err := StarterKratosHTTP.NewInstance(config)
+	if err != nil {
+		return nil, err
+	}
+	r := s.HTTP.Route("/")
+	r.POST("/greet", func(ctx khttp.Context) error {
+		var req Request
+		if err := json.NewDecoder(ctx.Request().Body).Decode(&req); err != nil {
+			return errors.BadRequest("INVALID_JSON", "malformed request body").WithCause(err)
 		}
-	}).Name("apiRegister")
+		if err := req.validate(); err != nil {
+			return err
+		}
+		// Past validation: this is the only counter increment.
+		d.biz.handled.Add(1)
+		return ctx.String(http.StatusOK, fmt.Sprintf("Hello, %s (age %d)", req.Name, req.Age))
+	})
+	r.GET("/stats", func(ctx khttp.Context) error {
+		return ctx.String(http.StatusOK, fmt.Sprintf("handled=%d", d.biz.handled.Load()))
+	})
+	return s, nil
 }
 
 func main() {
-	gs.RunSmoke(func() {
+	smoke.Main(func() {
 		runTest()
 	}, "curl -i -X POST -d '{\"name\":\"world\",\"age\":30}' http://127.0.0.1:18221/greet")
 }
 
 func runTest() {
+	smoke.WaitReady("http://"+addr, 8*time.Second)
+
 	// One valid request reaches the business path.
-	body, status := post(`{"name":"world","age":30}`)
-	if status != http.StatusOK || body != "Hello, world (age 30)" {
-		fail("valid request: status %d body %q", status, body)
-	}
-	fmt.Println("valid request:", body)
+	resp := smoke.Post("http://"+addr+"/greet", "application/json", `{"name":"world","age":30}`).
+		AssertStatus(http.StatusOK).
+		AssertBody("Hello, world (age 30)")
+	fmt.Println("valid request:", resp.Body)
 
 	// Three invalid requests are rejected before the business counter.
-	cases := []struct{ body, reason string }{
-		{`{}`, "name"},
-		{`{"name":"world","age":0}`, "age"},
-		{`{"name":`, "malformed"},
-	}
-	for _, c := range cases {
-		_, status = post(c.body)
-		if status != http.StatusBadRequest {
-			fail("invalid request %q: got status %d want 400", c.body, status)
-		}
+	for _, body := range []string{`{}`, `{"name":"world","age":0}`, `{"name":`} {
+		smoke.Post("http://"+addr+"/greet", "application/json", body).AssertStatus(http.StatusBadRequest)
 	}
 	fmt.Println("three invalid requests arrived as 400")
 
 	// Only the valid request incremented the business counter.
-	body, status = get("/stats")
-	if status != http.StatusOK || body != "handled=1" {
-		fail("GET /stats: status %d body %q, want handled=1", status, body)
-	}
-	fmt.Println("stats:", body)
+	stats := smoke.Get("http://" + addr + "/stats").AssertStatus(http.StatusOK).AssertBody("handled=1")
+	fmt.Println("stats:", stats.Body)
 
-	fmt.Println("SMOKE OK")
-}
-
-func post(payload string) (string, int) {
-	var body string
-	var status int
-	for start := time.Now(); ; {
-		resp, err := http.Post("http://"+addr+"/greet", "application/json", strings.NewReader(payload)) //nolint:gosec // the example dials its own server
-		if err == nil {
-			b, _ := io.ReadAll(resp.Body)
-			_ = resp.Body.Close()
-			body, status = string(b), resp.StatusCode
-			break
-		}
-		if time.Since(start) > 8*time.Second {
-			fail("POST /greet: %v", err)
-		}
-		time.Sleep(50 * time.Millisecond)
-	}
-	return body, status
-}
-
-func get(path string) (string, int) {
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-	defer cancel()
-	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, "http://"+addr+path, nil)
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		fail("GET %s: %v", path, err)
-	}
-	defer resp.Body.Close()
-	b, _ := io.ReadAll(resp.Body)
-	return string(b), resp.StatusCode
-}
-
-func fail(format string, args ...any) {
-	fmt.Fprintf(os.Stderr, "FAIL: "+format+"\n", args...)
-	os.Exit(1)
-}
-
-func init() {
-	_, filename, _, ok := runtime.Caller(0)
-	if ok {
-		if err := os.Chdir(filepath.Dir(filename)); err != nil {
-			panic(err)
-		}
-	}
 }

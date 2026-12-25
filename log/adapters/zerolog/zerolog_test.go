@@ -25,9 +25,8 @@ import (
 	"testing"
 
 	"github.com/rs/zerolog"
-
 	"go-spring.org/log"
-	"go-spring.org/log/adapters/zerolog"
+	zerologadapter "go-spring.org/log/adapters/zerolog"
 	"go-spring.org/stdlib/testing/assert"
 )
 

@@ -2,15 +2,20 @@ module go-spring.org/starter-gorm-clickhouse
 
 go 1.27
 
+// Local, not-yet-published observe kit and gorm bridge. Removed once tagged.
+
+replace go-spring.org/cloud => ../../cloud
+
 require (
 	github.com/ClickHouse/clickhouse-go/v2 v2.34.0
+	go-spring.org/cloud v0.0.0
+	go-spring.org/log v0.1.4
 	go-spring.org/spring v1.3.4
+	go-spring.org/starter-gorm v0.0.0
 	go-spring.org/stdlib v0.1.7
 	gorm.io/driver/clickhouse v0.7.0
 	gorm.io/gorm v1.31.2
 )
-
-// Local, not-yet-published observe kit and gorm bridge. Removed once tagged.
 
 require (
 	github.com/ClickHouse/ch-go v0.65.1 // indirect
@@ -19,6 +24,7 @@ require (
 	github.com/bytedance/mockey v1.4.8 // indirect
 	github.com/cespare/xxhash/v2 v2.3.0 // indirect
 	github.com/expr-lang/expr v1.17.8 // indirect
+	github.com/fsnotify/fsnotify v1.9.0 // indirect
 	github.com/go-faster/city v1.0.1 // indirect
 	github.com/go-faster/errors v0.7.1 // indirect
 	github.com/go-logr/logr v1.4.4 // indirect
@@ -40,10 +46,10 @@ require (
 	github.com/smartystreets/goconvey v1.8.1 // indirect
 	github.com/spf13/cast v1.10.0 // indirect
 	go-spring.org/gs-mock v0.0.9 // indirect
-	go-spring.org/log v0.1.4
 	go.opentelemetry.io/auto/sdk v1.2.1 // indirect
 	go.opentelemetry.io/otel v1.45.0 // indirect
 	go.opentelemetry.io/otel/metric v1.45.0 // indirect
+	go.opentelemetry.io/otel/sdk v1.45.0 // indirect
 	go.opentelemetry.io/otel/trace v1.45.0 // indirect
 	golang.org/x/arch v0.26.0 // indirect
 	golang.org/x/exp v0.0.0-20260410095643-746e56fc9e2f // indirect
@@ -51,17 +57,6 @@ require (
 	golang.org/x/text v0.41.0 // indirect
 	gopkg.in/yaml.v2 v2.4.0 // indirect
 	gopkg.in/yaml.v3 v3.0.1 // indirect
-)
-
-require go-spring.org/cloud v0.0.0
-
-replace go-spring.org/cloud => ../../cloud
-
-require go-spring.org/starter-gorm v0.0.0
-
-require (
-	github.com/fsnotify/fsnotify v1.9.0 // indirect
-	go.opentelemetry.io/otel/sdk v1.45.0 // indirect
 )
 
 replace go-spring.org/starter-gorm => ../../starter/starter-gorm

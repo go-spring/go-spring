@@ -22,71 +22,73 @@ import (
 
 	"github.com/gogf/gf/v2/frame/g"
 	"github.com/gogf/gf/v2/net/ghttp"
+	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	"go-spring.org/stdlib/errutil"
 )
 
-// RegisterFunc registers the application's WebSocket handlers on this server,
-// after the starter has built the *ghttp.Server from Config and before it
-// serves. It is required: a configured entry without one fails at startup
-// instead of silently serving nothing.
-//
-// It is called once per ${spring.goframe-ws.<name>} entry, and name is that
-// entry's name. Which bean an entry uses is explicit config, never a naming
-// convention: the entry's ${register-func} key names it, and an empty key means
-// the single RegisterFunc bean in the container (an error once several are
-// registered). A single bean therefore serves every instance when its function
-// dispatches on the name it is handed:
-//
-//	gs.Provide(func() StarterGoFrameWS.RegisterFunc {
-//		return func(name string, s *StarterGoFrameWS.Server) error {
-//			s.WS().BindHandler("/ws", wsHandler)
-//			return nil
-//		}
-//	})
-//
-// The server is built from [Config] (address, name).
-type RegisterFunc func(name string, s *Server) error
+// serverTag tags this starter's server logs.
+var serverTag = log.RegisterAppTag("goframe_ws", "server")
 
-// Server adapts a goframe WebSocket server to the Go-Spring server lifecycle.
-type Server struct {
-	svr      *ghttp.Server
+// Server is the bean that assembles a goframe WebSocket [Instance]. Every
+// entry spring.goframe-ws.<name> requires exactly one Server bean, named
+// <name>; [NewInstance] is the standard assembly an application's Server bean
+// builds on.
+//
+// The name a Server receives is OPAQUE: it identifies the entry and is
+// good for logs and labels only. A server with different routes is another
+// Server bean, named after its own entry.
+type Server interface {
+	Build(ctx context.Context, name string, config Config, runtime *inbound.Runtime) (*Instance, error)
+}
+
+// Instance is what a goframe WebSocket server serves with: the native
+// *ghttp.Server, named from Config.Name, and the address it listens on.
+type Instance struct {
+	WS   *ghttp.Server
+	Addr string
+}
+
+// NewInstance builds the standard [Instance]: a *ghttp.Server named from
+// config.Name on config.Addr, with no WebSocket route. A Server bean calls it
+// and adds what the application owns.
+func NewInstance(config Config) (*Instance, error) {
+	svr := g.Server(config.Name)
+	svr.SetAddr(config.Addr)
+	return &Instance{WS: svr, Addr: config.Addr}, nil
+}
+
+// ServerStarter adapts a goframe WebSocket [Instance] to the Go-Spring server
+// lifecycle.
+type ServerStarter struct {
+	name     string
+	instance *Instance
 	done     chan struct{}
 	stopOnce sync.Once
 	stopErr  error
 }
 
-// NewServer builds the *ghttp.Server from c, hands it to the application's
-// [RegisterFunc], and returns the result ready to serve.
-//
-// An error from [RegisterFunc] is a construction error, so a failing
-// registration stops startup instead of surfacing on the first connection.
-func NewServer(name string, c Config, r RegisterFunc) (*Server, error) {
-	svr := g.Server(c.Name)
-	svr.SetAddr(c.Addr)
-	s := &Server{svr: svr, done: make(chan struct{})}
-	if err := r(name, s); err != nil {
-		return nil, errutil.Explain(err, "goframe ws: register on server %q", name)
-	}
-	log.Debug(context.Background(), log.TagAppDef, "create goframe WebSocket server success", func() []log.Field {
-		return []log.Field{log.String("name", name), log.String("addr", c.Addr)}
-	})
-	return s, nil
+// NewServerStarter wraps a goframe WebSocket [Instance] for the Go-Spring
+// lifecycle.
+func NewServerStarter(name string, instance *Instance) *ServerStarter {
+	return &ServerStarter{name: name, instance: instance, done: make(chan struct{})}
 }
 
-// WS returns the native server, for mounting WebSocket routes inside a
-// [RegisterFunc].
-func (s *Server) WS() *ghttp.Server { return s.svr }
+var _ gs.Server = (*ServerStarter)(nil)
 
 // Run starts serving once Go-Spring signals readiness. goframe's Start() is
-// non-blocking, so Run blocks on done until Stop is called.
-func (s *Server) Run(ctx context.Context, sig gs.ReadySignal) error {
+// non-blocking (it listens in a background goroutine), so Run blocks on done
+// until Stop is called.
+func (s *ServerStarter) Run(ctx context.Context, sig gs.ReadySignal) error {
 	<-sig.TriggerAndWait()
-	log.Info(ctx, log.TagAppDef, "goframe ws server starting")
-	if err := s.svr.Start(); err != nil {
-		log.Error(ctx, log.TagAppDef, err, "goframe ws server start failed")
-		return errutil.Explain(err, "failed to start goframe ws server")
+	addr := s.instance.Addr
+	log.Info(ctx, serverTag, "goframe ws server starting",
+		log.String("name", s.name), log.String("addr", addr))
+	if err := s.instance.WS.Start(); err != nil {
+		log.Error(ctx, serverTag, err, "goframe ws server start failed",
+			log.String("name", s.name), log.String("addr", addr))
+		return errutil.Explain(err, "goframe-ws: serve server %q", s.name)
 	}
 	<-s.done
 	return nil
@@ -94,10 +96,11 @@ func (s *Server) Run(ctx context.Context, sig gs.ReadySignal) error {
 
 // Stop gracefully shuts down the goframe server and unblocks Run. ghttp
 // Shutdown takes no context, so ctx only tags the shutdown log.
-func (s *Server) Stop(ctx context.Context) error {
+func (s *ServerStarter) Stop(ctx context.Context) error {
 	s.stopOnce.Do(func() {
-		log.Info(ctx, log.TagAppDef, "goframe ws server shutting down")
-		s.stopErr = s.svr.Shutdown()
+		log.Info(ctx, serverTag, "goframe ws server shutting down",
+			log.String("name", s.name), log.String("addr", s.instance.Addr))
+		s.stopErr = s.instance.WS.Shutdown()
 		close(s.done)
 	})
 	return s.stopErr

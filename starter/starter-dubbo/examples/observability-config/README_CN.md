@@ -71,7 +71,7 @@ exporter。不需要任何 client 级 `SetClientMetrics` / `SetClientOtel`。
 
 ## 边界
 
-- **trace exporter 必须显式刷出。** `stdouttrace` 使用批量 span processor。`gs.RunSmoke` 和 dubbo-go 各装了
+- **trace exporter 必须显式刷出。** `stdouttrace` 使用批量 span processor。`smoke.Main` 和 dubbo-go 各装了
   一个 SIGTERM 处理器，哪个先结束并不保证，所以示例在测试末尾、打印成功标记之前调用
   `extension.GetTraceShutdownCallback()`。没有这一步，span 输出可能和进程退出竞争。
 - **stdout 不是追踪后端。** 它只是让离线冒烟可以断言。要接 Jaeger、Zipkin 或 OTLP，换成对应 exporter

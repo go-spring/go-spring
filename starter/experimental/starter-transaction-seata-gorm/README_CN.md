@@ -51,7 +51,7 @@ err := tm.WithGlobalTx(ctx, &tm.GtxConfig{Name: "PlaceOrder", Timeout: time.Minu
 
 ## 冒烟测试
 
-`example/check.sh` 用 docker compose 拉起 MySQL 和 `seata-server`，运行 example：对真实
+`examples/basic/wiring_test.go/check.sh` 用 docker compose 拉起 MySQL 和 `seata-server`，运行 examples/basic/wiring_test.go：对真实
 TC 跑 AT 提交 / 回滚与 TCC 确认 / 取消，断言行状态、undo log 清理和 TC 的分支回调，打印
 `== SEATA SMOKE OK ==`，任何偏差都非零退出。
 

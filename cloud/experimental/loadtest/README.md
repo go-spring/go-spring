@@ -10,7 +10,7 @@ producing numbers. It is example-grade tooling, not production code: when a
 run needs statistical rigor, reach for a real load tool.
 
 A runnable, self-verifying standalone demo lives in
-[example](example/main.go) (`./example/check.sh` exits 0).
+[examples/basic/wiring_test.go](examples/basic/wiring_test.go/main.go) (`./examples/basic/wiring_test.go/check.sh` exits 0).
 
 ## Quick start
 
@@ -91,7 +91,7 @@ custom classifier can never lose an error.
 ## Limits
 
 Single-mutex recorder, `time.Sleep` pacing, pass/fail thresholds instead of
-confidence intervals — the right trade at example scale, not a benchmarking
+confidence intervals — the right trade at examples/basic/wiring_test.go scale, not a benchmarking
 tool.
 
 ## Installation

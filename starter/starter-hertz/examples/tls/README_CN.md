@@ -1,9 +1,11 @@
 # starter-hertz Example
 
-一个跑在双向 TLS 上的 server。TLS 是纯配置——server 条目下的 `tls` 块——所以 `RegisterFunc` 只挂一条普通路由，
+[English](README.md) | [中文](README_CN.md)
+
+一个跑在双向 TLS 上的 server。TLS 是纯配置——server 条目下的 `tls` 块——所以 `Server` 只挂一条普通路由，
 完全不含 TLS 代码：`cert-file`/`key-file` 是服务端证书对，`ca-file` 让 server 要求并校验客户端证书。
 
-证书在启动时生成（`certs.go`），所以示例不提交任何私钥，也不会过期。
+证书在启动时生成（`smoke/certs`），所以示例不提交任何私钥，也不会过期。
 
 ## 验证
 
@@ -25,8 +27,6 @@ server 拒绝握手（`certificate required`）；明文 HTTP 请求得不到任
 `conf/app.properties`：
 
 ```properties
-spring.http.server.enabled=false
-
 spring.hertz.tls.addr=127.0.0.1:18445
 spring.hertz.tls.tls.enabled=true
 spring.hertz.tls.tls.cert-file=certs/server.crt
@@ -65,6 +65,6 @@ curl http://127.0.0.1:18445/ping
 ./check.sh
 ```
 
-`check.sh` 通过 `scripts/smoke/lib.sh` 构建并运行示例。示例用 `gs.RunSmoke` 自断言三个客户端场景，最后打印
+`check.sh` 通过 `scripts/smoke/lib.sh` 构建并运行示例。示例用 `smoke.Main` 自断言三个客户端场景，最后打印
 `SMOKE OK`；`check.sh` 要求这个 marker，然后确认优雅退出后 18445 端口不再接受连接。退出码 0 表示通过。
 不需要任何外部服务。

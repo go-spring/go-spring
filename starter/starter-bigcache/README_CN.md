@@ -15,7 +15,7 @@ go get go-spring.org/starter-bigcache
 
 ### 1. 引入 `starter-bigcache` 包
 
-参考 [main.go](example/main.go) 文件。
+参考 [main.go](examples/basic/wiring_test.go/main.go) 文件。
 
 ```go
 import _ "go-spring.org/starter-bigcache"
@@ -23,7 +23,7 @@ import _ "go-spring.org/starter-bigcache"
 
 ### 2. 配置 BigCache 实例
 
-在项目的[配置文件](example/conf/app.properties)中添加 BigCache 配置，例如：
+在项目的[配置文件](examples/basic/wiring_test.go/conf/app.properties)中添加 BigCache 配置，例如：
 
 ```properties
 spring.bigcache.main.life-window=10m
@@ -31,7 +31,7 @@ spring.bigcache.main.life-window=10m
 
 ### 3. 注入 BigCache 实例
 
-参考 [main.go](example/main.go) 文件。
+参考 [main.go](examples/basic/wiring_test.go/main.go) 文件。
 
 ```go
 import StarterBigCache "go-spring.org/starter-bigcache"
@@ -49,7 +49,7 @@ Close 等）以纯委托形式重新导出，原生 `*bigcache.BigCache` 保持�
 
 ### 4. 使用 BigCache 实例
 
-参考 [main.go](example/main.go) 文件。
+参考 [main.go](examples/basic/wiring_test.go/main.go) 文件。
 
 ```go
 err := s.Cache.Set(ctx, "key", []byte("value"))
@@ -58,7 +58,7 @@ value, err := s.Cache.Get(ctx, "key")
 
 ## 核心特性
 
-[example/](example/) 自断言接线与整个命令面，`example/check.sh` 一把跑完。按顺序覆盖：
+[examples/basic/wiring_test.go/](examples/basic/wiring_test.go/) 自断言接线与整个命令面，`examples/basic/wiring_test.go/check.sh` 一把跑完。按顺序覆盖：
 
 * **SET/GET** —— 用 `Set(...)` 写入，再用 `Get(...)` 读回。
 * **DELETE + 未命中** —— 用 `Delete(...)` 删除键，确认随后的 `Get(...)` 返回 `ErrEntryNotFound`。
@@ -70,7 +70,7 @@ value, err := s.Cache.Get(ctx, "key")
 * **缓存抽象** —— 同一实例经 `cloud/cache` 访问，含被忽略的逐调用 TTL。
 * **HTTP handler** —— 被实际驱动并断言，不只是写在文档里。
 
-列表见 [example/README_CN.md](example/README_CN.md)；可观测那一侧（gauge、逐操作指标与 span）见
+列表见 [examples/basic/wiring_test.go/README_CN.md](examples/basic/wiring_test.go/README_CN.md)；可观测那一侧（gauge、逐操作指标与 span）见
 [example-otel/](example-otel/)。
 
 ## 高级特性
@@ -108,7 +108,7 @@ value, err := s.Cache.Get(ctx, "key")
 * **本 starter 只提供存储，策略在上一层。** loader/refresh 语义属于 `cloud/cache`，不属于某个后端 starter：
   本模块提供缓存本身，抽象层提供重载行为。
 * **自己观测，不受治理。** 本 starter 自己发 span 与指标，完全不参与框架的执行器链：不注入治理 bean、
-  不接收 `*governance.Runtime`、没有任何规则能给它设防。限流或熔断在这里都是错的——依赖就在本进程内，
+  不接收 `*outbound.Runtime`、没有任何规则能给它设防。限流或熔断在这里都是错的——依赖就在本进程内，
   "下游挂了"不可能发生；而一次瞬时的 `ErrEntryTooLarge` 把熔断打开后，反而会拒掉本来能命中的 `Get`。
   它也不写访问日志：缓存调用频率高，而且它到不了进程外的任何东西。它与框架唯一共享的是 span 属性载体
   ——它开的 span 会自动接住上层贡献的属性，两边都不用配合。

@@ -111,7 +111,7 @@ if c.Ping {
 
 Each capability starter ships an example that smoke-tests against a real etcd:
 
-- [starter-config-etcd/example](../starter-config-etcd/example)
-- [starter-discovery-etcd/example](../starter-discovery-etcd/example)
-- [starter-governance-etcd/example](../starter-governance-etcd/example)
-- [starter-lock-etcd/example](../starter-lock-etcd/example)
+- [starter-config-etcd/examples/basic/conf/app.properties](../starter-config-etcd/examples/basic/conf/app.properties)
+- [starter-discovery-etcd/examples/basic/docker-compose.yml](../starter-discovery-etcd/examples/basic/docker-compose.yml)
+- [starter-governance-etcd/examples/basic/main.go](../starter-governance-etcd/examples/basic/main.go)
+- [starter-lock-etcd/examples/basic/observability.go](../starter-lock-etcd/examples/basic/observability.go)

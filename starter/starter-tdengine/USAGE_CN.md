@@ -2,7 +2,7 @@
 
 详细使用文档。概述见 [README_CN.md](README_CN.md)。所有行为声明均与源码核对
 （`starter.go`、`config.go`、`client.go`、`driver.go`、`tdengine_test.go`）
-并锚定可运行的 [example/](example/)——文内以方括号给出 file:line 抽查点。**TDengine SQL 语义、
+并锚定可运行的 [examples/basic/wiring_test.go/](examples/basic/wiring_test.go/)——文内以方括号给出 file:line 抽查点。**TDengine SQL 语义、
 DSN 格式与 driver-go WebSocket 连接器属于 [TDengine 官方文档](https://docs.taosdata.com/reference/connector/go/)**
 （WebSocket 端点由 [taosAdapter](https://docs.taosdata.com/reference/taosadapter/) 提供）——
 本文只写 go-spring 的增量。
@@ -98,7 +98,7 @@ func init() {
 ```
 
 **conf/app.properties** —— 上述用到的完整配置面（DSN 取自
-[example/conf/app.properties](example/conf/app.properties)）：
+[examples/basic/wiring_test.go/conf/app.properties](examples/basic/wiring_test.go/conf/app.properties)）：
 
 ```properties
 # --- 两个 client，同一实例 -----------------------------------------------------
@@ -120,7 +120,7 @@ spring.observability.trace.endpoint=127.0.0.1:4317
 spring.observability.metrics.exporter=prometheus
 ```
 
-**验证**（先起 TDengine——[example 的 docker-compose.yml](example/docker-compose.yml)
+**验证**（先起 TDengine——[examples/basic/wiring_test.go 的 docker-compose.yml](examples/basic/wiring_test.go/docker-compose.yml)
 自带 3.3.6.0，taosAdapter 在 6041）：
 
 ```bash
@@ -132,7 +132,7 @@ grep _app_tdengine_access app.log | tail -3        # 每条语句一条记录
 docker exec -it <container> taos -s "SELECT COUNT(*) FROM power.meters"   # 1
 ```
 
-[example/](example/) 本身（单 client `a`，`check.sh` 自断言往返）是冒烟锚点；
+[examples/basic/wiring_test.go/](examples/basic/wiring_test.go/) 本身（单 client `a`，`check.sh` 自断言往返）是冒烟锚点；
 上面的 otel/actuator 块是 client 家族的标准组合配置。
 
 ---
@@ -159,7 +159,7 @@ gs.Run()
   │     仅当只有内置 DefaultDriver 时成立；应用自己的 Driver 必须命名并显式指定，
   │     否则启动报歧义错；指定的 bean 不存在则启动失败）
   │     → d.CreateClient(ctx, name, c, center)：构造器把注入的
-  │       *governance.Runtime（变量 center）交给 driver；它所需的
+  │       *outbound.Runtime（变量 center）交给 driver；它所需的
   │       *resilience.Manager / *clientfault.Manager 从治理中心读取
   │       （经 center.ResilienceClient() / center.FaultClient()）→
   │       ParseDSN → taosws.NewConnector → NewClient
@@ -184,9 +184,9 @@ server ≥ 3.3.6.0；见 README 的设计说明）。
 **无条件**注册（`gs.Provide(func() Driver {...})`）；没有任何东西覆盖或取代它。公司/伞包
 starter 把自己的 `Driver` 作为**具名** bean 提供（`gs.Provide(func() StarterTDengine.Driver{...}).Name("corp")`，
 因为是 bean，可在装配期注入从配置文件绑定的配置），与内置那个并存。`spring.tdengine` 下每个
-条目都经其 `${driver}` 键指向的 bean 构建；留空表示容器中唯一的 `Driver` bean，仅当只有内置
-`DefaultDriver` 时成立——应用自己注册了之后留空即启动报错，因此要给 bean 命名，并在每个要经它
-构建的实例上写 `driver`。构造器要求必须有 Driver——装配内没有 nil 兜底。
+条目都经其 `${driver}` 键指向的 bean 构建；留空则取 `spring.tdengine.default-driver`；它也留空则取容器中唯一的 `Driver` bean，仅当只有内置
+`DefaultDriver` 时成立——应用自己注册了之后留空即启动报错，因此要给 bean 命名，写一次
+`spring.tdengine.default-driver`，或只在要经它构建的实例上写 `driver`。构造器要求必须有 Driver——装配内没有 nil 兜底。
 模块注册实现，配置决定用哪一个。
 
 ### 2.2 语句 seam —— 精确顺序与理由
@@ -265,6 +265,7 @@ client（上面的 `a` 与 `b`）即使 DSN 不同也共享一个桶；多端点
 | Key | 类型 | 默认值 | 行为 / 联动 | 配错后果 |
 |-----|------|--------|-------------|----------|
 | `driver` | string | 空 | 指定装配 client 的 `Driver` bean 名。留空表示容器中唯一的 `Driver` bean——仅当只有内置 `DefaultDriver` 时成立；应用自己注册了 `Driver` 后留空即歧义报错，须写明用哪个 bean。 | 拼错 → 启动失败。 |
+| `spring.tdengine.default-driver` | string | 空 | 族级键，与条目并列（实例不能叫 `default-driver`）：所有自身 `driver` 留空的条目都经它指定的 Driver bean 构建。在公司基线里写一次，不用逐条目写；条目自己的 `driver` 可覆盖。 | 拼错 → 第一个继承它的条目启动失败。该键下写成 map → 启动报错。 |
 | `dsn` | string | — | **必填**（expr `$ != ''` [config.go:41]）。驱动统一 DSN `[user[:password]@]ws(host:port)/[dbname][?params]`。也是 resilience service label（§2.3）与启动错误信息的来源。TLS 在这里表达（`wss(...)`、证书参数）——没有 `tls.*` 块。 | 空 → 绑定启动报错。地址/凭据错 → 首次使用时（`ping=true` 时为 fail-fast ping）报 "failed to reach tdengine at <addr>"。 |
 | `pool.max-active` | int | 10 | 内嵌池的 `db.SetMaxOpenConns`（0 = 不限）。即共享的 `connpool.Settings` 块，翻译到 database/sql 上。 | 过小 → 语句排队等连接。 |
 | `pool.max-idle` | int | 5 | `db.SetMaxIdleConns`。⚠ 应 ≤ max-active（database/sql 会静默封顶，但超出即是配置坏味道）。 | 大于 open conns → 被钳制，idle 抖动。 |

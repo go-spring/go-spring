@@ -18,7 +18,6 @@ package docgen
 
 import (
 	"go-spring.org/gs-http-gen/gen/docgen/openapi"
-	"go-spring.org/stdlib/errutil"
 )
 
 // Config holds the configuration options for document generation.
@@ -30,9 +29,4 @@ type Config struct {
 // GenOpenAPI generates an OpenAPI 3.0 document.
 func GenOpenAPI(config *Config) error {
 	return openapi.Gen((*openapi.Config)(config))
-}
-
-// GenSwagger generates a Swagger 2.0 document.
-func GenSwagger(config *Config) error {
-	return errutil.Explain(nil, "swagger 2.0 document generation is not supported yet")
 }

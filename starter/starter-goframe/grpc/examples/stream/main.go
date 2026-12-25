@@ -16,7 +16,7 @@
 
 // Command example is starter-goframe/grpc's streaming example: one RPC in
 // server-streaming mode and one in bidirectional-streaming mode. goframe adds
-// no stream abstraction — the service is registered on Server.GRPC() exactly
+// no stream abstraction — the service is registered on Instance.GRPC exactly
 // like a unary service, and grpcx's default stream tracing chain wraps each
 // stream.
 //
@@ -28,13 +28,11 @@ import (
 	"context"
 	"fmt"
 	"io"
-	"net"
-	"os"
-	"path/filepath"
-	"runtime"
 	"time"
 
+	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/spring/gs"
+	"go-spring.org/cloud/smoke"
 	StarterGoFrameGRPC "go-spring.org/starter-goframe/grpc"
 	"go-spring.org/starter-goframe/grpc/examples/stream/idl/stream"
 	"google.golang.org/grpc"
@@ -42,14 +40,23 @@ import (
 )
 
 func init() {
-	// The streaming service is registered by the RegisterFunc bean on
-	// Server.GRPC(), the same registrar a unary service uses.
-	gs.Provide(func() StarterGoFrameGRPC.RegisterFunc {
-		return func(_ string, s *StarterGoFrameGRPC.Server) error {
-			stream.RegisterNumbersServer(s.GRPC(), &numbersService{})
-			return nil
-		}
-	})
+	// One bean, one instance: the bean carries the entry's name (spring.goframe-grpc.numbers).
+	// The streaming service is registered on Instance.GRPC, the same registrar
+	// a unary service uses.
+	gs.Provide(func() StarterGoFrameGRPC.Server { return apiServer{} }).Name("numbers")
+}
+
+// apiServer registers this example's services on a server built by NewInstance.
+type apiServer struct{}
+
+func (apiServer) Build(ctx context.Context, name string, config StarterGoFrameGRPC.Config,
+	runtime *inbound.Runtime) (*StarterGoFrameGRPC.Instance, error) {
+	s, err := StarterGoFrameGRPC.NewInstance(config)
+	if err != nil {
+		return nil, err
+	}
+	stream.RegisterNumbersServer(s.GRPC, &numbersService{})
+	return s, nil
 }
 
 // numbersService implements the Numbers service defined in idl/stream.proto.
@@ -89,15 +96,14 @@ func (s *numbersService) Talk(in stream.Numbers_TalkServer) error {
 const addr = "127.0.0.1:18121"
 
 func main() {
-	gs.RunSmoke(func() {
+	smoke.Main(func() {
 		runTest()
 	}, "Follow the README commands in another terminal.")
 
-	// RunSmoke returns after the container has shut down. The listener must
+	// smoke.Main returns after the container has shut down. The listener must
 	// be gone by then, not just the goroutines.
-	assertPortClosed(addr)
+	smoke.AssertPortClosed(addr)
 	fmt.Println("stream server listener is closed after shutdown")
-	fmt.Println("SMOKE OK")
 }
 
 // runTest drives both streaming modes; any mismatch exits non-zero.
@@ -119,28 +125,28 @@ func runTest() {
 			break
 		}
 		if err != nil {
-			fail("Count recv: %v", err)
+			smoke.Fail("Count recv: %v", err)
 		}
 		got = append(got, n.Value)
 	}
 	fmt.Println("server streaming, Count(5) delivered:", got)
 	if fmt.Sprint(got) != "[1 2 3 4 5]" {
-		fail("Count: got %v, want 1..5", got)
+		smoke.Fail("Count: got %v, want 1..5", got)
 	}
 	// Bidirectional streaming: one stream carries both directions. The lines
 	// are sent first and read afterwards for a deterministic check; the
 	// server echoes each as it arrives.
 	talk, err := client.Talk(ctx)
 	if err != nil {
-		fail("open Talk stream: %v", err)
+		smoke.Fail("open Talk stream: %v", err)
 	}
 	for _, text := range []string{"one", "two", "three"} {
 		if err := talk.Send(&stream.Line{Text: text, Speaker: "client"}); err != nil {
-			fail("Talk send: %v", err)
+			smoke.Fail("Talk send: %v", err)
 		}
 	}
 	if err := talk.CloseSend(); err != nil {
-		fail("Talk CloseSend: %v", err)
+		smoke.Fail("Talk CloseSend: %v", err)
 	}
 	var echoed []string
 	for {
@@ -149,32 +155,29 @@ func runTest() {
 			break
 		}
 		if err != nil {
-			fail("Talk recv: %v", err)
+			smoke.Fail("Talk recv: %v", err)
 		}
 		if line.Speaker != "server" {
-			fail("Talk: line %q came back with speaker %q", line.Text, line.Speaker)
+			smoke.Fail("Talk: line %q came back with speaker %q", line.Text, line.Speaker)
 		}
 		echoed = append(echoed, line.Text)
 	}
 	fmt.Println("bidirectional streaming, Talk echoed:", echoed)
 	if fmt.Sprint(echoed) != "[one two three]" {
-		fail("Talk: got %v, want [one two three]", echoed)
+		smoke.Fail("Talk: got %v, want [one two three]", echoed)
 	}
 }
 
 // openCount opens a Count stream, retrying until the server is up: the
 // self-test starts with the process, before the container has finished wiring.
 func openCount(ctx context.Context, client stream.NumbersClient, n int32) stream.Numbers_CountClient {
-	for start := time.Now(); ; {
-		s, err := client.Count(ctx, &stream.CountRequest{N: n})
-		if err == nil {
-			return s
-		}
-		if time.Since(start) > 5*time.Second {
-			fail("open Count stream: %v", err)
-		}
-		time.Sleep(50 * time.Millisecond)
-	}
+	var s stream.Numbers_CountClient
+	smoke.Retry(func() error {
+		var err error
+		s, err = client.Count(ctx, &stream.CountRequest{N: n})
+		return err
+	}, 5*time.Second, "open Count stream")
+	return s
 }
 
 // dial builds a lazy client connection; the first RPC is what waits for the
@@ -182,41 +185,7 @@ func openCount(ctx context.Context, client stream.NumbersClient, n int32) stream
 func dial(target string) *grpc.ClientConn {
 	conn, err := grpc.NewClient(target, grpc.WithTransportCredentials(insecure.NewCredentials()))
 	if err != nil {
-		fail("dial %s: %v", target, err)
+		smoke.Fail("dial %s: %v", target, err)
 	}
 	return conn
-}
-
-// assertPortClosed fails unless dialing addr is refused.
-func assertPortClosed(target string) {
-	conn, err := net.DialTimeout("tcp", target, time.Second)
-	if err == nil {
-		_ = conn.Close()
-		fail("%s still accepts connections after shutdown", target)
-	}
-}
-
-func fail(format string, args ...any) {
-	fmt.Fprintf(os.Stderr, "FAIL: "+format+"\n", args...)
-	os.Exit(1)
-}
-
-// init sets the working directory of the application to the directory
-// where this source file resides.
-// This ensures that any relative file operations are based on the source file location,
-// not the process launch path.
-func init() {
-	var execDir string
-	_, filename, _, ok := runtime.Caller(0)
-	if ok {
-		execDir = filepath.Dir(filename)
-	}
-	if err := os.Chdir(execDir); err != nil {
-		panic(err)
-	}
-	workDir, err := os.Getwd()
-	if err != nil {
-		panic(err)
-	}
-	fmt.Println(workDir)
 }

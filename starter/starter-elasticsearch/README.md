@@ -16,7 +16,7 @@ go get go-spring.org/starter-elasticsearch
 
 ### 1. Import the `starter-elasticsearch` Package
 
-Refer to the [main.go](example/main.go) file.
+Refer to the [main.go](examples/basic/wiring_test.go/main.go) file.
 
 ```go
 import _ "go-spring.org/starter-elasticsearch"
@@ -24,7 +24,7 @@ import _ "go-spring.org/starter-elasticsearch"
 
 ### 2. Configure the Elasticsearch Instance
 
-Add Elasticsearch configuration in your project's [configuration file](example/conf/app.properties), for example:
+Add Elasticsearch configuration in your project's [configuration file](examples/basic/wiring_test.go/conf/app.properties), for examples/basic/wiring_test.go:
 
 ```properties
 spring.elasticsearch.docs.addresses=http://127.0.0.1:9200
@@ -32,7 +32,7 @@ spring.elasticsearch.docs.addresses=http://127.0.0.1:9200
 
 ### 3. Inject the Elasticsearch Instance
 
-Refer to the [main.go](example/main.go) file.
+Refer to the [main.go](examples/basic/wiring_test.go/main.go) file.
 
 ```go
 import StarterElasticsearch "go-spring.org/starter-elasticsearch"
@@ -44,7 +44,7 @@ type Service struct {
 
 ### 4. Use the Elasticsearch Instance
 
-Refer to the [main.go](example/main.go) file.
+Refer to the [main.go](examples/basic/wiring_test.go/main.go) file.
 
 ```go
 res, err := s.ES.Index("index", strings.NewReader(`{"title":"hello"}`), s.ES.Index.WithDocumentID("1"))
@@ -54,7 +54,7 @@ res, err := s.ES.Search(s.ES.Search.WithIndex("index"), s.ES.Search.WithBody(que
 
 ## Core Features
 
-The [main.go](example/main.go) file demonstrates the following core Elasticsearch features:
+The [main.go](examples/basic/wiring_test.go/main.go) file demonstrates the following core Elasticsearch features:
 
 * **Cluster Info**: verify connectivity to the cluster with `Info`.
 * **Index a document**: store a JSON document with `Index`, using `WithRefresh` to make it immediately searchable.
@@ -68,7 +68,7 @@ The [main.go](example/main.go) file demonstrates the following core Elasticsearc
   an instance; reference them by name in your project. There is no `backend`
   discriminator.
 * **Support Elasticsearch extensions**: You can extend Elasticsearch functionality by implementing the `Driver`
-  interface — see the example implementation `AnotherESDriver`.
+  interface — see the examples/basic/wiring_test.go implementation `AnotherESDriver`.
 * **Observability**: the starter only DECLARES what each request is — the
   `db.system`/`db.operation` vocabulary plus the URL path, put on the request
   context by the transport stack. The resilience layer EMITS every signal from

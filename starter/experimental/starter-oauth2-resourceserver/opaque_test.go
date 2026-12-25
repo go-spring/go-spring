@@ -200,7 +200,7 @@ func TestOpaqueValidator_EndpointDown(t *testing.T) {
 // TestOpaqueWiring pins the bean shape: an opaque-token entry is a
 // security.TokenValidator bean under its name, coexisting with JWT entries.
 func TestOpaqueWiring(t *testing.T) {
-	gs.Web(false).Configure(func(app gs.App) {
+	gs.Configure(func(app gs.App) {
 		app.Property("spring.security.oauth2.resourceserver.opaque-token.legacy.introspection-uri", "http://127.0.0.1:1/introspect")
 		app.Property("spring.security.oauth2.resourceserver.opaque-token.legacy.client-id", "rs")
 		app.Property("spring.security.oauth2.resourceserver.jwt.api.secret", "s3cret")
@@ -216,7 +216,7 @@ func TestOpaqueWiring(t *testing.T) {
 }
 
 func TestOpaqueRequiredKeys(t *testing.T) {
-	err := gs.Web(false).Configure(func(app gs.App) {
+	err := gs.Configure(func(app gs.App) {
 		app.Property("spring.security.oauth2.resourceserver.opaque-token.legacy.client-id", "rs")
 	}).Validate()
 	assert.Error(t, err).NotNil()

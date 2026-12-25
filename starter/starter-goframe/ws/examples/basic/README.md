@@ -3,14 +3,14 @@
 [English](README.md) | [中文](README_CN.md)
 
 One WebSocket server whose echo route is mounted by the application's
-`RegisterFunc` on the native `*ghttp.Server`.
+`Server` bean on `Instance.WS`, the native `*ghttp.Server`.
 
 ## What it teaches
 
-**1. `Server.WS()` is the native server.** It is the same `*ghttp.Server` the
+**1. `Instance.WS` is the native server.** It is the same `*ghttp.Server` the
 http sibling uses, reached through the ws key family.
 
-**2. The RegisterFunc owns the upgrade.** `BindHandler("/echo", ...)` calls
+**2. The Server bean owns the upgrade.** `BindHandler("/echo", ...)` calls
 `r.WebSocket()` and echoes frames until the peer disconnects.
 
 **3. The connection stays open.** Two frames are round-tripped on one

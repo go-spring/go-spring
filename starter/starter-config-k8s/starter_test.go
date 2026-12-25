@@ -23,6 +23,7 @@ import (
 	"testing"
 	"time"
 
+	"go-spring.org/cloud/actuator/refresh"
 	"go-spring.org/stdlib/testing/assert"
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -295,4 +296,38 @@ func TestFetchUnsupportedKind(t *testing.T) {
 	cs := configSource{kind: "deployment", namespace: "default", objectName: "x"}
 	_, err := fetch(context.Background(), client, cs)
 	assert.Error(t, err).Matches("unsupported kind")
+}
+
+// TestLoadRecordsRefreshReport pins the refresh-report wiring on the paths a
+// live cluster is not needed for: an optional skip is a ready empty document,
+// while a failure (a bad kubeconfig, an unsupported kind) is recorded as failed.
+func TestLoadRecordsRefreshReport(t *testing.T) {
+	c := newK8sCtrl()
+	defer c.manager.stopAll()
+
+	src := "configmap/x?kubeconfig=/nonexistent/kubeconfig"
+	m, err := c.Load(context.Background(), true, src)
+	assert.Error(t, err).Nil()
+	assert.That(t, m == nil).True()
+
+	_, err = c.Load(context.Background(), false, src)
+	assert.Error(t, err).NotNil()
+
+	_, err = c.Load(context.Background(), true, "deployment/x")
+	assert.Error(t, err).NotNil()
+
+	reps := c.Reports()
+	assert.That(t, len(reps)).Equal(2)
+	for _, r := range reps {
+		assert.That(t, r.Item).Equal("config")
+		switch r.Source {
+		case src:
+			assert.That(t, r.State).Equal(refresh.StateFailed)
+			assert.That(t, r.Version).Equal("")
+		case "deployment/x":
+			assert.That(t, r.State).Equal(refresh.StateFailed)
+		default:
+			t.Fatalf("unexpected source %q", r.Source)
+		}
+	}
 }

@@ -56,7 +56,7 @@ import (
 // inside the assembly went wrong.
 //
 // Unlike the network client starters, this signature carries no
-// `*governance.Runtime`: that bundles the container's governance authorities
+// `*outbound.Runtime`: that bundles the container's governance authorities
 // (resilience, fault, loadbalance, discovery), and bigcache has no external
 // dependency for any of them to act on — it does not route through the executor
 // chain at all, emitting its own signals instead (see [ObsCache]). Handing a
@@ -64,13 +64,16 @@ import (
 //
 // name is passed as an argument rather than carried on Config: Config stays a
 // pure projection of the entry's properties, and the instance name is the map
-// key, not a value in it.
+// key, not a value in it. name is OPAQUE to the driver: use it for logs, errors and labels, and
+// pass it down to what it builds — but never branch on it. Per-instance
+// differences belong in Config; picking another implementation belongs to
+// the entry's ${driver} key.
 //
 // Every instance under ${spring.bigcache} is built through the Driver bean its
 // ${driver} key selects, and per-instance differences are expressed through
 // [Config].
 type Driver interface {
-	CreateClient(ctx context.Context, name string, c Config) (*Cache, error)
+	CreateClient(ctx context.Context, name string, config Config) (*Cache, error)
 }
 
 // DefaultDriver is the default implementation of the Driver interface. Observe
@@ -85,14 +88,14 @@ type DefaultDriver struct {
 // its identity and its observability: the returned cache is complete in one step.
 // If the wrapping fails the raw cache is closed before returning, so a failed
 // construction never leaves the eviction goroutine behind.
-func (d DefaultDriver) CreateClient(ctx context.Context, name string, c Config) (*Cache, error) {
-	conf := bigcache.DefaultConfig(c.LifeWindow)
-	conf.Shards = c.Shards
-	conf.CleanWindow = c.CleanWindow
-	conf.MaxEntriesInWindow = c.MaxEntriesInWindow
-	conf.MaxEntrySize = c.MaxEntrySize
-	conf.HardMaxCacheSize = c.HardMaxCacheSize
-	conf.StatsEnabled = c.StatsEnabled
+func (d DefaultDriver) CreateClient(ctx context.Context, name string, config Config) (*Cache, error) {
+	conf := bigcache.DefaultConfig(config.LifeWindow)
+	conf.Shards = config.Shards
+	conf.CleanWindow = config.CleanWindow
+	conf.MaxEntriesInWindow = config.MaxEntriesInWindow
+	conf.MaxEntrySize = config.MaxEntrySize
+	conf.HardMaxCacheSize = config.HardMaxCacheSize
+	conf.StatsEnabled = config.StatsEnabled
 	client, err := bigcache.New(ctx, conf)
 	if err != nil {
 		return nil, errutil.Explain(err, "bigcache: create instance %q", name)

@@ -1,5 +1,7 @@
 # starter-gin Example
 
+[English](README.md) | [中文](README_CN.md)
+
 One instance instrumented with OpenTelemetry. Observability is **configured once**, in
 `spring.observability`: `starter-otel` builds the tracer and meter providers and installs them
 as the OpenTelemetry process globals, and `starter-actuator` serves the Prometheus `/metrics`
@@ -25,7 +27,8 @@ released.
   `spring.observability.trace.exporter=stdout`
 - **Prometheus metrics**: `http_server_request_duration_seconds_count{http_route="/api/greet",...}`
   on the actuator port; `metrics.port=0` means there is no second metrics server
-- **Route on every signal**: `otelhttp.WithRouteTag` names the route on the span and the metric
+- **Route on every signal**: the wrapper sets `http.Request.Pattern` before `otelhttp` starts,
+  so `http.route` appears on spans and metrics
 
 ## Why the route is wrapped, not the engine
 
@@ -34,20 +37,21 @@ reaches `c.Writer`, so the status code and body size it records would not be the
 Wrapping the route handler instead hands `otelhttp` the writer gin actually writes through:
 
 ```go
-s.Engine().GET(greetRoute, gin.WrapH(otelhttp.NewHandler(
-	otelhttp.WithRouteTag(greetRoute, http.HandlerFunc(greet)), "GET "+greetRoute)))
+handler := otelhttp.NewHandler(http.HandlerFunc(greet), "GET "+greetRoute)
+s.Engine.GET(greetRoute, gin.WrapH(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	r.Pattern = greetRoute
+	handler.ServeHTTP(w, r)
+})))
 ```
 
-This version of `otelhttp` does not read gin's route on its own, hence the explicit
-`WithRouteTag` inside the handler wrapper.
+This version of `otelhttp` reads `http.route` from `http.Request.Pattern`, which Gin does not
+set, hence the wrapper sets it before invoking the instrumented handler.
 
 ## Configuration
 
 `conf/app.properties`:
 
 ```properties
-spring.http.server.enabled=false
-
 spring.gin.api.addr=127.0.0.1:8033
 
 spring.observability.enable=true
@@ -90,6 +94,6 @@ Press Ctrl+C to stop the service after verification.
 ```
 
 `check.sh` builds and runs the example through `scripts/smoke/lib.sh`. The example self-asserts
-every feature above with `gs.RunSmoke` and prints `SMOKE OK` at the end; `check.sh` requires that
+every feature above with `smoke.Main` and prints `SMOKE OK` at the end; `check.sh` requires that
 marker and the exported spans, then verifies that ports 8033 and 9983 no longer accept
 connections after the graceful exit. Exit code 0 means pass. No collector or docker is needed.

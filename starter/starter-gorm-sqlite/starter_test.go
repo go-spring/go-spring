@@ -42,7 +42,7 @@ type kv struct {
 // per-instance health indicator reports UP, and the wrapper queries work after
 // Init installed the observe plugin + resilience callbacks.
 func TestSqliteAssembly(t *testing.T) {
-	gs.Web(false).Configure(func(app gs.App) {
+	gs.Configure(func(app gs.App) {
 		app.Property("spring.gorm.mem.backend", "sqlite")
 		app.Property("spring.gorm.mem.file", ":memory:")
 	}).RunTest(t, func(s *struct {
@@ -87,7 +87,7 @@ func TestSqliteAssembly(t *testing.T) {
 // every DB bean named after its entry alone so an application selects an
 // instance by name. It is the multi-instance half of [TestSqliteAssembly].
 func TestSqliteMultiInstance(t *testing.T) {
-	gs.Web(false).Configure(func(app gs.App) {
+	gs.Configure(func(app gs.App) {
 		app.Property("spring.gorm.mem.backend", "sqlite")
 		app.Property("spring.gorm.mem.file", ":memory:")
 		app.Property("spring.gorm.audit.backend", "sqlite")
@@ -127,7 +127,7 @@ func TestSqliteMultiInstance(t *testing.T) {
 // names another dialect belongs to that dialect's starter and is never bound
 // against sqlite's schema, so it registers nothing here and does not fail.
 func TestSqliteIgnoresOtherBackends(t *testing.T) {
-	gs.Web(false).Configure(func(app gs.App) {
+	gs.Configure(func(app gs.App) {
 		app.Property("spring.gorm.mem.backend", "mysql")
 		app.Property("spring.gorm.mem.addr", "127.0.0.1:3306")
 	}).RunTest(t, func(s *struct {
@@ -143,7 +143,7 @@ func TestSqliteIgnoresOtherBackends(t *testing.T) {
 // TestSqliteNotTriggered proves the conditional wiring: with no spring.gorm
 // entries the starter registers nothing and the app starts.
 func TestSqliteNotTriggered(t *testing.T) {
-	gs.Web(false).RunTest(t, func(s *struct {
+	gs.RunTest(t, func(s *struct {
 		DBs  []*gormcore.DB      `autowire:""`
 		Inds []*health.Indicator `autowire:""`
 	}) {

@@ -39,5 +39,5 @@ type Demo struct {
 }
 ```
 
-See [cloud/lock/example](../../cloud/lock/example/) for a complete
+See [cloud/lock/examples/basic](../../cloud/lock/examples/basic/) for a complete
 starter-shaped demo over this backend.

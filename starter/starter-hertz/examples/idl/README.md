@@ -1,15 +1,17 @@
 # starter-hertz Example
 
+[English](README.md) | [中文](README_CN.md)
+
 One instance serving an API defined in an IDL. **`idl/greet.idl` is the contract**: the routes,
 how parameters bind, the validation rules and the OpenAPI document all come from it. `idl/gen.sh`
 runs [`gs-http-gen`](../../../../gs/gs-http-gen) on it and produces framework-agnostic
-routers (`greet.Routers`); the application implements the generated `GreetService`, and the
-hertz bridge in `hertzidl.go` mounts the routers. No handler parses a parameter or checks a
+routers (`greet.Routers`); the application implements the generated `GreetService`, and
+`starter-hertz/router` mounts the routers on hertz. No handler parses a parameter or checks a
 rule by hand.
 
 ## Verification
 
-`check.sh` first regenerates `idl/gen` and `idl/openapi.json` and fails if they differ from the
+`check.sh` first regenerates `idl/greet` and `idl/openapi.json` and fails if they differ from the
 committed files, so the code it runs is what the IDL says. It then runs the example in-process,
 and the example asserts the generated routes from the outside: the path and query parameters
 arrive bound, a name longer than the IDL allows is rejected with 400 without any handler code, a
@@ -27,40 +29,31 @@ the SSE rpc streams three events by default and five on request. `check.sh` requ
   fields are enforced before the handler runs
 - **Generated OpenAPI**: `idl/openapi.json` (3.0.3) is derived from the same IDL — the document
   `starter-swagger` serves
-- **~165 lines of framework-specific code**: `hertzidl.go` is the only file that knows about
-  hertz — more than on a net/http framework, because the bridge goes both ways
+- **One line of framework-specific code**: `router.Mount`, from `go-spring.org/starter-hertz/router`,
+  is all the example knows about hertz. It is built on hertz's own `adaptor`, which runs a
+  net/http handler inside a hertz handler and streams what it writes to the connection
 
 ## How the pieces fit
 
 ```go
-mountRouters(s.Hertz(), greet.Routers(&greetService{}, newRequestContext))
+routers := greet.Routers(&greetService{}, router.NewRequestContext)
+router.Mount(s.Hertz, routers)
 ```
 
 `greet.Routers` returns `[]httpsvr.Router` — method, a pathidl pattern (`/greet/{name}`) and a
-plain `http.HandlerFunc`. The generated handlers are net/http code, and hertz is not a net/http
-server, so the bridge goes both ways:
-
-- **Request.** `toHTTPRequest` rebuilds the `*http.Request` they read — method, request URI,
-  headers and body — from the hertz `RequestContext`, with a copied set of path params stored on
-  its context so `newRequestContext` can recover it. The pattern is translated to hertz's syntax
-  (`/greet/:name`) with `pathidl`.
-- **Response.** `hertzResponseWriter` is the `http.ResponseWriter` they write through. Headers and
-  status are copied onto the hertz response when the handler commits them; the body goes into a
-  pipe whose read end is set as the response body stream.
-
-The pipe is what makes the SSE rpc stream: a write on the handler's side is forwarded as hertz
-reads it, so an event reaches the client when it is produced. The hertz handler returns only once
-the generated handler has committed its status and headers, because that is when hertz serializes
-them; the generated handler then runs beside it, and its context is cancelled when the client
-goes away. The generated handler reads path values through that `httpsvr.RequestContext`, never
-through hertz.
+plain `http.HandlerFunc`. `router.Mount` translates the pattern to hertz's syntax (`/greet/:name`)
+and registers each handler behind `adaptor.HertzHandler`, which builds the `*http.Request` from
+the hertz request and writes what the handler outputs straight to the connection, chunked — so
+the SSE rpc streams event by event. The generated handler reads path values through the
+`httpsvr.RequestContext` that `router.NewRequestContext` returns, never through hertz.
 
 ### Errors are the application's call
 
 `httpsvr`'s default error handler answers every failure with 500 and plain text. A request that
-does not decode, bind or validate is the caller's mistake, so the example installs an
-`httpsvr.ErrorHandler` that answers those with 400 and a JSON body. The errors carry no type —
-only the fixed message prefixes `httpsvr` wraps them with — so that is what it matches on.
+does not decode, bind or validate is the caller's mistake, so the example installs
+`httpsvr.JSONErrorHandler`, which answers those with 400 and a JSON body: `ReadRequest` returns
+them as a `*httpsvr.RequestError`, which is how the handler tells them from a failure to write
+the response.
 
 ### Two things to know about the generator
 
@@ -74,8 +67,6 @@ only the fixed message prefixes `httpsvr` wraps them with — so that is what it
 `conf/app.properties`:
 
 ```properties
-spring.http.server.enabled=false
-
 spring.hertz.api.addr=127.0.0.1:8057
 ```
 
@@ -118,6 +109,6 @@ Press Ctrl+C to stop the service after verification.
 
 `check.sh` builds the generator from the in-repo source, checks the committed generated code is
 current, then builds and runs the example through `scripts/smoke/lib.sh`. The example
-self-asserts every feature above with `gs.RunSmoke` and prints `SMOKE OK` at the end; `check.sh`
+self-asserts every feature above with `smoke.Main` and prints `SMOKE OK` at the end; `check.sh`
 requires that marker, then verifies that port 8057 no longer accepts connections after the
 graceful exit. Exit code 0 means pass. Only the Go toolchain is needed.

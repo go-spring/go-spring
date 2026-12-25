@@ -19,7 +19,7 @@ package StarterLuohua
 import (
 	"context"
 
-	"go-spring.org/cloud/governance"
+	"go-spring.org/cloud/governance/dataplane/outbound"
 	gredis "go-spring.org/cloud/redis"
 	"go-spring.org/log"
 	StarterRedigo "go-spring.org/starter-redigo"
@@ -48,8 +48,8 @@ type RedisDriver struct {
 // loadbalance authorities and the discovery directory), handed down by
 // starter-redigo; it is forwarded verbatim to the standard assembly, as is
 // name — the pool's instance name.
-func (d RedisDriver) CreateClient(ctx context.Context, name string, c StarterRedigo.Config, runtime *governance.Runtime) (*gredis.Client, error) {
-	p, err := StarterRedigo.DefaultDriver{}.CreateClient(ctx, name, c, runtime)
+func (d RedisDriver) CreateClient(ctx context.Context, name string, config StarterRedigo.Config, runtime *outbound.Runtime) (*gredis.Client, error) {
+	p, err := StarterRedigo.DefaultDriver{}.CreateClient(ctx, name, config, runtime)
 	if err != nil {
 		return nil, err
 	}

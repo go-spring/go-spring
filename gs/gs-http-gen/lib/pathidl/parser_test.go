@@ -271,3 +271,33 @@ func TestFormat(t *testing.T) {
 		})
 	}
 }
+
+func TestToColonPath(t *testing.T) {
+	tests := []struct {
+		input    string
+		expected string
+		hasErr   bool
+	}{
+		{input: "/users", expected: "/users"},
+		{input: "/users/{id}", expected: "/users/:id"},
+		{input: "/files/{path...}", expected: "/files/*path"},
+		{input: "/api/{ver}/users/{id}", expected: "/api/:ver/users/:id"},
+		{input: "", hasErr: true},
+	}
+	for _, tt := range tests {
+		got, err := ToColonPath(tt.input)
+		if tt.hasErr {
+			if err == nil {
+				t.Errorf("ToColonPath(%q) expected an error", tt.input)
+			}
+			continue
+		}
+		if err != nil {
+			t.Errorf("ToColonPath(%q) returned error: %v", tt.input, err)
+			continue
+		}
+		if got != tt.expected {
+			t.Errorf("ToColonPath(%q) = %q, want %q", tt.input, got, tt.expected)
+		}
+	}
+}

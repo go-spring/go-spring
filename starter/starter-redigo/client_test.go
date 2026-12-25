@@ -23,9 +23,9 @@ import (
 	"testing"
 
 	"github.com/gomodule/redigo/redis"
-	"go-spring.org/cloud/governance"
 	"go-spring.org/cloud/governance/capability/matcher"
 	"go-spring.org/cloud/governance/capability/ratelimit"
+	"go-spring.org/cloud/governance/dataplane/outbound"
 	"go-spring.org/cloud/governance/dataplane/outbound/chain"
 	"go-spring.org/cloud/governance/dataplane/outbound/connpool"
 	clientfault "go-spring.org/cloud/governance/dataplane/outbound/fault"
@@ -92,7 +92,7 @@ func newTestClient(t *testing.T, inner *stubConn, layers ...gredis.CommandInterc
 // constructor derives its executor from: a resilience manager (optionally the
 // caller's, pre-loaded with documents), an unarmed fault manager, the test
 // traffic convention. The pool observer stays nil — no metrics to report.
-func newGovernedRuntime(t *testing.T, m *resilience.Manager) *governance.Runtime {
+func newGovernedRuntime(t *testing.T, m *resilience.Manager) *outbound.Runtime {
 	t.Helper()
 	if m == nil {
 		fact, err := ratelimit.NewFactory([]ratelimit.Provider{ratelimit.NewLocalProvider()})
@@ -104,7 +104,7 @@ func newGovernedRuntime(t *testing.T, m *resilience.Manager) *governance.Runtime
 			t.Fatal(err)
 		}
 	}
-	return &governance.Runtime{
+	return &outbound.Runtime{
 		Resilience:  m,
 		ClientFault: clientfault.NewManager(),
 		Traffic:     testProp,

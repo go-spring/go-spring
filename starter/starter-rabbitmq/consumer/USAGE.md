@@ -64,7 +64,8 @@ All keys live under `spring.messaging.consumer.<name>.`.
 | Key | Type | Default | Behavior |
 |---|---|---|---|
 | `backend` | string | — | **Required**, must be `rabbitmq`. |
-| `driver` | string | "" | Driver bean name for this entry. Empty means the single `Driver` bean in the container — fine while the bundled `DefaultDriver` is the only one; once the application registers its own `Driver`, an empty key is an ambiguity error, so name the bean to use. |
+| `driver` | string | "" | Driver bean name for this entry. Empty inherits `spring.rabbitmq.consumer.default-driver`; when that is empty too, the single `Driver` bean in the container — fine while the bundled `DefaultDriver` is the only one; once the application registers its own `Driver`, an empty key is an ambiguity error, so name the bean to use. |
+| `spring.rabbitmq.consumer.default-driver` | string | "" | Family-level key on this implementation's own root, isolated from the shared `spring.messaging.consumer` table (no reserved instance name): the Driver bean every entry with an empty `driver` is built through. Set it once in the organization's baseline instead of on every entry; an entry's own `driver` overrides. Typo → the first entry that inherits it fails at boot. |
 | `url` | string | — | **Required**; AMQP URL. Use `amqps://` or `tls.enabled=true` for TLS. |
 | `vhost` | string | "" | Overrides the virtual host parsed from the URL. |
 | `heartbeat` | duration | `10s` | Connection heartbeat interval; `0` uses the server default. |

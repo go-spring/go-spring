@@ -16,7 +16,7 @@ go get go-spring.org/starter-bigcache
 
 ### 1. Import the `starter-bigcache` Package
 
-Refer to the [main.go](example/main.go) file.
+Refer to the [main.go](examples/basic/wiring_test.go/main.go) file.
 
 ```go
 import _ "go-spring.org/starter-bigcache"
@@ -24,7 +24,7 @@ import _ "go-spring.org/starter-bigcache"
 
 ### 2. Configure the BigCache Instance
 
-Add BigCache configuration in your project's [configuration file](example/conf/app.properties), for example:
+Add BigCache configuration in your project's [configuration file](examples/basic/wiring_test.go/conf/app.properties), for examples/basic/wiring_test.go:
 
 ```properties
 spring.bigcache.main.life-window=10m
@@ -32,7 +32,7 @@ spring.bigcache.main.life-window=10m
 
 ### 3. Inject the BigCache Instance
 
-Refer to the [main.go](example/main.go) file.
+Refer to the [main.go](examples/basic/wiring_test.go/main.go) file.
 
 ```go
 import StarterBigCache "go-spring.org/starter-bigcache"
@@ -52,7 +52,7 @@ external call to record. See [Design Notes](README.md#design-notes).
 
 ### 4. Use the BigCache Instance
 
-Refer to the [main.go](example/main.go) file.
+Refer to the [main.go](examples/basic/wiring_test.go/main.go) file.
 
 ```go
 err := s.Cache.Set(ctx, "key", []byte("value"))
@@ -61,8 +61,8 @@ value, err := s.Cache.Get(ctx, "key")
 
 ## Core Features
 
-The [example](example/) self-asserts the wiring and the whole command surface; run it with
-`example/check.sh`. It covers, in order:
+The [examples/basic/wiring_test.go](examples/basic/wiring_test.go/) self-asserts the wiring and the whole command surface; run it with
+`examples/basic/wiring_test.go/check.sh`. It covers, in order:
 
 * **SET/GET** — write a value with `Set(...)` and read it back with `Get(...)`.
 * **DELETE + miss** — remove a key with `Delete(...)` and confirm a subsequent `Get(...)` returns `ErrEntryNotFound`.
@@ -74,7 +74,7 @@ The [example](example/) self-asserts the wiring and the whole command surface; r
 * **Cache abstraction** — the same instance through `cloud/cache`, including the ignored per-call TTL.
 * **HTTP handlers** — driven and asserted, not merely documented.
 
-See [example/README.md](example/README.md) for the list, and
+See [examples/basic/wiring_test.go/README.md](examples/basic/wiring_test.go/README.md) for the list, and
 [example-otel/](example-otel/) for the observability side (gauges, per-operation metrics and spans).
 
 ## Advanced Features
@@ -125,7 +125,7 @@ See [example/README.md](example/README.md) for the list, and
   the abstraction contributes the reload behaviour.
 * **Self-observed, never governed.** This starter emits its own span and metrics and
   takes no part in the framework's executor chain: no governance bean, no
-  `*governance.Runtime`, nothing that a rule could arm. A rate limit or a breaker would be
+  `*outbound.Runtime`, nothing that a rule could arm. A rate limit or a breaker would be
   wrong here — the dependency is in this process, so "the downstream is down" cannot
   happen, while a breaker tripped by a transient `ErrEntryTooLarge` would reject
   `Get`s that would have hit. It writes no access log either: a cache call is

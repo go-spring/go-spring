@@ -30,8 +30,8 @@ import (
 	"sync"
 
 	"github.com/elastic/go-elasticsearch/v8"
-	"go-spring.org/cloud/governance"
 	"go-spring.org/cloud/governance/capability/label"
+	"go-spring.org/cloud/governance/dataplane/outbound"
 	"go-spring.org/cloud/governance/dataplane/outbound/chain"
 	"go-spring.org/cloud/governance/dataplane/outbound/loadbalance"
 	"go-spring.org/cloud/governance/dataplane/outbound/resilience"
@@ -85,7 +85,7 @@ type Client struct {
 
 	// exec is the resilience executor protecting requests, set by [NewClient] from
 	// the runtime it is handed. The center is required to carry a
-	// [resilience.Manager]: [governance.Runtime.ExecutorFor] panics on a center
+	// [resilience.Manager]: [outbound.Runtime.ExecutorFor] panics on a center
 	// without one rather than leaving the round-tripper unprotected.
 	exec chain.Executor
 	// serviceLabel is the resilience service key ("elasticsearch:<...>") exec
@@ -120,12 +120,12 @@ func (c *Client) SetTransportWrapper(wrap func(http.RoundTripper) http.RoundTrip
 // resilience transport can be swapped into it; a custom driver that
 // installed no indirection passes anything else (typically nil).
 //
-// center carries the container's facilities (see [governance.Runtime]), and is
+// center carries the container's facilities (see [outbound.Runtime]), and is
 // applied HERE so a Client cannot exist half-assembled: there is no Init step,
 // no later patching, and nothing the container has to remember to call. A
 // hand-built client must supply a center holding a [resilience.Manager]:
-// [governance.Runtime.ExecutorFor] is required, so a nil center
-// is a construction error — [governance.Runtime.ExecutorFor] panics — never a
+// [outbound.Runtime.ExecutorFor] is required, so a nil center
+// is a construction error — [outbound.Runtime.ExecutorFor] panics — never a
 // graceful downgrade to an unprotected client.
 //
 // The service label falls back across the address fields via the shared
@@ -142,7 +142,7 @@ func (c *Client) SetTransportWrapper(wrap func(http.RoundTripper) http.RoundTrip
 // node — the same seam the other outbound clients use. Building the picker can
 // fail (unknown discovery backend, unresolvable service), which is why this
 // constructor reports an error.
-func NewClient(client *elasticsearch.Client, transport http.RoundTripper, cfg Config, runtime *governance.Runtime) (*Client, error) {
+func NewClient(client *elasticsearch.Client, transport http.RoundTripper, cfg Config, runtime *outbound.Runtime) (*Client, error) {
 	c := &Client{
 		Client: client,
 		cfg:    cfg,
@@ -184,7 +184,7 @@ func NewClient(client *elasticsearch.Client, transport http.RoundTripper, cfg Co
 // failover exclusion (a fixed set never suspends). A Cloud ID or an empty
 // address list leaves selection to the library: it resolves its single
 // endpoint itself and there is nothing for go-spring to choose.
-func pickerFor(cfg Config, serviceLabel string, runtime *governance.Runtime) (loadbalance.Picker, error) {
+func pickerFor(cfg Config, serviceLabel string, runtime *outbound.Runtime) (loadbalance.Picker, error) {
 	if runtime.UsesDiscovery(cfg.ServiceName) {
 		return runtime.DiscoveryChain(context.Background(), "elasticsearch", cfg.Discovery, cfg.ServiceName, cfg.Scheme)
 	}

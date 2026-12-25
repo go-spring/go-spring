@@ -32,7 +32,7 @@ import (
 	"github.com/apache/rocketmq-client-go/v2"
 	"github.com/apache/rocketmq-client-go/v2/consumer"
 	"github.com/apache/rocketmq-client-go/v2/primitive"
-	"go-spring.org/cloud/governance"
+	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/log"
 	"go-spring.org/starter-rocketmq/common"
 	"go-spring.org/stdlib/errutil"
@@ -52,14 +52,14 @@ import (
 // applications. A driver only constructs: it does not probe. The optional
 // startup probe (config Ping) runs in the starter's bean construction path,
 // after the driver returns. name is the instance name, used by the construction
-// logs.
+// logs; it is OPAQUE to the driver — never branch on it: per-instance differences belong in ConnConfig, and picking another implementation belongs to the entry's ${driver} key.
 //
-// runtime supplies the container's facilities (see [governance.Runtime]); it is
+// runtime supplies the container's facilities (see [inbound.Runtime]); it is
 // one object rather than a parameter per capability so this interface stays
 // stable as capabilities are added.
 type Driver interface {
-	CreatePushConsumer(ctx context.Context, name string, c common.ConnConfig,
-		runtime *governance.Runtime, opts ...consumer.Option) (rocketmq.PushConsumer, error)
+	CreatePushConsumer(ctx context.Context, name string, config common.ConnConfig,
+		runtime *inbound.Runtime, opts ...consumer.Option) (rocketmq.PushConsumer, error)
 }
 
 // DefaultDriver is the base driver. It owns the consumer option assembly and is
@@ -105,6 +105,6 @@ func (d DefaultDriver) DialPushConsumer(ctx context.Context, name string, c comm
 // CreatePushConsumer creates an unstarted push consumer with the base options
 // only. Governance is not applied here: it belongs to the direction bean, which
 // owns the consumer's lifecycle.
-func (d DefaultDriver) CreatePushConsumer(ctx context.Context, name string, c common.ConnConfig, _ *governance.Runtime, opts ...consumer.Option) (rocketmq.PushConsumer, error) {
-	return d.DialPushConsumer(ctx, name, c, opts...)
+func (d DefaultDriver) CreatePushConsumer(ctx context.Context, name string, config common.ConnConfig, _ *inbound.Runtime, opts ...consumer.Option) (rocketmq.PushConsumer, error) {
+	return d.DialPushConsumer(ctx, name, config, opts...)
 }

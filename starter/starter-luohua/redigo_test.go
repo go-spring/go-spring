@@ -29,7 +29,7 @@ import (
 // DefaultDriver is registered unconditionally: with both present an injection
 // by type alone is ambiguous, which is exactly why a pool names its driver.
 func TestRedisDriverArmsOnConfig(t *testing.T) {
-	gs.Web(false).Configure(func(app gs.App) {
+	gs.Configure(func(app gs.App) {
 		app.Property("spring.luohua.redis.tag", "corp")
 		// Arming any spring.luohua.* key runs the master config, whose Identity
 		// secret is a required field — satisfy it so only the redis capability
@@ -51,7 +51,7 @@ func TestRedisDriverArmsOnConfig(t *testing.T) {
 // ${spring.luohua.redis} is set: the only Driver bean is then starter-redigo's
 // bundled default, never luohua's.
 func TestNoRedisDriverWhenOff(t *testing.T) {
-	gs.Web(false).RunTest(t, func(ts *struct {
+	gs.RunTest(t, func(ts *struct {
 		Driver StarterRedigo.Driver `autowire:""`
 	}) {
 		switch ts.Driver.(type) {

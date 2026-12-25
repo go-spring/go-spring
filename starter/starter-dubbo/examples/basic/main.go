@@ -16,7 +16,7 @@
 
 // Command example is starter-dubbo's example: one process-level instance and
 // one server. The instance's native config comes from conf/dubbogo.yaml; the
-// starter registers no service, so the RegisterFunc registers the example's.
+// starter registers no service, so the Server bean registers the example's.
 //
 // No registry is involved: the smoke client dials the address directly. The
 // app self-asserts real calls (injected bean, business error, client
@@ -27,9 +27,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
-	"path/filepath"
-	"runtime"
 	"strings"
 	"time"
 
@@ -37,13 +34,15 @@ import (
 	"dubbo.apache.org/dubbo-go/v3/client"
 	"dubbo.apache.org/dubbo-go/v3/protocol/triple/triple_protocol"
 	"dubbo.apache.org/dubbo-go/v3/server"
+	"go-spring.org/cloud/governance/dataplane/inbound"
+	"go-spring.org/cloud/smoke"
 	"go-spring.org/spring/gs"
 	StarterDubbo "go-spring.org/starter-dubbo"
 	greet "go-spring.org/starter-dubbo/examples/basic/idl/proto"
 )
 
 // smokeClient is the starter's *client.Client, captured when the container
-// wires the bean below. RunSmoke starts the check before wiring completes, so
+// wires the bean below. smoke.Main starts the check before wiring completes, so
 // dialClient waits for it. Exporting the bean as a Rooter is what makes an
 // otherwise uninjected bean get built at all.
 var (
@@ -54,13 +53,7 @@ var (
 type clientRef struct{}
 
 func dialClient() *client.Client {
-	start := time.Now()
-	for smokeClient == nil {
-		if time.Since(start) > 30*time.Second {
-			fail("starter client bean was never constructed")
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
+	smoke.Until(func() bool { return smokeClient != nil }, 30*time.Second, "starter client bean to be wired")
 	return smokeClient
 }
 
@@ -68,7 +61,7 @@ func wiringInstance() *dubbo.Instance {
 	start := time.Now()
 	for smokeInstance == nil {
 		if time.Since(start) > 30*time.Second {
-			fail("starter instance bean was never constructed")
+			smoke.Fail("starter instance bean was never constructed")
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
@@ -76,7 +69,7 @@ func wiringInstance() *dubbo.Instance {
 }
 
 func init() {
-	// A bean the RegisterFunc injects at wiring time: the greeting word.
+	// A bean the Server bean injects at wiring time: the greeting word.
 	gs.Provide(func() *GreetingWord { return &GreetingWord{Word: "Hello"} }).Name("greetingWord")
 
 	gs.Provide(func(cli *client.Client, ins *dubbo.Instance) *clientRef {
@@ -84,27 +77,42 @@ func init() {
 		return &clientRef{}
 	}).As[gs.Rooter]()
 
-	// The service registration extension point. One process has one
-	// RegisterFunc; name is the server entry's name, so several servers can
-	// dispatch on it.
-	gs.Provide(func(w *GreetingWord) StarterDubbo.RegisterFunc {
-		return func(name string, s *server.Server) error {
-			// dubbo-go keys an exported service by interface+group+version in
-			// one process, so the group names the serving entry.
-			return greet.RegisterGreetServiceHandler(s,
-				&GreetProvider{word: w.Word, instance: name}, server.WithGroup(name))
-		}
-	})
+	// The service registration extension point: the Server bean named after
+	// the entry spring.dubbo.server.alpha.
+	gs.Provide(func(asm *StarterDubbo.Assembly, w *GreetingWord) StarterDubbo.Server {
+		return &apiServer{asm: asm, w: w}
+	}).Name("alpha")
 }
 
-// GreetingWord is the bean injected into the RegisterFunc.
+// apiServer registers this example's services on a server built by
+// Assembly.NewServer.
+type apiServer struct {
+	asm *StarterDubbo.Assembly
+	w   *GreetingWord
+}
+
+func (s *apiServer) Build(ctx context.Context, name string, config StarterDubbo.ServerConfig, _ *inbound.Runtime) (*StarterDubbo.Instance, error) {
+	instance, err := s.asm.NewServer(name, config)
+	if err != nil {
+		return nil, err
+	}
+	// dubbo-go keys an exported service by interface+group+version in one
+	// process, so the group names the serving entry.
+	if err := greet.RegisterGreetServiceHandler(instance.Native,
+		&GreetProvider{word: s.w.Word, instance: name}, server.WithGroup(name)); err != nil {
+		return nil, err
+	}
+	return instance, nil
+}
+
+// GreetingWord is the bean injected into the Server bean.
 type GreetingWord struct {
 	Word string
 }
 
 // GreetProvider implements the GreetServiceHandler generated from greet.proto.
 type GreetProvider struct {
-	// word is injected through the RegisterFunc bean.
+	// word is injected through the Server bean.
 	word string
 	// instance is the spring.dubbo.server entry name, so a reply names its server.
 	instance string
@@ -141,7 +149,7 @@ func (p *GreetProvider) Greet(ctx context.Context, req *greet.GreetRequest) (*gr
 const alphaAddr = "127.0.0.1:20000"
 
 func main() {
-	gs.RunSmoke(func() {
+	smoke.Main(func() {
 		runTest()
 	}, "Follow the README commands in another terminal.")
 }
@@ -153,11 +161,11 @@ func runTest() {
 	ctx := context.Background()
 	alpha := dial(alphaAddr, "alpha")
 
-	// The RegisterFunc bean had the GreetingWord bean injected, and the reply
+	// The Server bean had the GreetingWord bean injected, and the reply
 	// names the spring.dubbo.server entry.
 	ar := call(alpha, ctx, &greet.GreetRequest{Name: "Go-Spring"})
 	if want := "Hello from alpha, Go-Spring!"; ar.Greeting != want {
-		fail("alpha greeting: got %q want %q", ar.Greeting, want)
+		smoke.Fail("alpha greeting: got %q want %q", ar.Greeting, want)
 	}
 	fmt.Println("alpha:", ar.Greeting)
 
@@ -165,13 +173,13 @@ func runTest() {
 	// triple business error (code 17).
 	_, err := alpha.Greet(ctx, &greet.GreetRequest{Name: "refuse"})
 	if err == nil {
-		fail("refuse: got nil error, want a business error")
+		smoke.Fail("refuse: got nil error, want a business error")
 	}
 	if code := triple_protocol.CodeOf(err); code != triple_protocol.CodeBizError {
-		fail("refuse: got code %d, want %d (BizError): %v", code, triple_protocol.CodeBizError, err)
+		smoke.Fail("refuse: got code %d, want %d (BizError): %v", code, triple_protocol.CodeBizError, err)
 	}
 	if !strings.Contains(err.Error(), "greeting refused by alpha") {
-		fail("refuse: message %q does not carry the handler's error", err)
+		smoke.Fail("refuse: message %q does not carry the handler's error", err)
 	}
 	fmt.Println("business error:", err)
 
@@ -184,10 +192,10 @@ func runTest() {
 	begin := time.Now()
 	_, err = slow.Greet(ctx, &greet.GreetRequest{Name: "slow"})
 	if err == nil {
-		fail("slow: got nil error, want a deadline error")
+		smoke.Fail("slow: got nil error, want a deadline error")
 	}
 	if code := triple_protocol.CodeOf(err); code != triple_protocol.CodeDeadlineExceeded {
-		fail("slow: got code %d, want %d (DeadlineExceeded): %v", code, triple_protocol.CodeDeadlineExceeded, err)
+		smoke.Fail("slow: got code %d, want %d (DeadlineExceeded): %v", code, triple_protocol.CodeDeadlineExceeded, err)
 	}
 	fmt.Printf("100ms reference timeout fired after %s\n", time.Since(begin).Round(time.Millisecond))
 
@@ -196,13 +204,10 @@ func runTest() {
 	mctx := triple_protocol.AppendToOutgoingContext(ctx, "x-from", "client")
 	mr := call(alpha, mctx, &greet.GreetRequest{Name: "meta"})
 	if want := "Hello from alpha, meta! (x-from=client)"; mr.Greeting != want {
-		fail("metadata: got %q want %q", mr.Greeting, want)
+		smoke.Fail("metadata: got %q want %q", mr.Greeting, want)
 	}
 	fmt.Println("metadata:", mr.Greeting)
 
-	// The marker check.sh greps: a green exit alone would also cover a process
-	// that shut down before the assertions ran.
-	fmt.Println("SMOKE OK")
 }
 
 // dial creates a direct client for addr and the greet service on it, in the
@@ -228,12 +233,12 @@ func dialWithTimeout(addr, group string, timeout time.Duration) greet.GreetServi
 			client.WithClientRetries(0),
 		)
 		if err != nil {
-			fail("create timeout client for %s: %v", addr, err)
+			smoke.Fail("create timeout client for %s: %v", addr, err)
 		}
 	}
 	svc, err := greet.NewGreetService(cli, opts...)
 	if err != nil {
-		fail("create greet service for %s: %v", addr, err)
+		smoke.Fail("create greet service for %s: %v", addr, err)
 	}
 	return svc
 }
@@ -241,38 +246,11 @@ func dialWithTimeout(addr, group string, timeout time.Duration) greet.GreetServi
 // call retries until the server answers, bounded to 5s, so the smoke test does
 // not depend on a fixed startup sleep.
 func call(svc greet.GreetService, ctx context.Context, req *greet.GreetRequest) *greet.GreetResponse {
-	start := time.Now()
-	for {
-		rsp, err := svc.Greet(ctx, req)
-		if err == nil {
-			return rsp
-		}
-		if time.Since(start) > 5*time.Second {
-			fail("call %q: %v", req.Name, err)
-		}
-		time.Sleep(50 * time.Millisecond)
-	}
-}
-
-func fail(format string, args ...any) {
-	fmt.Fprintf(os.Stderr, "FAIL: "+format+"\n", args...)
-	os.Exit(1)
-}
-
-// init sets the working directory of the application to the directory where
-// this source file resides, so relative config loading works from any cwd.
-func init() {
-	var execDir string
-	_, filename, _, ok := runtime.Caller(0)
-	if ok {
-		execDir = filepath.Dir(filename)
-	}
-	if err := os.Chdir(execDir); err != nil {
-		panic(err)
-	}
-	workDir, err := os.Getwd()
-	if err != nil {
-		panic(err)
-	}
-	fmt.Println(workDir)
+	var rsp *greet.GreetResponse
+	smoke.Retry(func() error {
+		var err error
+		rsp, err = svc.Greet(ctx, req)
+		return err
+	}, 5*time.Second, "call "+req.Name)
+	return rsp
 }

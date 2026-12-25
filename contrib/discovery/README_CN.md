@@ -83,5 +83,6 @@ bash scripts/smoke-test.sh
 ```
 
 每个示例都是可运行的 demo,**不是** 可复用的 starter 模块。与注册中心无关的 RPC
-机制(协议、代码生成、可观测)请见 [`../dubbo-go`](../dubbo-go) 和
-[`../kitex`](../kitex) 下的框架示例。
+机制(协议、代码生成、可观测)请见
+[`starter-dubbo/examples`](../../starter/starter-dubbo/examples) 和
+[`starter-kitex/examples`](../../starter/starter-kitex/examples) 下的框架示例。

@@ -22,7 +22,7 @@ import _ "go-spring.org/starter-mongodb"
 ### 2. Configure the MongoDB Instances
 
 Define one or more named instances under `spring.mongodb.<name>` in your
-project's [configuration file](example/conf/app.properties):
+project's [configuration file](examples/load/wiring_test.go/conf/app.properties):
 
 ```properties
 spring.mongodb.a.uri=mongodb://127.0.0.1:27017
@@ -56,7 +56,7 @@ Two things differ from the raw driver on purpose: methods that return a result h
 
 ## Core Features
 
-The [main.go](example/main.go) exercises three core MongoDB operations end-to-end:
+The [main.go](examples/load/wiring_test.go/main.go) exercises three core MongoDB operations end-to-end:
 
 * **InsertOne** — insert a document and verify `InsertedID` is returned.
 * **FindOne** — read the document back and assert the field value.
@@ -75,7 +75,7 @@ The [main.go](example/main.go) exercises three core MongoDB operations end-to-en
   wrapper types; each method places its SDK call inside the chain (`run.go`),
   which is where timeout, retry, breaker, rate limit and fault injection live
   for every other backend. The executor is resolved through
-  `governance.Runtime.ExecutorFor` under the instance's label
+  `outbound.Runtime.ExecutorFor` under the instance's label
   (`mongodb:<service-name or uri>`); rules, breaker and limiter state key on it.
   Addressing stays at the dial layer: a replica set's server selection is the
   driver's own, so endpoint selection rides the dialer (see discovery below).

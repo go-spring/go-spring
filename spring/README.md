@@ -163,7 +163,7 @@ func main() {
 	// - Signal handling (graceful exit on Ctrl+C)
 	// - Lifecycle management
 	// - Automatic waiting for all services to exit
-	gs.Run()
+	gs.ListenAndServe(":9090", nil)
 }
 ```
 
@@ -177,7 +177,7 @@ curl http://127.0.0.1:9090/echo
 This minimal example already reflects Go-Spring's design philosophy:
 
 - ✅ **Non-intrusive compatibility**: Directly use Go standard library `http`, no code rewriting needed
-- ✅ **Zero configuration startup**: No complicated configuration files, just `gs.Run()` to run
+- ✅ **Zero configuration startup**: No complicated configuration files, just `gs.ListenAndServe(":9090", nil)` to run
 - ✅ **Lifecycle enhancement**: The framework automatically handles signal capture and graceful exit,
    eliminating template code handwriting
 - ✅ **Gradual integration**: You can use only lifecycle management,

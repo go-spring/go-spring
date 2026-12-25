@@ -1,6 +1,5 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "additionalProperties": false,
   "properties": {
     "addr": {
       "description": "WebSocket listen address host:port. Required.",
@@ -10,11 +9,6 @@
     "name": {
       "default": "goframe",
       "description": "goframe server name, unique among the goframe HTTP servers in the process: ghttp keeps its *ghttp.Server instances in a named registry, so two entries sharing a name are the same server, even across the http and ws sub-packages.",
-      "type": "string"
-    },
-    "register-func": {
-      "default": "",
-      "description": "Name of the RegisterFunc bean that registers this entry's handlers. Required: a configured entry without a RegisterFunc bean fails at startup. Empty means the single RegisterFunc bean in the container; naming a missing bean fails construction.",
       "type": "string"
     }
   },

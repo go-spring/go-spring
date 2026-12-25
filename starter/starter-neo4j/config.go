@@ -32,11 +32,14 @@ import (
 // Config defines Neo4j connection configuration.
 type Config struct {
 	// Driver names the [Driver] bean that assembles this instance's client,
-	// selected by bean name. Empty means the single Driver bean in the container —
-	// fine while the bundled [DefaultDriver] is the only one, an error once the
-	// application contributes its own (then name the one to use). Naming a bean
-	// that does not exist fails construction.
-	Driver string `value:"${driver:=}"`
+	// selected by bean name. An entry that does not set it inherits the family-level
+	// `spring.neo4j.default-driver` (set once for every entry — the form an
+	// organization's baseline uses for "all our instances share a driver"); an
+	// empty value means the single Driver bean in the container — fine while
+	// the bundled [DefaultDriver] is the only one, an error once the
+	// application contributes its own. Naming a bean that does not exist fails
+	// construction.
+	Driver string `value:"${driver:=${spring.neo4j.default-driver:=}}"`
 
 	// URI is the Neo4j connection URI, e.g., "neo4j://127.0.0.1:7687" or
 	// "bolt://127.0.0.1:7687". The scheme selects routing and encryption.

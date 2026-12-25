@@ -142,7 +142,7 @@ func TestServerLifecycle(t *testing.T) {
 	regA.reset()
 	regB.reset()
 
-	gs.Web(false).Configure(func(app gs.App) {
+	gs.Configure(func(app gs.App) {
 		app.Property("spring.registration.service-name", "orders")
 		app.Property("spring.registration.addr", "10.0.0.5:8080")
 	}).RunTest(t, func(s *struct {
@@ -177,7 +177,7 @@ func TestServerLifecycle(t *testing.T) {
 func TestServerNotTriggeredWithoutServiceName(t *testing.T) {
 	regA.reset()
 
-	gs.Web(false).RunTest(t, func(s *struct {
+	gs.RunTest(t, func(s *struct {
 		Server *Server `autowire:"discoveryServer"`
 	}) {
 		if s.Server != nil {

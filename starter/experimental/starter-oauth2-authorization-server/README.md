@@ -29,11 +29,11 @@ inert.
 
 ```properties
 spring.security.oauth2.authorizationserver.enabled=true
-spring.security.oauth2.authorizationserver.issuer=https://auth.example.com/oauth2
+spring.security.oauth2.authorizationserver.issuer=https://auth.examples/basic/wiring_test.go.com/oauth2
 spring.security.oauth2.authorizationserver.secret=example-shared-secret
 
 spring.security.oauth2.authorizationserver.clients.spa.public=true
-spring.security.oauth2.authorizationserver.clients.spa.redirect-uris=https://app.example.com/callback
+spring.security.oauth2.authorizationserver.clients.spa.redirect-uris=https://app.examples/basic/wiring_test.go.com/callback
 spring.security.oauth2.authorizationserver.clients.spa.scopes=read,write
 
 spring.security.oauth2.authorizationserver.clients.svc.secret=svc-secret
@@ -90,10 +90,10 @@ Keys: `spring.security.oauth2.authorizationserver.*`
 
 ## Usage
 
-Run the self-asserting example (wired end-to-end with `starter-oauth2-resourceserver`):
+Run the self-asserting examples/basic/wiring_test.go (wired end-to-end with `starter-oauth2-resourceserver`):
 
 ```bash
-cd example
+cd examples/basic/wiring_test.go
 ./check.sh
 ```
 

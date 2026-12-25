@@ -2,22 +2,26 @@
 
 [English](README.md) | [中文](README_CN.md)
 
-在 Go-Spring 应用里运行 Hertz：每个配置条目一个 `gs.Server`。Go-Spring 决定有哪些 server、监听在哪里、
-如何关闭；应用决定每个 server 提供什么——通过一个 `RegisterFunc` bean，在 starter 交给它的引擎上挂
-路由与中间件。设计说明见包文档（`go doc go-spring.org/starter-hertz`）。
+在 Go-Spring 应用里运行 Hertz：每个配置条目一个 server。starter 决定有哪些 server、监听在哪里、
+怎么超时；应用的 `Server` bean 负责装配每个 server，并挂上自己的路由与中间件。设计说明见包文档
+（`go doc go-spring.org/starter-hertz`）。
 
 ## 快速开始
 
 ```go
-import StarterHertz "go-spring.org/starter-hertz"
+type apiServer struct{}
+
+func (apiServer) Build(ctx context.Context, name string, config StarterHertz.Config, runtime *inbound.Runtime) (*StarterHertz.Instance, error) {
+	instance, err := StarterHertz.NewInstance(config)
+	if err != nil {
+		return nil, err
+	}
+	instance.Hertz.GET("/ping", func(_ context.Context, c *app.RequestContext) error { return c.String(http.StatusOK, "pong") })
+	return instance, nil
+}
 
 func init() {
-	gs.Provide(func(repo *Repo) StarterHertz.RegisterFunc {
-		return func(name string, s *StarterHertz.Server) error {
-			s.Hertz().GET("/greet", func(_ context.Context, c *app.RequestContext) { c.JSON(200, repo.Greet()) })
-			return nil
-		}
-	})
+	gs.Provide(func() StarterHertz.Server { return apiServer{} }).Name("api")
 }
 ```
 
@@ -31,52 +35,54 @@ spring.hertz.api.addr=127.0.0.1:8000
 
 | Key | 默认值 | 说明 |
 | --- | --- | --- |
-| `spring.hertz.<name>.addr` | — (必填) | 监听地址 `host:port`；不配置就没有实例 |
+| `spring.hertz.<name>.addr` | — (必填) | 监听地址；不配置就没有这个 server |
 | `spring.hertz.<name>.read-timeout` | `5s` | HTTP 读超时（同时约束读 header） |
 | `spring.hertz.<name>.write-timeout` | `5s` | HTTP 写超时 |
 | `spring.hertz.<name>.idle-timeout` | `60s` | keep-alive 空闲超时 |
 | `spring.hertz.<name>.tls.enabled` | `false` | 提供 HTTPS |
-| `spring.hertz.<name>.tls.cert-file` / `key-file` | | 服务端证书与私钥 |
+| `spring.hertz.<name>.tls.cert-file` | | 服务端证书 |
+| `spring.hertz.<name>.tls.key-file` | | 服务端私钥 |
 | `spring.hertz.<name>.tls.ca-file` | | 受信客户端 CA；设置后要求客户端证书（mTLS） |
-| `spring.hertz.<name>.register-func` | — | 给本 server 挂路由的 `RegisterFunc` bean 名。空表示容器里唯一的那个 `RegisterFunc` bean——出现多个时是错误 |
 
-server bean 以条目名 `<name>` 命名。
+server bean 名为 `<name>`。
 
-## 注册路由
+starter 构造的是裸引擎：不注册路由、不装中间件，连 recovery 也没有。引擎上的一切都由应用给出。
 
-`RegisterFunc func(name string, s *Server) error` 是唯一的代码缝，而且是必需的：配置了 server 却没有它时
-启动失败，而不是静默不服务。它每个条目被调用一次，拿到条目名和活的 `*Server`，因此路由、中间件与引擎
-调优都在注册时经 `Server.Hertz()` 完成：
+## 装配 server
+
+`Server` 是唯一的代码接缝：
 
 ```go
-gs.Provide(func(repo *Repo) StarterHertz.RegisterFunc {
-	return func(name string, s *StarterHertz.Server) error {
-		s.Hertz().GET("/greet", func(_ context.Context, c *app.RequestContext) { c.JSON(200, repo.Greet()) })
-		return nil
-	}
-})
+type Server interface {
+	Build(ctx context.Context, name string, config Config, runtime *inbound.Runtime) (*Instance, error)
+}
 ```
 
-条目的 `register-func` 键负责选中 bean；空键表示容器里唯一的那个 `RegisterFunc` bean。两种形态：
+它每个条目被调用一次，拿到条目名和 `Config`，返回可直接服务的 server；starter 再把它包成条目的
+`ServerStarter`，由它负责生命周期。每个条目 `spring.hertz.<name>` 必须有且只有一个 `Server` bean，
+名字就是 `<name>`；没有就构造失败。没有选择键。内建的 `NewInstance`——按 `Config` 配好的引擎
+（地址、超时、TLS）的标准装配——不注册成 bean，应用的 `Server` bean 在 `Build` 里调它，
+再在返回的引擎上挂路由。`Server` 是 bean，所以路由需要什么它就能注入什么。
 
-- **一个分发器。** 一个 bean；每个条目都不写 `register-func`，函数按 `name` 分支。
-- **一个 server 一个 bean。** N 个具名 bean；每个条目指名自己的。
+两种定制形态：
 
-server 较多时推荐第二种，免得单个 `switch` 长成一个看不见的注册表。两种形态不能经空键混用：一旦存在
-多个 `RegisterFunc` bean，省略 `register-func` 的条目就是歧义错误。
+- **在默认之上加。** 调 `NewInstance`，然后在 `Instance.Hertz` 上挂路由、中间件、引擎级调优。
+  快速开始就是这个形态。
+- **替换。** 按自己的方式构建 `Instance`——自己的 `server.Hertz` 加自选的 `config.Option`——从
+  `Server` bean 里直接返回它。标准装配会做的事就都归你了；生命周期仍由 starter 负责（`Run` 只在就绪信号后服务，`Stop` 排空）。
 
-starter 用 hertz 的 `server.New` 构造引擎：不注册路由、不装中间件，连 recovery 也没有。引擎上的一切
-都由应用给出。
+server 之间的差异放 `Config`；路由不同的 server 就是另一个 `Server` bean。不要在 `Server` bean
+里按 `name` 分支——`scripts/check-driver-name.sh` 会拒绝。
 
 ## 示例
 
 | 目录 | 演示什么 |
 | --- | --- |
-| [`examples/basic`](examples/basic/) | 最简单的形态：一个 server、一个 `RegisterFunc` bean、两条路由 |
+| [`examples/basic`](examples/basic/) | 最简单的形态：一个 server、一个 `Server` bean、两条路由 |
 | [`examples/middleware`](examples/middleware/) | 应用自己的中间件链——recovery、request ID、访问日志与 CORS 全部手写，因为 starter 一个都不自带；展示引擎级与分组级 `Use` 的区别、访问日志为什么必须放在 recovery 外面，以及引擎自带的 `PanicHandler` 已经覆盖了什么 |
 | [`examples/tls`](examples/tls/) | 纯配置实现双向 TLS：条目的 `tls` 块，`ca-file` 要求客户端证书；证书启动时生成，不带证书的客户端被拒绝 |
-| [`examples/multi-server-dispatch`](examples/multi-server-dispatch/) | 集中式：两个 server，由一个 `RegisterFunc` 按条目名分发——`api` 挂路由与中间件，`admin` 只挂健康路由；不写 `register-func` |
-| [`examples/multi-server-named-register`](examples/multi-server-named-register/) | 逐实例：两个 server，各自用 `register-func` 选中具名 `RegisterFunc`；说明显式选择为什么能避免一个实例误用另一个的路由 |
+| [`examples/multi-server-shared-routes`](examples/multi-server-shared-routes/) | 两个路由相同的 server：同一个 server 类型注册到两个条目名下，因为 bean 必须与条目同名；`api` 与 `admin` 只有 `addr` 不同 |
+| [`examples/multi-server-different-routes`](examples/multi-server-different-routes/) | 两个路由不同的 server，各自由与自己同名的 server bean 装配；一个 bean 只服务于与它同名的条目 |
 | [`examples/validation`](examples/validation/) | 绑定与校验交给框架：`BindAndValidate` 配 `vd` tag，400 响应体指名字段；starter 自己不校验任何东西 |
 | [`examples/observability`](examples/observability/) | 在 `spring.observability` 里配置一次 OpenTelemetry：trace 透传、span 输出到 stdout、Prometheus `/metrics` 挂在 actuator 端口；hertz 不是 net/http 的 server，所以应用要写的是一段直接对着 OTel 全局变量的中间件，产出的 span 和 `http.server.request.duration` 序列与 `otelhttp` 一致 |
 | [`examples/stream`](examples/stream/) | 经 `SetBodyStream` 的 server-sent events：事件产生即转发，随后响应结束；说明流式实例为什么要调大 `write-timeout`，它约束的是整个响应 |
@@ -84,15 +90,14 @@ starter 用 hertz 的 `server.New` 构造引擎：不注册路由、不装中间
 
 ## 生命周期
 
-TLS 配置错误或 `RegisterFunc` 返回错误，都在构造期失败——不会拖到第一个请求。`Run` 在就绪信号之后才启动
-引擎，端口也在那时才绑定，不在构造期。`Stop` 通过引擎的 `Shutdown` 排空在途请求，随后 `Run` 返回 nil。
+TLS 配置错误、`Server` 返回错误，都在构造期失败。`Run` 在就绪信号之后开始服务，端口也在那时
+绑定，不在构造期。`Stop` 通过引擎的 `Shutdown` 排空在途请求，随后 `Run` 返回 nil。
 
 ## 需要知道的边界
 
 - **不内建任何策略。** 恢复、追踪、请求 ID、CORS、压缩、安全头、健康路由与治理都属于应用的
-  `RegisterFunc`，由它来决定。
+  `Server`，由它来决定。
 - **同一进程里的多个 server starter 不能共用端口。** 地址由应用分配，互不冲突。
-- **端口冲突发现得晚，而且是以 panic 的形式。** 构造期不探测地址；引擎监听失败时会从 `Run` 里 panic，
-  Go-Spring 的运行时会接住它并关停应用。效果是启动失败，但 `Run` 自己不会返回这个错误。
-- **`ca-file` 即 mTLS。** 设置后要求并校验客户端证书；普通 TLS 留空即可。
-- **引擎只能在 `RegisterFunc` 里改。** 监听、超时与 TLS 由 starter 拥有（`Config`），没有第二个入口。
+- **端口冲突发现得晚，而且是以 panic 的形式。** 构造期不探测地址；引擎监听失败的地址会从 `Run`
+  里 panic 出来，Go-Spring 运行时把它恢复成一次启动失败。
+- **超时是引擎级的。** 它们是标准装配构建引擎时的构造选项；自己构建引擎的 server 自己拥有它们。

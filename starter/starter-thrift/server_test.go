@@ -1,3 +1,19 @@
+/*
+ * Copyright 2025 The Go-Spring Authors.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
 package StarterThrift
 
 import (
@@ -7,9 +23,117 @@ import (
 	"time"
 
 	"github.com/apache/thrift/lib/go/thrift"
+	"go-spring.org/cloud/security"
 	"go-spring.org/spring/gs"
 	"go-spring.org/stdlib/testing/assert"
 )
+
+// TestNewInstance checks the returned instance: the configured settings and
+// no processor bound.
+func TestNewInstance(t *testing.T) {
+	instance, err := NewInstance(newTestConfig("127.0.0.1:0"))
+	assert.That(t, err).Nil()
+	assert.String(t, instance.Config.Addr).Equal("127.0.0.1:0")
+	assert.That(t, instance.Processor).Nil()
+	instance.Processor = echoProcessor{}
+	assert.That(t, instance.Processor).NotNil()
+}
+
+// TestNewInstanceUnknownWireSettings: an unknown protocol or transport name
+// fails at construction, not when the server listens.
+func TestNewInstanceUnknownWireSettings(t *testing.T) {
+	cfg := newTestConfig("127.0.0.1:0")
+	cfg.Protocol = "xml"
+	_, err := NewInstance(cfg)
+	assert.Error(t, err).Matches("unknown thrift protocol")
+	cfg = newTestConfig("127.0.0.1:0")
+	cfg.Transport = "udp"
+	_, err = NewInstance(cfg)
+	assert.Error(t, err).Matches("unknown thrift transport")
+}
+
+// TestServerStarterRunStop drives the real lifecycle on an ephemeral port:
+// Run serves, a raw client performs one "echo" call over binary protocol and
+// the configured framed transport, Stop makes Run return nil.
+func TestServerStarterRunStop(t *testing.T) {
+	addr := freeAddr(t)
+	cfg := newTestConfig(addr)
+	cfg.Transport = "framed"
+	instance, err := NewInstance(cfg)
+	assert.That(t, err).Nil()
+	instance.Processor = echoProcessor{}
+	server := NewServerStarter("test", instance)
+
+	ctx := context.Background()
+	done := make(chan error, 1)
+	go func() { done <- server.Run(ctx, firedSignal{}) }()
+
+	// Serve listens once Run starts; retry the connect briefly.
+	var trans thrift.TTransport
+	for {
+		sock := thrift.NewTSocketConf(addr, nil)
+		trans = thrift.NewTFramedTransportConf(sock, nil)
+		err = trans.Open()
+		if err == nil {
+			break
+		}
+		select {
+		case err := <-done:
+			t.Fatalf("Run returned early: %v", err)
+		case <-time.After(20 * time.Millisecond):
+		}
+	}
+	prot := thrift.NewTBinaryProtocolFactoryConf(nil).GetProtocol(trans)
+	assert.That(t, prot.WriteMessageBegin(ctx, "echo", thrift.CALL, 0)).Nil()
+	assert.That(t, writeEchoArgs(ctx, prot, "Hello, Thrift!")).Nil()
+	assert.That(t, prot.WriteMessageEnd(ctx)).Nil()
+	assert.That(t, prot.Flush(ctx)).Nil()
+
+	name, typ, _, err := prot.ReadMessageBegin(ctx)
+	assert.That(t, err).Nil()
+	assert.String(t, name).Equal("echo")
+	assert.Number(t, typ).Equal(thrift.REPLY)
+	got, err := readEchoArgs(ctx, prot)
+	assert.That(t, err).Nil()
+	assert.String(t, got).Equal("echo: Hello, Thrift!")
+
+	// Stop waits for in-flight connections to finish, so the client must hang
+	// up first.
+	assert.That(t, trans.Close()).Nil()
+
+	assert.That(t, server.Stop(ctx)).Nil()
+	select {
+	case err := <-done:
+		assert.That(t, err).Nil()
+	case <-time.After(5 * time.Second):
+		t.Fatal("Run did not return after Stop")
+	}
+}
+
+// TestServerStarterWithoutProcessor: an instance nobody bound a processor to
+// fails at Run, naming the Server bean, instead of serving an empty server.
+func TestServerStarterWithoutProcessor(t *testing.T) {
+	instance, err := NewInstance(newTestConfig("127.0.0.1:0"))
+	assert.That(t, err).Nil()
+	server := NewServerStarter("api", instance)
+	err = server.Run(context.Background(), firedSignal{})
+	assert.Error(t, err).Matches("no processor")
+}
+
+// TestServerStarterTLSMisconfigured: TLS enabled without a pair fails from
+// Run, which builds the server transport before the readiness signal. Thrift
+// loads the pair on Listen, so a pair that is named but unreadable surfaces
+// from Serve instead; here none is named at all.
+func TestServerStarterTLSMisconfigured(t *testing.T) {
+	cfg := newTestConfig("127.0.0.1:0")
+	cfg.TLS = security.TLSConfig{Enabled: true}
+	instance, err := NewInstance(cfg)
+	assert.That(t, err).Nil()
+	instance.Processor = echoProcessor{}
+	server := NewServerStarter("tls", instance)
+	err = server.Run(context.Background(), firedSignal{})
+	assert.Error(t, err).Matches("thrift: build TLS")
+}
 
 // firedSignal is a gs.ReadySignal that fires immediately so Run does not block
 // waiting for the container's readiness barrier.
@@ -23,13 +147,13 @@ func (firedSignal) TriggerAndWait() <-chan struct{} {
 
 var _ gs.ReadySignal = firedSignal{}
 
-// freeAddr grabs an ephemeral port the server can bind.
+// freeAddr asks the kernel for a port that is free right now.
 func freeAddr(t *testing.T) string {
 	t.Helper()
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	assert.That(t, err).Nil()
 	addr := ln.Addr().String()
-	_ = ln.Close()
+	assert.That(t, ln.Close()).Nil()
 	return addr
 }
 
@@ -37,6 +161,8 @@ func freeAddr(t *testing.T) string {
 // whose field 1 is a string and replies with a struct whose field 1 echoes it.
 // It stands in for the generated processor an application would pass in.
 type echoProcessor struct{}
+
+var _ thrift.TProcessor = echoProcessor{}
 
 // ProcessorMap and AddToProcessorMap satisfy thrift.TProcessor; the dispatch
 // happens inside Process.
@@ -124,86 +250,4 @@ func writeEchoArgs(ctx context.Context, oprot thrift.TProtocol, msg string) erro
 		return err
 	}
 	return oprot.WriteStructEnd(ctx)
-}
-
-var ctx = context.Background()
-
-// TestServerLifecycle drives the real lifecycle on an ephemeral port: Run
-// serves, a raw client performs one "echo" call over binary protocol and the
-// configured framed transport, Stop makes Run return nil.
-func TestServerLifecycle(t *testing.T) {
-	addr := freeAddr(t)
-	s, err := NewServer("test", Config{Addr: addr, Transport: "framed"}, func(_ string, s *Server) error {
-		s.SetProcessor(echoProcessor{})
-		return nil
-	})
-	assert.That(t, err).Nil()
-
-	done := make(chan error, 1)
-	go func() { done <- s.Run(context.Background(), firedSignal{}) }()
-
-	// Serve binds the listener after Run starts; retry the connect briefly.
-	var trans thrift.TTransport
-	for {
-		sock := thrift.NewTSocketConf(addr, nil)
-		trans = thrift.NewTFramedTransportConf(sock, nil)
-		err = trans.Open()
-		if err == nil {
-			break
-		}
-		select {
-		case err := <-done:
-			t.Fatalf("Run returned early: %v", err)
-		case <-time.After(20 * time.Millisecond):
-		}
-	}
-	prot := thrift.NewTBinaryProtocolFactoryConf(nil).GetProtocol(trans)
-	assert.That(t, prot.WriteMessageBegin(ctx, "echo", thrift.CALL, 0)).Nil()
-	assert.That(t, writeEchoArgs(ctx, prot, "Hello, Thrift!")).Nil()
-	assert.That(t, prot.WriteMessageEnd(ctx)).Nil()
-	assert.That(t, prot.Flush(ctx)).Nil()
-
-	name, typ, _, err := prot.ReadMessageBegin(ctx)
-	assert.That(t, err).Nil()
-	assert.String(t, name).Equal("echo")
-	assert.Number(t, typ).Equal(thrift.REPLY)
-	got, err := readEchoArgs(ctx, prot)
-	assert.That(t, err).Nil()
-	assert.String(t, got).Equal("echo: Hello, Thrift!")
-
-	// Stop waits for in-flight connections to finish, so the client must hang
-	// up first.
-	assert.That(t, trans.Close()).Nil()
-
-	assert.That(t, s.Stop(context.Background())).Nil()
-	select {
-	case err := <-done:
-		assert.That(t, err).Nil()
-	case <-time.After(5 * time.Second):
-		t.Fatal("server did not stop")
-	}
-}
-
-// noopRegister binds nothing.
-func noopRegister(string, *Server) error { return nil }
-
-// TestRegisterFuncBindsProcessor: the register function runs at construction on
-// the server the standard assembly built, with the instance name it was handed.
-func TestRegisterFuncBindsProcessor(t *testing.T) {
-	svr, err := NewServer("api", Config{Addr: "127.0.0.1:0"}, func(name string, s *Server) error {
-		assert.String(t, name).Equal("api")
-		s.SetProcessor(echoProcessor{})
-		return nil
-	})
-	assert.That(t, err).Nil()
-	assert.That(t, svr.Processor()).NotNil()
-}
-
-// TestRunWithoutProcessor: a RegisterFunc that binds nothing fails at Run,
-// naming the instance, instead of serving an empty server.
-func TestRunWithoutProcessor(t *testing.T) {
-	svr, err := NewServer("api", Config{Addr: "127.0.0.1:0"}, noopRegister)
-	assert.That(t, err).Nil()
-	err = svr.Run(context.Background(), firedSignal{})
-	assert.Error(t, err).Matches("no processor")
 }

@@ -27,7 +27,7 @@ import (
 
 	"github.com/minio/minio-go/v7"
 	"github.com/minio/minio-go/v7/pkg/credentials"
-	"go-spring.org/cloud/governance"
+	"go-spring.org/cloud/governance/dataplane/outbound"
 	"go-spring.org/stdlib/errutil"
 )
 
@@ -45,10 +45,10 @@ import (
 //
 // CreateClient returns the module's exported [Client] — the wrapper apps inject
 // — not the raw *minio.Client, so a driver takes part in the type the rest of
-// the ecosystem sees. It returns the client COMPLETE: cfg fixes the endpoint the
+// the ecosystem sees. It returns the client COMPLETE: config fixes the endpoint the
 // resilience service label is derived from, the driver hands the wrapper the
 // [DynamicTransport] it installed so the guarded transport can be swapped in,
-// and runtime supplies the container's facilities (see [governance.Runtime]),
+// and runtime supplies the container's facilities (see [outbound.Runtime]),
 // which [NewClient] applies while building. Nothing patches the client
 // afterwards.
 //
@@ -64,9 +64,12 @@ import (
 // properties, and the instance name is the map key, not a value in it. Every
 // Driver constructor in this project takes it whether or not a given
 // implementation uses it, so a custom driver always has the instance's
-// identity at hand — for its own logs, errors or labels.
+// identity at hand. name is OPAQUE to the driver: use it for logs, errors and
+// labels, and pass it down to what it builds — but never branch on it.
+// Per-instance differences belong in [Config]; picking another implementation
+// belongs to the entry's ${driver} key.
 type Driver interface {
-	CreateClient(ctx context.Context, name string, c Config, runtime *governance.Runtime) (*Client, error)
+	CreateClient(ctx context.Context, name string, config Config, runtime *outbound.Runtime) (*Client, error)
 }
 
 // DefaultDriver is the default implementation of the Driver interface.
@@ -81,19 +84,19 @@ type DefaultDriver struct{}
 // transport and returns a wrapper built over it: [NewClient] swaps the
 // declaration+resilience stack in, with the indirection keeping it installable
 // after minio.New has already captured the transport.
-func (DefaultDriver) CreateClient(ctx context.Context, name string, c Config, runtime *governance.Runtime) (*Client, error) {
-	dyn := NewDynamicTransport(NewTransport(c.Pool))
-	cl, err := minio.New(c.Endpoint, &minio.Options{
-		Creds:        credentials.NewStaticV4(c.AccessKeyID, c.SecretAccessKey, c.SessionToken),
-		Secure:       c.UseSSL,
-		Region:       c.Region,
-		BucketLookup: bucketLookup(c.BucketLookup),
+func (DefaultDriver) CreateClient(ctx context.Context, name string, config Config, runtime *outbound.Runtime) (*Client, error) {
+	dyn := NewDynamicTransport(NewTransport(config.Pool))
+	cl, err := minio.New(config.Endpoint, &minio.Options{
+		Creds:        credentials.NewStaticV4(config.AccessKeyID, config.SecretAccessKey, config.SessionToken),
+		Secure:       config.UseSSL,
+		Region:       config.Region,
+		BucketLookup: bucketLookup(config.BucketLookup),
 		Transport:    dyn,
 	})
 	if err != nil {
-		return nil, errutil.Explain(err, "s3: create client failed for %s", c.Endpoint)
+		return nil, errutil.Explain(err, "s3: create client failed for %s", config.Endpoint)
 	}
-	return NewClient(cl, dyn, c, runtime)
+	return NewClient(cl, dyn, config, runtime)
 }
 
 // bucketLookup maps the config string onto minio's BucketLookupType. The

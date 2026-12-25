@@ -38,7 +38,7 @@
 
 ```properties
 # 一个 provider,两个 registration
-spring.security.oauth2.client.provider.corp.issuer-uri=https://auth.example.com
+spring.security.oauth2.client.provider.corp.issuer-uri=https://auth.examples/basic/wiring_test.go.com
 spring.security.oauth2.client.provider.corp.tls.ca-file=/etc/corp/ca.pem
 
 spring.security.oauth2.client.registration.downstream.provider=corp
@@ -49,7 +49,7 @@ spring.security.oauth2.client.registration.downstream.timeout=5s
 
 spring.security.oauth2.client.registration.login.provider=corp
 spring.security.oauth2.client.registration.login.client-id=web-client
-spring.security.oauth2.client.registration.login.redirect-uri=https://app.example.com/callback
+spring.security.oauth2.client.registration.login.redirect-uri=https://app.examples/basic/wiring_test.go.com/callback
 ```
 
 ```go
@@ -66,7 +66,7 @@ type Service struct {
 }
 
 // 服务间调用
-resp, _ := s.Downstream.HTTPClient().Get("https://api.example.com/orders")
+resp, _ := s.Downstream.HTTPClient().Get("https://api.examples/basic/wiring_test.go.com/orders")
 
 // 用户登录流
 auth, _ := s.Login.BeginAuthorization()      // 带 PKCE + state 的跳转 URL
@@ -115,7 +115,7 @@ tok, _ := s.Login.Exchange(ctx, auth, code)  // token 归调用方按用户保�
 ## 使用方式
 
 ```bash
-cd example
+cd examples/basic/wiring_test.go
 ./check.sh
 ```
 

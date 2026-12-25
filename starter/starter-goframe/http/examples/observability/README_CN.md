@@ -18,6 +18,11 @@ provider 后，每个请求都会产生 span。
 **3. 自测离线读回两者。** 发送三次 `/hello`，抓取该路由的
 `http_server_request_total`，并在 exporter 输出中找到 `/hello` 服务端 span。
 
+**4. 配置驱动的路径是 `starter-otel`。** 手写 provider 是本示例的主题；只想拿到
+同一套自动埋点的应用，空导入 `starter-otel` 并设置
+`spring.observability.trace.exporter=stdout`（metrics 用 `exporter=none`）即可——
+ghttp 读取的是全局 provider，不需要改代码。
+
 ## 配置
 
 ```properties

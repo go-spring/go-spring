@@ -11,8 +11,6 @@ process, sharing a single `*Greeter` bean across both HTTP and gRPC endpoints.
 protocol starters on separate ports:
 
 ```properties
-spring.http.server.enabled=false
-
 spring.go-zero.config-file=conf/service.yaml
 
 spring.go-zero-rest.addr=127.0.0.1:8888
@@ -20,6 +18,17 @@ spring.go-zero-rest.config-file=conf/api.yaml
 
 spring.go-zero-zrpc.addr=127.0.0.1:8081
 spring.go-zero-zrpc.config-file=conf/rpc.yaml
+```
+
+`main.go` registers two `Server` beans, one per family, each named after its
+own family. Both take the shared `*service.ServiceConf` as an optional bean
+(`gs.TagArg("?")`) and hand it to `NewInstance`:
+
+```go
+gs.Provide(func(g *Greeter, shared *service.ServiceConf) StarterGoZeroREST.Server { return &restServer{g: g, shared: shared} },
+	gs.TagArg("?")).Name("go-zero-rest")
+gs.Provide(func(g *Greeter, shared *service.ServiceConf) StarterGoZeroZRPC.Server { return &zrpcServer{g: g, shared: shared} },
+	gs.TagArg("?")).Name("go-zero-zrpc")
 ```
 
 ## Smoke test

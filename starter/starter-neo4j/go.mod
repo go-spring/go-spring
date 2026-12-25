@@ -2,13 +2,6 @@ module go-spring.org/starter-neo4j
 
 go 1.27
 
-require (
-	github.com/neo4j/neo4j-go-driver/v5 v5.28.4
-	go-spring.org/log v0.1.4
-	go-spring.org/spring v1.3.4
-	go-spring.org/stdlib v0.1.7
-)
-
 // Local, not-yet-published observe kit. Removed once the module is tagged.
 
 require (
@@ -38,7 +31,11 @@ require (
 )
 
 require (
+	github.com/neo4j/neo4j-go-driver/v5 v5.28.4
 	go-spring.org/cloud v0.0.0
+	go-spring.org/log v0.1.4
+	go-spring.org/spring v1.3.4
+	go-spring.org/stdlib v0.1.7
 	go.opentelemetry.io/otel v1.45.0
 )
 

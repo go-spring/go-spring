@@ -14,8 +14,8 @@
  * limitations under the License.
  */
 
-// Command examples/observability is the go-zero/zrpc observability example. Its
-// OptionsFunc switches on the two agents that ship with go-zero: the
+// Command examples/observability is the go-zero/zrpc observability example.
+// The config file switches on the two agents that ship with go-zero: the
 // Prometheus middleware counts calls on both sides and the prometheus agent
 // serves them, while the tracing middleware opens a client and a server span
 // per call and the file batcher writes them to a JSON-lines file. The app
@@ -31,13 +31,15 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"time"
 
 	"github.com/zeromicro/go-zero/zrpc"
+	"go-spring.org/cloud/governance/dataplane/inbound"
+	"go-spring.org/cloud/smoke"
 	"go-spring.org/spring/gs"
 	StarterGoZeroZRPC "go-spring.org/starter-go-zero/zrpc"
+	"go-spring.org/starter-go-zero/zrpc/helloworld"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -59,39 +61,29 @@ const (
 func init() {
 	// The native config file owns the Prometheus/Telemetry blocks and the
 	// middleware switches; zrpc starts both agents in RpcServerConf.SetUp.
-	// OptionsFunc only prepares the file the tracing agent writes to, because
-	// the exporter creates the file but not its directory, and a rerun must
-	// not see the previous run's spans.
-	gs.Provide(func() StarterGoZeroZRPC.OptionsFunc {
-		return func(StarterGoZeroZRPC.Config) ([]grpc.ServerOption, error) {
-			if err := os.MkdirAll(filepath.Dir(traceFile), 0o755); err != nil {
-				return nil, err
-			}
-			if err := os.Remove(traceFile); err != nil && !os.IsNotExist(err) {
-				return nil, err
-			}
-			return nil, nil
-		}
-	})
-
-	// The RegisterFunc registers the stateless service.
-	gs.Provide(func() StarterGoZeroZRPC.RegisterFunc {
-		return func(_ string, s *grpc.Server) error {
-			s.RegisterService(&greeterServiceDesc, &greetingService{})
-			return nil
-		}
-	})
+	// The Server bean only prepares the file the tracing agent writes to,
+	// because the exporter creates the file but not its directory, and a
+	// rerun must not see the previous run's spans. It registers the stateless
+	// service.
+	gs.Provide(func() StarterGoZeroZRPC.Server { return apiServer{} }).Name("go-zero-zrpc")
 }
 
-// The example declares its service by hand instead of generating it with
-// goctl, so it needs no protoc step. The shape is the one generated code uses.
-const (
-	greeterServiceName = "example.v1.Greeter"
-	greeterMethod      = "/" + greeterServiceName + "/Greet"
-)
+// apiServer prepares the trace file and registers the stateless service on a
+// server built by NewInstance.
+type apiServer struct{}
 
-type greeterServer interface {
-	Greet(ctx context.Context, req *wrapperspb.StringValue) (*wrapperspb.StringValue, error)
+func (apiServer) Build(_ context.Context, _ string, config StarterGoZeroZRPC.Config, _ *inbound.Runtime) (*StarterGoZeroZRPC.Instance, error) {
+	if err := os.MkdirAll(filepath.Dir(traceFile), 0o755); err != nil {
+		return nil, err
+	}
+	if err := os.Remove(traceFile); err != nil && !os.IsNotExist(err) {
+		return nil, err
+	}
+	register := func(_ string, s *grpc.Server) error {
+		helloworld.Register(s, &greetingService{})
+		return nil
+	}
+	return StarterGoZeroZRPC.NewInstance(config, nil, register)
 }
 
 type greetingService struct{}
@@ -106,35 +98,9 @@ func (greetingService) Greet(_ context.Context, req *wrapperspb.StringValue) (*w
 	return wrapperspb.String("Hi, " + req.GetValue()), nil
 }
 
-var greeterServiceDesc = grpc.ServiceDesc{
-	ServiceName: greeterServiceName,
-	HandlerType: (*greeterServer)(nil),
-	Methods: []grpc.MethodDesc{
-		{MethodName: "Greet", Handler: greetHandler},
-	},
-	Streams:  []grpc.StreamDesc{},
-	Metadata: "example.proto",
-}
-
-func greetHandler(srv any, ctx context.Context, dec func(any) error, interceptor grpc.UnaryServerInterceptor) (any, error) {
-	req := new(wrapperspb.StringValue)
-	if err := dec(req); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(greeterServer).Greet(ctx, req)
-	}
-	info := &grpc.UnaryServerInfo{Server: srv, FullMethod: greeterMethod}
-	handler := func(ctx context.Context, req any) (any, error) {
-		return srv.(greeterServer).Greet(ctx, req.(*wrapperspb.StringValue))
-	}
-	return interceptor(ctx, req, info, handler)
-}
-
 func main() {
-	gs.RunSmoke(func() {
+	smoke.Main(func() {
 		runTest()
-		fmt.Println("SMOKE OK")
 	}, "curl 127.0.0.1:9103/metrics")
 }
 
@@ -149,11 +115,11 @@ func runTest() {
 	// calls too, which is fine: the assertions are "at least".
 	for i := 0; i < 2; i++ {
 		if got := callGreet(cli, "Go-Spring"); got.GetValue() != "Hi, Go-Spring" {
-			fail("Greet: got %q, want %q", got.GetValue(), "Hi, Go-Spring")
+			smoke.Fail("Greet: got %q, want %q", got.GetValue(), "Hi, Go-Spring")
 		}
 	}
 	if _, err := callGreetErr(cli, ""); status.Code(err) != codes.InvalidArgument {
-		fail("Greet(empty): got %v, want codes.InvalidArgument", err)
+		smoke.Fail("Greet(empty): got %v, want codes.InvalidArgument", err)
 	}
 
 	checkMetrics()
@@ -185,7 +151,7 @@ func dial() zrpc.Client {
 			_ = cli.Conn().Close()
 		}
 		if time.Since(start) > 5*time.Second {
-			fail("dial %s: %v", serverAddr, err)
+			smoke.Fail("dial %s: %v", serverAddr, err)
 		}
 		time.Sleep(100 * time.Millisecond)
 	}
@@ -194,7 +160,7 @@ func dial() zrpc.Client {
 func callGreet(cli zrpc.Client, name string) *wrapperspb.StringValue {
 	resp, err := callGreetErr(cli, name)
 	if err != nil {
-		fail("call %s: %v", greeterMethod, err)
+		smoke.Fail("call %s: %v", helloworld.Method, err)
 	}
 	return resp
 }
@@ -202,9 +168,7 @@ func callGreet(cli zrpc.Client, name string) *wrapperspb.StringValue {
 func callGreetErr(cli zrpc.Client, name string) (*wrapperspb.StringValue, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
-	resp := new(wrapperspb.StringValue)
-	err := cli.Conn().Invoke(ctx, greeterMethod, wrapperspb.String(name), resp)
-	return resp, err
+	return helloworld.Greet(ctx, cli.Conn(), name, nil)
 }
 
 // checkMetrics scrapes the prometheus agent. The zrpc prometheus middleware
@@ -220,7 +184,7 @@ func checkMetrics() {
 			for _, want := range []string{
 				`rpc_server_requests_code_total{`,
 				`rpc_client_requests_code_total{`,
-				`method="` + greeterMethod + `"`,
+				`method="` + helloworld.Method + `"`,
 				`code="0"`, // codes.OK
 				`code="3"`, // codes.InvalidArgument
 			} {
@@ -235,7 +199,7 @@ func checkMetrics() {
 			err = fmt.Errorf("missing %v", missing)
 		}
 		if time.Since(start) > 10*time.Second {
-			fail("metrics: %s: %v", url, err)
+			smoke.Fail("metrics: %s: %v", url, err)
 		}
 		time.Sleep(100 * time.Millisecond)
 	}
@@ -259,21 +223,17 @@ type spanRecord struct {
 // client span and a server span, and that the refused call is flagged as an
 // error. WithBatcher flushes every 5s by default, so the file can lag the call.
 func checkTraces() {
-	for start := time.Now(); ; {
+	smoke.Retry(func() error {
 		body, err := os.ReadFile(traceFile)
-		if err == nil {
-			if ok, why := checkSpans(string(body)); ok {
-				fmt.Println("tracing: one trace holds a client and a server span; the refused call is an error")
-				return
-			} else {
-				err = fmt.Errorf("%s", why)
-			}
+		if err != nil {
+			return err
 		}
-		if time.Since(start) > 15*time.Second {
-			fail("tracing: %s: %v", traceFile, err)
+		if ok, why := checkSpans(string(body)); !ok {
+			return fmt.Errorf("%s", why)
 		}
-		time.Sleep(200 * time.Millisecond)
-	}
+		fmt.Println("tracing: one trace holds a client and a server span; the refused call is an error")
+		return nil
+	}, 15*time.Second, "tracing: "+traceFile)
 }
 
 // checkSpans reports whether the JSON lines hold what the example expects and
@@ -291,7 +251,7 @@ func checkSpans(body string) (bool, string) {
 		if err := json.Unmarshal([]byte(line), &s); err != nil {
 			return false, "cannot parse a span line: " + err.Error()
 		}
-		if s.Name != greeterServiceName+"/Greet" || s.SpanContext.TraceID == "" {
+		if s.Name != helloworld.ServiceName+"/Greet" || s.SpanContext.TraceID == "" {
 			continue
 		}
 		switch s.SpanKind {
@@ -325,19 +285,4 @@ func getBody(url string) (string, error) {
 		return "", err
 	}
 	return string(body), nil
-}
-
-func fail(format string, args ...any) {
-	fmt.Fprintf(os.Stderr, "FAIL: "+format+"\n", args...)
-	os.Exit(1)
-}
-
-// init sets the working directory to the directory where this source file
-// resides, so the configuration and the trace file are found next to it. A
-// binary built elsewhere keeps its working directory.
-func init() {
-	_, filename, _, ok := runtime.Caller(0)
-	if ok {
-		_ = os.Chdir(filepath.Dir(filename))
-	}
 }

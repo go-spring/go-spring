@@ -23,22 +23,20 @@
 package main
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
-	"net"
 	"net/http"
-	"os"
-	"path/filepath"
-	"runtime"
 	"strings"
 	"sync/atomic"
 	"time"
 
+	"context"
+
 	"github.com/zeromicro/go-zero/rest"
 	"github.com/zeromicro/go-zero/rest/httpx"
+	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/spring/gs"
+	"go-spring.org/cloud/smoke"
 	StarterGoZeroREST "go-spring.org/starter-go-zero/rest"
 )
 
@@ -60,13 +58,20 @@ func init() {
 		}
 	})
 
-	// The RegisterFunc mounts the example's routes.
-	gs.Provide(func() StarterGoZeroREST.RegisterFunc {
-		return func(_ string, s *rest.Server) error {
-			routes(s)
-			return nil
-		}
-	})
+	// The Server bean mounts the example's routes.
+	gs.Provide(func() StarterGoZeroREST.Server { return apiServer{} }).Name("go-zero-rest")
+}
+
+// apiServer mounts this example's routes on a server built by NewInstance.
+type apiServer struct{}
+
+func (apiServer) Build(_ context.Context, _ string, config StarterGoZeroREST.Config, _ *inbound.Runtime) (*StarterGoZeroREST.Instance, error) {
+	instance, err := StarterGoZeroREST.NewInstance(config, nil)
+	if err != nil {
+		return nil, err
+	}
+	routes(instance.REST)
+	return instance, nil
 }
 
 // handlerCalls counts business-handler invocations. The self-test uses it to
@@ -138,11 +143,10 @@ const (
 )
 
 func main() {
-	gs.RunSmoke(func() {
+	smoke.Main(func() {
 		runTest()
-		fmt.Println("SMOKE OK")
 	}, "curl 'http://127.0.0.1:8888/greet?name=Go-Spring&age=10'")
-	assertPortClosed(addr)
+	smoke.AssertPortClosed(addr)
 	fmt.Println("listener is closed after shutdown")
 }
 
@@ -150,14 +154,14 @@ func main() {
 // non-integer value fail during Parse, an out-of-range value fails in
 // Validate, and the handler-call counter proves none of them reached greet.
 func runTest() {
-	waitForServer()
+	smoke.WaitReady(url, 8*time.Second)
 
 	body := getJSON("?name=Go-Spring&age=10", http.StatusOK)
 	if body["message"] != "Hello, Go-Spring (age 10)!" {
-		fail("valid request: got message %v", body["message"])
+		smoke.Fail("valid request: got message %v", body["message"])
 	}
 	if got := handlerCalls.Load(); got != 1 {
-		fail("valid request: handler calls = %d, want 1", got)
+		smoke.Fail("valid request: handler calls = %d, want 1", got)
 	}
 	fmt.Println("valid request:", body["message"])
 
@@ -165,7 +169,7 @@ func runTest() {
 	body = getJSON("?age=10", http.StatusBadRequest)
 	assertMessageContains(body, "name")
 	if got := handlerCalls.Load(); got != 1 {
-		fail("missing name reached the handler: calls = %d, want 1", got)
+		smoke.Fail("missing name reached the handler: calls = %d, want 1", got)
 	}
 	fmt.Println("missing required field rejected:", body["message"])
 
@@ -173,7 +177,7 @@ func runTest() {
 	body = getJSON("?name=Go-Spring&age=abc", http.StatusBadRequest)
 	assertMessageContains(body, "abc")
 	if got := handlerCalls.Load(); got != 1 {
-		fail("bad type reached the handler: calls = %d, want 1", got)
+		smoke.Fail("bad type reached the handler: calls = %d, want 1", got)
 	}
 	fmt.Println("non-integer value rejected:", body["message"])
 
@@ -181,68 +185,30 @@ func runTest() {
 	body = getJSON("?name=Go-Spring&age=151", http.StatusBadRequest)
 	assertMessageContains(body, "150")
 	if got := handlerCalls.Load(); got != 1 {
-		fail("out-of-range age reached the handler: calls = %d, want 1", got)
+		smoke.Fail("out-of-range age reached the handler: calls = %d, want 1", got)
 	}
 	fmt.Println("out-of-range value rejected:", body["message"])
 
 	// Both bounds are inclusive and reach the handler.
 	body = getJSON("?name=Boundary&age=0", http.StatusOK)
 	if body["message"] != "Hello, Boundary (age 0)!" {
-		fail("lower boundary: got message %v", body["message"])
+		smoke.Fail("lower boundary: got message %v", body["message"])
 	}
 	body = getJSON("?name=Boundary&age=150", http.StatusOK)
 	if body["message"] != "Hello, Boundary (age 150)!" {
-		fail("upper boundary: got message %v", body["message"])
+		smoke.Fail("upper boundary: got message %v", body["message"])
 	}
 	if got := handlerCalls.Load(); got != 3 {
-		fail("boundary requests: handler calls = %d, want 3", got)
+		smoke.Fail("boundary requests: handler calls = %d, want 3", got)
 	}
 	fmt.Println("boundary requests accepted:", body["message"])
 }
 
-// waitForServer polls /health until the listener is up; /health does not go
-// through Parse, so it never touches the handler counter.
-func waitForServer() {
-	client := &http.Client{
-		Timeout:   3 * time.Second,
-		Transport: &http.Transport{Proxy: nil},
-	}
-	deadline := time.Now().Add(8 * time.Second)
-	for {
-		resp, err := client.Get("http://" + addr + "/health")
-		if err == nil {
-			_ = resp.Body.Close()
-			if resp.StatusCode == http.StatusOK {
-				return
-			}
-		}
-		if time.Now().After(deadline) {
-			fail("server did not become ready: %v", err)
-		}
-		time.Sleep(100 * time.Millisecond)
-	}
-}
-
 // getJSON performs one request and asserts both the status and the JSON
-// object shape; fail exits non-zero.
+// object shape.
 func getJSON(query string, wantStatus int) map[string]any {
-	client := &http.Client{
-		Timeout:   3 * time.Second,
-		Transport: &http.Transport{Proxy: nil},
-	}
-	resp, err := client.Get(url + query)
-	if err != nil {
-		fail("request %s%s: %v", url, query, err)
-	}
-	body, _ := io.ReadAll(resp.Body)
-	_ = resp.Body.Close()
-	if resp.StatusCode != wantStatus {
-		fail("request %s%s: got status %d want %d (%s)", url, query, resp.StatusCode, wantStatus, body)
-	}
 	var v map[string]any
-	if err := json.Unmarshal(body, &v); err != nil {
-		fail("request %s%s: invalid JSON %q: %v", url, query, body, err)
-	}
+	smoke.Get(url + query).AssertStatus(wantStatus).JSON(&v)
 	return v
 }
 
@@ -250,34 +216,6 @@ func getJSON(query string, wantStatus int) map[string]any {
 func assertMessageContains(body map[string]any, want string) {
 	message, _ := body["message"].(string)
 	if !strings.Contains(strings.ToLower(message), strings.ToLower(want)) {
-		fail("error message %q does not contain %q", message, want)
-	}
-}
-
-// assertPortClosed fails unless dialing addr is refused.
-func assertPortClosed(addr string) {
-	conn, err := net.DialTimeout("tcp", addr, time.Second)
-	if err == nil {
-		_ = conn.Close()
-		fail("%s still accepts connections after shutdown", addr)
-	}
-}
-
-func fail(format string, args ...any) {
-	fmt.Fprintf(os.Stderr, "FAIL: "+format+"\n", args...)
-	os.Exit(1)
-}
-
-// init sets the working directory of the application to the directory where
-// this source file resides, so conf/app.properties resolves the same however
-// the binary is launched.
-func init() {
-	var execDir string
-	_, filename, _, ok := runtime.Caller(0)
-	if ok {
-		execDir = filepath.Dir(filename)
-	}
-	if err := os.Chdir(execDir); err != nil {
-		panic(err)
+		smoke.Fail("error message %q does not contain %q", message, want)
 	}
 }

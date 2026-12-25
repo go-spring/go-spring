@@ -2,7 +2,7 @@
 
 详细使用文档,概览见 [README.md](README.md)。所有行为声明均对照 starter 源码(`starter.go`、
 `config.go`、`registry.go`、`discovery.go`、`registry_test.go`)与可运行的
-[example/](example/)(`example/check.sh` = 单测 + docker 门控 etcd 端到端)核对。
+[examples/basic/wiring_test.go/](examples/basic/wiring_test.go/)(`examples/basic/wiring_test.go/check.sh` = 单测 + docker 门控 etcd 端到端)核对。
 **etcd 自身语义(lease、watch、KV、auth)见 [etcd 官方文档](https://etcd.io/docs/)**——
 本文只写 go-spring 的增量。
 
@@ -93,7 +93,7 @@ func (d *Drainer) Drain(ctx context.Context) error { return d.srv.UpdateWeight(c
 func (d *Drainer) Restore(ctx context.Context) error { return d.srv.UpdateWeight(ctx, 100) }
 ```
 
-**conf/app.properties**(逐字取自 `example/conf/app.properties`):
+**conf/app.properties**(逐字取自 `examples/basic/wiring_test.go/conf/app.properties`):
 
 ```properties
 spring.app.name=discovery-etcd-example
@@ -117,10 +117,10 @@ spring.registration.metadata.version=v1
 # spring.redis.demo.discovery=main
 ```
 
-**验证**(与 `example/check.sh` 同构):
+**验证**(与 `examples/basic/wiring_test.go/check.sh` 同构):
 
 ```bash
-go run ./example          # 日志: registered "orders" at 127.0.0.1:8080
+go run ./examples/basic/wiring_test.go          # 日志: registered "orders" at 127.0.0.1:8080
                           #       discovered endpoint=127.0.0.1:8080 weight=100 ...
 etcdctl get /services/orders/ --prefix
 # /services/orders/orders-127.0.0.1:8080
@@ -221,7 +221,7 @@ gs.Run()
 
 ### 2.5 TTL / keep-alive 机制 —— 及已知脆弱点
 
-- 每实例每中心一个 lease,TTL 整秒(默认 15s;example 10s)。keep-alive goroutine 唯一
+- 每实例每中心一个 lease,TTL 整秒(默认 15s;examples/basic/wiring_test.go 10s)。keep-alive goroutine 唯一
   职责是排干 clientv3 的续约通道——"the returned channel must be drained or the lease
   will not be renewed"(registry.go)。续约节奏是 clientv3 的(≈ TTL/3),本 starter
   不提供配置。
@@ -287,16 +287,16 @@ client starter 按 bean 名引用(`spring.http-client.instances.<n>.discovery=ma
 所有演练用 `etcdctl`(或 v3 curl API)对着 §1 环境。key:
 `/services/orders/orders-127.0.0.1:8080`。
 
-1. **注册 → 解析**:`go run .`(example 模式)打出 `registered "orders" at 127.0.0.1:8080`
+1. **注册 → 解析**:`go run .`(examples/basic/wiring_test.go 模式)打出 `registered "orders" at 127.0.0.1:8080`
    与 `discovered endpoint=127.0.0.1:8080 weight=100 metadata=map[...]`——单进程闭环
-   (example/main.go:86-111)。原始视角:
+   (examples/basic/wiring_test.go/main.go:86-111)。原始视角:
 
    ```bash
    etcdctl get /services/orders/ --prefix
    # value JSON: {"service_name":"orders","addr":"...","weight":100,...}
    ```
 
-2. **Weight=0 摘流与恢复**:example 以 `-manual` 运行,调用 `UpdateWeight(ctx, 0)`
+2. **Weight=0 摘流与恢复**:examples/basic/wiring_test.go 以 `-manual` 运行,调用 `UpdateWeight(ctx, 0)`
    (经 §1 的 Drainer)。同 key、新 JSON、同 lease:
 
    ```bash
@@ -319,7 +319,7 @@ client starter 按 bean 名引用(`spring.http-client.instances.<n>.discovery=ma
    ```
 
 5. **崩溃 / TTL 过期(实例丢失)**:`kill -9 <pid>` → 无 revoke;最后一次续约后 ~TTL
-   key 消失(默认 15s,example 10s)。现场观看:
+   key 消失(默认 15s,examples/basic/wiring_test.go 10s)。现场观看:
 
    ```bash
    etcdctl watch /services/orders/ --prefix   # 过期时对该 key 触发一个 DELETE 事件
@@ -372,7 +372,7 @@ discovery backend name=...`。经 `logger.<name>.tag=_app_discovery_etcd` 单独
 |------|------|
 | 配置 key | 每条目 8 个(含 `backend` 与共享 `tls.*`)+ 实例 5 个(`spring.registration.*`) |
 | 必填 | 每条目绑定期 2(`backend`、`endpoints`)+ Run 期 2(`service-name`、`addr`,仅注册需要) |
-| quickstart 前置外部依赖 | 1(etcd;example docker 门控) |
+| quickstart 前置外部依赖 | 1(etcd;examples/basic/wiring_test.go docker 门控) |
 | "注意/坑"条数 | 6 |
 
 设计嫌疑清单(已按 backend 值模型更新):

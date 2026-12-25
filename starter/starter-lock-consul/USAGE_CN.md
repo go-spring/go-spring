@@ -4,8 +4,8 @@
 
 详尽使用参考。概览见 [README_CN.md](README_CN.md)。下文所有行为声明均对照 starter 源码
 （`starter.go`、`config.go`、`lock.go`）、共享抽象
-[cloud/lock](../../cloud/lock) 与自校验的 [example/](example)
-（`example/check.sh`）核实。Consul 自身语义（session、KV、blocking query）见
+[cloud/lock](../../cloud/lock) 与自校验的 [examples/basic/wiring_test.go/](examples/basic/wiring_test.go)
+（`examples/basic/wiring_test.go/check.sh`）核实。Consul 自身语义（session、KV、blocking query）见
 [Consul 官方文档](https://developer.hashicorp.com/consul/docs/dynamic-app-config/sessions)——
 本文只写 go-spring 的增量。
 
@@ -130,15 +130,15 @@ spring.observability.trace.endpoint=127.0.0.1:4317
 # observe-lock 适配器的访问日志粒度（以下为默认值）。
 ```
 
-**验证**（本地 Consul agent，可用 `example/docker-compose.yml`）：
+**验证**（本地 Consul agent，可用 `examples/basic/wiring_test.go/docker-compose.yml`）：
 
 ```bash
 go run .                                        # 启动并完成选主
 curl -s localhost:8500/v1/kv/demo/jobs/?keys    # 持锁期间可见锁 key
 ```
 
-可运行的 [example/](example) 覆盖 TryAcquire/竞争/idempotent-Unlock/重新获取并在成功时
-退出 0；`example/check.sh` 用 docker compose 包裹执行。
+可运行的 [examples/basic/wiring_test.go/](examples/basic/wiring_test.go) 覆盖 TryAcquire/竞争/idempotent-Unlock/重新获取并在成功时
+退出 0；`examples/basic/wiring_test.go/check.sh` 用 docker compose 包裹执行。
 
 ---
 
@@ -232,7 +232,7 @@ per-call `lock.WithRenewInterval(<0)` 表达的是"不续约"，而 `api.Lock` �
 
 ```bash
 # 终端 1 —— manual 模式保持应用存活
-go run ./example -manual
+go run ./examples/basic/wiring_test.go -manual
 # 应用内（或第二个副本）持有 demo/jobs/nightly-sync
 # 终端 2 —— 第二个进程抢同一 key
 ```
@@ -269,7 +269,7 @@ grep -r 'lock.operation.duration' <otel-export-dump>   # 指标存在性
 ### 4.4 冒烟测试
 
 ```bash
-cd example && ./check.sh    # docker 门控：compose 起 consul，跑自校验 example
+cd examples/basic/wiring_test.go && ./check.sh    # docker 门控：compose 起 consul，跑自校验 examples/basic/wiring_test.go
 ```
 
 ---

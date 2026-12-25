@@ -26,7 +26,7 @@ import (
 // Text-map propagators are pluggable by name, mirroring the driver-registry
 // idiom used for span/meter exporters (RegisterSpanExporter / RegisterMeterExporter):
 // the W3C built-ins are registered by the starter's starter.go, and a company can add its own — for
-// example a propagator that carries its named business headers (X-Tenant, ...)
+// examples/basic/wiring_test.go a propagator that carries its named business headers (X-Tenant, ...)
 // — by calling RegisterPropagator from an init, then listing it in the
 // ${spring.observability.trace.propagator} spec (see NewPropagator). Every
 // transport (httpx, gin/echo/grpc) extracts/injects through the OTel process

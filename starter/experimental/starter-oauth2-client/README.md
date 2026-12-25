@@ -56,7 +56,7 @@ configuration is inert.
 
 ```properties
 # One provider, two registrations
-spring.security.oauth2.client.provider.corp.issuer-uri=https://auth.example.com
+spring.security.oauth2.client.provider.corp.issuer-uri=https://auth.examples/basic/wiring_test.go.com
 spring.security.oauth2.client.provider.corp.tls.ca-file=/etc/corp/ca.pem
 
 spring.security.oauth2.client.registration.downstream.provider=corp
@@ -67,7 +67,7 @@ spring.security.oauth2.client.registration.downstream.timeout=5s
 
 spring.security.oauth2.client.registration.login.provider=corp
 spring.security.oauth2.client.registration.login.client-id=web-client
-spring.security.oauth2.client.registration.login.redirect-uri=https://app.example.com/callback
+spring.security.oauth2.client.registration.login.redirect-uri=https://app.examples/basic/wiring_test.go.com/callback
 ```
 
 ```go
@@ -84,7 +84,7 @@ type Service struct {
 }
 
 // service-to-service
-resp, _ := s.Downstream.HTTPClient().Get("https://api.example.com/orders")
+resp, _ := s.Downstream.HTTPClient().Get("https://api.examples/basic/wiring_test.go.com/orders")
 
 // user login flow
 auth, _ := s.Login.BeginAuthorization()      // redirect URL with PKCE + state
@@ -133,7 +133,7 @@ tok, _ := s.Login.Exchange(ctx, auth, code)  // the caller stores it per user
 ## Usage
 
 ```bash
-cd example
+cd examples/basic/wiring_test.go
 ./check.sh
 ```
 

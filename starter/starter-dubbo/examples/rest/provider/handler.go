@@ -81,13 +81,9 @@ func init() {
 }
 
 func init() {
-	// The starter registers no service: this RegisterFunc registers the
+	// The starter registers no service: the Server bean named after the entry registers the
 	// application's.
-	gs.Provide(func() StarterDubbo.RegisterFunc {
-		return func(_ string, s *server.Server) error {
-			return register(s)
-		}
-	})
+	gs.Provide(func(asm *StarterDubbo.Assembly) StarterDubbo.Server { return &apiServer{asm: asm} }).Name("api")
 }
 
 // register owns the application services. server.WithInterface publishes the

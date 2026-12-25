@@ -27,6 +27,7 @@ import (
 
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
+
 	// The starter owns dubbo-go's plugins and provides the process-level
 	// *client.Client built from conf/dubbogo.yaml; importing it is what makes
 	// the consumer gs-wired instead of hand-built.

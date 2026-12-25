@@ -10,20 +10,22 @@ deregisters it, so the resolver lists nothing and calls stop succeeding.
 ## What it teaches
 
 **1. How the provider registers.** Registration is a native server option the
-`OptionsFunc` returns:
+`Server` bean passes to `NewInstance`:
 
 ```go
-gs.Provide(func() StarterKitex.OptionsFunc {
-    return func(StarterKitex.Config) ([]server.Option, error) {
-        r, _ := consul.NewConsulRegister(consulAddr())
-        return []server.Option{server.WithRegistry(r)}, nil
-    }
-})
-gs.Provide(func() StarterKitex.RegisterFunc {
-    return func(name string, s server.Server) error {
-        return echoservice.RegisterService(s, &EchoServiceImpl{})
-    }
-})
+gs.Provide(func() StarterKitex.Server { return apiServer{} }).Name("kitex")
+
+func (apiServer) Build(ctx context.Context, name string, config StarterKitex.Config, runtime *inbound.Runtime) (*StarterKitex.Instance, error) {
+	r, err := consul.NewConsulRegister(consulAddr())
+	if err != nil {
+		return nil, err
+	}
+	instance, err := StarterKitex.NewInstance(config, server.WithRegistry(r)) // the registry rides the native server from construction
+	if err != nil {
+		return nil, err
+	}
+	return instance, echoservice.RegisterService(instance.Server, &EchoServiceImpl{})
+}
 ```
 
 Kitex registers the service once `Run` starts serving and deregisters it inside
@@ -46,7 +48,7 @@ result and refreshes it (default every 5s), so a deregistered instance leaves
 the caller's view shortly after `Stop`.
 
 **3. Deregistration is `Stop`'s job.** The example keeps the native server the
-`RegisterFunc` was handed and calls its `Stop`. It then reads the resolver
+`Server` bean built and calls its `Stop`. It then reads the resolver
 again: Consul reports no service, and calls the client makes stop succeeding.
 The client still caches endpoints for a few seconds, so the assertion polls
 until the first failure rather than expecting it immediately.

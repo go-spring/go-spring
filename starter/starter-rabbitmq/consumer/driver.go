@@ -24,7 +24,7 @@ import (
 	"context"
 
 	amqp "github.com/rabbitmq/amqp091-go"
-	"go-spring.org/cloud/governance"
+	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/cloud/messaging/connstate"
 	"go-spring.org/starter-rabbitmq/common"
 )
@@ -41,16 +41,17 @@ const componentName = "go-spring.org/starter-rabbitmq/consumer"
 // configuration/beans it needs.
 //
 // CreateConn returns the connection COMPLETE: dialed, logged. name is the
-// instance name, used by the construction logs. A Driver must not probe: the
+// instance name, used by the construction logs; it is OPAQUE to the driver — never branch on it: per-instance differences belong in ConsumerConfig, and picking another implementation belongs to the entry's ${driver} key.
+// A Driver must not probe: the
 // opt-in startup probe (config Ping) runs in the consumer constructor, after
 // CreateConn returns. [DefaultDriver] is the base: a company driver embeds it
 // and calls [common.Dial].
 //
-// runtime supplies the container's facilities (see [governance.Runtime]); it is
+// runtime supplies the container's facilities (see [inbound.Runtime]); it is
 // one object rather than a parameter per capability so this interface stays
 // stable as capabilities are added. The bundled default ignores it.
 type Driver interface {
-	CreateConn(ctx context.Context, name string, c ConsumerConfig, runtime *governance.Runtime) (*amqp.Connection, error)
+	CreateConn(ctx context.Context, name string, config ConsumerConfig, runtime *inbound.Runtime) (*amqp.Connection, error)
 }
 
 // DefaultDriver is the base driver. It owns the direction's instrumentation
@@ -64,7 +65,7 @@ type DefaultDriver struct {
 
 // CreateConn dials the connection with the base configuration. Governance is not
 // applied here: it belongs to the direction bean, which owns its subscriptions.
-func (d DefaultDriver) CreateConn(ctx context.Context, name string, c ConsumerConfig, _ *governance.Runtime) (*amqp.Connection, error) {
+func (d DefaultDriver) CreateConn(ctx context.Context, name string, config ConsumerConfig, _ *inbound.Runtime) (*amqp.Connection, error) {
 	observe := d.Observe
 	if observe == nil {
 		obs, err := connstate.NewOTelObserver(componentName, common.System)
@@ -73,5 +74,5 @@ func (d DefaultDriver) CreateConn(ctx context.Context, name string, c ConsumerCo
 		}
 		observe = obs
 	}
-	return common.Dial(ctx, name, c.ConnConfig, observe)
+	return common.Dial(ctx, name, config.ConnConfig, observe)
 }

@@ -3,12 +3,12 @@
 [English](README.md) | [中文](README_CN.md)
 
 One raw-TCP server whose line handler is bound by the application's
-`RegisterFunc` with `SetHandler`.
+`Server` bean with `SetHandler` on `Instance.TCP`.
 
 ## What it teaches
 
-**1. `Server.TCP()` is the native server.** The `RegisterFunc` receives it and
-attaches the handler; the starter binds nothing.
+**1. `Instance.TCP` is the native server.** The `Server` bean calls `NewInstance`,
+receives it and attaches the handler; the starter binds nothing.
 
 **2. The handler owns the connection.** It reads newline-terminated lines,
 echoes them, and closes the `*gtcp.Conn` when the peer disconnects.

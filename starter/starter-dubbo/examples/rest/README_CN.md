@@ -6,7 +6,7 @@
 —— 的 [Dubbo-go](https://dubbo.apache.org/zh-cn/overview/mannual/golang-sdk/)
 `GreetService` 示例,并通过可复用的 **starter-dubbo** 库以 Go-Spring 的方式装配:
 `spring.dubbo.global.config-file` 指向原生 `dubbogo.yaml`(应用身份、注册中心、metrics 与
-tracing 都在文件里配置),provider 提供 `RegisterFunc`,`gs.Run()` 驱动条目对应的
+tracing 都在文件里配置),provider 提供 `Server` bean,`gs.Run()` 驱动条目对应的
 `gs.Server` bean 的生命周期。
 
 与 [`../observability-stack`](../observability-stack) 的 Triple 版本不同:REST 没有 protobuf IDL,也没有
@@ -49,7 +49,7 @@ provider 与 consumer 用同一份 `RestServiceConfig` 固定 verb/path 映射�
 starter/starter-dubbo/examples/rest/
 ├── idl/greet.go             # 「IDL」:接口名、方法名、HTTP 动词/路径/查询键常量
 ├── idl/gen-code.sh          # no-op —— REST 无 IDL codegen
-├── provider/handler.go      # GreetProvider(Go 结构体)+ RestServiceConfig + RegisterFunc(服务注册;registry/metrics/tracing 来自 conf/dubbogo.yaml)
+├── provider/handler.go      # GreetProvider(Go 结构体)+ RestServiceConfig + Server bean(服务注册;registry/metrics/tracing 来自 conf/dubbogo.yaml)
 ├── provider/main.go         # gs.Run(),长驻并注册到 etcd
 ├── consumer/main.go         # 注册 RestServiceConfig + gs 装配的消费方:starter 的 client + 一个 reference bean
 ├── provider/conf/app.properties  # provider 配置(监听地址 + 日志文件 + 原生配置文件)

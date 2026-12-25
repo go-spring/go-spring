@@ -30,13 +30,13 @@ run() {
 }
 
 run_file() {
-    run config-file starter/starter-config-file/example/check.sh
+    run config-file starter/starter-config-file/examples/basic/check.sh
 }
 
 run_nacos() {
-    run nacos-config starter/starter-config-nacos/example/check.sh
-    run nacos-discovery starter/starter-discovery-nacos/example/check.sh
-    run nacos-governance starter/starter-governance-nacos/example/check.sh
+    run nacos-config starter/starter-config-nacos/examples/basic/check.sh
+    run nacos-discovery starter/starter-discovery-nacos/examples/basic/check.sh
+    run nacos-governance starter/starter-governance-nacos/examples/basic/check.sh
 }
 
 run_polaris() {
@@ -47,15 +47,15 @@ run_polaris() {
 }
 
 run_consul() {
-    run consul-config starter/starter-config-consul/example/check.sh
-    run consul-discovery starter/starter-discovery-consul/example/check.sh
-    run consul-governance starter/starter-governance-consul/example/check.sh
+    run consul-config starter/starter-config-consul/examples/basic/check.sh
+    run consul-discovery starter/starter-discovery-consul/examples/basic/check.sh
+    run consul-governance starter/starter-governance-consul/examples/basic/check.sh
 }
 
 run_etcd() {
-    run etcd-config starter/starter-config-etcd/example/check.sh
-    run etcd-discovery starter/starter-discovery-etcd/example/check.sh
-    run etcd-governance starter/starter-governance-etcd/example/check.sh
+    run etcd-config starter/starter-config-etcd/examples/basic/check.sh
+    run etcd-discovery starter/starter-discovery-etcd/examples/basic/check.sh
+    run etcd-governance starter/starter-governance-etcd/examples/basic/check.sh
 }
 
 run_e2e_http() {

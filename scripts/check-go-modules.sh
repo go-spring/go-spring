@@ -94,18 +94,21 @@ run_smoke_tests() {
     echo "Starter example smoke tests"
     print_separator
     local example_dir rel dir
-    # Production starters live under starter/*/example and experimental starters
-    # under starter/experimental/*/example; both are smoke-tested here. A starter
-    # with several examples keeps them as starter/*/examples/<topic>, one module
-    # per topic, and each is smoke-tested on its own. Examples that need a
+    # Every example lives under its starter's examples/ directory, one module
+    # per topic: starter/<name>/examples/<topic>, experimental starters under
+    # starter/experimental/<name>/examples/<topic>, and a starter split into
+    # sub-starters (go-zero, goframe, kratos) under each sub-starter's own
+    # examples/<topic>. Each is smoke-tested on its own. Examples that need a
     # backing service ship a docker-gated check.sh (or scripts/smoke-test.sh),
     # which skips gracefully when docker is unavailable.
-    for example_dir in "${REPO_ROOT}"/starter/*/example "${REPO_ROOT}"/starter/*/examples/* \
-        "${REPO_ROOT}"/starter/experimental/*/example \
-        "${REPO_ROOT}"/starter/starter-go-zero/*/example "${REPO_ROOT}"/starter/starter-goframe/*/example; do
+    for example_dir in "${REPO_ROOT}"/starter/*/examples/* \
+        "${REPO_ROOT}"/starter/experimental/*/examples/* \
+        "${REPO_ROOT}"/starter/starter-go-zero/*/examples/* \
+        "${REPO_ROOT}"/starter/starter-goframe/*/examples/* \
+        "${REPO_ROOT}"/starter/starter-kratos/*/examples/*; do
         [ -d "${example_dir}" ] || continue
-        rel="${example_dir#"${REPO_ROOT}"/}"   # starter/<name>/example | starter/<name>/examples/<topic>
-        dir="${rel%/example}"                  # starter/<name> | starter/<name>/examples/<topic>
+        rel="${example_dir#"${REPO_ROOT}"/}"   # starter/<name>/examples/<topic>
+        dir="${rel}"
         if [ -x "${example_dir}/check.sh" ]; then
             echo "Running ${dir} (custom check.sh)..."
             if "${example_dir}/check.sh"; then

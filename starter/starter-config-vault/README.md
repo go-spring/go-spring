@@ -88,7 +88,7 @@ type Demo struct {
 
 When the secret changes, the provider's polling watcher triggers an application
 property refresh, and all bound `gs.Dync` fields are updated atomically. See
-[example](example/main.go) for the full write to hot-reload
+[examples/basic/poolflow.go](examples/basic/poolflow.go/main.go) for the full write to hot-reload
 flow.
 
 ## Property-level decryption
@@ -122,7 +122,7 @@ conf.RegisterDecryptDriver("kms", func() (decrypt.Decryptor, error) { ... })
 ```
 
 This works with any config source (local files, Vault, Nacos, ...); the Vault
-example ships an `ENC(...)` value end-to-end.
+examples/basic/poolflow.go ships an `ENC(...)` value end-to-end.
 
 ## How It Works
 

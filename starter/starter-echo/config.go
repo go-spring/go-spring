@@ -17,27 +17,11 @@
 package StarterEcho
 
 import (
-	"time"
-
-	"go-spring.org/cloud/security"
+	"go-spring.org/cloud/httpserver"
 )
 
-// Config is one Echo server instance's listen and transport settings, bound
-// from ${spring.echo.<name>}. Addr must be explicitly configured; the instance
-// does not exist without it. TLS carries server semantics: cert-file/key-file is
-// the server pair and ca-file requires and verifies client certificates.
+// Config is one Echo server instance's configuration under ${spring.echo.<name>}.
+// Addr is required.
 type Config struct {
-	// RegisterFunc names the [RegisterFunc] bean that registers this instance's
-	// routes. Empty means the single RegisterFunc bean in the container — fine
-	// while it is the only one, an error once the application contributes several
-	// (then name the one to use). Naming a bean that does not exist fails
-	// construction. One bean may serve several instances when its function
-	// dispatches on the name it is handed.
-	RegisterFunc string `value:"${register-func:=}"`
-
-	Addr         string             `value:"${addr}" expr:"$ != ''"`
-	ReadTimeout  time.Duration      `value:"${read-timeout:=5s}"`
-	WriteTimeout time.Duration      `value:"${write-timeout:=5s}"`
-	IdleTimeout  time.Duration      `value:"${idle-timeout:=60s}"`
-	TLS          security.TLSConfig `value:"${tls}"`
+	httpserver.TransportConfig
 }

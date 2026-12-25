@@ -18,8 +18,8 @@ package StarterGRPCClient
 
 import (
 	"go-spring.org/cloud/discovery"
-	"go-spring.org/cloud/governance"
 	"go-spring.org/cloud/governance/capability/label"
+	"go-spring.org/cloud/governance/dataplane/outbound"
 	"go-spring.org/cloud/governance/dataplane/outbound/loadbalance"
 	"google.golang.org/grpc"
 )
@@ -47,7 +47,7 @@ type Client struct {
 // NewClient builds the dialer over the runtime's authorities. The runtime bean is
 // provided by cloud/governance, whose control-plane roots arm its authorities, so it
 // is always present when the module is linked.
-func NewClient(runtime *governance.Runtime) (*Client, error) {
+func NewClient(runtime *outbound.Runtime) (*Client, error) {
 	return NewClientFrom(runtime.Directory, runtime.LoadBalance), nil
 }
 

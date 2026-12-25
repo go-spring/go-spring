@@ -38,5 +38,5 @@ type Web struct {
 Switching this instance to Redis is `backend=redis` plus that backend's keys
 (`client`, `key-prefix`) and a blank import of starter-session-redis.
 
-See [cloud/experimental/session/example](../../../cloud/experimental/session/example/)
+See [cloud/experimental/session/examples/basic](../../../cloud/experimental/session/examples/basic/)
 for a complete starter-shaped demo over this backend.

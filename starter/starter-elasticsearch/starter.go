@@ -20,7 +20,7 @@ import (
 	"context"
 
 	"go-spring.org/cloud/actuator/health"
-	"go-spring.org/cloud/governance"
+	"go-spring.org/cloud/governance/dataplane/outbound"
 	"go-spring.org/log"
 	"go-spring.org/spring/conf"
 	"go-spring.org/spring/gs"
@@ -46,7 +46,7 @@ func init() {
 	// is never nil. Which Driver an instance uses is the config's call: an
 	// application that contributes its own names it in the entry's ${driver}
 	// key; nothing is displaced implicitly.
-	gs.Provide(func() Driver { return DefaultDriver{} }).Name("elasticsearch.driver")
+	gs.Provide(func() Driver { return DefaultDriver{} }).Name("DefaultDriver")
 
 	// Register one Elasticsearch client per entry under
 	// "${spring.elasticsearch}". The prefix names the implementation, so every
@@ -55,7 +55,12 @@ func init() {
 	// can be paired with a health.Indicator registered under the same name — and
 	// to attach the file:line of this registration to the bean for diagnostics.
 	gs.Module(gs.OnProperty("spring.elasticsearch"), func(r gs.BeanProvider, p flatten.Storage) error {
-		return conf.BindEach(p, "${spring.elasticsearch}", func(name string, c Config) error {
+		// `default-driver` is the one family-level key beside the entries: hidden
+		// from the binder through this Storage view, it reaches the entries as
+		// the `driver` tag's default. `${spring.elasticsearch:=}`: a baseline that sets it
+		// for every app must not fail the apps that have no entry at all.
+		p = flatten.WithoutMapKeys(p, "spring.elasticsearch", []string{"default-driver"})
+		return conf.BindEach(p, "${spring.elasticsearch:=}", func(name string, c Config) error {
 			// The wrapper bean is assembled complete by the ctor: identity and
 			// governance are applied while the Driver builds it, and Destroy tears
 			// down the executor. The entry's ${discovery} label is bound directly
@@ -115,7 +120,16 @@ func init() {
 // container supplies it via the runtime, so a center without one fails
 // at construction.
 func newClient(ctx *gs.ContextProvider, name string, c Config, d Driver,
-	runtime *governance.Runtime) (*Client, error) {
+	runtime *outbound.Runtime) (*Client, error) {
+	// When in-process discovery owns the node list, a configured addresses list
+	// can never take effect — say so instead of dropping it silently. (In mesh
+	// mode the sidecar owns discovery, so it is the service-name that is
+	// ignored; that is the documented, shared-config case and stays quiet.)
+	if runtime != nil && runtime.UsesDiscovery(c.ServiceName) && len(c.Addresses) > 0 {
+		log.Warn(ctx.Context, log.TagAppDef, "elasticsearch: addresses is ignored for an instance with a service-name: node addresses are resolved via service discovery",
+			log.Strings("addresses", c.Addresses),
+			log.String("service_name", c.ServiceName))
+	}
 	client, err := d.CreateClient(ctx.Context, name, c, runtime)
 	if err != nil {
 		return nil, errutil.Explain(err, "failed to create elasticsearch client")

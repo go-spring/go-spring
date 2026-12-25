@@ -27,12 +27,12 @@ import (
 	"sync/atomic"
 
 	"go-spring.org/cloud/discovery"
-	"go-spring.org/cloud/governance"
 	"go-spring.org/cloud/governance/capability/ratelimit"
-	"go-spring.org/cloud/security"
+	"go-spring.org/cloud/governance/dataplane/outbound"
 	"go-spring.org/cloud/governance/dataplane/outbound/chain"
 	"go-spring.org/cloud/governance/dataplane/outbound/loadbalance"
 	"go-spring.org/cloud/governance/dataplane/outbound/resilience"
+	"go-spring.org/cloud/security"
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	"go-spring.org/stdlib/errutil"
@@ -117,7 +117,7 @@ type RouteTable struct {
 	// already observed (the center composes the observe layer, so this package no
 	// longer names observability). lbMgr is the authority each route's
 	// endpoint-selection chain registers with for strategy + suspension.
-	ctr   *governance.Runtime
+	ctr   *outbound.Runtime
 	lbMgr *loadbalance.Manager
 
 	// factories are the limiter kinds the container contributed — the one path
@@ -173,7 +173,7 @@ type chainEntry struct {
 // to the fallback there is nothing to reject, but it is reported at startup
 // rather than swallowed.
 func newRouteTable(ctx *gs.ContextProvider, o Observer,
-	runtime *governance.Runtime, factories *ratelimit.Factory) (*RouteTable, error) {
+	runtime *outbound.Runtime, factories *ratelimit.Factory) (*RouteTable, error) {
 	if factories == nil {
 		return nil, errutil.Explain(nil, "gateway: route table requires a non-nil ratelimit.Factory")
 	}

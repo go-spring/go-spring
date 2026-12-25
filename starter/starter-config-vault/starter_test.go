@@ -31,6 +31,7 @@ import (
 	"time"
 
 	"github.com/hashicorp/vault/api"
+	"go-spring.org/cloud/actuator/refresh"
 	"go-spring.org/stdlib/testing/assert"
 )
 
@@ -423,4 +424,28 @@ func TestReadSecretThroughFakeClient(t *testing.T) {
 	assert.That(t, err).Nil()
 	assert.That(t, data["greeting"]).Equal("hi")
 	assert.That(t, f.reads).Equal(1)
+}
+
+// TestLoadRecordsRefreshReport pins the refresh-report wiring: Load records the
+// source, the delivered version and a ready state.
+func TestLoadRecordsRefreshReport(t *testing.T) {
+	f := newFakeVault()
+	defer f.Close()
+	f.mu.Lock()
+	f.kv2["secret/app"] = map[string]any{"k": "v"}
+	f.mu.Unlock()
+
+	c := newVaultCtrl()
+	defer c.Close()
+	src := f.source("secret", "app") + "&kvVersion=2"
+	m, err := c.Load(context.Background(), false, src)
+	assert.That(t, err).Nil()
+
+	reps := c.Reports()
+	assert.That(t, len(reps)).Equal(1)
+	r := reps[0]
+	assert.That(t, r.Item).Equal("config")
+	assert.That(t, r.Source).Equal(redactSource(src))
+	assert.That(t, r.Version).Equal(refresh.MapVersion(m))
+	assert.That(t, r.State).Equal(refresh.StateReady)
 }

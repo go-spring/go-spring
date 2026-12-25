@@ -63,7 +63,7 @@ func TestWiring_MissingClientNameFailsStartup(t *testing.T) {
 // still there (ratelimit's own starter registers them), so a rule that names
 // none of this starter's kinds stays local.
 func TestWiring_NoBlockContributesNoStore(t *testing.T) {
-	gs.Web(false).Configure(func(app gs.App) {}).RunTest(t, func(ts *struct {
+	gs.Configure(func(app gs.App) {}).RunTest(t, func(ts *struct {
 		Factories *ratelimit.Factory `autowire:"?"`
 	}) {
 		if ts.Factories == nil {
@@ -84,7 +84,7 @@ func TestWiring_NoBlockContributesNoStore(t *testing.T) {
 // client). The provider now takes its client as a Lazy slot, so both wire and
 // the store can still build limiters.
 func TestWiring_CycleWithRedisClientStarter(t *testing.T) {
-	gs.Web(false).Configure(func(app gs.App) {
+	gs.Configure(func(app gs.App) {
 		// Production wiring: do not swallow construction failures.
 		app.Property("spring.force-autowire-is-nullable", "false")
 		app.Property("spring.redis.cache.backend", "redigo")

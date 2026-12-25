@@ -83,6 +83,6 @@ Press Ctrl+C to stop the service after verification.
 ```
 
 `check.sh` builds and runs the example through `scripts/smoke/lib.sh`. The example self-asserts
-both retry budgets with `gs.RunSmoke` and prints `SMOKE OK` at the end; `check.sh` requires that
+both retry budgets with `smoke.Main` and prints `SMOKE OK` at the end; `check.sh` requires that
 marker, then verifies that port 20003 no longer accepts connections after the graceful exit. Exit
 code 0 means pass. No external service is needed.

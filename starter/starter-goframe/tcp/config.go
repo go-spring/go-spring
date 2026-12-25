@@ -18,17 +18,8 @@ package StarterGoFrameTCP
 
 // Config is the goframe raw-TCP server's listen settings, bound from
 // ${spring.goframe-tcp.<name>}. Addr must be explicitly configured; the
-// server does not start without it.
+// server does not start without it. Name is passed to gtcp.NewServer.
 type Config struct {
-	// RegisterFunc names the [RegisterFunc] bean that binds this instance's
-	// handler. It is required: a configured entry without one fails at startup.
-	// Empty means the single RegisterFunc bean in the container — fine while it
-	// is the only one, an error once the application contributes several (then
-	// name the one to use). Naming a bean that does not exist fails
-	// construction. One bean may serve several instances when its function
-	// dispatches on the name it is handed.
-	RegisterFunc string `value:"${register-func:=}"`
-
 	Addr string `value:"${addr}" expr:"$ != ''"`
 	Name string `value:"${name:=goframe}"`
 }

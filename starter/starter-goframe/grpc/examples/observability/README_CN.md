@@ -16,6 +16,11 @@ SDK provider，因此每个 span 结束时立即导出。
 **3. 自测离线读回 span。** 先发一次成功调用和一次失败调用，再断言 exporter 输出
 包含标记为 `SpanKind: 2`（server）的 `example.v1.Greeter/Greet` span。
 
+**4. 配置驱动的路径是 `starter-otel`。** 手写 provider 是本示例的主题；只想拿到
+同一套自动 tracing 的应用，空导入 `starter-otel` 并设置
+`spring.observability.trace.exporter=stdout` 即可——grpcx 读取的是全局 provider，
+不需要改代码。
+
 ## 配置
 
 ```properties

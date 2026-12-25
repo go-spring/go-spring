@@ -1,8 +1,8 @@
 # starter-casbin 使用说明 — 参考手册
 
 详细使用参考。概览见 [README.md](README.md)。所有行为声明均经 starter 源码核对
-(`starter.go`、`config.go`)并锚定可自断言的 [example/](example/)
-(`example/check.sh`,零外部依赖)。**Casbin 自身语义(model 语言、policy 格式、Enforce/API、
+(`starter.go`、`config.go`)并锚定可自断言的 [examples/basic/wiring_test.go/](examples/basic/wiring_test.go/)
+(`examples/basic/wiring_test.go/check.sh`,零外部依赖)。**Casbin 自身语义(model 语言、policy 格式、Enforce/API、
 adapter、watcher)见[官方文档](https://casbin.org/docs/overview)**——以下全部是 go-spring 增量。
 
 **激活条件**:`init()` 里的 `gs.Module` 监听 `spring.casbin`——前缀即实现名,`conf.BindEach`
@@ -17,7 +17,7 @@ adapter/watcher 也是**——config 的 `adapter` / `watcher` 键是 **bean 名
 ## 1. 完整工程示例
 
 一个用 RBAC enforcer 回答鉴权问题的 HTTP 服务,通过注册的 watcher 做策略热更新。
-文件树(与 `example/` 同构):
+文件树(与 `examples/basic/wiring_test.go/` 同构):
 
 ```
 demo/
@@ -142,10 +142,10 @@ spring.casbin.rbac.watcher=local
 spring.casbin.rbac.auto-save=true
 ```
 
-**验证**(example 的 `runTest` 自断言以下全部):
+**验证**(examples/basic/wiring_test.go 的 `runTest` 自断言以下全部):
 
 ```bash
-cd example && ./check.sh                      # 退出码 0,打印 "hot reload applied"
+cd examples/basic/wiring_test.go && ./check.sh                      # 退出码 0,打印 "hot reload applied"
 go run . -manual &                            # 保持 server 存活
 curl 'http://127.0.0.1:9090/enforce?sub=alice&obj=/data&act=write'   # allow
 curl 'http://127.0.0.1:9090/enforce?sub=bob&obj=/data&act=write'     # deny
@@ -229,7 +229,7 @@ gs.Run()
 
 ## 4. 验证与故障演练
 
-### 4.1 鉴权决策演练(与 example `runTest` 一致)
+### 4.1 鉴权决策演练(与 examples/basic/wiring_test.go `runTest` 一致)
 
 ```bash
 curl '...?sub=alice&obj=/data&act=read'    # allow(admin 角色)
@@ -241,9 +241,9 @@ curl '...?sub=carol&obj=/data&act=read'    # deny(未知主体)
 
 ### 4.2 热更新演练(watcher 路径,免重启)
 
-1. 以 `-manual` 启动 example(其 `localWatcher` 代演分布式 watcher)。
+1. 以 `-manual` 启动 examples/basic/wiring_test.go(其 `localWatcher` 代演分布式 watcher)。
 2. 向底层存储追加授权:`echo 'g, carol, admin' >> <policyPath>`。
-3. 触发 watcher——example 里是 `watcher.Update()`;Redis/etcd watcher 场景由对端
+3. 触发 watcher——examples/basic/wiring_test.go 里是 `watcher.Update()`;Redis/etcd watcher 场景由对端
    调 `Update()` 完成。
 4. 再问一次:`curl '...?sub=carol&obj=/data&act=read'` → **allow**。回调在你发问前
    跑了 `LoadPolicy`(starter.go:85)。

@@ -19,6 +19,12 @@ exported when it ends.
 a failing one, then asserts the exporter output contains the
 `example.v1.Greeter/Greet` span marked `SpanKind: 2` (server).
 
+**4. The config-driven path is `starter-otel`.** Hand-writing the provider is
+what this example is about; an application that only wants the same automatic
+tracing blank-imports `starter-otel` and sets
+`spring.observability.trace.exporter=stdout` — grpcx reads whatever provider is
+global, so no code changes.
+
 ## Configuration
 
 ```properties

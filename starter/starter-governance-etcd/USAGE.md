@@ -6,7 +6,7 @@ Detailed usage reference. Overview: [README.md](README.md). Every behavior
 claim below is verified against the starter source (`starter.go`,
 `governance_test.go`), the shared transport
 [`cloud/governance/capability/source`](../../cloud/governance/capability/source),
-and the runnable, self-asserting [example](example).
+and the runnable, self-asserting [examples/basic/wiring_test.go](examples/basic/wiring_test.go).
 
 **Activation**: any `spring.governance.source` property arms the conditional
 module (`gs.OnProperty` is a **prefix** check). The `backend` entry then
@@ -50,7 +50,7 @@ services:
 
 ```go
 type demo struct {
-    Center *governance.Runtime `autowire:""`
+    Center *outbound.Runtime `autowire:""`
 }
 
 // One chain per service; the chain reads the current selection on every Pick.
@@ -61,7 +61,7 @@ chain, err := d.Center.LoadBalance.Chain(ctx,
 fmt.Println(chain.Selection().Balancer) // round_robin, then least_conn after the push
 ```
 
-**Verify** (with a local etcd, e.g. `example/docker-compose.yml`):
+**Verify** (with a local etcd, e.g. `examples/basic/wiring_test.go/docker-compose.yml`):
 
 ```bash
 docker compose up -d
@@ -71,9 +71,9 @@ etcdctl put /demo/governance/loadbalance.yaml 'balancer: least_conn'
 # no restart: the next Pick resolves least_conn
 ```
 
-The runnable [example](example) is exactly this shape: it seeds `round_robin`,
+The runnable [examples/basic/wiring_test.go](examples/basic/wiring_test.go) is exactly this shape: it seeds `round_robin`,
 publishes `least_conn` after one second, polls the chain's selection, and
-self-terminates once the flip is observed. `example/check.sh` wraps it in docker
+self-terminates once the flip is observed. `examples/basic/wiring_test.go/check.sh` wraps it in docker
 compose.
 
 ---
@@ -229,7 +229,7 @@ keeps serving. Publish an empty document to configure nothing.
 ### 4.6 Smoke test
 
 ```bash
-cd example && ./check.sh    # docker-gated: compose up etcd, run the self-asserting example
+cd examples/basic/wiring_test.go && ./check.sh    # docker-gated: compose up etcd, run the self-asserting examples/basic/wiring_test.go
 ```
 
 ---

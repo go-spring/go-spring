@@ -2,7 +2,7 @@
 
 [English](README.md) | [中文](README_CN.md)
 
-> **Support level: Tier 2** — Unit-tested with a fake clientset; the example skips without a cluster. See the [control-plane support matrix](../SUPPORT.md).
+> **Support level: Tier 2** — Unit-tested with a fake clientset; the examples/basic/wiring_test.go skips without a cluster. See the [control-plane support matrix](../SUPPORT.md).
 
 
 `starter-discovery-k8s` provides **Kubernetes-native client-side service
@@ -52,7 +52,7 @@ spring.discovery.main.cluster-domain=cluster.local
 spring.discovery.main.refresh-interval=5s
 ```
 
-EndpointSlice mode (real-time; requires RBAC — see [example/deploy/rbac.yaml](example/deploy/rbac.yaml)):
+EndpointSlice mode (real-time; requires RBAC — see [examples/basic/wiring_test.go/deploy/rbac.yaml](examples/basic/wiring_test.go/deploy/rbac.yaml)):
 
 ```properties
 spring.discovery.main.backend=k8s
@@ -65,7 +65,7 @@ spring.discovery.main.port-name=grpc
 ### 3. Consume it from a client
 
 The entry above declares the bean `main`, which is what a client
-references. For example a Redis client resolves its address through it:
+references. For examples/basic/wiring_test.go a Redis client resolves its address through it:
 
 ```properties
 spring.redis.cache.backend=redigo
@@ -74,7 +74,7 @@ spring.redis.cache.discovery=main       # this backend
 ```
 
 The Redis client now dials a live Pod of the `my-redis` Service, refreshed as
-Pods come and go. See [example/main.go](example/main.go) for resolving a
+Pods come and go. See [examples/basic/wiring_test.go/main.go](examples/basic/wiring_test.go/main.go) for resolving a
 Service directly through the injected backend bean.
 
 Do **not** set `spring.registration.service-name` / `.addr` expecting this backend
@@ -133,9 +133,9 @@ The unit tests cover both modes with a fake resolver and the client-go fake
 clientset. Full end-to-end verification needs a real cluster:
 
 ```bash
-kubectl apply -f example/deploy/demo-service.yaml   # target Deployment + headless Service
-kubectl apply -f example/deploy/rbac.yaml           # only for endpointslice mode
-# build/push an image for example/ and apply example/deploy/consumer.yaml, then:
+kubectl apply -f examples/basic/wiring_test.go/deploy/demo-service.yaml   # target Deployment + headless Service
+kubectl apply -f examples/basic/wiring_test.go/deploy/rbac.yaml           # only for endpointslice mode
+# build/push an image for examples/basic/wiring_test.go/ and apply examples/basic/wiring_test.go/deploy/consumer.yaml, then:
 kubectl logs deploy/discovery-k8s-example            # prints the resolved Pod endpoints
 kubectl scale deploy/demo --replicas=4              # candidate pool updates live
 ```

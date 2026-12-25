@@ -17,40 +17,47 @@
 package StarterGRPCServer
 
 import (
+	"go-spring.org/cloud/governance/dataplane/inbound"
+	"go-spring.org/log"
 	"go-spring.org/spring/conf"
 	"go-spring.org/spring/gs"
 	"go-spring.org/spring/starter"
+	"go-spring.org/stdlib/errutil"
 	"go-spring.org/stdlib/flatten"
 )
 
 func init() {
-	// Component declares what this starter contributes: one server instance per
-	// entry under the grpc family prefix.
 	starter.Component("grpc-server",
 		starter.Kind("grpc"),
 		starter.Claims("${spring.grpc}", ""),
 		starter.Config[Config](),
 	)
 
-	// One gs.Server bean per entry under "${spring.grpc}", named
-	// "<family>.<name>" (a process runs many server families, and the bare
-	// instance name would collide across them), exported so the
-	// application never wires the server lifecycle itself. A server bean exists
-	// only when the application contributes a [RegisterFunc]: without one there
-	// is nothing to serve.
-	gs.Module(gs.OnProperty("spring.grpc"), func(r gs.BeanProvider, p flatten.Storage) error {
-		return conf.BindEach(p, "${spring.grpc}", func(name string, c Config) error {
-			// The RegisterFunc (index 2) is selected by this entry's
-			// ${register-func} key: unset → the single RegisterFunc bean (an error
-			// when more than one is registered — then name the one to use); set →
-			// that bean name, and naming a bean that does not exist fails loud.
-			r.Provide(NewServer,
-				gs.IndexArg(0, gs.ValueArg(name)),
-				gs.IndexArg(1, gs.ValueArg(c)),
-				gs.IndexArg(2, gs.TagArg("?")),
-				gs.IndexArg(3, gs.TagArg(c.RegisterFunc)),
-			).Condition(gs.OnBean[RegisterFunc]()).Name("grpc." + name).As[gs.Server]()
+	// One server bean per configured entry, built by the [Server] bean of
+	// the same name.
+	gs.Module(gs.OnProperty("spring.grpc"), func(provider gs.BeanProvider, storage flatten.Storage) error {
+		return conf.BindEach(storage, "${spring.grpc:=}", func(name string, config Config) error {
+			provider.Provide(newServer,
+				gs.IndexArg(1, gs.ValueArg(name)),
+				gs.IndexArg(2, gs.ValueArg(config)),
+				gs.IndexArg(3, gs.TagArg(name)),
+			).Name("grpc." + name)
 			return nil
 		})
 	})
+}
+
+// newServer builds the entry's gs.Server through the [Server] bean named after
+// the entry.
+func newServer(ctx *gs.ContextProvider, name string, config Config, server Server,
+	runtime *inbound.Runtime) (gs.Server, error) {
+	instance, err := server.Build(ctx.Context, name, config, runtime)
+	if err != nil {
+		log.Error(ctx.Context, log.TagAppDef, err, "grpc create server failed")
+		return nil, errutil.Explain(err, "grpc: create server")
+	}
+	if instance == nil {
+		return nil, errutil.Explain(nil, "grpc: server bean returned a nil instance")
+	}
+	return NewServerStarter(name, instance), nil
 }

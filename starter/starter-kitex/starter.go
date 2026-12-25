@@ -17,30 +17,50 @@
 package StarterKitex
 
 import (
+	"go-spring.org/cloud/governance/dataplane/inbound"
+	"go-spring.org/log"
+	"go-spring.org/spring/conf"
 	"go-spring.org/spring/gs"
 	"go-spring.org/spring/starter"
+	"go-spring.org/stdlib/errutil"
+	"go-spring.org/stdlib/flatten"
 )
 
 func init() {
 	// Component declares what this starter contributes: one Kitex server under
 	// the spring.kitex family prefix. Kitex holds one Server per process, so
-	// like tRPC there is no instance level: the several services of a process
-	// are registered on that one server.
+	// there is no instance level: the several services of a process are
+	// registered on that one server.
 	starter.Component("kitex",
 		starter.Kind("kitex"),
 		starter.Claims("${spring.kitex}", ""),
 		starter.Config[Config](),
 	)
 
-	// One gs.Server bean under "${spring.kitex}", exported so the application
-	// never wires the server lifecycle itself. The RegisterFunc is required: a
-	// configured server without one fails at dependency resolution instead of
-	// silently serving nothing. A process with no kitex configuration registers
-	// no beans.
-	gs.Provide(NewServer,
-		gs.IndexArg(0, gs.TagArg("${spring.kitex}")),
-		gs.IndexArg(1, gs.TagArg("?")),
-	).Condition(gs.OnProperty("spring.kitex")).
-		Name("kitex").
-		As[gs.Server]()
+	// One gs.Server bean under "${spring.kitex}", built by the [Server] bean
+	// named "kitex" and exported so the application never wires the server
+	// lifecycle itself. A process with no kitex configuration registers no
+	// beans.
+	gs.Module(gs.OnProperty("spring.kitex"), func(r gs.BeanProvider, p flatten.Storage) error {
+		var c Config
+		if err := conf.Bind(p, &c, "${spring.kitex}"); err != nil {
+			return err
+		}
+		r.Provide(newServer, gs.IndexArg(1, gs.ValueArg(c)), gs.IndexArg(2, gs.TagArg("kitex"))).
+			Name("kitex")
+		return nil
+	})
+}
+
+// newServer builds the gs.Server through the [Server] bean named "kitex".
+func newServer(ctx *gs.ContextProvider, c Config, server Server, runtime *inbound.Runtime) (gs.Server, error) {
+	instance, err := server.Build(ctx.Context, "kitex", c, runtime)
+	if err != nil {
+		log.Error(ctx.Context, log.TagAppDef, err, "kitex create server failed")
+		return nil, errutil.Explain(err, "kitex: create server")
+	}
+	if instance == nil {
+		return nil, errutil.Explain(nil, "kitex: server bean returned a nil instance")
+	}
+	return NewServerStarter("kitex", instance), nil
 }

@@ -19,6 +19,8 @@ package StarterDubbo
 import (
 	dubbo "dubbo.apache.org/dubbo-go/v3"
 	"dubbo.apache.org/dubbo-go/v3/client"
+	"go-spring.org/cloud/governance/dataplane/inbound"
+	"go-spring.org/log"
 	"go-spring.org/spring/conf"
 	"go-spring.org/spring/gs"
 	"go-spring.org/spring/starter"
@@ -42,9 +44,8 @@ func init() {
 	// One process-level instance, built once and shared by every server bean
 	// and by the client bean, plus one gs.Server bean per
 	// "${spring.dubbo.server.<name>}" entry, named after that entry and
-	// exported so the application never wires the server lifecycle itself.
-	// Every configured server requires a [RegisterFunc]: without one startup
-	// fails at dependency resolution instead of silently serving nothing.
+	// exported so the application never wires the server lifecycle itself,
+	// each built by the Server bean of the same name.
 	//
 	// The module activates on the family prefix, not on the server prefix: a
 	// process that only consumes has no server entry, and it still needs the
@@ -60,6 +61,11 @@ func init() {
 		// bundle and never sees opts.
 		r.Provide(func(b *instanceBundle) *dubbo.Instance { return b.ins }).Name("dubbo.instance")
 
+		// The assembly is the standard server assembly the application's Server
+		// beans build on: the instance plus what the assembly reads from the
+		// private bundle.
+		r.Provide(func(b *instanceBundle) *Assembly { return &Assembly{b: b} }).Name("dubbo.assembly")
+
 		// One client built on the same instance, so the file's registries and
 		// consumer defaults apply. Construction does not connect: a process
 		// that never dials a typed stub never builds this bean either.
@@ -69,19 +75,29 @@ func init() {
 		// has no server entries and registers no server beans, instead of
 		// failing the bind.
 		return conf.BindEach(p, "${spring.dubbo.server:=}", func(name string, c ServerConfig) error {
-			// The bundle (index 0) is autowired by type. The RegisterFunc
-			// (index 3) is selected by this entry's ${register-func} key: unset →
-			// the single RegisterFunc bean (an error when more than one is
-			// registered — then name the one to use); set → that bean name, and
-			// naming a bean that does not exist fails loud.
 			r.Provide(newServer,
 				gs.IndexArg(1, gs.ValueArg(name)),
 				gs.IndexArg(2, gs.ValueArg(c)),
-				gs.IndexArg(3, gs.TagArg(c.RegisterFunc)),
-			).Name(name).As[gs.Server]()
+				gs.IndexArg(3, gs.TagArg(name)),
+			).Name(name)
 			return nil
 		})
 	})
+}
+
+// newServer builds the entry's gs.Server through the [Server] bean named after
+// the entry.
+func newServer(ctx *gs.ContextProvider, name string, c ServerConfig, server Server,
+	runtime *inbound.Runtime) (gs.Server, error) {
+	instance, err := server.Build(ctx.Context, name, c, runtime)
+	if err != nil {
+		log.Error(ctx.Context, log.TagAppDef, err, "dubbo create server failed")
+		return nil, errutil.Explain(err, "dubbo: create server")
+	}
+	if instance == nil {
+		return nil, errutil.Explain(nil, "dubbo: server bean returned a nil instance")
+	}
+	return NewServerStarter(name, instance), nil
 }
 
 // instanceBundle keeps the native instance together with the live

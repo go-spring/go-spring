@@ -4,7 +4,7 @@
 
 ## 展示内容
 
-通过 kratos 原生 `tracing` 与 `metrics` middleware 接入 OpenTelemetry，在 `RegisterFunc` 里用 `s.GRPC().Use` 装到 transport 上。tracer provider 把 span 写入内存 exporter，manual metric reader 收集 counter；二者在应用启动前设为 OTel 全局，因此完全离线。
+通过 kratos 原生 `tracing` 与 `metrics` middleware 接入 OpenTelemetry，在 `Server` bean 里用 `Instance.GRPC.Use` 装到 transport 上。tracer provider 把 span 写入内存 exporter，manual metric reader 收集 counter；二者在应用启动前设为 OTel 全局，因此完全离线。
 
 ## 配置
 
@@ -14,7 +14,6 @@ spring.http.server.enabled=false
 
 spring.kratos-grpc.api.addr=127.0.0.1:18131
 spring.kratos-grpc.api.name=kratos-observability
-spring.kratos-grpc.api.register-func=apiRegister
 ```
 
 ## 手动验证
@@ -23,7 +22,7 @@ spring.kratos-grpc.api.register-func=apiRegister
 grpcurl -plaintext -d '{"value":"x"}' 127.0.0.1:18131 obs.Echo/Echo
 ```
 
-`RunSmoke` 支持 `-manual`，保持进程运行以便交互验证：
+`smoke.Main` 支持 `-manual`，保持进程运行以便交互验证：
 
 ```bash
 go run . -manual

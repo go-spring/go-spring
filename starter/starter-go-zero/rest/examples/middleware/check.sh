@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
 # Smoke test for starter-go-zero/rest middleware. The example installs its own
-# middleware through RegisterFunc, proves it ran and that go-zero's built-in
+# middleware through its Server bean, proves it ran and that go-zero's built-in
 # recovery handles a panic, then exits non-zero on failure. No external service
 # is needed.
 #

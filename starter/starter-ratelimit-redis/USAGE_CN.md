@@ -5,7 +5,7 @@
 详尽使用参考。概览见 [README_CN.md](README_CN.md)。下文所有行为声明均对照 starter 源码
 （`starter.go`、`config.go`）、`cloud/redis` 家族令牌桶计数器实现、
 把存储送到 driver bean 的 [governance 装配](../../../cloud/governance/starter.go) 以及
-自校验的 [example/](example)（`example/check.sh`）核实。限流语义本身记在
+自校验的 [examples/basic/wiring_test.go/](examples/basic/wiring_test.go)（`examples/basic/wiring_test.go/check.sh`）核实。限流语义本身记在
 `cloud/governance/dataplane/outbound/resilience`——本文只写本 starter 的增量。
 
 **激活方式**：任一 `spring.redis-ratelimit.*` 键即武装 starter 的 module。`redis-ratelimit`
@@ -133,7 +133,7 @@ spring:
 规则对被匹配的 service 完整取代 `spring.governance.client.resilience`（不做逐字段合并），所以规则要带上该 service
 需要的全部参数。
 
-**验证**（本地 Redis，例如 `example/docker-compose.yml`）：
+**验证**（本地 Redis，例如 `examples/basic/wiring_test.go/docker-compose.yml`）：
 
 ```bash
 go run . &
@@ -141,7 +141,7 @@ for i in $(seq 1 10); do curl -s -o/dev/null -w '%{http_code}\n' localhost:9090/
 # 前 5 个（burst）→ 200，其余 → 429；/b/ 花的是同一个预算
 ```
 
-可运行的 [example/](example) 断言共享预算与补充；`example/check.sh` 用 docker compose 包起来。
+可运行的 [examples/basic/wiring_test.go/](examples/basic/wiring_test.go) 断言共享预算与补充；`examples/basic/wiring_test.go/check.sh` 用 docker compose 包起来。
 
 ---
 
@@ -252,7 +252,7 @@ spring.gateway.route.api.filters=rateLimit(rate=100)
 ### 4.5 冒烟测试
 
 ```bash
-cd example && ./check.sh    # docker 门控：compose 起 redis，跑自断言示例
+cd examples/basic/wiring_test.go && ./check.sh    # docker 门控：compose 起 redis，跑自断言示例
 ```
 
 ---

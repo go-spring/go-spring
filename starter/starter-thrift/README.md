@@ -2,20 +2,27 @@
 
 [English](README.md) | [中文](README_CN.md)
 
-`starter-thrift` turns each `${spring.thrift.<name>}` entry into one Thrift server bean exported as
-a `gs.Server`. The starter owns the server lifecycle (listener, wire settings, TLS) and builds the
-standard assembly; the application supplies a `RegisterFunc` bean that binds its processor.
+Runs Thrift inside a Go-Spring application: one server per configured entry. The starter
+decides which servers exist, where they listen and how they speak the wire; the application's
+`Server` bean builds each server and binds its processor. Design notes live in the package
+docs (`go doc go-spring.org/starter-thrift`).
+
+## Quick start
 
 ```go
-import StarterThrift "go-spring.org/starter-thrift"
+type apiServer struct{ svc *EchoService }
+
+func (s *apiServer) Build(ctx context.Context, name string, config StarterThrift.Config, runtime *inbound.Runtime) (*StarterThrift.Instance, error) {
+	instance, err := StarterThrift.NewInstance(config)
+	if err != nil {
+		return nil, err
+	}
+	instance.Processor = proto.NewEchoServiceProcessor(s.svc)
+	return instance, nil
+}
 
 func init() {
-	gs.Provide(func() StarterThrift.RegisterFunc {
-		return func(name string, s *StarterThrift.Server) error {
-			s.SetProcessor(proto.NewEchoServiceProcessor(&EchoService{}))
-			return nil
-		}
-	})
+	gs.Provide(func(svc *EchoService) StarterThrift.Server { return &apiServer{svc} }).Name("api")
 }
 ```
 
@@ -23,43 +30,79 @@ func init() {
 spring.thrift.api.addr=:9292
 ```
 
-A single `RegisterFunc` bean serves every instance; dispatch on the `name` it is handed when
-they differ. Without a `RegisterFunc` bean the starter creates no server.
-
 ## Configuration
 
-Per instance, under `spring.thrift.<name>`:
+### `spring.thrift.<name>` — one server
 
 | Key | Default | Description |
 | --- | --- | --- |
-| `register-func` | — | Name of the `RegisterFunc` bean that binds this instance's processor. Empty means the single `RegisterFunc` bean in the container — fine while it is the only one; once several exist, an empty key is an ambiguity error, so name the bean to use |
-| `addr` | — (required) | Listen address; the instance does not exist without it |
-| `client-timeout` | `0` | Per-connection client socket timeout (`0` = none) |
-| `protocol` | `binary` | Wire protocol: `binary` / `compact` / `json` / `header` |
-| `transport` | `none` | Transport wrapper: `none` (raw socket) / `buffered` / `framed` |
-| `buffer-size` | `4096` | Buffer size for `buffered`, max frame size for `framed` |
-| `tls.enabled` | `false` | Serve TLS |
-| `tls.cert-file` | | Server certificate |
-| `tls.key-file` | | Server private key |
-| `tls.ca-file` | | Trusted client CAs; when set, client certificates are required (mTLS) |
+| `spring.thrift.<name>.addr` | — (required) | listen address; the server does not exist without it |
+| `spring.thrift.<name>.client-timeout` | `0` | per-connection client socket timeout (`0` = none) |
+| `spring.thrift.<name>.protocol` | `binary` | wire protocol: `binary` / `compact` / `json` / `header` |
+| `spring.thrift.<name>.transport` | `none` | transport wrapper: `none` (raw socket) / `buffered` / `framed` |
+| `spring.thrift.<name>.buffer-size` | `4096` | buffer size for `buffered`, max frame size for `framed` |
+| `spring.thrift.<name>.tls.enabled` | `false` | serve TLS |
+| `spring.thrift.<name>.tls.cert-file` | | server certificate |
+| `spring.thrift.<name>.tls.key-file` | | server private key |
+| `spring.thrift.<name>.tls.ca-file` | | trusted client CA; when set, client certificates are required (mTLS) |
+
+The server bean is named `<name>`.
 
 Protocol and transport must match the client; a mismatch corrupts the wire.
 
-## Registering the processor
+## Building the server
 
-`RegisterFunc` receives the live `*Server` and binds the processor it will serve through
-`Server.SetProcessor`. The address, protocol, transport and TLS stay in `Config`, owned by the
-starter. A `RegisterFunc` that binds no processor fails at `Run`; interceptors and policy around
-the processor are the application's concern, and `Server.Processor()` exposes an already-bound
-processor for wrapping.
+`Server` is the only code seam:
+
+```go
+type Server interface {
+	Build(ctx context.Context, name string, config Config, runtime *inbound.Runtime) (*Instance, error)
+}
+```
+
+It is called once per entry with the entry's name and `Config`, and returns the server
+ready to serve; the starter wraps it as the entry's `ServerStarter`, which owns the
+lifecycle. Every entry `spring.thrift.<name>` requires exactly one `Server` bean, named
+`<name>`; an entry without one fails construction. There is no selection key. The bundled
+`NewInstance` — the standard assembly of `Config` with its protocol and transport names
+validated — is not registered as a bean; an application's `Server` bean calls it inside
+`Build` and binds its processor on what comes back. Because `Server` is a bean type, it
+injects whatever the processor needs.
+
+Two customization shapes:
+
+- **ADD to the default.** Call `NewInstance`, then set `Instance.Processor` to your
+  processor, or to a decorator around the generated one. This is the quick-start shape.
+- **REPLACE.** Build the `Instance` your own way — `&Instance{Config: config, Processor: proc}` —
+  and return it from your `Server` bean. You own the `Config` the TSimpleServer is built
+  from; the lifecycle stays with the starter (`Run` listens after the ready signal, `Stop`
+  interrupts).
+
+Per-server differences live in `Config`; a server with a different processor is a different
+`Server` bean. Never branch on `name` inside a `Server` bean —
+`scripts/check-driver-name.sh` rejects it.
+
+## Examples
+
+| Directory | What it shows |
+| --- | --- |
+| [`examples/basic/wiring_test.go`](examples/basic/wiring_test.go/) | the simplest shape: one server, one `Server` bean, the generated `EchoService` processor wrapped in a logging decorator; compact protocol over framed transport, matched by the client |
 
 ## Lifecycle
 
-An unknown protocol or transport fails at construction. `Run` binds the listener before the
-readiness signal (a port conflict or a bad TLS block fails there) and serves after it; `Stop`
-interrupts the accept loop and waits for in-flight connections with `TSimpleServer.Stop`.
+An unknown protocol or transport, or an error from the `Server`, fails at construction.
+An instance with no processor fails at `Run`. `Run` assembles the TSimpleServer, waits for
+the readiness signal and then listens — a port conflict or a bad TLS block fails there —
+and serves until `Stop` interrupts the accept loop and waits for in-flight connections.
 
-## What lives in the application
+## Limits worth knowing
 
-Processor middleware (logging, recovery, tracing, metrics), the processor itself and governance
-are not built in. Add them in your `RegisterFunc`.
+- **No policy is built in.** Processor middleware, tracing, metrics, access logs and
+  governance belong to the application's `Server`, which means them.
+- **The wire settings are a contract with the client.** Protocol and transport must match;
+  a mismatch corrupts the wire.
+- **The TLS block is read when `Run` builds the transport, not at construction.** `cert-file` and
+  `key-file` are the server pair; `ca-file` means mTLS, requiring and verifying client
+  certificates.
+- **Two server starters in one process must not share a port.** The application assigns
+  non-conflicting addresses.

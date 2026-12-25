@@ -3,21 +3,19 @@
 [English](README.md) | [中文](README_CN.md)
 
 TLS in zrpc is not a `RpcServerConf` field: it is a `grpc.Creds` server option.
-It therefore comes from the starter's native-options hook, `OptionsFunc`, while
-the config file owns the rest of the server:
+It therefore comes from the `Server` bean, which hands it to `NewInstance`,
+while the config file owns the rest of the server:
 
 ```go
-gs.Provide(func() StarterGoZeroZRPC.OptionsFunc {
-	return func(StarterGoZeroZRPC.Config) ([]grpc.ServerOption, error) {
-		cert, err := tls.LoadX509KeyPair(serverCert, serverKey)
-		if err != nil {
-			return nil, err
-		}
-		return []grpc.ServerOption{grpc.Creds(credentials.NewTLS(&tls.Config{
-			Certificates: []tls.Certificate{cert},
-		}))}, nil
+func (apiServer) Build(_ context.Context, _ string, config StarterGoZeroZRPC.Config, _ *inbound.Runtime) (*StarterGoZeroZRPC.Instance, error) {
+	cert, err := tls.LoadX509KeyPair(tlsCertFiles.serverCert, tlsCertFiles.serverKey)
+	if err != nil {
+		return nil, err
 	}
-})
+	return StarterGoZeroZRPC.NewInstance(config, nil, register, grpc.Creds(credentials.NewTLS(&tls.Config{
+		Certificates: []tls.Certificate{cert},
+	})))
+}
 ```
 
 The certificates are generated before wiring, so nothing secret is committed.

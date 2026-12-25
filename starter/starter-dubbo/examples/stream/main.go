@@ -16,7 +16,7 @@
 
 // Command example is starter-dubbo's streaming example: one Triple RPC in each
 // streaming mode — server streaming, client streaming and bidirectional
-// streaming. The starter registers no service, so the RegisterFunc registers
+// streaming. The starter registers no service, so the Server bean registers
 // the generated handler; the streaming methods are ordinary server.MethodInfo
 // entries produced by protoc-gen-go-triple.
 //
@@ -29,21 +29,18 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net"
-	"os"
-	"path/filepath"
-	"runtime"
 	"time"
 
 	"dubbo.apache.org/dubbo-go/v3/client"
-	"dubbo.apache.org/dubbo-go/v3/server"
+	"go-spring.org/cloud/governance/dataplane/inbound"
+	"go-spring.org/cloud/smoke"
 	"go-spring.org/spring/gs"
 	StarterDubbo "go-spring.org/starter-dubbo"
 	streampb "go-spring.org/starter-dubbo/examples/stream/idl/proto"
 )
 
 // smokeClient is the starter's *client.Client, captured when the container
-// wires the bean below. RunSmoke starts the check before wiring completes, so
+// wires the bean below. smoke.Main starts the check before wiring completes, so
 // dialClient waits for it. Exporting the bean as a Rooter is what makes an
 // otherwise uninjected bean get built at all.
 var smokeClient *client.Client
@@ -51,29 +48,37 @@ var smokeClient *client.Client
 type clientRef struct{}
 
 func dialClient() *client.Client {
-	start := time.Now()
-	for smokeClient == nil {
-		if time.Since(start) > 30*time.Second {
-			fail("starter client bean was never constructed")
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
+	smoke.Until(func() bool { return smokeClient != nil }, 30*time.Second, "starter client bean to be wired")
 	return smokeClient
 }
 
 func init() {
-	// The starter registers no service: this RegisterFunc registers the
+	// The starter registers no service: the Server bean named after the entry registers the
 	// generated streaming handler.
-	gs.Provide(func() StarterDubbo.RegisterFunc {
-		return func(_ string, s *server.Server) error {
-			return streampb.RegisterNumbersHandler(s, &NumbersProvider{})
-		}
-	})
+	gs.Provide(func(asm *StarterDubbo.Assembly) StarterDubbo.Server { return &apiServer{asm: asm} }).Name("stream")
 
 	gs.Provide(func(cli *client.Client) *clientRef {
 		smokeClient = cli
 		return &clientRef{}
 	}).As[gs.Rooter]()
+}
+
+// apiServer registers this example's services on a server built by
+// Assembly.NewServer.
+type apiServer struct {
+	asm *StarterDubbo.Assembly
+}
+
+func (s *apiServer) Build(ctx context.Context, name string, config StarterDubbo.ServerConfig, _ *inbound.Runtime) (*StarterDubbo.Instance, error) {
+	instance, err := s.asm.NewServer(name, config)
+	if err != nil {
+		return nil, err
+	}
+	n := instance.Native
+	if err := streampb.RegisterNumbersHandler(n, &NumbersProvider{}); err != nil {
+		return nil, err
+	}
+	return instance, nil
 }
 
 // NumbersProvider implements the Numbers service defined in stream.proto.
@@ -125,7 +130,7 @@ func (p *NumbersProvider) Talk(_ context.Context, stream streampb.Numbers_TalkSe
 const addr = "127.0.0.1:20000"
 
 func main() {
-	gs.RunSmoke(func() {
+	smoke.Main(func() {
 		runTest()
 	}, "Follow the README commands in another terminal.")
 }
@@ -135,7 +140,7 @@ func main() {
 // server has finished wiring.
 func runTest() {
 	ctx := context.Background()
-	waitForServer(addr)
+	smoke.WaitPort(addr, 5*time.Second)
 	svc := dial(addr)
 
 	// Server streaming: Recv returns false once the server has closed the
@@ -148,13 +153,13 @@ func runTest() {
 		got = append(got, count.Msg().Value)
 	}
 	if err := count.Err(); err != nil {
-		fail("Count recv: %v", err)
+		smoke.Fail("Count recv: %v", err)
 	}
 	if fmt.Sprint(got) != "[1 2 3 4 5]" {
-		fail("Count: got %v, want 1..5", got)
+		smoke.Fail("Count: got %v, want 1..5", got)
 	}
 	if err := count.Close(); err != nil {
-		fail("Count close: %v", err)
+		smoke.Fail("Count close: %v", err)
 	}
 	fmt.Println("server streaming, Count(5) delivered:", got)
 
@@ -165,15 +170,15 @@ func runTest() {
 	})
 	for i := int32(1); i <= 10; i++ {
 		if err := sum.Send(&streampb.Number{Value: i}); err != nil {
-			fail("Sum send: %v", err)
+			smoke.Fail("Sum send: %v", err)
 		}
 	}
 	rsp, err := sum.CloseAndRecv()
 	if err != nil {
-		fail("Sum CloseAndRecv: %v", err)
+		smoke.Fail("Sum CloseAndRecv: %v", err)
 	}
 	if rsp.Sum != 55 || rsp.Count != 10 {
-		fail("Sum: got %d over %d, want 55 over 10", rsp.Sum, rsp.Count)
+		smoke.Fail("Sum: got %d over %d, want 55 over 10", rsp.Sum, rsp.Count)
 	}
 	fmt.Printf("client streaming, Sum(1..10) = %d over %d messages\n", rsp.Sum, rsp.Count)
 
@@ -185,11 +190,11 @@ func runTest() {
 	})
 	for _, text := range []string{"one", "two", "three"} {
 		if err := talk.Send(&streampb.Line{Text: text, Speaker: "client"}); err != nil {
-			fail("Talk send: %v", err)
+			smoke.Fail("Talk send: %v", err)
 		}
 	}
 	if err := talk.CloseRequest(); err != nil {
-		fail("Talk CloseRequest: %v", err)
+		smoke.Fail("Talk CloseRequest: %v", err)
 	}
 	var echoed []string
 	for {
@@ -198,42 +203,23 @@ func runTest() {
 			break
 		}
 		if err != nil {
-			fail("Talk recv: %v", err)
+			smoke.Fail("Talk recv: %v", err)
 		}
 		if line.Speaker != "server" {
-			fail("Talk: line %q came back with speaker %q", line.Text, line.Speaker)
+			smoke.Fail("Talk: line %q came back with speaker %q", line.Text, line.Speaker)
 		}
 		echoed = append(echoed, line.Text)
 	}
 	if err := talk.CloseResponse(); err != nil {
-		fail("Talk CloseResponse: %v", err)
+		smoke.Fail("Talk CloseResponse: %v", err)
 	}
 	if fmt.Sprint(echoed) != "[one two three]" {
-		fail("Talk: got %v", echoed)
+		smoke.Fail("Talk: got %v", echoed)
 	}
 	fmt.Println("bidirectional streaming, Talk echoed:", echoed)
 
 	// The marker check.sh greps: a zero exit alone would also cover a process
 	// that shut down before the assertions ran.
-	fmt.Println("SMOKE OK")
-}
-
-// waitForServer blocks until addr accepts a connection, bounded to 5s. Opening
-// a stream does not connect eagerly, so the client would otherwise fail its
-// first receive if the server's listener is still starting.
-func waitForServer(addr string) {
-	start := time.Now()
-	for {
-		conn, err := net.DialTimeout("tcp", addr, 200*time.Millisecond)
-		if err == nil {
-			_ = conn.Close()
-			return
-		}
-		if time.Since(start) > 5*time.Second {
-			fail("server %s did not start: %v", addr, err)
-		}
-		time.Sleep(50 * time.Millisecond)
-	}
 }
 
 // dial creates a direct client for addr and the Numbers service on it. No
@@ -242,7 +228,7 @@ func waitForServer(addr string) {
 func dial(addr string) streampb.Numbers {
 	svc, err := streampb.NewNumbers(dialClient(), client.WithURL(addr))
 	if err != nil {
-		fail("create Numbers service for %s: %v", addr, err)
+		smoke.Fail("create Numbers service for %s: %v", addr, err)
 	}
 	return svc
 }
@@ -250,38 +236,11 @@ func dial(addr string) streampb.Numbers {
 // openStream retries opening a stream until the server is up, bounded to 5s,
 // so the smoke test does not depend on a fixed startup sleep.
 func openStream[T any](open func() (T, error)) T {
-	start := time.Now()
-	for {
-		stream, err := open()
-		if err == nil {
-			return stream
-		}
-		if time.Since(start) > 5*time.Second {
-			fail("open stream: %v", err)
-		}
-		time.Sleep(50 * time.Millisecond)
-	}
-}
-
-func fail(format string, args ...any) {
-	fmt.Fprintf(os.Stderr, "FAIL: "+format+"\n", args...)
-	os.Exit(1)
-}
-
-// init sets the working directory of the application to the directory where
-// this source file resides, so relative config loading works from any cwd.
-func init() {
-	var execDir string
-	_, filename, _, ok := runtime.Caller(0)
-	if ok {
-		execDir = filepath.Dir(filename)
-	}
-	if err := os.Chdir(execDir); err != nil {
-		panic(err)
-	}
-	workDir, err := os.Getwd()
-	if err != nil {
-		panic(err)
-	}
-	fmt.Println(workDir)
+	var stream T
+	smoke.Retry(func() error {
+		var err error
+		stream, err = open()
+		return err
+	}, 5*time.Second, "open stream")
+	return stream
 }

@@ -26,6 +26,7 @@ import (
 
 	"go-spring.org/cloud/discovery"
 	"go-spring.org/spring/gs"
+	"go-spring.org/cloud/smoke"
 	_ "go-spring.org/starter-discovery-consul"
 	_ "go-spring.org/starter-discovery-nacos"
 )
@@ -41,7 +42,7 @@ func newResolver() *resolver { return &resolver{} }
 
 func main() {
 	r := gs.Provide(newResolver).As[gs.Rooter]()
-	gs.RunSmoke(func() {
+	smoke.Main(func() {
 		time.Sleep(500 * time.Millisecond)
 		rr := r.Interface().(*resolver)
 		resolve("nacos", rr.Nacos)

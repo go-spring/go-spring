@@ -4,7 +4,7 @@
 
 ## What it teaches
 
-OpenTelemetry through kratos' native `tracing` and `metrics` middleware, installed on the transport server inside `RegisterFunc` (`s.GRPC().Use`). The tracer provider writes spans to an in-memory exporter and a manual metric reader collects the counter; both are OTel globals set before the app starts, so the example is fully offline.
+OpenTelemetry through kratos' native `tracing` and `metrics` middleware, installed on the transport server inside the `Server` bean (`Instance.GRPC.Use`). The tracer provider writes spans to an in-memory exporter and a manual metric reader collects the counter; both are OTel globals set before the app starts, so the example is fully offline.
 
 ## Configuration
 
@@ -14,7 +14,6 @@ spring.http.server.enabled=false
 
 spring.kratos-grpc.api.addr=127.0.0.1:18131
 spring.kratos-grpc.api.name=kratos-observability
-spring.kratos-grpc.api.register-func=apiRegister
 ```
 
 ## Manual testing
@@ -23,7 +22,7 @@ spring.kratos-grpc.api.register-func=apiRegister
 grpcurl -plaintext -d '{"value":"x"}' 127.0.0.1:18131 obs.Echo/Echo
 ```
 
-`RunSmoke` supports `-manual`, which keeps the app running for interactive checks:
+`smoke.Main` supports `-manual`, which keeps the app running for interactive checks:
 
 ```bash
 go run . -manual

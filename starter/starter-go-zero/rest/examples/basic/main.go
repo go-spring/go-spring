@@ -15,25 +15,23 @@
  */
 
 // Command example is the go-zero/rest example: one configured server, mounted
-// through the application's RegisterFunc. The starter registers nothing, so
-// the RegisterFunc owns the routes. The app self-asserts with a real HTTP
+// through the application's Server bean. The starter registers nothing, so
+// the Server bean owns the routes. The app self-asserts with a real HTTP
 // client and exits non-zero on failure.
 package main
 
 import (
-	"encoding/json"
+	"context"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
-	"os"
-	"path/filepath"
-	"runtime"
 	"time"
 
 	"github.com/zeromicro/go-zero/rest"
 	"github.com/zeromicro/go-zero/rest/httpx"
+	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/spring/gs"
+	"go-spring.org/cloud/smoke"
 	StarterGoZeroREST "go-spring.org/starter-go-zero/rest"
 )
 
@@ -50,18 +48,26 @@ func init() {
 	})
 
 	gs.Provide(func() *Greeter { return &Greeter{prefix: "Hi"} })
-	// The RegisterFunc is a bean whose constructor takes the handler bean, so
-	// the routes it mounts use the injected Greeter instead of a package
-	// global.
-	gs.Provide(func(g *Greeter) StarterGoZeroREST.RegisterFunc {
-		return func(_ string, s *rest.Server) error {
-			routes(s, g)
-			return nil
-		}
-	})
+	// The Server bean's constructor takes the handler bean, so the routes it
+	// mounts use the injected Greeter instead of a package global.
+	gs.Provide(func(g *Greeter) StarterGoZeroREST.Server { return &apiServer{g: g} }).Name("go-zero-rest")
 }
 
-// Greeter is the bean the RegisterFunc injects.
+// apiServer mounts this example's routes on a server built by NewInstance.
+type apiServer struct {
+	g *Greeter
+}
+
+func (d *apiServer) Build(_ context.Context, _ string, config StarterGoZeroREST.Config, _ *inbound.Runtime) (*StarterGoZeroREST.Instance, error) {
+	instance, err := StarterGoZeroREST.NewInstance(config, nil)
+	if err != nil {
+		return nil, err
+	}
+	routes(instance.REST, d.g)
+	return instance, nil
+}
+
+// Greeter is the bean the Server bean injects.
 type Greeter struct {
 	prefix string
 }
@@ -113,10 +119,9 @@ func routes(server *rest.Server, g *Greeter) {
 }
 
 func main() {
-	gs.RunSmoke(func() {
-		time.Sleep(500 * time.Millisecond)
+	smoke.Main(func() {
+		smoke.WaitReady("http://127.0.0.1:8888", 5*time.Second)
 		runTest()
-		fmt.Println("SMOKE OK")
 	}, "curl 'http://127.0.0.1:8888/greet?name=world'")
 }
 
@@ -125,14 +130,14 @@ func runTest() {
 	greetBody := getJSON("http://127.0.0.1:8888/greet?name=world", http.StatusOK)
 	fmt.Println("Response:", greetBody)
 	if greetBody["message"] != "Hi, world" {
-		fail("unexpected greeting: got %q", greetBody["message"])
+		smoke.Fail("unexpected greeting: got %q", greetBody["message"])
 	}
 
 	// The error renderer chose the status and the body.
 	failBody := getJSON("http://127.0.0.1:8888/fail", http.StatusTeapot)
 	fmt.Println("Response from /fail:", failBody)
 	if failBody["message"] != "greeting refused" {
-		fail("unexpected /fail message: got %q", failBody["message"])
+		smoke.Fail("unexpected /fail message: got %q", failBody["message"])
 	}
 
 	// The native timeout middleware, configured by the file, cuts the call and
@@ -142,41 +147,9 @@ func runTest() {
 }
 
 // getJSON performs one request and asserts both the status and the JSON
-// object shape; fail exits non-zero.
+// object shape.
 func getJSON(url string, wantStatus int) map[string]any {
-	resp, err := http.Get(url)
-	if err != nil {
-		fail("request %s: %v", url, err)
-	}
-	body, _ := io.ReadAll(resp.Body)
-	_ = resp.Body.Close()
-	if resp.StatusCode != wantStatus {
-		fail("request %s: got status %d want %d (%s)", url, resp.StatusCode, wantStatus, body)
-	}
 	var v map[string]any
-	if err := json.Unmarshal(body, &v); err != nil {
-		fail("request %s: invalid JSON %q: %v", url, body, err)
-	}
+	smoke.Get(url).AssertStatus(wantStatus).JSON(&v)
 	return v
-}
-
-func fail(format string, args ...any) {
-	fmt.Fprintf(os.Stderr, "FAIL: "+format+"\n", args...)
-	os.Exit(1)
-}
-
-func init() {
-	var execDir string
-	_, filename, _, ok := runtime.Caller(0)
-	if ok {
-		execDir = filepath.Dir(filename)
-	}
-	if err := os.Chdir(execDir); err != nil {
-		panic(err)
-	}
-	workDir, err := os.Getwd()
-	if err != nil {
-		panic(err)
-	}
-	fmt.Println(workDir)
 }

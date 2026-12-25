@@ -17,6 +17,7 @@
 package starters
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"net"
@@ -28,9 +29,35 @@ import (
 	"testing"
 
 	"github.com/zeromicro/go-zero/rest"
+	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/spring/gs"
 	StarterGoZeroREST "go-spring.org/starter-go-zero/rest"
 )
+
+// restRoute is what the test Server beans mount: a method, a path and a handler.
+type restRoute struct {
+	method  string
+	path    string
+	handler http.HandlerFunc
+}
+
+// restServer is an application Server bean for the go-zero/rest side: it
+// builds the server through StarterGoZeroREST.NewInstance and mounts one route
+// on the native rest.Server, recording that it ran.
+type restServer struct {
+	route restRoute
+	ran   atomic.Bool
+}
+
+func (d *restServer) Build(_ context.Context, name string, config StarterGoZeroREST.Config, _ *inbound.Runtime) (*StarterGoZeroREST.Instance, error) {
+	d.ran.Store(true)
+	instance, err := StarterGoZeroREST.NewInstance(config, nil)
+	if err != nil {
+		return nil, err
+	}
+	instance.REST.AddRoute(rest.Route{Method: d.route.method, Path: d.route.path, Handler: d.route.handler})
+	return instance, nil
+}
 
 // TestGoZeroRestNativeConfigOwnsEndpoint pins the rest starter's two contract
 // points in one run: the native config file is loaded by go-zero's own loader
@@ -50,18 +77,15 @@ func TestGoZeroRestNativeConfigOwnsEndpoint(t *testing.T) {
 		t.Fatalf("write config: %v", err)
 	}
 
-	gs.Web(false).Configure(func(app gs.App) {
+	d := &restServer{route: restRoute{method: http.MethodPost, path: "/echo", handler: func(w http.ResponseWriter, r *http.Request) {
+		n, _ := io.Copy(io.Discard, r.Body)
+		_, _ = fmt.Fprintf(w, "%d", n)
+	}}}
+
+	gs.Configure(func(app gs.App) {
 		app.Property("spring.go-zero-rest.addr", entryAddr)
 		app.Property("spring.go-zero-rest.config-file", cfg)
-		app.Provide(func() StarterGoZeroREST.RegisterFunc {
-			return func(_ string, s *rest.Server) error {
-				s.AddRoute(rest.Route{Method: http.MethodPost, Path: "/echo", Handler: func(w http.ResponseWriter, r *http.Request) {
-					n, _ := io.Copy(io.Discard, r.Body)
-					_, _ = fmt.Fprintf(w, "%d", n)
-				}})
-				return nil
-			}
-		})
+		app.Provide(func() StarterGoZeroREST.Server { return d }).Name("go-zero-rest")
 	}).RunTest(t, func(*serverSet) {
 		waitHTTP(t, http.MethodPost, "http://"+entryAddr+"/echo")
 
@@ -80,40 +104,24 @@ func TestGoZeroRestNativeConfigOwnsEndpoint(t *testing.T) {
 
 		// The file's endpoint is replaced by addr, never served.
 		assertNotListening(t, fileAddr)
+		if !d.ran.Load() {
+			t.Fatal("the Server bean's Build did not run")
+		}
 	})
 }
 
-// TestGoZeroRestRegisterFuncSelection pins the explicit register-func key: with
-// two RegisterFunc beans, only the named one runs.
-func TestGoZeroRestRegisterFuncSelection(t *testing.T) {
-	addr := freeAddr(t)
-	var one, two atomic.Bool
-
-	gs.Web(false).Configure(func(app gs.App) {
-		app.Property("spring.go-zero-rest.addr", addr)
-		app.Property("spring.go-zero-rest.register-func", "one")
-		app.Provide(func() StarterGoZeroREST.RegisterFunc {
-			return func(_ string, s *rest.Server) error {
-				one.Store(true)
-				s.AddRoute(rest.Route{Method: http.MethodGet, Path: "/which", Handler: func(w http.ResponseWriter, _ *http.Request) {
-					_, _ = io.WriteString(w, "one")
-				}})
-				return nil
-			}
-		}).Name("one")
-		app.Provide(func() StarterGoZeroREST.RegisterFunc {
-			return func(_ string, _ *rest.Server) error {
-				two.Store(true)
-				return nil
-			}
-		}).Name("two")
-	}).RunTest(t, func(*serverSet) {
-		waitHTTP(t, http.MethodGet, "http://"+addr+"/which")
-		if !one.Load() {
-			t.Fatal("the selected RegisterFunc (one) did not run")
-		}
-		if two.Load() {
-			t.Fatal("the unselected RegisterFunc (two) ran")
-		}
-	})
+// TestGoZeroRestServerBeanMustCarryTheFamilyName pins the single-instance
+// naming rule: a Server bean under any other name serves nothing, and the
+// configured family fails validation naming the bean it looked for.
+func TestGoZeroRestServerBeanMustCarryTheFamilyName(t *testing.T) {
+	err := gs.Configure(func(app gs.App) {
+		app.Property("spring.go-zero-rest.addr", "127.0.0.1:0")
+		app.Provide(func() StarterGoZeroREST.Server { return &restServer{} }).Name("api")
+	}).Validate()
+	if err == nil {
+		t.Fatal("Validate() = nil, want an error for the missing Server bean named go-zero-rest")
+	}
+	if !strings.Contains(err.Error(), "go-zero-rest") {
+		t.Fatalf("Validate() = %v, want it to name the missing Server bean", err)
+	}
 }

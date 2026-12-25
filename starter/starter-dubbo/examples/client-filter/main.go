@@ -47,7 +47,9 @@ import (
 	"dubbo.apache.org/dubbo-go/v3/protocol/base"
 	"dubbo.apache.org/dubbo-go/v3/protocol/result"
 	"dubbo.apache.org/dubbo-go/v3/server"
+	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/spring/gs"
+	"go-spring.org/cloud/smoke"
 	StarterDubbo "go-spring.org/starter-dubbo"
 )
 
@@ -190,12 +192,12 @@ func (c *Consumer) check(ctx context.Context) {
 			break
 		}
 		if time.Since(start) > 30*time.Second {
-			fail("wait for %s: %v", addr, err)
+			smoke.Fail("wait for %s: %v", addr, err)
 		}
 		time.Sleep(50 * time.Millisecond)
 	}
 	if err := c.svc.Connect(); err != nil {
-		fail("dial %s: %v", addr, err)
+		smoke.Fail("dial %s: %v", addr, err)
 	}
 
 	var reply string
@@ -207,21 +209,21 @@ func (c *Consumer) check(ctx context.Context) {
 			break
 		}
 		if time.Since(start) > 30*time.Second {
-			fail("client call: %v", err)
+			smoke.Fail("client call: %v", err)
 		}
 		time.Sleep(50 * time.Millisecond)
 	}
 	if want := "Hello, client!"; reply != want {
-		fail("reply: got %q want %q", reply, want)
+		smoke.Fail("reply: got %q want %q", reply, want)
 	}
 	fmt.Println("reply:", reply)
 
 	calls, methods := c.gate.snapshot()
 	if calls != 1 {
-		fail("filter calls: got %d want 1 (consumer.filter did not select %q)", calls, filterName)
+		smoke.Fail("filter calls: got %d want 1 (consumer.filter did not select %q)", calls, filterName)
 	}
 	if len(methods) != 1 || methods[0] != "Echo" {
-		fail("filter methods: got %v want [Echo]", methods)
+		smoke.Fail("filter methods: got %v want [Echo]", methods)
 	}
 	fmt.Println("filter:", filterName, "calls:", calls, "methods:", methods)
 
@@ -230,11 +232,6 @@ func (c *Consumer) check(ctx context.Context) {
 	// Through gs's signal handler, so the shutdown is graceful and the exit
 	// code is zero.
 	_ = syscall.Kill(os.Getpid(), syscall.SIGTERM)
-}
-
-func fail(format string, args ...any) {
-	fmt.Fprintf(os.Stderr, "FAIL: "+format+"\n", args...)
-	os.Exit(1)
 }
 
 func init() {
@@ -253,12 +250,26 @@ func init() {
 	gs.Provide(NewConsumer).As[gs.Runner]()
 
 	// The served side. The starter's server module consumes this bean, so a
-	// RegisterFunc is what makes the process serve at all.
-	gs.Provide(func() StarterDubbo.RegisterFunc {
-		return func(_ string, s *server.Server) error {
-			return s.Register(&EchoProvider{}, nil, server.WithInterface(echoInterface))
-		}
-	})
+	// Server bean is what makes the process serve at all.
+	gs.Provide(func(asm *StarterDubbo.Assembly) StarterDubbo.Server { return &apiServer{asm: asm} }).Name("api")
+}
+
+// apiServer registers this example's services on a server built by
+// Assembly.NewServer.
+type apiServer struct {
+	asm *StarterDubbo.Assembly
+}
+
+func (s *apiServer) Build(ctx context.Context, name string, config StarterDubbo.ServerConfig, _ *inbound.Runtime) (*StarterDubbo.Instance, error) {
+	instance, err := s.asm.NewServer(name, config)
+	if err != nil {
+		return nil, err
+	}
+	n := instance.Native
+	if err := n.Register(&EchoProvider{}, nil, server.WithInterface(echoInterface)); err != nil {
+		return nil, err
+	}
+	return instance, nil
 }
 
 func main() {

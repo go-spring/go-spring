@@ -15,7 +15,7 @@ go get go-spring.org/starter-mongodb
 
 ### 1. 引入 `starter-mongodb` 包
 
-参见 [main.go](example/main.go) 文件。
+参见 [main.go](examples/load/wiring_test.go/main.go) 文件。
 
 ```go
 import _ "go-spring.org/starter-mongodb"
@@ -23,7 +23,7 @@ import _ "go-spring.org/starter-mongodb"
 
 ### 2. 配置 MongoDB 实例
 
-在项目的[配置文件](example/conf/app.properties)中，在 `spring.mongodb.<name>`
+在项目的[配置文件](examples/load/wiring_test.go/conf/app.properties)中，在 `spring.mongodb.<name>`
 下定义一个或多个具名实例，比如：
 
 ```properties
@@ -33,7 +33,7 @@ spring.mongodb.b.uri=mongodb://127.0.0.1:27017
 
 ### 3. 注入 MongoDB 实例
 
-参见 [main.go](example/main.go) 文件。每个具名实例都会以该名称注册为一个
+参见 [main.go](examples/load/wiring_test.go/main.go) 文件。每个具名实例都会以该名称注册为一个
 `*StarterMongoDB.Client` bean，按名称注入所需实例即可。这个 client 是包在
 `*mongo.Client` 外面的治理 wrapper：`Database` / `Collection` 也是 wrapper 类型，
 每个命令方法都走治理 executor（超时、重试、熔断、限流、放火），并发射本家族统一的
@@ -49,7 +49,7 @@ type Service struct {
 
 ### 4. 使用 MongoDB 实例
 
-参见 [main.go](example/main.go) 文件。
+参见 [main.go](examples/load/wiring_test.go/main.go) 文件。
 
 ```go
 coll := s.Mongo.Database("test").Collection("kv")
@@ -67,7 +67,7 @@ if err == nil {
 
 ## 核心功能
 
-[main.go](example/main.go) 端到端演示了三个核心 MongoDB 操作：
+[main.go](examples/load/wiring_test.go/main.go) 端到端演示了三个核心 MongoDB 操作：
 
 * **InsertOne** —— 插入文档并校验返回的 `InsertedID`。
 * **FindOne** —— 读取文档并断言字段值。
@@ -82,7 +82,7 @@ if err == nil {
 * **逐命令治理**：mongo v2 驱动没有逐命令 hook，所以 starter 用和其他 client starter
   一样的方式接治理——由我们持有这次调用。`Client` / `Database` / `Collection` / `Cursor`
   都是 wrapper 类型，每个方法把 SDK 调用放进 chain（`run.go`），超时、重试、熔断、限流、
-  放火都在那里，对每个后端一视同仁。executor 通过 `governance.Runtime.ExecutorFor` 按实例
+  放火都在那里，对每个后端一视同仁。executor 通过 `outbound.Runtime.ExecutorFor` 按实例
   标签（`mongodb:<service-name 或 uri>`）解析，规则、熔断器和限流器状态都按它归档。
   寻址仍留在建连层：副本集的 server selection 是驱动自己的事，端点选择走 dialer（见下文
   服务发现）。

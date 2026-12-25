@@ -14,19 +14,16 @@
  * limitations under the License.
  */
 
-// Command example shows the two kratos extension points together. Two entries
-// select their own named RegisterFunc beans, each installing a native kratos
-// middleware on its transport server with Use. An OptionsFunc contributes a
-// native kratos.Option (a kratos.Registrar), which is the process-wide seam.
-// The app self-asserts both the per-instance middleware and the registration.
+// Command example shows the two kratos extension points together. Two entries,
+// each served by its own Server bean, install a native kratos middleware on
+// their transport server with Use. Each Server bean contributes the native
+// kratos.Option (a kratos.Registrar), which is the process-wide seam. The app
+// self-asserts both the per-instance middleware and the registration.
 package main
 
 import (
 	"context"
 	"fmt"
-	"os"
-	"path/filepath"
-	"runtime"
 	"sync"
 	"time"
 
@@ -34,7 +31,9 @@ import (
 	"github.com/go-kratos/kratos/v2/middleware"
 	"github.com/go-kratos/kratos/v2/registry"
 	ktransport "github.com/go-kratos/kratos/v2/transport"
+	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/spring/gs"
+	"go-spring.org/cloud/smoke"
 	StarterKratosGRPC "go-spring.org/starter-kratos/grpc"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
@@ -48,33 +47,42 @@ const (
 )
 
 func init() {
-	// A shared recorder stands in for a real registry: OptionsFunc returns it as
+	// A shared recorder stands in for a real registry: each Server hands it to NewInstance as
 	// a native kratos.Option, so both kratos.Apps register into it on start.
 	gs.Provide(func() *recorder {
 		recorderBean = &recorder{}
 		return recorderBean
 	})
-	gs.Provide(func(rec *recorder) StarterKratosGRPC.OptionsFunc {
-		return func(StarterKratosGRPC.Config) ([]kratos.Option, error) {
-			return []kratos.Option{kratos.Registrar(rec)}, nil
-		}
-	})
+	gs.Provide(func(rec *recorder) StarterKratosGRPC.Server { return &apiServer{rec} }).Name("api")
+	gs.Provide(func(rec *recorder) StarterKratosGRPC.Server { return &adminServer{rec} }).Name("admin")
+}
 
-	gs.Provide(func() StarterKratosGRPC.RegisterFunc {
-		return func(_ string, s *StarterKratosGRPC.Server) error {
-			s.GRPC().Use("/*", stamp("api"))
-			s.GRPC().RegisterService(&tagServiceDesc, tagImpl{tag: "api"})
-			return nil
-		}
-	}).Name("apiRegister")
+// Two Server beans, one per instance: each builds the server through NewInstance
+// with the native kratos.Option a registrar is, then installs its own
+// middleware and registers its own service. The instance name is opaque to a
+// Server bean, so the tag difference is two beans, named after their entries.
+type apiServer struct{ rec *recorder }
 
-	gs.Provide(func() StarterKratosGRPC.RegisterFunc {
-		return func(_ string, s *StarterKratosGRPC.Server) error {
-			s.GRPC().Use("/*", stamp("admin"))
-			s.GRPC().RegisterService(&tagServiceDesc, tagImpl{tag: "admin"})
-			return nil
-		}
-	}).Name("adminRegister")
+func (d *apiServer) Build(ctx context.Context, _ string, config StarterKratosGRPC.Config, _ *inbound.Runtime) (*StarterKratosGRPC.Instance, error) {
+	s, err := StarterKratosGRPC.NewInstance(config, kratos.Registrar(d.rec))
+	if err != nil {
+		return nil, err
+	}
+	s.GRPC.Use("/*", stamp("api"))
+	s.GRPC.RegisterService(&tagServiceDesc, tagImpl{tag: "api"})
+	return s, nil
+}
+
+type adminServer struct{ rec *recorder }
+
+func (d *adminServer) Build(ctx context.Context, _ string, config StarterKratosGRPC.Config, _ *inbound.Runtime) (*StarterKratosGRPC.Instance, error) {
+	s, err := StarterKratosGRPC.NewInstance(config, kratos.Registrar(d.rec))
+	if err != nil {
+		return nil, err
+	}
+	s.GRPC.Use("/*", stamp("admin"))
+	s.GRPC.RegisterService(&tagServiceDesc, tagImpl{tag: "admin"})
+	return s, nil
 }
 
 // stamp is a native kratos middleware: it writes the instance tag onto the
@@ -95,7 +103,7 @@ func stamp(tag string) middleware.Middleware {
 var recorderBean *recorder
 
 // recorder is an in-memory registry.Registrar that records registrations so the
-// self-test can observe that the OptionsFunc was wired into both apps.
+// self-test can observe that the registrar option was wired into both apps.
 type recorder struct {
 	mu       sync.Mutex
 	names    []string
@@ -152,7 +160,7 @@ var tagServiceDesc = grpc.ServiceDesc{
 }
 
 func main() {
-	gs.RunSmoke(func() {
+	smoke.Main(func() {
 		runTest()
 	}, "grpcurl -plaintext -d '{}' 127.0.0.1:18111 middleware.Tag/Get ; grpcurl -plaintext -d '{}' 127.0.0.1:18112 middleware.Tag/Get")
 }
@@ -161,30 +169,23 @@ func runTest() {
 	assertTag(apiAddr, "api")
 	assertTag(adminAddr, "admin")
 
-	// The OptionsFunc was applied by both kratos.Apps: the recorder saw both
+	// The registrar option was applied by both kratos.Apps: the recorder saw both
 	// configured names. Registration happens after each server starts, so give
 	// it a bounded wait.
 	var names []string
-	for start := time.Now(); ; {
+	smoke.Until(func() bool {
 		var eps map[string][]string
 		names, eps = recorderBean.snapshot()
-		if len(names) >= 2 && len(eps["kratos-grpc-middleware-api"]) > 0 && len(eps["kratos-grpc-middleware-admin"]) > 0 {
-			break
-		}
-		if time.Since(start) > 8*time.Second {
-			fail("registrar saw names %v endpoints %v, want both configured names", names, eps)
-		}
-		time.Sleep(50 * time.Millisecond)
-	}
+		return len(names) >= 2 && len(eps["kratos-grpc-middleware-api"]) > 0 && len(eps["kratos-grpc-middleware-admin"]) > 0
+	}, 8*time.Second, "registrar to see both configured names and their endpoints")
 	fmt.Println("registrar recorded:", names)
 
-	fmt.Println("SMOKE OK")
 }
 
 func assertTag(addr, want string) {
 	conn, err := grpc.NewClient(addr, grpc.WithTransportCredentials(insecure.NewCredentials()))
 	if err != nil {
-		fail("dial %s: %v", addr, err)
+		smoke.Fail("dial %s: %v", addr, err)
 	}
 	defer conn.Close()
 
@@ -200,27 +201,13 @@ func assertTag(addr, want string) {
 		time.Sleep(50 * time.Millisecond)
 	}
 	if err != nil {
-		fail("call %s: %v", addr, err)
+		smoke.Fail("call %s: %v", addr, err)
 	}
 	if got := resp.GetValue(); got != want {
-		fail("%s answered %q, want %q (wrong RegisterFunc bean selected)", addr, got, want)
+		smoke.Fail("%s answered %q, want %q (wrong Server bean selected)", addr, got, want)
 	}
 	if got := md.Get("x-instance"); len(got) != 1 || got[0] != want {
-		fail("%s x-instance = %v, want %s (native middleware did not run)", addr, got, want)
+		smoke.Fail("%s x-instance = %v, want %s (native middleware did not run)", addr, got, want)
 	}
 	fmt.Printf("%s -> %s (x-instance=%s)\n", addr, want, want)
-}
-
-func fail(format string, args ...any) {
-	fmt.Fprintf(os.Stderr, "FAIL: "+format+"\n", args...)
-	os.Exit(1)
-}
-
-func init() {
-	_, filename, _, ok := runtime.Caller(0)
-	if ok {
-		if err := os.Chdir(filepath.Dir(filename)); err != nil {
-			panic(err)
-		}
-	}
 }

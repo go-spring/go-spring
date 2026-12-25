@@ -1,8 +1,8 @@
 # starter-admin-ui 使用说明 — 参考手册
 
 详细使用参考。概览见 [README_CN.md](README_CN.md)。所有行为声明均经 starter 源码核对
-(`starter.go`、`config.go` 与内嵌 HTML 模板)并锚定可自断言的 [example/](example/)
-(`example/check.sh`,零外部依赖——它自己拉起两个 fake actuator)。actuator 端点语义
+(`starter.go`、`config.go` 与内嵌 HTML 模板)并锚定可自断言的 [examples/basic/wiring_test.go/](examples/basic/wiring_test.go/)
+(`examples/basic/wiring_test.go/check.sh`,零外部依赖——它自己拉起两个 fake actuator)。actuator 端点语义
 属于 starter-actuator——这里只讲 dashboard server 接线。
 
 **激活条件**:blank import;bean 条件同时检查 `spring.admin-ui.enabled`(默认 `true`,
@@ -22,7 +22,7 @@
 
 ## 1. 完整工程示例
 
-一个为两个 actuator 实例提供聚合 dashboard 的进程。文件树(与 `example/` 同构):
+一个为两个 actuator 实例提供聚合 dashboard 的进程。文件树(与 `examples/basic/wiring_test.go/` 同构):
 
 ```
 demo/
@@ -58,7 +58,7 @@ func main() { gs.Run() }
 `NewServer` 为 `adminUIServer` bean,将 `${spring.admin-ui}` 绑定进 `Config` 并导出
 为 `gs.Server`。
 
-**conf/app.properties**——完整注释配置面(取自 example):
+**conf/app.properties**——完整注释配置面(取自 examples/basic/wiring_test.go):
 
 ```properties
 # 监听地址——配置即激活(spring.admin-ui.enabled 默认 true,可设为 false 关闭)。
@@ -90,7 +90,7 @@ spring.admin-ui.title=Go-Spring Admin
 spring.http.server.enabled=false
 ```
 
-**验证**(与 `example/main.go runTest` 同构):
+**验证**(与 `examples/basic/wiring_test.go/main.go runTest` 同构):
 
 ```bash
 go run . -manual &
@@ -174,7 +174,7 @@ gs.Run()
 
 ## 4. 验证与故障演练
 
-### 4.1 dashboard 渲染(对应 example `runTest`)
+### 4.1 dashboard 渲染(对应 examples/basic/wiring_test.go `runTest`)
 
 ```bash
 body=$(curl -s -H "Authorization: Bearer example-token" http://127.0.0.1:9280/)

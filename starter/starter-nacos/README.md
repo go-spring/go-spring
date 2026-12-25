@@ -111,6 +111,6 @@ if c.Ping {
 
 Each capability starter ships an example that smoke-tests against a real Nacos:
 
-- [starter-config-nacos/example](../starter-config-nacos/example)
-- [starter-discovery-nacos/example](../starter-discovery-nacos/example)
-- [starter-governance-nacos/example](../starter-governance-nacos/example)
+- [starter-config-nacos/examples/basic/go.sum](../starter-config-nacos/examples/basic/go.sum)
+- [starter-discovery-nacos/examples/basic/README.md](../starter-discovery-nacos/examples/basic/README.md)
+- [starter-governance-nacos/examples/basic/main.go](../starter-governance-nacos/examples/basic/main.go)

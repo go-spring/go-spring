@@ -19,7 +19,7 @@
 // whole request while admission gates entry — so this package (a peer of the
 // admission/observe/fault/chain subpackages it composes) fixes the layer order
 // in one place: observation outermost, admission inside, fault innermost. The
-// composition root ([go-spring.org/cloud/governance.Runtime]) is a thin caller
+// composition root ([go-spring.org/cloud/governance/dataplane/outbound.Runtime]) is a thin caller
 // of [Over]; the handle itself needs no runtime, which is what lets a filter
 // library or a test build one over an explicit manager.
 

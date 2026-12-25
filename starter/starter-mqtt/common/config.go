@@ -34,13 +34,6 @@ type ConnConfig struct {
 	// are claimed by this starter.
 	Backend string `value:"${backend}" expr:"$ == 'mqtt'"`
 
-	// Driver names the direction's [Driver] bean that assembles this instance,
-	// selected by bean name. Empty means the single Driver bean in the container —
-	// fine while the direction's bundled [DefaultDriver] is the only one, an error
-	// once a company contributes its own (then name the one to use). Naming a bean
-	// that does not exist fails construction.
-	Driver string `value:"${driver:=}"`
-
 	// Broker is the MQTT broker address,
 	// e.g., "tcp://127.0.0.1:1883".
 	Broker string `value:"${broker}" expr:"$ != ''"`

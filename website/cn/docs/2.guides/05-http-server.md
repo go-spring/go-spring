@@ -1,12 +1,15 @@
-# 内置 HTTP Server
+# HTTP Server
 
-Go-Spring 内置 HTTP Server，适用于在应用中直接暴露 HTTP 接口的场景。
-它基于标准库 `net/http` 构建，默认随应用一同启动，并统一纳入 Go-Spring 的生命周期管理。
+`starter-http-server` 把标准库 `net/http` server 作为 Go-Spring bean 运行。每个 `${spring.http.<name>}` 条目
+是一个 `gs.Server`，由应用的 `Driver` bean 装配，并像其他 server starter（`starter-gin`、`starter-echo`……）
+一样由应用生命周期统一管理。没有内置的默认 HTTP server：没有配置条目的进程不开端口。
+不需要 Driver 也不需要配置的 stdlib server 用 `gs.ListenAndServe(addr, h)`——`gs.Run` 加一个 `net/http`
+server（`h` 为 nil 时服务 `http.DefaultServeMux`）；TLS、中间件和多个 server 归本 starter。
 
-- **默认启用**：基于 Starter 机制自动注册和初始化，无需额外配置即可使用。
-- **标准兼容**：完全兼容 `net/http`，可以沿用标准库的路由和处理器写法。
-- **灵活扩展**：可以接入任何实现了 `http.Handler` 接口的路由框架。
-- **优雅关闭**：启动和停止流程由应用生命周期统一管理，适合生产环境使用。
+- **标准兼容**：完全兼容 `net/http`，路由与 handler 保持标准库写法。
+- **唯一接缝是 Driver**：应用的 `Driver` bean 负责装配 server——路由、中间件、最终服务的 `http.Handler`。
+- **灵活扩展**：任何实现 `http.Handler` 的路由框架（gin、chi、gorilla/mux）都可以设为 handler。
+- **优雅关闭**：启动与关闭由应用生命周期统一管理，适合生产环境。
 
 ## 快速开始
 
@@ -14,16 +17,30 @@ Go-Spring 内置 HTTP Server，适用于在应用中直接暴露 HTTP 接口的�
 package main
 
 import (
+	"context"
 	"net/http"
 
 	"go-spring.org/spring/gs"
+	StarterHTTPServer "go-spring.org/starter-http-server"
 )
 
-func init() {
-	// 使用 HTTP 标准库的路由和处理器写法，Go-Spring 会自动接管并生效。
-	http.HandleFunc("/hello", func(w http.ResponseWriter, r *http.Request) {
-		w.Write([]byte("Hello, Go-Spring!"))
+type apiDriver struct{}
+
+func (apiDriver) CreateServer(ctx context.Context, name string, config StarterHTTPServer.Config, runtime *inbound.Runtime) (*StarterHTTPServer.Server, error) {
+	s, err := StarterHTTPServer.DefaultDriver{}.CreateServer(ctx, name, config, runtime)
+	if err != nil {
+		return nil, err
+	}
+	// 标准库的路由与 handler 写法，挂在 server 自己的 mux 上。
+	s.ServeMux().HandleFunc("/hello", func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte("Hello, Go-Spring!"))
 	})
+	return s, nil
+}
+
+func init() {
+	// 条目通过 spring.http.api.driver 指名这个 bean。
+	gs.Provide(func() StarterHTTPServer.Driver { return apiDriver{} }).Name("api")
 }
 
 func main() {
@@ -31,68 +48,60 @@ func main() {
 }
 ```
 
-应用启动后，使用浏览器访问 `http://localhost:9090/hello` 即可看到响应。
+```properties
+spring.http.api.addr=127.0.0.1:9090
+spring.http.api.driver=api
+```
+
+应用启动后，在浏览器访问 `http://localhost:9090/hello` 即可看到响应。
 
 ## 配置项
 
-内置 HTTP Server 支持以下配置项：
+每个 `${spring.http.<name>}` 条目一个 server：
 
 | 配置项 | 说明 | 默认值 |
-|--------|------|--------|
-| `spring.http.server.addr` | 监听地址 | `:9090` |
-| `spring.http.server.read-timeout` | 读取请求的超时时间 | `5s` |
-| `spring.http.server.header-timeout` | 读取请求头的超时时间 | `1s` |
-| `spring.http.server.write-timeout` | 写入响应的超时时间 | `5s` |
-| `spring.http.server.idle-timeout` | 空闲连接的超时时间 | `60s` |
-| `spring.http.server.enabled` | 是否启用 HTTP Server | `true` |
+| --- | --- | --- |
+| `spring.http.<name>.addr` | 监听地址 | —（必填） |
+| `spring.http.<name>.driver` | 装配 server 的 `Driver` bean 名 | 容器中唯一的那一个 |
+| `spring.http.<name>.read-timeout` | 读取请求的超时时间（含 header） | `5s` |
+| `spring.http.<name>.write-timeout` | 写入响应的超时时间 | `5s` |
+| `spring.http.<name>.idle-timeout` | 空闲连接的超时时间 | `60s` |
+| `spring.http.<name>.tls.enabled` / `cert-file` / `key-file` / `ca-file` | HTTPS；`ca-file` 要求客户端证书 | 关闭 |
 
-如果需要修改监听端口，可以在配置文件中设置：
-
-```properties
-spring.http.server.addr=:8080
-```
-
-如果需要关闭内置 HTTP Server，可以设置：
+`spring.http.default-driver` 指定所有没写 `driver` 的条目共用的 `Driver` bean，基线里写一次即可。
 
 ```properties
-spring.http.server.enabled=false
+spring.http.api.addr=:8080
+spring.http.api.driver=api
 ```
 
-我们也可以通过 `gs.Web(false)` 在代码中禁用内置 HTTP Server：
-
-```go
-func main() {
-	gs.Web(false).Run()
-}
-```
+没有 `enabled` 开关：没有 `${spring.http.*}` 条目的进程不注册 server——要开就写条目，或者用 `gs.ListenAndServe`。
 
 ## 路由机制
 
-Go-Spring 使用 `gs.HttpServeMux` 包装标准库的 `http.Handler`，
-因而可以将 HTTP 路由接入 IoC 容器以及应用生命周期管理。
-同时还可以复用标准库处理器模型，保留 HTTP 中间件的组合方式。
+starter 的 `DefaultDriver` 构建标准装配——一个按条目配置好的 `http.Server`，里面是 `ServeMux`——
+应用的 `Driver` bean 在其上挂路由。`Server.ServeMux()` 就是一个普通的 `*http.ServeMux`，
+用惯用的 `Handle`/`HandleFunc` 注册路由；`Server.SetHandler` 替换 server 服务的 handler，中间件放在这里。
 
 ```go
-type HttpServeMux struct {
-	http.Handler
+type Driver interface {
+	CreateServer(ctx context.Context, name string, config Config, runtime *inbound.Runtime) (*Server, error)
 }
 ```
 
-默认情况下，Go-Spring 会将 `http.DefaultServeMux` 包装为 Bean 注册到容器中。
-因此我们可以直接通过全局的 `http.HandleFunc`、`http.Handle` 注册路由。
-
-如果我们需要替换默认的路由器，可以提供一个自定义的 `*gs.HttpServeMux`。
-并且在创建 `*gs.HttpServeMux` 的时候，还可以通过依赖注入使用其他 Bean。
+`Driver` 是 bean，构造时可以注入其他 bean；条目用 `driver` 键指名它。
 
 ```go
 package main
 
 import (
+	"context"
 	"fmt"
 	"log"
 	"net/http"
 
 	"go-spring.org/spring/gs"
+	StarterHTTPServer "go-spring.org/starter-http-server"
 )
 
 type UserController struct{}
@@ -101,7 +110,7 @@ func (c *UserController) Hello(w http.ResponseWriter, r *http.Request) {
 	fmt.Fprintf(w, "Hello, %s!", r.FormValue("user"))
 }
 
-// logging 是标准 HTTP 中间件，用于记录请求日志。
+// logging 是记录请求日志的标准 HTTP 中间件。
 func logging(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		log.Printf("%s %s", r.Method, r.URL.Path)
@@ -109,21 +118,26 @@ func logging(next http.Handler) http.Handler {
 	})
 }
 
+type apiDriver struct {
+	c *UserController // 注入：Driver 是 bean
+}
+
+func (d *apiDriver) CreateServer(ctx context.Context, name string, config StarterHTTPServer.Config, runtime *inbound.Runtime) (*StarterHTTPServer.Server, error) {
+	s, err := StarterHTTPServer.DefaultDriver{}.CreateServer(ctx, name, config, runtime)
+	if err != nil {
+		return nil, err
+	}
+	mux := s.ServeMux()
+	mux.HandleFunc("/hello", d.c.Hello)
+	// 中间件包住 mux，成为 server 服务的 handler。
+	s.SetHandler(logging(mux))
+	return s, nil
+}
+
 func init() {
-	// UserController 作为普通 Bean 注册，可注入到路由定义中。
+	// UserController 作为普通 Bean 注册，可以注入到 Driver 里。
 	gs.Provide(new(UserController))
-
-	// 重定义 HTTP Server 的路由入口。
-	// Go-Spring 默认使用 http.DefaultServeMux；
-	// 但当容器中存在自定义的 *gs.HttpServeMux 时，
-	// 内置 HTTP Server 会使用这里返回的 *gs.HttpServeMux 替换默认路由器。
-	gs.Provide(func(c *UserController) *gs.HttpServeMux {
-		mux := http.NewServeMux()
-		mux.HandleFunc("/hello", c.Hello)
-
-		// 自定义路由器也可以包装中间件，再交给 HttpServeMux。
-		return &gs.HttpServeMux{Handler: logging(mux)}
-	})
+	gs.Provide(func(c *UserController) StarterHTTPServer.Driver { return &apiDriver{c} }).Name("api")
 }
 
 func main() {
@@ -134,10 +148,10 @@ func main() {
 ## 路由集成
 
 Gin、chi、gorilla/mux 等常见 HTTP 路由框架都实现了 `http.Handler` 接口，
-因此都可以通过提供自定义 `*gs.HttpServeMux` 的方式接入。
+因此在 Driver 里通过 `Server.SetHandler` 把它们设为 server 的 handler 即可集成。
 
-这种接入方式不会改变第三方框架自身的用法。路由、中间件、参数解析等能力仍由对应框架负责，
-Go-Spring 只负责将最终的 `http.Handler` 作为 HTTP Server 的路由入口。
+这种集成方式不改变第三方框架本身的用法。路由、中间件、参数解析等能力仍由对应框架处理，
+Go-Spring 只负责把最终的 `http.Handler` 作为 HTTP server 的路由入口。
 
 ### 集成 Gin
 
@@ -145,32 +159,46 @@ Go-Spring 只负责将最终的 `http.Handler` 作为 HTTP Server 的路由入�
 package main
 
 import (
+	"context"
 	"log"
 
 	"github.com/gin-gonic/gin"
 	"go-spring.org/spring/gs"
+	StarterHTTPServer "go-spring.org/starter-http-server"
 )
 
-func main() {
-	gs.Provide(func() *gs.HttpServeMux {
-		// 创建 Gin 引擎，可以使用 Gin 原生 API 定义路由。
-		g := gin.Default()
-
-		// 注册 Gin 中间件。
-		g.Use(func(c *gin.Context) {
-			log.Printf("%s %s", c.Request.Method, c.Request.URL.Path)
-			c.Next()
-		})
-
-		// 注册 Gin 路由。
-		g.GET("/ping", func(c *gin.Context) {
-			c.JSON(200, gin.H{"message": "pong"})
-		})
-
-		// Gin Engine 实现了 http.Handler，因此可作为 Go-Spring 的路由入口。
-		return &gs.HttpServeMux{Handler: g}
+// newRouter 用原生 API 构建路由器。
+func newRouter() http.Handler {
+	// 创建 Gin 引擎，路由可以用 Gin 原生 API 定义。
+	g := gin.Default()
+	// 注册 Gin 中间件。
+	g.Use(func(c *gin.Context) {
+		log.Printf("%s %s", c.Request.Method, c.Request.URL.Path)
+		c.Next()
 	})
+	// 注册 Gin 路由。
+	g.GET("/ping", func(c *gin.Context) {
+		c.JSON(200, gin.H{"message": "pong"})
+	})
+	// Gin Engine 实现了 http.Handler，可以作为 server 的 handler。
+	return g
+}
 
+// apiDriver is the net/http server's Driver: the standard assembly, with the
+// router set as the handler the server serves.
+type apiDriver struct{}
+
+func (apiDriver) CreateServer(ctx context.Context, name string, config StarterHTTPServer.Config, runtime *inbound.Runtime) (*StarterHTTPServer.Server, error) {
+	s, err := StarterHTTPServer.DefaultDriver{}.CreateServer(ctx, name, config, runtime)
+	if err != nil {
+		return nil, err
+	}
+	s.SetHandler(newRouter())
+	return s, nil
+}
+
+func main() {
+	gs.Provide(func() StarterHTTPServer.Driver { return apiDriver{} }).Name("api")
 	gs.Run()
 }
 ```
@@ -181,14 +209,16 @@ func main() {
 package main
 
 import (
+	"context"
 	"log"
 	"net/http"
 
-	"go-spring.org/spring/gs"
 	"github.com/gorilla/mux"
+	"go-spring.org/spring/gs"
+	StarterHTTPServer "go-spring.org/starter-http-server"
 )
 
-// logging 是标准 HTTP 中间件，用于记录请求日志。
+// logging 是记录请求日志的标准 HTTP 中间件。
 func logging(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		log.Printf("%s %s", r.Method, r.URL.Path)
@@ -196,23 +226,35 @@ func logging(next http.Handler) http.Handler {
 	})
 }
 
-func main() {
-	gs.Provide(func() *gs.HttpServeMux {
-		// 创建 gorilla/mux 路由器，可以使用 gorilla/mux 原生 API 定义路由。
-		m := mux.NewRouter()
-
-		// 注册 gorilla/mux 中间件。
-		m.Use(logging)
-
-		// 注册 gorilla/mux 路由。
-		m.HandleFunc("/ping", func(w http.ResponseWriter, r *http.Request) {
-			w.Write([]byte("pong"))
-		})
-
-		// gorilla/mux Router 实现了 http.Handler，因此可作为 Go-Spring 的路由入口。
-		return &gs.HttpServeMux{Handler: m}
+// newRouter 用原生 API 构建路由器。
+func newRouter() http.Handler {
+	// 创建 gorilla/mux 路由器，路由可以用 gorilla/mux 原生 API 定义。
+	m := mux.NewRouter()
+	// 注册 gorilla/mux 中间件。
+	m.Use(logging)
+	// 注册 gorilla/mux 路由。
+	m.HandleFunc("/ping", func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte("pong"))
 	})
+	// gorilla/mux Router 实现了 http.Handler，可以作为 server 的 handler。
+	return m
+}
 
+// apiDriver is the net/http server's Driver: the standard assembly, with the
+// router set as the handler the server serves.
+type apiDriver struct{}
+
+func (apiDriver) CreateServer(ctx context.Context, name string, config StarterHTTPServer.Config, runtime *inbound.Runtime) (*StarterHTTPServer.Server, error) {
+	s, err := StarterHTTPServer.DefaultDriver{}.CreateServer(ctx, name, config, runtime)
+	if err != nil {
+		return nil, err
+	}
+	s.SetHandler(newRouter())
+	return s, nil
+}
+
+func main() {
+	gs.Provide(func() StarterHTTPServer.Driver { return apiDriver{} }).Name("api")
 	gs.Run()
 }
 ```
@@ -223,14 +265,16 @@ func main() {
 package main
 
 import (
+	"context"
 	"log"
 	"net/http"
 
 	"github.com/go-chi/chi/v5"
 	"go-spring.org/spring/gs"
+	StarterHTTPServer "go-spring.org/starter-http-server"
 )
 
-// logging 是标准 HTTP 中间件，用于记录请求日志。
+// logging 是记录请求日志的标准 HTTP 中间件。
 func logging(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		log.Printf("%s %s", r.Method, r.URL.Path)
@@ -238,63 +282,67 @@ func logging(next http.Handler) http.Handler {
 	})
 }
 
-func main() {
-	gs.Provide(func() *gs.HttpServeMux {
-		// 创建 chi 路由器，可以使用 chi 原生 API 定义路由和中间件。
-		c := chi.NewRouter()
-
-		// 注册 chi 中间件。
-		c.Use(logging)
-
-		// 注册 chi 路由。
-		c.Get("/ping", func(w http.ResponseWriter, r *http.Request) {
-			w.Write([]byte("pong"))
-		})
-
-		// chi Router 实现了 http.Handler，因此可作为 Go-Spring 的路由入口。
-		return &gs.HttpServeMux{Handler: c}
+// newRouter 用原生 API 构建路由器。
+func newRouter() http.Handler {
+	// 创建 chi 路由器，路由与中间件可以用 chi 原生 API 定义。
+	c := chi.NewRouter()
+	// 注册 chi 中间件。
+	c.Use(logging)
+	// 注册 chi 路由。
+	c.Get("/ping", func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte("pong"))
 	})
+	// chi Router 实现了 http.Handler，可以作为 server 的 handler。
+	return c
+}
 
+// apiDriver is the net/http server's Driver: the standard assembly, with the
+// router set as the handler the server serves.
+type apiDriver struct{}
+
+func (apiDriver) CreateServer(ctx context.Context, name string, config StarterHTTPServer.Config, runtime *inbound.Runtime) (*StarterHTTPServer.Server, error) {
+	s, err := StarterHTTPServer.DefaultDriver{}.CreateServer(ctx, name, config, runtime)
+	if err != nil {
+		return nil, err
+	}
+	s.SetHandler(newRouter())
+	return s, nil
+}
+
+func main() {
+	gs.Provide(func() StarterHTTPServer.Driver { return apiDriver{} }).Name("api")
 	gs.Run()
 }
 ```
 
 ## 生命周期
 
-Go-Spring 内置的 HTTP Server 由 `gs.SimpleHttpServer` 实现。
-它实现了 `gs.Server` 接口，通过 `Run` 和 `Stop` 接入应用的启动和停止流程。
+server 是一个普通的 `gs.Server`：`Run` 立即绑定监听器，等待就绪信号后开始服务；`Stop` 调用 `http.Server.Shutdown`，
+让在途请求完成。starter 自己的 `Server` 是这样实现的：
 
 ```go
-func (s *SimpleHttpServer) Run(ctx context.Context, sig ReadySignal) error {
-	// 先监听端口，尽早发现端口占用等启动错误。
-	ln, err := net.Listen("tcp", s.svr.Addr)
+func (s *Server) Run(ctx context.Context, sig gs.ReadySignal) error {
+	ln, err := net.Listen("tcp", s.addr)
 	if err != nil {
-		return errutil.Explain(err, "failed to listen on %s", s.svr.Addr)
+		return errutil.Explain(err, "http: listen on %s", s.addr)
 	}
-
-	// 等待 ReadySignal 触发，确保其他 Server 已经就绪。
 	<-sig.TriggerAndWait()
-
-	// 应用就绪后再开始接受 HTTP 请求。
 	err = s.svr.Serve(ln)
-	if errors.Is(err, http.ErrServerClosed) {
+	if errutil.IsServerClosed(err) {
 		return nil
 	}
-	return errutil.Explain(err, "failed to serve on %s", s.svr.Addr)
+	return errutil.Explain(err, "http: serve server %q", s.name)
 }
 ```
 
-启动阶段的一个关键点是：在端口监听成功后，HTTP Server 会等待其他 Server 完成准备工作，
-然后才开始接受请求。这样可以避免健康检查接口已经可用、流量已经进入，但其他 Server 随后启动失败，
-最终导致请求处理失败的情况。
+尽早绑定端口可以让端口冲突这类启动错误尽早暴露，而服务会等到其他所有 server 就绪才开始：
+健康检查接口不会在应用其余部分能够处理流量之前就可用了。
 
 ```go
-// Stop 优雅停止 HTTP Server，允许正在处理的请求完成。
-func (s *SimpleHttpServer) Stop() error {
-	return s.svr.Shutdown(context.Background())
+// Stop 优雅地关闭 HTTP server，允许在途请求完成。
+func (s *Server) Stop(ctx context.Context) error {
+	return s.svr.Shutdown(ctx)
 }
 ```
 
-当应用收到停止信号（如 `SIGINT`、`SIGTERM`）时，Go-Spring 会自动调用 `Stop` 方法，
-执行标准的 HTTP Server 优雅关闭流程：停止接受新连接、等待进行中的请求完成、关闭空闲连接并退出。
-通过这种机制，服务停止时不会主动中断正在处理的业务请求，适用于在线服务的发布、重启和下线场景。
+当应用收到停止信号（如 `SIGINT` 或 `SIGTERM`）时，Go-Spring 会自动调用每个 `gs.Server` 的 `Stop` 方法，包括这一个。

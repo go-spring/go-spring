@@ -5,7 +5,7 @@
 One instance whose handlers bind and validate requests with echo's own machinery. **The starter
 validates nothing**: binding (`c.Bind` with `json` / `query` tags) is the framework's, and so is
 the validator — echo ships none, so the application installs one on the engine, inside the
-`RegisterFunc`, next to the routes. A failed validation is answered with a 400 JSON body naming
+`Server`, next to the routes. A failed validation is answered with a 400 JSON body naming
 the offending field.
 
 ## Verification
@@ -51,12 +51,10 @@ for _, fe := range verrs {
 `conf/app.properties`:
 
 ```properties
-spring.http.server.enabled=false
-
 spring.echo.api.addr=127.0.0.1:8041
 ```
 
-There is no validation key: the tags are code, and the validator is wired by the `RegisterFunc`
+There is no validation key: the tags are code, and the validator is wired by the `Server`
 bean.
 
 ## Manual Testing
@@ -94,6 +92,6 @@ Press Ctrl+C to stop the service after verification.
 ```
 
 `check.sh` builds and runs the example through `scripts/smoke/lib.sh`. The example self-asserts
-every feature above with `gs.RunSmoke` and prints `SMOKE OK` at the end; `check.sh` requires that
+every feature above with `smoke.Main` and prints `SMOKE OK` at the end; `check.sh` requires that
 marker, then verifies that port 8041 no longer accepts connections after the graceful exit. Exit
 code 0 means pass. No external service is needed.

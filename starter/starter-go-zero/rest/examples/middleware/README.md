@@ -8,7 +8,7 @@ Shows where middleware lives in the starter's model:
   are switched by the native `RestConf` in `conf/api.yaml`. They are
   configuration, not starter code.
 - the application's own middleware is installed on the live server with `s.Use`
-  inside the `RegisterFunc`.
+  inside the `Server` bean, after `Build` has called `NewInstance`.
 
 ## What it teaches
 

@@ -30,8 +30,8 @@ import (
 	"sync/atomic"
 
 	"github.com/minio/minio-go/v7"
-	"go-spring.org/cloud/governance"
 	"go-spring.org/cloud/governance/capability/label"
+	"go-spring.org/cloud/governance/dataplane/outbound"
 	"go-spring.org/cloud/governance/dataplane/outbound/chain"
 	"go-spring.org/cloud/governance/dataplane/outbound/resilience"
 	"go-spring.org/cloud/traffic"
@@ -84,7 +84,7 @@ type Client struct {
 	stopPoolMetrics func()
 
 	// exec is the resilience executor protecting requests, built by [NewClient]
-	// from the [governance.Runtime] the container supplied; the runtime is
+	// from the [outbound.Runtime] the container supplied; the runtime is
 	// required to carry a resilience.Manager rather than a bare client.
 	exec chain.Executor
 	// serviceLabel is the resilience service key ("s3:<endpoint>") exec scopes
@@ -125,16 +125,16 @@ func (c *Client) SetTransportWrapper(wrap func(http.RoundTripper) http.RoundTrip
 // pool metrics are wired, so a driver cannot forget it; [Client.Destroy]
 // unregisters it.
 //
-// runtime carries the container's facilities (see [governance.Runtime]), and is
+// runtime carries the container's facilities (see [outbound.Runtime]), and is
 // applied HERE so a Client cannot exist half-assembled: there is no Init step,
 // no later patching, and nothing the container has to remember to call. A
-// hand-built client must supply a [governance.Runtime] over a
-// resilience.Manager: [governance.Runtime.ExecutorFor] panics without one, so a
+// hand-built client must supply a [outbound.Runtime] over a
+// resilience.Manager: [outbound.Runtime.ExecutorFor] panics without one, so a
 // bare client can never silently exist unprotected.
 //
 // Runtime.ExecutorFor resolves the executor lazily, on each Execute, so the
 // call order relative to the runtime's wiring is irrelevant.
-func NewClient(client *minio.Client, dyn *DynamicTransport, cfg Config, runtime *governance.Runtime) (*Client, error) {
+func NewClient(client *minio.Client, dyn *DynamicTransport, cfg Config, runtime *outbound.Runtime) (*Client, error) {
 	if dyn == nil {
 		return nil, errutil.Explain(nil, "s3: client transport is not swappable, the client cannot be governed (pass the NewDynamicTransport given to minio.Options)")
 	}

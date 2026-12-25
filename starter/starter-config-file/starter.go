@@ -17,7 +17,9 @@
 package StarterConfigFile
 
 import (
+	"go-spring.org/cloud/actuator/refresh"
 	"go-spring.org/spring/conf"
+	"go-spring.org/spring/gs"
 	"go-spring.org/spring/starter"
 )
 
@@ -37,6 +39,10 @@ func init() {
 				"of scalar key files: spring.config.import=optional:configtree:<dir-path>.",
 		}),
 	)
-	conf.RegisterProvider("configtree", newConfigTreeCtrl())
-	conf.RegisterProvider("file-watch", newFileWatchCtrl())
+	treeCtrl := newConfigTreeCtrl()
+	fileCtrl := newFileWatchCtrl()
+	conf.RegisterProvider("configtree", treeCtrl)
+	conf.RegisterProvider("file-watch", fileCtrl)
+	gs.Provide(func() refresh.Reporter { return fileCtrl }).Name("configFileWatchRefreshReporter")
+	gs.Provide(func() refresh.Reporter { return treeCtrl }).Name("configTreeRefreshReporter")
 }

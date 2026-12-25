@@ -76,7 +76,7 @@ type Demo struct {
 
 ServiceAccount 需在其命名空间内对目标 `configmaps`/`secrets` 拥有 `get/list/watch`
 （`get` 用于首次读取，`list/watch` 用于 informer）。见
-[example/deploy/rbac.yaml](example/deploy/rbac.yaml)。
+[examples/basic/wiring_test.go/deploy/rbac.yaml](examples/basic/wiring_test.go/deploy/rbac.yaml)。
 
 ## 集群内验证
 
@@ -84,9 +84,9 @@ ServiceAccount 需在其命名空间内对目标 `configmaps`/`secrets` 拥有 `
 refresh。端到端热更新需要真实集群：
 
 ```bash
-kubectl apply -f example/deploy/rbac.yaml
-kubectl apply -f example/deploy/configmap.yaml
-# 为 example/ 构建并推送镜像，再 apply example/deploy/deployment.yaml，然后：
+kubectl apply -f examples/basic/wiring_test.go/deploy/rbac.yaml
+kubectl apply -f examples/basic/wiring_test.go/deploy/configmap.yaml
+# 为 examples/basic/wiring_test.go/ 构建并推送镜像，再 apply examples/basic/wiring_test.go/deploy/deployment.yaml，然后：
 kubectl logs deploy/config-k8s-example      # 打印来自 ConfigMap 的 demo.message
 kubectl edit configmap app-config           # 修改 demo.message；字段热更新
 ```

@@ -23,7 +23,6 @@ import (
 	"time"
 
 	"github.com/hashicorp/go-hclog"
-
 	"go-spring.org/log"
 )
 

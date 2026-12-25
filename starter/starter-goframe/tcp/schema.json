@@ -1,6 +1,5 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "additionalProperties": false,
   "properties": {
     "addr": {
       "description": "TCP listen address host:port. Required.",
@@ -10,11 +9,6 @@
     "name": {
       "default": "goframe",
       "description": "Server name passed to gtcp.NewServer.",
-      "type": "string"
-    },
-    "register-func": {
-      "default": "",
-      "description": "Name of the RegisterFunc bean that binds this entry's handler. Required: a configured entry without a RegisterFunc bean fails at startup. Empty means the single RegisterFunc bean in the container; naming a missing bean fails construction.",
       "type": "string"
     }
   },

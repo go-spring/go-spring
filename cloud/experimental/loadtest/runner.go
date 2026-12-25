@@ -29,7 +29,7 @@ import (
 
 // Classify maps an op's error to a bucket label. The default ([DefaultClassify])
 // uses the resilience + fault taxonomy; supply your own via [Runner.Classify]
-// to add custom buckets (they land in [Result.Buckets]) — for example to split
+// to add custom buckets (they land in [Result.Buckets]) — for examples/basic/wiring_test.go to split
 // "other" into per-handler or per-status breakdowns. A classifier that returns
 // "" (or any label equal to [BucketOther]) is counted under "other".
 type Classify func(error) string

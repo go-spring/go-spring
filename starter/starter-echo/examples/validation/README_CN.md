@@ -3,7 +3,7 @@
 [English](README.md) | [中文](README_CN.md)
 
 一个实例，处理器用 echo 自己的机制绑定并校验请求。**starter 不做任何校验**：绑定（带 `json` / `query`
-tag 的 `c.Bind`）是框架的，校验器也是——echo 一个都不带，所以由应用在 `RegisterFunc` 里、在路由旁边，
+tag 的 `c.Bind`）是框架的，校验器也是——echo 一个都不带，所以由应用在 `Server` 里、在路由旁边，
 把校验器装到引擎上。校验失败时返回指名字段的 400 JSON。
 
 ## 验证
@@ -47,12 +47,10 @@ for _, fe := range verrs {
 `conf/app.properties`：
 
 ```properties
-spring.http.server.enabled=false
-
 spring.echo.api.addr=127.0.0.1:8041
 ```
 
-没有校验配置键：tag 是代码，校验器由 `RegisterFunc` bean 接线。
+没有校验配置键：tag 是代码，校验器由 `Server` bean 接线。
 
 ## 手动测试
 
@@ -88,6 +86,6 @@ curl -i 'http://127.0.0.1:8041/greet'
 ./check.sh
 ```
 
-`check.sh` 通过 `scripts/smoke/lib.sh` 构建并运行示例。示例用 `gs.RunSmoke` 自断言上面每个功能，
+`check.sh` 通过 `scripts/smoke/lib.sh` 构建并运行示例。示例用 `smoke.Main` 自断言上面每个功能，
 最后打印 `SMOKE OK`；`check.sh` 要求这个 marker，然后确认优雅退出后 8041 端口不再接受连接。
 退出码 0 表示通过。不需要任何外部服务。

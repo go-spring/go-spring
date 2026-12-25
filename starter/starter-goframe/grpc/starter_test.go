@@ -18,112 +18,73 @@ package StarterGoFrameGRPC
 
 import (
 	"context"
+	"errors"
 	"testing"
-	"time"
 
+	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/spring/gs"
 	"go-spring.org/stdlib/testing/assert"
-	"google.golang.org/grpc"
-	"google.golang.org/grpc/credentials/insecure"
-	"google.golang.org/grpc/health"
-	healthpb "google.golang.org/grpc/health/grpc_health_v1"
 )
 
-// TestRequiresRegisterFunc: a configured entry with no RegisterFunc bean is a
-// wiring error. The starter does not skip such a server silently.
-func TestRequiresRegisterFunc(t *testing.T) {
+// TestServerBeanNamed checks that an entry is served by the Server bean that
+// carries the entry's own name.
+func TestServerBeanNamed(t *testing.T) {
 	err := gs.Configure(func(app gs.App) {
 		app.Property("spring.goframe-grpc.api.addr", "127.0.0.1:0")
-		app.Property("spring.goframe-grpc.api.name", "requires-rf")
-	}).Validate()
-	assert.Error(t, err).Matches("RegisterFunc")
-}
-
-// TestNamedRegisterFuncSelection: when several RegisterFunc beans exist, the
-// entry's ${register-func} key selects one explicitly; naming a bean that does
-// not exist fails loud.
-func TestNamedRegisterFuncSelection(t *testing.T) {
-	err := gs.Configure(func(app gs.App) {
-		app.Property("spring.goframe-grpc.api.addr", "127.0.0.1:0")
-		app.Property("spring.goframe-grpc.api.name", "selected-api")
-		app.Property("spring.goframe-grpc.api.register-func", "apiRegister")
-		app.Provide(func() RegisterFunc {
-			return func(string, *Server) error { return nil }
-		}).Name("apiRegister")
-		app.Provide(func() RegisterFunc {
-			return func(string, *Server) error { return nil }
-		}).Name("adminRegister")
+		app.Provide(func() Server { return serverFunc(newEmptyInstance) }).Name("api")
 	}).Validate()
 	assert.That(t, err).Nil()
-
-	err = gs.Configure(func(app gs.App) {
-		app.Property("spring.goframe-grpc.api.addr", "127.0.0.1:0")
-		app.Property("spring.goframe-grpc.api.name", "missing-api")
-		app.Property("spring.goframe-grpc.api.register-func", "missing")
-		app.Provide(func() RegisterFunc {
-			return func(string, *Server) error { return nil }
-		})
-	}).Validate()
-	assert.Error(t, err).Matches("missing")
 }
 
-// TestMultipleEntriesServe: two configured entries become two server beans and
-// both serve on their own ephemeral port. Each instance marks only its own
-// name SERVING, so a client proves which entry answered through which server.
-func TestMultipleEntriesServe(t *testing.T) {
-	apiAddr := freeAddr(t)
-	adminAddr := freeAddr(t)
+// TestServerBeanMissing checks that an entry with no Server bean of its own
+// fails validation; a bean named after some other entry does not count.
+func TestServerBeanMissing(t *testing.T) {
+	err := gs.Configure(func(app gs.App) {
+		app.Property("spring.goframe-grpc.api.addr", "127.0.0.1:0")
+		app.Provide(func() Server { return serverFunc(newEmptyInstance) }).Name("other")
+	}).Validate()
+	assert.Error(t, err).Matches("api")
+}
 
-	gs.Web(false).Configure(func(app gs.App) {
-		app.Property("spring.goframe-grpc.api.addr", apiAddr)
-		app.Property("spring.goframe-grpc.api.name", "multiple-api")
-		app.Property("spring.goframe-grpc.admin.addr", adminAddr)
-		app.Property("spring.goframe-grpc.admin.name", "multiple-admin")
-		app.Provide(func() RegisterFunc {
-			return func(name string, s *Server) error {
-				hs := health.NewServer()
-				hs.SetServingStatus(name, healthpb.HealthCheckResponse_SERVING)
-				healthpb.RegisterHealthServer(s.GRPC(), hs)
-				return nil
-			}
-		})
-	}).RunTest(t, func(s *struct {
-		Servers []gs.Server `autowire:"?"`
-	}) {
-		servers := 0
-		for _, sv := range s.Servers {
-			if _, ok := sv.(*Server); ok {
-				servers++
-			}
-		}
-		assert.Number(t, servers).Equal(2)
-
-		assertServing(t, apiAddr, "api")
-		assertServing(t, adminAddr, "admin")
+// TestNewServer checks that the Server bean receives the entry's name and
+// config, that the result is a ServerStarter carrying both, and that a nil
+// instance or an error from the bean is reported.
+func TestNewServer(t *testing.T) {
+	var gotName, gotAddr string
+	bean := serverFunc(func(_ context.Context, name string, config Config, _ *inbound.Runtime) (*Instance, error) {
+		gotName, gotAddr = name, config.Addr
+		return &Instance{}, nil
 	})
+	got, err := newServer(&gs.ContextProvider{Context: context.Background()}, "api", newTestConfig(":8000"), bean, nil)
+	assert.That(t, err).Nil()
+	starter, ok := got.(*ServerStarter)
+	assert.That(t, ok).True()
+	assert.String(t, starter.name).Equal("api")
+	assert.That(t, starter.instance).NotNil()
+	assert.String(t, gotName).Equal("api")
+	assert.String(t, gotAddr).Equal(":8000")
+
+	nilBean := serverFunc(func(_ context.Context, _ string, _ Config, _ *inbound.Runtime) (*Instance, error) {
+		return nil, nil
+	})
+	_, err = newServer(&gs.ContextProvider{Context: context.Background()}, "api", newTestConfig(":8000"), nilBean, nil)
+	assert.Error(t, err).Matches("nil instance")
+
+	failingBean := serverFunc(func(_ context.Context, _ string, _ Config, _ *inbound.Runtime) (*Instance, error) {
+		return nil, errors.New("boom")
+	})
+	_, err = newServer(&gs.ContextProvider{Context: context.Background()}, "api", newTestConfig(":8000"), failingBean, nil)
+	assert.Error(t, err).Matches("boom")
 }
 
-// assertServing polls the native health service until the listener answers and
-// requires the entry's own name to be SERVING.
-func assertServing(t *testing.T, addr, want string) {
-	t.Helper()
-	conn, err := grpc.NewClient(addr, grpc.WithTransportCredentials(insecure.NewCredentials()))
-	assert.That(t, err).Nil()
-	defer func() { _ = conn.Close() }()
+// serverFunc adapts a function to the Server interface for tests.
+type serverFunc func(ctx context.Context, name string, config Config, runtime *inbound.Runtime) (*Instance, error)
 
-	client := healthpb.NewHealthClient(conn)
-	deadline := time.Now().Add(5 * time.Second)
-	for {
-		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
-		resp, err := client.Check(ctx, &healthpb.HealthCheckRequest{Service: want})
-		cancel()
-		if err == nil {
-			assert.That(t, resp.GetStatus()).Equal(healthpb.HealthCheckResponse_SERVING)
-			return
-		}
-		if time.Now().After(deadline) {
-			t.Fatalf("server on %s never served %q: %v", addr, want, err)
-		}
-		time.Sleep(20 * time.Millisecond)
-	}
+func (f serverFunc) Build(ctx context.Context, name string, config Config, runtime *inbound.Runtime) (*Instance, error) {
+	return f(ctx, name, config, runtime)
+}
+
+// newEmptyInstance is a serverFunc body that builds the standard assembly.
+func newEmptyInstance(_ context.Context, _ string, config Config, _ *inbound.Runtime) (*Instance, error) {
+	return NewInstance(config)
 }

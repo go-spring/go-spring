@@ -25,7 +25,7 @@ import (
 	"context"
 
 	"github.com/nats-io/nats.go"
-	"go-spring.org/cloud/governance"
+	"go-spring.org/cloud/governance/dataplane/outbound"
 	"go-spring.org/cloud/messaging/connstate"
 	"go-spring.org/starter-nats/common"
 )
@@ -46,16 +46,16 @@ const componentName = "go-spring.org/starter-nats/producer"
 // assembles its chain over it. A driver only constructs: it does not probe. The
 // optional startup probe (config Ping) runs in the starter's bean construction
 // path, after the driver returns. name is the instance name, used by the
-// construction logs.
+// construction logs; it is OPAQUE to the driver — never branch on it: per-instance differences belong in PublisherConfig, and picking another implementation belongs to the entry's ${driver} key.
 //
-// runtime supplies the container's facilities (see [governance.Runtime]); it is
+// runtime supplies the container's facilities (see [outbound.Runtime]); it is
 // one object rather than a parameter per capability so this interface stays
 // stable as capabilities are added.
 //
 // A custom driver composes [DefaultDriver] and calls [common.Dial] with its own
 // extra options, inheriting the option assembly and construction logging.
 type Driver interface {
-	CreateProducerConn(ctx context.Context, name string, c PublisherConfig, runtime *governance.Runtime) (*nats.Conn, error)
+	CreateProducerConn(ctx context.Context, name string, config PublisherConfig, runtime *outbound.Runtime) (*nats.Conn, error)
 }
 
 // DefaultDriver is the base driver. It owns the direction's instrumentation
@@ -69,7 +69,7 @@ type DefaultDriver struct {
 
 // CreateProducerConn dials NATS with the base options only. Governance is not
 // applied here: it belongs to the direction bean, which owns its chain.
-func (d DefaultDriver) CreateProducerConn(ctx context.Context, name string, c PublisherConfig, _ *governance.Runtime) (*nats.Conn, error) {
+func (d DefaultDriver) CreateProducerConn(ctx context.Context, name string, config PublisherConfig, _ *outbound.Runtime) (*nats.Conn, error) {
 	observe := d.Observe
 	if observe == nil {
 		obs, err := connstate.NewOTelObserver(componentName, common.System)
@@ -78,5 +78,5 @@ func (d DefaultDriver) CreateProducerConn(ctx context.Context, name string, c Pu
 		}
 		observe = obs
 	}
-	return common.Dial(ctx, name, c.ConnConfig, observe)
+	return common.Dial(ctx, name, config.ConnConfig, observe)
 }

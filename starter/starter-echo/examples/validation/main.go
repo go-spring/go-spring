@@ -17,25 +17,23 @@
 // Command example is starter-echo's validation example: one instance whose
 // handlers bind the request through echo's binder and validate it through a
 // validator the application installs on the engine. Neither is the starter's:
-// binding and validation live in the RegisterFunc, with the routes. The app
+// binding and validation live in the Server bean, with the routes. The app
 // self-asserts each behavior and exits non-zero on failure.
 package main
 
 import (
+	"context"
 	"errors"
-	"fmt"
-	"io"
 	"net/http"
-	"os"
-	"path/filepath"
 	"reflect"
-	"runtime"
 	"strings"
 	"time"
 
 	"github.com/go-playground/validator/v10"
 	"github.com/labstack/echo/v4"
+	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/spring/gs"
+	"go-spring.org/cloud/smoke"
 	StarterEcho "go-spring.org/starter-echo"
 )
 
@@ -59,25 +57,31 @@ type greetReq struct {
 }
 
 func init() {
-	gs.Provide(func() StarterEcho.RegisterFunc {
-		return func(name string, s *StarterEcho.Server) error {
-			e := s.Echo()
+	gs.Provide(func() StarterEcho.Server { return apiServer{} }).Name("api")
+}
 
-			// Echo ships no validator: c.Validate answers
-			// ErrValidatorNotRegistered until the application installs one on
-			// the engine. go-playground/validator is the usual choice, and it
-			// is the application's dependency, not the starter's.
-			e.Validator = &goPlaygroundValidator{v: validator.New()}
+// apiServer mounts this example's routes on a server built by NewInstance.
+type apiServer struct{}
 
-			// A failed bind or validation is returned as an echo.HTTPError so
-			// the one error handler below owns the shape of every 400.
-			e.HTTPErrorHandler = jsonErrorHandler
+func (apiServer) Build(ctx context.Context, name string, config StarterEcho.Config, runtime *inbound.Runtime) (*StarterEcho.Instance, error) {
+	s, err := StarterEcho.NewInstance(config)
+	if err != nil {
+		return nil, err
+	}
 
-			e.POST("/orders", createOrder)
-			e.GET("/greet", greet)
-			return nil
-		}
-	})
+	// Echo ships no validator: c.Validate answers
+	// ErrValidatorNotRegistered until the application installs one on
+	// the engine. go-playground/validator is the usual choice, and it
+	// is the application's dependency, not the starter's.
+	s.Echo.Validator = &goPlaygroundValidator{v: validator.New()}
+
+	// A failed bind or validation is returned as an echo.HTTPError so
+	// the one error handler below owns the shape of every 400.
+	s.Echo.HTTPErrorHandler = jsonErrorHandler
+
+	s.Echo.POST("/orders", createOrder)
+	s.Echo.GET("/greet", greet)
+	return s, nil
 }
 
 // goPlaygroundValidator adapts go-playground/validator to echo's Validator.
@@ -185,104 +189,46 @@ func jsonErrorHandler(err error, c echo.Context) {
 }
 
 func main() {
-	gs.RunSmoke(func() {
-		time.Sleep(500 * time.Millisecond)
+	smoke.Main(func() {
+		smoke.WaitReady(appBase, 5*time.Second)
 		runTest()
 	}, "curl -i -X POST -d '{\"item\":\"book\",\"count\":2}' http://127.0.0.1:8041/orders")
 }
 
 const appBase = "http://127.0.0.1:8041"
 
-// runTest asserts the five behaviors; fail exits non-zero.
+// runTest asserts the five behaviors; a wrong answer exits non-zero.
 func runTest() {
+	order := func(body string) smoke.Resp {
+		return smoke.Post(appBase+"/orders", echo.MIMEApplicationJSON, body)
+	}
+
 	// A valid order binds, validates and is answered with its order id.
-	resp, body := do(http.MethodPost, appBase+"/orders", `{"item":"book","count":2}`)
-	assertStatus(resp, http.StatusOK)
-	assertBody(body, `{"count":2,"item":"book","order_id":"ord-book"}`)
+	order(`{"item":"book","count":2}`).
+		AssertStatus(http.StatusOK).
+		AssertBody(`{"count":2,"item":"book","order_id":"ord-book"}`)
 
 	// A missing field fails validation and the answer names it.
-	resp, body = do(http.MethodPost, appBase+"/orders", `{"count":2}`)
-	assertStatus(resp, http.StatusBadRequest)
-	assertBody(body, `{"error":"validation failed","fields":[{"field":"item","rule":"required"}]}`)
+	order(`{"count":2}`).
+		AssertStatus(http.StatusBadRequest).
+		AssertBody(`{"error":"validation failed","fields":[{"field":"item","rule":"required"}]}`)
 
 	// A field outside its range fails validation too, by its own tag.
-	resp, body = do(http.MethodPost, appBase+"/orders", `{"item":"book","count":101}`)
-	assertStatus(resp, http.StatusBadRequest)
-	assertBody(body, `{"error":"validation failed","fields":[{"field":"count","rule":"lte"}]}`)
+	order(`{"item":"book","count":101}`).
+		AssertStatus(http.StatusBadRequest).
+		AssertBody(`{"error":"validation failed","fields":[{"field":"count","rule":"lte"}]}`)
 
 	// A body that is not JSON never reaches validation.
-	resp, body = do(http.MethodPost, appBase+"/orders", `{item:"book"`)
-	assertStatus(resp, http.StatusBadRequest)
-	assertBody(body, `{"error":"malformed request"}`)
+	order(`{item:"book"`).
+		AssertStatus(http.StatusBadRequest).
+		AssertBody(`{"error":"malformed request"}`)
 
 	// Query binding validates the same way: name is required.
-	resp, body = do(http.MethodGet, appBase+"/greet?name=world", "")
-	assertStatus(resp, http.StatusOK)
-	assertBody(body, `{"message":"Hi, world"}`)
-	resp, body = do(http.MethodGet, appBase+"/greet", "")
-	assertStatus(resp, http.StatusBadRequest)
-	assertBody(body, `{"error":"validation failed","fields":[{"field":"name","rule":"required"}]}`)
+	smoke.Get(appBase + "/greet?name=world").
+		AssertStatus(http.StatusOK).
+		AssertBody(`{"message":"Hi, world"}`)
+	smoke.Get(appBase + "/greet").
+		AssertStatus(http.StatusBadRequest).
+		AssertBody(`{"error":"validation failed","fields":[{"field":"name","rule":"required"}]}`)
 
-	// The marker check.sh greps: a green exit alone would also cover a process
-	// that shut down before the assertions ran.
-	fmt.Println("SMOKE OK")
-}
-
-// do performs the request and fails on a transport error; it does not check
-// the status, because most assertions here are about 400s. The client ignores
-// proxy environment variables so the loopback address is dialed directly.
-func do(method, url, body string) (*http.Response, []byte) {
-	var rdr io.Reader
-	if body != "" {
-		rdr = strings.NewReader(body)
-	}
-	req, err := http.NewRequest(method, url, rdr)
-	if err != nil {
-		fail("build request %s: %v", url, err)
-	}
-	if body != "" {
-		req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
-	}
-	resp, err := client.Do(req)
-	if err != nil {
-		fail("request %s: %v", url, err)
-	}
-	b, _ := io.ReadAll(resp.Body)
-	_ = resp.Body.Close()
-	return resp, b
-}
-
-var client = &http.Client{Transport: &http.Transport{Proxy: nil}, Timeout: 10 * time.Second}
-
-func assertStatus(resp *http.Response, want int) {
-	if resp.StatusCode != want {
-		fail("status: got %d, want %d", resp.StatusCode, want)
-	}
-}
-
-func assertBody(got []byte, want string) {
-	if strings.TrimSpace(string(got)) != want {
-		fail("unexpected body: got %s want %s", got, want)
-	}
-}
-
-func fail(format string, args ...any) {
-	fmt.Fprintf(os.Stderr, "FAIL: "+format+"\n", args...)
-	os.Exit(1)
-}
-
-func init() {
-	var execDir string
-	_, filename, _, ok := runtime.Caller(0)
-	if ok {
-		execDir = filepath.Dir(filename)
-	}
-	if err := os.Chdir(execDir); err != nil {
-		panic(err)
-	}
-	workDir, err := os.Getwd()
-	if err != nil {
-		panic(err)
-	}
-	fmt.Println(workDir)
 }

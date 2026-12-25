@@ -17,26 +17,11 @@
 package StarterHertz
 
 import (
-	"time"
-
-	"go-spring.org/cloud/security"
+	"go-spring.org/cloud/httpserver"
 )
 
-// Config is one Hertz server instance's listen and transport settings, bound
-// from ${spring.hertz.<name>}. Addr must be explicitly configured; the instance
-// does not exist without it. TLS carries server semantics: cert-file/key-file is
-// the server pair and ca-file requires and verifies client certificates.
+// Config is one Hertz server instance's configuration under ${spring.hertz.<name>}.
+// Addr is required.
 type Config struct {
-	Addr         string             `value:"${addr}" expr:"$ != ''"`
-	ReadTimeout  time.Duration      `value:"${read-timeout:=5s}"`
-	WriteTimeout time.Duration      `value:"${write-timeout:=5s}"`
-	IdleTimeout  time.Duration      `value:"${idle-timeout:=60s}"`
-	TLS          security.TLSConfig `value:"${tls}"`
-
-	// RegisterFunc names the [RegisterFunc] bean that registers this server's
-	// routes. Empty means the single RegisterFunc bean in the container — an
-	// error once several exist, then name the one to use. Naming a bean that
-	// does not exist fails construction. One bean may serve several servers
-	// when its function dispatches on the name it is handed.
-	RegisterFunc string `value:"${register-func:=}"`
+	httpserver.TransportConfig
 }

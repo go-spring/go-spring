@@ -61,7 +61,8 @@ Close（gs destroy）
 | Key | 类型 | 默认 | 行为 |
 |---|---|---|---|
 | `backend` | string | — | **必填**，必须是 `kafka`。 |
-| `driver` | string | "" | 本条目使用的 Driver bean 名。留空表示容器中唯一的 `Driver` bean——仅当只有内置 `DefaultDriver` 时成立；应用自己注册了 `Driver` 后留空即歧义报错，须写明用哪个 bean。 |
+| `driver` | string | "" | 本条目使用的 Driver bean 名。留空则取 `spring.kafka.producer.default-driver`；它也留空则取容器中唯一的 `Driver` bean——仅当只有内置 `DefaultDriver` 时成立；应用自己注册了 `Driver` 后留空即歧义报错，须写明用哪个 bean。 |
+| `spring.kafka.producer.default-driver` | string | "" | 族级键，放在本实现自己的前缀下，与共享的 `spring.messaging.publisher` 表隔离（不占任何实例名）：所有自身 `driver` 留空的条目都经它指定的 Driver bean 构建。在公司基线里写一次，不用逐条目写；条目自己的 `driver` 可覆盖。 拼错 → 第一个继承它的条目启动失败。 |
 | `brokers` | string | — | **必填**；seed broker CSV，如 `host1:9092,host2:9092`。client 会自行学习完整集群。 |
 | `ping` | bool | false | 启动探针：driver 返回 client 后执行一次 `Ping`（受 `ping-timeout` 约束）。broker 不可达时在启动期失败。 |
 | `ping-timeout` | duration | `1500ms` | 单次启动探针预算（拨号、TLS 握手、认证、一次轻量请求）。 |

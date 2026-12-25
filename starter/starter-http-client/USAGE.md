@@ -3,7 +3,7 @@
 Detailed usage reference. Overview: [README.md](README.md). All behavior claims are verified against
 the starter source (`starter.go`, `config.go`, `driver.go`), the assembler
 `starter-http-client/httpx/httpx.go`, the runtime seam `stdlib/httpclt/httpclt.go`, and the runnable
-[example/](example/) (self-asserting smoke), [example-load/](example-load/),
+[examples/load/wiring_test.go/](examples/load/wiring_test.go/) (self-asserting smoke), [examples/load/main.go/](examples/load/main.go/),
 [example-otel/](example-otel/). **HTTP semantics are [net/http](https://pkg.go.dev/net/http)'s and
 trace semantics are [W3C Trace Context / OTel](https://opentelemetry.io/docs/specs/otel/trace/)** —
 everything below is go-spring's increment: dispatch, discovery/LB, resilience/governance,
@@ -22,7 +22,7 @@ under `spring.governance.*` (see cloud/governance/controlplane/source's USAGE).
 ## 1. Complete worked project
 
 A client calling a backend two ways — direct address and discovery + load balancing — with breaker
-protection and trace propagation. Mirrors the smoke-verified [example/](example/). File tree:
+protection and trace propagation. Mirrors the smoke-verified [examples/load/wiring_test.go/](examples/load/wiring_test.go/). File tree:
 
 ```
 demo/
@@ -133,7 +133,7 @@ spring.http-client.discovered.discovery=static
 # The bundled DefaultDriver trips the breaker after two consecutive failures and
 # keeps it open 30s.
 spring.http-client.guarded.addr=127.0.0.1:9473
-# NOTE: governance RULES go in conf/governance.properties, wired by the example's source starter (source.go) (see cloud/governance/controlplane/source's USAGE).
+# NOTE: governance RULES go in conf/governance.properties, wired by the examples/load/wiring_test.go's source starter (source.go) (see cloud/governance/controlplane/source's USAGE).
 spring.governance.client.resilience.error-threshold=2
 spring.governance.client.resilience.open-duration=30s
 
@@ -151,7 +151,7 @@ curl -s '127.0.0.1:9472/greet?name=Ada'   # same, servedBy backend-B
 kill %1
 ```
 
-The repo's self-asserting smoke is `cd starter/experimental/starter-http-client/example && ./check.sh`
+The repo's self-asserting smoke is `cd starter/experimental/starter-http-client/examples/load/wiring_test.go && ./check.sh`
 (it also asserts round-robin spread, trace propagation and the breaker opening).
 
 ---
@@ -167,8 +167,8 @@ import starter-http-client
         │
 gs.Run()
   ├─ config bind: each ${spring.http-client.<name>} → Config
-  │    validate() fail-fast: at least one of addr|service-name; discovery
-  │    required with service-name alone (config.go)
+  │    validate() fail-fast: at least one of addr|service-name (config.go);
+  │    service-name routes when set → discovery required at the httpx arm (mesh-aware)
   ├─ installDispatch: one route bean per entry
   │    (assembleTransport() → route{target, rt}); the route table collects them,
   │    and replaces httpclt.DoRequest with a hook that looks the route up by the
@@ -269,7 +269,7 @@ one is used — different instances may assemble through different drivers:
 func init() {
     gs.Provide(func() StarterHTTPClient.Driver {
         return authDriver{}   // embed DefaultDriver + wrap the RoundTripper to ADD, or own httpx.NewTransport to REPLACE
-    }).Name("auth")            // then set spring.http-client.<name>.driver=auth on every entry built through it
+    }).Name("auth")            // then set spring.http-client.default-driver=auth once, or <name>.driver=auth on the entries built through it
 }
 ```
 
@@ -288,11 +288,12 @@ Keys under `spring.http-client.<name>.*` (cross-checked with
 
 | Key | Type | Default | Behavior / interactions | Misconfiguration consequence |
 |-----|------|---------|-------------------------|------------------------------|
-| `driver` | string | "" | Names the Driver bean to assemble this instance through. Empty means the single `Driver` bean in the container — fine while the bundled `DefaultDriver` is the only one; once the application registers its own `Driver`, an empty key is an ambiguity error, so name the bean to use. | Unknown bean name → boot error. Several `Driver` beans and the key left empty → startup ambiguity error (`found 2 beans for tag "" and type ...`). |
-| `addr` | string | "" | Direct mode: `fixedHostTransport` pins every request to this host:port. May be combined with `service-name`, which then stays a pure governance label (no discovery). | Neither set → fail fast "one of addr or service-name is required". |
-| `service-name` | string | "" | Discovery mode: logical name resolved via the named backend; ALWAYS the governance service label when set (discovery or direct mode). With `addr` set it is not a discovery target. | Neither set → fail fast; set without `addr` and without `discovery` → fail fast. |
+| `driver` | string | "" | Names the Driver bean to assemble this instance through. Empty inherits `spring.http-client.default-driver`; when that is empty too, the single `Driver` bean in the container — fine while the bundled `DefaultDriver` is the only one; once the application registers its own `Driver`, an empty key is an ambiguity error, so name the bean to use. | Unknown bean name → boot error. Several `Driver` beans and the key left empty → startup ambiguity error (`found 2 beans for tag "" and type ...`). |
+| `spring.http-client.default-driver` | string | "" | Family-level key beside the entries (an instance cannot be named `default-driver`): the Driver bean every entry with an empty `driver` is built through. Set it once in the organization's baseline instead of on every entry; an entry's own `driver` overrides. | Typo → the first entry that inherits it fails at boot. A map under this key → boot error. |
+| `addr` | string | "" | Direct mode: `fixedHostTransport` pins every request to this host:port. Used only when `service-name` does not route (empty, or ignored in mesh mode); an `addr` set alongside a routing `service-name` is ignored with a warning — the family-wide rule (discovery.Addressing). | Neither set → fail fast "one of addr or service-name is required". |
+| `service-name` | string | "" | Discovery mode: logical name resolved via the named backend — an addressing choice, not a label: whenever set (outside mesh mode) it routes the entry. ALWAYS the governance service label when set. | Neither set → fail fast; set without a resolvable `discovery` → fail fast at the discovery arm (httpx, mesh-aware). |
 | `oauth2` | string | "" | Names an `oauth2.TokenSource` bean (one per `starter-oauth2-client` registration, named by registration id). The entry attaches that bearer token as its outermost layer: the token is fetched once per call (refreshed by the token source on expiry) and every retry of the transport beneath is a complete, authenticated request. | Unknown name → wiring-time error listing the registered token sources (starter.go newRoute). |
-| `discovery` | string | "" | Names a discovery backend bean (bean name = label, registered by a discovery starter). The entry names it directly — there is no family-wide fallback. Required iff `service-name` set without `addr` (config.go validate). | Missing → fail fast. Unknown name → wiring-time error listing the registered beans (starter.go newRoute). |
+| `discovery` | string | "" | Names a discovery backend bean (bean name = label, registered by a discovery starter). The entry names it directly — there is no family-wide fallback. Required iff `service-name` routes — i.e. set outside mesh mode (httpx discovery arm). | Missing → fail fast. Unknown name → wiring-time error listing the registered beans (starter.go newRoute). |
 | `observability.level` | string | brief | Access-log gate for the executor wrap: off / brief / detailed (observe/config.go:50). | brief is ON by default — expect one log record per protected call. |
 | `observability.maxArgBytes` | int | 512 | Argument truncation in those logs. | Large bodies silently truncated. |
 | `observability.skipOps` | []string | "" | Ops excluded from access logging. | |
@@ -302,13 +303,13 @@ Keys under `spring.http-client.<name>.*` (cross-checked with
 | `tls.server-name` | string | "" | Name checked against the peer certificate — useful when dialing by IP or via a discovery label. | Wrong name → per-request TLS verification failure. |
 | `tls.insecure-skip-verify` | bool | false | Skips peer verification (local testing only). | Enabled in production = unauthenticated TLS. |
 
-**Label stability — `service-name` wins**: the governance service label is
+**Label follows routing — `service-name` wins**: the governance service label is
 `label.ServiceLabel("http", ServiceName, Addr)` → `http:<service-name>` whenever
-`service-name` is set (discovery mode AND direct mode, where it stays a pure label), falling back
+`service-name` is set — it is what routes the entry — falling back
 to `http:<addr>` only for entries with no service-name at all (httpx.go `Config.service`).
-So a `spring.governance.client.resilience.services[].service` entry scoped to `http:<service-name>` keeps matching when the
-entry switches between direct and discovery addressing — keep `service-name` set across the
-switch. Only dropping service-name entirely changes the key. Also: in direct mode the breaker
+So a `spring.governance.client.resilience.services[].service` entry scoped to `http:<service-name>` keeps matching whatever
+arm serves the entry; a rule scoped to `http:<addr>` does not follow it once a `service-name` is
+added, because the entry now routes as a different identity. Also: in direct mode the breaker
 keys per host:port — same backend reached through two different `addr` spellings gets two
 breakers.
 
@@ -331,7 +332,7 @@ resilience/adapter_http.go:83-94) — bound `max-retries` accordingly.
 
 ## 4. Verification & fault drills
 
-All drills run against the repo example (`cd starter/experimental/starter-http-client/example`).
+All drills run against the repo examples/load/wiring_test.go (`cd starter/experimental/starter-http-client/examples/load/wiring_test.go`).
 
 ### 4.1 Smoke (all four outcomes self-asserted)
 
@@ -361,7 +362,7 @@ loses it and the chain stops picking it (httpx.go:207-243).
 The `guarded` route targets the always-500 backend on :9473 with
 `spring.governance.client.resilience.error-threshold=2`, `open-duration=30s`:
 
-1. Run the example: `./check.sh`. The guarded client's first calls fail against the network; after
+1. Run the examples/load/wiring_test.go: `./check.sh`. The guarded client's first calls fail against the network; after
    2 consecutive failures the breaker opens and the run prints
    `resilience OK: breaker open on attempt N, fast-failed in <µs>` — the error is
    `resilience.ErrCircuitOpen`, and the call returns in microseconds (no network round-trip).
@@ -375,11 +376,11 @@ The `guarded` route targets the always-500 backend on :9473 with
 
 ### 4.4 Fault injection (no restart)
 
-Fault rides the same governance source; `spring.fault.client.*` hot-reloads (see example-load's
+Fault rides the same governance source; `spring.fault.client.*` hot-reloads (see examples/load/main.go's
 conf comments). Flip in the config file:
 
 ```properties
-# NOTE: governance RULES go in conf/governance.properties, wired by the example's source starter (source.go) (see cloud/governance/controlplane/source's USAGE).
+# NOTE: governance RULES go in conf/governance.properties, wired by the examples/load/wiring_test.go's source starter (source.go) (see cloud/governance/controlplane/source's USAGE).
 spring.fault.client.rate=0.5
 spring.fault.client.error=timeout    # or generic / reset
 ```
@@ -410,10 +411,11 @@ whole stack, not just the injector.
 | Symptom | Likely cause | Fix |
 |---------|--------------|-----|
 | Request fails `http-client: no transport for target "x"` | No `spring.http-client` entry whose addr/service-name equals the client's `Target` (mismatch surfaces at request time, not wiring — starter.go:188-195) | Add an entry or fix the Target; they must match exactly. |
-| Container fails: "one of addr or service-name is required" / "discovery is required" | validate() rules (config.go) | Set at least one addressing mode; add `discovery` when `service-name` is set without `addr`. |
+| Container fails: "one of addr or service-name is required" / "service-name … is set without a discovery backend" | validate() (config.go) for the first; the httpx discovery arm for the second | Set at least one addressing mode; add `discovery` when `service-name` is set outside mesh mode. |
 | Everything works but no breaker/rate limit | No governance rule matches the client's label, or the resolved `Default` is all-zero | Configure a governance rules source and a policy that matches the label. |
 | Breaker trips on a single failure | `breaker-strategy=error-rate` with `min-requests` unset | Set `min-requests` in the governance rule (e.g. 5) or raise `error-rate-threshold`; an unset value means the breaker may trip on the first failure. |
-| Policy seems ignored after switching addr ↔ service-name | Label switched because `service-name` was dropped entirely | Keep `service-name` set across the mode switch — the label is `http:<service-name>` whenever it is set. |
+| Policy seems ignored after switching addr ↔ service-name | Label switched because the routing identity changed: the label is `http:<service-name>` whenever `service-name` is set, `http:<addr>` only for an addr-only entry | Keep `service-name` set across the switch (adding/removing `addr` alone does not change the label); a rule scoped to `http:<addr>` must be re-keyed to `http:<service-name>`. |
+| Warning "addr is ignored for an entry with a service-name" | Both `addr` and `service-name` set and mesh mode is off — `service-name` routes (family-wide rule, discovery.Addressing) | Drop the leftover `addr`, or drop `service-name` to dial `addr` directly. |
 | No traces / metrics from the client | starter-otel not imported; otelhttp + meter ride the OTel globals | Blank-import starter-otel and configure `spring.observability.*`. |
 | TLS/https fails or is unreachable | `tls.enabled` not set on the entry | Enable the entry's `tls.*` block (`ca-file`/`server-name`/...); it wires a TLS-configured transport under the otel base. |
 | Panic in another httpclt user after adding this starter | The starter replaces process-global `httpclt.DoRequest` — every httpclt call now routes through it | Ensure every httpclt Target in the process matches a configured route. |
@@ -426,7 +428,7 @@ whole stack, not just the injector.
 | Metric | Value |
 |--------|-------|
 | Config keys | 9 (6 route + 3 observability) |
-| Required | 0 by tag; 1 XOR pair + conditional discovery enforced at validate |
+| Required | 0 by tag; one of addr/service-name enforced at validate; discovery enforced at the httpx discovery arm (mesh-aware) |
 | Quickstart external deps | 0 (a discovery center only for discovery mode) |
 | "Watch out" entries | 8 |
 
@@ -443,8 +445,11 @@ Design suspects (for the audit ledger):
 5. Silent global takeover of `httpclt.DoRequest`; unknown targets fail at request time, not
    wiring time.
 6. ~~Governance label silently changes with addressing mode~~ — FIXED 2026-08-28: the label is
-   `http:<service-name>` whenever set (service-name is now allowed alongside addr as a pure
-   label), `http:<addr>` only when no service-name exists.
+   `http:<service-name>` whenever set, `http:<addr>` only when no service-name exists.
+   2026-12-17: the "service-name alongside addr as a pure label" form was withdrawn — a set
+   `service-name` always routes (outside mesh mode) and `addr` alongside it is ignored with a
+   warning, the same rule as every other client family (discovery.Addressing); the label
+   derivation itself is unchanged.
 7. `min-requests` with an error-rate breaker — 2026-08-28: the starter floored it to 5 for its
    services; 2026-09-28: the floor was REMOVED. It was the only reason httpx built its own
    resilience executor instead of taking the one the manager hands out, so the breaker/limiter

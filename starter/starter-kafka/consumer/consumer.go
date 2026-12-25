@@ -36,7 +36,6 @@ import (
 	"time"
 
 	"github.com/twmb/franz-go/pkg/kgo"
-	"go-spring.org/cloud/governance"
 	"go-spring.org/cloud/governance/dataplane/inbound"
 	inboundobserve "go-spring.org/cloud/governance/dataplane/inbound/observe"
 	"go-spring.org/cloud/messaging"
@@ -80,7 +79,7 @@ type Consumer struct {
 // NewConsumer assembles one inbound instance: the raw consumer client (via the
 // optional Driver bean; group + topics fixed here), its inbound handle, and the
 // single handler the framework injects by type.
-func NewConsumer(ctx *gs.ContextProvider, name string, c ConsumerConfig, d Driver, handler messaging.Handler, runtime *governance.Runtime, mw messaging.Middleware) (*Consumer, error) {
+func NewConsumer(ctx *gs.ContextProvider, name string, c ConsumerConfig, d Driver, handler messaging.Handler, runtime *inbound.Runtime, mw messaging.Middleware) (*Consumer, error) {
 	raw, err := d.CreateConsumerClient(ctx.Context, name, c, runtime)
 	if err != nil {
 		return nil, err

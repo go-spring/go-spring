@@ -22,7 +22,7 @@ import (
 
 	taosws "github.com/taosdata/driver-go/v3/taosWS"
 	"go-spring.org/cloud/actuator/health"
-	"go-spring.org/cloud/governance"
+	"go-spring.org/cloud/governance/dataplane/outbound"
 	"go-spring.org/log"
 	"go-spring.org/spring/conf"
 	"go-spring.org/spring/gs"
@@ -43,7 +43,7 @@ func init() {
 	// never nil. Which Driver an instance uses is the config's call: an application
 	// that contributes its own names it in the entry's ${driver} key; nothing is
 	// displaced implicitly.
-	gs.Provide(func() Driver { return DefaultDriver{} }).Name("tdengine.driver")
+	gs.Provide(func() Driver { return DefaultDriver{} }).Name("DefaultDriver")
 
 	// Register one TDengine client per entry under "${spring.tdengine}". The
 	// prefix names the implementation, so no `backend` discriminator is needed:
@@ -52,7 +52,12 @@ func init() {
 	// registered under the same name — and to attach the file:line of this
 	// registration to the bean for diagnostics.
 	gs.Module(gs.OnProperty("spring.tdengine"), func(r gs.BeanProvider, p flatten.Storage) error {
-		return conf.BindEach(p, "${spring.tdengine}", func(name string, c Config) error {
+		// `default-driver` is the one family-level key beside the entries: hidden
+		// from the binder through this Storage view, it reaches the entries as
+		// the `driver` tag's default. `${spring.tdengine:=}`: a baseline that sets it
+		// for every app must not fail the apps that have no entry at all.
+		p = flatten.WithoutMapKeys(p, "spring.tdengine", []string{"default-driver"})
+		return conf.BindEach(p, "${spring.tdengine:=}", func(name string, c Config) error {
 			// The wrapper bean owns the resilience executor, so the ctor applies it while
 			// building the client (with the injected governance beans) and Destroy tears
 			// it down. The Driver param (index 3) is selected by the entry's ${driver}
@@ -92,7 +97,7 @@ func init() {
 // injection point; the ctor hands it to the driver, which passes it to
 // [NewClient]. The resilience manager is required — the container supplies it
 // via the runtime — so a center without one fails at construction.
-func newClient(ctx *gs.ContextProvider, name string, c Config, d Driver, runtime *governance.Runtime) (*Client, error) {
+func newClient(ctx *gs.ContextProvider, name string, c Config, d Driver, runtime *outbound.Runtime) (*Client, error) {
 	addr := dsnAddr(c.DSN)
 
 	log.Debug(ctx.Context, log.TagAppDef, "creating tdengine client", func() []log.Field {

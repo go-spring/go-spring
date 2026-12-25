@@ -23,7 +23,8 @@ trace id 相同、span id 全新的 `traceparent`（server 用子 span 延续了
   `spring.observability.trace.exporter=stdout` 导出
 - **Prometheus 指标**：运维端口上的 `http_server_request_duration_seconds_count{http_route="/api/greet",...}`；
   `metrics.port=0` 表示不再起第二个指标服务
-- **每个信号都带路由**：`otelhttp.WithRouteTag` 把路由写到 span 和指标上
+- **每个信号都带路由**：中间件在 `otelhttp` 启动前设置 `http.Request.Pattern`，因此 span 和指标都带
+  `http.route`
 
 ## 为什么包引擎，而不是逐个包路由
 
@@ -33,22 +34,29 @@ echo 中间件。在 echo 上，它包装的 writer **就是**处理器真正写
 路由，现有的和将来加的：
 
 ```go
-e.Use(echo.WrapMiddleware(otelhttp.NewMiddleware(operation,
+e.Use(echo.MiddlewareFunc(func(next echo.HandlerFunc) echo.HandlerFunc {
+	return func(c echo.Context) error {
+		if c.Request().URL.Path == route {
+			c.Request().Pattern = route
+		}
+		return next(c)
+	}
+}), echo.WrapMiddleware(otelhttp.NewMiddleware(operation,
 	otelhttp.WithSpanNameFormatter(spanName))), traceparentResponse)
 
-e.GET(route, echo.WrapHandler(otelhttp.WithRouteTag(route, http.HandlerFunc(greet))))
+e.GET(route, echo.WrapHandler(http.HandlerFunc(greet)))
 ```
 
-有两件事要显式做。中间件在 echo 路由之前运行，这时还不知道路由模式：`spanName` 把 span 命名为
-`"<方法> <路径>"`，路由上的 `WithRouteTag` 补上 `http.route` 属性。另外这个版本的 `otelhttp` 不会把
-span 上下文放到响应上，所以由运行在 span 内部的 `traceparentResponse` 用全局 propagator 来注入。
+有两件事要显式做。中间件在 echo 路由之前运行，这时还不知道路由模式：这个示例只有一条路由，
+所以预先设置 `http.Request.Pattern`，`spanName` 把 span 命名为 `"<方法> <路径>"`。另外这个版本的
+`otelhttp` 不会把 span 上下文放到响应上，所以由运行在 span 内部的 `traceparentResponse` 用全局
+propagator 来注入。
 
 ## 配置
 
 `conf/app.properties`：
 
 ```properties
-spring.http.server.enabled=false
 spring.echo.api.addr=127.0.0.1:8042
 
 spring.observability.enable=true
@@ -94,7 +102,7 @@ curl -s http://127.0.0.1:9984/metrics | grep http_server_request_duration_second
 ./check.sh
 ```
 
-`check.sh` 通过 `scripts/smoke/lib.sh` 构建并运行示例。示例用 `gs.RunSmoke` 自断言链路传播和指标，
+`check.sh` 通过 `scripts/smoke/lib.sh` 构建并运行示例。示例用 `smoke.Main` 自断言链路传播和指标，
 最后打印 `SMOKE OK`；`check.sh` 要求这个 marker，接着要求输出里有导出的 server span——应用读不到
 自己的 stdout——并确认优雅退出后 8042 和 9984 端口不再接受连接。退出码 0 表示通过。不需要任何外部
 服务。

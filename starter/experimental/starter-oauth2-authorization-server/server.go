@@ -95,7 +95,7 @@ func NewAuthServer(
 //
 // Mount it where the application likes — commonly under an /oauth2 prefix via
 // http.StripPrefix("/oauth2", as.Handler()), with issuer set to the matching
-// base URL (e.g. "https://auth.example.com/oauth2").
+// base URL (e.g. "https://auth.examples/basic/wiring_test.go.com/oauth2").
 func (s *AuthServer) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/.well-known/oauth-authorization-server", s.handleMetadata)

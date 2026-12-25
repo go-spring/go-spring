@@ -2,22 +2,27 @@
 
 [English](README.md) | [中文](README_CN.md)
 
-`starter-grpc-server` turns each `${spring.grpc.<name>}` entry into one gRPC server bean exported
-as a `gs.Server`. The starter owns the server lifecycle (listener, sizes, keepalive, TLS) and
-builds the `*grpc.Server`; the application supplies a `RegisterFunc` bean that registers its
-services, and an optional `OptionsFunc` bean for options that only exist at construction
-(interceptors and the like).
+Runs gRPC servers inside a Go-Spring application: one server per configured entry. The starter
+decides which servers exist, where they listen and how they size, time out and keep alive
+connections; the application's `Server` bean builds each server and registers its services.
+Design notes live in the package docs (`go doc go-spring.org/starter-grpc-server`).
+
+## Quick start
 
 ```go
-import StarterGRPCServer "go-spring.org/starter-grpc-server"
+type apiServer struct{ svc *EchoService }
+
+func (s *apiServer) Build(ctx context.Context, name string, config StarterGRPCServer.Config, runtime *inbound.Runtime) (*StarterGRPCServer.Instance, error) {
+	instance, err := StarterGRPCServer.NewInstance(config)
+	if err != nil {
+		return nil, err
+	}
+	proto.RegisterEchoServiceServer(instance.GRPC, s.svc)
+	return instance, nil
+}
 
 func init() {
-	gs.Provide(func(svc *EchoService) StarterGRPCServer.RegisterFunc {
-		return func(name string, s *StarterGRPCServer.Server) error {
-			proto.RegisterEchoServiceServer(s.GRPC(), svc)
-			return nil
-		}
-	})
+	gs.Provide(func(svc *EchoService) StarterGRPCServer.Server { return &apiServer{svc} }).Name("api")
 }
 ```
 
@@ -25,62 +30,99 @@ func init() {
 spring.grpc.api.addr=:9494
 ```
 
-A single `RegisterFunc` bean serves every instance; dispatch on the `name` it is handed when
-they differ. Without a `RegisterFunc` bean the starter creates no server.
-
 ## Configuration
 
-Per instance, under `spring.grpc.<name>`:
+### `spring.grpc.<name>` — one server
 
 | Key | Default | Description |
 | --- | --- | --- |
-| `register-func` | — | Name of the `RegisterFunc` bean that registers this instance's services. Empty means the single `RegisterFunc` bean in the container — fine while it is the only one; once several exist, an empty key is an ambiguity error, so name the bean to use |
-| `addr` | — (required) | Listen address; the instance does not exist without it |
-| `connection-timeout` | `0` | Connection timeout (`0` keeps the gRPC default) |
-| `max-recv-msg-size` | `0` | Maximum inbound message size in bytes (`0` keeps the gRPC default) |
-| `max-send-msg-size` | `0` | Maximum outbound message size in bytes (`0` keeps the gRPC default) |
-| `max-concurrent-streams` | `0` | Maximum concurrent streams per connection (`0` keeps the gRPC default) |
-| `keepalive.time` | `0` | Keepalive ping interval |
-| `keepalive.timeout` | `0` | Keepalive ping timeout |
-| `keepalive.max-connection-idle` | `0` | Idle connection age before close |
-| `keepalive.max-connection-age` | `0` | Maximum connection age before close |
-| `tls.enabled` | `false` | Serve TLS |
-| `tls.cert-file` | | Server certificate |
-| `tls.key-file` | | Server private key |
-| `tls.ca-file` | | Trusted client CAs; when set, client certificates are required (mTLS) |
+| `spring.grpc.<name>.addr` | — (required) | listen address; the server does not exist without it |
+| `spring.grpc.<name>.connection-timeout` | `0` | connection timeout (`0` keeps the gRPC default) |
+| `spring.grpc.<name>.max-recv-msg-size` | `0` | maximum inbound message size in bytes (`0` keeps the gRPC default) |
+| `spring.grpc.<name>.max-send-msg-size` | `0` | maximum outbound message size in bytes (`0` keeps the gRPC default) |
+| `spring.grpc.<name>.max-concurrent-streams` | `0` | maximum concurrent streams per connection (`0` keeps the gRPC default) |
+| `spring.grpc.<name>.keepalive.time` | `0` | keepalive ping interval |
+| `spring.grpc.<name>.keepalive.timeout` | `0` | keepalive ping timeout |
+| `spring.grpc.<name>.keepalive.max-connection-idle` | `0` | idle connection age before close |
+| `spring.grpc.<name>.keepalive.max-connection-age` | `0` | maximum connection age before close |
+| `spring.grpc.<name>.tls.enabled` | `false` | serve TLS |
+| `spring.grpc.<name>.tls.cert-file` | | server certificate |
+| `spring.grpc.<name>.tls.key-file` | | server private key |
+| `spring.grpc.<name>.tls.ca-file` | | trusted client CA; when set, client certificates are required (mTLS) |
 
-## Registering services
+The `Server` bean is named `<name>`, and the `gs.Server` the starter exports is named
+`grpc.<name>`.
 
-`RegisterFunc` receives the live `*Server` and registers services on `Server.GRPC()`. The
-transport options from `Config` (sizes, keepalive, TLS) are already applied to that
-`*grpc.Server`, owned by the starter.
+The starter builds a bare `grpc.NewServer`: it registers no service and installs no interceptor.
+Everything the server serves is the application's.
 
-### Construction options
+## Building the server
 
-Interceptors and any other `grpc.ServerOption` must exist when the server is built, so they
-belong to `OptionsFunc`, not `RegisterFunc`. `OptionsFunc` is injected optionally (`TagArg("?")`),
-so when none is registered no extra options are passed. The returned options are
-appended after the ones derived from `Config`:
+`Server` is the only code seam:
 
 ```go
-gs.Provide(func() StarterGRPCServer.OptionsFunc {
-	return func(c StarterGRPCServer.Config) ([]grpc.ServerOption, error) {
-		return []grpc.ServerOption{grpc.ChainUnaryInterceptor(loggingInterceptor)}, nil
-	}
-})
+type Server interface {
+	Build(ctx context.Context, name string, config Config, runtime *inbound.Runtime) (*Instance, error)
+}
 ```
 
-An error from `OptionsFunc` stops construction.
+It is called once per entry with the entry's name and `Config`, and returns the server
+ready to serve; the starter wraps it as the entry's `ServerStarter`, which owns the
+lifecycle. Every entry `spring.grpc.<name>` requires exactly one `Server` bean, named
+`<name>`; an entry without one fails construction. There is no selection key. The bundled
+`NewInstance` — the standard assembly of a `*grpc.Server` with `Config.ServerOptions` applied:
+sizes, timeouts, keepalive, TLS — is not registered as a bean; an application's `Server` bean
+calls it inside `Build` and registers services on `Instance.GRPC`. Because `Server` is a bean
+type, it injects whatever the services need.
+
+Two customization shapes:
+
+- **ADD to the default.** Call `NewInstance`, then register services on `Instance.GRPC`, the
+  same `grpc.ServiceRegistrar` a native gRPC server exposes. Services can be registered until
+  `Serve` starts, so registering them needs nothing more. This is the quick-start shape.
+- **REPLACE.** Options exist only when the `*grpc.Server` is built, so a `Server` bean that
+  adds interceptors or other `grpc.ServerOption`s calls `Config.ServerOptions`, appends its
+  own, builds the `*grpc.Server` and returns its own `Instance`:
+
+```go
+func (s *apiServer) Build(ctx context.Context, name string, config StarterGRPCServer.Config, runtime *inbound.Runtime) (*StarterGRPCServer.Instance, error) {
+	opts, err := config.ServerOptions()
+	if err != nil {
+		return nil, err
+	}
+	opts = append(opts, grpc.ChainUnaryInterceptor(loggingInterceptor))
+	instance := &StarterGRPCServer.Instance{Addr: config.Addr, GRPC: grpc.NewServer(opts...)}
+	proto.RegisterEchoServiceServer(instance.GRPC, s.svc)
+	return instance, nil
+}
+```
+
+Per-server differences live in `Config`; a server with different services is a different
+`Server` bean. Never branch on `name` inside a `Server` bean —
+`scripts/check-driver-name.sh` rejects it.
+
+## Examples
+
+| Directory | What it shows |
+| --- | --- |
+| [`examples/basic/wiring_test.go`](examples/basic/wiring_test.go/) | one server, one `Server` bean: the application's `EchoService` and the standard `grpc_health_v1` service registered on `Instance.GRPC`, with message-size caps and keepalive set in the entry |
 
 ## Lifecycle
 
-A bad TLS block fails at construction. `Run` binds the listener immediately (a port conflict
-fails startup) and serves after the readiness signal; `Stop` drains in-flight RPCs with
-`grpc.Server.GracefulStop`.
+A misconfigured TLS block or an error from the `Server` fails at construction. `Run` binds
+the listener immediately — a port conflict fails at startup — and serves after the readiness
+signal. `Stop` drains in-flight RPCs through `grpc.Server.GracefulStop`, so the listener is
+released when the server stops.
 
-## What lives in the application
+## Limits worth knowing
 
-Recovery, tracing, metrics, access logs, the `grpc_health_v1` service, validation, governance
-(rate limiting, fault injection) and load-test identification are not built in. Register
-services in your `RegisterFunc`; install interceptors and other build-time options in your
-`OptionsFunc`.
+- **No policy is built in.** Recovery, tracing, metrics, interceptors, access logs, validation,
+  the `grpc_health_v1` service and governance belong to the application's `Server`, which
+  means them; `grpc.NewServer` gets only `Config.ServerOptions`, so no service is registered
+  and no interceptor is installed unless the application adds it.
+- **Two server starters in one process must not share a port.** The application assigns
+  non-conflicting addresses.
+- **`ca-file` means mTLS.** Setting it requires and verifies client certificates; leave it empty
+  for plain TLS.
+- **Options are server-wide.** They are properties of the `*grpc.Server` the standard assembly
+  builds; a server that replaces the assembly owns them.

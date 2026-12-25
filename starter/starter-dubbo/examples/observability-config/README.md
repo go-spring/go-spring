@@ -81,7 +81,7 @@ already enabled and the client spans go to the instance's stdout exporter. No cl
 ## Limitations
 
 - **The trace exporter must be flushed explicitly.** `stdouttrace` uses a batch span processor.
-  `gs.RunSmoke` and dubbo-go each install a SIGTERM handler, and which one finishes first is not
+  `smoke.Main` and dubbo-go each install a SIGTERM handler, and which one finishes first is not
   guaranteed, so the example calls `extension.GetTraceShutdownCallback()` at the end of its test
   before printing the success marker. Without that call the span output could race the process
   exit.

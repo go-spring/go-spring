@@ -25,7 +25,7 @@ import (
 	"context"
 
 	"github.com/nats-io/nats.go"
-	"go-spring.org/cloud/governance"
+	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/cloud/messaging/connstate"
 	"go-spring.org/starter-nats/common"
 )
@@ -45,16 +45,16 @@ const componentName = "go-spring.org/starter-nats/consumer"
 // options/auth/TLS applied — and the direction bean keeps it private. A driver
 // only constructs: it does not probe. The optional startup probe (config Ping)
 // runs in the starter's bean construction path, after the driver returns. name
-// is the instance name, used by the construction logs.
+// is the instance name, used by the construction logs; it is OPAQUE to the driver — never branch on it: per-instance differences belong in ConsumerConfig, and picking another implementation belongs to the entry's ${driver} key.
 //
-// runtime supplies the container's facilities (see [governance.Runtime]); it is
+// runtime supplies the container's facilities (see [inbound.Runtime]); it is
 // one object rather than a parameter per capability so this interface stays
 // stable as capabilities are added.
 //
 // A custom driver composes [DefaultDriver] and calls [common.Dial] with its own
 // extra options, inheriting the option assembly and construction logging.
 type Driver interface {
-	CreateConsumerConn(ctx context.Context, name string, c ConsumerConfig, runtime *governance.Runtime) (*nats.Conn, error)
+	CreateConsumerConn(ctx context.Context, name string, config ConsumerConfig, runtime *inbound.Runtime) (*nats.Conn, error)
 }
 
 // DefaultDriver is the base driver. It owns the direction's instrumentation
@@ -68,7 +68,7 @@ type DefaultDriver struct {
 
 // CreateConsumerConn dials NATS with the base options only. Governance is not
 // applied here: it belongs to the direction bean, which owns its subscriptions.
-func (d DefaultDriver) CreateConsumerConn(ctx context.Context, name string, c ConsumerConfig, _ *governance.Runtime) (*nats.Conn, error) {
+func (d DefaultDriver) CreateConsumerConn(ctx context.Context, name string, config ConsumerConfig, _ *inbound.Runtime) (*nats.Conn, error) {
 	observe := d.Observe
 	if observe == nil {
 		obs, err := connstate.NewOTelObserver(componentName, common.System)
@@ -77,5 +77,5 @@ func (d DefaultDriver) CreateConsumerConn(ctx context.Context, name string, c Co
 		}
 		observe = obs
 	}
-	return common.Dial(ctx, name, c.ConnConfig, observe)
+	return common.Dial(ctx, name, config.ConnConfig, observe)
 }

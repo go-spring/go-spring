@@ -90,7 +90,7 @@ if err == nil {
 
 ServiceAccount 需要在其命名空间内对 `coordination.k8s.io/leases` 拥有
 `get/create/update`(无需 `delete`——释放通过清空 `holderIdentity` 完成)。见
-[example/deploy/rbac.yaml](example/deploy/rbac.yaml)。
+[examples/basic/wiring_test.go/deploy/rbac.yaml](examples/basic/wiring_test.go/deploy/rbac.yaml)。
 
 ## 集群内验证
 
@@ -98,8 +98,8 @@ ServiceAccount 需要在其命名空间内对 `coordination.k8s.io/leases` 拥�
 需要真实集群:
 
 ```bash
-kubectl apply -f example/deploy/rbac.yaml
-# 为 example/ 构建并推送镜像,再 apply example/deploy/deployment.yaml(replicas: 3),然后:
+kubectl apply -f examples/basic/wiring_test.go/deploy/rbac.yaml
+# 为 examples/basic/wiring_test.go/ 构建并推送镜像,再 apply examples/basic/wiring_test.go/deploy/deployment.yaml(replicas: 3),然后:
 kubectl logs deploy/lock-k8s-example --all-containers   # 恰有一个 pod 打印 "became leader"
 kubectl get lease example-leader -o yaml                # holderIdentity 即当选者
 ```

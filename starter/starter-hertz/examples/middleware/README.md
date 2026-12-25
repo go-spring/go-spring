@@ -1,8 +1,10 @@
 # starter-hertz Example
 
+[English](README.md) | [中文](README_CN.md)
+
 One instance with the application's own middleware chain. **The starter ships no middleware —
 recovery included**, because it builds the engine with hertz's `server.New`, which installs
-none: the `RegisterFunc` adds them.
+none: the `Server` adds them.
 Four are hand-written here so the example has no extra dependency: recovery, a request ID and the
 access log on the engine, CORS on the `/api` group only.
 
@@ -57,8 +59,6 @@ not used here, so the example stays dependency-free and shows what those package
 `conf/app.properties`:
 
 ```properties
-spring.http.server.enabled=false
-
 spring.hertz.api.addr=127.0.0.1:8051
 ```
 
@@ -95,6 +95,6 @@ Press Ctrl+C to stop the service after verification.
 ```
 
 `check.sh` builds and runs the example through `scripts/smoke/lib.sh`. The example self-asserts
-every feature above with `gs.RunSmoke` and prints `SMOKE OK` at the end; `check.sh` requires that
+every feature above with `smoke.Main` and prints `SMOKE OK` at the end; `check.sh` requires that
 marker and the access-log line, then verifies that port 8051 no longer accepts connections after
 the graceful exit. Exit code 0 means pass. No external service is needed.

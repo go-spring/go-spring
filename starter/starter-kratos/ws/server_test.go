@@ -20,19 +20,40 @@ import (
 	"encoding/binary"
 	"encoding/json"
 	"net"
+	"sync"
 	"testing"
 	"time"
 
-	"github.com/go-kratos/kratos/v2"
 	"github.com/gorilla/websocket"
 	kws "github.com/tx7do/kratos-transport/transport/websocket"
 	"go-spring.org/spring/gs"
 	"go-spring.org/stdlib/testing/assert"
 )
 
+// TestNewInstance checks the returned instance: the configured address, a
+// native transport server that accepts a message handler, and the kratos.App
+// that carries the configured service name.
+func TestNewInstance(t *testing.T) {
+	// kratos-transport registers the upgrade path on the process-global mux,
+	// so a server that is never served still takes its own path.
+	cfg := newTestConfig("127.0.0.1:0")
+	cfg.Name = "demo"
+	cfg.Path = "/construct"
+	instance, err := NewInstance(cfg)
+	assert.That(t, err).Nil()
+	assert.String(t, instance.Addr).Equal("127.0.0.1:0")
+	assert.That(t, instance.WS).NotNil()
+	assert.That(t, instance.App).NotNil()
+	assert.String(t, instance.App.Name()).Equal("demo")
+	kws.RegisterServerMessageHandler(instance.WS, echoMessageType,
+		func(kws.SessionID, *map[string]string) error { return nil })
+}
+
 // firedSignal is a gs.ReadySignal that fires immediately so Run does not block
 // waiting for the container's readiness barrier.
 type firedSignal struct{}
+
+var _ gs.ReadySignal = firedSignal{}
 
 func (firedSignal) TriggerAndWait() <-chan struct{} {
 	ch := make(chan struct{})
@@ -40,49 +61,39 @@ func (firedSignal) TriggerAndWait() <-chan struct{} {
 	return ch
 }
 
-var _ gs.ReadySignal = firedSignal{}
-
-// freeAddr grabs an ephemeral port the server can bind.
+// freeAddr asks the kernel for a port that is free right now.
 func freeAddr(t *testing.T) string {
 	t.Helper()
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	assert.That(t, err).Nil()
 	addr := ln.Addr().String()
-	_ = ln.Close()
+	assert.That(t, ln.Close()).Nil()
 	return addr
 }
 
 const echoMessageType kws.NetMessageType = 1
 
-// TestServerEcho starts a real kratos-transport WebSocket server on an
-// ephemeral port with a message handler bound through the hook and checks a
-// gorilla client gets one binary frame echoed back.
-func TestServerEcho(t *testing.T) {
+// TestServerStarterRunStop checks that Run echoes a frame through a bound
+// message handler to a real client and that Stop returns Run to nil.
+func TestServerStarterRunStop(t *testing.T) {
 	addr := freeAddr(t)
-	svr, err := NewServer("test", Config{Addr: addr}, noopOptions, func(_ string, s *Server) error {
-		ws := s.WS()
-		// WebSocket is message-typed, not RPC-typed: the handler replies
-		// asynchronously over the same session via ws.SendMessage.
-		kws.RegisterServerMessageHandler(ws, echoMessageType,
-			func(sessionID kws.SessionID, req *map[string]string) error {
-				return ws.SendMessage(sessionID, echoMessageType, req)
-			})
-		return nil
-	})
+	instance, err := NewInstance(newTestConfig(addr))
 	assert.That(t, err).Nil()
-	assert.That(t, svr.app).NotNil()
+	ws := instance.WS
+	// WebSocket is message-typed, not RPC-typed: the handler replies
+	// asynchronously over the same session via ws.SendMessage.
+	kws.RegisterServerMessageHandler(ws, echoMessageType,
+		func(sessionID kws.SessionID, req *map[string]string) error {
+			return ws.SendMessage(sessionID, echoMessageType, req)
+		})
+	server := NewServerStarter("test", instance)
 
+	ctx := context.Background()
 	done := make(chan error, 1)
-	go func() { done <- svr.Run(context.Background(), firedSignal{}) }()
-	defer func() {
-		_ = svr.Stop(context.Background())
-		select {
-		case err := <-done:
-			assert.That(t, err).Nil()
-		case <-time.After(5 * time.Second):
-			t.Fatal("server did not stop")
-		}
-	}()
+	go func() { done <- server.Run(ctx, firedSignal{}) }()
+	var stopOnce sync.Once
+	stop := func() { stopOnce.Do(func() { _ = server.Stop(context.Background()) }) }
+	defer stop()
 
 	// kratos binds the listener inside app.Run; retry until the upgrade
 	// succeeds.
@@ -113,7 +124,18 @@ func TestServerEcho(t *testing.T) {
 	var reply map[string]string
 	assert.That(t, json.Unmarshal(data[4:], &reply)).Nil()
 	assert.String(t, reply["message"]).Equal("ping")
-}
 
-// noopOptions adds nothing to the kratos.App.
-func noopOptions(Config) ([]kratos.Option, error) { return nil, nil }
+	select {
+	case err := <-done:
+		t.Fatalf("Run returned before Stop: %v", err)
+	case <-time.After(200 * time.Millisecond):
+	}
+
+	stop()
+	select {
+	case err := <-done:
+		assert.That(t, err).Nil()
+	case <-time.After(5 * time.Second):
+		t.Fatal("Run did not return after Stop")
+	}
+}

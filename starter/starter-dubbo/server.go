@@ -22,6 +22,7 @@ import (
 	"strconv"
 
 	dubbo "dubbo.apache.org/dubbo-go/v3"
+
 	// The imports package registers dubbo-go's protocol/registry plugins; the
 	// library owns it so the configured protocol works without the application
 	// knowing about it. The application's registry choice still needs the
@@ -29,69 +30,53 @@ import (
 	"dubbo.apache.org/dubbo-go/v3/global"
 	_ "dubbo.apache.org/dubbo-go/v3/imports"
 	"dubbo.apache.org/dubbo-go/v3/server"
+	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	"go-spring.org/stdlib/errutil"
 )
 
-// serverTag tags this starter's own lifecycle logs, so they can be routed and
-// filtered apart from the application's events — and apart from dubbo-go's own
-// logger, which owns the RPC-side stream. The two are not bridged: dubbo-go
-// initializes its logger before the container is ready and writes at call time,
-// so a bridge would have to map levels, formats and sinks between two models
-// with no upstream contract — a second source of truth.
+// serverTag tags this starter's server logs.
 var serverTag = log.RegisterAppTag("dubbo", "server")
 
-// RegisterFunc registers the application's services on one server. It is
-// required for any configured server: a server bean is built around it, and a
-// configuration that declares servers without one fails at startup rather than
-// being silently skipped.
+// Server is the bean that assembles a dubbo [Instance]. Every entry
+// spring.dubbo.server.<name> requires exactly one Server bean, named <name>;
+// the bean builds on the [*Assembly] bean it injects, whose [Assembly.NewServer]
+// is the standard assembly.
 //
-// It is called once per ${spring.dubbo.server.<name>} entry, and name is that
-// entry's name. Which bean an entry uses is explicit config, never a naming
-// convention: the entry's ${register-func} key names it, and an empty key means
-// the single RegisterFunc bean in the container (an error once several are
-// registered). A single bean therefore serves every server when its function
-// dispatches on the name it is handed:
-//
-//	gs.Provide(func(repo *Repo) StarterDubbo.RegisterFunc {
-//		return func(name string, s *server.Server) error {
-//			switch name {
-//			case "tri":
-//				return greet.RegisterGreetServiceHandler(s, &GreetServiceImpl{repo: repo})
-//			case "dubbo":
-//				return s.Register(&GreetProvider{}, nil, server.WithInterface(greet.Interface))
-//			}
-//			return nil
-//		}
-//	})
-type RegisterFunc func(name string, s *server.Server) error
-
-// Server adapts one dubbo-go server to the Go-Spring server lifecycle.
-type Server struct {
-	name string
-	addr string
-	svr  *server.Server
-	done chan struct{}
+// The name a Server receives is OPAQUE: it identifies the entry and is
+// good for logs and labels only. A server with different services is another
+// Server bean, named after its own entry.
+type Server interface {
+	Build(ctx context.Context, name string, config ServerConfig, runtime *inbound.Runtime) (*Instance, error)
 }
 
-var _ gs.Server = (*Server)(nil)
+// Instance is what a dubbo server serves with: the entry it belongs to, its
+// listen address and the native dubbo-go server. Services are registered on
+// Native until the server serves.
+type Instance struct {
+	Name   string
+	Addr   string
+	Native *server.Server
+}
 
-// newServer builds one server on the process-level instance and hands it to
-// the application's [RegisterFunc]. [serverProtocol] builds this entry's
-// protocol config, so protocol tuning (triple keep-alive, message-size limits,
-// params) stays configuration, not code. The services r registers are exported
-// when the server serves.
+// Assembly is the standard server assembly on the process-level instance. The
+// starter registers it as a bean ("dubbo.assembly"); a Server bean injects it
+// and calls [Assembly.NewServer]. It exposes one method on purpose — the
+// instance's effective options stay private to the starter.
+type Assembly struct {
+	b *instanceBundle
+}
+
+// NewServer builds one server on the process-level instance from c, applying
+// the entry's protocol config and the file's provider defaults, then any opts
+// handed in, and returns it ready to serve with no service registered.
 //
-// An unresolvable Addr, an ambiguous protocol match, an error from the
-// instance's server construction or an error from [RegisterFunc] is a
-// construction error, so a bad configuration stops startup instead of
-// surfacing on the first call.
-//
-// The bundle carries the live InstanceOptions the instance was built from, so
-// both the protocol tuning and the provider defaults are the effective ones
-// (config-center overrides included), not a re-parse of the file.
-func newServer(b *instanceBundle, name string, c ServerConfig, r RegisterFunc) (*Server, error) {
+// An unresolvable Addr, an ambiguous protocol match or an error from the
+// instance's server construction is a construction error, so a bad
+// configuration stops startup instead of surfacing on the first call.
+func (a *Assembly) NewServer(name string, c ServerConfig, opts ...server.ServerOption) (*Instance, error) {
+	b := a.b
 	proto, err := serverProtocol(c, b.opts)
 	if err != nil {
 		return nil, err
@@ -108,31 +93,14 @@ func newServer(b *instanceBundle, name string, c ServerConfig, r RegisterFunc) (
 	if b.opts != nil && b.opts.Provider != nil {
 		srvOpts = append(srvOpts, server.SetServerProvider(b.opts.Provider.Clone()))
 	}
-	svr, err := b.ins.NewServer(srvOpts...)
+	svr, err := b.ins.NewServer(append(srvOpts, opts...)...)
 	if err != nil {
 		return nil, errutil.Explain(err, "dubbo: create server %q", name)
 	}
-	if err := r(name, svr); err != nil {
-		return nil, errutil.Explain(err, "dubbo: register services on server %q", name)
-	}
-
-	// Diagnostic only: Run logs the serving start at info, but a startup that
-	// fails while wiring a later server never gets there, and this line then
-	// shows what was already built.
-	log.Debug(context.Background(), serverTag, "dubbo server constructed", func() []log.Field {
-		return []log.Field{
-			log.String("name", name),
-			log.String("protocol", proto.Name),
-			log.String("addr", c.Addr),
-			log.String("register-func", c.RegisterFunc),
-		}
-	})
-
-	return &Server{
-		name: name,
-		addr: c.Addr,
-		svr:  svr,
-		done: make(chan struct{}),
+	return &Instance{
+		Name:   name,
+		Addr:   c.Addr,
+		Native: svr,
 	}, nil
 }
 
@@ -188,23 +156,38 @@ func pickProtocol(protocols map[string]*global.ProtocolConfig, kind string) (*gl
 	return found, nil
 }
 
+// ServerStarter adapts a dubbo [Instance] to the Go-Spring server lifecycle.
+type ServerStarter struct {
+	name     string
+	instance *Instance
+	done     chan struct{}
+}
+
+var _ gs.Server = (*ServerStarter)(nil)
+
+// NewServerStarter wraps a dubbo [Instance] for the Go-Spring lifecycle.
+func NewServerStarter(name string, instance *Instance) *ServerStarter {
+	return &ServerStarter{name: name, instance: instance, done: make(chan struct{})}
+}
+
 // Run serves after Go-Spring signals readiness and blocks until Serve fails or
 // Stop is called. dubbo-go's Serve never returns on its own, so an error here
 // means the export or the listener failed.
-func (s *Server) Run(ctx context.Context, sig gs.ReadySignal) error {
+func (s *ServerStarter) Run(ctx context.Context, sig gs.ReadySignal) error {
 	<-sig.TriggerAndWait()
 
 	log.Info(ctx, serverTag, "dubbo server starting",
-		log.String("name", s.name), log.String("addr", s.addr))
+		log.String("name", s.name), log.String("addr", s.instance.Addr))
 
 	errCh := make(chan error, 1)
 	go func() {
-		errCh <- s.svr.Serve()
+		errCh <- s.instance.Native.Serve()
 	}()
 
 	select {
 	case err := <-errCh:
-		log.Error(ctx, serverTag, err, "dubbo server failed")
+		log.Error(ctx, serverTag, err, "dubbo server failed",
+			log.String("name", s.name), log.String("addr", s.instance.Addr))
 		return errutil.Explain(err, "dubbo: serve server %q", s.name)
 	case <-s.done:
 		// Stop already logged the shutdown at info; the Serve goroutine keeps
@@ -219,9 +202,9 @@ func (s *Server) Run(ctx context.Context, sig gs.ReadySignal) error {
 // handler, not by a method. The listener is therefore released when the
 // process exits, and in-flight requests are bounded by that handler's
 // configuration. ctx is only used for logging.
-func (s *Server) Stop(ctx context.Context) error {
+func (s *ServerStarter) Stop(ctx context.Context) error {
 	log.Info(ctx, serverTag, "dubbo server shutting down",
-		log.String("name", s.name), log.String("addr", s.addr))
+		log.String("name", s.name), log.String("addr", s.instance.Addr))
 	close(s.done)
 	return nil
 }

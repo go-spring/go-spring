@@ -34,7 +34,7 @@ type managerProbe struct{}
 func TestStarter_ManagerBeanIsInjected(t *testing.T) {
 	var m *Manager
 
-	gs.Web(false).Configure(func(app gs.App) {
+	gs.Configure(func(app gs.App) {
 		// A stand-in for a client starter: it injects the manager bean so gs
 		// instantiates it, and captures it for the test. Exported as a Rooter
 		// because nothing autowires it.

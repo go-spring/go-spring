@@ -20,7 +20,7 @@ guards.
 Import path: `go-spring.org/cloud/security`.
 
 A complete, runnable version of this walkthrough lives in
-[`example/`](example/) (`go run ./example`, or `./example/check.sh`).
+[`examples/basic/wiring_test.go/`](examples/basic/wiring_test.go/) (`go run ./examples/basic/wiring_test.go`, or `./examples/basic/wiring_test.go/check.sh`).
 
 ### 1. Verifying a credential: the `TokenValidator` seam
 
@@ -44,7 +44,7 @@ func (v *jwtValidator) Validate(ctx context.Context, token string) (*security.Au
 }
 ```
 
-A starter contributes a concrete validator as a container bean (for example
+A starter contributes a concrete validator as a container bean (for examples/basic/wiring_test.go
 `starter-oauth2-resourceserver`); which validator a resource server uses is a wiring
 decision, not a name-keyed lookup here.
 
@@ -172,7 +172,7 @@ This package deliberately ships no HTTP middleware: each server family installs
 its own, in its own idiom, on top of the shared identity model — stdlib
 `http.Handler` decorators in `starter-http-server`; gin and echo applications
 wrap the same primitives in `gin.HandlerFunc` / `echo.MiddlewareFunc` themselves
-(`starter-luohua/example/security_gin.go` is a worked example). CORS is
+(`starter-luohua/examples/basic/wiring_test.go/security_gin.go` is a worked examples/basic/wiring_test.go). CORS is
 likewise each family's own concern (`starter-http-server` ships one; gin uses
 `gin-contrib/cors`, echo its built-in).
 

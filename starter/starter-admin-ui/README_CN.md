@@ -14,7 +14,7 @@
 ## 定位——什么时候用这个
 
 在 K8s 部署里,聚合监控的标准做法是 **Prometheus + Grafana**(见本仓库
-`contrib/observability/`)。那套栈有时序历史、告警、丰富仪表盘,是推荐默认。
+`starter/starter-dubbo/examples/observability-stack/`,其 `stacks/` 含 Grafana 栈)。那套栈有时序历史、告警、丰富仪表盘,是推荐默认。
 本 starter 刻意收窄范围,适用场景:
 
 - 没有 Prometheus/Grafana,或者对当前部署过重。
@@ -35,7 +35,7 @@ go get go-spring.org/starter-admin-ui
 
 ### 1. 导入包
 
-参见 [main.go](example/main.go)。
+参见 [main.go](examples/basic/wiring_test.go/main.go)。
 
 ```go
 import _ "go-spring.org/starter-admin-ui"
@@ -43,7 +43,7 @@ import _ "go-spring.org/starter-admin-ui"
 
 ### 2. 配置看板
 
-在项目的[配置文件](example/conf/app.properties)里加入:
+在项目的[配置文件](examples/basic/wiring_test.go/conf/app.properties)里加入:
 
 ```properties
 # 配置 addr 即激活 starter(enabled 默认 true,可设为 false 关闭)。
@@ -102,7 +102,7 @@ JSON 载荷示例:
       "components": [{ "name": "mysql:orders", "status": "UP" }],
       "catalog": [{ "name": "lock-redis", "kind": "lock", "claims": ["${spring.lock} (backend=redis)"] }],
       "go": "go1.27",
-      "module": "example.com/orders",
+      "module": "examples/basic/wiring_test.go.com/orders",
       "version": "v1.2.3",
       "revision": "deadbeef1234567890abcdef",
       "build_time": "2026-07-19T00:00:00Z"

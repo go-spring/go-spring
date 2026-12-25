@@ -3,7 +3,7 @@
 Detailed usage reference. Overview: [README.md](README.md). All behavior claims are verified against the
 starter source (`starter.go`, `registry.go`, `config.go`, `discovery.go`, `starter_test.go`,
 `registry_test.go`, `discovery_test.go`) and the runnable
-[example/](example/) (`check.sh` runs unit tests + a docker-compose Consul end-to-end boot).
+[examples/basic/wiring_test.go/](examples/basic/wiring_test.go/) (`check.sh` runs unit tests + a docker-compose Consul end-to-end boot).
 **Consul's own semantics (agents, TTL checks, weights, catalog) are
 [Consul documentation](https://developer.hashicorp.com/consul/docs)** — everything below is go-spring's
 increment.
@@ -69,7 +69,7 @@ import (
 func main() { gs.Run() }
 ```
 
-**conf/app.properties** (verbatim from `example/conf/app.properties`):
+**conf/app.properties** (verbatim from `examples/basic/wiring_test.go/conf/app.properties`):
 
 ```properties
 spring.app.name=orders-provider
@@ -103,7 +103,7 @@ spring.redis.demo.discovery=main   # the entry's bean name
 A pure consumer app configures ONLY connection entries (no `service-name`/`addr`) — it registers
 nothing and just cites `discovery=<name>`.
 
-**Verify** (mirrors `example/check.sh`):
+**Verify** (mirrors `examples/basic/wiring_test.go/check.sh`):
 
 ```bash
 curl -fsS http://127.0.0.1:8500/v1/status/leader          # agent up (has a host:port)
@@ -220,9 +220,9 @@ passing-only queries keep unhealthy instances out of the snapshot.
 ## 4. Verification & failure drills
 
 1. **Register → resolve**: boot the app, `curl '.../v1/health/service/orders?passing=true'` shows
-   the entry with weight and metadata; the example's verify runner resolves the same registration
+   the entry with weight and metadata; the examples/basic/wiring_test.go's verify runner resolves the same registration
    back through the derived `main` discovery bean and prints
-   `discovered endpoint=... weight=... metadata=...` (`example/main.go`).
+   `discovered endpoint=... weight=... metadata=...` (`examples/basic/wiring_test.go/main.go`).
 2. **Weight change propagation**: call `server.UpdateWeight(ctx, 0)` (inject the `gs.Server` named
    `discoveryServer`), re-query the catalog — `Weights.Passing=0`; a consumer pool stops picking the
    instance on its next snapshot. `UpdateWeight(ctx, 100)` restores it. Unit-asserted in
@@ -230,8 +230,8 @@ passing-only queries keep unhealthy instances out of the snapshot.
 3. **Graceful shutdown drain**: `kill <pid>` → PreStop deregisters before servers stop;
    `.../v1/health/service/orders` returns empty immediately.
 4. **Instance loss (crash)**: `kill -9 <pid>` → no deregister runs; the check stops being passed and
-   goes critical after ~one TTL (`ttl` default 15s; example uses 10s), then Consul auto-drops the
-   entry after `deregister-critical-after` (example 30s). Watch with
+   goes critical after ~one TTL (`ttl` default 15s; examples/basic/wiring_test.go uses 10s), then Consul auto-drops the
+   entry after `deregister-critical-after` (examples/basic/wiring_test.go 30s). Watch with
    `curl -s .../v1/health/service/orders | jq '.[].Checks[0].Status'` — `passing` → `critical` → gone.
 5. **Heartbeat death**: pause the process (`kill -STOP`) — same visible course as a crash; resume
    (`kill -CONT`) before the critical window and the next heartbeat re-passes the check with no

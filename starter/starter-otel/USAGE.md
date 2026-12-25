@@ -2,7 +2,7 @@
 
 Detailed usage reference. Overview: [README.md](README.md). All behavior claims are verified against
 the starter source (`starter.go`, `config.go`, `trace/`, `metric/`) and the runnable
-[example/](example/) (`example/check.sh` — verified passing). **OTel concepts (spans, tracer/meter
+[examples/basic/wiring_test.go/](examples/basic/wiring_test.go/) (`examples/basic/wiring_test.go/check.sh` — verified passing). **OTel concepts (spans, tracer/meter
 providers, exporters, sampling, [W3C trace context](https://www.w3.org/TR/trace-context/)) are
 OpenTelemetry's own** — see the [OTel Go documentation](https://opentelemetry.io/docs/languages/go/)
 and the [Collector docs](https://opentelemetry.io/docs/collector/). Everything below is go-spring's
@@ -152,7 +152,7 @@ spring.observability.trace.propagator=w3c
 
 # Metrics: pull-based Prometheus. port=0 disables the dedicated scrape server,
 # so /metrics is served ONLY through the actuator management port — one port
-# for probes and metrics (the consolidation the example proves).
+# for probes and metrics (the consolidation the examples/basic/wiring_test.go proves).
 spring.observability.metrics.enable=true
 spring.observability.metrics.exporter=prometheus
 spring.observability.metrics.port=0
@@ -343,7 +343,7 @@ All under `spring.observability.*`. 17 keys total (verified against `grep -rhoE 
 | `metrics.port` | int | **9464** | prometheus only: >0 starts a **dedicated second HTTP server** bound synchronously at setup (metric/prometheus/exporter.go `serveMetrics`); 0 = scrape handler served solely via the actuator mount. | ⚠ Default 9464 + actuator → `/metrics` on BOTH ports (the endpoint bean is contributed regardless). 0 + no actuator in the process → `/metrics` is silently nowhere (an uncollected endpoint bean is unwired, per gs semantics); port in use → boot fails loudly. |
 | `metrics.path` | string | /metrics | prometheus only; used by BOTH the standalone server and the actuator mount (starter.go:220). | Custom path changes both surfaces — point your Prometheus scrape config at it. |
 | `metrics.interval` | duration | 10s | Push cadence for otlp/stdout PeriodicReader (metric/provider.go:101-107). Dead for prometheus/none. | 0/negative keeps the reader's own default (not "as fast as possible"). |
-| `metrics.runtime.enable` | bool | true | Feeds Go runtime metrics (GC, heap, goroutines, GOMAXPROCS) via OTel contrib, started exactly once per process (starter.go:204-212). | Disable loses `go_goroutine_count` etc. — the example smoke asserts on those. |
+| `metrics.runtime.enable` | bool | true | Feeds Go runtime metrics (GC, heap, goroutines, GOMAXPROCS) via OTel contrib, started exactly once per process (starter.go:204-212). | Disable loses `go_goroutine_count` etc. — the examples/basic/wiring_test.go smoke asserts on those. |
 | `metrics.runtime.min-read-mem-stats-interval` | duration | 15s | Caps `runtime.ReadMemStats` (stop-the-world) frequency; 0 = instrumentation default (metric/provider.go:57-62). | Too low → measurable STW overhead at high cardinality of collection. |
 
 ⚠ **Per-exporter dead keys** (no warning at any phase): `endpoint`/`insecure` are dead for
@@ -355,10 +355,10 @@ stdout/prometheus/none; `port`/`path`/`interval` are dead for otlp/stdout/none.
 
 ### 4.1 Self-contained smoke (no external services)
 
-The committed example proves both core outcomes in-process:
+The committed examples/basic/wiring_test.go proves both core outcomes in-process:
 
 ```bash
-cd starter/starter-otel/example && ./check.sh
+cd starter/starter-otel/examples/basic && ./check.sh
 # expects stdout spans printed, "log correlation OK: trace_id=... span_id=...",
 # "actuator /metrics OK: runtime metrics exposed on :9370", "actuator /health OK"
 ```
@@ -478,7 +478,7 @@ Design suspects (for the audit ledger):
 4. `insecure=true` default; `service-name` silent fallback to `go-spring-app`.
 5. Propagator key is inside the trace pillar — `trace.enable=false` silently disables cross-service
    context propagation, which is cross-cutting.
-6. ~~Committed Mach-O binary in example/~~ **FIXED** — the binary is git-ignored (untracked local
-   build artifact); `git ls-files` shows only sources in example/.
+6. ~~Committed Mach-O binary in examples/basic/wiring_test.go/~~ **FIXED** — the binary is git-ignored (untracked local
+   build artifact); `git ls-files` shows only sources in examples/basic/wiring_test.go/.
 7. (New, from this audit) stopper flush has no timeout wrapper — a wedged exporter endpoint holds
    process shutdown open indefinitely (`context.WithoutCancel`, gs/stopper.go:92).

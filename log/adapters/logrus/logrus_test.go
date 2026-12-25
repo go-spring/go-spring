@@ -27,9 +27,8 @@ import (
 	"time"
 
 	"github.com/sirupsen/logrus"
-
 	"go-spring.org/log"
-	"go-spring.org/log/adapters/logrus"
+	logrusadapter "go-spring.org/log/adapters/logrus"
 	"go-spring.org/stdlib/testing/assert"
 )
 

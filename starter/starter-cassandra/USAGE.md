@@ -2,8 +2,8 @@
 
 Detailed usage reference. Overview: [README.md](README.md). All behavior claims are verified
 against the starter source (`starter.go`, `config.go`, `client.go`, `driver.go`,
-`health.go`) and the runnable [example/](example/) (self-asserting smoke via
-`example/check.sh`) — file:line spot-checks in brackets below. **CQL semantics and the gocql API
+`health.go`) and the runnable [examples/basic/wiring_test.go/](examples/basic/wiring_test.go/) (self-asserting smoke via
+`examples/basic/wiring_test.go/check.sh`) — file:line spot-checks in brackets below. **CQL semantics and the gocql API
 are [gocql's own documentation](https://pkg.go.dev/github.com/gocql/gocql)** (ScyllaDB speaks the
 same native protocol, so one starter covers both [config.go:26-28]) — everything below is
 go-spring's increment.
@@ -31,7 +31,7 @@ demo/
     └── app.properties
 ```
 
-**go.mod** (deps that matter — module names follow the example's go.mod layout):
+**go.mod** (deps that matter — module names follow the examples/basic/wiring_test.go's go.mod layout):
 
 ```
 require (
@@ -114,8 +114,8 @@ spring.observability.metrics.exporter=prometheus
 ```
 
 **Verify** (start Cassandra first — `docker compose up -d` with the
-[example's docker-compose.yml](example/docker-compose.yml), Cassandra 5, port 9042; boot is slow,
-the example's check.sh waits up to 240s on `cqlsh -e "DESCRIBE CLUSTER"`):
+[examples/basic/wiring_test.go's docker-compose.yml](examples/basic/wiring_test.go/docker-compose.yml), Cassandra 5, port 9042; boot is slow,
+the examples/basic/wiring_test.go's check.sh waits up to 240s on `cqlsh -e "DESCRIBE CLUSTER"`):
 
 ```bash
 go run .                          # boot fails fast if the cluster is unreachable (needs ping=true; off by default)
@@ -138,23 +138,23 @@ import starter-cassandra
               → one Config per <name> entry
               ├─ Provide(newClient, IndexArg(1, ValueArg(c)),
               │            IndexArg(2, TagArg(c.Driver)),
-              │            IndexArg(3, *governance.Runtime)).Name(<name>)
+              │            IndexArg(3, *outbound.Runtime)).Name(<name>)
               │       .Destroy((*Client).Close)
               └─ Provide health.Indicator named "cassandra:<name>",
                       injecting the client by name (TagArg) [starter.go:59-62]
 
 gs.Run()
   ├─ ctor newClient [starter.go:74]:
-  │     username/password pairing check → the Driver bean the entry's ${driver} selects
-  │     (the bundled DefaultDriver is always registered; empty key = the single
-  │     Driver bean in the container, valid only while it is the only one — once
-  │     the app registers its own, leave it empty → "found 2 beans" boot error;
-  │     spring.cassandra.<name>.driver = <bean-name> picks one, a missing bean
-  │     fails startup)
+  │     username/password pairing check → the Driver bean the entry resolves to:
+  │     ${driver} on the entry, else spring.cassandra.default-driver, else the
+  │     single Driver bean in the container (the bundled DefaultDriver is always
+  │     registered; "single" holds only while it is the only one — once the app
+  │     registers its own and neither key names one → "found 2 beans" boot error;
+  │     a name that matches no bean fails startup)
   │     → driver.CreateClient(ctx, name, c, center) returns the *Client
   │       (session + identity + governance): NewClient sets exec = center.ExecutorFor("cassandra", service),
   │       which builds center.FaultClient().WrapClientExecutor(center.ResilienceClient().ExecutorFor("cassandra", service))
-  │       over the authorities the injected *governance.Runtime hands out — exec chain complete at construction
+  │       over the authorities the injected *outbound.Runtime hands out — exec chain complete at construction
   ├─ ping=true only: fail-fast probe — newClient calls HealthCheck [starter.go:100], one system.local scan to the raw session
   ├─ readiness: indicator delegates to HealthCheck, which queries system.local [health.go:34]
   └─ SIGTERM → Close [client.go]: exec.Close → session.Close
@@ -249,7 +249,7 @@ rejections both flow through retry/breaker/timeout and are counted and logged.
 
 ### 2.4 Driver seam
 
-`Driver.CreateClient(ctx, name string, Config, center *governance.Runtime) (*Client, error)` owns full session
+`Driver.CreateClient(ctx, name string, Config, center *outbound.Runtime) (*Client, error)` owns full session
 assembly — hosts, PasswordAuthenticator, consistency, timeouts, CQL version, TLS [driver.go:63-95] —
 and applies the governance from `center` while building, returning the exported `*Client` wrapper complete
 (identity and governance both fixed via `NewClient` [driver.go:95]); only the startup probe stays in
@@ -258,11 +258,16 @@ assembly is a **container bean**: the starter registers its bundled `DefaultDriv
 unconditionally — nothing is optional and nothing falls back to it. A company or umbrella starter
 may provide its own `Driver` bean too (a `gs.Provide(func() StarterCassandra.Driver{...})`, so it
 can inject config bound from the properties file at wiring time); it must give that bean a name
-(`.Name("scylla")`) and every entry under `spring.cassandra` that should be built through it sets
-`${driver}=scylla`. An empty `${driver}` means the single `Driver` bean in the container, so it is
-an ambiguity error once the application's bean coexists with the bundled one — the container never
-picks one on the user's behalf. The module registers its implementation; the config selects which
-one is used.
+(`.Name("scylla")`) and says which entries are built through it with config, in two
+places: `spring.cassandra.default-driver=scylla` applies to every entry whose own `driver` is
+empty — the one-line form for "all our Cassandra clients use our driver", typically shipped in
+the organization's baseline config — and `spring.cassandra.<name>.driver` overrides it for one
+entry (`driver=DefaultDriver` opts back into the bundled implementation). With both keys
+empty, the single `Driver` bean in the container is used, so it is an ambiguity error once the
+application's bean coexists with the bundled one — the container never picks one on the user's
+behalf. The inheritance is the `driver` tag's own default (`${driver:=${spring.cassandra.default-driver:=}}`),
+so the binder resolves it and nothing in the starter does; the startup log prints the
+entry's `driver` as bound, for every instance.
 
 ---
 
@@ -276,7 +281,8 @@ absolute-property starter-Pool rule. There is no `backend` discriminator.
 
 | Key | Type | Default | Behavior / interactions | Misconfiguration consequence |
 |-----|------|---------|-------------------------|------------------------------|
-| `driver` | string | `""` | Names the Driver bean to assemble this instance through. Empty means the single `Driver` bean in the container — fine while the bundled `DefaultDriver` is the only one; once the application registers its own `Driver`, an empty key is an ambiguity error, so name the bean to use. | Typo → boot error. Several `Driver` beans and the key left empty → startup ambiguity error (`found 2 beans for tag "" and type ...`). |
+| `driver` | string | `""` | Names the Driver bean to assemble this instance through. Empty falls back to `spring.cassandra.default-driver`; when that is empty too, the single `Driver` bean in the container — fine while the bundled `DefaultDriver` is the only one; once the application registers its own `Driver`, an empty key is an ambiguity error, so name the bean to use. | Typo → boot error. Several `Driver` beans and both keys empty → startup ambiguity error (`found 2 beans for tag "" and type ...`). |
+| `spring.cassandra.default-driver` | string | `""` | Family-level key beside the entries (an instance cannot be named `default-driver`): the Driver bean every entry with an empty `driver` is built through. Set it once in the organization's baseline instead of on every entry. | Typo → the first entry that inherits it fails at boot. A map under this key → boot error (`not a simple value`). |
 | `service-name` | string | `""` | Routes the entry through in-process service discovery: resolved at construction into the session's contact points (disabled endpoints skipped); gocql then owns topology from gossip. This is seed resolution, not load balancing: direct-mode contact points are fixed at construction and node churn is the ring's business; a changing entry address is proxy mode's job. There the entry is re-resolved on every topology refresh. Mesh mode ignores it (the sidecar owns discovery). | Set alongside a discovery backend that does not exist, or resolving no eligible endpoint → boot error. |
 | `discovery` | string | `""` | Bean name of the discovery backend that resolves `service-name` (registered by a discovery starter, e.g. `static`). Required when `service-name` is set; there is no family-wide fallback. | `service-name` set without it → boot error. |
 | `scheme` | string | `""` | Narrows discovery to endpoints of one transport scheme (e.g. `tls`). Only consulted when `service-name` is set. | Scheme matches no endpoint → resolves empty → boot error. |

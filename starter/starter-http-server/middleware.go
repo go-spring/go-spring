@@ -14,14 +14,6 @@
  * limitations under the License.
  */
 
-// Package StarterHTTPServer enhances the framework's built-in stdlib HTTP
-// server (gs.SimpleHttpServer, configured by spring.http.server.*) with the
-// security middleware family: bearer authentication, authority checks, and the
-// browser-facing CORS/CSRF filters, expressed as ordinary net/http decorators.
-//
-// The identity model lives in go-spring.org/cloud/security and is shared by
-// every server family; this package is the stdlib/Go-mux member of that family,
-// alongside the gin and echo starters' own middleware idioms.
 package StarterHTTPServer
 
 import (

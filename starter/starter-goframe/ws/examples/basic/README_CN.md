@@ -2,15 +2,15 @@
 
 [English](README.md) | [中文](README_CN.md)
 
-一个 WebSocket 服务端，应用通过 `RegisterFunc` 在原生 `*ghttp.Server` 上挂载
-回显路由。
+一个 WebSocket 服务端，应用的 `Server` bean 在 `Instance.WS`（原生 `*ghttp.Server`）
+上挂载回显路由。
 
 ## 展示内容
 
-**1. `Server.WS()` 是原生服务端。** 它与 http 兄弟使用的是同一个
+**1. `Instance.WS` 是原生服务端。** 它与 http 兄弟使用的是同一个
 `*ghttp.Server`，只是通过 ws 键族访问。
 
-**2. RegisterFunc 拥有升级逻辑。** `BindHandler("/echo", ...)` 调用
+**2. Server bean 拥有升级逻辑。** `BindHandler("/echo", ...)` 调用
 `r.WebSocket()` 并回显帧，直到对端断开。
 
 **3. 连接保持打开。** 同一条连接往返两帧，证明处理器持续读取而不是只回一次。

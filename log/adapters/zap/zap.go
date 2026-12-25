@@ -26,9 +26,8 @@ import (
 	"slices"
 	"time"
 
-	"go.uber.org/zap/zapcore"
-
 	"go-spring.org/log"
+	"go.uber.org/zap/zapcore"
 )
 
 // Option configures a [Core].

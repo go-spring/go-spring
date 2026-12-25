@@ -1,6 +1,5 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "additionalProperties": false,
   "properties": {
     "addr": {
       "description": "gRPC listen address host:port. Required.",
@@ -10,11 +9,6 @@
     "name": {
       "default": "goframe",
       "description": "Service name reported to goframe and, when one is installed, to the registry.",
-      "type": "string"
-    },
-    "register-func": {
-      "default": "",
-      "description": "Name of the RegisterFunc bean that registers this entry's services. Required: a configured entry without a RegisterFunc bean fails at startup. Empty means the single RegisterFunc bean in the container; naming a missing bean fails construction.",
       "type": "string"
     }
   },

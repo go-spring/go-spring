@@ -17,107 +17,74 @@
 package StarterGoFrameHTTP
 
 import (
-	"io"
-	"net/http"
+	"context"
+	"errors"
 	"testing"
-	"time"
 
-	"github.com/gogf/gf/v2/net/ghttp"
+	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/spring/gs"
 	"go-spring.org/stdlib/testing/assert"
 )
 
-// TestRequiresRegisterFunc: a configured entry with no RegisterFunc bean is a
-// wiring error. The starter does not skip such a server silently.
-func TestRequiresRegisterFunc(t *testing.T) {
+// TestServerBeanNamed checks that an entry is served by the Server bean that
+// carries the entry's own name.
+func TestServerBeanNamed(t *testing.T) {
 	err := gs.Configure(func(app gs.App) {
 		app.Property("spring.goframe-http.api.addr", "127.0.0.1:0")
-		app.Property("spring.goframe-http.api.name", "requires-rf")
-	}).Validate()
-	assert.Error(t, err).Matches("RegisterFunc")
-}
-
-// TestNamedRegisterFuncSelection: when several RegisterFunc beans exist, the
-// entry's ${register-func} key selects one explicitly; naming a bean that does
-// not exist fails loud.
-func TestNamedRegisterFuncSelection(t *testing.T) {
-	err := gs.Configure(func(app gs.App) {
-		app.Property("spring.goframe-http.api.addr", "127.0.0.1:0")
-		app.Property("spring.goframe-http.api.name", "selected-api")
-		app.Property("spring.goframe-http.api.register-func", "apiRegister")
-		app.Provide(func() RegisterFunc {
-			return func(string, *Server) error { return nil }
-		}).Name("apiRegister")
-		app.Provide(func() RegisterFunc {
-			return func(string, *Server) error { return nil }
-		}).Name("adminRegister")
+		app.Provide(func() Server { return serverFunc(newEmptyInstance) }).Name("api")
 	}).Validate()
 	assert.That(t, err).Nil()
+}
 
-	err = gs.Configure(func(app gs.App) {
+// TestServerBeanMissing checks that an entry with no Server bean of its own
+// fails validation; a bean named after some other entry does not count.
+func TestServerBeanMissing(t *testing.T) {
+	err := gs.Configure(func(app gs.App) {
 		app.Property("spring.goframe-http.api.addr", "127.0.0.1:0")
-		app.Property("spring.goframe-http.api.name", "missing-api")
-		app.Property("spring.goframe-http.api.register-func", "missing")
-		app.Provide(func() RegisterFunc {
-			return func(string, *Server) error { return nil }
-		})
+		app.Provide(func() Server { return serverFunc(newEmptyInstance) }).Name("other")
 	}).Validate()
-	assert.Error(t, err).Matches("missing")
+	assert.Error(t, err).Matches("api")
 }
 
-// TestMultipleEntriesServe: two configured entries become two server beans and
-// both serve on their own ephemeral port, each through the same RegisterFunc
-// dispatcher.
-func TestMultipleEntriesServe(t *testing.T) {
-	apiAddr := freeAddr(t)
-	adminAddr := freeAddr(t)
-
-	gs.Web(false).Configure(func(app gs.App) {
-		app.Property("spring.goframe-http.api.addr", apiAddr)
-		app.Property("spring.goframe-http.api.name", "multiple-api")
-		app.Property("spring.goframe-http.admin.addr", adminAddr)
-		app.Property("spring.goframe-http.admin.name", "multiple-admin")
-		app.Provide(func() RegisterFunc {
-			return func(name string, s *Server) error {
-				s.HTTP().BindHandler("/whoami", func(r *ghttp.Request) {
-					r.Response.Write(name)
-				})
-				return nil
-			}
-		})
-	}).RunTest(t, func(s *struct {
-		Servers []gs.Server `autowire:"?"`
-	}) {
-		servers := 0
-		for _, sv := range s.Servers {
-			if _, ok := sv.(*Server); ok {
-				servers++
-			}
-		}
-		assert.Number(t, servers).Equal(2)
-
-		assertWhoami(t, apiAddr, "api")
-		assertWhoami(t, adminAddr, "admin")
+// TestNewServer checks that the Server bean receives the entry's name and
+// config, that the result is a ServerStarter carrying both, and that a nil
+// instance or an error from the bean is reported.
+func TestNewServer(t *testing.T) {
+	var gotName, gotAddr string
+	bean := serverFunc(func(_ context.Context, name string, config Config, _ *inbound.Runtime) (*Instance, error) {
+		gotName, gotAddr = name, config.Addr
+		return &Instance{}, nil
 	})
+	got, err := newServer(&gs.ContextProvider{Context: context.Background()}, "api", newTestConfig(":8000"), bean, nil)
+	assert.That(t, err).Nil()
+	starter, ok := got.(*ServerStarter)
+	assert.That(t, ok).True()
+	assert.String(t, starter.name).Equal("api")
+	assert.That(t, starter.instance).NotNil()
+	assert.String(t, gotName).Equal("api")
+	assert.String(t, gotAddr).Equal(":8000")
+
+	nilBean := serverFunc(func(_ context.Context, _ string, _ Config, _ *inbound.Runtime) (*Instance, error) {
+		return nil, nil
+	})
+	_, err = newServer(&gs.ContextProvider{Context: context.Background()}, "api", newTestConfig(":8000"), nilBean, nil)
+	assert.Error(t, err).Matches("nil instance")
+
+	failingBean := serverFunc(func(_ context.Context, _ string, _ Config, _ *inbound.Runtime) (*Instance, error) {
+		return nil, errors.New("boom")
+	})
+	_, err = newServer(&gs.ContextProvider{Context: context.Background()}, "api", newTestConfig(":8000"), failingBean, nil)
+	assert.Error(t, err).Matches("boom")
 }
 
-// assertWhoami polls until the listener answers and requires the body the
-// dispatcher wrote for that entry.
-func assertWhoami(t *testing.T, addr, want string) {
-	t.Helper()
-	deadline := time.Now().Add(5 * time.Second)
-	for {
-		resp, err := http.Get("http://" + addr + "/whoami") //nolint:gosec // the test dials its own server
-		if err == nil {
-			body, rerr := io.ReadAll(resp.Body)
-			_ = resp.Body.Close()
-			assert.That(t, rerr).Nil()
-			assert.String(t, string(body)).Equal(want)
-			return
-		}
-		if time.Now().After(deadline) {
-			t.Fatalf("server on %s never answered: %v", addr, err)
-		}
-		time.Sleep(20 * time.Millisecond)
-	}
+// serverFunc adapts a function to the Server interface for tests.
+type serverFunc func(ctx context.Context, name string, config Config, runtime *inbound.Runtime) (*Instance, error)
+
+func (f serverFunc) Build(ctx context.Context, name string, config Config, runtime *inbound.Runtime) (*Instance, error) {
+	return f(ctx, name, config, runtime)
+}
+
+// newEmptyInstance is a serverFunc body that builds the standard assembly.
+func newEmptyInstance(_ context.Context, _ string, config Config, _ *inbound.Runtime) (*Instance, error) {
+	return NewInstance(config)
 }

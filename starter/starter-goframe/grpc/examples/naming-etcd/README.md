@@ -15,8 +15,10 @@ that name to both instances without knowing either address.
 `spring.goframe-grpc.<name>.name`; that is what they register and what the client
 asks for.
 
-**3. Instance identity comes from the entry name.** The `RegisterFunc` receives
-`instance-a` / `instance-b` and echoes it, proving both endpoints answered.
+**3. Instance identity comes from the entry name.** One server type is registered
+under both entry names, and each `Server` bean receives `instance-a` / `instance-b`
+and echoes the name as a label (the only thing a bean may do with it), proving both
+endpoints answered.
 
 **4. Shutdown deregisters.** The example asserts both keys are gone and both
 listeners are closed after the container stops.

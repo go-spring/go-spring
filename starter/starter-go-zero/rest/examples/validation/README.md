@@ -68,11 +68,11 @@ local `requestError` and passes them to `httpx.ErrorCtx`; a process-wide
   stays at 1;
 - `age=151` returns `400` with the range message, and the counter stays at 1;
 - the boundary values `0` and `150` are accepted and raise the counter to 3;
-- the listener is closed after `gs.RunSmoke` returns.
+- the listener is closed after `smoke.Main` returns.
 
 ## Layout
 
-- `main.go`: the `RegisterFunc`, the request struct, `Validate`, the routes and the self-test
+- `main.go`: the `Server` bean, the request struct, `Validate`, the routes and the self-test
 - `conf/app.properties`: the one `spring.go-zero-rest` block
 
 ## Manual testing

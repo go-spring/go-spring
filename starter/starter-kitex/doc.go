@@ -16,11 +16,13 @@
 
 // Package StarterKitex runs one Kitex server as a Go-Spring starter bean,
 // following Kitex's own model: one server per process, configured by native
-// server options rather than by a framework config file.
+// server options rather than by a framework config file. The server is
+// registered as one [ServerStarter] bean, named "kitex" and exported as a
+// gs.Server.
 //
 // # Configuration
 //
-// The starter binds the listener and service name:
+// The starter binds the listener, the service name and one native switch:
 //
 //	spring.kitex.addr=127.0.0.1:8888
 //	spring.kitex.name=echo-service
@@ -32,32 +34,42 @@
 // the server itself, so the application sets it here.
 //
 // Kitex has no runtime config-file format: its native configuration is
-// server.Option values. Those belong in an [OptionsFunc] bean — TLS, registries,
-// tracers, suites, middleware and message limits. The starter mirrors none of
-// them as Go-Spring keys.
+// server.Option values. The starter mirrors none of them as Go-Spring keys;
+// they go into the application's [Server] bean, which hands them to
+// [NewInstance].
 //
-// # Registering services
+// # Building the server
 //
-// The starter registers no service. The application must provide a
-// [RegisterFunc] bean, called once with the configured service name; a
-// configured server without one fails at startup instead of silently serving
-// nothing:
+// The process requires exactly one [Server] bean, named "kitex"; without one
+// the process fails validation. There is no selection key. The bundled
+// [NewInstance] is the standard assembly — [Config.ServerOptions] only, no
+// service registered — and is not registered as a bean. The application's
+// Server bean calls it and registers its services on [Instance.Server], and
+// supplies native options when it needs them:
 //
-//	gs.Provide(func(repo *Repo) StarterKitex.RegisterFunc {
-//		return func(name string, s server.Server) error {
-//			return echoservice.RegisterService(s, &EchoServiceImpl{repo: repo})
+//	type apiServer struct{ repo *Repo }
+//
+//	func (s *apiServer) Build(ctx context.Context, name string, config Config, runtime *inbound.Runtime) (*Instance, error) {
+//		instance, err := NewInstance(config, server.WithMiddleware(myMiddleware))
+//		if err != nil {
+//			return nil, err
 //		}
-//	})
+//		return instance, echoservice.RegisterService(instance.Server, &EchoServiceImpl{repo: s.repo})
+//	}
 //
-// There is one server per process: a process that serves several Kitex services
-// registers them all from the one RegisterFunc.
+//	gs.Provide(func(repo *Repo) Server { return &apiServer{repo} }).Name("kitex")
+//
+// [Server] owns the full assembly, services and native options included.
+// There is one server per process: a process that serves several Kitex
+// services registers them all from the one Server bean. The name a Server
+// bean is handed is OPAQUE: never branch on it.
 //
 // # Lifecycle
 //
-// An unresolvable Addr or an error from [OptionsFunc] or [RegisterFunc] fails
-// at construction. Run starts the server after the readiness signal; Kitex
-// binds the listener inside Run, so a port conflict surfaces there. Stop makes
-// Run return.
+// An unresolvable Addr or an error from the [Server] bean fails at
+// construction. Run starts the server after the readiness signal; Kitex binds
+// the listener inside Run, so a port conflict surfaces there. Stop makes Run
+// return.
 //
 // # Limits worth knowing
 //
@@ -65,4 +77,6 @@
 //   - A port conflict is found at Run time, not at construction.
 //   - Middleware policy is the application's. The starter installs nothing,
 //     not even recovery.
+//   - The standard assembly registers no service. What the server serves is
+//     what the [Server] bean registers on [Instance.Server].
 package StarterKitex

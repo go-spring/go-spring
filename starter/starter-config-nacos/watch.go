@@ -23,6 +23,7 @@ import (
 	"time"
 
 	"github.com/nacos-group/nacos-sdk-go/v2/vo"
+	"go-spring.org/cloud/actuator/refresh"
 	"go-spring.org/cloud/observability/conf"
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
@@ -38,7 +39,9 @@ import (
 // its own: the SDK invokes the installed OnChange callback, so registration
 // is the only machinery here.
 type watchCore struct {
-	mu       sync.Mutex
+	mu      sync.Mutex
+	tracker *refresh.Tracker
+	// listened is the dedup set of registered listeners.
 	listened map[string]struct{}
 
 	// ctx is the listener generation: Close cancels it (and closes every
@@ -55,6 +58,7 @@ type watchCore struct {
 func newWatchCore() watchCore {
 	ctx, cancel := context.WithCancel(context.Background())
 	return watchCore{
+		tracker:  refresh.NewTracker("config"),
 		listened: map[string]struct{}{},
 		ctx:      ctx,
 		cancel:   cancel,
@@ -122,7 +126,7 @@ func (w *watchCore) registerWatch(cli nacosClient, cs configSource) {
 	ctx := w.ctx
 	w.mu.Unlock()
 
-	if err := listen(ctx, cli, cs); err == nil {
+	if err := listen(ctx, cli, cs, w.tracker); err == nil {
 		return
 	}
 
@@ -132,7 +136,7 @@ func (w *watchCore) registerWatch(cli nacosClient, cs configSource) {
 	w.mu.Unlock()
 	goutil.Go(ctx, func(ctx context.Context) {
 		defer wg.Done()
-		retryListen(ctx, cli, cs)
+		retryListen(ctx, cli, cs, w.tracker)
 	}, goutil.InheritCancel)
 }
 
@@ -140,7 +144,7 @@ func (w *watchCore) registerWatch(cli nacosClient, cs configSource) {
 // refresh on every change. A canceled generation means the application is
 // shutting down: the change is dropped instead of firing a refresh no one will
 // consume (on a dead context, no less).
-func listen(ctx context.Context, cli nacosClient, cs configSource) error {
+func listen(ctx context.Context, cli nacosClient, cs configSource, tracker *refresh.Tracker) error {
 	return cli.ListenConfig(ctx, vo.ConfigParam{
 		DataId: cs.dataID,
 		Group:  cs.group,
@@ -153,9 +157,10 @@ func listen(ctx context.Context, cli nacosClient, cs configSource) error {
 			rctx := log.RootFields(append(sourceFields(cs),
 				log.String("trace_id", randutil.Hex(16)))...)
 			log.Info(rctx, starterTag, "nacos config changed, triggering refresh")
-			_ = conf.Refresh(rctx, func(ctx context.Context) error {
+			err := conf.Refresh(rctx, func(ctx context.Context) error {
 				return gs.RefreshProperties(ctx)
 			})
+			tracker.Triggered(cs.display, err)
 		},
 	})
 }
@@ -164,14 +169,14 @@ func listen(ctx context.Context, cli nacosClient, cs configSource) error {
 // generation ends. The alarm is throttled the way the poll loops throttle
 // theirs: the first retry warns, a sustained run re-warns every failLogEvery-th,
 // and success logs once.
-func retryListen(ctx context.Context, cli nacosClient, cs configSource) {
+func retryListen(ctx context.Context, cli nacosClient, cs configSource, tracker *refresh.Tracker) {
 	failLogEvery := 1
 	if retry := time.Duration(cs.retryMs) * time.Millisecond; retry > 0 {
 		failLogEvery = max(1, int(failLogInterval/retry))
 	}
 	failures := 0
 	for {
-		if err := listen(ctx, cli, cs); err == nil {
+		if err := listen(ctx, cli, cs, tracker); err == nil {
 			log.Info(ctx, starterTag, "nacos listen recovered", sourceFields(cs)...)
 			return
 		} else if failures%failLogEvery == 0 {

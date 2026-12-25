@@ -23,13 +23,10 @@ import (
 	"testing"
 
 	"go-spring.org/cloud/discovery"
-	"go-spring.org/cloud/governance"
 	"go-spring.org/cloud/governance/capability/ratelimit"
 	"go-spring.org/cloud/governance/capability/source"
-	admissionplane "go-spring.org/cloud/governance/controlplane/admission"
 	loadbalanceplane "go-spring.org/cloud/governance/controlplane/loadbalance"
-	"go-spring.org/cloud/governance/dataplane/inbound/admission"
-	serverfault "go-spring.org/cloud/governance/dataplane/inbound/fault"
+	"go-spring.org/cloud/governance/dataplane/outbound"
 	clientfault "go-spring.org/cloud/governance/dataplane/outbound/fault"
 	"go-spring.org/cloud/governance/dataplane/outbound/loadbalance"
 	"go-spring.org/cloud/governance/dataplane/outbound/resilience"
@@ -45,34 +42,21 @@ func TestDefaultDriverAssembles(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	fact2, err := ratelimit.NewFactory([]ratelimit.Provider{ratelimit.NewLocalProvider()})
-	if err != nil {
-		t.Fatal(err)
-	}
 	res, err := resilience.NewManager(fact)
 	if err != nil {
 		t.Fatal(err)
 	}
-	adm, err := admission.NewManager(fact2)
-	if err != nil {
-		t.Fatal(err)
-	}
-	runtime := &governance.Runtime{
+	runtime := &outbound.Runtime{
 		Resilience:  res,
 		LoadBalance: mustLbManager(t),
-		Admission:   adm,
 		ClientFault: clientfault.NewManager(),
-		ServerFault: serverfault.NewManager(),
 		Traffic:     traffic.NewDefaultPropagator(traffic.DefaultBinding()),
 		Directory:   discovery.NewManager(nil),
 	}
 	if _, err := loadbalanceplane.NewCenter(context.Background(), runtime.LoadBalance, source.NewPushSource(loadbalance.Settings{})); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := admissionplane.NewCenter(context.Background(), runtime.Admission, source.NewPushSource(admission.Settings{})); err != nil {
-		t.Fatal(err)
-	}
-	rt, _, err := assembleTransport(nil, "x", Config{Addr: "10.0.0.1:8080"}, nil, DefaultDriver{}, runtime, nil)
+	rt, _, err := assembleTransport(nil, "x", Config{Addr: "10.0.0.1:8080"}, nil, DefaultDriver{}, runtime)
 	if err != nil {
 		t.Fatalf("assembleTransport with DefaultDriver failed: %v", err)
 	}
@@ -93,14 +77,14 @@ type recordingDriver struct {
 	// center records the runtime handed to CreateTransport, so a
 	// test can prove the container's authority reaches a custom driver as an
 	// argument (the bean, not a package-level seam).
-	runtime *governance.Runtime
+	runtime *outbound.Runtime
 }
 
-func (d *recordingDriver) CreateTransport(ctx context.Context, name string, c Config, backend discovery.Discovery, runtime *governance.Runtime, prop traffic.Propagator) (http.RoundTripper, func() error, error) {
+func (d *recordingDriver) CreateTransport(ctx context.Context, name string, config Config, backend discovery.Discovery, runtime *outbound.Runtime) (http.RoundTripper, func() error, error) {
 	d.called = true
 	d.backend = backend
 	d.runtime = runtime
-	return d.DefaultDriver.CreateTransport(ctx, name, c, backend, runtime, prop)
+	return d.DefaultDriver.CreateTransport(ctx, name, config, backend, runtime)
 }
 
 // TestCustomDriverUsed proves the Driver assembleTransport is handed is the one
@@ -111,34 +95,21 @@ func TestCustomDriverUsed(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	fact2, err := ratelimit.NewFactory([]ratelimit.Provider{ratelimit.NewLocalProvider()})
-	if err != nil {
-		t.Fatal(err)
-	}
 	res, err := resilience.NewManager(fact)
 	if err != nil {
 		t.Fatal(err)
 	}
-	adm, err := admission.NewManager(fact2)
-	if err != nil {
-		t.Fatal(err)
-	}
-	runtime := &governance.Runtime{
+	runtime := &outbound.Runtime{
 		Resilience:  res,
 		LoadBalance: mustLbManager(t),
-		Admission:   adm,
 		ClientFault: clientfault.NewManager(),
-		ServerFault: serverfault.NewManager(),
 		Traffic:     traffic.NewDefaultPropagator(traffic.DefaultBinding()),
 		Directory:   discovery.NewManager(nil),
 	}
 	if _, err := loadbalanceplane.NewCenter(context.Background(), runtime.LoadBalance, source.NewPushSource(loadbalance.Settings{})); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := admissionplane.NewCenter(context.Background(), runtime.Admission, source.NewPushSource(admission.Settings{})); err != nil {
-		t.Fatal(err)
-	}
-	rt, _, err := assembleTransport(nil, "x", Config{Addr: "10.0.0.1:8080"}, nil, drv, runtime, nil)
+	rt, _, err := assembleTransport(nil, "x", Config{Addr: "10.0.0.1:8080"}, nil, drv, runtime)
 	if err != nil {
 		t.Fatalf("assembleTransport failed: %v", err)
 	}
@@ -164,7 +135,7 @@ func (stubDiscovery) Resolve(context.Context, string) ([]discovery.Endpoint, err
 func TestCustomDriverReceivesResolvedBackend(t *testing.T) {
 	nacos, consul := &stubDiscovery{}, &stubDiscovery{}
 	var drv recordingDriver
-	gs.Web(false).Configure(func(app gs.App) {
+	gs.Configure(func(app gs.App) {
 		app.Property("spring.http-client.demo.service-name", "user-svc")
 		app.Property("spring.http-client.demo.discovery", "nacos")
 		app.Property("spring.http-client.demo.driver", "corp")
@@ -196,7 +167,7 @@ func TestCustomDriverReceivesResolvedBackend(t *testing.T) {
 // injection resolves, which is the same claim.
 func TestCustomDriverReceivesGovernanceBeans(t *testing.T) {
 	var drv recordingDriver
-	gs.Web(false).Configure(func(app gs.App) {
+	gs.Configure(func(app gs.App) {
 		app.Property("spring.http-client.demo.addr", "10.0.0.1:8080")
 		app.Property("spring.http-client.demo.driver", "corp")
 		app.Provide(func() Driver { return &drv }).Name("corp")
@@ -227,7 +198,7 @@ func TestCustomDriverReceivesGovernanceBeans(t *testing.T) {
 // ${driver} empty is ambiguous and fails — naming the candidates — until the
 // entry says which one to use.
 func TestOwnDriverMustBeNamed(t *testing.T) {
-	err := gs.Web(false).Configure(func(app gs.App) {
+	err := gs.Configure(func(app gs.App) {
 		app.Property("spring.http-client.demo.addr", "10.0.0.1:8080")
 		app.Provide(func() Driver { return &recordingDriver{} }).Name("corp")
 	}).Validate()
@@ -245,7 +216,7 @@ func TestOwnDriverMustBeNamed(t *testing.T) {
 // transport is assembled through exactly that one.
 func TestDriverBeanNamedSelection(t *testing.T) {
 	var first, second recordingDriver
-	gs.Web(false).Configure(func(app gs.App) {
+	gs.Configure(func(app gs.App) {
 		app.Property("spring.http-client.demo.addr", "10.0.0.1:8080")
 		app.Property("spring.http-client.demo.driver", "corp")
 		app.Provide(func() Driver { return &first }).Name("plain")
@@ -266,7 +237,7 @@ func TestDriverBeanNamedSelection(t *testing.T) {
 // beans: driver selection is per entry, not process-wide.
 func TestDriverSelectionIsPerEntry(t *testing.T) {
 	var first, second recordingDriver
-	gs.Web(false).Configure(func(app gs.App) {
+	gs.Configure(func(app gs.App) {
 		app.Property("spring.http-client.one.addr", "10.0.0.1:8080")
 		app.Property("spring.http-client.one.driver", "plain")
 		app.Property("spring.http-client.two.addr", "10.0.0.2:8080")
@@ -288,7 +259,7 @@ func TestDriverSelectionIsPerEntry(t *testing.T) {
 // TestDuplicateTargetsRejected proves two entries claiming the same target fail
 // wiring instead of one silently shadowing the other.
 func TestDuplicateTargetsRejected(t *testing.T) {
-	gs.Web(false).Configure(func(app gs.App) {
+	gs.Configure(func(app gs.App) {
 		app.Property("spring.http-client.one.addr", "10.0.0.1:8080")
 		app.Property("spring.http-client.two.addr", "10.0.0.1:8080")
 	}).RunTest(t, func(ts *struct {
@@ -305,7 +276,7 @@ func TestDuplicateTargetsRejected(t *testing.T) {
 // "instances", because the entry name is the key segment and the fields live
 // beneath it.
 func TestReservedLookingNamesAreLegalInstanceNames(t *testing.T) {
-	gs.Web(false).Configure(func(app gs.App) {
+	gs.Configure(func(app gs.App) {
 		app.Property("spring.http-client.driver.addr", "10.0.0.9:80")
 		app.Property("spring.http-client.default.addr", "10.0.0.7:80")
 		app.Property("spring.http-client.instances.addr", "10.0.0.6:80")

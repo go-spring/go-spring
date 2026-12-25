@@ -25,8 +25,8 @@ is. Last verified: 2026-12-12.
 | Polaris (Nacos protocol compatible) | **Tier 1** | **Tier 1** | **Tier 1** | 1.19.0-alpha | `check-control-plane.sh polaris`; same Nacos examples |
 | Consul | **Tier 1** | **Tier 1** | **Tier 1** | 1.21.5 | `check-control-plane.sh consul`; CI matrix |
 | etcd | **Tier 1** | **Tier 1** | **Tier 1** | 3.5 | `check-control-plane.sh etcd`; CI matrix |
-| ZooKeeper | — | **Tier 2** | — | 3.9 | `starter-discovery-zookeeper/example/check.sh` |
-| Vault | **Tier 2** | — | — | 1.16 (KV v2, polling) | `starter-config-vault/example/check.sh` |
+| ZooKeeper | — | **Tier 2** | — | 3.9 | `starter-discovery-zookeeper/examples/basic/check.sh/check.sh` |
+| Vault | **Tier 2** | — | — | 1.16 (KV v2, polling) | `starter-config-vault/examples/basic/README_CN.md/check.sh` |
 | Kubernetes | **Tier 2** | **Tier 2** | **Tier 2** | 1.29+ | unit tests (fake clientset); examples skip without a cluster |
 | Apollo | **Tier 3** | — | — | — | wiring/unit tests; no local image |
 
@@ -55,5 +55,5 @@ bash scripts/check-control-plane.sh namespace    # Nacos namespace isolation
 NACOS_IMAGE=nacos/nacos-server:v3.2.2 bash scripts/check-control-plane.sh nacos
 ```
 
-Tier 2 starters are verified by running their own `example/check.sh`; Tier 3
+Tier 2 starters are verified by running their own `examples/basic/check.sh`; Tier 3
 starters have unit tests only.

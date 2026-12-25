@@ -2,37 +2,28 @@
 
 [English](README.md) | [中文](README_CN.md)
 
-Runs one Kitex server as a Go-Spring starter bean under `${spring.kitex}`.
-Kitex's own model is one server per process, with several services registered on
-it; the starter follows that and adds no instance level.
+Runs one Kitex server inside a Go-Spring application. Kitex's own model is one
+server per process, with several services registered on it, and the starter
+follows that: the starter decides where the server listens and what it is
+called; the application's `Server` bean builds the server, supplies its native
+options and registers its services. Design notes live in the package docs
+(`go doc go-spring.org/starter-kitex`).
 
-Kitex has no runtime config-file format — its native configuration is
-`server.Option` values — so the starter has one code seam and one native option
-hook:
-
-- `RegisterFunc` (required) registers the application's services on the native
-  server and is handed the configured service name. A configured server without
-  one fails at startup instead of silently serving nothing.
-- `OptionsFunc` (optional) returns native `server.Option` values: TLS,
-  registries, tracers, suites, middleware and message limits. It is injected
-  optionally (`TagArg("?")`), so an application that needs none contributes
-  nothing.
+## Quick start
 
 ```go
-import StarterKitex "go-spring.org/starter-kitex"
+type apiServer struct{}
+
+func (apiServer) Build(ctx context.Context, name string, config StarterKitex.Config, runtime *inbound.Runtime) (*StarterKitex.Instance, error) {
+	instance, err := StarterKitex.NewInstance(config)
+	if err != nil {
+		return nil, err
+	}
+	return instance, echoservice.RegisterService(instance.Server, &EchoServiceImpl{})
+}
 
 func init() {
-	gs.Provide(func() StarterKitex.RegisterFunc {
-		return func(name string, s server.Server) error {
-			return echoservice.RegisterService(s, &EchoServiceImpl{})
-		}
-	}).Caller(1)
-
-	gs.Provide(func() StarterKitex.OptionsFunc {
-		return func(StarterKitex.Config) ([]server.Option, error) {
-			return []server.Option{server.WithMiddleware(myMiddleware)}, nil
-		}
-	}).Caller(1)
+	gs.Provide(func() StarterKitex.Server { return apiServer{} }).Name("kitex")
 }
 ```
 
@@ -43,14 +34,52 @@ spring.kitex.name=echo-service
 
 ## Configuration
 
-The starter binds only the listener and the identity. Everything else is a
-native option.
+### `spring.kitex` — the server
 
 | Key | Default | Description |
 | --- | --- | --- |
-| `spring.kitex.addr` | — (required) | Listen address `host:port` |
-| `spring.kitex.name` | `kitex` | Service name in the native basic info; passed to `RegisterFunc` |
-| `spring.kitex.compatible-unary-middleware` | `false` | Enable `server.WithCompatibleMiddlewareForUnary`, which thrift-generated services expect |
+| `spring.kitex.addr` | — (required) | listen address `host:port`; the server does not exist without it |
+| `spring.kitex.name` | `kitex` | service name in the native basic info |
+| `spring.kitex.compatible-unary-middleware` | `false` | turn on `server.WithCompatibleMiddlewareForUnary`, which thrift-generated services expect |
+
+The server bean is named `kitex`.
+
+Kitex has no runtime config-file format, and the starter mirrors none of its
+native `server.Option` values as keys. Everything beyond the three above is a
+native option the application hands to `NewInstance` inside its `Server` bean.
+
+## Building the server
+
+`Server` is the only code seam:
+
+```go
+type Server interface {
+	Build(ctx context.Context, name string, config Config, runtime *inbound.Runtime) (*Instance, error)
+}
+```
+
+It is called once with the family name and `Config`, and returns the server
+ready to serve; the starter wraps it as the `ServerStarter`, which owns the
+lifecycle. The process requires exactly one `Server` bean, named `kitex`;
+without one the process fails validation. There is no selection key. The
+bundled `NewInstance` — the standard assembly, `Config.ServerOptions` only, no
+service registered — is not registered as a bean; an application's `Server`
+bean calls it inside `Build` and registers its services on `Instance.Server`.
+Because `Server` is a bean type, it injects whatever the services need.
+
+Two customization shapes:
+
+- **ADD to the default.** Call `NewInstance(config)`, then register services on
+  `Instance.Server`. A process that serves several Kitex services registers
+  them all from the one bean. This is the quick-start shape.
+- **REPLACE the option list.** Options exist only when the server is built, so
+  a `Server` bean that needs native `server.Option`s — TLS, registries,
+  tracers, suites, middleware, message limits — calls `NewInstance(config, opts...)`
+  with them (they follow the configured ones), then registers its services on
+  the result.
+
+Per-process differences live in `Config`. Never branch on `name` inside a
+`Server` bean — `scripts/check-driver-name.sh` rejects it.
 
 ## Examples
 
@@ -59,7 +88,9 @@ Every example is its own module and self-asserts with a real Kitex client.
 | Directory | What it shows |
 | --- | --- |
 | [`examples/basic`](examples/basic/) | one server, one generated Echo service, an injected `Greeter`, and a business error code read back by the client |
-| [`examples/middleware`](examples/middleware/) | native middleware on both sides of the call: server middleware and the TTHeader meta handler from `OptionsFunc`, client middleware from the client options |
+| [`examples/protobuf`](examples/protobuf/) | a protobuf-generated service serves both protobuf transports on one port — KitexProtobuf and gRPC — and the client picks per call with `client.WithTransportProtocol` |
+| [`examples/generic`](examples/generic/) | a generic client with no stubs: it parses the Thrift IDL at runtime and calls the plain thrift server by method name with a JSON body |
+| [`examples/middleware`](examples/middleware/) | native middleware on both sides of the call: server middleware and the TTHeader meta handler as native options in the `Server` bean, client middleware from the client options |
 | [`examples/retry`](examples/retry/) | client-side failure retry with a per-call `callopt.WithRetryPolicy`: three attempts for a failing call and exactly one when no policy is given |
 | [`examples/stream`](examples/stream/) | server, client and bidirectional Thrift streams over TTHeaderStreaming, with stream middleware on both sides |
 | [`examples/tls`](examples/tls/) | TLS as native options: a `tls.NewListener` plus the gonet transport on the server, a TLS dialer plus gonet on the client; a plaintext client is rejected |
@@ -68,19 +99,18 @@ Every example is its own module and self-asserts with a real Kitex client.
 
 ## Lifecycle
 
-An unresolvable `addr`, an `OptionsFunc` error or a `RegisterFunc` error fails at
-construction. `Run` serves after the readiness signal; Kitex binds its listener
-inside `Run`, so a port conflict surfaces there. `Stop` calls the native `Stop`
-and makes `Run` return.
+An unresolvable `addr` or an error from the `Server` fails at construction. `Run`
+serves after the readiness signal; Kitex binds its listener inside `Run`, so a port
+conflict surfaces there. `Stop` calls the native `Stop` and makes `Run` return.
 
 ## Limits worth knowing
 
 - **No built-in registry or observability.** The starter builds a bare native
-  server. Registration, tracing, metrics, access logs and governance are
-  native `server.Option`s the application returns from `OptionsFunc`.
-- **Service registration belongs to the application.** Without a
-  `RegisterFunc`, the starter creates no server bean, and a configured server
-  without one fails validation.
+  server. Registration, tracing, metrics, access logs and governance are native
+  `server.Option`s the application hands to `NewInstance` in its `Server` bean.
+- **Service registration belongs to the application.** The standard assembly
+  registers no service; what the server serves is what the `Server` bean
+  registers on `Instance.Server`.
 - **Thrift-generated code belongs to the application.** `kitex_gen/` and the
   `kitex`/`thriftgo` generators are the application's toolchain.
 - **One server per process.** Kitex's official model is a single server with

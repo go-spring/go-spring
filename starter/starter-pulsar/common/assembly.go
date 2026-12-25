@@ -62,8 +62,8 @@ func Options(c ConnConfig) pulsar.ClientOptions {
 // Dial gives a complete client: the base [Options], pulsar.NewClient and the
 // construction logs. It does not probe. A custom driver composes it:
 //
-//	func (d CorpDriver) CreateProducerClient(ctx context.Context, name string, c PublisherConfig, rt *governance.Runtime) (pulsar.Client, error) {
-//		return common.Dial(ctx, name, c.ConnConfig)
+//	func (d CorpDriver) CreateProducerClient(ctx context.Context, name string, config PublisherConfig, rt *outbound.Runtime) (pulsar.Client, error) {
+//		return common.Dial(ctx, name, config.ConnConfig)
 //	}
 func Dial(ctx context.Context, name string, c ConnConfig) (pulsar.Client, error) {
 	log.Debug(ctx, log.TagAppDef, "creating pulsar client", func() []log.Field {

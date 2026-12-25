@@ -23,140 +23,105 @@ import (
 	"net/http"
 
 	"github.com/labstack/echo/v4"
+	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	"go-spring.org/stdlib/errutil"
 )
 
-// serverTag tags this starter's own lifecycle logs, so they can be routed and
-// filtered apart from the application's events.
+// serverTag tags this starter's server logs.
 var serverTag = log.RegisterAppTag("echo", "server")
 
-// RegisterFunc registers the application's routes and middleware on this
-// server's engine, after the starter has built the standard assembly and
-// before it serves. It is required for any configured server: a server bean is
-// built around it, and a configuration that declares servers without one fails
-// at startup rather than being silently skipped.
+// Server is the bean that assembles an Echo [Instance]. Every entry
+// spring.echo.<name> requires exactly one Server bean, named <name>;
+// [NewInstance] is the standard assembly an application's Server bean builds
+// on.
 //
-// It is called once per ${spring.echo.<name>} entry, and name is that entry's
-// name. Which bean an entry uses is explicit config, never a naming
-// convention: the entry's ${register-func} key names it, and an empty key means
-// the single RegisterFunc bean in the container (an error once several are
-// registered). A single bean therefore serves every server when its function
-// dispatches on the name it is handed:
-//
-//	gs.Provide(func(repo *Repo) StarterEcho.RegisterFunc {
-//		return func(name string, s *StarterEcho.Server) error {
-//			s.Echo().GET("/greet", func(c echo.Context) error { return c.String(200, repo.Greet()) })
-//			return nil
-//		}
-//	})
-//
-// The engine is mutable, so routes, middleware and engine tuning all live in
-// the register function; the starter owns the listener, timeouts and TLS, which
-// come from [Config].
-type RegisterFunc func(name string, s *Server) error
-
-// Server adapts an Echo engine to the Go-Spring server lifecycle. It owns a
-// standard http.Server so it can serve either plaintext HTTP or, when a TLS
-// config is set, HTTPS.
-type Server struct {
-	name    string
-	addr    string
-	e       *echo.Echo
-	svr     *http.Server
-	tlsConf *tls.Config
+// The name a Server receives is OPAQUE: it identifies the entry and is
+// good for logs and labels only. A server with different routes is another
+// Server bean, named after its own entry.
+type Server interface {
+	Build(ctx context.Context, name string, config Config, runtime *inbound.Runtime) (*Instance, error)
 }
 
-var _ gs.Server = (*Server)(nil)
+// Instance is what an Echo server serves with: the engine, its http.Server and
+// an optional TLS configuration. A nil TLSConfig serves plaintext HTTP.
+type Instance struct {
+	Echo       *echo.Echo
+	HTTPServer *http.Server
+	TLSConfig  *tls.Config
+}
 
-// NewServer builds the standard assembly from c — a bare engine, an http.Server
-// configured key by key from Config, and a server-side TLS config when
-// requested — hands it to the application's [RegisterFunc], and returns it
-// ready to serve.
-//
-// A misconfigured TLS block or an error from [RegisterFunc] is a construction
-// error, so a bad configuration or a failing registration stops startup instead
-// of surfacing on the first request.
-func NewServer(name string, c Config, r RegisterFunc) (*Server, error) {
-	e := echo.New()
-	e.HideBanner = true
-	var tlsConf *tls.Config
-	if c.TLS.Enabled {
+// NewInstance builds the standard [Instance]: a bare engine, an
+// http.Server configured from config and TLS when enabled. It mounts no route
+// or middleware; a Server bean calls it and adds what the application owns.
+// Invalid TLS configuration fails construction.
+func NewInstance(config Config) (*Instance, error) {
+	var tlsConfig *tls.Config
+	if config.TLS.Enabled {
 		var err error
-		tlsConf, err = c.TLS.BuildServer()
+		tlsConfig, err = config.TLS.BuildServer()
 		if err != nil {
 			return nil, errutil.Explain(err, "echo: build TLS")
 		}
 	}
-	// No separate header-timeout config: read-header time reuses ReadTimeout
-	// (also bounds slowloris-style slow-header attacks).
-	svr := &Server{
-		e: e,
-		svr: &http.Server{
-			Addr:              c.Addr,
-			Handler:           e,
-			ReadTimeout:       c.ReadTimeout,
-			ReadHeaderTimeout: c.ReadTimeout,
-			WriteTimeout:      c.WriteTimeout,
-			IdleTimeout:       c.IdleTimeout,
+
+	engine := echo.New()
+	engine.HideBanner = true
+	instance := &Instance{
+		Echo: engine,
+		HTTPServer: &http.Server{
+			Addr:              config.Addr,
+			Handler:           engine,
+			ReadTimeout:       config.ReadTimeout,
+			ReadHeaderTimeout: config.ReadTimeout,
+			WriteTimeout:      config.WriteTimeout,
+			IdleTimeout:       config.IdleTimeout,
 		},
-		tlsConf: tlsConf,
+		TLSConfig: tlsConfig,
 	}
-	if err := r(name, svr); err != nil {
-		return nil, errutil.Explain(err, "echo: register routes on server %q", name)
-	}
-
-	// Diagnostic only: Run logs the serving start at info, but a startup that
-	// fails while wiring a later server never gets there, and this line then
-	// shows what was already built.
-	log.Debug(context.Background(), serverTag, "echo server constructed", func() []log.Field {
-		return []log.Field{
-			log.String("name", name),
-			log.String("addr", c.Addr),
-			log.String("register-func", c.RegisterFunc),
-		}
-	})
-
-	svr.name, svr.addr = name, c.Addr
-	return svr, nil
+	return instance, nil
 }
 
-// Echo returns the native engine, for mounting routes, middleware and
-// per-engine tuning inside a [RegisterFunc].
-func (s *Server) Echo() *echo.Echo { return s.e }
+// ServerStarter adapts an Echo [Instance] to the Go-Spring server lifecycle.
+type ServerStarter struct {
+	name     string
+	instance *Instance
+}
 
-// Run binds the listener immediately and starts serving after Go-Spring signals
-// readiness. When TLS is configured it serves HTTPS via tls.NewListener with
-// the prebuilt server config.
-func (s *Server) Run(ctx context.Context, sig gs.ReadySignal) error {
-	ln, err := net.Listen("tcp", s.addr)
+// NewServerStarter wraps an Echo [Instance] for the Go-Spring lifecycle.
+func NewServerStarter(name string, instance *Instance) *ServerStarter {
+	return &ServerStarter{name: name, instance: instance}
+}
+
+// Run binds the listener immediately and serves after Go-Spring signals readiness.
+func (s *ServerStarter) Run(ctx context.Context, sig gs.ReadySignal) error {
+	addr := s.instance.HTTPServer.Addr
+	ln, err := net.Listen("tcp", addr)
 	if err != nil {
-		return errutil.Explain(err, "echo: listen on %s", s.addr)
+		return errutil.Explain(err, "echo: listen on %s", addr)
 	}
 	<-sig.TriggerAndWait()
 
 	log.Info(ctx, serverTag, "echo server starting",
-		log.String("name", s.name), log.String("addr", s.addr))
-	if s.tlsConf != nil {
-		err = s.svr.Serve(tls.NewListener(ln, s.tlsConf))
+		log.String("name", s.name), log.String("addr", addr))
+
+	if tlsConfig := s.instance.TLSConfig; tlsConfig != nil {
+		err = s.instance.HTTPServer.Serve(tls.NewListener(ln, tlsConfig))
 	} else {
-		err = s.svr.Serve(ln)
+		err = s.instance.HTTPServer.Serve(ln)
 	}
 	if errutil.IsServerClosed(err) {
-		log.Debug(ctx, serverTag, "echo server stopped", nil)
 		return nil
 	}
-	if err != nil {
-		log.Error(ctx, serverTag, err, "echo server failed")
-	}
+	log.Error(ctx, serverTag, err, "echo server failed",
+		log.String("name", s.name), log.String("addr", addr))
 	return errutil.Explain(err, "echo: serve server %q", s.name)
 }
 
-// Stop gracefully shuts the HTTP server down with the given context, allowing
-// in-flight requests to complete.
-func (s *Server) Stop(ctx context.Context) error {
+// Stop gracefully shuts down the HTTP server.
+func (s *ServerStarter) Stop(ctx context.Context) error {
 	log.Info(ctx, serverTag, "echo server shutting down",
-		log.String("name", s.name), log.String("addr", s.addr))
-	return s.svr.Shutdown(ctx)
+		log.String("name", s.name), log.String("addr", s.instance.HTTPServer.Addr))
+	return s.instance.HTTPServer.Shutdown(ctx)
 }

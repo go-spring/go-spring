@@ -3,7 +3,7 @@
 
 `gs-http-gen` is an external `gs` tool in the tooling layer of the
 four-layer stack (stdlib → spring → starter → gs). It generates HTTP
-server and multi-language client code, plus OpenAPI / Swagger documents,
+server and multi-language client code, plus OpenAPI documents,
 from a project's IDL (Interface Definition Language) files.
 
 ## 1. Responsibilities & Boundaries
@@ -14,7 +14,7 @@ from a project's IDL (Interface Definition Language) files.
   - HTTP route binding (regular + streaming/SSE)
   - Server-side handlers scaffolding
   - Client-side stubs in Go / PHP / Java (configurable via `--language`)
-  - Swagger 2.0 (`--swagger`) or OpenAPI 3.0 (`--openapi`) documents
+  - OpenAPI 3.0 (`--openapi`) documents
 - Only owns HTTP. Every other protocol lives in its own generator
   (gRPC / Thrift / etc.); each protocol's IDL lives in its own
   `idl/<framework>[-<protocol>]/` directory per the layout convention.
@@ -25,8 +25,8 @@ from a project's IDL (Interface Definition Language) files.
   `gs`. `gs-http-gen --version` prints description + version; `gs gen`
   dispatches to it (see `gs/gs/cmd/proto`) when `idl/http/` is present.
 - **Subcommand-free cobra root.** All modes are flags on the root
-  command: `--server`, `--client`, `--swagger`, `--openapi`, mutually
-  exclusive between doc-gen and code-gen (`--swagger`/`--openapi` cannot
+  command: `--server`, `--client`, `--openapi`, mutually
+  exclusive between doc-gen and code-gen (`--openapi` cannot
   combine with `--server`/`--client`).
 - **`--go_package`** controls the emitted Go package name (default
   `proto`). `--output` picks the output directory (default `.`).

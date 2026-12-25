@@ -2,7 +2,7 @@
 
 Detailed usage reference. Overview: [README.md](README.md). All behavior claims are verified
 against the starter source (`starter.go`, `config.go`, `executor.go`, `protocol.go`,
-`registry.go`) and the self-contained runnable [example/](example/) (smoke: `example/check.sh`,
+`registry.go`) and the self-contained runnable [examples/basic/wiring_test.go/](examples/basic/wiring_test.go/) (smoke: `examples/basic/wiring_test.go/check.sh`,
 no docker). **Job semantics — scheduling, routing/block strategies, the admin console — are
 [xxl-job's documentation](https://www.xxl-job.com)**. The executor protocol is hand-rolled here
 (no third-party Go SDK) and covers the admin callbacks `/run`, `/beat`, `/idleBeat`, `/kill`,
@@ -18,8 +18,8 @@ in config.go:30-41), so a half-configured instance fails at startup, not at firs
 
 ## 1. Complete worked project
 
-The example embeds a mock admin (just enough REST to register and trigger) so the whole
-trigger→run→callback path runs locally — exactly [example/main.go](example/main.go).
+The examples/basic/wiring_test.go embeds a mock admin (just enough REST to register and trigger) so the whole
+trigger→run→callback path runs locally — exactly [examples/basic/wiring_test.go/main.go](examples/basic/wiring_test.go/main.go).
 Production points `admin-addresses` at a real xxl-job-admin. File tree:
 
 ```
@@ -30,7 +30,7 @@ demo/
     └── app.properties
 ```
 
-**go.mod** (see `example/go.mod`):
+**go.mod** (see `examples/basic/wiring_test.go/go.mod`):
 
 ```
 module demo
@@ -41,7 +41,7 @@ require (
 )
 ```
 
-**main.go** (abridged from the example — mock-admin scaffolding omitted; see the file):
+**main.go** (abridged from the examples/basic/wiring_test.go — mock-admin scaffolding omitted; see the file):
 
 ```go
 package main
@@ -80,7 +80,7 @@ func main() {
 ```
 
 **conf/app.properties** — the complete, commented surface (copied from
-`example/conf/app.properties`):
+`examples/basic/wiring_test.go/conf/app.properties`):
 
 ```properties
 # --- xxl-job executor instance "a" -------------------------------------------
@@ -91,7 +91,7 @@ spring.xxljob.a.admin-addresses=http://127.0.0.1:18081
 # Callback server port — the admin must be able to dial back; an explicit
 # operator decision (no default port).
 spring.xxljob.a.port=9999
-# Re-register/heartbeat period (10s default; example tightens it for the smoke).
+# Re-register/heartbeat period (10s default; examples/basic/wiring_test.go tightens it for the smoke).
 spring.xxljob.a.registry-interval=5s
 # Per-task log dir served back via /log (files are yours to write).
 spring.xxljob.a.log-dir=./logs
@@ -99,11 +99,11 @@ spring.xxljob.a.log-dir=./logs
 # spring.xxljob.a.access-token=...
 ```
 
-**Verify** (mirror of `example/check.sh`):
+**Verify** (mirror of `examples/basic/wiring_test.go/check.sh`):
 
 ```bash
 go run .                          # expect: "xxl-job round trip OK: demoJob ran"
-./example/check.sh                # scripted marker assert
+./examples/basic/wiring_test.go/check.sh                # scripted marker assert
 # Drive the callback server directly in manual mode (go run . -manual):
 curl -s -XPOST :9999/beat                          # {"code":200,"msg":""}
 curl -s -XPOST -d '{"jobId":1,"executorHandler":"demoJob","executorParams":"a=1","logId":1}' :9999/run
@@ -206,7 +206,7 @@ implementation, so every entry is an instance and is bound directly by
 
 ```bash
 go run .                                        # "xxl-job round trip OK: demoJob ran"
-./example/check.sh                              # scripted marker assert
+./examples/basic/wiring_test.go/check.sh                              # scripted marker assert
 ```
 
 ### 4.2 Probing the callback endpoints (manual mode)
@@ -227,8 +227,8 @@ Register a handler that `select { case <-ctx.Done(): ... case <-time.After(30*ti
 trigger it, then POST `{"jobId":1}` to `/kill` — the task observes ctx cancellation and the
 completion callback reports the interruption. Running jobs are tracked by `jobId` (the key the
 admin uses for /kill and /idleBeat); the trigger's `logId` is only carried through to the
-`/api/callback` payload and `/log`. The example proves the split by triggering
-`jobId=2, logId=2002` and killing by jobId (`example/main.go`, "kill round trip OK").
+`/api/callback` payload and `/log`. The examples/basic/wiring_test.go proves the split by triggering
+`jobId=2, logId=2002` and killing by jobId (`examples/basic/wiring_test.go/main.go`, "kill round trip OK").
 
 ### 4.4 Failure reporting
 
@@ -262,7 +262,7 @@ starter (no stored cancel sweep on shutdown). Registration removal is POSTed on 
 |--------|-------|
 | Config keys | 7 |
 | Required | 3 (`app-name`, `admin-addresses`, `port`) |
-| Quickstart external deps | 1 (an xxl-job admin; the example mocks it) |
+| Quickstart external deps | 1 (an xxl-job admin; the examples/basic/wiring_test.go mocks it) |
 | "Watch out" entries | 4 |
 
 Design suspects (kept from the prior edition, plus new findings):
@@ -271,11 +271,11 @@ Design suspects (kept from the prior edition, plus new findings):
   `LogID`, `/kill`+`/idleBeat` looked up by `jobId`, so kill could never hit a stock admin):
   the running table is now keyed by `jobId` with `logId` carried only to `/api/callback` and
   `/log`; /kill and /idleBeat decode the official JSON bodies (`KillParam`/`IdleBeatParam`).
-  Covered by `executor_test.go` (TestKillByJobIDNotLogID) and the example's kill drill.
+  Covered by `executor_test.go` (TestKillByJobIDNotLogID) and the examples/basic/wiring_test.go's kill drill.
 - **Fixed 2026-08-28 — /api/callback payload shape** (was: `LogResult`-shaped body, which a
   stock admin silently drops): now POSTs the official `HandleCallbackParam` JSON array
   (`logId`/`logDateTime`/`handleCode`/`handleMsg`); the callback also rides a context that
-  survives a kill cancellation. Covered by TestCallbackPayloadShape and the example.
+  survives a kill cancellation. Covered by TestCallbackPayloadShape and the examples/basic/wiring_test.go.
 - Health indicator only checks "server built", not that registration with the admin
   succeeded — an unreachable admin surfaces only via registry logs.
 - **Fixed 2026-08-28 — health indicator display name vs bean name mismatch** (was: the

@@ -17,30 +17,50 @@
 package StarterGoZeroREST
 
 import (
+	"go-spring.org/cloud/governance/dataplane/inbound"
+	"go-spring.org/log"
+	"go-spring.org/spring/conf"
 	"go-spring.org/spring/gs"
 	"go-spring.org/spring/starter"
+	"go-spring.org/stdlib/errutil"
+	"go-spring.org/stdlib/flatten"
 )
 
 func init() {
-	// Component declares what this starter contributes: one server under the
-	// go-zero-rest family prefix. go-zero rest holds one server per process, so
-	// the key has no instance name.
+	// go-zero rest holds one server per process, so the key has no instance
+	// name.
 	starter.Component("go-zero-rest",
 		starter.Kind("go-zero-rest"),
 		starter.Claims("${spring.go-zero-rest}", ""),
 		starter.Config[Config](),
 	)
 
-	// One gs.Server bean under "${spring.go-zero-rest}", exported so the
-	// application never wires the server lifecycle itself. The RegisterFunc is
-	// required: a configured server without one fails at dependency resolution
-	// instead of silently serving nothing. A process with no go-zero-rest
-	// configuration registers no beans.
-	gs.Provide(NewServer,
-		gs.IndexArg(0, gs.TagArg("${spring.go-zero-rest}")),
-		gs.IndexArg(1, gs.TagArg("?")),
-		gs.IndexArg(2, gs.TagArg("?")),
-	).Condition(gs.OnProperty("spring.go-zero-rest")).
-		Name("go-zero-rest").
-		As[gs.Server]()
+	// One gs.Server bean under "${spring.go-zero-rest}", built by the [Server]
+	// bean named "go-zero-rest". A process with no go-zero-rest configuration
+	// registers no beans.
+	gs.Module(gs.OnProperty("spring.go-zero-rest"), func(r gs.BeanProvider, p flatten.Storage) error {
+		var c Config
+		if err := conf.Bind(p, &c, "${spring.go-zero-rest}"); err != nil {
+			return err
+		}
+		r.Provide(newServer,
+			gs.IndexArg(1, gs.ValueArg(c)),
+			gs.IndexArg(2, gs.TagArg("go-zero-rest")),
+		).Name("go-zero-rest")
+		return nil
+	})
+}
+
+// newServer builds the gs.Server through the [Server] bean named
+// "go-zero-rest".
+func newServer(ctx *gs.ContextProvider, c Config, server Server, runtime *inbound.Runtime) (gs.Server, error) {
+	instance, err := server.Build(ctx.Context, "go-zero-rest", c, runtime)
+	if err != nil {
+		log.Error(ctx.Context, log.TagAppDef, err, "go-zero rest create server failed")
+		return nil, errutil.Explain(err, "go-zero rest: create server")
+	}
+	if instance == nil {
+		return nil, errutil.Explain(nil, "go-zero rest: server bean returned a nil instance")
+	}
+	return NewServerStarter("go-zero-rest", instance), nil
 }

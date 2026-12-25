@@ -32,15 +32,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
-	"path/filepath"
-	"runtime"
 	"sync/atomic"
 	"time"
 
 	"dubbo.apache.org/dubbo-go/v3/client"
 	"dubbo.apache.org/dubbo-go/v3/protocol/triple/triple_protocol"
-	"dubbo.apache.org/dubbo-go/v3/server"
+	"go-spring.org/cloud/governance/dataplane/inbound"
+	"go-spring.org/cloud/smoke"
 	"go-spring.org/spring/gs"
 	StarterDubbo "go-spring.org/starter-dubbo"
 	greet "go-spring.org/starter-dubbo/examples/retry/idl/proto"
@@ -56,7 +54,7 @@ var service = &GreetProvider{}
 const addr = "127.0.0.1:20003"
 
 // smokeClient is the starter's *client.Client, captured when the container
-// wires the bean below. RunSmoke starts the check before wiring completes, so
+// wires the bean below. smoke.Main starts the check before wiring completes, so
 // dialClient waits for it. Exporting the bean as a Rooter is what makes an
 // otherwise uninjected bean get built at all.
 var smokeClient *client.Client
@@ -64,29 +62,37 @@ var smokeClient *client.Client
 type clientRef struct{}
 
 func dialClient() *client.Client {
-	start := time.Now()
-	for smokeClient == nil {
-		if time.Since(start) > 30*time.Second {
-			fail("starter client bean was never constructed")
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
+	smoke.Until(func() bool { return smokeClient != nil }, 30*time.Second, "starter client bean to be wired")
 	return smokeClient
 }
 
 func init() {
-	// The starter registers no service: this RegisterFunc registers the
-	// example's. One process has one RegisterFunc; name is the server entry.
-	gs.Provide(func() StarterDubbo.RegisterFunc {
-		return func(_ string, s *server.Server) error {
-			return greet.RegisterGreetServiceHandler(s, service)
-		}
-	})
+	// The starter registers no service: the Server bean named after the entry
+	// registers the example's.
+	gs.Provide(func(asm *StarterDubbo.Assembly) StarterDubbo.Server { return &apiServer{asm: asm} }).Name("retry")
 
 	gs.Provide(func(cli *client.Client) *clientRef {
 		smokeClient = cli
 		return &clientRef{}
 	}).As[gs.Rooter]()
+}
+
+// apiServer registers this example's services on a server built by
+// Assembly.NewServer.
+type apiServer struct {
+	asm *StarterDubbo.Assembly
+}
+
+func (s *apiServer) Build(ctx context.Context, name string, config StarterDubbo.ServerConfig, _ *inbound.Runtime) (*StarterDubbo.Instance, error) {
+	instance, err := s.asm.NewServer(name, config)
+	if err != nil {
+		return nil, err
+	}
+	n := instance.Native
+	if err := greet.RegisterGreetServiceHandler(n, service); err != nil {
+		return nil, err
+	}
+	return instance, nil
 }
 
 // GreetProvider implements the GreetServiceHandler generated from greet.proto.
@@ -107,7 +113,7 @@ func (p *GreetProvider) Greet(_ context.Context, req *greet.GreetRequest) (*gree
 }
 
 func main() {
-	gs.RunSmoke(func() {
+	smoke.Main(func() {
 		runTest()
 	}, "Follow the README commands in another terminal.")
 }
@@ -120,16 +126,12 @@ func runTest() {
 	// counter.
 	readySvc, err := greet.NewGreetService(dialClient(), client.WithURL(addr))
 	if err != nil {
-		fail("create readiness greet service: %v", err)
+		smoke.Fail("create readiness greet service: %v", err)
 	}
-	for start := time.Now(); ; {
-		if _, err := readySvc.Greet(ctx, &greet.GreetRequest{Name: "ready"}); err == nil {
-			break
-		} else if time.Since(start) > 5*time.Second {
-			fail("call before the retry case: %v", err)
-		}
-		time.Sleep(100 * time.Millisecond)
-	}
+	smoke.Retry(func() error {
+		_, err := readySvc.Greet(ctx, &greet.GreetRequest{Name: "ready"})
+		return err
+	}, 5*time.Second, "call before the retry case")
 
 	// retries=2: three attempts. The first two answer CodeUnavailable, which
 	// failover retries, so the application only sees the third result.
@@ -137,13 +139,13 @@ func runTest() {
 	retrying := dial(2)
 	rsp, err := retrying.Greet(ctx, &greet.GreetRequest{Name: "flaky"})
 	if err != nil {
-		fail("retry: got %v, want a successful third attempt", err)
+		smoke.Fail("retry: got %v, want a successful third attempt", err)
 	}
 	if attempts := service.attempts.Load(); attempts != 3 {
-		fail("retry: server saw %d attempts, want 3", attempts)
+		smoke.Fail("retry: server saw %d attempts, want 3", attempts)
 	}
 	if want := "Hello, flaky!"; rsp.Greeting != want {
-		fail("retry: got %q want %q", rsp.Greeting, want)
+		smoke.Fail("retry: got %q want %q", rsp.Greeting, want)
 	}
 	fmt.Printf("retry: server saw %d attempts, third returned: %s\n",
 		service.attempts.Load(), rsp.Greeting)
@@ -154,19 +156,16 @@ func runTest() {
 	once := dial(0)
 	_, err = once.Greet(ctx, &greet.GreetRequest{Name: "flaky"})
 	if err == nil {
-		fail("retries=0: got nil error, want the first attempt's failure")
+		smoke.Fail("retries=0: got nil error, want the first attempt's failure")
 	}
 	if code := triple_protocol.CodeOf(err); code != triple_protocol.CodeUnavailable {
-		fail("retries=0: got code %d, want %d (Unavailable): %v", code, triple_protocol.CodeUnavailable, err)
+		smoke.Fail("retries=0: got code %d, want %d (Unavailable): %v", code, triple_protocol.CodeUnavailable, err)
 	}
 	if attempts := service.attempts.Load(); attempts != 1 {
-		fail("retries=0: server saw %d attempts, want 1", attempts)
+		smoke.Fail("retries=0: server saw %d attempts, want 1", attempts)
 	}
 	fmt.Printf("retries=0: server saw %d attempt, error: %v\n", service.attempts.Load(), err)
 
-	// The marker check.sh greps: a green exit alone would also cover a process
-	// that shut down before the assertions ran.
-	fmt.Println("SMOKE OK")
 }
 
 // dial creates a direct client for addr with the given retry budget and
@@ -177,30 +176,7 @@ func dial(retries int) greet.GreetService {
 		client.WithRetries(retries),
 	)
 	if err != nil {
-		fail("create greet service with retries=%d: %v", retries, err)
+		smoke.Fail("create greet service with retries=%d: %v", retries, err)
 	}
 	return svc
-}
-
-func fail(format string, args ...any) {
-	fmt.Fprintf(os.Stderr, "FAIL: "+format+"\n", args...)
-	os.Exit(1)
-}
-
-// init sets the working directory of the application to the directory where
-// this source file resides, so relative config loading works from any cwd.
-func init() {
-	var execDir string
-	_, filename, _, ok := runtime.Caller(0)
-	if ok {
-		execDir = filepath.Dir(filename)
-	}
-	if err := os.Chdir(execDir); err != nil {
-		panic(err)
-	}
-	workDir, err := os.Getwd()
-	if err != nil {
-		panic(err)
-	}
-	fmt.Println(workDir)
 }

@@ -19,7 +19,10 @@ package StarterGoFrameTCP
 import (
 	"bufio"
 	"context"
+	"fmt"
 	"net"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -28,74 +31,51 @@ import (
 	"go-spring.org/stdlib/testing/assert"
 )
 
-// firedSignal is a gs.ReadySignal that fires immediately so Run does not block
-// waiting for the container's readiness barrier.
-type firedSignal struct{}
-
-func (firedSignal) TriggerAndWait() <-chan struct{} {
-	ch := make(chan struct{})
-	close(ch)
-	return ch
-}
-
-var _ gs.ReadySignal = firedSignal{}
-
-// freeAddr grabs an ephemeral port the server can bind.
-func freeAddr(t *testing.T) string {
-	t.Helper()
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
+// TestNewInstance checks the returned instance: the native server carries the
+// configured address.
+func TestNewInstance(t *testing.T) {
+	cfg := newTestConfig("127.0.0.1:8003")
+	cfg.Name = uniqueName()
+	instance, err := NewInstance(cfg)
 	assert.That(t, err).Nil()
-	addr := ln.Addr().String()
-	_ = ln.Close()
-	return addr
+	assert.That(t, instance.TCP).NotNil()
+	assert.String(t, instance.Addr).Equal("127.0.0.1:8003")
+	assert.String(t, instance.TCP.GetAddress()).Equal("127.0.0.1:8003")
 }
 
-// TestServerEchoLine starts a real gtcp server on an ephemeral port with a
-// line-echo handler and checks a real gtcp client round-trips one line.
-func TestServerEchoLine(t *testing.T) {
+// TestServerStarterRunStop checks that Run serves a line-echo handler bound
+// on the native server and returns nil once Stop has closed it.
+func TestServerStarterRunStop(t *testing.T) {
 	addr := freeAddr(t)
-	svr, err := NewServer("test", Config{Addr: addr}, func(_ string, s *Server) error {
-		s.TCP().SetHandler(func(conn *gtcp.Conn) {
-			defer conn.Close()
-			reader := bufio.NewReader(conn)
-			for {
-				line, err := reader.ReadBytes('\n')
-				if len(line) > 0 {
-					if _, werr := conn.Write(line); werr != nil {
-						return
-					}
-				}
-				if err != nil {
+	cfg := newTestConfig(addr)
+	cfg.Name = uniqueName()
+	instance, err := NewInstance(cfg)
+	assert.That(t, err).Nil()
+	instance.TCP.SetHandler(func(conn *gtcp.Conn) {
+		defer conn.Close()
+		reader := bufio.NewReader(conn)
+		for {
+			line, err := reader.ReadBytes('\n')
+			if len(line) > 0 {
+				if _, werr := conn.Write(line); werr != nil {
 					return
 				}
 			}
-		})
-		return nil
+			if err != nil {
+				return
+			}
+		}
 	})
-	assert.That(t, err).Nil()
+	server := NewServerStarter("test", instance)
 
+	ctx := context.Background()
 	done := make(chan error, 1)
-	go func() { done <- svr.Run(context.Background(), firedSignal{}) }()
-	defer func() {
-		assert.That(t, svr.Stop(context.Background())).Nil()
-		select {
-		case err := <-done:
-			assert.That(t, err).Nil()
-		case <-time.After(5 * time.Second):
-			t.Fatal("server did not stop")
-		}
-	}()
+	go func() { done <- server.Run(ctx, firedSignal{}) }()
+	var stopOnce sync.Once
+	stop := func() { stopOnce.Do(func() { _ = server.Stop(context.Background()) }) }
+	defer stop()
 
-	// Wait for the listener to come up so a "connection refused" is never
-	// mistaken for a serve failure.
-	for range 100 {
-		c, derr := net.DialTimeout("tcp", addr, 100*time.Millisecond)
-		if derr == nil {
-			_ = c.Close()
-			break
-		}
-		time.Sleep(20 * time.Millisecond)
-	}
+	waitListening(t, addr)
 
 	conn, err := gtcp.NewConn(addr)
 	assert.That(t, err).Nil()
@@ -104,4 +84,63 @@ func TestServerEchoLine(t *testing.T) {
 	line, err := conn.RecvLine()
 	assert.That(t, err).Nil()
 	assert.String(t, string(line)).Equal("ping")
+
+	stop()
+	select {
+	case err := <-done:
+		assert.That(t, err).Nil()
+	case <-time.After(5 * time.Second):
+		t.Fatal("Run did not return after Stop")
+	}
+}
+
+// firedSignal is a gs.ReadySignal that fires immediately so Run does not block
+// waiting for the container's readiness barrier.
+type firedSignal struct{}
+
+var _ gs.ReadySignal = firedSignal{}
+
+func (firedSignal) TriggerAndWait() <-chan struct{} {
+	ch := make(chan struct{})
+	close(ch)
+	return ch
+}
+
+// serverSeq numbers the native servers the tests build. goframe keeps its
+// servers in one process-wide named registry, so every test server needs a
+// name of its own.
+var serverSeq atomic.Int64
+
+// uniqueName returns a server name no earlier test has used.
+func uniqueName() string {
+	return fmt.Sprintf("goframe-tcp-test-%d", serverSeq.Add(1))
+}
+
+// freeAddr asks the kernel for a port that is free right now.
+func freeAddr(t *testing.T) string {
+	t.Helper()
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	assert.That(t, err).Nil()
+	addr := ln.Addr().String()
+	assert.That(t, ln.Close()).Nil()
+	return addr
+}
+
+// waitListening blocks until addr accepts a TCP connection. gtcp binds its
+// listener inside Run, which runs in a goroutine, so this is how a test knows
+// the server is up without touching ServerStarter internals.
+func waitListening(t *testing.T, addr string) {
+	t.Helper()
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		conn, err := net.DialTimeout("tcp", addr, 200*time.Millisecond)
+		if err == nil {
+			_ = conn.Close()
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("goframe tcp server never listened on %s", addr)
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
 }

@@ -26,7 +26,7 @@ import (
 
 	"github.com/elastic/go-elasticsearch/v8"
 	"go-spring.org/cloud/discovery"
-	"go-spring.org/cloud/governance"
+	"go-spring.org/cloud/governance/dataplane/outbound"
 	"go-spring.org/stdlib/errutil"
 )
 
@@ -40,7 +40,7 @@ import (
 //
 // CreateClient returns the module's exported [Client] — the wrapper apps inject
 // — not the raw *elasticsearch.Client, so a driver takes part in the type the
-// rest of the ecosystem sees. It returns the client COMPLETE: cfg fixes the
+// rest of the ecosystem sees. It returns the client COMPLETE: config fixes the
 // addresses/cloud-id/service-name the resilience service label is derived from,
 // the driver hands the wrapper the [dynamicTransport] it installed so the
 // declaration transport can be swapped in, and center is the container's
@@ -56,7 +56,7 @@ import (
 // its ${driver} key selects, and per-instance differences are expressed
 // through [Config].
 //
-// The entry's ${discovery} label rides on the config (c.Discovery, cited by the
+// The entry's ${discovery} label rides on the config (config.Discovery, cited by the
 // entry itself): the driver resolves the backend it names from
 // center.Directory itself, failing construction when an entry routes by
 // service-name and the label names no bean.
@@ -66,9 +66,12 @@ import (
 // properties, and the instance name is the map key, not a value in it. Every
 // Driver constructor in this project takes it whether or not a given
 // implementation uses it, so a custom driver always has the instance's
-// identity at hand — for its own logs, errors or labels.
+// identity at hand. name is OPAQUE to the driver: use it for logs, errors and
+// labels, and pass it down to what it builds — but never branch on it.
+// Per-instance differences belong in [Config]; picking another implementation
+// belongs to the entry's ${driver} key.
 type Driver interface {
-	CreateClient(ctx context.Context, name string, c Config, runtime *governance.Runtime) (*Client, error)
+	CreateClient(ctx context.Context, name string, config Config, runtime *outbound.Runtime) (*Client, error)
 }
 
 // DefaultDriver is the default implementation of the Driver interface.
@@ -91,44 +94,44 @@ type DefaultDriver struct{}
 //
 // When in-process discovery applies (a service name is set and the process is
 // not in mesh mode), the discovery backend the entry's ${discovery} label names
-// is resolved from center.Directory and its snapshot overrides c.Addresses —
+// is resolved from center.Directory and its snapshot overrides config.Addresses —
 // the boot-time seed the library needs to build a request and the fail-fast
 // gate. Following the naming service afterwards is NOT this driver's job: the
 // governed [loadbalance.Chain] armed by [NewClient] picks a peer on every
 // round, so membership changes reach the wire through the same seam every other
 // outbound client uses. An entry routed by service-name that cites no existing
 // backend fails at construction.
-func (DefaultDriver) CreateClient(ctx context.Context, name string, c Config, runtime *governance.Runtime) (*Client, error) {
+func (DefaultDriver) CreateClient(ctx context.Context, name string, config Config, runtime *outbound.Runtime) (*Client, error) {
 	// Seed the node addresses from the discovery backend this entry cites. The
-	// label rides on the config (c.Discovery, cited by the entry itself);
+	// label rides on the config (config.Discovery, cited by the entry itself);
 	// resolveAddresses fails loudly when it names no bean.
 	var backend discovery.Discovery
-	useDiscovery := runtime.UsesDiscovery(c.ServiceName)
+	useDiscovery := runtime.UsesDiscovery(config.ServiceName)
 	if useDiscovery {
-		backend, _ = runtime.Directory.Get(c.Discovery)
-		addrs, err := resolveAddresses(ctx, c, backend)
+		backend, _ = runtime.Directory.Get(config.Discovery)
+		addrs, err := resolveAddresses(ctx, config, backend)
 		if err != nil {
 			return nil, err
 		}
-		c.Addresses = addrs
+		config.Addresses = addrs
 	}
 	dyn := newDynamicTransport()
 	cfg := elasticsearch.Config{
-		Addresses:              c.Addresses,
-		Username:               c.Username,
-		Password:               c.Password,
-		APIKey:                 c.APIKey,
-		ServiceToken:           c.ServiceToken,
-		CloudID:                c.CloudID,
-		CertificateFingerprint: c.CertificateFingerprint,
+		Addresses:              config.Addresses,
+		Username:               config.Username,
+		Password:               config.Password,
+		APIKey:                 config.APIKey,
+		ServiceToken:           config.ServiceToken,
+		CloudID:                config.CloudID,
+		CertificateFingerprint: config.CertificateFingerprint,
 		// Pinned OFF, NOT the driver's default of 3 retries: a driver-side retry
 		// would multiply with the governance retry (which is the ONLY retry) and
 		// re-send non-idempotent requests.
 		MaxRetries:          0,
 		DisableRetry:        true,
-		CompressRequestBody: c.CompressRequestBody,
-		EnableMetrics:       c.EnableMetrics,
-		EnableDebugLogger:   c.EnableDebugLogger,
+		CompressRequestBody: config.CompressRequestBody,
+		EnableMetrics:       config.EnableMetrics,
+		EnableDebugLogger:   config.EnableDebugLogger,
 		Transport:           dyn,
 	}
 	// The library's own pool stands over the seeded addresses. It still hands
@@ -139,7 +142,7 @@ func (DefaultDriver) CreateClient(ctx context.Context, name string, c Config, ru
 	if err != nil {
 		return nil, err
 	}
-	return NewClient(client, dyn, c, runtime)
+	return NewClient(client, dyn, config, runtime)
 }
 
 // resolveAddresses resolves c.ServiceName through the discovery backend the

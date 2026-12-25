@@ -31,7 +31,7 @@ import (
 	"time"
 
 	"github.com/twmb/franz-go/pkg/kgo"
-	"go-spring.org/cloud/governance"
+	"go-spring.org/cloud/governance/dataplane/outbound"
 	"go-spring.org/cloud/governance/dataplane/outbound/chain"
 	"go-spring.org/cloud/messaging"
 	"go-spring.org/cloud/traffic"
@@ -84,7 +84,7 @@ func (p *Publisher) SetPublishWrapper(wrap func(InnerPublisher) InnerPublisher) 
 // direction bean so the raw client stays direction-neutral: observe → rate
 // limit/breaker → fault over the raw adapter, with the picker nil (Kafka owns
 // addressing).
-func NewPublisher(ctx *gs.ContextProvider, name string, c PublisherConfig, d Driver, runtime *governance.Runtime) (*Publisher, error) {
+func NewPublisher(ctx *gs.ContextProvider, name string, c PublisherConfig, d Driver, runtime *outbound.Runtime) (*Publisher, error) {
 	raw, err := d.CreatePublisherClient(ctx.Context, name, c, runtime)
 	if err != nil {
 		return nil, err

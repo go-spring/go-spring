@@ -43,7 +43,7 @@ spring.luohua.propagate.headers=X-Tenant
 | `secret` | 必填 | 共享 HMAC 密钥。存在即装配一个 `LuohuaSSO` `security.TokenValidator` bean。 |
 | `issuer` | `luohua` | 期望的 token 签发者。 |
 
-`LuohuaSSO.Issue(subject, tenant, authorities, ttl)` 铸造 token(供测试/example);
+`LuohuaSSO.Issue(subject, tenant, authorities, ttl)` 铸造 token(供测试/examples/basic/security_gin.go);
 `Validate` 直接接入各族的 `Authenticate` / `Authorize` 安全壳。自带 OIDC/JWT 验签?
 提供你自己的 `security.TokenValidator` 即可——luohua 从不特判自己的实现。
 

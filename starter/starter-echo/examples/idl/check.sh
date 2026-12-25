@@ -8,15 +8,15 @@
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"
 source "$(git rev-parse --show-toplevel)/scripts/smoke/lib.sh"
-# The committed gen/ and openapi.json are what check.sh runs, so prove they
+# The committed greet/ and openapi.json are what check.sh runs, so prove they
 # are what the IDL generates today: regenerate and compare. On drift the
 # freshly generated files are left in place, which is the fix to commit.
 before="$(mktemp -d)"
-cp -R idl/gen idl/openapi.json "${before}/"
+cp -R idl/greet idl/openapi.json "${before}/"
 ./idl/gen.sh >/dev/null
-if ! diff -r "${before}/gen" idl/gen >/dev/null || ! cmp -s "${before}/openapi.json" idl/openapi.json; then
-    echo "ERROR: idl/gen or idl/openapi.json is stale: run idl/gen.sh and commit the result" >&2
-    diff -rq "${before}/gen" idl/gen >&2 || true
+if ! diff -r "${before}/greet" idl/greet >/dev/null || ! cmp -s "${before}/openapi.json" idl/openapi.json; then
+    echo "ERROR: idl/greet or idl/openapi.json is stale: run idl/gen.sh and commit the result" >&2
+    diff -rq "${before}/greet" idl/greet >&2 || true
     rm -rf "${before}"
     exit 1
 fi
@@ -32,7 +32,7 @@ if ! grep -q "SMOKE OK" "${SMOKE_OUT}"; then
     exit 1
 fi
 
-# RunSmoke turns the SIGTERM the example sends itself into a graceful shutdown
+# smoke.Main turns the SIGTERM the example sends itself into a graceful shutdown
 # and a zero exit; the process is gone by now, so the listening ports may no
 # longer accept connections.
 for port in 8044; do

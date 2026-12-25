@@ -3,8 +3,8 @@
 详细使用参考。总览见 [README_CN.md](README_CN.md)。所有行为声明均对照 starter 源码
 （`starter.go`、`watch.go`、`filewatch.go`、`configtree.go`）、gs 核心
 （`spring/conf/provider/provider.go`、`spring/gs/internal/gs_conf/conf.go`、
-`spring/gs/internal/gs_app/app.go`）以及冒烟通过的 [example/](example/) 与
-[example-configtree/](example-configtree/)（两个 `check.sh` 均为绿色）核对。
+`spring/gs/internal/gs_app/app.go`）以及冒烟通过的 [examples/configtree/go.sum/](examples/configtree/go.sum/) 与
+[examples/configtree/main.go/](examples/configtree/main.go/)（两个 `check.sh` 均为绿色）核对。
 
 **激活方式**：一次空导入在共享的 watch+refresh 桥上注册**两个** configuration provider，
 各自由 `spring.config.import` 中的对应条目独立激活：
@@ -112,15 +112,15 @@ printf 'alice'   > mount/db.user
 printf 's3cr3t'  > mount/db.password
 ```
 
-**验证**（冷加载 + 热更新演练 —— 与两个 example 的 `check.sh` 同构，失败即非零退出）：
+**验证**（冷加载 + 热更新演练 —— 与两个 examples/configtree/go.sum 的 `check.sh` 同构，失败即非零退出）：
 
 ```bash
-cd example && ./check.sh                    # file-watch provider，自动化
-cd ../example-configtree && ./check.sh      # configtree provider，自动化
+cd examples/configtree/go.sum && ./check.sh                    # file-watch provider，自动化
+cd ../examples/configtree/main.go && ./check.sh      # configtree provider，自动化
 
 # 或手动驱动：
-go run ./example -manual                    # 保持运行
-echo 'demo:\n  message: flipped' > example/mount/application.yaml
+go run ./examples/configtree/go.sum -manual                    # 保持运行
+echo 'demo:\n  message: flipped' > examples/configtree/go.sum/mount/application.yaml
 # ~1s 内 gs.Dync 字段变为 "flipped" —— 无需重启
 ```
 
@@ -181,7 +181,7 @@ controller 之所以不需要是 bean，尽管配置加载发生在 bean 装配�
 
 ## 3. 逐 key 行为参考
 
-starter 自身**没有任何 property key** —— 本仓库内全部 `value:` tag 都属于 example bean
+starter 自身**没有任何 property key** —— 本仓库内全部 `value:` tag 都属于 examples/configtree/go.sum bean
 （`${demo.message:=none}` 等），是普通的绝对 property 引用而非 starter key。整个配置面就是
 gs 核心解析的 import 字符串文法 `[optional:]<provider>:<path>`（provider.go:74-104）。
 
@@ -207,22 +207,22 @@ log tag `_app_config_file`（见 README）；没有健康检查；没有指标�
 
 ## 4. 验证与故障演练
 
-每个演练均与冒烟验证过的 example（`example/check.sh`、`example-configtree/check.sh`，
+每个演练均与冒烟验证过的 examples/configtree/go.sum（`examples/configtree/go.sum/check.sh`、`examples/configtree/main.go/check.sh`，
 均已确认绿色）同构。
 
 ### 4.1 冷加载
 
 ```bash
-go run ./example            # 日志: "loaded file-watch config from file=./mount/application.properties keys=1"
+go run ./examples/configtree/go.sum            # 日志: "loaded file-watch config from file=./mount/application.properties keys=1"
                             #      "initial value: initial"  <- 绑定的 gs.Dync 看到值
-go run ./example-configtree # 日志: "loaded configtree from dir=./mount keys=3"
+go run ./examples/configtree/main.go # 日志: "loaded configtree from dir=./mount keys=3"
 ```
 
 ### 4.2 编辑触发热更新（核心场景）
 
 ```bash
-go run ./example -manual &     # server 保持运行
-echo 'demo.message=flipped' > example/mount/application.properties
+go run ./examples/configtree/go.sum -manual &     # server 保持运行
+echo 'demo.message=flipped' > examples/configtree/go.sum/mount/application.properties
 sleep 1
 # 日志再次出现 "loaded file-watch config ... keys=1"（两次：无防抖），
 # 读取 Dync 字段的 handler 此刻看到 "flipped"。
@@ -236,7 +236,7 @@ sleep 1
 ### 4.3 坏文件处理
 
 ```bash
-echo 'demo: [broken' > example/mount/application.yaml   # 非法 yaml
+echo 'demo: [broken' > examples/configtree/go.sum/mount/application.yaml   # 非法 yaml
 ```
 
 下一次刷新的 `Load` 失败；`RefreshProperties` 在**任何**部分更新之前中止

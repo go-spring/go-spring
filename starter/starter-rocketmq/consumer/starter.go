@@ -39,7 +39,7 @@ func init() {
 	// The package's default Driver bean, registered unconditionally so a driver
 	// parameter is never nil. An application or company Driver bean does not
 	// displace it: the instance's ${driver} key names the one to use.
-	gs.Provide(func() Driver { return DefaultDriver{} }).Name("rocketmq-consumer.driver")
+	gs.Provide(func() Driver { return DefaultDriver{} }).Name("DefaultDriver")
 
 	// Inbound: one gs.Server per consumer entry. The handler param (index 4) is
 	// injected by type: exactly one messaging.Handler bean is expected.

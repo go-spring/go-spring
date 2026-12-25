@@ -37,8 +37,9 @@ type Config struct {
 
 // ServerOptions maps the bound Config onto kitex server.Option values: the
 // listen address and the service name, plus the compatible-unary-middleware
-// switch when it is on. [NewServer] applies them before the application's
-// [OptionsFunc], which appends its own options.
+// switch when it is on. [NewInstance] applies them first, then any options a
+// [Server] bean hands it — the place TLS listeners, registries, tracers, suites
+// and middleware go, as the native server.Option values they are.
 func (c Config) ServerOptions() ([]server.Option, error) {
 	addr, err := net.ResolveTCPAddr("tcp", c.Addr)
 	if err != nil {

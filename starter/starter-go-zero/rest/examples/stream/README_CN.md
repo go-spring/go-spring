@@ -3,7 +3,7 @@
 [English](README.md) | [中文](README_CN.md)
 
 通过标准 `http.Flusher` 发送三个 server-sent event。流式不需要 starter 特殊
-支持：`RegisterFunc` 拥有路由，而 go-zero 的原生超时 handler 会跳过带
+支持：`Server` bean 拥有路由，而 go-zero 的原生超时 handler 会跳过带
 `Accept: text/event-stream` 的请求，因此配置的 `Timeout` 不会切断流。
 
 ## 讲了什么

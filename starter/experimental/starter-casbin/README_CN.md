@@ -18,7 +18,7 @@ go get go-spring.org/starter-casbin
 
 ### 1. 引入 `starter-casbin` 包
 
-参考 [main.go](example/main.go) 文件。
+参考 [main.go](examples/basic/wiring_test.go/main.go) 文件。
 
 ```go
 import _ "go-spring.org/starter-casbin"
@@ -26,8 +26,8 @@ import _ "go-spring.org/starter-casbin"
 
 ### 2. 准备模型与策略
 
-Casbin 需要一个[模型文件](example/conf/model.conf)（匹配规则）和一个
-[策略文件](example/conf/policy.csv)（具体规则）。随后在[配置文件](example/conf/app.properties)中
+Casbin 需要一个[模型文件](examples/basic/wiring_test.go/conf/model.conf)（匹配规则）和一个
+[策略文件](examples/basic/wiring_test.go/conf/policy.csv)（具体规则）。随后在[配置文件](examples/basic/wiring_test.go/conf/app.properties)中
 声明一个 enforcer 实例：
 
 ```properties
@@ -40,7 +40,7 @@ spring.casbin.rbac.policy=./conf/policy.csv
 
 ### 3. 注入 Enforcer
 
-参考 [main.go](example/main.go) 文件，按实例名注入。注入的 bean 是
+参考 [main.go](examples/basic/wiring_test.go/main.go) 文件，按实例名注入。注入的 bean 是
 `*StarterCasbin.Enforcer`，内嵌 `*casbin.Enforcer`，因此可直接调用
 `Enforce`、`AddPolicy` 等常用方法。
 
@@ -70,7 +70,7 @@ ok, err := s.Enforcer.Enforce("alice", "/data", "write")
 
 ## 核心功能
 
-[main.go](example/main.go) 构建了一个 RBAC enforcer 并断言：
+[main.go](examples/basic/wiring_test.go/main.go) 构建了一个 RBAC enforcer 并断言：
 
 * **角色继承** —— `alice`（admin）可 `read`/`write`，`bob`（viewer）仅可 `read`。
 * **默认拒绝** —— 未知主体、未授权动作一律拒绝。

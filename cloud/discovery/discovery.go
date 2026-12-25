@@ -193,7 +193,7 @@ type Resolver func(ctx context.Context) ([]Endpoint, error)
 //
 // Call it only when in-process discovery applies. d being non-nil and name
 // being non-empty are preconditions, not states this constructor represents: a
-// client asks [go-spring.org/cloud/governance.Runtime.UsesDiscovery] once and skips
+// client asks [go-spring.org/cloud/governance/dataplane/outbound.Runtime.UsesDiscovery] once and skips
 // this call entirely when it says no — which is also where mesh mode is honored
 // (a sidecar owns discovery+LB, so the client dials its stable address instead).
 // Keeping that decision out of this constructor makes it a pure function of its

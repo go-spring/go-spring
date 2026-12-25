@@ -23,8 +23,8 @@ import (
 	"testing"
 	"time"
 
-	"go-spring.org/cloud/governance"
 	"go-spring.org/cloud/governance/capability/ratelimit"
+	"go-spring.org/cloud/governance/dataplane/outbound"
 	"go-spring.org/cloud/governance/dataplane/outbound/connpool"
 	clientfault "go-spring.org/cloud/governance/dataplane/outbound/fault"
 	"go-spring.org/cloud/governance/dataplane/outbound/resilience"
@@ -84,7 +84,7 @@ func (t *scriptTerminal) Calls() int {
 
 // lockTestRuntime is the minimal governance runtime the family client derives
 // its executor from — the same shape cloud/redis uses in its own tests.
-func lockTestRuntime() *governance.Runtime {
+func lockTestRuntime() *outbound.Runtime {
 	fact, err := ratelimit.NewFactory([]ratelimit.Provider{ratelimit.NewLocalProvider()})
 	if err != nil {
 		panic(err)
@@ -93,7 +93,7 @@ func lockTestRuntime() *governance.Runtime {
 	if err != nil {
 		panic(err)
 	}
-	return &governance.Runtime{
+	return &outbound.Runtime{
 		Resilience:  res,
 		ClientFault: clientfault.NewManager(),
 		Traffic:     traffic.NewDefaultPropagator(traffic.DefaultBinding()),

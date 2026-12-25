@@ -17,40 +17,49 @@
 package StarterGoFrameHTTP
 
 import (
+	"go-spring.org/cloud/governance/dataplane/inbound"
+	"go-spring.org/log"
 	"go-spring.org/spring/conf"
 	"go-spring.org/spring/gs"
 	"go-spring.org/spring/starter"
+	"go-spring.org/stdlib/errutil"
 	"go-spring.org/stdlib/flatten"
 )
 
 func init() {
-	// Component declares what this starter contributes: one server instance per
-	// entry under the goframe-http family prefix.
 	starter.Component("goframe-http",
 		starter.Kind("goframe-http"),
 		starter.Claims("${spring.goframe-http}", ""),
 		starter.Config[Config](),
 	)
 
-	// One gs.Server bean per entry under "${spring.goframe-http}", named
-	// "<family>.<name>": a process runs many server families (http, grpc, tcp,
-	// ws), and a bare instance name would collide across them. It is exported
-	// so the application never wires the server lifecycle itself. Every
-	// configured server requires a [RegisterFunc]: without one startup fails at
-	// dependency resolution instead of silently serving nothing. A process with
-	// no goframe-http configuration registers no beans.
-	gs.Module(gs.OnProperty("spring.goframe-http"), func(r gs.BeanProvider, p flatten.Storage) error {
-		return conf.BindEach(p, "${spring.goframe-http}", func(name string, c Config) error {
-			// The RegisterFunc (index 2) is selected by this entry's
-			// ${register-func} key: unset → the single RegisterFunc bean (an error
-			// when more than one is registered — then name the one to use); set →
-			// that bean name, and naming a bean that does not exist fails loud.
-			r.Provide(NewServer,
-				gs.IndexArg(0, gs.ValueArg(name)),
-				gs.IndexArg(1, gs.ValueArg(c)),
-				gs.IndexArg(2, gs.TagArg(c.RegisterFunc)),
-			).Name("goframe-http." + name).As[gs.Server]()
+	// One server bean per configured entry, built by the [Server] bean of
+	// the same name. The gs.Server bean carries the family prefix: one
+	// process may run http, grpc, tcp and ws entries that share an entry
+	// name.
+	gs.Module(gs.OnProperty("spring.goframe-http"), func(provider gs.BeanProvider, storage flatten.Storage) error {
+		return conf.BindEach(storage, "${spring.goframe-http:=}", func(name string, config Config) error {
+			provider.Provide(newServer,
+				gs.IndexArg(1, gs.ValueArg(name)),
+				gs.IndexArg(2, gs.ValueArg(config)),
+				gs.IndexArg(3, gs.TagArg(name)),
+			).Name("goframe-http." + name)
 			return nil
 		})
 	})
+}
+
+// newServer builds the entry's gs.Server through the [Server] bean named after
+// the entry.
+func newServer(ctx *gs.ContextProvider, name string, config Config, server Server,
+	runtime *inbound.Runtime) (gs.Server, error) {
+	instance, err := server.Build(ctx.Context, name, config, runtime)
+	if err != nil {
+		log.Error(ctx.Context, log.TagAppDef, err, "goframe-http create server failed")
+		return nil, errutil.Explain(err, "goframe-http: create server")
+	}
+	if instance == nil {
+		return nil, errutil.Explain(nil, "goframe-http: server bean returned a nil instance")
+	}
+	return NewServerStarter(name, instance), nil
 }

@@ -31,8 +31,8 @@ dubbo:
     retries: 1
 ```
 
-The starter's only other configuration is the server entry; the service is registered by a
-`RegisterFunc`:
+The starter's only other configuration is the server entry; the service is registered by the
+`Server` bean named after it:
 
 ```go
 func(name string, s *server.Server) error {
@@ -45,7 +45,7 @@ When the server starts serving, dubbo-go publishes the application instance into
 `/services/<application-name>/<ip:port>` and the interface metadata is served by the instance's
 metadata service. No starter code is involved.
 
-**2. The consumer is built on the same injected instance.** The example's `RegisterFunc` bean takes
+**2. The consumer is built on the same injected instance.** The example's `Server` bean takes
 the process-level `*dubbo.Instance` as a constructor parameter and captures it; the client is then
 created from it, so the file's `registries` and `consumer:` defaults apply with no second instance
 and no hard-coded registry:
@@ -84,7 +84,7 @@ already defined`.
 
 ## Layout
 
-- `main.go`: the `RegisterFunc` that registers the provider, and the self-asserting consumer
+- `main.go`: the `Server` bean that registers the provider, and the self-asserting consumer
 - `conf/app.properties`: the one server entry
 - `conf/dubbogo.yaml`: the native dubbo-go config (application name and ZooKeeper registry)
 - `docker-compose.yml`: ZooKeeper only, with an `ruok` health check

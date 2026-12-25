@@ -18,7 +18,10 @@ package StarterGoFrameWS
 
 import (
 	"context"
+	"fmt"
 	"net"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -28,75 +31,53 @@ import (
 	"go-spring.org/stdlib/testing/assert"
 )
 
-// firedSignal is a gs.ReadySignal that fires immediately so Run does not block
-// waiting for the container's readiness barrier.
-type firedSignal struct{}
-
-func (firedSignal) TriggerAndWait() <-chan struct{} {
-	ch := make(chan struct{})
-	close(ch)
-	return ch
-}
-
-var _ gs.ReadySignal = firedSignal{}
-
-// freeAddr grabs an ephemeral port the server can bind.
-func freeAddr(t *testing.T) string {
-	t.Helper()
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
+// TestNewInstance checks the returned instance: the native server carries the
+// configured name and address.
+func TestNewInstance(t *testing.T) {
+	cfg := newTestConfig("127.0.0.1:8002")
+	cfg.Name = uniqueName()
+	instance, err := NewInstance(cfg)
 	assert.That(t, err).Nil()
-	addr := ln.Addr().String()
-	_ = ln.Close()
-	return addr
+	assert.That(t, instance.WS).NotNil()
+	assert.String(t, instance.Addr).Equal("127.0.0.1:8002")
+	assert.String(t, instance.WS.GetName()).Equal(cfg.Name)
+	assert.String(t, instance.WS.GetListenedAddress()).Equal("127.0.0.1:8002")
 }
 
-// TestServerEcho starts a real ghttp server on an ephemeral port with an
-// upgrade route bound through the hook and checks a gorilla client echoes one
-// frame.
-func TestServerEcho(t *testing.T) {
+// TestServerStarterRunStop checks that Run serves an echo route bound on the
+// native server and returns nil once Stop has shut it down.
+func TestServerStarterRunStop(t *testing.T) {
 	addr := freeAddr(t)
-	svr, err := NewServer("test", Config{Addr: addr}, func(_ string, s *Server) error {
-		s.WS().BindHandler("/echo", func(r *ghttp.Request) {
-			ws, err := r.WebSocket()
+	cfg := newTestConfig(addr)
+	cfg.Name = uniqueName()
+	instance, err := NewInstance(cfg)
+	assert.That(t, err).Nil()
+	instance.WS.BindHandler("/echo", func(r *ghttp.Request) {
+		ws, err := r.WebSocket()
+		if err != nil {
+			return
+		}
+		defer ws.Close()
+		for {
+			msgType, data, err := ws.ReadMessage()
 			if err != nil {
 				return
 			}
-			defer ws.Close()
-			for {
-				msgType, data, err := ws.ReadMessage()
-				if err != nil {
-					return
-				}
-				if err := ws.WriteMessage(msgType, data); err != nil {
-					return
-				}
+			if err := ws.WriteMessage(msgType, data); err != nil {
+				return
 			}
-		})
-		return nil
+		}
 	})
-	assert.That(t, err).Nil()
+	server := NewServerStarter("test", instance)
 
+	ctx := context.Background()
 	done := make(chan error, 1)
-	go func() { done <- svr.Run(context.Background(), firedSignal{}) }()
-	defer func() {
-		_ = svr.Stop(context.Background())
-		select {
-		case <-done:
-		case <-time.After(5 * time.Second):
-			t.Fatal("server did not stop")
-		}
-	}()
+	go func() { done <- server.Run(ctx, firedSignal{}) }()
+	var stopOnce sync.Once
+	stop := func() { stopOnce.Do(func() { _ = server.Stop(context.Background()) }) }
+	defer stop()
 
-	// Wait for the listener to come up so a "connection refused" is never
-	// mistaken for a handshake failure.
-	for range 100 {
-		c, derr := net.DialTimeout("tcp", addr, 100*time.Millisecond)
-		if derr == nil {
-			_ = c.Close()
-			break
-		}
-		time.Sleep(20 * time.Millisecond)
-	}
+	waitListening(t, addr)
 
 	conn, _, err := websocket.DefaultDialer.Dial("ws://"+addr+"/echo", nil)
 	assert.That(t, err).Nil()
@@ -105,4 +86,63 @@ func TestServerEcho(t *testing.T) {
 	_, data, err := conn.ReadMessage()
 	assert.That(t, err).Nil()
 	assert.String(t, string(data)).Equal("ping")
+
+	stop()
+	select {
+	case err := <-done:
+		assert.That(t, err).Nil()
+	case <-time.After(5 * time.Second):
+		t.Fatal("Run did not return after Stop")
+	}
+}
+
+// firedSignal is a gs.ReadySignal that fires immediately so Run does not block
+// waiting for the container's readiness barrier.
+type firedSignal struct{}
+
+var _ gs.ReadySignal = firedSignal{}
+
+func (firedSignal) TriggerAndWait() <-chan struct{} {
+	ch := make(chan struct{})
+	close(ch)
+	return ch
+}
+
+// serverSeq numbers the native servers the tests build. goframe keeps its
+// servers in one process-wide named registry, so every test server needs a
+// name of its own.
+var serverSeq atomic.Int64
+
+// uniqueName returns a server name no earlier test has used.
+func uniqueName() string {
+	return fmt.Sprintf("goframe-ws-test-%d", serverSeq.Add(1))
+}
+
+// freeAddr asks the kernel for a port that is free right now.
+func freeAddr(t *testing.T) string {
+	t.Helper()
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	assert.That(t, err).Nil()
+	addr := ln.Addr().String()
+	assert.That(t, ln.Close()).Nil()
+	return addr
+}
+
+// waitListening blocks until addr accepts a TCP connection. ghttp binds its
+// listener inside Start, which runs in a background goroutine, so this is how
+// a test knows the server is up without touching ServerStarter internals.
+func waitListening(t *testing.T, addr string) {
+	t.Helper()
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		conn, err := net.DialTimeout("tcp", addr, 200*time.Millisecond)
+		if err == nil {
+			_ = conn.Close()
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("goframe ws server never listened on %s", addr)
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
 }

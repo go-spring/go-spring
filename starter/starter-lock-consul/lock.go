@@ -96,7 +96,7 @@ func newConsulLocker(ctx *gs.ContextProvider, c Config) (*consulLocker, error) {
 	if c.Ping {
 		// The shared connectivity check: one catalog read. It proves the agent is
 		// reachable and the token is valid; whether the token may lock is
-		// authorization, which surfaces on first use — the example smoke covers
+		// authorization, which surfaces on first use — the examples/basic/wiring_test.go smoke covers
 		// the real lock path. The budget is this instance's own `ping-timeout`.
 		pctx, cancel := context.WithTimeout(ctx.Context, c.PingTimeout)
 		defer cancel()

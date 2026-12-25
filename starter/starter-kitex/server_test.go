@@ -17,8 +17,8 @@ package StarterKitex
 
 import (
 	"context"
-	"errors"
 	"net"
+	"sync"
 	"testing"
 	"time"
 
@@ -42,77 +42,43 @@ func (firedSignal) TriggerAndWait() <-chan struct{} {
 
 var _ gs.ReadySignal = firedSignal{}
 
-// noopOptions is an OptionsFunc that adds nothing.
-func noopOptions(Config) ([]server.Option, error) { return nil, nil }
-
-// noopRegister is a RegisterFunc that registers nothing.
-func noopRegister(string, server.Server) error { return nil }
-
 // freeAddr grabs an ephemeral port the server can bind.
 func freeAddr(t *testing.T) string {
 	t.Helper()
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	assert.That(t, err).Nil()
 	addr := ln.Addr().String()
-	_ = ln.Close()
+	assert.That(t, ln.Close()).Nil()
 	return addr
 }
 
-// TestNewServerBadAddr: an unresolvable Addr fails at construction.
-func TestNewServerBadAddr(t *testing.T) {
-	_, err := NewServer(Config{Addr: "bad addr"}, noopOptions, noopRegister)
-	assert.Error(t, err).Matches("kitex: resolve addr")
+// waitListening blocks until addr accepts a TCP connection; Kitex binds its
+// listener inside Run, so this is how a test knows the server is up.
+func waitListening(t *testing.T, addr string) {
+	t.Helper()
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		conn, err := net.DialTimeout("tcp", addr, 200*time.Millisecond)
+		if err == nil {
+			_ = conn.Close()
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("kitex server never listened on %s", addr)
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
 }
 
-// TestNewServerOptionsError: an error from the OptionsFunc fails construction.
-func TestNewServerOptionsError(t *testing.T) {
-	_, err := NewServer(
-		Config{Addr: "127.0.0.1:0"},
-		func(Config) ([]server.Option, error) { return nil, errors.New("boom") },
-		noopRegister,
-	)
-	assert.Error(t, err).Matches("kitex: build server options")
-}
-
-// TestNewServerRegisterError: an error from the RegisterFunc fails construction.
-func TestNewServerRegisterError(t *testing.T) {
-	_, err := NewServer(
-		Config{Addr: "127.0.0.1:0"},
-		noopOptions,
-		func(string, server.Server) error { return errors.New("boom") },
-	)
-	assert.Error(t, err).Matches("failed to register services on the kitex server")
-}
-
-// TestServerBeanRequiresRegisterFunc: without a RegisterFunc the starter
-// contributes no server bean, so an unconfigured addr is not an error.
-func TestServerBeanRequiresRegisterFunc(t *testing.T) {
-	err := gs.Configure(func(gs.App) {}).Validate()
+// newGeneric builds the generic codec over testdata/echo.thrift, so the tests
+// need no generated code.
+func newGeneric(t *testing.T) generic.Generic {
+	t.Helper()
+	p, err := generic.NewThriftFileProvider("echo.thrift", "testdata")
 	assert.That(t, err).Nil()
-}
-
-// TestServerBeanWithRegisterFunc: a RegisterFunc switches the server bean on,
-// which means the required addr is bound and its absence fails validation.
-func TestServerBeanWithRegisterFunc(t *testing.T) {
-	err := gs.Configure(func(app gs.App) {
-		// The module activates on the family prefix; name alone is enough to
-		// activate it and leave addr missing.
-		app.Property("spring.kitex.name", "echo")
-		app.Provide(func() RegisterFunc { return noopRegister })
-	}).Validate()
-	assert.Error(t, err).Matches("addr")
-}
-
-// TestCustomOptionsAreInjected: the application's OptionsFunc is an optional
-// injection (TagArg("?")), so a process that contributes one simply has it
-// injected — there is no default bean to step aside.
-func TestCustomOptionsReplaceDefault(t *testing.T) {
-	err := gs.Configure(func(app gs.App) {
-		app.Property("spring.kitex.addr", "127.0.0.1:0")
-		app.Provide(func() RegisterFunc { return noopRegister })
-		app.Provide(func() OptionsFunc { return noopOptions })
-	}).Validate()
+	g, err := generic.JSONThriftGeneric(p)
 	assert.That(t, err).Nil()
+	return g
 }
 
 // echoService is a generic (IDL-driven) handler: the request arrives as a
@@ -123,36 +89,47 @@ func (echoService) GenericCall(ctx context.Context, method string, request any) 
 	return request, nil
 }
 
-// TestServerRunStop drives the lifecycle on a real ephemeral port with a real
-// kitex client. Both sides are generic over testdata/echo.thrift, so the test
-// needs no generated code. The OptionsFunc mounts the generic service and the
-// RegisterFunc registers the handler, which exercises both extension points
-// before the client round-trips an Echo call and Stop makes Run return nil.
-func TestServerRunStop(t *testing.T) {
-	p, err := generic.NewThriftFileProvider("echo.thrift", "testdata")
+// TestNewInstance checks the returned instance: the configured address, a
+// working native server, and the extra options applied — a generic service
+// registers on it.
+func TestNewInstance(t *testing.T) {
+	instance, err := NewInstance(Config{Addr: "127.0.0.1:0", Name: "echo"}, server.WithGeneric(newGeneric(t)))
 	assert.That(t, err).Nil()
-	g, err := generic.JSONThriftGeneric(p)
-	assert.That(t, err).Nil()
+	assert.That(t, instance.Server).NotNil()
+	assert.String(t, instance.Addr).Equal("127.0.0.1:0")
 
+	g := newGeneric(t)
+	assert.That(t, instance.Server.RegisterService(generic.ServiceInfoWithGeneric(g), &echoService{})).Nil()
+}
+
+// TestNewInstanceBadAddr: an unresolvable Addr fails at construction.
+func TestNewInstanceBadAddr(t *testing.T) {
+	_, err := NewInstance(Config{Addr: "bad addr"})
+	assert.Error(t, err).Matches("kitex: resolve addr")
+}
+
+// TestServerStarterRunStop drives the lifecycle on a real ephemeral port with
+// a real kitex client. Both sides are generic over testdata/echo.thrift: the
+// Server bean's shape — NewInstance with a native option, then the handler
+// registered on Instance.Server — is assembled by hand, the client
+// round-trips an Echo call, and Stop makes Run return nil.
+func TestServerStarterRunStop(t *testing.T) {
+	g := newGeneric(t)
 	addr := freeAddr(t)
-	svr, err := NewServer(
-		Config{Addr: addr, Name: "echo"},
-		func(Config) ([]server.Option, error) {
-			return []server.Option{server.WithGeneric(g)}, nil
-		},
-		func(_ string, s server.Server) error {
-			return s.RegisterService(generic.ServiceInfoWithGeneric(g), &echoService{})
-		},
-	)
+	instance, err := NewInstance(Config{Addr: addr, Name: "echo"}, server.WithGeneric(g))
 	assert.That(t, err).Nil()
+	assert.That(t, instance.Server.RegisterService(generic.ServiceInfoWithGeneric(g), &echoService{})).Nil()
+	svr := NewServerStarter("kitex", instance)
 
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
+	ctx := context.Background()
 	done := make(chan error, 1)
 	go func() { done <- svr.Run(ctx, firedSignal{}) }()
+	var stopOnce sync.Once
+	stop := func() { stopOnce.Do(func() { _ = svr.Stop(context.Background()) }) }
+	defer stop()
 
-	// Kitex binds inside Run; a client retries transparently, so the first
-	// call simply waits for the listener to come up.
+	waitListening(t, addr)
+
 	cli, err := genericclient.NewClient("echo", g, client.WithHostPorts(addr))
 	assert.That(t, err).Nil()
 	callCtx, cancelCall := context.WithTimeout(ctx, 5*time.Second)
@@ -161,12 +138,11 @@ func TestServerRunStop(t *testing.T) {
 	assert.That(t, err).Nil()
 	assert.String(t, resp.(string)).Equal(`{"message":"hello"}`)
 
-	cancel()
-	assert.That(t, svr.Stop(context.Background())).Nil()
+	stop()
 	select {
 	case err := <-done:
 		assert.That(t, err).Nil()
 	case <-time.After(5 * time.Second):
-		t.Fatal("server did not stop")
+		t.Fatal("Run did not return after Stop")
 	}
 }

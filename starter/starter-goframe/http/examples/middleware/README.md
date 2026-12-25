@@ -7,7 +7,7 @@ the chain: request IDs, CORS, and goframe's native panic recovery.
 
 ## What it teaches
 
-**1. Middleware is the RegisterFunc's.** `group.Middleware(requestID, cors)`
+**1. Middleware is the Server bean's.** `group.Middleware(requestID, cors)`
 runs for every route in the group; each middleware calls `r.Middleware.Next()`.
 
 **2. Response headers come from the chain.** `X-Request-Id` and

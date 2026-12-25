@@ -22,9 +22,8 @@ import (
 	"go-spring.org/spring/gs"
 )
 
-// TestWiring verifies the application's bean graph without constructing beans
-// or starting servers: missing dependencies, cycles and bad configuration keys
-// fail here in milliseconds instead of in a docker-backed smoke run.
+// TestWiring checks the bean graph and the bound configuration keys without
+// constructing any bean or starting a server.
 func TestWiring(t *testing.T) {
 	if err := gs.Validate(); err != nil {
 		t.Fatal(err)

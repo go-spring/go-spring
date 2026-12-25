@@ -46,8 +46,8 @@ go get go-spring.org/starter-http-client
 
 ### 1. 声明接口并生成客户端
 
-在 IDL 中描述远程调用(见 [example/idl/greet.idl](example/idl/greet.idl)),用
-`gs-http-gen --client` 生成 Go 客户端。生成的包([example/proto](example/proto))
+在 IDL 中描述远程调用(见 [examples/load/wiring_test.go/idl/greet.idl](examples/load/wiring_test.go/idl/greet.idl)),用
+`gs-http-gen --client` 生成 Go 客户端。生成的包([examples/load/wiring_test.go/proto](examples/load/wiring_test.go/proto))
 提供一个只含 `Target` 字段的 `Client` 结构体。
 
 ### 2. 引入 starter 并配置客户端实例
@@ -59,7 +59,7 @@ import _ "go-spring.org/starter-http-client"
 `spring.http-client` 前缀即实现名,因此其下每个条目都是实例,为进程级 transport 贡献一条
 路由;没有 `backend` 判别字段,也没有 family 级 `default` 桶。在直连地址与经由发现的服务之间
 切换,只需改配置——调用代码始终不变。见
-[example/conf/app.properties](example/conf/app.properties):
+[examples/load/wiring_test.go/conf/app.properties](examples/load/wiring_test.go/conf/app.properties):
 
 ```properties
 # 直连地址 —— 固定到某台主机,不走发现。
@@ -79,7 +79,7 @@ spring.http-client.guarded.addr=127.0.0.1:9473
 ### 3. 调用
 
 生成的客户端直接给 `Target` 即可——无需注入任何东西,已安装的 transport 按 target
-分派。见 [example/main.go](example/main.go):
+分派。见 [examples/load/wiring_test.go/main.go](examples/load/wiring_test.go/main.go):
 
 ```go
 client := &proto.Client{Target: "greet-svc"}
@@ -88,7 +88,7 @@ _, resp, err := client.Greet(ctx, &proto.GreetReq{Name: "Grace"})
 
 ## 核心特性
 
-[main.go](example/main.go) 会启动三个进程内后端,并端到端断言全部四项结果:
+[main.go](examples/load/wiring_test.go/main.go) 会启动三个进程内后端,并端到端断言全部四项结果:
 
 * **直连地址** —— `direct` 客户端固定到某个后端。
 * **服务发现 + 负载均衡** —— `discovered` 客户端按服务名路由,在多个实例间轮询
@@ -102,20 +102,20 @@ _, resp, err := client.Greet(ctx, &proto.GreetReq{Name: "Grace"})
 
 | 配置键 | 默认值 | 说明 |
 | --- | --- | --- |
-| `spring.http-client.<name>.addr` | — | 直连 `host:port`;可与 `service-name` 同配,此时 service-name 只作纯治理 label。 |
-| `spring.http-client.<name>.service-name` | — | 经由发现解析的逻辑名;只要设置即同时是治理 service label。 |
-| `spring.http-client.<name>.discovery` | — | 已注册的发现后端名,设置 `service-name` 时必填。没有家族级回退。 |
+| `spring.http-client.<name>.addr` | — | 直连 `host:port`,`service-name` 为空时才拨号。同时配了 `service-name` 的条目经发现路由、忽略 `addr`(starter 会告警);mesh 模式下反过来。 |
+| `spring.http-client.<name>.service-name` | — | 经由发现解析的逻辑名——一个寻址选择:只要设置(非 mesh 模式)就由它路由,同时是治理 service label。 |
+| `spring.http-client.<name>.discovery` | — | 已注册的发现后端名,`service-name` 路由时(即非 mesh 模式)必填。没有家族级回退。 |
 | `spring.http-client.<name>.driver` | — | 按名指定装配该实例的 Driver bean。留空表示容器中唯一的 `Driver` bean——仅当只有内置 `DefaultDriver`（始终注册）时成立；应用自己注册了 `Driver` 后留空即歧义报错，须写明用哪个 bean。嵌 `DefaultDriver` 在装配产物外加 auth/metric，或整体替换为自己的 `httpx.NewTransport` 调用。 |
 | `spring.http-client.<name>.oauth2` | — | 按名引用一个 `oauth2.TokenSource` bean(即 `spring.security.oauth2.client.registration.<id>` 的注册 id,`starter-oauth2-client` 以该名导出),该实例的每次调用都带上它的 Bearer token;token 层在最外层,下面 transport 的每次重试都是完整且已认证的请求。留空 = 不带凭据。 |
 | `spring.http-client.<name>.tls.enabled` | `false` | 打开该 entry 的 TLS 配置面(完整 `tls.*`:cert-file/key-file/ca-file/server-name/insecure-skip-verify)。 |
 
 韧性、故障注入与端点选择在这里**没有配置 key**:它们是按服务的策略,写在治理规则文档里(见
-cloud/governance/controlplane/source 的 USAGE_CN.md)。治理服务标签在发现模式下为 `http:<service-name>`,直连模式下为
-`http:<addr>`。单次请求超时来自 `spring.governance.client.resilience.timeout`;负载均衡策略与端点剔除来自
+cloud/governance/controlplane/source 的 USAGE_CN.md)。治理服务标签只要设置了 `service-name` 就是 `http:<service-name>`——
+标签跟随路由身份——只配 `addr` 的条目才是 `http:<addr>`。单次请求超时来自 `spring.governance.client.resilience.timeout`;负载均衡策略与端点剔除来自
 命中该标签的规则上的 `balancer` / `request-failures` / `suspend-for`。
 
-本 starter 在装配期即快速失败:`addr` 与 `service-name` 至少设置其一;仅按
-服务名路由(未配 `addr`)时 `discovery` 必填——均由 `starter-http-client/httpx` 施加。
+本 starter 在装配期即快速失败:`addr` 与 `service-name` 至少设置其一(`config.go`);
+`service-name` 路由时 `discovery` 必填——由 `starter-http-client/httpx` 施加,mesh 模式也在那里判定。
 
 ## 可观测性
 
@@ -139,9 +139,10 @@ cloud/governance/controlplane/source 的 USAGE_CN.md)。治理服务标签在发
   （没有 `GetBody`）无法重试。
 * **没有默认单例。** 与一次性的 `http.Client` 不同，本 starter 构建的每个客户端都是
   `spring.http-client.<name>` 下的具名实例；再加一个只是配置变更。
-* **直连模式下 `Target` 是标签，不是路由。** 当地址固定为 `Addr` 时，生成客户端的
-  `Target` 仍会成为治理 service label 并出现在日志里，但**不影响路由**——`httpx`
-  通过改写 host 完全接管寻址。
+* **`Target` 是分派键，不是路由。** 调用方的 `Target` 指名的是条目——设了 `service-name`
+  就是它,否则是 `addr`(路由身份)——分派 transport 按它查出装配好的 transport;请求
+  物理上发到哪里(某个发现端点或固定 addr)由 `httpx` 决定,`Target` 除了选中条目
+  之外**不影响寻址**。
 * **刷新会回收资源。** transport 是 `io.Closer`；starter 的 destroy 会释放其后的
   服务发现 watch 与 resilience executor，故刷新时移除的实例不会留下 goroutine。
 

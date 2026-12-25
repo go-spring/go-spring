@@ -1,8 +1,8 @@
 # starter-gorm-sqlite 使用说明（参考手册）
 
 详细使用文档。概览见 [README_CN.md](README_CN.md)。所有行为声明均已对照源码
-（`starter.go`、`config.go`）与可运行的 [example/](example/)（冒烟脚本
-`example/check.sh`，无需 docker）核实。**SQLite 与 GORM 语义以官方文档为准** —
+（`starter.go`、`config.go`）与可运行的 [examples/basic/wiring_test.go/](examples/basic/wiring_test.go/)（冒烟脚本
+`examples/basic/wiring_test.go/check.sh`，无需 docker）核实。**SQLite 与 GORM 语义以官方文档为准** —
 驱动：[glebarez/sqlite](https://github.com/glebarez/sqlite)（纯 Go，基于
 [modernc.org/sqlite](https://gitlab.com/cznic/sqlite)，无 cgo）；ORM：[gorm.io](https://gorm.io/docs/)。
 共享的 wrapper 生命周期、连接池/observe/health 接线与 `UseDBCustomizer` 见
@@ -17,7 +17,7 @@
 ## 1. 完整工程示例
 
 一个把小型 KV 存进文件型 SQLite 数据库的服务，外加一个内存实例用于测试。文件树
-（与 [example/](example/) 同构）：
+（与 [examples/basic/wiring_test.go/](examples/basic/wiring_test.go/) 同构）：
 
 ```
 demo/
@@ -25,7 +25,7 @@ demo/
 ├── main.go
 ├── conf/
 │   └── app.properties
-└── check.sh        # 复制 example/check.sh
+└── check.sh        # 复制 examples/basic/wiring_test.go/check.sh
 ```
 
 **go.mod**（关键依赖）：
@@ -93,7 +93,7 @@ func runTest(s *Service) {
 }
 ```
 
-**conf/app.properties** —— 实际使用的完整配置面（复制自 `example/conf/app.properties`）：
+**conf/app.properties** —— 实际使用的完整配置面（复制自 `examples/basic/wiring_test.go/conf/app.properties`）：
 
 ```properties
 # 内存数据库；每个连接都会打开自己的 :memory: 存储，因此必须把连接池钉在
@@ -110,7 +110,7 @@ spring.gorm.primary.max-open-conns=1
 # spring.gorm.file.max-open-conns=8
 ```
 
-**验证**（与 `example/check.sh` 同构）：
+**验证**（与 `examples/basic/wiring_test.go/check.sh` 同构）：
 
 ```bash
 go run . > smoke.out 2>&1 &
@@ -205,7 +205,7 @@ wrapper 级 `observability` 为共享项 —— 见
 驱动选择）。`max-open-conns` 未设（0 = 不限）时，AutoMigrate 可能跑在连接 A，插入
 跑在连接 B → `no such table`。
 
-演示（example 正是这么钉的：`example/conf/app.properties:3-8` 设
+演示（examples/basic/wiring_test.go 正是这么钉的：`examples/basic/wiring_test.go/conf/app.properties:3-8` 设
 `max-open-conns=1`）：
 
 ```properties
@@ -251,7 +251,7 @@ curl -s :9370/readyz                        # 引入 starter-actuator 后：gorm
 | 并发写下 `database is locked` | `busy-timeout` 太小 / journal-mode 非 wal | 保持默认（`busy-timeout=5000`、`journal-mode=wal`）。 |
 | 实例启动失败：expr `$ != ''` | `file` 为空/缺失 | 设置 `file` —— 唯一必填 key。 |
 | 外键约束不生效 | `foreign-keys=false`（pragma 被省略，SQLite 默认关闭） | 置 `true`。 |
-| 第二个实例看不到第一个的数据 | 文件路径不一致 / 相对路径依赖 cwd | 用绝对路径；example 的 `init()` 会 chdir 到源码目录。 |
+| 第二个实例看不到第一个的数据 | 文件路径不一致 / 相对路径依赖 cwd | 用绝对路径；examples/basic/wiring_test.go 的 `init()` 会 chdir 到源码目录。 |
 | 查询无 db.* span/指标/访问日志 | 未引入 starter-otel | 引入 starter-otel；observe 插件始终安装，provider 就绪时每个操作都会声明自己的身份。 |
 | 慢查询日志条目格式怪 | `slow-threshold>0` 自 2026-08 起将 GORM 的 warn 输出改经 `go-spring.org/log`（TagAppDef）转发 | 内容是 GORM 的单行文本；嫌吵可按消息过滤。 |
 

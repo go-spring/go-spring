@@ -161,13 +161,13 @@ func TestAuthorize(t *testing.T) {
 
 func TestCORSPreflight(t *testing.T) {
 	h := CORS(CORSConfig{
-		AllowedOrigins: []string{"https://app.example.com"},
+		AllowedOrigins: []string{"https://app.examples/basic/wiring_test.go.com"},
 		AllowedHeaders: []string{"Content-Type", "Authorization"},
 		MaxAge:         600,
 	})(okHandler(nil))
 
 	req := httptest.NewRequest(http.MethodOptions, "/api", nil)
-	req.Header.Set("Origin", "https://app.example.com")
+	req.Header.Set("Origin", "https://app.examples/basic/wiring_test.go.com")
 	req.Header.Set("Access-Control-Request-Method", "POST")
 	rr := httptest.NewRecorder()
 	h.ServeHTTP(rr, req)
@@ -175,7 +175,7 @@ func TestCORSPreflight(t *testing.T) {
 	if rr.Code != http.StatusNoContent {
 		t.Fatalf("preflight status = %d, want 204", rr.Code)
 	}
-	if got := rr.Header().Get("Access-Control-Allow-Origin"); got != "https://app.example.com" {
+	if got := rr.Header().Get("Access-Control-Allow-Origin"); got != "https://app.examples/basic/wiring_test.go.com" {
 		t.Fatalf("allow-origin = %q", got)
 	}
 	if got := rr.Header().Get("Access-Control-Max-Age"); got != "600" {
@@ -185,10 +185,10 @@ func TestCORSPreflight(t *testing.T) {
 
 func TestCORSDisallowedOriginPassesThrough(t *testing.T) {
 	ran := false
-	h := CORS(CORSConfig{AllowedOrigins: []string{"https://good.example.com"}})(okHandler(&ran))
+	h := CORS(CORSConfig{AllowedOrigins: []string{"https://good.examples/basic/wiring_test.go.com"}})(okHandler(&ran))
 
 	req := httptest.NewRequest(http.MethodGet, "/", nil)
-	req.Header.Set("Origin", "https://evil.example.com")
+	req.Header.Set("Origin", "https://evil.examples/basic/wiring_test.go.com")
 	rr := httptest.NewRecorder()
 	h.ServeHTTP(rr, req)
 
@@ -207,11 +207,11 @@ func TestCORSWildcardWithCredentialsEchoesOrigin(t *testing.T) {
 	})(okHandler(nil))
 
 	req := httptest.NewRequest(http.MethodGet, "/", nil)
-	req.Header.Set("Origin", "https://app.example.com")
+	req.Header.Set("Origin", "https://app.examples/basic/wiring_test.go.com")
 	rr := httptest.NewRecorder()
 	h.ServeHTTP(rr, req)
 
-	if got := rr.Header().Get("Access-Control-Allow-Origin"); got != "https://app.example.com" {
+	if got := rr.Header().Get("Access-Control-Allow-Origin"); got != "https://app.examples/basic/wiring_test.go.com" {
 		t.Fatalf("with credentials the exact origin must be echoed, got %q", got)
 	}
 	if rr.Header().Get("Access-Control-Allow-Credentials") != "true" {

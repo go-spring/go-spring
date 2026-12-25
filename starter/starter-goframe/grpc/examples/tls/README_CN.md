@@ -2,16 +2,16 @@
 
 [English](README.md) | [中文](README_CN.md)
 
-gRPC 凭据是原生的 `grpc.ServerOption`，因此属于 `OptionsFunc`，而不是 starter 的
+gRPC 凭据是原生的 `grpc.ServerOption`，因此属于 `Server` bean，而不是 starter 的
 配置键。
 
 ## 展示内容
 
-**1. OptionsFunc 是构造接缝。** 该钩子加载生成的服务端证书并返回
-`grpc.Creds(credentials.NewTLS(...))`。它在服务端构造时运行，此时 `main` 已写好
-证书。
+**1. Server bean 是构造接缝。** 它加载生成的服务端证书，返回
+`grpc.Creds(credentials.NewTLS(...))`，再交给 `NewInstance(config, opts...)`。它在
+服务端构造时运行，此时 `main` 已写好证书。
 
-**2. 证书在启动时生成。** `certs.go` 写出 CA、服务端证书对以及无关的 rogue CA；
+**2. 证书在启动时生成。** `smoke/certs` 写出 CA、服务端证书对以及无关的 rogue CA；
 不提交私钥，也不会过期。
 
 **3. 自测覆盖两侧。** 信任示例 CA 的客户端成功；明文客户端无法调用 TLS 监听器；

@@ -2,7 +2,7 @@
 
 详细使用参考。概览见 [README_CN.md](README_CN.md)。所有行为声明均已对照 starter 源码
 （`starter.go`、`config.go`、`driver.go`）与共享契约 `cloud/gopool`与可运行的
-[example/](example/)（`example/check.sh`，自断言、无外部依赖）。**ants 自身语义
+[examples/basic/wiring_test.go/](examples/basic/wiring_test.go/)（`examples/basic/wiring_test.go/check.sh`，自断言、无外部依赖）。**ants 自身语义
 （worker pool、purge、过载）见 [ants 文档](https://github.com/panjf2000/ants)** ——
 下文只写 go-spring 的增量：装配、panic 策略、OTel 指标与优雅关闭。
 
@@ -117,7 +117,7 @@ func init() {
 }
 ```
 
-**conf/app.properties** —— 完整注释配置（取自 example）：
+**conf/app.properties** —— 完整注释配置（取自 examples/basic/wiring_test.go）：
 
 ```properties
 # --- io pool：小容量，满载时快速失败而非排队 ------------------------------
@@ -135,14 +135,14 @@ spring.ants.cpu.expiry-duration=10s
 # spring.ants.cpu.disable-purge=false
 ```
 
-**验证**（与 `example/check.sh` 同构）：
+**验证**（与 `examples/basic/wiring_test.go/check.sh` 同构）：
 
 ```bash
 cd demo && go run .                       # 观察日志 "init ants pool success"
 grep -c "recovered panic" <log>           # 提交 panic 任务之后
 ```
 
-example 的程序化断言：100/100 任务执行、`IO.Stats().Cap==2`、`CPU.Stats().Cap==8`、满载非阻塞
+examples/basic/wiring_test.go 的程序化断言：100/100 任务执行、`IO.Stats().Cap==2`、`CPU.Stats().Cap==8`、满载非阻塞
 pool 的第三次 Submit 返回 `gopool.ErrPoolOverload`、panic handler 触发。
 
 ---
@@ -248,7 +248,8 @@ Destroy 回调调用 `pool.Release()`：注销该池的指标回调、停止后�
 
 | key | 类型 | 默认值 | 校验规则 | 行为/联动 | 配错后果 |
 |-----|------|--------|----------|-----------|----------|
-| `driver` | string | `""` | — | 指定装配 pool 的 `Driver` bean 名。留空表示容器中唯一的 `Driver` bean——仅当只有内置 `DefaultDriver` 时成立；应用自己注册了 `Driver` 后留空即歧义报错，须写明用哪个 bean。 | 指定不存在的 bean → 启动报错。 |
+| `driver` | string | `""` | — | 指定装配 pool 的 `Driver` bean 名。留空则取 `spring.ants.default-driver`；它也留空则取容器中唯一的 `Driver` bean——仅当只有内置 `DefaultDriver` 时成立；应用自己注册了 `Driver` 后留空即歧义报错，须写明用哪个 bean。 | 指定不存在的 bean → 启动报错。 |
+| `spring.ants.default-driver` | string | `""` | — | 族级键，与条目并列（实例不能叫 `default-driver`）：所有自身 `driver` 留空的条目都经它指定的 Driver bean 构建。在公司基线里写一次，不用逐条目写；条目自己的 `driver` 可覆盖。 | 拼错 → 第一个继承它的条目启动失败。该键下写成 map → 启动报错。 |
 | `size` | int | `256` | `pre-alloc=true` 时需 `> 0` | 最大并发 worker 数；`<= 0` = 无界（此时 `Stats().Cap` / `Stats().Free` 返回 `-1`）。 | 太小且 `nonblocking=false` → 提交方阻塞；太大 → 失去背压。 |
 | `expiry-duration` | duration | `1s` | `>= 0` | 空闲 worker 回收周期（`0` 使用 ants 默认 1s）。 ⚠ `disable-purge=true` 时被忽略。 | 负数 → 绑定报错。过小 → worker 抖动；过大 → 空闲 goroutine 滞留。 |
 | `pre-alloc` | bool | `false` | 需 `size > 0` | 预分配 worker-queue 内存。 | `pre-alloc=true` 且 `size <= 0` → 绑定报错（`Config.Validate`）。 |
@@ -262,12 +263,12 @@ Destroy 回调调用 `pool.Release()`：注销该池的指标回调、停止后�
 
 ## 4. 验证与故障演练
 
-### 4.1 单元测试与 example 冒烟
+### 4.1 单元测试与 examples/basic/wiring_test.go 冒烟
 
 ```bash
 go test -race -v ./starter/starter-ants/...
-go test -race -v ./starter/starter-ants/example/...
-cd starter/starter-ants/example && ./check.sh
+go test -race -v ./starter/starter-ants/examples/basic/...
+cd starter/starter-ants/examples/basic && ./check.sh
 # 期望输出："Nonblocking pool correctly rejected submit"、
 #           "Panic handler fired: 1 times"、"== OK =="、退出码 0
 ```

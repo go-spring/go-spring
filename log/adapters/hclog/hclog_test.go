@@ -26,9 +26,8 @@ import (
 	"testing"
 
 	"github.com/hashicorp/go-hclog"
-
 	"go-spring.org/log"
-	"go-spring.org/log/adapters/hclog"
+	hclogadapter "go-spring.org/log/adapters/hclog"
 	"go-spring.org/stdlib/testing/assert"
 )
 

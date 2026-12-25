@@ -3,7 +3,7 @@
 Detailed usage reference. Overview: [README.md](README.md). All behavior claims are verified against
 the starter source (`starter.go`, `starter_test.go`), the core import machinery
 (`spring/conf/provider/provider.go`, `spring/gs/internal/gs_conf/conf.go`,
-`spring/gs/internal/gs_app/app.go`), and the smoke-tested [example/](example/). **Consul's own
+`spring/gs/internal/gs_app/app.go`), and the smoke-tested [examples/basic/wiring_test.go/](examples/basic/wiring_test.go/). **Consul's own
 semantics (KV store, blocking queries, ACL tokens, datacenters) are
 [Consul's documentation](https://developer.hashicorp.com/consul/docs/dynamic-app-config/kv)** —
 everything below is go-spring's increment.
@@ -18,7 +18,7 @@ no `value:` tags of its own.
 ## 1. Complete worked project
 
 A minimal service whose `demo.message` lives in Consul KV and hot-reloads on change. File tree
-(isomorphic to the smoke-tested [example/](example/)):
+(isomorphic to the smoke-tested [examples/basic/wiring_test.go/](examples/basic/wiring_test.go/)):
 
 ```
 demo/
@@ -52,7 +52,7 @@ require (
 spring.config.import=optional:consul:127.0.0.1:8500/gs-config-demo?format=properties
 ```
 
-**docker-compose.yml** (same as example/):
+**docker-compose.yml** (same as examples/basic/wiring_test.go/):
 
 ```yaml
 services:
@@ -89,7 +89,7 @@ func main() {
 }
 ```
 
-**Verify** (same commands the example's check.sh exercises):
+**Verify** (same commands the examples/basic/wiring_test.go's check.sh exercises):
 
 ```bash
 docker compose up -d
@@ -107,7 +107,7 @@ go run .        # logs: loaded consul config from kvPath=gs-config-demo keys=1
 consul kv put gs-config-demo "demo.message=hello-2"
 ```
 
-Run `bash example/check.sh` to execute the full docker-gated smoke test (dev Consul + example that
+Run `bash examples/basic/wiring_test.go/check.sh` to execute the full docker-gated smoke test (dev Consul + examples/basic/wiring_test.go that
 self-asserts the hot-reload within 15 s, then exits 0 on SIGTERM).
 
 ---
@@ -169,7 +169,7 @@ ones.
 ## 3. Per-key behavior reference
 
 There are **no property keys** in this starter — the only `value:` tags in the module tree belong to
-the example's demo bean (`${demo.message:=none}`, a top-level absolute reference to a key *inside
+the examples/basic/wiring_test.go's demo bean (`${demo.message:=none}`, a top-level absolute reference to a key *inside
 the imported KV entry*, not a starter key). The full surface is the import string:
 
 Grammar (core split at `provider.go:84-92`, consul part at `parseSource` in `starter.go`):
@@ -219,8 +219,8 @@ consul kv put gs-config-demo "demo.message=hello-2"
 # within ~seconds the blocking query returns; gs.Dync[string] Message flips to hello-2
 ```
 
-The example automates exactly this: it publishes `hello-<timestamp>`, polls the `Dync` field for up
-to 15 s, and exits non-zero on timeout (`example/main.go`, `runTest`). Blocking-query latency is
+The examples/basic/wiring_test.go automates exactly this: it publishes `hello-<timestamp>`, polls the `Dync` field for up
+to 15 s, and exits non-zero on timeout (`examples/basic/wiring_test.go/main.go`, `runTest`). Blocking-query latency is
 sub-second on a local agent; worst case one `WaitTime` cycle (5 min) after a missed notification.
 
 ### 4.3 Malformed value

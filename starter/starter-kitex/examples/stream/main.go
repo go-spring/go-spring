@@ -29,10 +29,6 @@ import (
 	"context"
 	"fmt"
 	"io"
-	"net"
-	"os"
-	"path/filepath"
-	"runtime"
 	"sync/atomic"
 	"time"
 
@@ -41,7 +37,9 @@ import (
 	"github.com/cloudwego/kitex/pkg/endpoint/sep"
 	"github.com/cloudwego/kitex/pkg/streaming"
 	"github.com/cloudwego/kitex/server"
+	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/spring/gs"
+	"go-spring.org/cloud/smoke"
 	StarterKitex "go-spring.org/starter-kitex"
 	nums "go-spring.org/starter-kitex/examples/stream/kitex_gen/nums"
 	"go-spring.org/starter-kitex/examples/stream/kitex_gen/nums/numbers"
@@ -77,19 +75,25 @@ func countingClientStreamMW(next cep.StreamEndpoint) cep.StreamEndpoint {
 }
 
 func init() {
+	gs.Provide(func(svc *NumbersServiceImpl) StarterKitex.Server { return &apiServer{svc: svc} }).Name("kitex")
 	gs.Provide(func() *NumbersServiceImpl { return &NumbersServiceImpl{} }).Name("numbersService")
-	gs.Provide(func(svc *NumbersServiceImpl) StarterKitex.RegisterFunc {
-		return func(_ string, s server.Server) error {
-			return numbers.RegisterService(s, svc)
-		}
-	})
-	gs.Provide(func() StarterKitex.OptionsFunc {
-		return func(StarterKitex.Config) ([]server.Option, error) {
-			return []server.Option{
-				server.WithStreamOptions(server.WithStreamMiddleware(countingServerStreamMW)),
-			}, nil
-		}
-	})
+}
+
+// apiServer registers this example's services on a server built by NewInstance.
+type apiServer struct {
+	svc *NumbersServiceImpl
+}
+
+// Build passes the native stream option, then registers the service on the
+// server it built.
+func (s *apiServer) Build(ctx context.Context, name string, config StarterKitex.Config, _ *inbound.Runtime) (*StarterKitex.Instance, error) {
+	instance, err := StarterKitex.NewInstance(config,
+		server.WithStreamOptions(server.WithStreamMiddleware(countingServerStreamMW)),
+	)
+	if err != nil {
+		return nil, err
+	}
+	return instance, numbers.RegisterService(instance.Server, s.svc)
 }
 
 // NumbersServiceImpl implements the Numbers service defined in stream.thrift.
@@ -148,9 +152,8 @@ func (s *NumbersServiceImpl) Talk(ctx context.Context, st nums.Numbers_TalkServe
 }
 
 func main() {
-	gs.RunSmoke(func() {
+	smoke.Main(func() {
 		runTest()
-		fmt.Println("SMOKE OK")
 	}, "Numbers listens on :8891; follow the README commands in another terminal.")
 }
 
@@ -161,7 +164,7 @@ func runTest() {
 	// The self-test starts with the process, before the container has finished
 	// wiring. Kitex binds inside Run, so wait for the port first; opening a
 	// stream against a not-yet-listening server can leave the client stuck.
-	waitForServer("127.0.0.1:8891")
+	smoke.WaitPort("127.0.0.1:8891", 5*time.Second)
 
 	ctx := context.Background()
 	cli, err := numbers.NewClient("numbers",
@@ -169,7 +172,7 @@ func runTest() {
 		client.WithStreamOptions(client.WithStreamMiddleware(countingClientStreamMW)),
 	)
 	if err != nil {
-		fail("create client: %v", err)
+		smoke.Fail("create client: %v", err)
 	}
 
 	// ---- server streaming: loop Recv until io.EOF ----
@@ -181,40 +184,40 @@ func runTest() {
 			break
 		}
 		if err != nil {
-			fail("Count recv: %v", err)
+			smoke.Fail("Count recv: %v", err)
 		}
 		got = append(got, n.Value)
 	}
 	fmt.Println("server streaming, Count(5) delivered:", got)
 	if fmt.Sprint(got) != "[1 2 3 4 5]" {
-		fail("Count: got %v, want 1..5", got)
+		smoke.Fail("Count: got %v, want 1..5", got)
 	}
 
 	// ---- client streaming: Send until done, then CloseAndRecv ----
 	sum := openSum(ctx, cli)
 	for i := int32(1); i <= 10; i++ {
 		if err := sum.Send(ctx, &nums.Number{Value: i}); err != nil {
-			fail("Sum send: %v", err)
+			smoke.Fail("Sum send: %v", err)
 		}
 	}
 	rsp, err := sum.CloseAndRecv(ctx)
 	if err != nil {
-		fail("Sum CloseAndRecv: %v", err)
+		smoke.Fail("Sum CloseAndRecv: %v", err)
 	}
 	fmt.Printf("client streaming, Sum(1..10) = %d over %d messages\n", rsp.Sum, rsp.Count)
 	if rsp.Sum != 55 || rsp.Count != 10 {
-		fail("Sum: got %d over %d, want 55 over 10", rsp.Sum, rsp.Count)
+		smoke.Fail("Sum: got %d over %d, want 55 over 10", rsp.Sum, rsp.Count)
 	}
 
 	// ---- bidirectional streaming: send, CloseSend, then read the echoes ----
 	talk := openTalk(ctx, cli)
 	for _, text := range []string{"one", "two", "three"} {
 		if err := talk.Send(ctx, &nums.Line{Text: text, Speaker: "client"}); err != nil {
-			fail("Talk send: %v", err)
+			smoke.Fail("Talk send: %v", err)
 		}
 	}
 	if err := talk.CloseSend(ctx); err != nil {
-		fail("Talk CloseSend: %v", err)
+		smoke.Fail("Talk CloseSend: %v", err)
 	}
 	var echoed []string
 	for {
@@ -223,56 +226,32 @@ func runTest() {
 			break
 		}
 		if err != nil {
-			fail("Talk recv: %v", err)
+			smoke.Fail("Talk recv: %v", err)
 		}
 		if line.Speaker != "server" {
-			fail("Talk: line %q came back with speaker %q", line.Text, line.Speaker)
+			smoke.Fail("Talk: line %q came back with speaker %q", line.Text, line.Speaker)
 		}
 		echoed = append(echoed, line.Text)
 	}
 	fmt.Println("bidirectional streaming, Talk echoed:", echoed)
 	if fmt.Sprint(echoed) != "[one two three]" {
-		fail("Talk: got %v", echoed)
+		smoke.Fail("Talk: got %v", echoed)
 	}
 
 	// Both WithStreamOptions hooks ran once per opened stream.
 	if got := streamCounts.server.Load(); got != 3 {
-		fail("server stream middleware counted %d streams, want 3", got)
+		smoke.Fail("server stream middleware counted %d streams, want 3", got)
 	}
 	if got := streamCounts.client.Load(); got != 3 {
-		fail("client stream middleware counted %d streams, want 3", got)
+		smoke.Fail("client stream middleware counted %d streams, want 3", got)
 	}
 	fmt.Printf("stream middleware stream counts: server=%d client=%d\n",
 		streamCounts.server.Load(), streamCounts.client.Load())
 
 	// No handler may outlive the streams it served. Recv already returned
 	// io.EOF, so every handler must have returned by now.
-	deadline := time.Now().Add(2 * time.Second)
-	for activeHandlers.Load() != 0 {
-		if time.Now().After(deadline) {
-			fail("%d stream handlers still running after their streams closed", activeHandlers.Load())
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
+	smoke.Until(func() bool { return activeHandlers.Load() == 0 }, 2*time.Second, "stream handlers to return after their streams closed")
 	fmt.Println("no stream handler left running after close")
-}
-
-// waitForServer blocks until the port accepts a connection. A Kitex server
-// binds its listener inside Run, so this is the readiness signal the self-test
-// can see before it opens any stream.
-func waitForServer(addr string) {
-	deadline := time.Now().Add(5 * time.Second)
-	for {
-		conn, err := net.DialTimeout("tcp", addr, 100*time.Millisecond)
-		if err == nil {
-			_ = conn.Close()
-			return
-		}
-		if time.Now().After(deadline) {
-			fail("server %s did not come up: %v", addr, err)
-		}
-		time.Sleep(20 * time.Millisecond)
-	}
 }
 
 // openCount opens a server-streaming stream. It fails rather than retrying:
@@ -281,7 +260,7 @@ func waitForServer(addr string) {
 func openCount(ctx context.Context, cli numbers.Client, n int32) numbers.Numbers_CountClient {
 	st, err := cli.Count(ctx, &nums.CountRequest{N: n})
 	if err != nil {
-		fail("open Count stream: %v", err)
+		smoke.Fail("open Count stream: %v", err)
 	}
 	return st
 }
@@ -289,7 +268,7 @@ func openCount(ctx context.Context, cli numbers.Client, n int32) numbers.Numbers
 func openSum(ctx context.Context, cli numbers.Client) numbers.Numbers_SumClient {
 	st, err := cli.Sum(ctx)
 	if err != nil {
-		fail("open Sum stream: %v", err)
+		smoke.Fail("open Sum stream: %v", err)
 	}
 	return st
 }
@@ -297,32 +276,7 @@ func openSum(ctx context.Context, cli numbers.Client) numbers.Numbers_SumClient 
 func openTalk(ctx context.Context, cli numbers.Client) numbers.Numbers_TalkClient {
 	st, err := cli.Talk(ctx)
 	if err != nil {
-		fail("open Talk stream: %v", err)
+		smoke.Fail("open Talk stream: %v", err)
 	}
 	return st
-}
-
-func fail(format string, args ...any) {
-	fmt.Fprintf(os.Stderr, "FAIL: "+format+"\n", args...)
-	os.Exit(1)
-}
-
-// init sets the working directory of the application to the directory
-// where this source file resides.
-// This ensures that any relative file operations are based on the source file location,
-// not the process launch path.
-func init() {
-	var execDir string
-	_, filename, _, ok := runtime.Caller(0)
-	if ok {
-		execDir = filepath.Dir(filename)
-	}
-	if err := os.Chdir(execDir); err != nil {
-		panic(err)
-	}
-	workDir, err := os.Getwd()
-	if err != nil {
-		panic(err)
-	}
-	fmt.Println(workDir)
 }

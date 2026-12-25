@@ -2,9 +2,9 @@
 
 详细使用参考。概述见 [README_CN.md](README_CN.md)。所有行为声明均对照 starter 源码
 （`starter.go`、`config.go`、`client.go`、`driver.go`、`health.go`、
-`resilience_test.go`）与可运行示例核对（[example/](example/) 自校验冒烟；
+`resilience_test.go`）与可运行示例核对（[examples/basic/wiring_test.go/](examples/basic/wiring_test.go/) 自校验冒烟；
 [example-otel/](example-otel/)、[example-cloudnative/](example-cloudnative/)、
-[example-load/](example-load/)）。Elasticsearch 语义与 go-elasticsearch v8 API 属于
+[examples/load/source.go/](examples/load/source.go/)）。Elasticsearch 语义与 go-elasticsearch v8 API 属于
 [客户端官方文档](https://www.elastic.co/guide/en/elasticsearch/client/go-api/current/index.html)
 ——本文只写 go-spring 增量。
 
@@ -19,7 +19,7 @@
 ## 1. 完整工程示例
 
 一个服务同时持有直连实例与 discovery 实例，并接入 actuator + otel。文件树
-（对照 example/ + example-otel/）：
+（对照 examples/basic/wiring_test.go/ + example-otel/）：
 
 ```
 demo/
@@ -31,7 +31,7 @@ demo/
     └── app.properties
 ```
 
-**go.mod**（关键依赖，版本随 example/go.mod）：
+**go.mod**（关键依赖，版本随 examples/basic/wiring_test.go/go.mod）：
 
 ```
 require (
@@ -60,7 +60,7 @@ func main() { gs.Run() }
 ```
 
 **discovery.go** —— 注册 `service-name` 实例所用的 discovery 后端（真实部署在这里接
-Consul/Nacos/k8s；见 example/discovery.go）：
+Consul/Nacos/k8s；见 examples/basic/wiring_test.go/discovery.go）：
 
 ```go
 package main
@@ -113,7 +113,7 @@ func init() {
 ```
 
 **conf/app.properties** —— 上面用到的完整配置面（风格复制自
-example/conf/app.properties + example-otel/conf/app.properties）：
+examples/basic/wiring_test.go/conf/app.properties + example-otel/conf/app.properties）：
 
 ```properties
 # --- 直连实例 ---------------------------------------------------------------
@@ -137,7 +137,7 @@ spring.observability.metrics.port=9464
 spring.observability.metrics.path=/metrics
 ```
 
-**验证**（先起 ES——见 example/docker-compose.yml；ES 8.13 单节点、关安全，首启最长
+**验证**（先起 ES——见 examples/basic/wiring_test.go/docker-compose.yml；ES 8.13 单节点、关安全，首启最长
 120 秒；看 trace 则按 example-otel/docker-compose.yml 再起 Jaeger）：
 
 ```bash
@@ -168,7 +168,7 @@ import starter-elasticsearch
 gs.Run()
   ├─ 构造 newClient：
   │    ├─ 条目自己的 `${discovery}` label 直接绑在 config 上（没有家族级兜底），
-  │    │      构造器把注入的 *governance.Runtime（变量 center）交给 driver
+  │    │      构造器把注入的 *outbound.Runtime（变量 center）交给 driver
   │    ├─ 条目 `${driver}` 选中的 Driver bean（内置 DefaultDriver 始终注册；留空 =
   │    │      容器中唯一的 Driver bean，仅当它只有一个时成立——应用自己注册后留空
   │    │      即 "found 2 beans" 启动报错：`spring.elasticsearch.<name>.driver = <bean 名>`
@@ -286,7 +286,8 @@ observability key——观测无条件开启（见 §3.4 插桩）。
 
 | Key | 类型 | 默认值 | 行为 / 联动 | 配错后果 |
 |-----|------|--------|-------------|----------|
-| `driver` | string | — | 按名指定装配 client 的 `Driver` bean。留空表示容器中唯一的 `Driver` bean——仅当只有内置 `DefaultDriver` 时成立；应用自己注册了 `Driver` 后留空即歧义报错，须写明用哪个 bean。 | 指定不存在的 bean → 启动报错。存在多个 `Driver` bean 而留空 → 启动歧义报错（`found 2 beans for tag "" and type ...`）。 |
+| `driver` | string | — | 按名指定装配 client 的 `Driver` bean。留空则取 `spring.elasticsearch.default-driver`；它也留空则取容器中唯一的 `Driver` bean——仅当只有内置 `DefaultDriver` 时成立；应用自己注册了 `Driver` 后留空即歧义报错，须写明用哪个 bean。 | 指定不存在的 bean → 启动报错。存在多个 `Driver` bean 而留空 → 启动歧义报错（`found 2 beans for tag "" and type ...`）。 |
+| `spring.elasticsearch.default-driver` | string | — | 族级键，与条目并列（实例不能叫 `default-driver`）：所有自身 `driver` 留空的条目都经它指定的 Driver bean 构建。在公司基线里写一次，不用逐条目写；条目自己的 `driver` 可覆盖。 | 拼错 → 第一个继承它的条目启动失败。该键下写成 map → 启动报错。 |
 | `addresses` | list | — | 节点 URL，如 `http://127.0.0.1:9200`（逗号分隔），由静态池选择、每轮带失败排除。`addresses`/`cloud-id`/`service-name` 三者至少配一个。设置 `service-name` 时其解析快照会替换此列表；设置 `cloud-id` 时此列表被忽略（客户端侧优先级）。 | 三者全空 → 启动报 "one of addresses, cloud-id or service-name is required"；首探不可达 → 启动报 "failed to reach elasticsearch cluster"。 |
 | `service-name` | string | — | 经已注册 discovery 后端路由：启动期解析一次做播种与 fail-fast，之后每个重试轮从受治理的 loadbalance chain 里 Pick 一个活的端点；覆盖 `addresses`。mesh 模式忽略。⚠ 与 `scheme`/`discovery`/`discovery-scheme` 成组。 | 启动期服务无端点 → 启动报 `discovery %q returned no endpoints`；运行期读注册中心失败 → 保留上一份可用端点集。 |
 | `scheme` | string | — | 将 discovery 收敛到单一传输 scheme 的端点。仅在设置 `service-name` 时生效。 | — |
@@ -358,10 +359,10 @@ curl -s :9464/metrics | grep -E 'db.client.operation.duration|active_requests'
 grep _app_elasticsearch_access app.log | tail -1
 ```
 
-### 4.3 resilience / fault 演练（example-load 风格）
+### 4.3 resilience / fault 演练（examples/load/source.go 风格）
 
 ```properties
-# NOTE: governance RULES go in conf/governance.properties, wired by the example's source starter (source.go) (see cloud/governance/controlplane/source's USAGE).
+# NOTE: governance RULES go in conf/governance.properties, wired by the examples/basic/wiring_test.go's source starter (source.go) (see cloud/governance/controlplane/source's USAGE).
 spring.resilience.driver=default
 spring.governance.client.resilience.rate-limit=5          # 并发 > 5 → ErrRateLimited 拒绝
 spring.governance.client.resilience.error-threshold=20
@@ -370,7 +371,7 @@ spring.governance.client.resilience.open-duration=5s
 # spring.fault.client.rules[0].rate=0.5      # 规则里配上 rate(+ error=timeout)即"放火";没有这样的规则即惰性
 ```
 
-运行 [example-load/](example-load/)（`go run . -concurrency=16 -duration=5s`）：打印的
+运行 [examples/load/source.go/](examples/load/source.go/)（`go run . -concurrency=16 -duration=5s`）：打印的
 错误分解会显示限流/熔断 outcome；resilience outcome 计数与熔断状态变更日志随之出现，
 无需重启。策略可热更（Dync）——改 spring.governance.* 后 executor 自动生效。
 
@@ -381,7 +382,7 @@ spring.elasticsearch.disc.addresses=http://nonexistent.invalid:9200  # 哑地址
 spring.elasticsearch.disc.service-name=es-cluster
 ```
 
-启动成功且 `HealthCheck` 通过即证明地址来自 discovery 后端而非配置（example/ 特性 5）。
+启动成功且 `HealthCheck` 通过即证明地址来自 discovery 后端而非配置（examples/basic/wiring_test.go/ 特性 5）。
 注意解析是一次性的：之后迁移实例需要重启（§2.4）。
 
 ### 4.5 服务端宕机行为
@@ -400,7 +401,7 @@ spring.elasticsearch.disc.service-name=es-cluster
 | 启动报 "failed to reach elasticsearch cluster" | 地址不可达 / 凭据错误 / 指纹不匹配 / ES 未起完（最长 120 秒） | 修连通性；等 `curl http://127.0.0.1:9200` 通后重启。 |
 | 启动报 `discovery ... returned no endpoints` | service-name 在后端不存在，或后端未注册 | gs.Run 前注册后端 bean（命名 discovery.Discovery bean）；核对服务名。 |
 | 请求内 nil context panic | `http.Request.WithContext` 对 nil context 会 panic | 每次调用传 `WithContext(ctx)`；不用无 context 的 API 变体。 |
-| 已设 service-name 仍在 `addresses` 校验失败 | `addresses` 无条件必填（`len($) > 0`） | 保留哑地址（example 的做法）——反正会被覆盖。 |
+| 已设 service-name 仍在 `addresses` 校验失败 | `addresses` 无条件必填（`len($) > 0`） | 保留哑地址（examples/basic/wiring_test.go 的做法）——反正会被覆盖。 |
 | 代码正确却无 span/指标 | 未导入 starter-otel | resilience 层的信号挂 OTel 全局；导入 starter-otel 并配置 exporter。 |
 | 没有访问日志 | 日志 tag 被 logger 配置过滤 | 检查 `_app_elasticsearch_access` 的 logger 配置。 |
 | 自定义 driver 实例没有熔断/指标 | 只有 DefaultDriver 安装 dynamicTransport | 用 DefaultDriver，或在自定义 driver 里自行安装 声明+resilience transport。 |

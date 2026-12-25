@@ -1,30 +1,22 @@
 # starter-hertz Example
 
-The simplest shape: one configured instance, one `RegisterFunc` bean, two routes. The starter owns
-the listener; the bean mounts the routes on the engine it is handed. Nothing else is involved — no
-second instance, no middleware, no TLS.
+[English](README.md) | [中文](README_CN.md)
 
-## Verification
-
-`check.sh` runs the example in-process: one server bean (`api`) built from `spring.hertz.api` and a
-`RegisterFunc` bean that mounts `/ping` and `/echo/:name` on `Server.Engine()`. The assertions cover
-both routes; the script then requires the `SMOKE OK` marker and confirms the listener was released.
+The simplest shape: one configured instance, one `Server` bean, two routes. The starter owns the
+listener; the bean mounts the routes on the engine it is handed. No second instance, no middleware,
+no TLS.
 
 ## Features
 
-- **Single instance**: `spring.hertz.api` on :8003, one `gs.Server` bean named after the entry
-- **`RegisterFunc`**: the bean mounts a plain-text route and a path-parameter route with a JSON
-  response on `Server.Engine()`
-- **No `register-func` key**: the bean is the only one, and an empty key means the single
-  `RegisterFunc` bean in the container
+- One server entry, `spring.hertz.api`, listening on :8003
+- One `Server` bean named `api`, after the entry; an entry without a bean of its own fails to build
+- The bean mounts `/ping` (plain text) and `/echo/:name` (JSON) on `Instance.Hertz`
 
 ## Configuration
 
 `conf/app.properties`:
 
 ```properties
-spring.http.server.enabled=false
-
 spring.hertz.api.addr=:8003
 ```
 
@@ -53,14 +45,14 @@ Press Ctrl+C to stop the service after verification.
 ./check.sh
 ```
 
-`check.sh` builds and runs the example through `scripts/smoke/lib.sh`. The example self-asserts
-both routes with `gs.RunSmoke` and prints `SMOKE OK` at the end; `check.sh` requires that marker,
-then verifies that port 8003 no longer accepts connections after the graceful exit. Exit code 0
-means pass. No external service is needed.
+`check.sh` builds and runs the example through `scripts/smoke/lib.sh`. The example calls both
+routes with `smoke.Main` and prints `SMOKE OK` once the assertions pass; `check.sh` requires that
+marker, then checks that port 8003 no longer accepts connections. Exit code 0 means pass. No
+external service is needed.
 
 ## Where to go next
 
 - [`../middleware`](../middleware/) — the same single instance, with the application's own
   middleware chain
-- [`../multi-server-dispatch`](../multi-server-dispatch/) — two instances, one dispatching
-  `RegisterFunc`
+- [`../multi-server-shared-routes`](../multi-server-shared-routes/) — two instances built
+  by the same server type, one bean per entry

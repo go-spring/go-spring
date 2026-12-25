@@ -1,8 +1,8 @@
 # starter-swagger 使用说明 — 参考手册
 
 详细使用参考。概览见 [README_CN.md](README_CN.md)。所有行为声明均对照源码
-（`starter.go`、`config.go`、`ui.go`）与自断言的 [example/](example/)
-（`example/check.sh`，零外部服务）核对。Swagger UI 本身见
+（`starter.go`、`config.go`、`ui.go`）与自断言的 [examples/basic/wiring_test.go/](examples/basic/wiring_test.go/)
+（`examples/basic/wiring_test.go/check.sh`，零外部服务）核对。Swagger UI 本身见
 [swagger-ui 官方文档](https://github.com/swagger-api/swagger-ui)——本文只讲绑定、端点挂载
 与 CDN 依赖。
 
@@ -16,7 +16,7 @@ starter.go:37）。空导入即可得到 UI；生产环境用 `spring.swagger.en
 ## 1. 完整工程示例
 
 一个提供 greeter API、文档可在 `/swagger/` 浏览的服务。两个变体：带 actuator（零接线）
-与不带（自有 HTTP server）。example/ 跑的是变体 B。文件树：
+与不带（自有 HTTP server）。examples/basic/wiring_test.go/ 跑的是变体 B。文件树：
 
 ```
 demo/
@@ -66,7 +66,7 @@ spring.swagger.title=Greeter API Docs
 spring.swagger.asset-base-url=https://unpkg.com/swagger-ui-dist@5
 ```
 
-**变体 B —— 无 actuator**（即 `example/main.go:43-47`）：bean 同时是普通的 `*UI`
+**变体 B —— 无 actuator**（即 `examples/basic/wiring_test.go/main.go:43-47`）：bean 同时是普通的 `*UI`
 （`http.Handler`），自己挂载：
 
 ```go

@@ -4,7 +4,7 @@ Detailed usage reference. Overview: [README.md](README.md). All behavior claims 
 against the starter source (`starter.go`, `watch.go`, `filewatch.go`, `configtree.go`), the gs core
 (`spring/conf/provider/provider.go`, `spring/gs/internal/gs_conf/conf.go`,
 `spring/gs/internal/gs_app/app.go`) and the smoke-tested examples
-[example/](example/) and [example-configtree/](example-configtree/) (both `check.sh` green).
+[examples/configtree/go.sum/](examples/configtree/go.sum/) and [examples/configtree/main.go/](examples/configtree/main.go/) (both `check.sh` green).
 
 **Activation**: one blank import registers **two** configuration providers on a shared
 watch+refresh bridge. Each is activated individually by its entry in `spring.config.import`:
@@ -100,7 +100,7 @@ func init() {
 spring.config.import=file-watch:./mount/application.yaml,optional:configtree:./mount
 
 # Optional prefix: start even if the Secret mount is absent on a laptop.
-# This example only exercises the config providers, so no HTTP server:
+# This examples/configtree/go.sum only exercises the config providers, so no HTTP server:
 spring.http.server.enabled=false
 ```
 
@@ -117,12 +117,12 @@ printf 's3cr3t'  > mount/db.password
 which performs exactly this flow and exits non-zero on failure):
 
 ```bash
-cd example && ./check.sh                    # file-watch provider, automated
-cd ../example-configtree && ./check.sh      # configtree provider, automated
+cd examples/configtree/go.sum && ./check.sh                    # file-watch provider, automated
+cd ../examples/configtree/main.go && ./check.sh      # configtree provider, automated
 
 # or drive it manually:
-go run ./example -manual                    # stays up
-echo 'demo:\n  message: flipped' > example/mount/application.yaml
+go run ./examples/configtree/go.sum -manual                    # stays up
+echo 'demo:\n  message: flipped' > examples/configtree/go.sum/mount/application.yaml
 # within ~1s the gs.Dync field reports "flipped" — no restart
 ```
 
@@ -187,7 +187,7 @@ Other timing facts:
 ## 3. Per-key behavior reference
 
 The starter exposes **no property keys of its own** — the only `value:` tags in this repo are
-the example beans' (`${demo.message:=none}` etc.), which are ordinary absolute property
+the examples/configtree/go.sum beans' (`${demo.message:=none}` etc.), which are ordinary absolute property
 references, not starter keys. The whole surface is the import-string grammar
 `[optional:]<provider>:<path>` parsed by gs core (provider.go:74-104).
 
@@ -213,22 +213,22 @@ log tag `_app_config_file` (see README); no health indicator; no metrics.
 
 ## 4. Verification & fault drills
 
-Each drill is isomorphic to the smoke-tested examples (`example/check.sh`,
-`example-configtree/check.sh`, both verified green).
+Each drill is isomorphic to the smoke-tested examples (`examples/configtree/go.sum/check.sh`,
+`examples/configtree/main.go/check.sh`, both verified green).
 
 ### 4.1 Cold load
 
 ```bash
-go run ./example            # log: "loaded file-watch config from file=./mount/application.properties keys=1"
+go run ./examples/configtree/go.sum            # log: "loaded file-watch config from file=./mount/application.properties keys=1"
                             #      "initial value: initial"  <- bound gs.Dync sees the value
-go run ./example-configtree # log: "loaded configtree from dir=./mount keys=3"
+go run ./examples/configtree/main.go # log: "loaded configtree from dir=./mount keys=3"
 ```
 
 ### 4.2 Hot reload via edit (the centerpiece)
 
 ```bash
-go run ./example -manual &     # server stays up
-echo 'demo.message=flipped' > example/mount/application.properties
+go run ./examples/configtree/go.sum -manual &     # server stays up
+echo 'demo.message=flipped' > examples/configtree/go.sum/mount/application.properties
 sleep 1
 # log shows "loaded file-watch config ... keys=1" again (twice: no debounce),
 # and any handler reading the Dync field now sees "flipped".
@@ -242,7 +242,7 @@ locally; on Kubernetes add the kubelet's projection sync latency (~1 min by defa
 ### 4.3 Malformed file handling
 
 ```bash
-echo 'demo: [broken' > example/mount/application.yaml   # invalid yaml
+echo 'demo: [broken' > examples/configtree/go.sum/mount/application.yaml   # invalid yaml
 ```
 
 The next refresh's `Load` fails; `RefreshProperties` aborts **before** any partial update

@@ -16,7 +16,7 @@
 
 // Command example instruments a kratos gRPC server with OpenTelemetry through
 // kratos' native tracing and metrics middleware. The middleware is installed on
-// the transport server inside RegisterFunc, the native code seam; a tracer
+// the transport server inside the Server bean, the native code seam; a tracer
 // provider and a manual metric reader are installed as OTel globals before the
 // app starts, so the whole example runs offline. The app reads the span and the
 // counter back and exits non-zero on failure.
@@ -25,13 +25,13 @@ package main
 import (
 	"context"
 	"fmt"
-	"os"
-	"path/filepath"
-	"runtime"
 	"time"
 
 	"github.com/go-kratos/kratos/v2/middleware/metrics"
 	"github.com/go-kratos/kratos/v2/middleware/tracing"
+	"go-spring.org/cloud/governance/dataplane/inbound"
+	"go-spring.org/cloud/smoke"
+	"go-spring.org/cloud/smoke/telemetry"
 	"go-spring.org/spring/gs"
 	StarterKratosGRPC "go-spring.org/starter-kratos/grpc"
 	"go.opentelemetry.io/otel"
@@ -64,18 +64,28 @@ var (
 func init() {
 	gs.Provide(func() *Observer { return &Observer{} })
 
-	// Middleware is installed on the native transport server inside
-	// RegisterFunc; kratos applies it to every method matching "/*".
-	gs.Provide(func(o *Observer) StarterKratosGRPC.RegisterFunc {
-		return func(_ string, s *StarterKratosGRPC.Server) error {
-			s.GRPC().Use("/*",
-				tracing.Server(),
-				metrics.Server(metrics.WithRequests(requests), metrics.WithSeconds(seconds)),
-			)
-			s.GRPC().RegisterService(&echoDesc, echoImpl{observer: o})
-			return nil
-		}
-	}).Name("apiRegister")
+	// Middleware is installed on the native transport server inside the
+	// Server bean; kratos applies it to every method matching "/*".
+	gs.Provide(func(o *Observer) StarterKratosGRPC.Server { return &apiServer{o} }).Name("api")
+}
+
+// apiServer registers this example's services and middleware on a server built
+// by NewInstance.
+type apiServer struct {
+	o *Observer
+}
+
+func (d *apiServer) Build(ctx context.Context, _ string, config StarterKratosGRPC.Config, _ *inbound.Runtime) (*StarterKratosGRPC.Instance, error) {
+	s, err := StarterKratosGRPC.NewInstance(config)
+	if err != nil {
+		return nil, err
+	}
+	s.GRPC.Use("/*",
+		tracing.Server(),
+		metrics.Server(metrics.WithRequests(requests), metrics.WithSeconds(seconds)),
+	)
+	s.GRPC.RegisterService(&echoDesc, echoImpl{observer: d.o})
+	return s, nil
 }
 
 // Observer counts handler calls, proving the middleware chain reached the
@@ -118,7 +128,7 @@ var echoDesc = grpc.ServiceDesc{
 
 func main() {
 	setup()
-	gs.RunSmoke(func() {
+	smoke.Main(func() {
 		runTest()
 	}, "grpcurl -plaintext -d '{\"value\":\"x\"}' 127.0.0.1:18131 obs.Echo/Echo")
 }
@@ -139,11 +149,11 @@ func setup() {
 	var err error
 	requests, err = meter.Int64Counter(reqCount, metric.WithUnit("{call}"))
 	if err != nil {
-		fail("create counter: %v", err)
+		smoke.Fail("create counter: %v", err)
 	}
 	seconds, err = meter.Float64Histogram("obs_server_requests_seconds", metric.WithUnit("s"))
 	if err != nil {
-		fail("create histogram: %v", err)
+		smoke.Fail("create histogram: %v", err)
 	}
 }
 
@@ -153,104 +163,46 @@ func runTest() {
 
 	conn, err := grpc.NewClient(addr, grpc.WithTransportCredentials(insecure.NewCredentials()))
 	if err != nil {
-		fail("dial %s: %v", addr, err)
+		smoke.Fail("dial %s: %v", addr, err)
 	}
 	defer conn.Close()
 
 	resp := new(wrapperspb.StringValue)
-	for start := time.Now(); ; {
+	smoke.Retry(func() error {
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 		ctx = metadata.AppendToOutgoingContext(ctx, "traceparent", "00-"+traceHex+"-"+spanHex+"-01")
-		err = conn.Invoke(ctx, method, wrapperspb.String("x"), resp)
+		err := conn.Invoke(ctx, method, wrapperspb.String("x"), resp)
 		cancel()
-		if err == nil || time.Since(start) > 8*time.Second {
-			break
-		}
-		time.Sleep(50 * time.Millisecond)
-	}
-	if err != nil {
-		fail("call: %v", err)
-	}
+		return err
+	}, 8*time.Second, "call "+method)
 	if resp.GetValue() != "pong" {
-		fail("reply: got %q want pong", resp.GetValue())
+		smoke.Fail("reply: got %q want pong", resp.GetValue())
 	}
 
 	// The tracing middleware extracted the caller's trace id and created a
 	// server span under it.
 	wantTrace, err := trace.TraceIDFromHex(traceHex)
 	if err != nil {
-		fail("parse trace id: %v", err)
+		smoke.Fail("parse trace id: %v", err)
 	}
 	var found tracetest.SpanStub
-	var ok bool
-	for start := time.Now(); ; {
-		for _, sp := range spanExporter.GetSpans() {
-			if sp.Name == method && sp.SpanContext.TraceID() == wantTrace {
-				found, ok = sp, true
-				break
-			}
-		}
-		if ok || time.Since(start) > 5*time.Second {
-			break
-		}
-		time.Sleep(20 * time.Millisecond)
-	}
-	if !ok {
-		fail("no server span named %s under trace %s; spans: %v", method, traceHex, spanNames(spanExporter.GetSpans()))
-	}
+	smoke.Until(func() bool {
+		var ok bool
+		found, ok = telemetry.FindSpan(spanExporter.GetSpans(), method, wantTrace, trace.SpanKindUnspecified)
+		return ok
+	}, 5*time.Second, fmt.Sprintf("a server span named %s under trace %s; spans so far: %v", method, traceHex, telemetry.SpanNames(spanExporter.GetSpans())))
 	fmt.Printf("trace: server span %s under caller trace %s\n", found.SpanContext.SpanID(), wantTrace)
 
 	// The metrics middleware recorded the call into the counter the example
 	// registered on the manual reader.
 	var rm metricdata.ResourceMetrics
 	if err := metricReader.Collect(context.Background(), &rm); err != nil {
-		fail("collect metrics: %v", err)
+		smoke.Fail("collect metrics: %v", err)
 	}
-	n := sumCounter(rm, reqCount)
+	n := telemetry.SumCounter(rm, reqCount)
 	if n < 1 {
-		fail("counter %s = %d, want at least 1", reqCount, n)
+		smoke.Fail("counter %s = %d, want at least 1", reqCount, n)
 	}
 	fmt.Printf("metrics: %s = %d\n", reqCount, n)
 
-	fmt.Println("SMOKE OK")
-}
-
-func spanNames(spans tracetest.SpanStubs) []string {
-	names := make([]string, 0, len(spans))
-	for _, sp := range spans {
-		names = append(names, sp.Name)
-	}
-	return names
-}
-
-// sumCounter sums every int64 data point of the named counter metric.
-func sumCounter(rm metricdata.ResourceMetrics, name string) int64 {
-	var total int64
-	for _, sm := range rm.ScopeMetrics {
-		for _, m := range sm.Metrics {
-			if m.Name != name {
-				continue
-			}
-			if sum, ok := m.Data.(metricdata.Sum[int64]); ok {
-				for _, dp := range sum.DataPoints {
-					total += dp.Value
-				}
-			}
-		}
-	}
-	return total
-}
-
-func fail(format string, args ...any) {
-	fmt.Fprintf(os.Stderr, "FAIL: "+format+"\n", args...)
-	os.Exit(1)
-}
-
-func init() {
-	_, filename, _, ok := runtime.Caller(0)
-	if ok {
-		if err := os.Chdir(filepath.Dir(filename)); err != nil {
-			panic(err)
-		}
-	}
 }

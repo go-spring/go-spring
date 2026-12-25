@@ -3,7 +3,7 @@
 
 `gs-http-gen` 是四层栈（stdlib → spring → starter → gs）工具层里 `gs`
 的外部工具。它基于项目 IDL（接口定义语言）文件生成 HTTP 服务端代码、
-多语言客户端代码，以及 OpenAPI / Swagger 文档。
+多语言客户端代码，以及 OpenAPI 文档。
 
 ## 1. 职责与边界
 
@@ -12,7 +12,7 @@
   - HTTP 路由绑定（普通 + 流式 / SSE）
   - 服务端 handler 脚手架
   - Go / PHP / Java 客户端桩（`--language`）
-  - Swagger 2.0（`--swagger`）或 OpenAPI 3.0（`--openapi`）文档
+  - OpenAPI 3.0（`--openapi`）文档
 - 只管 HTTP。其它协议（gRPC / Thrift / …）各有各的生成器；按 layout
   约定，每种协议的 IDL 独立放在 `idl/<framework>[-<protocol>]/` 目录。
 
@@ -22,8 +22,8 @@
   `gs-http-gen --version` 打印 description + version；`gs gen` 遇到
   `idl/http/` 时通过 `gs/gs/cmd/proto` 派发过来。
 - **无子命令的 cobra root**。所有模式都是根命令上的 flag：`--server`、
-  `--client`、`--swagger`、`--openapi`；doc-gen 与 code-gen 互斥
-  （`--swagger`/`--openapi` 不能与 `--server`/`--client` 一起用）。
+  `--client`、`--openapi`；doc-gen 与 code-gen 互斥
+  （`--openapi` 不能与 `--server`/`--client` 一起用）。
 - **`--go_package`** 控制生成的 Go 包名（默认 `proto`）；`--output`
   指定输出目录（默认 `.`）。
 - **IDL 表面**。工具自带 IDL 语法（`standard@v1.idl` 内置）。支持常

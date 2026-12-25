@@ -6,7 +6,7 @@ To decide whether a convention is worth writing down, ask yourself three things:
 
 1. Would a skilled engineer, new to this project, naturally do it this way? If so, don't bother recording it.
 2. Does breaking it cause real consequences — build failures, review rejections, even production incidents? If so, record it first.
-3. Is it already explained elsewhere (code comments, CLAUDE.md, CODING_STYLE.md)? If so, link to it rather than repeat it.
+3. Is it already explained elsewhere (code comments, CLAUDE.md, CODING_GUIDELINES.md)? If so, link to it rather than repeat it.
 
 ## Output Format
 

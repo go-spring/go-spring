@@ -27,8 +27,8 @@ import (
 	"context"
 
 	"github.com/milvus-io/milvus-sdk-go/v2/client"
-	"go-spring.org/cloud/governance"
 	"go-spring.org/cloud/governance/capability/label"
+	"go-spring.org/cloud/governance/dataplane/outbound"
 	"go-spring.org/stdlib/errutil"
 )
 
@@ -72,20 +72,20 @@ func (o *Client) SetCallWrapper(wrap func(InnerCall) InnerCall) {
 // exported seam taking an unexported *guardSlot could not be called from
 // outside the package, so it would be an exported name in appearance only.
 //
-// center carries the container's facilities (see [governance.Runtime]), and is
+// center carries the container's facilities (see [outbound.Runtime]), and is
 // applied HERE so a Client cannot exist half-assembled: there is no Init step,
 // no later patching, and nothing the container has to remember to call. A
-// hand-built client must supply a [governance.Runtime] over a
-// [resilience.Manager]: [governance.Runtime.ResilienceClient] is required, so a nil
-// center is a construction error — [governance.Runtime.ExecutorFor] panics —
+// hand-built client must supply a [outbound.Runtime] over a
+// [resilience.Manager]: [outbound.Runtime.ResilienceClient] is required, so a nil
+// center is a construction error — [outbound.Runtime.ExecutorFor] panics —
 // never a graceful downgrade to an unprotected client.
 //
-// The executor is resolved through [governance.Runtime.ExecutorFor] and handed
+// The executor is resolved through [outbound.Runtime.ExecutorFor] and handed
 // to the slot before any RPC can flow, so every subsequent call — the caller's
 // startup probe included — already runs under the guard. The manager resolves
 // its backing executor lazily, on each Execute, so the call order relative to
 // the center's wiring is irrelevant.
-func NewClient(ctx context.Context, cfg Config, runtime *governance.Runtime) (*Client, error) {
+func NewClient(ctx context.Context, cfg Config, runtime *outbound.Runtime) (*Client, error) {
 	slot := &guardSlot{}
 	raw, err := client.NewClient(ctx, client.Config{
 		Address:     cfg.Addr,

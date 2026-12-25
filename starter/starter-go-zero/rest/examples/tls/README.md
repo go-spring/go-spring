@@ -22,9 +22,9 @@ CertFile: certs/server.crt
 KeyFile: certs/server.key
 ```
 
-**2. The certificates are generated, not committed.** `certs.go` builds a CA
+**2. The certificates are generated, not committed.** `smoke/certs` builds a CA
 and a server certificate for `localhost` / `127.0.0.1` into `certs/` before
-`gs.RunSmoke` wires the container. The directory is gitignored and regenerated
+`smoke.Main` wires the container. The directory is gitignored and regenerated
 on every run.
 
 **3. A plaintext client is rejected.** The HTTPS listener answers a plain HTTP

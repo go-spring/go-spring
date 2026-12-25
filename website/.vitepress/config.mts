@@ -1,31 +1,61 @@
+import fs from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'vitepress'
 
-const repoRoot = 'https://github.com/go-spring/go-spring'
+const websiteRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+const repoRoot = path.resolve(websiteRoot, '..')
+const repoUrl = 'https://github.com/go-spring/go-spring'
 
-const goImportModules: Record<string, string> = {
-  spring: 'spring',
-  log: 'log',
-  stdlib: 'stdlib',
-  gs: 'gs/gs',
-  'gs-http-gen': 'gs/gs-http-gen',
-  'gs-gen': 'gs/gs-gen',
-  'gs-init': 'gs/gs-init',
-  'gs-mock': 'gs/gs-mock',
-  'starter-gorm-mysql': 'starter/starter-gorm-mysql',
-  'starter-redigo': 'starter/starter-redigo',
-  'starter-pprof': 'starter/starter-pprof',
-  'starter-gin': 'starter/starter-gin',
-  'starter-grpc': 'starter/starter-grpc',
-  'starter-thrift': 'starter/starter-thrift',
-  'starter-websocket-gorilla': 'starter/starter-websocket-gorilla',
-  'starter-echo': 'starter/starter-echo',
-  'starter-hertz': 'starter/starter-hertz',
-  'starter-etcd': 'starter/starter-etcd',
-  'starter-consul': 'starter/starter-consul',
-  'starter-nacos': 'starter/starter-nacos',
-  'starter-mongodb': 'starter/starter-mongodb',
-  'starter-rabbitmq': 'starter/starter-rabbitmq'
-}
+// Import name -> module directory, derived from the Go modules on disk so the
+// list cannot drift from the repository.
+const goImportModules: Record<string, string> = (() => {
+  const modules: Record<string, string> = {}
+  const addModule = (relDir: string) => {
+    if (fs.existsSync(path.join(repoRoot, relDir, 'go.mod'))) {
+      modules[path.basename(relDir)] = relDir
+    }
+  }
+  for (const rootModule of ['spring', 'log', 'stdlib']) {
+    addModule(rootModule)
+  }
+  for (const parent of ['starter', 'gs', 'gs/experimental']) {
+    const dir = path.join(repoRoot, parent)
+    if (!fs.existsSync(dir)) {
+      continue
+    }
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      if (entry.isDirectory()) {
+        addModule(`${parent}/${entry.name}`)
+      }
+    }
+  }
+  return modules
+})()
+
+const goImportPages = fs
+  .readdirSync(path.join(websiteRoot, 'go-import'))
+  .filter((file) => file.endsWith('.md'))
+  .map((file) => file.replace(/\.md$/, ''))
+
+const goImportRewrites = Object.fromEntries(
+  goImportPages.map((name) => [`go-import/${name}.md`, `${name}/index.md`])
+)
+
+// Starter integration pages are generated from each starter's README by
+// scripts/sync-starter-docs.mjs; the sidebar follows the same README set.
+const starterIntegrationItems = (readmeFile: string, prefix: string) =>
+  fs
+    .readdirSync(path.join(repoRoot, 'starter'), { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => entry.name)
+    .filter(
+      (name) =>
+        fs.existsSync(path.join(repoRoot, 'starter', name, 'go.mod')) &&
+        fs.existsSync(path.join(repoRoot, 'starter', name, readmeFile))
+    )
+    .sort()
+    .map((name) => ({ text: name, link: `${prefix}/docs/4.integrations/${name}` }))
 
 const goImportHeadTags = (relativePath: string) => {
   const moduleName = relativePath
@@ -39,11 +69,11 @@ const goImportHeadTags = (relativePath: string) => {
   }
 
   const importPrefix = `go-spring.org/${moduleName}`
-  const sourceDir = `${repoRoot}/tree/master/${moduleSubdir}`
-  const sourceFile = `${repoRoot}/blob/master/${moduleSubdir}{/dir}/{file}#L{line}`
+  const sourceDir = `${repoUrl}/tree/master/${moduleSubdir}`
+  const sourceFile = `${repoUrl}/blob/master/${moduleSubdir}{/dir}/{file}#L{line}`
 
   return [
-    ['meta', { name: 'go-import', content: `${importPrefix} git ${repoRoot} ${moduleSubdir}` }],
+    ['meta', { name: 'go-import', content: `${importPrefix} git ${repoUrl} ${moduleSubdir}` }],
     ['meta', {
       name: 'go-source',
       content: `${importPrefix} ${sourceDir} ${sourceDir}{/dir} ${sourceFile}`
@@ -98,11 +128,7 @@ const zhSidebar = [
   },
   {
     text: '集成',
-    items: [
-      { text: 'GORM MySQL', link: '/docs/4.integrations/starter-gorm-mysql' },
-      { text: 'Redigo', link: '/docs/4.integrations/starter-redigo' },
-      { text: 'PProf', link: '/docs/4.integrations/starter-pprof' }
-    ]
+    items: starterIntegrationItems('README_CN.md', '')
   },
   {
     text: '更多',
@@ -145,11 +171,7 @@ const enSidebar = [
   },
   {
     text: 'Integrations',
-    items: [
-      { text: 'GORM MySQL', link: '/en/docs/4.integrations/starter-gorm-mysql' },
-      { text: 'Redigo', link: '/en/docs/4.integrations/starter-redigo' },
-      { text: 'PProf', link: '/en/docs/4.integrations/starter-pprof' }
-    ]
+    items: starterIntegrationItems('README.md', '/en')
   },
   {
     text: 'More',
@@ -173,18 +195,7 @@ export default defineConfig({
   cleanUrls: true,
   rewrites: {
     'cn/:path(.*)': ':path',
-    'go-import/spring.md': 'spring/index.md',
-    'go-import/log.md': 'log/index.md',
-    'go-import/stdlib.md': 'stdlib/index.md',
-    'go-import/gs.md': 'gs/index.md',
-    'go-import/gs-mock.md': 'gs-mock/index.md',
-    'go-import/starter-gorm-mysql.md': 'starter-gorm-mysql/index.md',
-    'go-import/starter-redigo.md': 'starter-redigo/index.md',
-    'go-import/starter-pprof.md': 'starter-pprof/index.md',
-    'go-import/starter-gin.md': 'starter-gin/index.md',
-    'go-import/starter-grpc.md': 'starter-grpc/index.md',
-    'go-import/starter-thrift.md': 'starter-thrift/index.md',
-    'go-import/starter-websocket-gorilla.md': 'starter-websocket-gorilla/index.md'
+    ...goImportRewrites
   },
   themeConfig: {
     logo: '/logo.png',

@@ -40,13 +40,13 @@ website/.vitepress/cache/
 scripts/git-history-audit/reports/
 
 # Generated example runtime files
-**/example*/mount/
+**/examples/*/mount/
 
-# Compiled example binaries
-**/example/example
-**/example-*/example-*
+# Compiled example binaries dropped at the repo root or under temp/
 /example
 /example-otel
+# Binaries built in place under temp/ (not part of the layout convention)
+**/example/example
 
 # Compiled example binaries under starter/<name>/examples/<topic>: an in-place
 # `go build` drops a same-name binary there. Listed explicitly, like the ones
@@ -54,13 +54,31 @@ scripts/git-history-audit/reports/
 # examples need no rule: their source directory `idl/` already occupies the
 # name an in-place binary would take, so `go build` cannot create one there.
 /starter/*/examples/basic/basic
+/starter/*/examples/basic/example
 /starter/*/examples/middleware/middleware
-/starter/*/examples/multi-server-dispatch/multi-server-dispatch
-/starter/*/examples/multi-server-named-register/multi-server-named-register
+/starter/*/examples/multi-server-default-driver/multi-server-default-driver
+/starter/*/examples/multi-server-named-driver/multi-server-named-driver
 /starter/*/examples/observability/observability
 /starter/*/examples/stream/stream
 /starter/*/examples/tls/tls
 /starter/*/examples/validation/validation
+/starter/*/examples/load/load
+/starter/*/examples/configtree/configtree
+/starter/*/examples/idl/idl
+/starter/starter-trpc/examples/basic/basic
+/starter/starter-trpc/examples/naming-consul/naming-consul
+/starter/starter-trpc/examples/naming-polaris/naming-polaris
+/starter/starter-trpc/examples/observability/observability
+/starter/starter-trpc/examples/restful/restful
+/starter/starter-trpc/examples/retry/retry
+/starter/starter-trpc/examples/stream/stream
+/starter/starter-trpc/examples/tls/tls
+/starter/starter-trpc/examples/tracing/tracing
+/starter/starter-trpc/examples/validation/validation
+/starter/experimental/*/examples/basic/basic
+/cloud/*/examples/basic/basic
+/cloud/experimental/*/examples/basic/basic
+/cloud/observability/examples/otel/otel
 
 # Logs
 *.log

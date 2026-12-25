@@ -21,6 +21,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"go-spring.org/cloud/actuator/refresh"
 )
 
 func TestLoad_ParsesByExtension(t *testing.T) {
@@ -125,4 +127,61 @@ func TestCloseReleasesWatchersAndLoadRearms(t *testing.T) {
 		t.Errorf("after Load following Close: %d watchers, want 1", n)
 	}
 	ctl.Close()
+}
+
+// TestLoadRecordsRefreshReport pins the refresh-report wiring: a successful
+// Load records the path, the delivered version and a ready state; a missing
+// required path is recorded as failed.
+func TestLoadRecordsRefreshReport(t *testing.T) {
+	ctl := newFileWatchCtrl()
+
+	root := t.TempDir()
+	path := filepath.Join(root, "app.properties")
+	if err := os.WriteFile(path, []byte("a=1\n"), 0o644); err != nil {
+		t.Fatalf("write: %v", err)
+	}
+
+	m, err := ctl.Load(context.Background(), false, path)
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	reps := ctl.Reports()
+	if len(reps) != 1 {
+		t.Fatalf("got %d reports, want 1", len(reps))
+	}
+	r := reps[0]
+	if r.Item != "config" || r.Source != path || r.State != refresh.StateReady ||
+		r.Version != refresh.MapVersion(m) {
+		t.Fatalf("unexpected report %+v", r)
+	}
+
+	missing := filepath.Join(root, "missing.properties")
+	if _, err := ctl.Load(context.Background(), false, missing); err == nil {
+		t.Fatal("Load missing file should fail")
+	}
+	reps = ctl.Reports()
+	if len(reps) != 2 {
+		t.Fatalf("got %d reports, want 2", len(reps))
+	}
+	for _, rr := range reps {
+		if rr.Source == missing && rr.State != refresh.StateFailed {
+			t.Fatalf("missing file not recorded as failed: %+v", rr)
+		}
+	}
+}
+
+// TestEventSources pins the watch event -> source attribution: an event naming
+// a single source's path attributes it to that source, while a directory-level
+// event (an atomic rename or "..data" symlink swap) attributes every source in
+// the directory.
+func TestEventSources(t *testing.T) {
+	c := newWatchCore()
+	c.sources["/d"] = map[string]struct{}{"/d/a.yaml": {}, "/d/b.yaml": {}}
+
+	if got := c.eventSources("/d", "/d/a.yaml"); len(got) != 1 || got[0] != "/d/a.yaml" {
+		t.Fatalf("got %v, want [/d/a.yaml]", got)
+	}
+	if got := c.eventSources("/d", "/d/..data"); len(got) != 2 {
+		t.Fatalf("got %v, want both sources", got)
+	}
 }

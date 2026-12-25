@@ -2,7 +2,7 @@
 
 Detailed usage reference. Overview: [README.md](README.md). Every behavior claim is verified against
 the starter source (`starter.go`, `filter.go`, `config.go`) and the runnable self-asserting
-[example/](example/) (`example/check.sh`, zero external dependencies). Lua language semantics and
+[examples/basic/wiring_test.go/](examples/basic/wiring_test.go/) (`examples/basic/wiring_test.go/check.sh`, zero external dependencies). Lua language semantics and
 the gopher-lua runtime are [gopher-lua's documentation](https://github.com/yuin/gopher-lua) — this
 document covers the go-spring wiring, the host API, and the sandbox.
 
@@ -16,7 +16,7 @@ document covers the go-spring wiring, the host API, and the sandbox.
 
 A service whose `/hello` and `/admin` routes sit behind a Lua guard: every response is tagged,
 `/admin` requires a token, and the rules hot-reload at runtime. File tree (this is the shape
-`example/` runs):
+`examples/basic/wiring_test.go/` runs):
 
 ```
 demo/
@@ -68,7 +68,7 @@ func main() {
 }
 ```
 
-**scripts/guard.lua** (verbatim from the example, `example/scripts/guard.lua`):
+**scripts/guard.lua** (verbatim from the examples/basic/wiring_test.go, `examples/basic/wiring_test.go/scripts/guard.lua`):
 
 ```lua
 -- observe: log every incoming request through the go-spring log pipeline.
@@ -236,7 +236,7 @@ have (an admin handler, a signal):
 if err := guard.Reload(); err != nil { /* bad edit: old script still running */ }
 ```
 
-Drill (exactly what `example/main.go:118-131` asserts):
+Drill (exactly what `examples/basic/wiring_test.go/main.go:118-131` asserts):
 
 1. Edit `guard.lua` to also `deny(403, "hello disabled")` on `/hello`.
 2. Call `Reload()` — success: subsequent requests get 403 on `/hello`, no restart.

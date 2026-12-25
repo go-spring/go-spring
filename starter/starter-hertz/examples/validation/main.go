@@ -17,28 +17,26 @@
 // Command example binds and validates requests with hertz's own machinery. The
 // starter validates nothing: binding (the vd-tagged struct and hertz's binder)
 // and the rules (go-tagexpr expressions in the `vd` tags) are the framework's,
-// and they live in the RegisterFunc. A failed validation is answered as a 400
+// and they live in the Server bean. A failed validation is answered as a 400
 // JSON body naming the offending field. The app self-asserts each case and
 // exits non-zero on failure.
 package main
 
 import (
-	"context"
 	"errors"
-	"fmt"
-	"io"
 	"net/http"
-	"os"
-	"path/filepath"
 	"reflect"
-	"runtime"
 	"strings"
 	"time"
+
+	"context"
 
 	"github.com/cloudwego/hertz/pkg/app"
 	"github.com/cloudwego/hertz/pkg/app/server/binding"
 	"github.com/cloudwego/hertz/pkg/common/utils"
+	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/spring/gs"
+	"go-spring.org/cloud/smoke"
 	StarterHertz "go-spring.org/starter-hertz"
 )
 
@@ -83,39 +81,45 @@ var binder = binding.NewDefaultBinder(&binding.BindConfig{
 })
 
 func init() {
-	gs.Provide(func() StarterHertz.RegisterFunc {
-		return func(_ string, s *StarterHertz.Server) error {
-			h := s.Hertz()
-			h.POST("/orders", func(_ context.Context, c *app.RequestContext) {
-				var req orderRequest
-				// Bind decodes the body into req; Validate then runs the vd
-				// tags. Two calls, because the error of each means a
-				// different thing to the caller.
-				if err := binder.Bind(&c.Request, &req, c.Params); err != nil {
-					invalidRequest(c, err)
-					return
-				}
-				if err := binder.Validate(&c.Request, &req); err != nil {
-					validationFailed(c, &req, err)
-					return
-				}
-				c.JSON(http.StatusOK, utils.H{"order_id": "ord-" + req.Item, "item": req.Item, "count": req.Count})
-			})
-			h.GET("/greet", func(_ context.Context, c *app.RequestContext) {
-				var req greetRequest
-				if err := binder.Bind(&c.Request, &req, c.Params); err != nil {
-					invalidRequest(c, err)
-					return
-				}
-				if err := binder.Validate(&c.Request, &req); err != nil {
-					validationFailed(c, &req, err)
-					return
-				}
-				c.JSON(http.StatusOK, utils.H{"message": "Hi, " + req.Name})
-			})
-			return nil
+	gs.Provide(func() StarterHertz.Server { return apiServer{} }).Name("api")
+}
+
+// apiServer mounts this example's routes on a server built by NewInstance.
+type apiServer struct{}
+
+func (apiServer) Build(ctx context.Context, name string, config StarterHertz.Config, runtime *inbound.Runtime) (*StarterHertz.Instance, error) {
+	s, err := StarterHertz.NewInstance(config)
+	if err != nil {
+		return nil, err
+	}
+	s.Hertz.POST("/orders", func(_ context.Context, c *app.RequestContext) {
+		var req orderRequest
+		// Bind decodes the body into req; Validate then runs the vd
+		// tags. Two calls, because the error of each means a
+		// different thing to the caller.
+		if err := binder.Bind(&c.Request, &req, c.Params); err != nil {
+			invalidRequest(c, err)
+			return
 		}
+		if err := binder.Validate(&c.Request, &req); err != nil {
+			validationFailed(c, &req, err)
+			return
+		}
+		c.JSON(http.StatusOK, utils.H{"order_id": "ord-" + req.Item, "item": req.Item, "count": req.Count})
 	})
+	s.Hertz.GET("/greet", func(_ context.Context, c *app.RequestContext) {
+		var req greetRequest
+		if err := binder.Bind(&c.Request, &req, c.Params); err != nil {
+			invalidRequest(c, err)
+			return
+		}
+		if err := binder.Validate(&c.Request, &req); err != nil {
+			validationFailed(c, &req, err)
+			return
+		}
+		c.JSON(http.StatusOK, utils.H{"message": "Hi, " + req.Name})
+	})
+	return s, nil
 }
 
 // invalidRequest answers a decode error: the body or the query could not be
@@ -161,123 +165,48 @@ func wireName(req any, field string) string {
 }
 
 func main() {
-	gs.RunSmoke(func() {
-		time.Sleep(500 * time.Millisecond)
+	smoke.Main(func() {
+		smoke.WaitReady(appBase, 5*time.Second)
 		runTest()
 	}, "curl -i -X POST -d '{\"item\":\"book\",\"count\":2}' http://127.0.0.1:8054/orders ; curl -i -X POST -d '{\"count\":2}' http://127.0.0.1:8054/orders")
 }
 
 const appBase = "http://127.0.0.1:8054"
 
-// runTest asserts every validation case from the outside; fail exits
-// non-zero.
+// runTest asserts every validation case from the outside; a wrong answer
+// exits non-zero.
 func runTest() {
 	// A valid order passes both the decoder and the rules.
-	resp, body := post(`{"item":"book","count":2}`)
-	if resp.StatusCode != http.StatusOK {
-		fail("valid order: got status %d, want 200: %s", resp.StatusCode, body)
-	}
-	assertBody(body, `{"count":2,"item":"book","order_id":"ord-book"}`)
+	order(`{"item":"book","count":2}`).AssertStatus(http.StatusOK).
+		AssertBody(`{"count":2,"item":"book","order_id":"ord-book"}`)
 
 	// missing item → 400 naming item.
-	resp, body = post(`{"count":2}`)
-	assertStatus(resp, http.StatusBadRequest, "missing item")
-	assertNames(body, "item", "missing item")
+	assertNames(order(`{"count":2}`).AssertStatus(http.StatusBadRequest), "item")
 
 	// count out of range → 400 naming count (the handler never ran).
-	resp, body = post(`{"item":"book","count":101}`)
-	assertStatus(resp, http.StatusBadRequest, "count=101")
-	assertNames(body, "count", "count=101")
+	assertNames(order(`{"item":"book","count":101}`).AssertStatus(http.StatusBadRequest), "count")
 
 	// malformed JSON → 400: a decode error, not a rule failure.
-	resp, body = post(`{"item":`)
-	assertStatus(resp, http.StatusBadRequest, "malformed JSON")
-	assertContains(body, "invalid request", "malformed JSON")
+	malformed := order(`{"item":`).AssertStatus(http.StatusBadRequest).Body
+	if !strings.Contains(malformed, "invalid request") {
+		smoke.Fail("body %s does not contain %q", malformed, "invalid request")
+	}
 
 	// missing name on the query route → 400 naming name.
-	resp, body = get(appBase + "/greet")
-	assertStatus(resp, http.StatusBadRequest, "missing name")
-	assertNames(body, "name", "missing name")
-	resp, body = get(appBase + "/greet?name=world")
-	if resp.StatusCode != http.StatusOK {
-		fail("/greet?name=world: got status %d, want 200", resp.StatusCode)
-	}
-	assertBody(body, `{"message":"Hi, world"}`)
+	assertNames(smoke.Get(appBase+"/greet").AssertStatus(http.StatusBadRequest), "name")
+	smoke.Get(appBase + "/greet?name=world").AssertStatus(http.StatusOK).AssertBody(`{"message":"Hi, world"}`)
 
-	// The marker check.sh greps: a green exit alone would also cover a process
-	// that shut down before the assertions ran.
-	fmt.Println("SMOKE OK")
 }
 
-// post sends body to /orders and returns the response and its body.
-func post(body string) (*http.Response, []byte) {
-	resp, err := http.Post(appBase+"/orders", "application/json", strings.NewReader(body)) //nolint:gosec // the example dials its own server
-	if err != nil {
-		fail("POST /orders %s: %v", body, err)
-	}
-	return read(resp)
+// order posts body to /orders.
+func order(body string) smoke.Resp {
+	return smoke.Post(appBase+"/orders", "application/json", body)
 }
 
-func get(url string) (*http.Response, []byte) {
-	resp, err := http.Get(url) //nolint:gosec // the example dials its own server
-	if err != nil {
-		fail("GET %s: %v", url, err)
+// assertNames checks that the 400 body is the validation shape and that field
+// is among the fields it names.
+func assertNames(resp smoke.Resp, field string) {
+	if !strings.Contains(resp.Body, `"error":"validation failed"`) || !strings.Contains(resp.Body, `"field":"`+field+`"`) {
+		smoke.Fail("body %s does not name field %q", resp.Body, field)
 	}
-	return read(resp)
-}
-
-func read(resp *http.Response) (*http.Response, []byte) {
-	body, _ := io.ReadAll(resp.Body)
-	_ = resp.Body.Close()
-	return resp, body
-}
-
-func assertStatus(resp *http.Response, want int, what string) {
-	if resp.StatusCode != want {
-		fail("%s: got status %d, want %d", what, resp.StatusCode, want)
-	}
-}
-
-// assertNames checks that the 400 body is the validation shape and that
-// field is among the fields it names.
-func assertNames(body []byte, field, what string) {
-	s := string(body)
-	if !strings.Contains(s, `"error":"validation failed"`) || !strings.Contains(s, `"field":"`+field+`"`) {
-		fail("%s: body %s does not name field %q", what, s, field)
-	}
-}
-
-func assertContains(body []byte, want, what string) {
-	if !strings.Contains(string(body), want) {
-		fail("%s: body %s does not contain %q", what, body, want)
-	}
-}
-
-func assertBody(got []byte, want string) {
-	if strings.TrimSpace(string(got)) != want {
-		fail("unexpected body: got %s want %s", got, want)
-	}
-}
-
-func fail(format string, args ...any) {
-	fmt.Fprintf(os.Stderr, "FAIL: "+format+"\n", args...)
-	os.Exit(1)
-}
-
-// init sets the working directory of the application to the directory where
-// this source file resides, so relative config loading works from any cwd.
-func init() {
-	var execDir string
-	_, filename, _, ok := runtime.Caller(0)
-	if ok {
-		execDir = filepath.Dir(filename)
-	}
-	if err := os.Chdir(execDir); err != nil {
-		panic(err)
-	}
-	workDir, err := os.Getwd()
-	if err != nil {
-		panic(err)
-	}
-	fmt.Println(workDir)
 }

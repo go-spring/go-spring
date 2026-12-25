@@ -1,6 +1,6 @@
 # starter-kitex Observability Example
 
-One Kitex call observed two ways, both installed by the `OptionsFunc` as native options: Prometheus
+One Kitex call observed two ways, both installed by the `Server` bean as native options: Prometheus
 metrics from `kitex-contrib/monitor-prometheus`, and OpenTelemetry tracing from
 `kitex-contrib/obs-opentelemetry` exported over OTLP to Jaeger. The starter and the service code
 know nothing about either backend.
@@ -9,19 +9,25 @@ know nothing about either backend.
 
 ## What it teaches
 
-**1. Observability is a `server.Option` in the `OptionsFunc`.** The starter builds a bare server;
-the function returns the two contrib suites, which the starter appends after the configured options:
+**1. Observability is a `server.Option` in the `Server` bean.** The starter builds a bare
+server; the Server bean passes the two contrib suites to `NewInstance`, which appends them
+after the configured options:
 
 ```go
-gs.Provide(func() StarterKitex.OptionsFunc {
-    return func(StarterKitex.Config) ([]server.Option, error) {
-        opts := []server.Option{
-            server.WithTracer(prometheus.NewServerTracer("127.0.0.1:9090", "/metrics",
-                prometheus.WithEnableGoCollector(true))),
-        }
-        return append(opts, tracing.NewServerSuite().Options()...), nil
-    }
-})
+gs.Provide(func() StarterKitex.Server { return apiServer{} }).Name("kitex")
+
+func (apiServer) Build(ctx context.Context, name string, config StarterKitex.Config, runtime *inbound.Runtime) (*StarterKitex.Instance, error) {
+	opts := []server.Option{
+		server.WithTracer(prometheus.NewServerTracer("127.0.0.1:9090", "/metrics",
+			prometheus.WithEnableGoCollector(true))),
+	}
+	opts = append(opts, tracing.NewServerSuite().Options()...)
+	instance, err := StarterKitex.NewInstance(config, opts...) // the configured options, then these
+	if err != nil {
+		return nil, err
+	}
+	return instance, echoservice.RegisterService(instance.Server, &EchoServiceImpl{})
+}
 ```
 
 **2. The Prometheus tracer serves its own HTTP endpoint.** `NewServerTracer(addr, path, opts...)`
@@ -66,7 +72,7 @@ itself instead of calling the generated `NewServer`, so the config enables
 
 - `idl/echo.thrift`: the service
 - `kitex_gen/`: the generated stubs
-- `main.go`: the extension functions, the handler and the self-test
+- `main.go`: the Server bean, the handler and the self-test
 - `docker-compose.yml`: Jaeger 1.76 with its OTLP gRPC collector on 4317
 
 ## Configuration

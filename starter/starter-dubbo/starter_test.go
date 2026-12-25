@@ -17,12 +17,14 @@
 package StarterDubbo
 
 import (
+	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
 
 	dubbo "dubbo.apache.org/dubbo-go/v3"
-	"dubbo.apache.org/dubbo-go/v3/server"
+	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/spring/gs"
 	"go-spring.org/stdlib/testing/assert"
 )
@@ -83,29 +85,75 @@ func TestNewClientUninitialized(t *testing.T) {
 	assert.Error(t, err).Matches("dubbo: create client")
 }
 
-// TestServerBeanRequiresRegisterFunc: a configured entry with no RegisterFunc
-// bean is a wiring error. The starter no longer skips such a server silently.
-func TestServerBeanRequiresRegisterFunc(t *testing.T) {
+// TestServerBeanNamed checks that an entry is served by the Server bean that
+// carries the entry's own name, and that the bean builds on the Assembly bean
+// it injects: the standard assembly constructs the native server.
+func TestServerBeanNamed(t *testing.T) {
 	path := writeNativeConfig(t, "dubbo:\n  application:\n    name: wiring\n")
 	err := gs.Configure(func(app gs.App) {
 		app.Property("spring.dubbo.global.config-file", path)
 		app.Property("spring.dubbo.server.api.addr", "127.0.0.1:20000")
 		app.Property("spring.dubbo.server.api.protocol", "tri")
-	}).Validate()
-	assert.Error(t, err).Matches("RegisterFunc")
-}
-
-// TestServerBeanWired: with a RegisterFunc bean the entry produces one server
-// bean, so a process that configures servers and registers services wires.
-func TestServerBeanWired(t *testing.T) {
-	path := writeNativeConfig(t, "dubbo:\n  application:\n    name: wiring\n")
-	err := gs.Configure(func(app gs.App) {
-		app.Property("spring.dubbo.global.config-file", path)
-		app.Property("spring.dubbo.server.api.addr", "127.0.0.1:20000")
-		app.Property("spring.dubbo.server.api.protocol", "tri")
-		app.Provide(func() RegisterFunc {
-			return func(string, *server.Server) error { return nil }
-		})
+		app.Provide(newAssemblyServer).Name("api")
 	}).Validate()
 	assert.That(t, err).Nil()
+}
+
+// TestServerBeanMissing checks that an entry with no Server bean of its own
+// fails validation; a bean named after some other entry does not count.
+func TestServerBeanMissing(t *testing.T) {
+	path := writeNativeConfig(t, "dubbo:\n  application:\n    name: wiring\n")
+	err := gs.Configure(func(app gs.App) {
+		app.Property("spring.dubbo.global.config-file", path)
+		app.Property("spring.dubbo.server.api.addr", "127.0.0.1:20000")
+		app.Property("spring.dubbo.server.api.protocol", "tri")
+		app.Provide(newAssemblyServer).Name("other")
+	}).Validate()
+	assert.Error(t, err).Matches("api")
+}
+
+// TestNewServer checks that the Server bean receives the entry's name and
+// config, that the result is a ServerStarter carrying both, and that a nil
+// instance or an error from the bean is reported.
+func TestNewServer(t *testing.T) {
+	var gotName, gotAddr string
+	bean := serverFunc(func(_ context.Context, name string, config ServerConfig, _ *inbound.Runtime) (*Instance, error) {
+		gotName, gotAddr = name, config.Addr
+		return &Instance{}, nil
+	})
+	got, err := newServer(&gs.ContextProvider{Context: context.Background()}, "api", ServerConfig{Addr: "127.0.0.1:8000", Protocol: "tri"}, bean, nil)
+	assert.That(t, err).Nil()
+	starter, ok := got.(*ServerStarter)
+	assert.That(t, ok).True()
+	assert.String(t, starter.name).Equal("api")
+	assert.That(t, starter.instance).NotNil()
+	assert.String(t, gotName).Equal("api")
+	assert.String(t, gotAddr).Equal("127.0.0.1:8000")
+
+	nilBean := serverFunc(func(_ context.Context, _ string, _ ServerConfig, _ *inbound.Runtime) (*Instance, error) {
+		return nil, nil
+	})
+	_, err = newServer(&gs.ContextProvider{Context: context.Background()}, "api", ServerConfig{}, nilBean, nil)
+	assert.Error(t, err).Matches("nil instance")
+
+	failingBean := serverFunc(func(_ context.Context, _ string, _ ServerConfig, _ *inbound.Runtime) (*Instance, error) {
+		return nil, errors.New("boom")
+	})
+	_, err = newServer(&gs.ContextProvider{Context: context.Background()}, "api", ServerConfig{}, failingBean, nil)
+	assert.Error(t, err).Matches("boom")
+}
+
+// serverFunc adapts a function to the Server interface for tests.
+type serverFunc func(ctx context.Context, name string, config ServerConfig, runtime *inbound.Runtime) (*Instance, error)
+
+func (f serverFunc) Build(ctx context.Context, name string, config ServerConfig, runtime *inbound.Runtime) (*Instance, error) {
+	return f(ctx, name, config, runtime)
+}
+
+// newAssemblyServer is a Server bean in the standard shape: it injects the
+// Assembly bean and runs the standard assembly, registering nothing.
+func newAssemblyServer(a *Assembly) Server {
+	return serverFunc(func(_ context.Context, name string, config ServerConfig, _ *inbound.Runtime) (*Instance, error) {
+		return a.NewServer(name, config)
+	})
 }

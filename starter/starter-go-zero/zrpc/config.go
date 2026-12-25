@@ -47,7 +47,7 @@ type Config struct {
 	//
 	// The file is the one path for RpcServerConf. There is no second,
 	// code-level mirror of its fields; TLS and other grpc.ServerOptions are
-	// native code and come from [OptionsFunc].
+	// native code the [Server] bean hands to [NewInstance].
 	ConfigFile string `value:"${config-file:=}"`
 }
 

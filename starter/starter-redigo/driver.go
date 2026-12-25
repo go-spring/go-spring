@@ -23,8 +23,8 @@ import (
 	"time"
 
 	"github.com/gomodule/redigo/redis"
-	"go-spring.org/cloud/governance"
 	"go-spring.org/cloud/governance/capability/label"
+	"go-spring.org/cloud/governance/dataplane/outbound"
 	"go-spring.org/cloud/governance/dataplane/outbound/connpool"
 	"go-spring.org/cloud/governance/dataplane/outbound/loadbalance"
 	gredis "go-spring.org/cloud/redis"
@@ -67,7 +67,7 @@ import (
 // afterwards. It is one object rather than a parameter per capability so this
 // interface — which every company driver implements — stays stable as
 // capabilities are added; a driver that has no use for one of its facilities
-// simply ignores it. A hand-built client (an example, a test) must supply a
+// simply ignores it. A hand-built client (an examples/load/wiring_test.go, a test) must supply a
 // runtime holding a [resilience.Manager]; a nil one is a construction error.
 //
 // name is the config entry's key (spring.redis.<name>), passed as an argument rather
@@ -75,9 +75,12 @@ import (
 // properties, and the instance name is the map key, not a value in it. Every
 // Driver constructor in this project takes it whether or not a given
 // implementation uses it, so a custom driver always has the instance's
-// identity at hand — for its own logs, errors or labels.
+// identity at hand. name is OPAQUE to the driver: use it for logs, errors and
+// labels, and pass it down to what it builds — but never branch on it.
+// Per-instance differences belong in [Config]; picking another implementation
+// belongs to the entry's ${driver} key.
 type Driver interface {
-	CreateClient(ctx context.Context, name string, c Config, runtime *governance.Runtime) (*gredis.Client, error)
+	CreateClient(ctx context.Context, name string, config Config, runtime *outbound.Runtime) (*gredis.Client, error)
 }
 
 // DefaultDriver is the default implementation of the Driver interface.
@@ -86,16 +89,16 @@ type DefaultDriver struct{}
 // CreateClient creates a new Redis pool based on the provided configuration.
 //
 // When in-process discovery applies (a service name is set and the process is
-// not in mesh mode), the address is not c.Addr but whatever the runtime's
-// governed chain picks: [governance.Runtime.DiscoveryChain] resolves the
-// backend c.Discovery names, registers the chain under the instance's label,
+// not in mesh mode), the address is not config.Addr but whatever the runtime's
+// governed chain picks: [outbound.Runtime.DiscoveryChain] resolves the
+// backend config.Discovery names, registers the chain under the instance's label,
 // and keeps the endpoint set fresh through the backend's watch. Every new
 // connection dials a live endpoint; combined with the pool block's MaxLifetime,
 // pooled connections recycle onto updated addresses without rebuilding the
-// pool. When c.ServiceName is empty (or mesh mode owns addressing), this is a
+// pool. When config.ServiceName is empty (or mesh mode owns addressing), this is a
 // plain Addr dial.
 //
-// The entry's ${discovery} label rides on the config (c.Discovery): the
+// The entry's ${discovery} label rides on the config (config.Discovery): the
 // runtime resolves it, failing construction when an entry routes by
 // service-name and the label names no bean.
 //
@@ -111,9 +114,9 @@ type DefaultDriver struct{}
 // governance, observation — so nothing reaches into it afterwards. A runtime
 // without a [resilience.Manager] is a construction error (ExecutorFor
 // panics), never a bare client.
-func (DefaultDriver) CreateClient(ctx context.Context, name string, c Config, runtime *governance.Runtime) (*gredis.Client, error) {
-	serviceLabel := label.ServiceLabel("redigo", c.ServiceName, c.Addr)
-	tlsConfig, err := c.TLS.BuildClient()
+func (DefaultDriver) CreateClient(ctx context.Context, name string, config Config, runtime *outbound.Runtime) (*gredis.Client, error) {
+	serviceLabel := label.ServiceLabel("redigo", config.ServiceName, config.Addr)
+	tlsConfig, err := config.TLS.BuildClient()
 	if err != nil {
 		return nil, errutil.Explain(err, "redis: build TLS")
 	}
@@ -128,8 +131,8 @@ func (DefaultDriver) CreateClient(ctx context.Context, name string, c Config, ru
 	// shape the call; mesh mode takes the static arm — the sidecar owns
 	// discovery+LB).
 	var picker loadbalance.Picker
-	if runtime.UsesDiscovery(c.ServiceName) {
-		lb, err := runtime.DiscoveryChain(ctx, "redigo", c.Discovery, c.ServiceName, c.Scheme)
+	if runtime.UsesDiscovery(config.ServiceName) {
+		lb, err := runtime.DiscoveryChain(ctx, "redigo", config.Discovery, config.ServiceName, config.Scheme)
 		if err != nil {
 			return nil, err
 		}
@@ -139,10 +142,10 @@ func (DefaultDriver) CreateClient(ctx context.Context, name string, c Config, ru
 		// deliberately ignored here (mesh mode) or absent, so an empty addr
 		// would otherwise surface as a cryptic "missing address" on the first
 		// command. Fail at construction with the standard wording.
-		if err := errutil.RequireField("redigo", "addr", c.Addr); err != nil {
+		if err := errutil.RequireField("redigo", "addr", config.Addr); err != nil {
 			return nil, err
 		}
-		sp, err := loadbalance.NewStaticPool(serviceLabel, c.Addr)
+		sp, err := loadbalance.NewStaticPool(serviceLabel, config.Addr)
 		if err != nil {
 			return nil, errutil.Explain(err, "redigo: fixed-address pool")
 		}
@@ -150,11 +153,11 @@ func (DefaultDriver) CreateClient(ctx context.Context, name string, c Config, ru
 	}
 
 	cpool, err := connpool.NewPool(connpool.PoolConfig[redisConn]{
-		Dial:        dialRaw(c, tlsConfig),
+		Dial:        dialRaw(config, tlsConfig),
 		CloseConn:   func(d redisConn) error { return d.conn.Close() },
-		MaxActive:   c.Pool.MaxActive,
-		MaxIdle:     c.Pool.MaxIdle,
-		MaxLifetime: c.Pool.MaxLifetime,
+		MaxActive:   config.Pool.MaxActive,
+		MaxIdle:     config.Pool.MaxIdle,
+		MaxLifetime: config.Pool.MaxLifetime,
 		// A connection the server closed while idle (Redis `timeout`, a
 		// restart) would otherwise fail the caller's first command after the
 		// idle window. A PING on borrow, only once the connection has sat idle
@@ -173,13 +176,13 @@ func (DefaultDriver) CreateClient(ctx context.Context, name string, c Config, ru
 	if err != nil {
 		return nil, err
 	}
-	term := &terminal{cpool: cpool, maxBatch: c.MaxBatchSize}
+	term := &terminal{cpool: cpool, maxBatch: config.MaxBatchSize}
 	return gredis.NewClient(runtime, gredis.ClientConfig{
 		System:       "redigo",
 		Service:      serviceLabel,
 		Picker:       picker,
-		Pool:         c.Pool,
-		TimeoutRetry: c.TimeoutRetry,
+		Pool:         config.Pool,
+		TimeoutRetry: config.TimeoutRetry,
 	}, term), nil
 }
 

@@ -22,9 +22,9 @@ import (
 	"testing"
 	"time"
 
-	"go-spring.org/cloud/governance"
 	"go-spring.org/cloud/governance/capability/matcher"
 	"go-spring.org/cloud/governance/capability/ratelimit"
+	"go-spring.org/cloud/governance/dataplane/outbound"
 	"go-spring.org/cloud/governance/dataplane/outbound/connpool"
 	clientfault "go-spring.org/cloud/governance/dataplane/outbound/fault"
 	"go-spring.org/cloud/governance/dataplane/outbound/resilience"
@@ -244,7 +244,7 @@ func TestStoreDoesNotLimitItself(t *testing.T) {
 	}
 
 	stub := &stubTerm{reply: 1} // the script grants
-	c := NewClient(&governance.Runtime{
+	c := NewClient(&outbound.Runtime{
 		Resilience:  m,
 		ClientFault: clientfault.NewManager(),
 		Traffic:     testProp,

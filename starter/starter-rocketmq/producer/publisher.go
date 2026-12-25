@@ -26,7 +26,7 @@ import (
 	"github.com/apache/rocketmq-client-go/v2"
 	"github.com/apache/rocketmq-client-go/v2/primitive"
 	"github.com/apache/rocketmq-client-go/v2/producer"
-	"go-spring.org/cloud/governance"
+	"go-spring.org/cloud/governance/dataplane/outbound"
 	"go-spring.org/cloud/governance/dataplane/outbound/chain"
 	"go-spring.org/cloud/messaging"
 	"go-spring.org/cloud/traffic"
@@ -61,7 +61,7 @@ func (p *Publisher) SetPublishWrapper(wrap func(InnerPublisher) InnerPublisher) 
 // newPublisher assembles one outbound instance: one started producer via the
 // optional Driver bean, then the producer head attached HERE at the direction
 // bean — identity over governance over the raw producer.
-func newPublisher(ctx *gs.ContextProvider, name string, c PublisherConfig, d Driver, runtime *governance.Runtime) (*Publisher, error) {
+func newPublisher(ctx *gs.ContextProvider, name string, c PublisherConfig, d Driver, runtime *outbound.Runtime) (*Publisher, error) {
 	p, err := d.CreateProducer(ctx.Context, name, c.ConnConfig, runtime,
 		producer.WithGroupName("go-spring-"+name))
 	if err != nil {

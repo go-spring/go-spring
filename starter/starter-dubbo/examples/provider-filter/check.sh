@@ -17,7 +17,7 @@ if ! grep -q "SMOKE OK" "${SMOKE_OUT}"; then
     exit 1
 fi
 
-# RunSmoke turns the SIGTERM the example sends itself into a graceful shutdown
+# smoke.Main turns the SIGTERM the example sends itself into a graceful shutdown
 # and a zero exit; the process is gone by now, so the listening port may no
 # longer accept connections.
 for port in 20002; do

@@ -29,9 +29,8 @@ import (
 	"os"
 	"strings"
 
-	"google.golang.org/grpc/grpclog"
-
 	"go-spring.org/log"
+	"google.golang.org/grpc/grpclog"
 )
 
 // Option configures the logger.

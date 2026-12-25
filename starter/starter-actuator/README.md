@@ -23,7 +23,7 @@ go get go-spring.org/starter-actuator
 
 ### 1. Import the package
 
-See [main.go](example/main.go).
+See [main.go](examples/basic/wiring_test.go/main.go).
 
 ```go
 import _ "go-spring.org/starter-actuator"
@@ -31,7 +31,7 @@ import _ "go-spring.org/starter-actuator"
 
 ### 2. Turn it on
 
-Add one key to your [config file](example/conf/app.properties):
+Add one key to your [config file](examples/basic/wiring_test.go/conf/app.properties):
 
 ```properties
 spring.actuator.addr=:9370
@@ -91,7 +91,7 @@ a startupProbe whose budget covers the worst-case boot; liveness only judges
 death and readiness only judges traffic. Probing readiness during boot has no
 consumer. So there is **no** early-answer / early-listen logic: the actuator's
 `Run` binds the listener and then blocks on `<-sig.TriggerAndWait()` before
-`Serve(ln)`, exactly like `SimpleHttpServer` (the bypass goroutine and the
+`Serve(ln)`, exactly like every `gs.Server` (the bypass goroutine and the
 `ready` flag were deleted — `Serve` is ready, and nothing consumes an earlier
 signal) (2026-10-03). During drain all three probes answer `503 OUT_OF_SERVICE`
 (liveness judges draining too); outside drain, liveness/startup have no
@@ -108,11 +108,12 @@ threshold and only readiness consults the indicators.
 | `/info` | Version info compiled into the binary (module path/version, Go version, git revision/time when built from a checkout). |
 | `/components` | The component catalog: every starter that declares a `starter.Component` component, with its claimed config prefixes and bound config types. Empty when no starter declares one. |
 | `/governance` | The convergence state of every linked control-plane root: its source, the version currently applied, the version last seen, and the reason when a push was rejected. Empty when no governance root is linked. |
+| `/refresh` | Every dynamically refreshed item's effective version — each config source and each governance root — with its source, version, state, last change time, and the outcome of the last refresh round it fired; plus the latest round derived across items. Filter by `?item=<name>`. Empty when no item reports. |
 | `/metrics` | Not served by this starter. If you import `starter-otel` with the Prometheus exporter, its scrape handler is mounted here — same port, one thing to monitor. |
 
 Health indicators are just beans: export anything as `health.Indicator` (a redis
 client, a db pool) and it is automatically folded into `/readyz`. No wiring, no
-import of this starter from your component. See the [example](example/main.go).
+import of this starter from your component. See the [examples/basic/wiring_test.go](examples/basic/wiring_test.go/main.go).
 
 ### Metrics mounting
 

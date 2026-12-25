@@ -23,7 +23,7 @@ import (
 	"testing"
 
 	"go-spring.org/cloud/discovery"
-	"go-spring.org/cloud/governance"
+	"go-spring.org/cloud/governance/dataplane/outbound"
 	gredis "go-spring.org/cloud/redis"
 	"go-spring.org/spring/gs"
 	"go-spring.org/stdlib/testing/assert"
@@ -36,9 +36,9 @@ type recordingDriver struct {
 	called bool
 }
 
-func (d *recordingDriver) CreateClient(ctx context.Context, name string, c Config, runtime *governance.Runtime) (*gredis.Client, error) {
+func (d *recordingDriver) CreateClient(ctx context.Context, name string, config Config, runtime *outbound.Runtime) (*gredis.Client, error) {
 	d.called = true
-	return DefaultDriver{}.CreateClient(ctx, name, c, runtime)
+	return DefaultDriver{}.CreateClient(ctx, name, config, runtime)
 }
 
 // TestDriverBeanDefault proves the bundled DefaultDriver is the single Driver
@@ -46,7 +46,7 @@ func (d *recordingDriver) CreateClient(ctx context.Context, name string, c Confi
 // under gs the Driver is never nil. The redigo pool dials lazily, so creating
 // the pool bean (NewClient) needs no live redis.
 func TestDriverBeanDefault(t *testing.T) {
-	gs.Web(false).Configure(func(app gs.App) {
+	gs.Configure(func(app gs.App) {
 		app.Property("spring.redis.cache.backend", "redigo")
 		app.Property("spring.redis.cache.addr", "127.0.0.1:6379")
 	}).RunTest(t, func(ts *struct {
@@ -70,7 +70,7 @@ func TestDriverBeanDefault(t *testing.T) {
 // ${driver} empty is ambiguous and fails — naming the candidates — until the
 // entry says which one to use.
 func TestOwnDriverMustBeNamed(t *testing.T) {
-	err := gs.Web(false).Configure(func(app gs.App) {
+	err := gs.Configure(func(app gs.App) {
 		app.Property("spring.redis.cache.backend", "redigo")
 		app.Property("spring.redis.cache.addr", "127.0.0.1:6379")
 		app.Provide(func() Driver { return &recordingDriver{} }).Name("corp")
@@ -88,7 +88,7 @@ func TestOwnDriverMustBeNamed(t *testing.T) {
 // one and the pool is assembled through exactly that one.
 func TestDriverBeanNamedSelection(t *testing.T) {
 	var first, second recordingDriver
-	gs.Web(false).Configure(func(app gs.App) {
+	gs.Configure(func(app gs.App) {
 		app.Property("spring.redis.cache.backend", "redigo")
 		app.Property("spring.redis.cache.addr", "127.0.0.1:6379")
 		app.Property("spring.redis.cache.driver", "corp")
@@ -114,9 +114,9 @@ type captureDriver struct {
 	got discovery.Discovery
 }
 
-func (d *captureDriver) CreateClient(ctx context.Context, name string, c Config, runtime *governance.Runtime) (*gredis.Client, error) {
-	d.got, _ = runtime.Directory.Get(c.Discovery)
-	return DefaultDriver{}.CreateClient(ctx, name, c, runtime)
+func (d *captureDriver) CreateClient(ctx context.Context, name string, config Config, runtime *outbound.Runtime) (*gredis.Client, error) {
+	d.got, _ = runtime.Directory.Get(config.Discovery)
+	return DefaultDriver{}.CreateClient(ctx, name, config, runtime)
 }
 
 // TestDiscoveryFromEntry pins the per-entry citation: the instance's own
@@ -125,7 +125,7 @@ func (d *captureDriver) CreateClient(ctx context.Context, name string, c Config,
 func TestDiscoveryFromEntry(t *testing.T) {
 	backend := discovery.NewStaticDiscovery()
 	captured := &captureDriver{}
-	gs.Web(false).Configure(func(app gs.App) {
+	gs.Configure(func(app gs.App) {
 		app.Property("spring.redis.cache.backend", "redigo")
 		app.Property("spring.redis.cache.service-name", "cache-svc")
 		app.Property("spring.redis.cache.discovery", "main")
@@ -149,7 +149,7 @@ func TestDiscoveryFromEntry(t *testing.T) {
 // let it through.
 type failingDriver struct{ err error }
 
-func (d failingDriver) CreateClient(context.Context, string, Config, *governance.Runtime) (*gredis.Client, error) {
+func (d failingDriver) CreateClient(context.Context, string, Config, *outbound.Runtime) (*gredis.Client, error) {
 	return nil, d.err
 }
 

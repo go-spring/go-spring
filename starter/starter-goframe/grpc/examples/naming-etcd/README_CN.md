@@ -13,8 +13,8 @@
 **2. 服务名来自配置。** 两个条目设置相同的 `spring.goframe-grpc.<name>.name`；
 它们注册的、客户端请求的都是这个名字。
 
-**3. 实例身份来自条目名。** `RegisterFunc` 收到 `instance-a` / `instance-b` 并回显，
-证明两个端点都应答过。
+**3. 实例身份来自条目名。** 同一个 server 类型注册到两个条目名下，每个 `Server` bean 收到
+`instance-a` / `instance-b` 并把名字当标签回显（bean 对 name 只能这么用），证明两个端点都应答过。
 
 **4. 停机时注销。** 示例断言容器停止后两个键都不存在且两个监听器都已关闭。
 

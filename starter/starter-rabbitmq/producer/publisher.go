@@ -26,7 +26,7 @@ import (
 	"sync"
 
 	amqp "github.com/rabbitmq/amqp091-go"
-	"go-spring.org/cloud/governance"
+	"go-spring.org/cloud/governance/dataplane/outbound"
 	"go-spring.org/cloud/governance/dataplane/outbound/chain"
 	"go-spring.org/cloud/messaging"
 	"go-spring.org/cloud/traffic"
@@ -66,7 +66,7 @@ type Publisher struct {
 
 // newPublisher assembles one outbound instance: the connection (via the
 // optional Driver bean), then the opt-in startup probe over it.
-func newPublisher(ctx *gs.ContextProvider, name string, c PublisherConfig, d Driver, runtime *governance.Runtime) (*Publisher, error) {
+func newPublisher(ctx *gs.ContextProvider, name string, c PublisherConfig, d Driver, runtime *outbound.Runtime) (*Publisher, error) {
 	conn, err := d.CreateConn(ctx.Context, name, c, runtime)
 	if err != nil {
 		return nil, err

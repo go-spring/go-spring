@@ -18,16 +18,24 @@ package StarterHertz
 
 import (
 	"context"
-	"errors"
-	"fmt"
+	"crypto/rand"
+	"crypto/rsa"
+	"crypto/tls"
+	"crypto/x509"
+	"crypto/x509/pkix"
+	"encoding/pem"
+	"math/big"
 	"net"
 	"net/http"
+	"os"
+	"path/filepath"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/cloudwego/hertz/pkg/app"
 	"github.com/cloudwego/hertz/pkg/common/ut"
+	"go-spring.org/cloud/security"
 	"go-spring.org/spring/gs"
 	"go-spring.org/stdlib/testing/assert"
 )
@@ -54,97 +62,42 @@ func freeAddr(t *testing.T) string {
 	return addr
 }
 
-// pingRoute mounts the one route the lifecycle tests call.
-func pingRoute(_ string, s *Server) error {
-	s.Hertz().GET("/ping", func(_ context.Context, c *app.RequestContext) {
-		c.String(http.StatusOK, "pong")
-	})
-	return nil
-}
-
-// TestNewServerMountsRoutes: the register function runs at construction on the
-// engine the standard assembly built, with the instance name it was handed.
-func TestNewServerMountsRoutes(t *testing.T) {
-	svr, err := NewServer("api", Config{Addr: "127.0.0.1:0"}, func(name string, s *Server) error {
-		s.Hertz().GET("/ping", func(_ context.Context, c *app.RequestContext) {
-			c.String(http.StatusOK, "pong/"+name)
-		})
-		return nil
-	})
+// TestNewInstance checks the returned instance: the configured address, no
+// TLS unless enabled, and a working engine.
+func TestNewInstance(t *testing.T) {
+	instance, err := NewInstance(newTestConfig("127.0.0.1:0"))
 	assert.That(t, err).Nil()
-	w := ut.PerformRequest(svr.Hertz().Engine, http.MethodGet, "/ping", nil)
-	assert.String(t, w.Body.String()).Equal("pong/api")
+	assert.String(t, instance.Addr).Equal("127.0.0.1:0")
+	instance.Hertz.GET("/ping", func(_ context.Context, c *app.RequestContext) { c.String(http.StatusOK, "pong") })
+	w := ut.PerformRequest(instance.Hertz.Engine, http.MethodGet, "/ping", nil)
+	assert.That(t, w.Code).Equal(http.StatusOK)
+	assert.String(t, w.Body.String()).Equal("pong")
 }
 
-// TestNewServerRegisterError: a failing RegisterFunc is a construction error,
-// so a broken registration stops startup instead of surfacing on the first
-// request.
-func TestNewServerRegisterError(t *testing.T) {
-	_, err := NewServer("api", Config{Addr: "127.0.0.1:0"}, func(string, *Server) error {
-		return errors.New("boom")
-	})
-	assert.Error(t, err).Matches("register routes")
+// TestNewInstanceTLSMisconfigured checks that invalid TLS settings fail
+// construction.
+func TestNewInstanceTLSMisconfigured(t *testing.T) {
+	cfg := newTestConfig("127.0.0.1:0")
+	cfg.TLS.Enabled = true
+	_, err := NewInstance(cfg)
+	assert.Error(t, err).Matches("hertz: build TLS")
 }
 
-// TestServerRunAddrRejected: the engine binds its port inside Run, not at
-// construction, and reports an address it cannot listen on by panicking rather
-// than by returning an error — a port another listener already holds is the
-// case an application actually hits. Go-Spring's runtime recovers a server
-// panic and shuts the application down, so the effect is a failed startup; the
-// test pins the mechanism so a hertz upgrade that turns it into an error is
-// noticed.
-func TestServerRunAddrRejected(t *testing.T) {
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
-	assert.That(t, err).Nil()
-	addr := ln.Addr().String()
-	defer ln.Close()
-
-	svr, err := NewServer("busy", Config{Addr: addr}, pingRoute)
-	assert.That(t, err).Nil()
-
-	panicked := make(chan any, 1)
-	go func() {
-		defer func() { panicked <- recover() }()
-		_ = svr.Run(context.Background(), firedSignal{})
-	}()
-	select {
-	case r := <-panicked:
-		assert.That(t, r).NotNil()
-		assert.Error(t, errors.New(fmt.Sprint(r))).Matches("address already in use")
-	case <-time.After(10 * time.Second):
-		t.Fatal("Run neither panicked nor returned on a busy port")
-	}
-}
-
-// TestServerRunStop verifies the lifecycle skeleton: Run binds the configured
-// address and serves, keeps running while serving, and Stop makes Run return
-// nil. The routes an application mounts are covered by TestNewServerMountsRoutes.
-func TestServerRunStop(t *testing.T) {
+// TestServerStarterRunStop checks that Run serves until Stop returns it to nil.
+func TestServerStarterRunStop(t *testing.T) {
 	addr := freeAddr(t)
-	svr, err := NewServer("test", Config{Addr: addr}, pingRoute)
+	instance, err := NewInstance(newTestConfig(addr))
 	assert.That(t, err).Nil()
+	server := NewServerStarter("test", instance)
 
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
+	ctx := context.Background()
 	done := make(chan error, 1)
-	go func() { done <- svr.Run(ctx, firedSignal{}) }()
+	go func() { done <- server.Run(ctx, firedSignal{}) }()
 	var stopOnce sync.Once
-	stop := func() { stopOnce.Do(func() { _ = svr.Stop(context.Background()) }) }
+	stop := func() { stopOnce.Do(func() { _ = server.Stop(context.Background()) }) }
 	defer stop()
 
-	// The engine binds the listener in its own goroutine; wait for it.
-	deadline := time.Now().Add(10 * time.Second)
-	for {
-		conn, err := net.DialTimeout("tcp", addr, 200*time.Millisecond)
-		if err == nil {
-			_ = conn.Close()
-			break
-		}
-		if time.Now().After(deadline) {
-			t.Fatalf("hertz server never listened on %s", addr)
-		}
-		time.Sleep(50 * time.Millisecond)
-	}
+	waitListening(t, addr)
 
 	select {
 	case err := <-done:
@@ -159,4 +112,118 @@ func TestServerRunStop(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("Run did not return after Stop")
 	}
+}
+
+// TestServerStarterMTLS checks that ca-file requires and verifies a client
+// certificate, while a client presenting the trusted certificate gets a 200.
+func TestServerStarterMTLS(t *testing.T) {
+	dir := t.TempDir()
+	certPath, keyPath := writeTLSPair(t, dir)
+	addr := freeAddr(t)
+
+	cfg := newTestConfig(addr)
+	cfg.TLS = security.TLSConfig{
+		Enabled:  true,
+		CertFile: certPath,
+		KeyFile:  keyPath,
+		CAFile:   certPath, // the self-signed cert doubles as its own CA
+	}
+	instance, err := NewInstance(cfg)
+	assert.That(t, err).Nil()
+	instance.Hertz.GET("/ping", func(_ context.Context, c *app.RequestContext) { c.String(http.StatusOK, "pong") })
+	server := NewServerStarter("mtls", instance)
+
+	ctx := context.Background()
+	done := make(chan error, 1)
+	go func() { done <- server.Run(ctx, firedSignal{}) }()
+	var stopOnce sync.Once
+	stop := func() { stopOnce.Do(func() { _ = server.Stop(context.Background()) }) }
+	defer stop()
+
+	caPEM, err := os.ReadFile(certPath)
+	assert.That(t, err).Nil()
+	pool := x509.NewCertPool()
+	assert.That(t, pool.AppendCertsFromPEM(caPEM)).True()
+	pair, err := tls.LoadX509KeyPair(certPath, keyPath)
+	assert.That(t, err).Nil()
+
+	waitListening(t, addr)
+
+	// Without a client certificate the mTLS handshake fails.
+	noCert := &http.Client{
+		Transport: &http.Transport{TLSClientConfig: &tls.Config{RootCAs: pool, ServerName: "127.0.0.1"}},
+		Timeout:   5 * time.Second,
+	}
+	_, err = noCert.Get("https://" + addr + "/ping")
+	assert.That(t, err).NotNil()
+
+	// With the trusted client certificate the request succeeds.
+	withCert := &http.Client{
+		Transport: &http.Transport{
+			TLSClientConfig: &tls.Config{
+				RootCAs:      pool,
+				ServerName:   "127.0.0.1",
+				Certificates: []tls.Certificate{pair},
+			},
+		},
+		Timeout: 5 * time.Second,
+	}
+	resp, err := withCert.Get("https://" + addr + "/ping")
+	assert.That(t, err).Nil()
+	defer resp.Body.Close()
+	assert.That(t, resp.StatusCode).Equal(http.StatusOK)
+
+	stop()
+	select {
+	case err := <-done:
+		assert.That(t, err).Nil()
+	case <-time.After(5 * time.Second):
+		t.Fatal("Run did not return after Stop")
+	}
+}
+
+// waitListening blocks until addr accepts a TCP connection. Hertz binds the
+// listener inside Run, after the ready signal, so this is how a test knows
+// the server is up.
+func waitListening(t *testing.T, addr string) {
+	t.Helper()
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		conn, err := net.DialTimeout("tcp", addr, 200*time.Millisecond)
+		if err == nil {
+			_ = conn.Close()
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("hertz server never listened on %s", addr)
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+}
+
+// writeTLSPair writes a self-signed RSA cert/key pair for TLS tests.
+func writeTLSPair(t *testing.T, dir string) (certPath, keyPath string) {
+	t.Helper()
+	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	assert.That(t, err).Nil()
+	tmpl := &x509.Certificate{
+		SerialNumber:          big.NewInt(1),
+		Subject:               pkix.Name{CommonName: "127.0.0.1"},
+		IPAddresses:           []net.IP{net.ParseIP("127.0.0.1")},
+		DNSNames:              []string{"127.0.0.1", "localhost"},
+		NotBefore:             time.Now().Add(-time.Hour),
+		NotAfter:              time.Now().Add(time.Hour),
+		KeyUsage:              x509.KeyUsageDigitalSignature | x509.KeyUsageCertSign | x509.KeyUsageKeyEncipherment,
+		ExtKeyUsage:           []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth, x509.ExtKeyUsageClientAuth},
+		IsCA:                  true,
+		BasicConstraintsValid: true,
+	}
+	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &key.PublicKey, key)
+	assert.That(t, err).Nil()
+
+	certPath = filepath.Join(dir, "cert.pem")
+	keyPath = filepath.Join(dir, "key.pem")
+	assert.That(t, os.WriteFile(certPath, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}), 0o600)).Nil()
+	assert.That(t, os.WriteFile(keyPath, pem.EncodeToMemory(&pem.Block{Type: "RSA PRIVATE KEY", Bytes: x509.MarshalPKCS1PrivateKey(key)}), 0o600)).Nil()
+	return certPath, keyPath
 }

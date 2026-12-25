@@ -21,7 +21,6 @@ import (
 	"testing"
 
 	"go-spring.org/cloud/experimental/session"
-
 	"go-spring.org/spring/gs"
 	"go-spring.org/stdlib/testing/assert"
 	"golang.org/x/oauth2"
@@ -32,7 +31,7 @@ import (
 // wired to the provider its provider key names. Constructing it is lazy — no
 // token endpoint is dialed until the first call.
 func TestEntryRegistersClient(t *testing.T) {
-	gs.Web(false).Configure(func(app gs.App) {
+	gs.Configure(func(app gs.App) {
 		app.Property("spring.security.oauth2.client.provider.corp.token-uri", "http://127.0.0.1:1/oauth/token")
 		app.Property("spring.security.oauth2.client.registration.downstream.provider", "corp")
 		app.Property("spring.security.oauth2.client.registration.downstream.client-id", "demo-client")
@@ -57,7 +56,7 @@ func TestEntryRegistersClient(t *testing.T) {
 // TestPublicRegistration proves a registration without a secret is a public
 // client: the bean exists, but it carries no application token source.
 func TestPublicRegistration(t *testing.T) {
-	gs.Web(false).Configure(func(app gs.App) {
+	gs.Configure(func(app gs.App) {
 		app.Property("spring.security.oauth2.client.provider.corp.token-uri", "http://127.0.0.1:1/oauth/token")
 		app.Property("spring.security.oauth2.client.registration.spa.provider", "corp")
 		app.Property("spring.security.oauth2.client.registration.spa.client-id", "spa")
@@ -73,7 +72,7 @@ func TestPublicRegistration(t *testing.T) {
 // TestInertWithoutConfig locks the enable switch: importing the starter with no
 // entry registers nothing.
 func TestInertWithoutConfig(t *testing.T) {
-	gs.Web(false).RunTest(t, func(ts *struct {
+	gs.RunTest(t, func(ts *struct {
 		Client *Client `autowire:"?"`
 	}) {
 		if ts.Client != nil {
@@ -86,12 +85,12 @@ func TestInertWithoutConfig(t *testing.T) {
 // needs an issuer or a token endpoint, and a registration's provider key must
 // name an existing provider.
 func TestWiringErrors(t *testing.T) {
-	err := gs.Web(false).Configure(func(app gs.App) {
+	err := gs.Configure(func(app gs.App) {
 		app.Property("spring.security.oauth2.client.provider.corp.authorization-uri", "http://127.0.0.1:1/a")
 	}).Validate()
 	assert.Error(t, err).Matches("one of issuer-uri or token-uri")
 
-	err = gs.Web(false).Configure(func(app gs.App) {
+	err = gs.Configure(func(app gs.App) {
 		app.Property("spring.security.oauth2.client.registration.downstream.provider", "nowhere")
 		app.Property("spring.security.oauth2.client.registration.downstream.client-id", "demo")
 	}).Validate()
@@ -103,11 +102,11 @@ func TestWiringErrors(t *testing.T) {
 // *session.Manager (an in-process store when no session backend is
 // imported), configured from the login keys.
 func TestLoginWiring(t *testing.T) {
-	gs.Web(false).Configure(func(app gs.App) {
+	gs.Configure(func(app gs.App) {
 		app.Property("spring.security.oauth2.client.provider.corp.issuer-uri", wiringProvider.URL)
 		app.Property("spring.security.oauth2.client.registration.login.provider", "corp")
 		app.Property("spring.security.oauth2.client.registration.login.client-id", "spa")
-		app.Property("spring.security.oauth2.client.registration.login.redirect-uri", "https://app.example.com/callback")
+		app.Property("spring.security.oauth2.client.registration.login.redirect-uri", "https://app.examples/basic/wiring_test.go.com/callback")
 		app.Property("spring.security.oauth2.client.registration.login.login-path", "/login")
 		app.Property("spring.security.oauth2.client.login.cookie-name", "SID")
 		app.Property("spring.security.oauth2.client.login.idle-timeout", "5m")
@@ -128,11 +127,11 @@ func TestLoginWiring(t *testing.T) {
 // TestCustomManagerDisplacesDefault proves an application's own
 // *session.Manager wins over the starter's default.
 func TestCustomManagerDisplacesDefault(t *testing.T) {
-	gs.Web(false).Configure(func(app gs.App) {
+	gs.Configure(func(app gs.App) {
 		app.Property("spring.security.oauth2.client.provider.corp.issuer-uri", wiringProvider.URL)
 		app.Property("spring.security.oauth2.client.registration.login.provider", "corp")
 		app.Property("spring.security.oauth2.client.registration.login.client-id", "spa")
-		app.Property("spring.security.oauth2.client.registration.login.redirect-uri", "https://app.example.com/callback")
+		app.Property("spring.security.oauth2.client.registration.login.redirect-uri", "https://app.examples/basic/wiring_test.go.com/callback")
 		app.Property("spring.security.oauth2.client.registration.login.login-path", "/login")
 		app.Provide(func() *session.Manager {
 			m, err := session.NewManager(session.NewMemory(), session.Options{CookieName: "MINE"}, nil)

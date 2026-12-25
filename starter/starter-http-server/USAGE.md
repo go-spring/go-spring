@@ -2,31 +2,26 @@
 
 [English](USAGE.md) | [中文](USAGE_CN.md)
 
-Anchored on the self-verifying [example](example/main.go) (`./check.sh`
+Anchored on the self-verifying [examples/basic/wiring_test.go](examples/basic/wiring_test.go/main.go) (`./check.sh`
 exits 0).
 
 ## 1. Quick start
 
-No external dependencies. It decorates the framework's built-in server:
+No external dependencies:
 
 ```
 go get go-spring.org/starter-http-server
 ```
 
 ```properties
-# conf/app.properties — the server itself is gs's, not this starter's
-spring.http.server.addr=:9090
+# conf/app.properties — one net/http server instance, built by the Server bean below
+spring.http.api.addr=127.0.0.1:9090
 ```
 
 ```go
-gs.Provide(func(v security.TokenValidator) *gs.HttpServeMux {
-    mux := http.NewServeMux()
-    mux.Handle("/api/me", httpsvr.Chain(
-        httpsvr.Authenticate(v, true),
-        httpsvr.Authorize("orders:read"),
-    )(http.HandlerFunc(me)))
-    return &gs.HttpServeMux{Handler: mux}
-})
+gs.Provide(func() StarterHTTPServer.Server { return apiServer{} }).Name("api")
+// apiServer.Build: NewInstance, then the routes on s.ServeMux, each wrapped by
+// the Chain below.
 ```
 
 The token comes from an injected `security.TokenValidator` (contributed by
@@ -35,12 +30,16 @@ or from your own implementation.
 
 ## 2. Configuration
 
-This starter has no configuration keys of its own. The server-side keys
-(`spring.http.server.addr` / `readTimeout` / `writeTimeout` / `idleTimeout`)
-belong to `gs`; see the spring documentation.
+The server keys are `spring.http.<name>.addr` (required), `read-timeout`,
+`write-timeout`, `idle-timeout` and the `tls` block; see the README.
 
 ## 3. API
 
+- `Server` / `NewInstance` / `Instance.ServeMux` / `ServerStarter` — the server
+  seam, identical in shape to every other server starter. Every entry
+  `spring.http.<name>` requires one `Server` bean named `<name>`; its `Build`
+  calls `NewInstance` and registers routes on `Instance.ServeMux`, and
+  middleware is set through `Instance.HTTPServer.Handler`.
 - `Chain(ms ...Middleware) Middleware` — composes middlewares, outermost first;
   the canonical order is `Chain(CORS, CSRF, Authenticate, Authorize)`.
 - `Authenticate(v security.TokenValidator, required bool)` — with no token,
@@ -49,8 +48,8 @@ belong to `gs`; see the spring documentation.
 - `Authorize(authorities ...string)` — anonymous yields 401; an authenticated
   caller missing any required authority yields 403; with no arguments it only
   requires an authenticated caller.
-- `ServerPolicy(label, mgr) (Middleware, error)` — inbound admission, and the request's span +
-  metrics + access log (both ride the same executor); see §4.
+- `ServerPolicy(label, rt) (Middleware, error)` — inbound admission, and the request's span +
+  metrics + access log; see §4.
 - `CORS(CORSConfig)` / `CSRF(CSRFConfig)` — see the constraints in
   [cloud/security DESIGN](../../cloud/security/README.md) (wildcard ×
   credentials, double-submit cookie).
@@ -58,18 +57,15 @@ belong to `gs`; see the spring documentation.
 ## 4. Operations
 
 The security middlewares emit no logs or metrics; observability comes from the
-server side and from governance (`the policy roots`). The CSRF cookie/header names default
+server side and from governance. The CSRF cookie/header names default
 to `csrf_token` / `X-CSRF-Token`, matching the gin and echo shells.
 
-A request's signals come from `ServerPolicy` — the same division every other
-starter uses: the middleware **declares** what the request is, and the resilience
-emitter produces the signals from that declaration. (An earlier opt-in
-`Observe()` middleware built the span and the instruments itself; it is gone,
-because two middlewares each holding an executor meant two ways to be observed
-and one way to be admitted.)
+A request's signals come from `ServerPolicy`: the middleware declares what the
+request is, and the resilience emitter produces the signals from that
+declaration.
 
 ```go
-admit, err := httpsvr.ServerPolicy("http-server::9090", mgr)
+admit, err := httpsvr.ServerPolicy("http-server::9090", rt)
 if err != nil {
     return err
 }
@@ -92,7 +88,7 @@ One request produces:
   `http.request.method`, `url.path`, `http.response.status_code`, `status` and
   `duration_ms`; a 5xx is a Warn line.
 
-The names deliberately match the gin/echo/hertz HTTP family, so an application
+The names match the gin/echo/hertz HTTP family, so an application
 switching between the stdlib server and gin keeps the same dashboards. The span
 and the metrics ride the OTel globals starter-otel installs; without it they are
 no-ops and only the access log is written.
@@ -101,6 +97,6 @@ no-ops and only the access log is written.
 
 | Measure | Value |
 |---------|-------|
-| Own configuration keys | 0 |
+| Own configuration keys | `spring.http.<name>.addr`, `read-timeout`, `write-timeout`, `idle-timeout`, `tls.*` |
 | External dependencies | 0 |
-| Beans | 0 (a pure library) |
+| Beans | one `gs.Server` per configured entry, built by the application's `Server` bean |

@@ -115,7 +115,7 @@ type TokenValidator interface {
 
 // ValidatorFunc adapts a plain function to [TokenValidator], the way
 // [http.HandlerFunc] adapts a function to [http.Handler]. A caller that has no
-// state to carry — a test double, an example, a one-off rule — writes the
+// state to carry — a test double, an examples/basic/wiring_test.go, a one-off rule — writes the
 // verification inline instead of declaring a type for it.
 type ValidatorFunc func(ctx context.Context, token string) (*Authentication, error)
 

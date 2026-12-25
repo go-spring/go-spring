@@ -21,8 +21,8 @@
 // table.
 //
 // It is deliberately narrow in scope. In a Kubernetes deployment the standard
-// aggregate-monitoring story is Prometheus + Grafana (see contrib/observability
-// in this repo) — that path gives history, alerting, and rich dashboards, and
+// aggregate-monitoring story is Prometheus + Grafana (see
+// starter/starter-dubbo/examples/observability-stack in this repo) — that path gives history, alerting, and rich dashboards, and
 // is the recommended default. This starter targets the case where that stack
 // is unavailable or overkill: on-prem clusters without Prometheus, ad-hoc
 // bring-up of a new environment, or quick local inspection of a handful of

@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"github.com/hashicorp/consul/api"
+	"go-spring.org/cloud/actuator/refresh"
 	"go-spring.org/cloud/observability/conf"
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
@@ -36,7 +37,9 @@ import (
 // bridge. The controller holds it as a field and contributes the client
 // cache and the load path, each under its own mutex.
 type watchCore struct {
-	mu       sync.Mutex
+	mu      sync.Mutex
+	tracker *refresh.Tracker
+	// listened is the dedup set of registered watches.
 	listened map[string]struct{}
 
 	// ctx is the watch generation: Close cancels it — aborting every blocking
@@ -52,6 +55,7 @@ type watchCore struct {
 func newWatchCore() watchCore {
 	ctx, cancel := context.WithCancel(context.Background())
 	return watchCore{
+		tracker:  refresh.NewTracker("config"),
 		listened: map[string]struct{}{},
 		ctx:      ctx,
 		cancel:   cancel,
@@ -102,7 +106,7 @@ func (w *watchCore) registerWatch(cli consulClient, cs configSource, optional bo
 
 	goutil.Go(ctx, func(ctx context.Context) {
 		defer wg.Done()
-		watchLoop(ctx, cli, cs, optional, since)
+		watchLoop(ctx, cli, cs, optional, since, w.tracker)
 	}, goutil.InheritCancel)
 }
 
@@ -126,7 +130,7 @@ const failLogInterval = 5 * time.Minute
 // watchLoop runs the blocking-query loop for a single KV path. Errors retry
 // visibly-but-throttled: a failure logs a warning, then one warning every
 // failLogEvery consecutive failures, and recovery logs once at info.
-func watchLoop(ctx context.Context, cli consulClient, cs configSource, optional bool, since uint64) {
+func watchLoop(ctx context.Context, cli consulClient, cs configSource, optional bool, since uint64, tracker *refresh.Tracker) {
 	// Resume from the index the initial read observed: the first query then
 	// reports any change after that read instead of folding it into the
 	// baseline and losing it. since == 0 means no index was observed (the read
@@ -225,9 +229,10 @@ func watchLoop(ctx context.Context, cli consulClient, cs configSource, optional 
 
 			log.Info(rctx, starterTag, "consul kv changed, triggering refresh")
 
-			_ = conf.Refresh(rctx, func(ctx context.Context) error {
+			err := conf.Refresh(rctx, func(ctx context.Context) error {
 				return gs.RefreshProperties(ctx)
 			})
+			tracker.Triggered(cs.display, err)
 		}
 	}
 }

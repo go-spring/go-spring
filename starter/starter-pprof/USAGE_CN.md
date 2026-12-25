@@ -1,7 +1,7 @@
 # starter-pprof 使用说明 — 参考手册
 
 详细使用参考。概览见 [README.md](README.md)。所有行为声明均经 starter 源码核对
-(`starter.go`、`pprof.go`)并锚定可自断言的 [example/](example/)(`example/check.sh`,
+(`starter.go`、`pprof.go`)并锚定可自断言的 [examples/basic/wiring_test.go/](examples/basic/wiring_test.go/)(`examples/basic/wiring_test.go/check.sh`,
 零外部依赖)。**profiling 语义(profile 类型、`go tool pprof` 用法)见
 [Go 标准库文档](https://pkg.go.dev/net/http/pprof)**——以下全部是 go-spring 增量:
 server 接线、启停开关、鉴权。
@@ -16,7 +16,7 @@ HavingValue("true").MatchIfMissing()`(starter.go:28-29)。这是仓库唯一刻�
 
 ## 1. 完整工程示例
 
-一个在 loopback 上暴露受保护 pprof 端点的服务。文件树(与 `example/` 同构):
+一个在 loopback 上暴露受保护 pprof 端点的服务。文件树(与 `examples/basic/wiring_test.go/` 同构):
 
 ```
 demo/
@@ -51,11 +51,11 @@ func main() { gs.Run() }
 应用就这么多:blank import 注册 `NewSimplePProfServer` bean(starter.go:34-37),
 导出为 `gs.Server`,框架与其他 server 一起启动/排空它。
 
-**conf/app.properties**——完整注释配置面(取自 example):
+**conf/app.properties**——完整注释配置面(取自 examples/basic/wiring_test.go):
 
 ```properties
 # 专用 pprof HTTP server 地址。starter 默认 ":9981"(所有网卡);
-# example 固定 loopback,让自测可以确定性访问。
+# examples/basic/wiring_test.go 固定 loopback,让自测可以确定性访问。
 spring.pprof.addr=127.0.0.1:9981
 
 # token 保护。设置后,每个请求必须以 "Authorization: Bearer <token>"
@@ -67,7 +67,7 @@ spring.pprof.token=s3cr3t
 # spring.pprof.enabled=false
 ```
 
-**验证**(与 `example/main.go runTest` 同构):
+**验证**(与 `examples/basic/wiring_test.go/main.go runTest` 同构):
 
 ```bash
 go run . -manual &
@@ -119,7 +119,7 @@ gs.Run()
 
 **是 gs.Server,不是 Runner**:bean 导出为 `gs.Server`(starter.go:37),按类型收进
 `[]Server` 集合——框架像对待任何 server 一样跑它。这很重要:阻塞的 server 会死锁
-注册,而 `SimpleHttpServer.Serve` 在 `TriggerAndWait` 后返回,符合"Runner 副作用
+注册,而 `SimplePProfServer.Run` 在 `TriggerAndWait` 之后才开始服务,不会阻塞就绪信号,符合"Runner 副作用
 不得阻塞就绪信号"的仓库规则。
 
 ---
@@ -138,7 +138,7 @@ gs.Run()
 
 ## 4. 验证与故障演练
 
-### 4.1 token 鉴权,仅 header 形态(对应 example `runTest`)
+### 4.1 token 鉴权,仅 header 形态(对应 examples/basic/wiring_test.go `runTest`)
 
 ```bash
 curl -i http://127.0.0.1:9981/debug/pprof/cmdline                # 401 unauthorized

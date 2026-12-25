@@ -22,7 +22,7 @@ import _ "go-spring.org/starter-lock-etcd"
 
 ### 2. 配置锁实例
 
-在项目的[配置文件](example/conf/app.properties) 中添加
+在项目的[配置文件](examples/basic/wiring_test.go/conf/app.properties) 中添加
 `spring.lock.<name>` 配置，例如：
 
 ```properties

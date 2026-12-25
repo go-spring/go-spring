@@ -24,10 +24,9 @@ import (
 	"sync"
 	"testing"
 
-	"google.golang.org/grpc/grpclog"
-
 	"go-spring.org/log"
 	"go-spring.org/stdlib/testing/assert"
+	"google.golang.org/grpc/grpclog"
 )
 
 // Tags are registered at package init, before TestMain refreshes the config.

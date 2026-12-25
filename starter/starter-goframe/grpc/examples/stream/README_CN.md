@@ -2,13 +2,13 @@
 
 [English](README.md) | [中文](README_CN.md)
 
-goframe 不包装流：流式服务与一元服务一样注册到 `Server.GRPC()`，grpcx 原生的
+goframe 不包装流：流式服务与一元服务一样注册到 `Instance.GRPC`，grpcx 原生的
 流 tracing 会包裹每条流。
 
 ## 展示内容
 
 **1. 所有 RPC 形态共用一个注册器。**
-`stream.RegisterNumbersServer(s.GRPC(), ...)` 注册服务端流 `Count` 与双向流
+`stream.RegisterNumbersServer(s.GRPC, ...)` 注册服务端流 `Count` 与双向流
 `Talk`。
 
 **2. 服务端流以 EOF 结束。** `Count(5)` 发送 1..5 后返回；客户端的 `Recv` 循环以

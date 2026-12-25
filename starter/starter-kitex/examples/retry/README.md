@@ -57,7 +57,7 @@ of the per-call option used here.
 
 - `idl/echo.thrift`: the service
 - `kitex_gen/`: the generated stubs
-- `main.go`: the handler, the retry policy, the extension functions and the self-test
+- `main.go`: the handler, the retry policy, the Server bean and the self-test
 - `conf/app.properties`: the server's addr and name
 
 ## Manual Testing

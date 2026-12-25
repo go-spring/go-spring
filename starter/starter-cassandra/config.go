@@ -30,11 +30,14 @@ import (
 // both.
 type Config struct {
 	// Driver names the [Driver] bean that assembles this instance's client, selected by
-	// bean name. Empty means the single Driver bean in the container — fine
-	// while the bundled [DefaultDriver] is the only one, an error once the
-	// application contributes its own (then name the one to use). Naming a
-	// bean that does not exist fails construction.
-	Driver string `value:"${driver:=}"`
+	// bean name. An entry that does not set it inherits the family-level
+	// `spring.cassandra.default-driver` (set once for every entry — the form an
+	// organization's baseline uses for "all our clients share a driver"); an
+	// empty value means the single Driver bean in the container — fine while
+	// the bundled [DefaultDriver] is the only one, an error once the
+	// application contributes its own. Naming a bean that does not exist fails
+	// construction.
+	Driver string `value:"${driver:=${spring.cassandra.default-driver:=}}"`
 
 	// Addressing routes the entry through service discovery instead of the
 	// fixed host list: service-name names the thing to resolve, discovery

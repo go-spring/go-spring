@@ -14,9 +14,10 @@
  * limitations under the License.
  */
 
-// Package StarterGoZeroZRPC runs one go-zero zrpc server as a Go-Spring starter
-// bean, following go-zero's own model: a native RpcServerConf and one server
-// per process.
+// Package StarterGoZeroZRPC runs one go-zero zRPC server as a Go-Spring
+// starter bean, following go-zero's own model: a native RpcServerConf and one
+// server per process. The "${spring.go-zero-zrpc}" block becomes one
+// [ServerStarter] bean, named "go-zero-zrpc" and exported as a gs.Server.
 //
 // # Configuration
 //
@@ -25,49 +26,78 @@
 //	spring.go-zero-zrpc.addr=127.0.0.1:8081
 //	spring.go-zero-zrpc.config-file=etc/greet.yaml
 //
-// The file is loaded with go-zero's own conf.Load, so its key names, embedded
-// ServiceConf fields and `json:"default=..."` values behave exactly as go-zero
-// documents them. It is the one path for every RpcServerConf field: etcd
-// registration, health, timeouts, auth, the built-in middleware switches, the
-// tracing and metrics agents. There is no second, code-level mirror of those
-// fields.
+// [Config] carries the listen address, an optional service name and the native
+// config file. The file is loaded with go-zero's own conf.Load and is the one
+// path for every RpcServerConf field: the service name, etcd registration,
+// timeouts, health, auth, middlewares and the tracing/metrics agents. There is
+// no second, code-level mirror of those fields.
 //
 // Addr always owns the endpoint: the file's ListenOn is replaced. Name
 // overrides the file's Name; when neither is set the service is called
-// "go-zero". Without a file, go-zero's defaults still apply.
+// "go-zero". Without a file, go-zero's defaults still apply, because conf.Load
+// and the starter's no-file path both start from the same defaults.
 //
-// # Registering services
+// The process requires exactly one [Server] bean, named "go-zero-zrpc", and a
+// process with no Server bean fails construction. There is no selection key.
+// The bundled [NewInstance] is the standard assembly — the native RpcServerConf,
+// nothing registered — and it is not registered as a bean. zrpc builds the
+// *grpc.Server when the server starts, not when it is constructed, so services
+// are registered through a [ServiceRegistrar] the Server bean hands to
+// NewInstance, and native grpc.ServerOptions (TLS credentials, interceptors,
+// message limits) are handed the same way:
 //
-// The starter registers no service. The application must provide a
-// [RegisterFunc] bean, called once with the effective service name; a
-// configured server without one fails at startup instead of silently serving
-// nothing:
+//	type apiServer struct{ provider *GreetProvider }
 //
-//	gs.Provide(func(provider *GreetProvider) StarterGoZeroZRPC.RegisterFunc {
-//		return func(name string, s *grpc.Server) error {
-//			greet.RegisterGreetServer(s, provider)
-//			return nil
-//		}
-//	})
+//	func (s *apiServer) Build(ctx context.Context, name string, config Config, runtime *inbound.Runtime) (*Instance, error) {
+//		return NewInstance(config, nil, func(_ string, grpcSvr *grpc.Server) error {
+//			return greet.RegisterGreetServer(grpcSvr, s.provider)
+//		}, grpc.MaxRecvMsgSize(4<<20))
+//	}
 //
-// [OptionsFunc] is the native gRPC options hook: TLS credentials, interceptors
-// and message-size limits. It is not a second config path; RpcServerConf fields
-// belong to the file.
+//	gs.Provide(func(provider *GreetProvider) Server { return &apiServer{provider} }).Name("go-zero-zrpc")
 //
-// # Register-callback timing
+// The starter wraps the returned [Instance] as the [ServerStarter], which owns
+// the lifecycle.
 //
-// zrpc runs its register callback inside Start, when the *grpc.Server exists,
-// not when the server is constructed. A RegisterFunc error therefore cannot
-// fail construction: Run reports it as a start failure and the application
-// shuts down.
+// # Building the server
+//
+// [Server] is the one code seam, and it owns the full assembly. Services,
+// interceptors and the native grpc.ServerOptions live in the Server bean; the
+// application's middleware goes in as an interceptor option, and the native
+// RpcServerConf fields are not options: they belong to the config file.
+//
+// NewInstance takes the process-wide *service.ServiceConf as its second
+// argument and applies it on top of the file's. A Server bean that wants it
+// injects it itself as an optional bean, which is nil when the process sets
+// no spring.go-zero.config-file:
+//
+//	gs.Provide(func(shared *service.ServiceConf) Server { return &apiServer{shared} }, gs.TagArg("?")).Name("go-zero-zrpc")
+//
+// The lifecycle contract is the starter's: [ServerStarter.Run] starts the
+// server after the readiness signal, [ServerStarter.Stop] runs go-zero's
+// shutdown phase. Never branch on the name a Server bean is handed;
+// per-process differences belong in [Config] and in the config file it names.
+//
+// # Lifecycle
+//
+// A bad config file, a bad address or an error from the [Server] bean fails at
+// construction. A ServiceRegistrar error cannot fail construction: it is
+// recorded and [ServerStarter.Run] returns it as a start failure. Run starts
+// the server after the readiness signal, and go-zero binds the listener there,
+// not at construction. [ServerStarter.Stop] runs go-zero's process-wide
+// shutdown phase.
 //
 // # Limits worth knowing
 //
-//   - One zrpc server per process. go-zero's shutdown phase, logx and the
+//   - One zRPC server per process. go-zero's shutdown phase, logx and the
 //     metrics agent are process-wide, so the starter exposes one entry and no
 //     instance level.
-//   - A port conflict is found late, and as a panic. go-zero reports an address
-//     it cannot listen on by panicking out of Start.
-//   - Shutdown is process-wide. zrpc has no per-server stop; the starter runs
-//     proc.Shutdown, the same phase go-zero's signal handler runs.
+//   - A port conflict is found late, and as a panic. The address is not probed
+//     at construction; go-zero reports an address it cannot listen on by
+//     panicking out of Start. Go-Spring's runtime recovers the panic and shuts
+//     the application down, so the effect is a failed startup.
+//   - Shutdown is process-wide. zrpc.RpcServer has no per-server Stop; the
+//     starter runs proc.Shutdown, the same phase go-zero's signal handler runs.
+//   - A Server bean that returns NewInstance's result unchanged registers no
+//     service.
 package StarterGoZeroZRPC

@@ -22,36 +22,49 @@ import (
 	"sync/atomic"
 
 	"github.com/gogf/gf/v2/net/gtcp"
+	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	"go-spring.org/stdlib/errutil"
 )
 
-// RegisterFunc binds the application's handler on this server, after the
-// starter has built the *gtcp.Server from Config and before it serves. It is
-// required: a configured entry without one fails at startup instead of
-// silently serving nothing.
-//
-// It is called once per ${spring.goframe-tcp.<name>} entry, and name is that
-// entry's name. Which bean an entry uses is explicit config, never a naming
-// convention: the entry's ${register-func} key names it, and an empty key means
-// the single RegisterFunc bean in the container (an error once several are
-// registered). A single bean therefore serves every instance when its function
-// dispatches on the name it is handed:
-//
-//	gs.Provide(func() StarterGoFrameTCP.RegisterFunc {
-//		return func(name string, s *StarterGoFrameTCP.Server) error {
-//			s.TCP().SetHandler(func(conn *gtcp.Conn) { ... })
-//			return nil
-//		}
-//	})
-//
-// The server is built from [Config] (address, name).
-type RegisterFunc func(name string, s *Server) error
+// serverTag tags this starter's server logs.
+var serverTag = log.RegisterAppTag("goframe_tcp", "server")
 
-// Server adapts a goframe TCP server to the Go-Spring server lifecycle.
-type Server struct {
-	svr      *gtcp.Server
+// Server is the bean that assembles a goframe raw-TCP [Instance]. Every entry
+// spring.goframe-tcp.<name> requires exactly one Server bean, named <name>;
+// [NewInstance] is the standard assembly an application's Server bean builds
+// on.
+//
+// The name a Server receives is OPAQUE: it identifies the entry and is
+// good for logs and labels only. A server with a different handler is another
+// Server bean, named after its own entry.
+type Server interface {
+	Build(ctx context.Context, name string, config Config, runtime *inbound.Runtime) (*Instance, error)
+}
+
+// Instance is what a goframe raw-TCP server serves with: the native
+// *gtcp.Server, named from Config.Name, and the address it listens on. No
+// handler is bound until the application's Server bean sets one.
+type Instance struct {
+	TCP  *gtcp.Server
+	Addr string
+}
+
+// NewInstance builds the standard [Instance]: a *gtcp.Server on config.Addr
+// with no handler. A Server bean calls it and binds what the application owns.
+func NewInstance(config Config) (*Instance, error) {
+	return &Instance{
+		TCP:  gtcp.NewServer(config.Addr, nil, config.Name),
+		Addr: config.Addr,
+	}, nil
+}
+
+// ServerStarter adapts a goframe raw-TCP [Instance] to the Go-Spring server
+// lifecycle.
+type ServerStarter struct {
+	name     string
+	instance *Instance
 	done     chan struct{}
 	runErr   chan error
 	stopping atomic.Bool
@@ -59,39 +72,30 @@ type Server struct {
 	stopErr  error
 }
 
-// NewServer builds the *gtcp.Server from c, hands it to the application's
-// [RegisterFunc], and returns the result ready to serve.
-//
-// An error from [RegisterFunc] is a construction error, so a failing
-// registration stops startup instead of surfacing on the first connection.
-func NewServer(name string, c Config, r RegisterFunc) (*Server, error) {
-	s := &Server{
-		svr:    gtcp.NewServer(c.Addr, nil, c.Name),
-		done:   make(chan struct{}),
-		runErr: make(chan error, 1),
+// NewServerStarter wraps a goframe raw-TCP [Instance] for the Go-Spring
+// lifecycle.
+func NewServerStarter(name string, instance *Instance) *ServerStarter {
+	return &ServerStarter{
+		name:     name,
+		instance: instance,
+		done:     make(chan struct{}),
+		runErr:   make(chan error, 1),
 	}
-	if err := r(name, s); err != nil {
-		return nil, errutil.Explain(err, "goframe tcp: register on server %q", name)
-	}
-	log.Debug(context.Background(), log.TagAppDef, "create goframe TCP server success", func() []log.Field {
-		return []log.Field{log.String("name", name), log.String("addr", c.Addr)}
-	})
-	return s, nil
 }
 
-// TCP returns the native server, for binding a handler inside a
-// [RegisterFunc].
-func (s *Server) TCP() *gtcp.Server { return s.svr }
+var _ gs.Server = (*ServerStarter)(nil)
 
 // Run starts serving once Go-Spring signals readiness and parks until Stop
 // closes done. gtcp.Server.Run() is blocking (it owns the Accept loop), so it
 // runs in its own goroutine and forwards any error out through runErr; a
 // late bind failure therefore surfaces as a Run error. After Stop the Accept
 // error caused by Close lands in the buffered channel and is dropped.
-func (s *Server) Run(ctx context.Context, sig gs.ReadySignal) error {
+func (s *ServerStarter) Run(ctx context.Context, sig gs.ReadySignal) error {
 	<-sig.TriggerAndWait()
-	log.Info(ctx, log.TagAppDef, "goframe tcp server starting")
-	go func() { s.runErr <- s.svr.Run() }()
+	addr := s.instance.Addr
+	log.Info(ctx, serverTag, "goframe tcp server starting",
+		log.String("name", s.name), log.String("addr", addr))
+	go func() { s.runErr <- s.instance.TCP.Run() }()
 	select {
 	case <-s.done:
 		return nil
@@ -101,17 +105,20 @@ func (s *Server) Run(ctx context.Context, sig gs.ReadySignal) error {
 			<-s.done
 			return nil
 		}
-		return err
+		log.Error(ctx, serverTag, err, "goframe tcp server failed",
+			log.String("name", s.name), log.String("addr", addr))
+		return errutil.Explain(err, "goframe-tcp: serve server %q", s.name)
 	}
 }
 
 // Stop closes the gtcp listener and unblocks Run. gtcp Close takes no
 // context, so ctx only tags the shutdown log.
-func (s *Server) Stop(ctx context.Context) error {
+func (s *ServerStarter) Stop(ctx context.Context) error {
 	s.stopOnce.Do(func() {
-		log.Info(ctx, log.TagAppDef, "goframe tcp server shutting down")
+		log.Info(ctx, serverTag, "goframe tcp server shutting down",
+			log.String("name", s.name), log.String("addr", s.instance.Addr))
 		s.stopping.Store(true)
-		s.stopErr = s.svr.Close()
+		s.stopErr = s.instance.TCP.Close()
 		close(s.done)
 	})
 	return s.stopErr

@@ -231,7 +231,7 @@ func TestPollOneReadsActuatorContract(t *testing.T) {
 				`"cache":{"status":"DOWN","error":"dial timeout"},` +
 				`"db":{"status":"UP"}}}`))
 		case "/info":
-			_, _ = w.Write([]byte(`{"go":"go1.26.0","module":{"path":"example.com/app","version":"v1.2.3"},` +
+			_, _ = w.Write([]byte(`{"go":"go1.26.0","module":{"path":"examples/basic/wiring_test.go.com/app","version":"v1.2.3"},` +
 				`"vcs":{"vcs.revision":"0123456789abcdef0123456789abcdef01234567","vcs.time":"2026-07-19T00:00:00Z"}}`))
 		case "/components":
 			_, _ = w.Write([]byte(`{"components":[` +
@@ -259,7 +259,7 @@ func TestPollOneReadsActuatorContract(t *testing.T) {
 	if out.Revision != "0123456789abcdef0123456789abcdef01234567" || out.BuildTime != "2026-07-19T00:00:00Z" {
 		t.Fatalf("vcs build metadata not parsed: rev=%q time=%q", out.Revision, out.BuildTime)
 	}
-	if out.Module != "example.com/app" || out.Version != "v1.2.3" || out.GoVersion != "go1.26.0" {
+	if out.Module != "examples/basic/wiring_test.go.com/app" || out.Version != "v1.2.3" || out.GoVersion != "go1.26.0" {
 		t.Fatalf("info metadata mismatch: %+v", out)
 	}
 	if len(out.Catalog) != 2 {
@@ -497,7 +497,7 @@ func TestComponentRegistered(t *testing.T) {
 // spring.admin-ui.addr property the starter registers no gs.Server bean at
 // all (default-off, matching starter-actuator).
 func TestActivationNoAddr(t *testing.T) {
-	gs.Web(false).RunTest(t, func(s *struct {
+	gs.RunTest(t, func(s *struct {
 		Servers []gs.Server `autowire:"?"`
 	}) {
 		for _, sv := range s.Servers {
@@ -511,7 +511,7 @@ func TestActivationNoAddr(t *testing.T) {
 // TestActivationDisabled tests that spring.admin-ui.enabled=false turns the
 // server off even when spring.admin-ui.addr is configured.
 func TestActivationDisabled(t *testing.T) {
-	gs.Web(false).Configure(func(app gs.App) {
+	gs.Configure(func(app gs.App) {
 		app.Property("spring.admin-ui.enabled", "false")
 		app.Property("spring.admin-ui.addr", "127.0.0.1:19386")
 	}).RunTest(t, func(s *struct {
@@ -528,7 +528,7 @@ func TestActivationDisabled(t *testing.T) {
 // TestActivationAddrSet tests that configuring spring.admin-ui.addr assembles
 // and runs the server bean.
 func TestActivationAddrSet(t *testing.T) {
-	gs.Web(false).Configure(func(app gs.App) {
+	gs.Configure(func(app gs.App) {
 		app.Property("spring.admin-ui.addr", "127.0.0.1:19385")
 	}).RunTest(t, func(s *struct {
 		Servers []gs.Server `autowire:""`

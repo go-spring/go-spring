@@ -153,7 +153,7 @@ func (s *BankService) purchase(ctx context.Context, cost, qty int, failStock boo
 ```
 
 (`openDB` and the `gs.Provide(newBankService)` wiring are in
-[example/main.go](example/main.go) — copy from there; each sqlite handle uses
+[examples/basic/wiring_test.go/main.go](examples/basic/wiring_test.go/main.go) — copy from there; each sqlite handle uses
 `MaxOpenConns(1)` so the shared in-memory database is not duplicated per connection.)
 
 **conf/app.properties** — the complete, commented surface (both keys are defaults, shown
@@ -184,10 +184,10 @@ spring.observability.trace.insecure=true
 spring.observability.trace.sampler-ratio=1.0
 ```
 
-**Verify** (same shape as the smoke-tested example):
+**Verify** (same shape as the smoke-tested examples/basic/wiring_test.go):
 
 ```bash
-bash example/check.sh
+bash examples/basic/wiring_test.go/check.sh
 # expect:
 #   commit path OK: balance=70 stock=8 undo=0
 #   rollback path OK: balance=70 stock=8 undo=0 - stock service unavailable
@@ -293,7 +293,7 @@ join) are **code, not configuration** — see §6.
 
 ### 4.1 Rollback on SQL error — inspect at_undo_log before/after
 
-Run the example (`bash example/check.sh` or `go run . -manual` in example/). The
+Run the examples/basic/wiring_test.go (`bash examples/basic/wiring_test.go/check.sh` or `go run . -manual` in examples/basic/wiring_test.go/). The
 assertions inside `runTest` are exactly this drill:
 
 - After the failing `purchase(50, 5, failStock=true)`: `balance=70 stock=8 undo=0` — the
@@ -306,11 +306,11 @@ assertions inside `runTest` are exactly this drill:
 
 ### 4.2 Write-write isolation drill
 
-Path 3 of the example: hold one global transaction open on account row 1, then begin a
+Path 3 of the examples/basic/wiring_test.go: hold one global transaction open on account row 1, then begin a
 second touching the same row — the second statement fails with
 `at: global row lock conflict` (`at.ErrLockConflict`), so the second transaction stages
 nothing. Read it in traces as an errored `at.*` span, or assert `errors.Is(err,
-at.ErrLockConflict)` as the example does.
+at.ErrLockConflict)` as the examples/basic/wiring_test.go does.
 
 ### 4.3 Crash recovery drill — orphan undo logs after kill -9 — **fixed: startup Runner**
 
@@ -343,7 +343,7 @@ Two limits to know:
   reconcile manually; cross-database branch ordering is also not reconstructed
   (each database replays its own logs in reverse id order).
 
-Manual drill on a file-backed database: start the example against sqlite on disk, kill -9
+Manual drill on a file-backed database: start the examples/basic/wiring_test.go against sqlite on disk, kill -9
 mid-transaction (add a sleep between the two branch transactions), restart — expect the
 `at recovery: found N orphaned undo-log entries ...` ERROR followed by one
 `at recovery: global transaction "<xid>" rolled back` INFO per XID, and
@@ -370,7 +370,7 @@ then verifies traces appear for service `transaction-at-gorm-otel-example`. Expe
 | Rollback error `branch %q rollback: ...` surfaced | Restoration SQL failed (schema drift, row gone, connection) | Inspect `at_undo_log.context` JSON for the dead XID; restore manually; see StatusRollbackFailed semantics (at.go:180-182). |
 | Undo-log rows accumulate and never clear | `recover-on-start=false`, or a replay failed (its ERROR names the XID and the logs are kept) or StatusCommitFailed branches | Monitor `SELECT COUNT(*) FROM at_undo_log`; read `at_undo_log.context` JSON for the dead XID and restore manually (safe: their transactions can never resolve again). |
 | Duplicate plugin error from gorm | `db.Use` called twice with same name (`at:<resource>`) | Enroll once per handle. |
-| Crash orphans NOT rolled back after restart | Plugin installed after wiring (from a Runner / inside `gs.Run`), so the recovery scan never saw the database | Install `db.Use(NewPlugin(...))` during bean construction, as the example does. |
+| Crash orphans NOT rolled back after restart | Plugin installed after wiring (from a Runner / inside `gs.Run`), so the recovery scan never saw the database | Install `db.Use(NewPlugin(...))` during bean construction, as the examples/basic/wiring_test.go does. |
 
 ---
 

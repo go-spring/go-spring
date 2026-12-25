@@ -33,32 +33,41 @@ import (
 	_ "go-spring.org/starter-kratos/ws"
 )
 
-// TestRegisterFuncIsRequired is the contract every server starter shares: once
-// the framework family is configured, startup fails without a RegisterFunc
-// instead of silently serving nothing.
-func TestRegisterFuncIsRequired(t *testing.T) {
-	cases := []struct {
-		name string
-		key  string
-	}{
-		{"go-zero/rest", "spring.go-zero-rest.addr"},
-		{"go-zero/zrpc", "spring.go-zero-zrpc.addr"},
-		{"kitex", "spring.kitex.addr"},
-		{"kratos/grpc", "spring.kratos-grpc.api.addr"},
-		{"kratos/http", "spring.kratos-http.api.addr"},
-		{"kratos/ws", "spring.kratos-ws.api.addr"},
-		{"goframe/grpc", "spring.goframe-grpc.api.addr"},
-		{"goframe/http", "spring.goframe-http.api.addr"},
-		{"goframe/tcp", "spring.goframe-tcp.api.addr"},
-		{"goframe/ws", "spring.goframe-ws.api.addr"},
-	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
+// families is every server starter the suite binds through: one entry key per
+// family, the one that activates the module, and the name the application's
+// Server bean must carry for it. go-zero and kitex are also driven in their
+// own files because they serve a real request.
+var families = []struct {
+	name string
+	key  string
+	bean string
+}{
+	{"go-zero/rest", "spring.go-zero-rest.addr", "go-zero-rest"},
+	{"go-zero/zrpc", "spring.go-zero-zrpc.addr", "go-zero-zrpc"},
+	{"kitex", "spring.kitex.addr", "kitex"},
+	{"kratos/grpc", "spring.kratos-grpc.api.addr", "api"},
+	{"kratos/http", "spring.kratos-http.api.addr", "api"},
+	{"kratos/ws", "spring.kratos-ws.api.addr", "api"},
+	{"goframe/grpc", "spring.goframe-grpc.api.addr", "api"},
+	{"goframe/http", "spring.goframe-http.api.addr", "api"},
+	{"goframe/tcp", "spring.goframe-tcp.api.addr", "api"},
+	{"goframe/ws", "spring.goframe-ws.api.addr", "api"},
+}
+
+// TestConfiguredEntryNeedsItsServerBean is the contract every server starter
+// shares: a configured entry is built through the Server bean named after it,
+// and an application that contributes none fails validation naming the bean.
+func TestConfiguredEntryNeedsItsServerBean(t *testing.T) {
+	for _, f := range families {
+		t.Run(f.name, func(t *testing.T) {
 			err := gs.Configure(func(app gs.App) {
-				app.Property(c.key, "127.0.0.1:0")
+				app.Property(f.key, "127.0.0.1:0")
 			}).Validate()
-			if err == nil || !strings.Contains(err.Error(), "RegisterFunc") {
-				t.Fatalf("Validate() = %v, want an error naming RegisterFunc", err)
+			if err == nil {
+				t.Fatalf("Validate() = nil, want an error naming the missing Server bean %q", f.bean)
+			}
+			if !strings.Contains(err.Error(), f.bean) {
+				t.Fatalf("Validate() = %v, want it to name the missing Server bean %q", err, f.bean)
 			}
 		})
 	}

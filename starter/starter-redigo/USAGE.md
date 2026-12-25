@@ -2,7 +2,7 @@
 
 Detailed usage reference. Overview: [README.md](README.md). All behavior claims are verified
 against the starter source (`starter.go`, `config.go`, `pool.go`, `conn.go`, `driver.go`,
-`health.go`, `bytecache.go`) and the runnable [example/](example/) — file:line spot-checks
+`health.go`, `bytecache.go`) and the runnable [examples/load/wiring_test.go/](examples/load/wiring_test.go/) — file:line spot-checks
 in brackets. **Redigo semantics (the Do / connection-borrow model, reply helpers) are
 [redigo's own documentation](https://github.com/gomodule/redigo)** — everything below is
 go-spring's increment. Field layout deliberately mirrors starter-redigo single mode, so
@@ -260,7 +260,8 @@ All keys live under `spring.redis.<name>.`.
 | Key | Type | Default | Behavior / interactions | Misconfiguration consequence |
 |-----|------|---------|-------------------------|------------------------------|
 | `backend` | string | — | **Required.** Only `redigo` entries are claimed by this starter. | Missing or another backend → entry not claimed. |
-| `driver` | string | — | Names the `Driver` bean that assembles this instance's pool. Empty means the single `Driver` bean in the container — fine while the bundled `DefaultDriver` is the only one; once the application registers its own `Driver`, an empty key is an ambiguity error, so name the bean to use. | Named bean missing → boot error. |
+| `driver` | string | — | Names the `Driver` bean that assembles this instance's pool. Empty inherits `spring.redigo.default-driver`; when that is empty too, the single `Driver` bean in the container — fine while the bundled `DefaultDriver` is the only one; once the application registers its own `Driver`, an empty key is an ambiguity error, so name the bean to use. | Named bean missing → boot error. |
+| `spring.redigo.default-driver` | string | — | Family-level key on this implementation's own root, isolated from the shared `spring.redis` table (no reserved instance name): the Driver bean every entry with an empty `driver` is built through. Set it once in the organization's baseline instead of on every entry; an entry's own `driver` overrides. | Typo → the first entry that inherits it fails at boot. A map-shaped entry under `redigo` → boot error (`backend is required`). |
 | `addr` | string | — | Static target. ⚠ Exactly one of `addr` / `service-name` required (RequireAny [starter.go:111]). | Neither → boot error; both → service-name wins, addr ignored. |
 | `service-name` | string | — | Discovery-resolved address; `addr` becomes a label only. Per-dial endpoint pick + conn-max-lifetime recycling. | Unregistered backend → boot error. |
 | `scheme` | string | — | Narrows discovery endpoints to one scheme. Only with service-name. | — |
@@ -285,14 +286,16 @@ All keys live under `spring.redis.<name>.`.
   unconditionally — a user Driver bean overrides nothing, the two coexist. Provide one whose
   constructor returns `StarterRedigo.Driver` and give it a name
   (`gs.Provide(func() StarterRedigo.Driver {...}).Name("corp")`; the
-  example's `AnotherRedisDriver` shows the delegate-then-customize shape). Two customization
+  examples/load/wiring_test.go's `AnotherRedisDriver` shows the delegate-then-customize shape). Two customization
   shapes in [driver.go](driver.go): ADD (call `NewClient`, then customize the Pool via its public
   API) or REPLACE (own the whole assembly via NewClient). Because the driver is a bean, a
   company driver can inject config bound from its own file keys at wiring time. Each entry
-  selects its Driver by name: `spring.redis.<name>.driver = <bean-name>`. Empty means the
-  single `Driver` bean in the container, which holds only while the bundled `DefaultDriver` is
-  the only one; once the application registers its own `Driver`, an empty key is a startup
-  error (two candidates) — name the bean and set `driver` on every instance that should be
+  selects its Driver by name: `spring.redis.<name>.driver = <bean-name>`. Empty inherits
+  `spring.redigo.default-driver` (set once for every entry — an organization's baseline
+  form for "all our redigo instances share a driver"); when that is empty too, the single
+  `Driver` bean in the container, which holds only while the bundled `DefaultDriver` is
+  the only one; once the application registers its own `Driver`, both empty is a startup
+  error (two candidates) — name the bean and set `default-driver` once, or `driver` on the instances that should be
   built through it. Naming a missing bean fails startup. The module registers its
   implementation; the config selects which one is used.
 

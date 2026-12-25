@@ -3,24 +3,28 @@
 [English](README.md) | [中文](README_CN.md)
 
 Shows Kitex's native middleware on both sides of a call. The starter installs
-nothing: the application contributes the server middleware through `OptionsFunc`
-and the client middleware through the client's own options.
+nothing: the application contributes the server middleware through its
+`Server` bean and the client middleware through the client's own options.
 
 ## What it teaches
 
-**1. Server middleware is a native `server.Option`.** `OptionsFunc` returns
-`server.WithMiddleware(countingServerMW)` plus the TTHeader meta handler; the
-starter appends them after the configured options:
+**1. Server middleware is a native `server.Option`.** The `Server` bean passes
+`server.WithMiddleware(countingServerMW)` plus the TTHeader meta handler to
+`NewInstance`, which appends them after the configured options:
 
 ```go
-gs.Provide(func() StarterKitex.OptionsFunc {
-	return func(StarterKitex.Config) ([]server.Option, error) {
-		return []server.Option{
-			server.WithMiddleware(countingServerMW),
-			server.WithMetaHandler(transmeta.ServerTTHeaderHandler),
-		}, nil
+gs.Provide(func(g *Greeter) StarterKitex.Server { return &apiServer{g: g} }).Name("kitex")
+
+func (s *apiServer) Build(ctx context.Context, name string, config StarterKitex.Config, runtime *inbound.Runtime) (*StarterKitex.Instance, error) {
+	instance, err := StarterKitex.NewInstance(config, // the configured options, then these
+		server.WithMiddleware(countingServerMW),
+		server.WithMetaHandler(transmeta.ServerTTHeaderHandler),
+	)
+	if err != nil {
+		return nil, err
 	}
-})
+	return instance, echoservice.RegisterService(instance.Server, &EchoServiceImpl{greeter: s.g})
+}
 ```
 
 **2. Client middleware is a native `client.Option`.** The example constructs its

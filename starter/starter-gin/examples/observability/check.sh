@@ -32,7 +32,7 @@ if ! grep -q '^{"Name":"GET /api/greet","SpanContext":{[^}]*},"Parent":{"TraceID
 fi
 echo "== ${spans} server spans exported =="
 
-# RunSmoke turns the SIGTERM the example sends itself into a graceful shutdown
+# smoke.Main turns the SIGTERM the example sends itself into a graceful shutdown
 # and a zero exit; the process is gone by now, so the listening ports may no
 # longer accept connections.
 for port in 8033 9983; do

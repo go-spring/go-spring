@@ -26,7 +26,7 @@ import "go-spring.org/stdlib/ordered"
 //
 // There is one Manager per process. The container builds it from every
 // discovery.Discovery bean, and the runtime composition root holds it and hands
-// it out as one of its authorities ([governance.Runtime.Discovery]), so a client
+// it out as one of its authorities ([go-spring.org/cloud/governance/dataplane/outbound.Runtime.Directory]), so a client
 // reaches discovery through the same injection point it reaches resilience,
 // fault and loadbalance. The control plane neither holds nor dispatches it: no
 // governance rule applies.

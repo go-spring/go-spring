@@ -1,8 +1,10 @@
 # starter-gin Example
 
+[English](README.md) | [中文](README_CN.md)
+
 One instance whose handlers bind and validate requests with gin's own machinery. **The starter
 validates nothing**: binding (`c.ShouldBindJSON`, `c.ShouldBindQuery`) and the struct tags
-(`json`/`form`, `binding`) are the framework's, and they live in the `RegisterFunc`. A failed
+(`json`/`form`, `binding`) are the framework's, and they live in the `Server`. A failed
 validation is answered with a 400 JSON body naming the offending field.
 
 ## Verification
@@ -45,8 +47,6 @@ wrote (`item`), read from the struct tag.
 `conf/app.properties`:
 
 ```properties
-spring.http.server.enabled=false
-
 spring.gin.api.addr=127.0.0.1:8032
 ```
 
@@ -85,6 +85,6 @@ Press Ctrl+C to stop the service after verification.
 ```
 
 `check.sh` builds and runs the example through `scripts/smoke/lib.sh`. The example self-asserts
-every feature above with `gs.RunSmoke` and prints `SMOKE OK` at the end; `check.sh` requires that
+every feature above with `smoke.Main` and prints `SMOKE OK` at the end; `check.sh` requires that
 marker, then verifies that port 8032 no longer accepts connections after the graceful exit. Exit
 code 0 means pass. No external service is needed.

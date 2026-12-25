@@ -124,7 +124,7 @@ func (c PoolSettings) Pool() PoolConfig {
 // cites into a by-name resolver that re-reads the service's live endpoint
 // snapshot. backend is that already-resolved bean, passed down by the dialect's
 // Build. The dialect calls this only when in-process discovery applies
-// ([governance.Runtime.UsesDiscovery]); mesh mode never reaches here, because the
+// ([go-spring.org/cloud/governance/dataplane/outbound.Runtime.UsesDiscovery]); mesh mode never reaches here, because the
 // sidecar owns discovery+LB and the client dials its configured address.
 //
 // An entry with no service-name is simply not discovery-configured, so this

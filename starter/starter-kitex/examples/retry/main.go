@@ -32,9 +32,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
-	"path/filepath"
-	"runtime"
 	"sync/atomic"
 	"time"
 
@@ -46,7 +43,9 @@ import (
 	"github.com/cloudwego/kitex/pkg/transmeta"
 	"github.com/cloudwego/kitex/server"
 	"github.com/cloudwego/kitex/transport"
+	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/spring/gs"
+	"go-spring.org/cloud/smoke"
 	StarterKitex "go-spring.org/starter-kitex"
 	echo "go-spring.org/starter-kitex/examples/retry/kitex_gen/echo"
 	"go-spring.org/starter-kitex/examples/retry/kitex_gen/echo/echoservice"
@@ -58,18 +57,21 @@ import (
 var service = &EchoServiceImpl{}
 
 func init() {
-	gs.Provide(func() StarterKitex.OptionsFunc {
-		return func(StarterKitex.Config) ([]server.Option, error) {
-			// TTHeader carries the server's error to the client, where the
-			// retry predicate can inspect it.
-			return []server.Option{server.WithMetaHandler(transmeta.ServerTTHeaderHandler)}, nil
-		}
-	})
-	gs.Provide(func() StarterKitex.RegisterFunc {
-		return func(_ string, s server.Server) error {
-			return echoservice.RegisterService(s, service)
-		}
-	})
+	gs.Provide(func() StarterKitex.Server { return apiServer{} }).Name("kitex")
+}
+
+// apiServer registers this example's services on a server built by NewInstance.
+type apiServer struct{}
+
+// Build passes the TTHeader meta handler, which carries the server's error to
+// the client where the retry predicate can inspect it, then registers the
+// service.
+func (apiServer) Build(ctx context.Context, name string, config StarterKitex.Config, _ *inbound.Runtime) (*StarterKitex.Instance, error) {
+	instance, err := StarterKitex.NewInstance(config, server.WithMetaHandler(transmeta.ServerTTHeaderHandler))
+	if err != nil {
+		return nil, err
+	}
+	return instance, echoservice.RegisterService(instance.Server, service)
 }
 
 // EchoServiceImpl implements the thrift-generated EchoService.
@@ -110,9 +112,8 @@ func retryPolicy() retry.Policy {
 }
 
 func main() {
-	gs.RunSmoke(func() {
+	smoke.Main(func() {
 		runTest()
-		fmt.Println("SMOKE OK")
 	}, "The retry server listens on 127.0.0.1:8890; follow the README commands in another terminal.")
 }
 
@@ -127,29 +128,24 @@ func runTest() {
 		client.WithMetaHandler(transmeta.ClientTTHeaderHandler),
 	)
 	if err != nil {
-		fail("create client: %v", err)
+		smoke.Fail("create client: %v", err)
 	}
 
 	// The server serves once the container is ready; "ready" never fails, so
 	// the probe does not touch the attempt counter.
-	deadline := time.Now().Add(5 * time.Second)
-	for {
-		if _, err := cli.Echo(ctx, &echo.EchoRequest{Message: "ready"}); err == nil {
-			break
-		} else if time.Now().After(deadline) {
-			fail("call before the retry case: %v", err)
-		}
-		time.Sleep(20 * time.Millisecond)
-	}
+	smoke.Retry(func() error {
+		_, err := cli.Echo(ctx, &echo.EchoRequest{Message: "ready"})
+		return err
+	}, 5*time.Second, "call before the retry case")
 
 	// ---- retry enabled: three attempts, the caller sees the success ----
 	service.flaky.Store(0)
 	rsp, err := cli.Echo(ctx, &echo.EchoRequest{Message: "flaky"}, callopt.WithRetryPolicy(retryPolicy()))
 	if err != nil {
-		fail("retry: got %v after %d attempts, want a successful third attempt", err, service.flaky.Load())
+		smoke.Fail("retry: got %v after %d attempts, want a successful third attempt", err, service.flaky.Load())
 	}
 	if attempts := service.flaky.Load(); attempts != 3 {
-		fail("retry: server saw %d attempts, want 3", attempts)
+		smoke.Fail("retry: server saw %d attempts, want 3", attempts)
 	}
 	fmt.Println("retry enabled: third attempt returned:", rsp.Message)
 
@@ -157,29 +153,10 @@ func runTest() {
 	service.flaky.Store(0)
 	_, err = cli.Echo(ctx, &echo.EchoRequest{Message: "flaky"})
 	if err == nil {
-		fail("no-retry: call succeeded, want the server's error on the first attempt")
+		smoke.Fail("no-retry: call succeeded, want the server's error on the first attempt")
 	}
 	if attempts := service.flaky.Load(); attempts != 1 {
-		fail("no-retry: server saw %d attempts, want 1", attempts)
+		smoke.Fail("no-retry: server saw %d attempts, want 1", attempts)
 	}
 	fmt.Println("retry disabled: one attempt returned:", err)
-}
-
-func fail(format string, args ...any) {
-	fmt.Fprintf(os.Stderr, "FAIL: "+format+"\n", args...)
-	os.Exit(1)
-}
-
-// init sets the working directory of the application to the directory where
-// this source file resides, so relative paths resolve the same however the
-// binary is launched.
-func init() {
-	var execDir string
-	_, filename, _, ok := runtime.Caller(0)
-	if ok {
-		execDir = filepath.Dir(filename)
-	}
-	if err := os.Chdir(execDir); err != nil {
-		panic(err)
-	}
 }

@@ -206,10 +206,10 @@ func (b *myLocker) Acquire(ctx context.Context, key string, opts ...lock.Option)
 
 ## 示例
 
-可运行、自校验的演示见 [`example/`](example/)：
+可运行、自校验的演示见 [`examples/basic/wiring_test.go/`](examples/basic/wiring_test.go/)：
 
 ```
-cd cloud/lock/example && go run .
+cd cloud/lock/examples/basic && go run .
 ```
 
 它按真实应用的形态接线：locker 由配置（"spring.lock.demo" + `backend=memory`）经

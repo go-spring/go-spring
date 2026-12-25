@@ -22,6 +22,12 @@ emit a span.
 scrapes `http_server_request_total` for the route, and finds the `/hello`
 server span in the exporter output.
 
+**4. The config-driven path is `starter-otel`.** Hand-writing the providers is
+what this example is about; an application that only wants the same automatic
+instrumentation blank-imports `starter-otel` and sets
+`spring.observability.trace.exporter=stdout` (metrics: `exporter=none`) — ghttp
+reads whatever provider is global, so no code changes.
+
 ## Configuration
 
 ```properties

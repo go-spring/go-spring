@@ -25,7 +25,7 @@ import (
 	"context"
 
 	"github.com/apache/pulsar-client-go/pulsar"
-	"go-spring.org/cloud/governance"
+	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/starter-pulsar/common"
 )
 
@@ -42,16 +42,18 @@ import (
 // the starter's bean construction path and runs only after the driver has
 // returned the complete client. Governance is not attached here: it belongs to
 // the direction bean, which owns its inbound handle. name is the instance name,
-// used by the construction logs.
+// used by the construction logs; it is OPAQUE to the driver — never branch on
+// it, as per-instance differences belong in ConsumerConfig and picking another
+// implementation belongs to the entry's ${driver} key.
 //
-// runtime supplies the container's facilities (see [governance.Runtime]); it is
+// runtime supplies the container's facilities (see [inbound.Runtime]); it is
 // one object rather than a parameter per capability so this interface stays
 // stable as capabilities are added.
 //
 // A custom driver composes [DefaultDriver] and calls [common.Dial], inheriting
 // the option assembly and construction logging.
 type Driver interface {
-	CreateConsumerClient(ctx context.Context, name string, c ConsumerConfig, runtime *governance.Runtime) (pulsar.Client, error)
+	CreateConsumerClient(ctx context.Context, name string, config ConsumerConfig, runtime *inbound.Runtime) (pulsar.Client, error)
 }
 
 // DefaultDriver is the base driver. It owns the generic client assembly —
@@ -66,6 +68,6 @@ type DefaultDriver struct{}
 
 // CreateConsumerClient dials the base configuration. Governance is not attached
 // here: it belongs to the direction bean, which owns its inbound handle.
-func (d DefaultDriver) CreateConsumerClient(ctx context.Context, name string, c ConsumerConfig, _ *governance.Runtime) (pulsar.Client, error) {
-	return common.Dial(ctx, name, c.ConnConfig)
+func (d DefaultDriver) CreateConsumerClient(ctx context.Context, name string, config ConsumerConfig, _ *inbound.Runtime) (pulsar.Client, error) {
+	return common.Dial(ctx, name, config.ConnConfig)
 }

@@ -2,7 +2,7 @@
 
 详细使用参考。概览见 [README.md](README.md)。所有行为声明均经 starter 源码核对
 (`starter.go`、`config.go`、`provider.go`、`client.go`、`authcode.go`、`tokensource.go`)并锚定
-可运行的 [example/](example/)。**协议语义见 [RFC 6749](https://datatracker.ietf.org/doc/html/rfc6749)
+可运行的 [examples/basic/wiring_test.go/](examples/basic/wiring_test.go/)。**协议语义见 [RFC 6749](https://datatracker.ietf.org/doc/html/rfc6749)
 与 [x/oauth2 文档](https://pkg.go.dev/golang.org/x/oauth2)**——以下全部是 go-spring 增量:
 绑定、bean、发现、治理接线。
 
@@ -14,11 +14,11 @@ bean;`spring.security.oauth2.client.registration.<id>` 每条目一个 `*Client`
 
 ## 1. 完整工程示例
 
-example 就是这个布局:进程内自带一个可发现的假授权服务器(:9401)和一个受保护资源
+examples/basic/wiring_test.go 就是这个布局:进程内自带一个可发现的假授权服务器(:9401)和一个受保护资源
 (:9402),零外部依赖:
 
 ```
-example/
+examples/basic/wiring_test.go/
 ├── go.mod
 ├── main.go            # 应用:两个 registration + 自检
 ├── source.go          # 治理规则文件源(retry/breaker 热更新)
@@ -40,7 +40,7 @@ spring.security.oauth2.client.registration.downstream.client-secret=demo-secret
 spring.security.oauth2.client.registration.downstream.client-auth-method=basic
 spring.security.oauth2.client.registration.downstream.scopes=read,write
 spring.security.oauth2.client.registration.downstream.timeout=5s
-spring.security.oauth2.client.registration.downstream.token-params.audience=https://api.example.com
+spring.security.oauth2.client.registration.downstream.token-params.audience=https://api.examples/basic/wiring_test.go.com
 
 spring.security.oauth2.client.registration.login.provider=corp
 spring.security.oauth2.client.registration.login.client-id=web-client
@@ -48,7 +48,7 @@ spring.security.oauth2.client.registration.login.redirect-uri=http://127.0.0.1:9
 spring.security.oauth2.client.registration.login.scopes=openid,profile
 ```
 
-**main.go**(与 example 同构):
+**main.go**(与 examples/basic/wiring_test.go 同构):
 
 ```go
 type Service struct {
@@ -58,10 +58,10 @@ type Service struct {
 }
 
 svr := gs.Provide(&Service{}).As[gs.Rooter]()
-gs.RunSmoke(func() { runTest(svr.Interface().(*Service)) }, "...")
+smoke.Main(func() { runTest(svr.Interface().(*Service)) }, "...")
 ```
 
-**验证**:`bash example/check.sh`(需要 docker:otel profile 起 Jaeger 跑第二遍)。
+**验证**:`bash examples/basic/wiring_test.go/check.sh`(需要 docker:otel profile 起 Jaeger 跑第二遍)。
 
 ---
 
@@ -158,9 +158,9 @@ gs.Run()
 ## 4. 验证与故障演练
 
 ```bash
-bash example/check.sh    # 断言:client_credentials、TokenSource 缓存、可组合 Transport、
+bash examples/basic/wiring_test.go/check.sh    # 断言:client_credentials、TokenSource 缓存、可组合 Transport、
                           # 公共客户端 PKCE+Exchange+Refresh、retry 恢复、actuator/metrics
-cd example && go test ./  # 装配校验
+cd examples/basic/wiring_test.go && go test ./  # 装配校验
 ```
 
 演练:
@@ -212,4 +212,4 @@ cd example && go test ./  # 装配校验
 - `Refresh` / `DeviceAuth` 不带 `token-params`(x/oauth2 的刷新路径不收 option);需要时
   自行 POST。
 - OIDC `id_token` 未单独暴露(x/oauth2 的 `Exchange` 不返回它);登录流落地时一起补。
-- example 第二遍(otel profile)需要 docker 起 Jaeger。
+- examples/basic/wiring_test.go 第二遍(otel profile)需要 docker 起 Jaeger。

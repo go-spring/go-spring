@@ -33,8 +33,8 @@ dubbo:
 **3. 单向 TLS 就是同一份配置去掉一个字段**：去掉服务端的 `WithCACertFile`，服务端就不再索取客户端
 证书；去掉客户端的证书对，客户端就不出示证书。
 
-**4. 证书是生成的，不是提交的。** `certs.go` 生成一个 CA、一对 `localhost` / `127.0.0.1` 的服务端证书
-和一对客户端证书，在 `gs.RunSmoke` 启动应用前写入 `certs/`（已 gitignore）。示例里没有固定密钥。
+**4. 证书是生成的，不是提交的。** `smoke/certs` 生成一个 CA、一对 `localhost` / `127.0.0.1` 的服务端证书
+和一对客户端证书，在 `smoke.Main` 启动应用前写入 `certs/`（已 gitignore）。示例里没有固定密钥。
 
 ## 自断言覆盖什么
 
@@ -46,7 +46,7 @@ dubbo:
 ## 目录
 
 - `idl/proto`：生成的 Triple 服务
-- `certs.go`：CA 与两对叶子证书
+- `smoke/certs`（共享包）：CA 与两对叶子证书
 - `main.go`：处理器与自测
 - `conf/app.properties`：一个 server 条目与原生文件指针
 - `conf/dubbogo.yaml`：原生 TLS 配置
@@ -108,6 +108,6 @@ resp, _ := svc.Greet(ctx, &greet.GreetRequest{Name: "Go-Spring"})
 ./check.sh
 ```
 
-`check.sh` 通过 `scripts/smoke/lib.sh` 构建并运行示例。示例用 `gs.RunSmoke` 自断言上面两个方向，
+`check.sh` 通过 `scripts/smoke/lib.sh` 构建并运行示例。示例用 `smoke.Main` 自断言上面两个方向，
 最后打印 `SMOKE OK`；`check.sh` 要求这个 marker，然后确认优雅退出后 20002 端口不再接受连接。
 退出码 0 表示通过。不需要任何外部服务。

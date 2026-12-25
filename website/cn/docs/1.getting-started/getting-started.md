@@ -45,16 +45,33 @@ Go-Spring 可以完美兼容 Go 标准库，你不需要改变现有的编码习
 package main
 
 import (
+	"context"
 	"net/http"
 
 	"go-spring.org/spring/gs"
+	StarterHTTPServer "go-spring.org/starter-http-server"
 )
 
-func main() {
-	// 使用标准库注册 HTTP 处理器
-	http.HandleFunc("/echo", func(w http.ResponseWriter, r *http.Request) {
+// Driver 负责装配 net/http server：starter 的标准装配，再在它的 mux 上挂路由。
+type apiDriver struct{}
+
+func (apiDriver) CreateServer(ctx context.Context, name string, config StarterHTTPServer.Config, runtime *inbound.Runtime) (*StarterHTTPServer.Server, error) {
+	s, err := StarterHTTPServer.DefaultDriver{}.CreateServer(ctx, name, config, runtime)
+	if err != nil {
+		return nil, err
+	}
+	s.ServeMux().HandleFunc("/echo", func(w http.ResponseWriter, _ *http.Request) {
 		_, _ = w.Write([]byte("Hello Go-Spring!"))
 	})
+	return s, nil
+}
+
+func init() {
+	// 注册 ${spring.http.api} 条目指名的 Driver bean。
+	gs.Provide(func() StarterHTTPServer.Driver { return apiDriver{} }).Name("api")
+}
+
+func main() {
 
 	// 启动 Go-Spring 应用
 	// 对比 `http.ListenAndServe(":8080", nil)`，`gs.Run()` 额外提供：
@@ -66,7 +83,13 @@ func main() {
 }
 ```
 
-Go-Spring 默认会启动 HTTP 服务器监听 `9090` 端口，你可以通过配置文件修改这个端口。
+`spring.http.api` 条目对应一个 HTTP server，地址和端口由你配置：
+
+```properties
+# conf/app.properties — 一个 net/http server 实例
+spring.http.api.addr=127.0.0.1:9090
+spring.http.api.driver=api
+```
 
 运行应用：
 
@@ -94,6 +117,8 @@ import (
 	"net/http"
 
 	"go-spring.org/spring/gs"
+	"context"
+	StarterHTTPServer "go-spring.org/starter-http-server"
 )
 
 func init() {
@@ -103,13 +128,10 @@ func init() {
 	// 注册一个 HelloHandler 对象到 IoC 容器
 	gs.Provide(&HelloHandler{})
 
-	// 注册一个 gs.HttpServeMux 对象到 IoC 容器，同时也接收一个 HelloHandler 对象
-	gs.Provide(func(h *HelloHandler) *gs.HttpServeMux {
-		mux := http.NewServeMux()
-		mux.HandleFunc("/hello", h.ServeHTTP)
-		// 通过 gs.HttpServeMux 封装 http.Handler 可以实现中间件机制
-		return &gs.HttpServeMux{Handler: mux}
-	})
+	// 注册 HTTP server 的 Driver，同时也接收一个 HelloHandler 对象
+	gs.Provide(func(h *HelloHandler) StarterHTTPServer.Driver {
+		return &apiDriver{h: h}
+	}).Name("api")
 }
 
 type HelloService struct{}
@@ -125,6 +147,18 @@ type HelloHandler struct {
 func (h *HelloHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	msg := h.HelloService.SayHello("Go-Spring")
 	_, _ = w.Write([]byte(msg))
+}
+
+// apiDriver 把 handler 挂在 net/http server 的 mux 上。
+type apiDriver struct{ h *HelloHandler }
+
+func (d *apiDriver) CreateServer(ctx context.Context, name string, config StarterHTTPServer.Config, runtime *inbound.Runtime) (*StarterHTTPServer.Server, error) {
+	s, err := StarterHTTPServer.DefaultDriver{}.CreateServer(ctx, name, config, runtime)
+	if err != nil {
+		return nil, err
+	}
+	s.ServeMux().HandleFunc("/hello", d.h.ServeHTTP)
+	return s, nil
 }
 
 func main() {
