@@ -1,0 +1,37 @@
+cloud/governance/dataplane/outbound/observe/README.md
+  s_ad823de91330cd::t_f11cdf7cc51bb1 187
+cloud/governance/dataplane/outbound/observe/README_CN.md
+  s_ad823de91330cd::t_437044e5d08941 157
+cloud/observability/conf/conf.go
+  s_ad823de91330cd::t_dc5722a468f66d 51
+starter/starter-config-apollo/starter.go
+  s_ad823de91330cd::t_9dd1d437f09cf6 365
+starter/starter-config-consul/watch.go
+  s_ad823de91330cd::t_18b329ce3136e6 232
+starter/starter-config-etcd/watch.go
+  s_ad823de91330cd::t_9f6c68fd933ee8 172
+starter/starter-config-file/watch.go
+  s_ad823de91330cd::t_fb5a513a0fe083 188
+starter/starter-config-k8s/watch.go
+  s_ad823de91330cd::t_e9bdc323b47082 93
+starter/starter-config-nacos/watch.go
+  s_ad823de91330cd::t_0e81fb0d12f54b 160
+starter/starter-config-vault/watch.go
+  s_ad823de91330cd::t_1480e1eabc970d 219
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "73c8841f4f3ef35c61e67b00812d2fea4dfdf180",
+  "prompts": {},
+  "sessions": {
+    "s_ad823de91330cd": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "25a52d94-cffd-4a3f-a0c7-228cbd7c532d",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
