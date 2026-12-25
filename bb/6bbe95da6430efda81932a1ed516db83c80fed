@@ -1,0 +1,59 @@
+starter/starter-elasticsearch/examples/load/README.md
+  s_d264bb89441bd0::t_4dca44b2ada89e 4,17-18,21-26,29-30
+starter/starter-elasticsearch/examples/load/check.sh
+  s_d264bb89441bd0::t_5329982fb56bf0 4
+starter/starter-elasticsearch/examples/load/main.go
+  s_d264bb89441bd0::t_06c6f9ddf8554c 18,20-22,33-37
+starter/starter-gorm-clickhouse/examples/load/README.md
+  s_d264bb89441bd0::t_db50b2dd31ced7 4,17-18,21-26,29-30,38,43
+starter/starter-gorm-clickhouse/examples/load/check.sh
+  s_d264bb89441bd0::t_f5253e8157545b 4
+starter/starter-gorm-clickhouse/examples/load/main.go
+  s_d264bb89441bd0::t_1f8e78c4eee69c 18,20-22,32-36
+starter/starter-gorm-mysql/examples/load/README.md
+  s_d264bb89441bd0::t_ef1a49c44b30fc 4,17-18,21-26,29-30,35,39
+starter/starter-gorm-mysql/examples/load/check.sh
+  s_d264bb89441bd0::t_adc50f54fe865e 4
+starter/starter-gorm-mysql/examples/load/main.go
+  s_d264bb89441bd0::t_76cb955c5aa9c7 18,20-22,32-36
+starter/starter-gorm-postgres/examples/load/README.md
+  s_d264bb89441bd0::t_abad20130553c2 4,17-18,21-26,29-30,35,39
+starter/starter-gorm-postgres/examples/load/check.sh
+  s_d264bb89441bd0::t_85fe65e3faca1e 4
+starter/starter-gorm-postgres/examples/load/main.go
+  s_d264bb89441bd0::t_52949615a7e9d0 18,20-22,32-36
+starter/starter-gorm-sqlserver/examples/load/README.md
+  s_d264bb89441bd0::t_d970e3adb13ebd 4,17-18,21-26,29-30,35,42
+starter/starter-gorm-sqlserver/examples/load/check.sh
+  s_d264bb89441bd0::t_6e778ae910d1d7 4
+starter/starter-gorm-sqlserver/examples/load/main.go
+  s_d264bb89441bd0::t_a08194a714dcaf 18,20-22,32-36
+starter/starter-neo4j/examples/load/README.md
+  s_d264bb89441bd0::t_b0ac17e1925073 4,17-18,21-26,29-30,36-39
+starter/starter-neo4j/examples/load/check.sh
+  s_d264bb89441bd0::t_4cca0decfb6cff 4
+starter/starter-neo4j/examples/load/main.go
+  s_d264bb89441bd0::t_7a175f54b5b3cc 18,20-22,33-37
+starter/starter-redigo/examples/load/README.md
+  s_d264bb89441bd0::t_2ad7593630d723 4,9-11,23-24,27-32,35-37
+starter/starter-redigo/examples/load/check.sh
+  s_d264bb89441bd0::t_18e8d4428c9004 5
+starter/starter-redigo/examples/load/main.go
+  s_d264bb89441bd0::t_5c63569537d13b 18,20-22,33-37
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "bb6bbe95da6430efda81932a1ed516db83c80fed",
+  "prompts": {},
+  "sessions": {
+    "s_d264bb89441bd0": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "dca473f1-35c6-4157-9221-2ff08f26fcab",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
