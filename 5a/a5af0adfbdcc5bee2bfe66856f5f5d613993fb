@@ -1,0 +1,31 @@
+spring/gs/gs.go
+  s_66044023ce44e8::t_994fe0f317f0df 197-198
+spring/gs/internal/gs_arg/arg.go
+  s_66044023ce44e8::t_69a9548e625f85 278-281
+spring/gs/internal/gs_arg/arg_test.go
+  s_66044023ce44e8::t_159d26a95de01b 362-403,490-515
+spring/gs/internal/gs_core/injecting/injecting.go
+  s_66044023ce44e8::t_7b5b567dace6af 790-793
+spring/gs/internal/gs_core/injecting/injecting_test.go
+  s_66044023ce44e8::t_a094b50e51c1dd 1382,1390-1393
+website/cn/docs/2.guides/02-ioc-container.md
+  s_66044023ce44e8::t_15ae44656283dc 810,1142-1143,1734
+website/en/docs/2.guides/02-ioc-container.md
+  s_66044023ce44e8::t_67fd0f2235a052 809,1139-1140,1735
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "5aa5af0adfbdcc5bee2bfe66856f5f5d613993fb",
+  "prompts": {},
+  "sessions": {
+    "s_66044023ce44e8": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d9d97db8-5da5-42f9-8db1-259851463a0f",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
