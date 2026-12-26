@@ -1,0 +1,29 @@
+starter/starter-redigo/examples/basic/main.go
+  s_be1150882e1195::t_27922a9ca781ec 51,54,60,63,65,74,77,80,102,106
+starter/starter-redigo/examples/discovery/main.go
+  s_be1150882e1195::t_f3ad403baf51df 50,53
+starter/starter-redigo/examples/driver/main.go
+  s_be1150882e1195::t_2e25ea125e2ca9 45,48,51
+starter/starter-redigo/examples/governance/main.go
+  s_be1150882e1195::t_cafc62e59bb9cc 51,57
+starter/starter-redigo/examples/load/main.go
+  s_be1150882e1195::t_507954f9424157 57,60
+starter/starter-redigo/examples/observability/main.go
+  s_be1150882e1195::t_f50b28bf347a7e 50,53,58-60
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "1891c726e5dd15d9dccb7f55e401c0794e4b9a1a",
+  "prompts": {},
+  "sessions": {
+    "s_be1150882e1195": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9e5d3741-e69d-493b-8853-3286393a8fe6",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
