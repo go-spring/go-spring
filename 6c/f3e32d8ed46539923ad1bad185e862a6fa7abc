@@ -1,0 +1,57 @@
+starter/experimental/starter-batch-redis/README.md
+  s_66044023ce44e8::t_4a61398a096a7d 53-55
+starter/experimental/starter-batch-redis/README_CN.md
+  s_66044023ce44e8::t_295d4e902440fb 52-53
+starter/experimental/starter-batch-redis/USAGE.md
+  s_66044023ce44e8::t_c49600a0039c87 156-157,216,289
+starter/experimental/starter-batch-redis/USAGE_CN.md
+  s_66044023ce44e8::t_2e372be763919a 152-153,209,281
+starter/experimental/starter-mail/README.md
+  s_66044023ce44e8::t_ed3e8d1decbb73 99-101
+starter/experimental/starter-mail/README_CN.md
+  s_66044023ce44e8::t_44dac2c1707cb8 90-91
+starter/experimental/starter-mail/USAGE.md
+  s_66044023ce44e8::t_5a8ef7da179e45 145,220,224,229,289-290
+starter/experimental/starter-mail/USAGE_CN.md
+  s_66044023ce44e8::t_451e1ab660569b 144,210,214,219,277-278
+starter/experimental/starter-mail/starter.go
+  s_66044023ce44e8::t_9a6359d88578bf 62-65,104-105,107,109,165-166
+starter/experimental/starter-migration-goose/README.md
+  s_66044023ce44e8::t_326099e7b9e537 44
+starter/experimental/starter-migration-goose/README_CN.md
+  s_66044023ce44e8::t_7d15e533a8738a 42
+starter/experimental/starter-session-redis/README.md
+  s_66044023ce44e8::t_cf9718437faf16 52-54
+starter/experimental/starter-session-redis/README_CN.md
+  s_66044023ce44e8::t_89dd5dbadf7fa8 47-48
+starter/experimental/starter-session-redis/USAGE.md
+  s_66044023ce44e8::t_90ff2c9c62fc81 112,258
+starter/experimental/starter-session-redis/USAGE_CN.md
+  s_66044023ce44e8::t_dc040f4adc7202 112,183,254
+starter/experimental/starter-webhook/README.md
+  s_66044023ce44e8::t_3747a3a9615808 115-116
+starter/experimental/starter-webhook/README_CN.md
+  s_66044023ce44e8::t_586d857d393ef4 107
+starter/experimental/starter-webhook/USAGE.md
+  s_66044023ce44e8::t_12517dd5bfc6e4 145,210,212-215,230,281-282,290
+starter/experimental/starter-webhook/USAGE_CN.md
+  s_66044023ce44e8::t_3bf35c7f72fda9 141,199,201-203,217,266-267,275
+starter/experimental/starter-webhook/starter.go
+  s_66044023ce44e8::t_65f8817301dd9c 115,132
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "6cf3e32d8ed46539923ad1bad185e862a6fa7abc",
+  "prompts": {},
+  "sessions": {
+    "s_66044023ce44e8": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d9d97db8-5da5-42f9-8db1-259851463a0f",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
