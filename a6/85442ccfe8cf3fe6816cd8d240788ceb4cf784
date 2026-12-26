@@ -1,0 +1,105 @@
+go.work
+  s_67c4db34728462::t_6e0423cbc45cf8 263-264,266-267
+starter/starter-iotdb/README.md
+  s_67c4db34728462::t_2cbcf3c4a8302f 146-148,201-207,238-248
+starter/starter-iotdb/README_CN.md
+  s_67c4db34728462::t_479b8775d28982 131-132,169-173,198-208
+starter/starter-iotdb/USAGE.md
+  s_67c4db34728462::t_d5d7f64998f058 8-12,295,297-309,326,328-331,463,467,486,489
+starter/starter-iotdb/USAGE_CN.md
+  s_67c4db34728462::t_4401a13bf96de6 7-9,262,264-272,288,290-293,410,414,433,436
+starter/starter-iotdb/client.go
+  s_67c4db34728462::t_1bcaaa261c91ce 81
+starter/starter-iotdb/config.go
+  s_67c4db34728462::t_9fa13c7d8e8892 24,66-79,159-160
+starter/starter-iotdb/config_test.go
+  s_67c4db34728462::t_60d514b6da65e5 73-87
+starter/starter-iotdb/driver.go
+  s_67c4db34728462::t_5e5159db4008de 57,61-72,91-113
+starter/starter-iotdb/driver_test.go
+  s_67c4db34728462::t_aa4340c5bb7e53 24-25,64-92
+starter/starter-iotdb/examples/discovery/README.md
+  s_67c4db34728462::t_55b397d2a594c4 1-17
+starter/starter-iotdb/examples/discovery/README_CN.md
+  s_67c4db34728462::t_bde92c4618ff3f 1-16
+starter/starter-iotdb/examples/discovery/check.sh
+  s_67c4db34728462::t_ae20ab38d3fa6e 1-20
+starter/starter-iotdb/examples/discovery/conf/app.properties
+  s_67c4db34728462::t_556288264b54df 1-9
+starter/starter-iotdb/examples/discovery/discovery.go
+  s_67c4db34728462::t_140d53e080a4ef 1-34
+starter/starter-iotdb/examples/discovery/docker-compose.yml
+  s_67c4db34728462::t_386e6f79980e6f 1-24
+starter/starter-iotdb/examples/discovery/go.mod
+  s_67c4db34728462::t_e1301b039dbcb9 1-39
+starter/starter-iotdb/examples/discovery/go.sum
+  s_67c4db34728462::t_cfaf410317ccfc 1-78
+starter/starter-iotdb/examples/discovery/main.go
+  s_67c4db34728462::t_8d95711c718c36 1-97
+starter/starter-iotdb/examples/driver/README.md
+  s_67c4db34728462::t_e60dd0f1206b3d 1-16
+starter/starter-iotdb/examples/driver/README_CN.md
+  s_67c4db34728462::t_648d0aa6715f71 1-15
+starter/starter-iotdb/examples/driver/check.sh
+  s_67c4db34728462::t_f73ae011f7d54c 1-23
+starter/starter-iotdb/examples/driver/conf/app.properties
+  s_67c4db34728462::t_cdf368ebeead13 1-10
+starter/starter-iotdb/examples/driver/docker-compose.yml
+  s_67c4db34728462::t_107eee8d78b6b0 1-24
+starter/starter-iotdb/examples/driver/go.mod
+  s_67c4db34728462::t_8b941fce1a8655 1-39
+starter/starter-iotdb/examples/driver/go.sum
+  s_67c4db34728462::t_8e344c04974a93 1-78
+starter/starter-iotdb/examples/driver/main.go
+  s_67c4db34728462::t_b4aca087829970 1-117
+starter/starter-iotdb/examples/load/README.md
+  s_67c4db34728462::t_bdc026c5aee1b5 1-19
+starter/starter-iotdb/examples/load/check.sh
+  s_67c4db34728462::t_cef93a4b49f3d0 1-15
+starter/starter-iotdb/examples/load/conf/app.properties
+  s_67c4db34728462::t_b2e770eedf4501 1-7
+starter/starter-iotdb/examples/load/docker-compose.yml
+  s_67c4db34728462::t_878341220a4a76 1-24
+starter/starter-iotdb/examples/load/go.mod
+  s_67c4db34728462::t_f37f722c5f7209 1-39
+starter/starter-iotdb/examples/load/go.sum
+  s_67c4db34728462::t_0d29fb3696a92c 1-78
+starter/starter-iotdb/examples/load/main.go
+  s_67c4db34728462::t_1b9a7f0f4f3a32 1-104
+starter/starter-iotdb/examples/observability/README.md
+  s_67c4db34728462::t_2e35e90c055560 1-26
+starter/starter-iotdb/examples/observability/README_CN.md
+  s_67c4db34728462::t_c9a0611c1f4008 1-24
+starter/starter-iotdb/examples/observability/check.sh
+  s_67c4db34728462::t_0ac34cf4691e85 1-21
+starter/starter-iotdb/examples/observability/conf/app.properties
+  s_67c4db34728462::t_5510b33d204aa1 1-14
+starter/starter-iotdb/examples/observability/docker-compose.yml
+  s_67c4db34728462::t_d96491144261e2 1-24
+starter/starter-iotdb/examples/observability/go.mod
+  s_67c4db34728462::t_bef0ee4b0da952 1-69
+starter/starter-iotdb/examples/observability/go.sum
+  s_67c4db34728462::t_28972e70ec41a8 1-140
+starter/starter-iotdb/examples/observability/main.go
+  s_67c4db34728462::t_a85e08016c5a0b 1-116
+starter/starter-iotdb/schema.json
+  s_67c4db34728462::t_a41746c6adc414 21-25,156-165
+starter/starter-iotdb/starter.go
+  s_67c4db34728462::t_d2def4bf6abf10 81-85
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "a685442ccfe8cf3fe6816cd8d240788ceb4cf784",
+  "prompts": {},
+  "sessions": {
+    "s_67c4db34728462": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c4178607-1ab7-4481-a671-3837a5ea118f",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
