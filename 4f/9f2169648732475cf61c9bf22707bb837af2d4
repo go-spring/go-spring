@@ -1,0 +1,89 @@
+starter/README.md
+  s_84ccfeec4c2811::t_814ff5c4187f1c 151
+starter/experimental/starter-asynq/client/README.md
+  s_84ccfeec4c2811::t_0c86f45e6c804c 1-81
+starter/experimental/starter-asynq/client/README_CN.md
+  s_84ccfeec4c2811::t_23725862d86b4b 1,5-7,20,26-27,34,41,50,54-56,60-67,71-75
+starter/experimental/starter-asynq/client/USAGE.md
+  s_84ccfeec4c2811::t_33766c8126d12b 1-108
+starter/experimental/starter-asynq/client/USAGE_CN.md
+  s_84ccfeec4c2811::t_9c8ffc6afe7441 1-103
+starter/experimental/starter-asynq/client/asynq_test.go
+  s_84ccfeec4c2811::t_ea2ad6ae30b441 17,34,67-68,72-74,100,106,118-119
+starter/experimental/starter-asynq/client/client.go
+  s_84ccfeec4c2811::t_8b124e3156a32a 17-21,23
+starter/experimental/starter-asynq/client/client_test.go
+  s_84ccfeec4c2811::t_df7ba3c6b42037 17
+starter/experimental/starter-asynq/client/config.go
+  s_84ccfeec4c2811::t_90d8aa4b923ae9 17,21,24-25,27-37
+starter/experimental/starter-asynq/client/context_test.go
+  s_84ccfeec4c2811::t_ca692000b63f14 17,26,72
+starter/experimental/starter-asynq/client/driver.go
+  s_84ccfeec4c2811::t_a9ca8b056bde18 1-52
+starter/experimental/starter-asynq/client/driver_default_test.go
+  s_84ccfeec4c2811::t_4e1042892e59d9 1,16,18,27-30,35
+starter/experimental/starter-asynq/client/health.go
+  s_84ccfeec4c2811::t_0d71bb7e143e4e 17,24,27-36
+starter/experimental/starter-asynq/client/schema.json
+  s_84ccfeec4c2811::t_86112d64f1399b 21-22,126
+starter/experimental/starter-asynq/client/starter.go
+  s_84ccfeec4c2811::t_d5b4fb4516e87c 17-20,34-36,38,48-51,55-56,68,75-76
+starter/experimental/starter-asynq/common/assembly.go
+  s_84ccfeec4c2811::t_77a6bb89eb3138 17-22,24,31,35-36,38-40,44,46-49,52,59-62,66-78
+starter/experimental/starter-asynq/common/config.go
+  s_84ccfeec4c2811::t_cbfbe4a821c925 1-41
+starter/experimental/starter-asynq/examples/basic/README.md
+  s_84ccfeec4c2811::t_5fd1b1f37d2e6c 3-5
+starter/experimental/starter-asynq/examples/basic/README_CN.md
+  s_84ccfeec4c2811::t_644210cbbf9b83 3-4
+starter/experimental/starter-asynq/examples/basic/conf/app.properties
+  s_84ccfeec4c2811::t_b716c1db23fe13 1-5
+starter/experimental/starter-asynq/examples/basic/main.go
+  s_84ccfeec4c2811::t_8354664bf21e07 17-19,31-32,39-40
+starter/experimental/starter-asynq/examples/governance/conf/app.properties
+  s_84ccfeec4c2811::t_c71b0df0831031 1-5
+starter/experimental/starter-asynq/examples/governance/main.go
+  s_84ccfeec4c2811::t_73bf8d8c7f24d7 34-35,42-43
+starter/experimental/starter-asynq/go.mod
+  s_84ccfeec4c2811::t_976c049a570ac4 7
+starter/experimental/starter-asynq/server/README.md
+  s_84ccfeec4c2811::t_e6cbe7ace50b0d 1,5-8,21,27-28,35,50-55,62-63,66-69
+starter/experimental/starter-asynq/server/README_CN.md
+  s_84ccfeec4c2811::t_9ef839a093b9de 1-77
+starter/experimental/starter-asynq/server/USAGE.md
+  s_84ccfeec4c2811::t_459d5f08e0cb69 1,4-5,7,9-13,17,19,22-24,26-28,31-38,40,43,45-47,49-61,63,67,69-71,75-79,81-84,88,90,92,96,100,115,123,127-129,131
+starter/experimental/starter-asynq/server/USAGE_CN.md
+  s_84ccfeec4c2811::t_41fbc34bd2522f 1,3-6,8-12,16,18,21-27,30-37,40,42-48,50,52-56,60,62-63,65-71,73-76,80,82,84,88,92,94,100,103-104,107,109-111,115,119-121,123
+starter/experimental/starter-asynq/server/config.go
+  s_84ccfeec4c2811::t_de53b34c96d0b0 1-58
+starter/experimental/starter-asynq/server/driver.go
+  s_84ccfeec4c2811::t_e1a719f6429676 1-52
+starter/experimental/starter-asynq/server/driver_default_test.go
+  s_84ccfeec4c2811::t_8163404babae7e 1-36
+starter/experimental/starter-asynq/server/health.go
+  s_84ccfeec4c2811::t_98f9e129b532be 1-37
+starter/experimental/starter-asynq/server/schema.json
+  s_84ccfeec4c2811::t_04ab55c16f4c27 1-88
+starter/experimental/starter-asynq/server/server.go
+  s_84ccfeec4c2811::t_c8301e4db99e41 1-99
+starter/experimental/starter-asynq/server/server_test.go
+  s_84ccfeec4c2811::t_36fa0544853d23 1-79
+starter/experimental/starter-asynq/server/starter.go
+  s_84ccfeec4c2811::t_d08ec4d372cae2 1-101
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "4f9f2169648732475cf61c9bf22707bb837af2d4",
+  "prompts": {},
+  "sessions": {
+    "s_84ccfeec4c2811": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7df52ab6-8c88-44f2-9fef-0a77dff1607f",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
