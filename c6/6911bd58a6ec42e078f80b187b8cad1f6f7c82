@@ -1,0 +1,35 @@
+starter/experimental/starter-milvus/USAGE.md
+  s_626aee7ea6d8ec::t_fa5132b31af10c 165-169,234
+starter/experimental/starter-milvus/USAGE_CN.md
+  s_626aee7ea6d8ec::t_ac56e9bd74dc27 162-164,223
+starter/experimental/starter-milvus/client.go
+  s_626aee7ea6d8ec::t_f7b90f7c53fef6 73-82,103-109
+starter/experimental/starter-milvus/config.go
+  s_626aee7ea6d8ec::t_32fc11c9cc4383 38-42,45-48
+starter/experimental/starter-milvus/go.mod
+  s_626aee7ea6d8ec::t_e1172220348991 8
+starter/experimental/starter-milvus/guard.go
+  s_626aee7ea6d8ec::t_c0a24085fbf244 161-168,173,175
+starter/experimental/starter-milvus/milvus_test.go
+  s_626aee7ea6d8ec::t_9a55e31adbace2 22-23,25,27-28,33,36,214-215,218-300
+starter/experimental/starter-milvus/schema.json
+  s_626aee7ea6d8ec::t_7c830a0e8a2bcd 31,36
+starter/experimental/starter-milvus/starter.go
+  s_626aee7ea6d8ec::t_c4f3e1d007cd82 72-73
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "c66911bd58a6ec42e078f80b187b8cad1f6f7c82",
+  "prompts": {},
+  "sessions": {
+    "s_626aee7ea6d8ec": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "86dc2065-f46b-41fa-96c5-aa9f208b507f",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
