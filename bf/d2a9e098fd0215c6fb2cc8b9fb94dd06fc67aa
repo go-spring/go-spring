@@ -1,0 +1,41 @@
+starter/starter-rabbitmq/examples/basic/conf/app.properties
+  s_626aee7ea6d8ec::t_785ac83f4d221d 4-7
+starter/starter-rabbitmq/examples/basic/main.go
+  s_626aee7ea6d8ec::t_eea32c850a0831 33-51,57-60,171-189
+starter/starter-kafka/consumer/wiring_test.go
+  s_626aee7ea6d8ec::t_4f654e14711ed5 1-67
+starter/starter-kafka/producer/wiring_test.go
+  s_626aee7ea6d8ec::t_cf38bbb9403e32 1-61
+starter/starter-rabbitmq/consumer/starter.go
+  s_626aee7ea6d8ec::t_6b46fc15ec11a0 68
+starter/starter-rabbitmq/consumer/wiring_test.go
+  s_626aee7ea6d8ec::t_9116e22faaf3d3 1-64
+starter/starter-rabbitmq/examples/basic/README.md
+  s_626aee7ea6d8ec::t_e1174c3ef1dd4c 4-5
+starter/starter-rabbitmq/examples/basic/README_CN.md
+  s_626aee7ea6d8ec::t_77654ae0ab14f3 4-5
+starter/starter-rabbitmq/internal/amqptest/server.go
+  s_626aee7ea6d8ec::t_db7cb3c219e064 1-213
+starter/starter-rabbitmq/producer/wiring_test.go
+  s_626aee7ea6d8ec::t_4f216a950f2a30 1-60
+starter/starter-rocketmq/consumer/wiring_test.go
+  s_626aee7ea6d8ec::t_79e565cd91e267 1-81
+starter/starter-rocketmq/producer/wiring_test.go
+  s_626aee7ea6d8ec::t_e1684f9df06fed 1-68
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "bfd2a9e098fd0215c6fb2cc8b9fb94dd06fc67aa",
+  "prompts": {},
+  "sessions": {
+    "s_626aee7ea6d8ec": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "86dc2065-f46b-41fa-96c5-aa9f208b507f",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
