@@ -1,0 +1,25 @@
+starter/starter-governance-consul/starter.go
+  s_016ebcc99f713b::t_a9c471b535954e 79-88
+starter/starter-governance-etcd/starter.go
+  s_016ebcc99f713b::t_2c43ebace8b8ba 107-116
+starter/starter-governance-k8s/starter.go
+  s_016ebcc99f713b::t_7a9cdd3ecf2ed9 85-94
+starter/starter-governance-nacos/starter.go
+  s_016ebcc99f713b::t_04234a26d1b13c 106-115
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "15b48fbf6fff0321a0ef9fa77c2e011119e901e2",
+  "prompts": {},
+  "sessions": {
+    "s_016ebcc99f713b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "69d0367e-dd09-4a48-8241-e8437f9bf86a",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
