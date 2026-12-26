@@ -1,0 +1,55 @@
+cloud/experimental/transaction/store.go
+  s_016ebcc99f713b::t_0bdfc9edd59566 107-108
+starter/experimental/starter-transaction-at-gorm/README.md
+  s_016ebcc99f713b::t_339b2f31677eeb 66-68,71-72,77-79,159
+starter/experimental/starter-transaction-at-gorm/README_CN.md
+  s_016ebcc99f713b::t_e19ca8ddb54b94 61-62,65-66,71-72,142
+starter/experimental/starter-transaction-at-gorm/USAGE.md
+  s_016ebcc99f713b::t_b4e9b66b51e998 103-105,118-121,176,222,288
+starter/experimental/starter-transaction-at-gorm/USAGE_CN.md
+  s_016ebcc99f713b::t_ddd1f6ae2a5087 100-101,161,205,261
+starter/experimental/starter-transaction-at-gorm/go.mod
+  s_016ebcc99f713b::t_33281de9d79846 32,45-46
+starter/experimental/starter-transaction-at-gorm/gorm_store_test.go
+  s_016ebcc99f713b::t_05ad005feed3ef 26,32-34,44,49,74,105
+starter/experimental/starter-transaction-at-gorm/plugin.go
+  s_016ebcc99f713b::t_d967979b29c967 57-58
+starter/experimental/starter-transaction-at-gorm/starter.go
+  s_016ebcc99f713b::t_e01190063ad06e 49-50,52-53,55,101-104
+starter/experimental/starter-transaction-at-gorm/undolog.go
+  s_016ebcc99f713b::t_40d55909051799 80-82,84
+starter/experimental/starter-transaction-gorm/README.md
+  s_016ebcc99f713b::t_e0093904e6cc30 54-65,72
+starter/experimental/starter-transaction-gorm/README_CN.md
+  s_016ebcc99f713b::t_a9e93da72edf8a 50-59,66
+starter/experimental/starter-transaction-gorm/starter.go
+  s_016ebcc99f713b::t_f305ea2468a3b6 76,81
+starter/experimental/starter-transaction-gorm/store.go
+  s_016ebcc99f713b::t_ff87db0ab4f488 70-81
+starter/experimental/starter-transaction-gorm/store_test.go
+  s_016ebcc99f713b::t_19ba67e5276bb8 36-37
+starter/experimental/starter-transaction-seata/README.md
+  s_016ebcc99f713b::t_8d8d0d4c386a18 23
+starter/experimental/starter-transaction-seata/README_CN.md
+  s_016ebcc99f713b::t_2d265c3f3d1ef1 22
+starter/experimental/starter-transaction-seata/client.go
+  s_016ebcc99f713b::t_ae59d741e1ebbe 46-48
+starter/experimental/starter-transaction-seata/starter.go
+  s_016ebcc99f713b::t_d9c0267ee4d982 67-69,72-73,76,88
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "30a53a2b55a2e9926951f5f5bf2855fb53836464",
+  "prompts": {},
+  "sessions": {
+    "s_016ebcc99f713b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "69d0367e-dd09-4a48-8241-e8437f9bf86a",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
