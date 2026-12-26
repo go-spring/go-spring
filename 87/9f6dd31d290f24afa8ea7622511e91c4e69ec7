@@ -1,0 +1,37 @@
+starter/DESIGN_CN.md
+  s_84ccfeec4c2811::t_c71f1d8fb506c4 415
+starter/starter-mqtt/common/assembly.go
+  s_84ccfeec4c2811::t_1edbed93f1d1b3 17-23,52-58,126-158,160-161
+starter/starter-mqtt/consumer/USAGE.md
+  s_84ccfeec4c2811::t_7ced387676d8f5 27-33
+starter/starter-mqtt/consumer/USAGE_CN.md
+  s_84ccfeec4c2811::t_0fd36937850404 25-28
+starter/starter-mqtt/consumer/consumer.go
+  s_84ccfeec4c2811::t_0593e142586f4a 165-169
+starter/starter-mqtt/consumer/driver.go
+  s_84ccfeec4c2811::t_df49a890afe9ea 48-49
+starter/starter-mqtt/producer/USAGE.md
+  s_84ccfeec4c2811::t_f5ab00059dd494 28-31
+starter/starter-mqtt/producer/USAGE_CN.md
+  s_84ccfeec4c2811::t_cfadf8dcaad085 26-28
+starter/starter-mqtt/producer/driver.go
+  s_84ccfeec4c2811::t_314451138efde5 45-47
+starter/starter-mqtt/producer/publisher.go
+  s_84ccfeec4c2811::t_e0e9c3809d04a0 72-76
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "879f6dd31d290f24afa8ea7622511e91c4e69ec7",
+  "prompts": {},
+  "sessions": {
+    "s_84ccfeec4c2811": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7df52ab6-8c88-44f2-9fef-0a77dff1607f",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
