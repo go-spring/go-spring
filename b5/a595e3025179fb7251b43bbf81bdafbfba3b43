@@ -1,0 +1,33 @@
+cloud/redis/redis.go
+  s_be1150882e1195::t_71aefa5522e43d 165,195-197,229,427,442
+cloud/redis/redis_test.go
+  s_be1150882e1195::t_ba6af6ef757e6d 128-141
+log/README.md
+  s_be1150882e1195::t_73ed6cb5241ef1 512-531
+log/README_CN.md
+  s_be1150882e1195::t_8f0415631668ee 439-458
+log/log_refresh.go
+  s_be1150882e1195::t_905a0dc20547e0 73-77
+starter/starter-redigo/client_test.go
+  s_be1150882e1195::t_64ecf026eaed47 432
+website/cn/docs/2.guides/04-logging.md
+  s_be1150882e1195::t_03e1d71a17ba28 1553-1570
+website/en/docs/2.guides/04-logging.md
+  s_be1150882e1195::t_0a599039c43f13 1552-1569
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "b5a595e3025179fb7251b43bbf81bdafbfba3b43",
+  "prompts": {},
+  "sessions": {
+    "s_be1150882e1195": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9e5d3741-e69d-493b-8853-3286393a8fe6",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
