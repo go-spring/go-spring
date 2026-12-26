@@ -1,0 +1,37 @@
+CODING_GUIDELINES.md
+  s_66044023ce44e8::t_88c1574696e14b 167
+CODING_GUIDELINES_CN.md
+  s_66044023ce44e8::t_de556a9098e810 158
+cloud/experimental/batch/README.md
+  s_66044023ce44e8::t_ef3dfdfc790d74 153
+cloud/experimental/batch/README_CN.md
+  s_66044023ce44e8::t_20cb2d713e89f5 142
+cloud/scheduling/README.md
+  s_66044023ce44e8::t_d9ff2b3a9dbb08 100,190,201-205,229-233,250-253
+cloud/scheduling/README_CN.md
+  s_66044023ce44e8::t_5b1954bdf226b0 65,143,154-156,172-175,187-188
+cloud/scheduling/examples/basic/main.go
+  s_66044023ce44e8::t_5820ba77f9a82a 47,52,67,73,97
+cloud/scheduling/scheduler_test.go
+  s_66044023ce44e8::t_ee12e4fd6627fc 33,36-39,42-44,46-48,50-52,59-60,62
+cloud/scheduling/scheduling.go
+  s_66044023ce44e8::t_61f244e7761d50 93-95,97,99,102,105,107
+cloud/scheduling/starter.go
+  s_66044023ce44e8::t_622dd5be507ef8 57
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "388d205a364beca2ade6213b3592cca3c0260629",
+  "prompts": {},
+  "sessions": {
+    "s_66044023ce44e8": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d9d97db8-5da5-42f9-8db1-259851463a0f",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
