@@ -1,0 +1,35 @@
+cloud/governance/dataplane/outbound/chain/round.go
+  s_be1150882e1195::t_35f434188c952d 313-317
+cloud/governance/dataplane/outbound/resilience/adapter_http.go
+  s_be1150882e1195::t_6efe0563477b77 134-143
+cloud/governance/dataplane/outbound/resilience/adapter_http_test.go
+  s_be1150882e1195::t_f92c85364896af 20-21,24,29,34-90
+starter/starter-elasticsearch/USAGE.md
+  s_be1150882e1195::t_29a62d148aa776 205,222-229,253
+starter/starter-elasticsearch/USAGE_CN.md
+  s_be1150882e1195::t_7af730b0f407a9 206-207,223-228,249
+starter/starter-elasticsearch/client.go
+  s_be1150882e1195::t_0831ea89389933 149-150,196-198
+starter/starter-elasticsearch/client_test.go
+  s_be1150882e1195::t_a940d23c8d8607 32
+starter/starter-elasticsearch/driver.go
+  s_be1150882e1195::t_206e7c5b7c4bc8 145
+starter/starter-http/client/httpx/httpx.go
+  s_be1150882e1195::t_a72097901a930e 250-252,260-264
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "9ccf848390e21714b2e19c2cf29f9888ec3b4ef8",
+  "prompts": {},
+  "sessions": {
+    "s_be1150882e1195": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9e5d3741-e69d-493b-8853-3286393a8fe6",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
