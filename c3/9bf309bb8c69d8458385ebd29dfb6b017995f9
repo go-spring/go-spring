@@ -1,0 +1,71 @@
+starter/DESIGN.md
+  s_43660b94d5d431::t_3edb1d370886da 229-232,503-506
+starter/DESIGN_CN.md
+  s_43660b94d5d431::t_d626e01dc9fd39 154-155,332-334
+starter/starter-gorm-clickhouse/USAGE.md
+  s_43660b94d5d431::t_d6fa8c6c9bc5c5 215-217,256-257,259,304-306,347-348
+starter/starter-gorm-clickhouse/USAGE_CN.md
+  s_43660b94d5d431::t_9ddd40d8540f94 212-213,250-251,253,297,338-339
+starter/starter-gorm-clickhouse/schema.json
+  s_43660b94d5d431::t_8cd82dd57577a8 67,72
+starter/starter-gorm-clickhouse/starter.go
+  s_43660b94d5d431::t_277b1b945662a3 155-158,164-165,215
+starter/starter-gorm-clickhouse/starter_test.go
+  s_43660b94d5d431::t_a186f3b350bde9 112-113,117-119,121-123
+starter/starter-gorm-mysql/USAGE.md
+  s_43660b94d5d431::t_af2cd4df96d86d 212
+starter/starter-gorm-mysql/USAGE_CN.md
+  s_43660b94d5d431::t_55513e5f0ea1bc 209
+starter/starter-gorm-mysql/schema.json
+  s_43660b94d5d431::t_8f1eae0e19b013 81,86
+starter/starter-gorm-mysql/starter.go
+  s_43660b94d5d431::t_3584fa5635bb2a 187-190,242-247
+starter/starter-gorm-mysql/starter_test.go
+  s_43660b94d5d431::t_4b4580aae4a7c9 136-137,139-141,143-145
+starter/starter-gorm-postgres/USAGE.md
+  s_43660b94d5d431::t_44662e9b68f1d5 176-178,191,219-221,224-225,229-231
+starter/starter-gorm-postgres/USAGE_CN.md
+  s_43660b94d5d431::t_d527a94a2e653f 173,186,214,217,221-222
+starter/starter-gorm-postgres/schema.json
+  s_43660b94d5d431::t_f8ffbeda198f5d 66,71
+starter/starter-gorm-postgres/starter_test.go
+  s_43660b94d5d431::t_51667937a1d976 67-68,71,89-90,92-94,96-98
+starter/starter-gorm-sqlite/schema.json
+  s_43660b94d5d431::t_9ce02f119f02a1 62,67
+starter/starter-gorm-sqlserver/USAGE.md
+  s_43660b94d5d431::t_954ff305490a4f 247,285,334
+starter/starter-gorm-sqlserver/USAGE_CN.md
+  s_43660b94d5d431::t_6860c1a97f4e28 239,277,322-323
+starter/starter-gorm-sqlserver/schema.json
+  s_43660b94d5d431::t_3dce563b9fca3b 71,76
+starter/starter-gorm-sqlserver/starter_test.go
+  s_43660b94d5d431::t_95800c35685045 71,171-172,174-176,178-180
+starter/starter-gorm/USAGE.md
+  s_43660b94d5d431::t_a8b3a725dcb6aa 188,330,335
+starter/starter-gorm/USAGE_CN.md
+  s_43660b94d5d431::t_5ad86096b79e15 179,296,301
+starter/starter-gorm/gorm.go
+  s_43660b94d5d431::t_102f9418a63fdb 49,65-67,75-81,170-175,178
+starter/starter-gorm/gorm_test.go
+  s_43660b94d5d431::t_1803727c64061c 150-153,156-158,210-219
+starter/starter-gorm/module.go
+  s_43660b94d5d431::t_297d159cb12f53 89-90,105-111
+starter/starter-gorm/module_test.go
+  s_43660b94d5d431::t_f602c325420fc4 47,49-51,55-56,94,98
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "c39bf309bb8c69d8458385ebd29dfb6b017995f9",
+  "prompts": {},
+  "sessions": {
+    "s_43660b94d5d431": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b0031069-3c66-49bf-9881-4d3bff59992a",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
