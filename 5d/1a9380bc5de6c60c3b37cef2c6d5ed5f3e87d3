@@ -1,0 +1,27 @@
+cloud/experimental/batch/USAGE.md
+  s_84ccfeec4c2811::t_b72c586588a36f 106,117-118,220,230
+cloud/experimental/batch/USAGE_CN.md
+  s_84ccfeec4c2811::t_3c8fcede887583 104,115-116,214,223
+cloud/experimental/batch/examples/basic/check.sh
+  s_84ccfeec4c2811::t_7e37b3292c1106 36
+cloud/experimental/batch/examples/basic/conf/app.properties
+  s_84ccfeec4c2811::t_602ccc4880ccd9 10
+cloud/experimental/batch/examples/basic/main.go
+  s_84ccfeec4c2811::t_3353574af14e8c 60,203
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "5d1a9380bc5de6c60c3b37cef2c6d5ed5f3e87d3",
+  "prompts": {},
+  "sessions": {
+    "s_84ccfeec4c2811": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7df52ab6-8c88-44f2-9fef-0a77dff1607f",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
