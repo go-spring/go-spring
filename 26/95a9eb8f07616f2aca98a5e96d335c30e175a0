@@ -1,0 +1,59 @@
+spring/gs/examples/bean-release/main.go
+  s_3ab9a8325799f8::t_d59d80710a5189 43
+cloud/actuator/podinfo/README.md
+  s_3ab9a8325799f8::t_0d6372b9f1c23d 50,63
+cloud/actuator/podinfo/README_CN.md
+  s_3ab9a8325799f8::t_9fb6ae4656f53a 47,60
+cloud/actuator/podinfo/podinfo.go
+  s_3ab9a8325799f8::t_468248f303aff7 31
+cloud/cache/README.md
+  s_3ab9a8325799f8::t_ca9a25e62479f1 213-215
+cloud/cache/README_CN.md
+  s_3ab9a8325799f8::t_b20728da6955ea 170-171
+cloud/gopool/observer.go
+  s_3ab9a8325799f8::t_3358af6f47fd20 63,65
+cloud/gopool/pool.go
+  s_3ab9a8325799f8::t_b874a984231f85 131
+cloud/gopool/pool_test.go
+  s_3ab9a8325799f8::t_f265efce322fbe 99-100,140
+cloud/messaging/README.md
+  s_3ab9a8325799f8::t_60d0371234ffc9 31
+cloud/messaging/README_CN.md
+  s_3ab9a8325799f8::t_aa0044c7ef75af 26
+cloud/messaging/headers.go
+  s_3ab9a8325799f8::t_458e6fd7f6a951 35,40
+cloud/messaging/headers_test.go
+  s_3ab9a8325799f8::t_b9fe3a49060004 38,44
+cloud/messaging/publish.go
+  s_3ab9a8325799f8::t_f39f5fbe971860 47,50
+cloud/smoke/metrics/metrics.go
+  s_3ab9a8325799f8::t_07a8ce31ae93ae 34,43,46-47,52,55-56,78
+cloud/smoke/telemetry/telemetry.go
+  s_3ab9a8325799f8::t_d1bac17dec0c91 61,64,71,73,104,106-107,110-111
+cloud/smoke/telemetry/telemetry_test.go
+  s_3ab9a8325799f8::t_2dfc60a57049e6 31,33,37,41,79
+gs/experimental/gs-k8s/templates/deploy/README.md
+  s_3ab9a8325799f8::t_42a3b5e3e17fd0 132
+gs/experimental/gs-k8s/templates/deploy/README_CN.md
+  s_3ab9a8325799f8::t_f9ba8b3f59ac21 121
+gs/experimental/gs-k8s/templates/deploy/helm/templates/deployment.yaml
+  s_3ab9a8325799f8::t_0f8dab8f7b8608 39
+gs/experimental/gs-k8s/templates/deploy/k8s/base/deployment.yaml
+  s_3ab9a8325799f8::t_9a46a34bf3f4a3 37
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "2695a9eb8f07616f2aca98a5e96d335c30e175a0",
+  "prompts": {},
+  "sessions": {
+    "s_3ab9a8325799f8": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c0ff1cb4-f730-46d5-b872-4c79d83901eb",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
