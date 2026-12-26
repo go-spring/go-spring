@@ -1,0 +1,33 @@
+starter/starter-gorm-clickhouse/schema.json
+  s_43660b94d5d431::t_0a3f5912d45484 92
+starter/starter-gorm-postgres/schema.json
+  s_43660b94d5d431::t_cfdf092dc86293 91
+starter/starter-gorm-sqlite/schema.json
+  s_43660b94d5d431::t_c7a29626804193 72
+starter/starter-gorm-sqlserver/schema.json
+  s_43660b94d5d431::t_46148c5bedcbd9 96
+starter/starter-gorm/USAGE.md
+  s_43660b94d5d431::t_9f0b76960ee4f0 331
+starter/starter-gorm/USAGE_CN.md
+  s_43660b94d5d431::t_ce09726f35f64e 297
+starter/starter-gorm/gorm.go
+  s_43660b94d5d431::t_7517bd31c9d28c 50,70-72,168-171,173-174,181
+starter/starter-gorm/gorm_test.go
+  s_43660b94d5d431::t_6de3f7ee51badc 149-152,154
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "0244726a2e81753e1755f2db10c53e92d2373786",
+  "prompts": {},
+  "sessions": {
+    "s_43660b94d5d431": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b0031069-3c66-49bf-9881-4d3bff59992a",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
