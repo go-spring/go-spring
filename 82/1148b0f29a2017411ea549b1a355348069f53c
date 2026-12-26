@@ -1,0 +1,41 @@
+starter/starter-goframe/grpc/config.go
+  s_43660b94d5d431::t_3e79da46cb37c1 26
+starter/starter-goframe/grpc/config_test.go
+  s_43660b94d5d431::t_99f63afa678aa3 41
+starter/starter-goframe/grpc/schema.json
+  s_43660b94d5d431::t_50516689a5dd2b 10
+starter/starter-goframe/http/config.go
+  s_43660b94d5d431::t_6a4a730a3d949a 27
+starter/starter-goframe/http/config_test.go
+  s_43660b94d5d431::t_c664cea8b17a5d 41
+starter/starter-goframe/http/schema.json
+  s_43660b94d5d431::t_baf564c4fe6f78 10
+starter/starter-goframe/tcp/config.go
+  s_43660b94d5d431::t_e9117ef58e3a10 24
+starter/starter-goframe/tcp/config_test.go
+  s_43660b94d5d431::t_bd4d206e910996 41
+starter/starter-goframe/tcp/schema.json
+  s_43660b94d5d431::t_d1c1be6e016d23 10
+starter/starter-goframe/ws/config.go
+  s_43660b94d5d431::t_b493b755fd91d9 27
+starter/starter-goframe/ws/config_test.go
+  s_43660b94d5d431::t_394a38138a09ea 41
+starter/starter-goframe/ws/schema.json
+  s_43660b94d5d431::t_e862a9354c0fd5 10
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "821148b0f29a2017411ea549b1a355348069f53c",
+  "prompts": {},
+  "sessions": {
+    "s_43660b94d5d431": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b0031069-3c66-49bf-9881-4d3bff59992a",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
