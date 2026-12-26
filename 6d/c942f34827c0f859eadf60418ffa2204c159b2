@@ -1,0 +1,61 @@
+cloud/governance/controlplane/loadbalance/center_test.go
+  s_be1150882e1195::t_d9823b11d9f7ac 104
+cloud/governance/dataplane/outbound/loadbalance/README.md
+  s_be1150882e1195::t_e63aee88df5536 214
+cloud/governance/dataplane/outbound/loadbalance/README_CN.md
+  s_be1150882e1195::t_c926c6604a4d9c 182
+cloud/governance/dataplane/outbound/loadbalance/executor_test.go
+  s_be1150882e1195::t_c92df79d72eda0 70,104,140,163,183
+cloud/governance/dataplane/outbound/loadbalance/helpers_test.go
+  s_be1150882e1195::t_41ef34e6444fd7 128,130
+cloud/governance/dataplane/outbound/loadbalance/manager.go
+  s_be1150882e1195::t_b2db2a8b51b694 436
+cloud/governance/dataplane/outbound/loadbalance/manager_test.go
+  s_be1150882e1195::t_54a9b9d08f568f 77,96,119,144,162,185-186,207,229,231,241,245,260,279,327,358,373,397,434,499-501
+cloud/governance/dataplane/outbound/runtime.go
+  s_be1150882e1195::t_d4b627cddd7fc6 145
+starter/experimental/starter-gateway/proxy.go
+  s_be1150882e1195::t_e3520b422d4f2f 119
+starter/experimental/starter-gateway/selection_test.go
+  s_be1150882e1195::t_f02aad3bfe2e9c 60
+starter/starter-gorm/gorm.go
+  s_be1150882e1195::t_da513721742ce4 152
+starter/starter-governance-consul/examples/basic/main.go
+  s_be1150882e1195::t_a96250437a1537 72-73,85
+starter/starter-governance-etcd/USAGE.md
+  s_be1150882e1195::t_657851fb234c19 57
+starter/starter-governance-etcd/USAGE_CN.md
+  s_be1150882e1195::t_a84ae2f38eb10a 50
+starter/starter-governance-etcd/examples/basic/main.go
+  s_be1150882e1195::t_3beda16c0d6918 72-73,85
+starter/starter-governance-k8s/examples/basic/main.go
+  s_be1150882e1195::t_267bf0848b12d2 80-81,93
+starter/starter-governance-nacos/USAGE.md
+  s_be1150882e1195::t_71e739a75f7d5c 60
+starter/starter-governance-nacos/USAGE_CN.md
+  s_be1150882e1195::t_df07715f2fbc94 53
+starter/starter-governance-nacos/examples/basic/main.go
+  s_be1150882e1195::t_cfdbb3c7fb4dcd 73-74,86
+starter/starter-grpc/client/balancer.go
+  s_be1150882e1195::t_9022717643366b 136
+starter/starter-http/client/httpx/httpx.go
+  s_be1150882e1195::t_d19954d24b6702 241
+starter/starter-mongodb/driver.go
+  s_be1150882e1195::t_a6842483545d88 43
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "6dc942f34827c0f859eadf60418ffa2204c159b2",
+  "prompts": {},
+  "sessions": {
+    "s_be1150882e1195": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9e5d3741-e69d-493b-8853-3286393a8fe6",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
