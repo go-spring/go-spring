@@ -1,0 +1,23 @@
+starter/starter-go-zero/examples/rest-zrpc/main.go
+  s_43660b94d5d431::t_9405e1d716fa2e 54,58
+starter/starter-go-zero/rest/doc.go
+  s_43660b94d5d431::t_8881b68c089f0d 79-84
+starter/starter-go-zero/zrpc/doc.go
+  s_43660b94d5d431::t_1152537cbc5f81 76-81
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "7f3b58196ad1c08298b3fb956b18b53d6a06da3d",
+  "prompts": {},
+  "sessions": {
+    "s_43660b94d5d431": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b0031069-3c66-49bf-9881-4d3bff59992a",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
