@@ -1,0 +1,25 @@
+starter/experimental/starter-oauth2-resourceserver/README.md
+  s_43660b94d5d431::t_83dbc7ec606e32 40-43,142
+starter/experimental/starter-oauth2-resourceserver/README_CN.md
+  s_43660b94d5d431::t_16e845f364b4a8 34-37,128
+starter/experimental/starter-oauth2-resourceserver/examples/basic/idp.go
+  s_43660b94d5d431::t_5332157e431930 43-46
+starter/experimental/starter-oauth2-resourceserver/jwks.go
+  s_43660b94d5d431::t_44e48439d7b914 116-120
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "c5f21f0431ccbcf60c0f77d03e50bac6be8a0b21",
+  "prompts": {},
+  "sessions": {
+    "s_43660b94d5d431": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b0031069-3c66-49bf-9881-4d3bff59992a",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
