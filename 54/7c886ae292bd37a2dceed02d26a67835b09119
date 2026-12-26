@@ -1,0 +1,25 @@
+starter/starter-governance-sentinel/examples/basic/README.md
+  s_016ebcc99f713b::t_eab115d6cca188 8-14,24,28
+starter/starter-governance-sentinel/examples/basic/README_CN.md
+  s_016ebcc99f713b::t_d4e4c24bd4c546 7-11,21,25
+starter/starter-governance-sentinel/examples/basic/conf/app.properties
+  s_016ebcc99f713b::t_bf04e6549a54b8 3-4
+starter/starter-governance-sentinel/examples/basic/main.go
+  s_016ebcc99f713b::t_1c5dbbceb8bc84 22-26,32,45,48-55,66,88-92
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "547c886ae292bd37a2dceed02d26a67835b09119",
+  "prompts": {},
+  "sessions": {
+    "s_016ebcc99f713b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "69d0367e-dd09-4a48-8241-e8437f9bf86a",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
