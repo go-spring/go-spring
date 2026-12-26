@@ -1,0 +1,21 @@
+starter/starter-governance-nacos/governance_test.go
+  s_016ebcc99f713b::t_a0229a74146859 21,45,54-56,162-187
+starter/starter-governance-nacos/starter.go
+  s_016ebcc99f713b::t_bc64021f88b4e2 254-260,265
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "03cd18f3e065d00a57db567d1d43283593431b8f",
+  "prompts": {},
+  "sessions": {
+    "s_016ebcc99f713b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "69d0367e-dd09-4a48-8241-e8437f9bf86a",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
