@@ -1,0 +1,27 @@
+cloud/redis/cmd_script.go
+  s_be1150882e1195::t_27662e12dbbe4c 1-62
+cloud/redis/cmd_script_test.go
+  s_be1150882e1195::t_af12d12d103d34 1-117
+cloud/redis/ratelimit.go
+  s_be1150882e1195::t_b5682b970e5631 217
+cloud/redis/ratelimit_test.go
+  s_be1150882e1195::t_3d02b2da66ff41 166
+starter/starter-lock-redis/lock.go
+  s_be1150882e1195::t_2ed385f69a98c9 145,235,337
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "9896d8dd3e3700fe1d32840b6de7846a70611116",
+  "prompts": {},
+  "sessions": {
+    "s_be1150882e1195": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9e5d3741-e69d-493b-8853-3286393a8fe6",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
