@@ -1,0 +1,21 @@
+starter/experimental/starter-batch-redis/redisrepo.go
+  s_016ebcc99f713b::t_587f9c6eed11a7 137,144
+starter/starter-ants/starter.go
+  s_016ebcc99f713b::t_9c55ad54c5f5cc 64-75,91-92,99,101,106
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "47db575692421b998abad86a664f4690ac1a5a0a",
+  "prompts": {},
+  "sessions": {
+    "s_016ebcc99f713b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "69d0367e-dd09-4a48-8241-e8437f9bf86a",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
