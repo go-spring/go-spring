@@ -1,0 +1,83 @@
+starter/starter-elasticsearch/USAGE.md
+  s_d264bb89441bd0::t_9406aea4448fe8 7,389
+starter/starter-elasticsearch/USAGE_CN.md
+  s_d264bb89441bd0::t_3147cbf72a5500 7,374
+starter/starter-gorm-clickhouse/README.md
+  s_d264bb89441bd0::t_c68245ffb86632 55
+starter/starter-gorm-clickhouse/README_CN.md
+  s_d264bb89441bd0::t_bd36fc3ab48117 20,42,54,63
+starter/starter-gorm-clickhouse/USAGE.md
+  s_d264bb89441bd0::t_53f030894196dc 5,45,226,314,368
+starter/starter-gorm-clickhouse/USAGE_CN.md
+  s_d264bb89441bd0::t_c37e7577912766 5,43,221,307
+starter/starter-gorm-mysql/README.md
+  s_d264bb89441bd0::t_7f4b8ef0956a94 55
+starter/starter-gorm-mysql/README_CN.md
+  s_d264bb89441bd0::t_2ed7d64c95f759 20,42,54,63
+starter/starter-gorm-mysql/USAGE.md
+  s_d264bb89441bd0::t_97795687af6fca 4
+starter/starter-gorm-mysql/USAGE_CN.md
+  s_d264bb89441bd0::t_127cbdd42788ad 4
+starter/starter-gorm-postgres/README.md
+  s_d264bb89441bd0::t_17a41b28dd3985 57
+starter/starter-gorm-postgres/README_CN.md
+  s_d264bb89441bd0::t_fdf36c7514a7e0 20,44,56,65
+starter/starter-gorm-postgres/USAGE.md
+  s_d264bb89441bd0::t_ea14882e42e5ba 4
+starter/starter-gorm-postgres/USAGE_CN.md
+  s_d264bb89441bd0::t_5091a69aac5bf6 4
+starter/starter-gorm-sqlserver/README.md
+  s_d264bb89441bd0::t_297de431640a80 56
+starter/starter-gorm-sqlserver/README_CN.md
+  s_d264bb89441bd0::t_7c8752976f574d 20,43,55,64
+starter/starter-gorm-sqlserver/USAGE.md
+  s_d264bb89441bd0::t_137d57f6b1f60f 5,46,214,299
+starter/starter-gorm-sqlserver/USAGE_CN.md
+  s_d264bb89441bd0::t_1589a5ade307e6 5,44,207,290
+starter/starter-http-client/README.md
+  s_d264bb89441bd0::t_b85cbb38c9aa15 54,56,93,102
+starter/starter-http-client/README_CN.md
+  s_d264bb89441bd0::t_6c94f9c63c2daa 49-50,82,91
+starter/starter-http-client/USAGE.md
+  s_d264bb89441bd0::t_b47e8a6ca06e59 6,377
+starter/starter-http-client/USAGE_CN.md
+  s_d264bb89441bd0::t_ff2d0a858c0b15 6,353
+starter/starter-mongodb/README.md
+  s_d264bb89441bd0::t_b00e0299d31b43 59
+starter/starter-mongodb/README_CN.md
+  s_d264bb89441bd0::t_a8dc3cae562d45 18,36,52,70
+starter/starter-mongodb/USAGE.md
+  s_d264bb89441bd0::t_dbeb63d505ae5f 6,63,312
+starter/starter-mongodb/USAGE_CN.md
+  s_d264bb89441bd0::t_76476c17252e32 6,62,292
+starter/starter-neo4j/README.md
+  s_d264bb89441bd0::t_62d894333e2d92 53,78,85
+starter/starter-neo4j/README_CN.md
+  s_d264bb89441bd0::t_f5fae2895e84e2 20,38,50,61,85
+starter/starter-neo4j/USAGE.md
+  s_d264bb89441bd0::t_9656ee151d81fa 6,365,451,466
+starter/starter-neo4j/USAGE_CN.md
+  s_d264bb89441bd0::t_bad08849696769 6,421,434
+starter/starter-redigo/GUIDE.md
+  s_d264bb89441bd0::t_575d2366d82ee5 88,265,350
+starter/starter-redigo/README.md
+  s_d264bb89441bd0::t_d2b797159b71a7 52,62,70
+starter/starter-redigo/README_CN.md
+  s_d264bb89441bd0::t_c73b80241f415b 20,37,49,60,74
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "c2a51442327ffc83bbd8fcfad5eb6c66e50e197f",
+  "prompts": {},
+  "sessions": {
+    "s_d264bb89441bd0": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "dca473f1-35c6-4157-9221-2ff08f26fcab",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
