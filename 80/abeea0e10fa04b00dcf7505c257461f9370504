@@ -1,0 +1,69 @@
+starter/DESIGN.md
+  s_626aee7ea6d8ec::t_0dd7c5a1741f1b 192-196
+starter/DESIGN_CN.md
+  s_626aee7ea6d8ec::t_c5c4dbe4b8d427 130-133
+starter/starter-kafka/consumer/USAGE.md
+  s_626aee7ea6d8ec::t_fdaabf1578db67 36
+starter/starter-kafka/consumer/USAGE_CN.md
+  s_626aee7ea6d8ec::t_23e26d0318696c 32
+starter/starter-kafka/consumer/consumer.go
+  s_626aee7ea6d8ec::t_4e47f8df787635 107-109,115,191-192,198-199
+starter/starter-kafka/consumer/lifecycle_test.go
+  s_626aee7ea6d8ec::t_3a8f4e68275a9f 91-96
+starter/starter-mqtt/consumer/USAGE.md
+  s_626aee7ea6d8ec::t_61207141a56305 36
+starter/starter-mqtt/consumer/USAGE_CN.md
+  s_626aee7ea6d8ec::t_ecb24ccdbdd9c4 32
+starter/starter-mqtt/consumer/consumer.go
+  s_626aee7ea6d8ec::t_f1bcda5db245b6 185-186,193,387,394-395
+starter/starter-mqtt/consumer/lifecycle_test.go
+  s_626aee7ea6d8ec::t_b75f6978acd042 110-115
+starter/starter-nats/consumer/USAGE.md
+  s_626aee7ea6d8ec::t_acae639e8b3dcf 33
+starter/starter-nats/consumer/USAGE_CN.md
+  s_626aee7ea6d8ec::t_c6b56baf9b5f8d 30
+starter/starter-nats/consumer/consumer.go
+  s_626aee7ea6d8ec::t_c205cce50df96e 105-106,112,179,186-187
+starter/starter-nats/consumer/lifecycle_test.go
+  s_626aee7ea6d8ec::t_9adf3e0eafefbe 98-103
+starter/starter-pulsar/consumer/USAGE.md
+  s_626aee7ea6d8ec::t_1757d77c6f36e1 34
+starter/starter-pulsar/consumer/USAGE_CN.md
+  s_626aee7ea6d8ec::t_76c52e71619118 30
+starter/starter-pulsar/consumer/consumer.go
+  s_626aee7ea6d8ec::t_3a69cba3678226 101,198-199,205-207
+starter/starter-pulsar/consumer/lifecycle_test.go
+  s_626aee7ea6d8ec::t_64116a52516eee 131-136
+starter/starter-rabbitmq/consumer/USAGE.md
+  s_626aee7ea6d8ec::t_041857a7039bd0 35
+starter/starter-rabbitmq/consumer/USAGE_CN.md
+  s_626aee7ea6d8ec::t_142d5974974f24 31
+starter/starter-rabbitmq/consumer/consumer.go
+  s_626aee7ea6d8ec::t_c7111989a9308a 110-111,117,223-224,230-232
+starter/starter-rabbitmq/consumer/lifecycle_test.go
+  s_626aee7ea6d8ec::t_8fc524bf2a8095 97-102
+starter/starter-rocketmq/consumer/USAGE.md
+  s_626aee7ea6d8ec::t_000111ec0f5402 34
+starter/starter-rocketmq/consumer/USAGE_CN.md
+  s_626aee7ea6d8ec::t_7978f9392802fd 31
+starter/starter-rocketmq/consumer/consumer.go
+  s_626aee7ea6d8ec::t_b1611252bd7192 103-104,110,202-203,209-210
+starter/starter-rocketmq/consumer/lifecycle_test.go
+  s_626aee7ea6d8ec::t_21d5f5d3832f12 109-114
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "80abeea0e10fa04b00dcf7505c257461f9370504",
+  "prompts": {},
+  "sessions": {
+    "s_626aee7ea6d8ec": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "86dc2065-f46b-41fa-96c5-aa9f208b507f",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
