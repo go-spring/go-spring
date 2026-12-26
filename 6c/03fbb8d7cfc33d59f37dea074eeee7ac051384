@@ -1,0 +1,75 @@
+.github/workflows/checks.yml
+  s_84ccfeec4c2811::t_15a6baeb8cd78d 29
+.github/workflows/control-plane-smoke.yml
+  s_84ccfeec4c2811::t_5f005748990285 66
+.github/workflows/examples-smoke.yml
+  s_84ccfeec4c2811::t_a113099191ec22 65
+scripts/check-observability.sh
+  s_84ccfeec4c2811::t_27213db72dc6e4 161-166,395,735,803,905,907-914,930
+scripts/release-go-modules.sh
+  s_84ccfeec4c2811::t_d6cc2c757d0949 63
+starter/README.md
+  s_84ccfeec4c2811::t_110734a0397fb2 47-52,93
+starter/README_CN.md
+  s_84ccfeec4c2811::t_4e0eed6de81b87 43-48,84
+starter/starter-grpc/README.md
+  s_84ccfeec4c2811::t_5227e10eeb92f1 1-22
+starter/starter-grpc/README_CN.md
+  s_84ccfeec4c2811::t_0cee336c423d40 1-21
+starter/starter-grpc/client/README.md
+  s_84ccfeec4c2811::t_946bbdc61c16d0 1-34
+starter/starter-grpc/client/README_CN.md
+  s_84ccfeec4c2811::t_dcdf972d029a84 1-31
+starter/starter-http/README.md
+  s_84ccfeec4c2811::t_e05486d03ea3fc 1-22
+starter/starter-http/README_CN.md
+  s_84ccfeec4c2811::t_b25b25bbac5a5a 1-21
+starter/starter-http/client/README.md
+  s_84ccfeec4c2811::t_061074da48960d 7,40,42,45,146,154
+starter/starter-http/client/README_CN.md
+  s_84ccfeec4c2811::t_81308e8f95d76f 7,37,39,41,126,133
+starter/starter-http/client/USAGE.md
+  s_84ccfeec4c2811::t_5ff6c48e54f6c5 7,391,402
+starter/starter-http/client/USAGE_CN.md
+  s_84ccfeec4c2811::t_5c4722538a1620 6,367,378
+starter/starter-http/server/README.md
+  s_84ccfeec4c2811::t_2c10edd7edd5c4 10
+starter/starter-http/server/README_CN.md
+  s_84ccfeec4c2811::t_e59402e18f299d 7
+starter/starter-http/server/USAGE.md
+  s_84ccfeec4c2811::t_4efea0c4f274ec 54
+starter/starter-http/server/USAGE_CN.md
+  s_84ccfeec4c2811::t_9488c595de9452 48
+starter/starter-thrift/README.md
+  s_84ccfeec4c2811::t_ceb5aa62d1ab51 1-19
+starter/starter-thrift/README_CN.md
+  s_84ccfeec4c2811::t_f976cd45aee4ff 1-19
+starter/starter-thrift/server/README.md
+  s_84ccfeec4c2811::t_31bcc01c4dacfe 1
+starter/starter-thrift/server/README_CN.md
+  s_84ccfeec4c2811::t_200f60fb6f607d 1
+website/cn/docs/2.guides/05-http-server.md
+  s_84ccfeec4c2811::t_6d6b41f5894682 3
+website/en/docs/2.guides/05-http-server.md
+  s_84ccfeec4c2811::t_4ed61171ac6f5b 3
+website/go-import/starter-grpc-server.md
+  s_84ccfeec4c2811::t_d94d6292162078 1,9
+website/go-import/starter-thrift.md
+  s_84ccfeec4c2811::t_e60319cc83f054 1,6,9
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "6c03fbb8d7cfc33d59f37dea074eeee7ac051384",
+  "prompts": {},
+  "sessions": {
+    "s_84ccfeec4c2811": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7df52ab6-8c88-44f2-9fef-0a77dff1607f",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
