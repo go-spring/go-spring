@@ -1,0 +1,27 @@
+starter/DESIGN.md
+  s_66044023ce44e8::t_aaeb88875b9efc 586-589,597-603,610-612
+starter/DESIGN_CN.md
+  s_66044023ce44e8::t_4c2c525b2fa849 388,394,396-398,402
+starter/starter-cassandra/batch.go
+  s_66044023ce44e8::t_9f82d661b87a33 44-47,134
+starter/starter-cassandra/client.go
+  s_66044023ce44e8::t_06495390ec1405 66-67
+starter/starter-cassandra/query.go
+  s_66044023ce44e8::t_9202ab22f73492 74-77,349
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "952dee7c98cd0d46005327018650df8c237dae25",
+  "prompts": {},
+  "sessions": {
+    "s_66044023ce44e8": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d9d97db8-5da5-42f9-8db1-259851463a0f",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
