@@ -1,0 +1,275 @@
+go.work
+  s_d264bb89441bd0::t_1e883677ac0673 35,45-46,49-50,55,60-61
+starter/experimental/starter-asynq/README.md
+  s_8e0a3f7339a7b5::t_9edb48bd5bbfa3 57,60-64,87,89-90
+starter/experimental/starter-asynq/README_CN.md
+  s_8e0a3f7339a7b5::t_4dbbeb232b2e25 57,60-63,82,84-85
+starter/experimental/starter-asynq/USAGE.md
+  s_8e0a3f7339a7b5::t_a0377910ca6a99 174-175,185,203-204,207-212,233,287,289-292,302,321-322
+starter/experimental/starter-asynq/USAGE_CN.md
+  s_8e0a3f7339a7b5::t_938f327996b0f0 170-171,179,197-198,201-203,224,278,280-282,292,310-311
+starter/experimental/starter-asynq/asynq_test.go
+  s_8e0a3f7339a7b5::t_80fceea1242d69 106,112
+starter/experimental/starter-asynq/client.go
+  s_8e0a3f7339a7b5::t_651f1fa2b353eb 31,33,51-53,60-64,66-72,74-76,80,82-86,89-92,94-97
+starter/experimental/starter-asynq/config.go
+  s_8e0a3f7339a7b5::t_794c764997f922 22,77-87
+starter/experimental/starter-asynq/context_test.go
+  s_8e0a3f7339a7b5::t_6a8b7aa73b3c5e 71
+starter/experimental/starter-asynq/examples/governance/README.md
+  s_8e0a3f7339a7b5::t_57cd38b63dccd3 1-27
+starter/experimental/starter-asynq/examples/governance/README_CN.md
+  s_8e0a3f7339a7b5::t_db9512935d5e2d 1-23
+starter/experimental/starter-asynq/examples/governance/check.sh
+  s_8e0a3f7339a7b5::t_a5c84aefac3542 1-27
+starter/experimental/starter-asynq/examples/governance/conf/app.properties
+  s_8e0a3f7339a7b5::t_4e40db6f9504f7 1-5
+starter/experimental/starter-asynq/examples/governance/docker-compose.yml
+  s_8e0a3f7339a7b5::t_d38edef3dd2d60 1-8
+starter/experimental/starter-asynq/examples/governance/go.mod
+  s_d264bb89441bd0::t_c9aa04f5bbf3b4 1-41
+starter/experimental/starter-asynq/examples/governance/go.sum
+  s_d264bb89441bd0::t_18a0db1362b805 1-83
+starter/experimental/starter-asynq/examples/governance/main.go
+  s_8e0a3f7339a7b5::t_f7d9b1d78d5491 1-242
+starter/experimental/starter-asynq/examples/governance/source.go
+  s_8e0a3f7339a7b5::t_406160cbc22677 1-51
+starter/experimental/starter-asynq/schema.json
+  s_8e0a3f7339a7b5::t_829b30f0f04566 15-20,44-85,102-107
+starter/experimental/starter-asynq/starter.go
+  s_8e0a3f7339a7b5::t_5008f25b55ac1c 96-98,100-103,108
+starter/experimental/starter-grpc-client/examples/basic/README.md
+  s_d9309a48c39524::t_37c4617c983424 1-21
+starter/experimental/starter-grpc-client/examples/basic/README_CN.md
+  s_d9309a48c39524::t_05e0ce7d686ca3 1-19
+starter/experimental/starter-grpc-client/examples/basic/check.sh
+  s_d9309a48c39524::t_ed1541237eb082 6
+starter/experimental/starter-grpc-client/examples/basic/main.go
+  s_d9309a48c39524::t_e71444d76a2c28 17-19,30,37-39,46-47,50,53,56,59-64,66,69-72,75,79-83,85-86,88
+starter/experimental/starter-grpc-client/examples/discovery/README.md
+  s_d9309a48c39524::t_77b9f2fdfa86be 1-26
+starter/experimental/starter-grpc-client/examples/discovery/README_CN.md
+  s_d9309a48c39524::t_45af6ef8100da0 1-21
+starter/experimental/starter-grpc-client/examples/discovery/check.sh
+  s_d9309a48c39524::t_4457cae01e49e4 1-15
+starter/experimental/starter-grpc-client/examples/discovery/go.mod
+  s_d264bb89441bd0::t_f007ba5b81be79 1-34
+starter/experimental/starter-grpc-client/examples/discovery/go.sum
+  s_d264bb89441bd0::t_8ae451e4bb8d69 1-83
+starter/experimental/starter-grpc-client/examples/discovery/main.go
+  s_d9309a48c39524::t_54ea0f1f409875 1-285
+starter/experimental/starter-grpc-client/examples/governance/README.md
+  s_d9309a48c39524::t_d68299cc7bffbd 1-35
+starter/experimental/starter-grpc-client/examples/governance/README_CN.md
+  s_d9309a48c39524::t_bd790a8251c1d2 1-31
+starter/experimental/starter-grpc-client/examples/governance/check.sh
+  s_d9309a48c39524::t_94306efa9c033b 1-8
+starter/experimental/starter-grpc-client/examples/governance/conf/breaker.properties
+  s_d9309a48c39524::t_e4b3bc019b07aa 1-6
+starter/experimental/starter-grpc-client/examples/governance/conf/ratelimit.properties
+  s_d9309a48c39524::t_930ed8fdc59646 1-5
+starter/experimental/starter-grpc-client/examples/governance/conf/timeoutretry.properties
+  s_d9309a48c39524::t_9108715fe0b80d 1-6
+starter/experimental/starter-grpc-client/examples/governance/go.mod
+  s_d264bb89441bd0::t_77b51c5b8c1c65 1-34
+starter/experimental/starter-grpc-client/examples/governance/go.sum
+  s_d264bb89441bd0::t_4c67a0b0de1edb 1-83
+starter/experimental/starter-grpc-client/examples/governance/main.go
+  s_d9309a48c39524::t_28287109ff64db 1-353
+starter/experimental/starter-grpc-client/examples/governance/source.go
+  s_d9309a48c39524::t_749c8ddf6c3064 1-51
+starter/experimental/starter-mail/examples/basic/README.md
+  s_8e0a3f7339a7b5::t_07738c966a64a0 1,3-5,7,11,30-32
+starter/experimental/starter-mail/examples/basic/README_CN.md
+  s_8e0a3f7339a7b5::t_b5babbb757f630 1,3-4,6,10,29-31
+starter/experimental/starter-mail/examples/basic/check.sh
+  s_8e0a3f7339a7b5::t_bd334334b441a2 10
+starter/experimental/starter-mail/examples/basic/go.mod
+  s_8e0a3f7339a7b5::t_b7b551cfc591e1 6,28
+starter/experimental/starter-mail/examples/basic/main.go
+  s_8e0a3f7339a7b5::t_a6185db0b6ca4a 30-33
+starter/experimental/starter-mail/examples/governance/README.md
+  s_8e0a3f7339a7b5::t_c166f4a4acdc94 1-31
+starter/experimental/starter-mail/examples/governance/README_CN.md
+  s_8e0a3f7339a7b5::t_bbbe8e21c95cb8 1-27
+starter/experimental/starter-mail/examples/governance/check.sh
+  s_8e0a3f7339a7b5::t_e9fbe3b952e5b2 1-20
+starter/experimental/starter-mail/examples/governance/conf/app.properties
+  s_8e0a3f7339a7b5::t_8336c4059e9c50 1-12
+starter/experimental/starter-mail/examples/governance/docker-compose.yml
+  s_8e0a3f7339a7b5::t_ed940db14f3cef 1-9
+starter/experimental/starter-mail/examples/governance/go.mod
+  s_8e0a3f7339a7b5::t_560c8477b7e661 1-52
+starter/experimental/starter-mail/examples/governance/go.sum
+  s_8e0a3f7339a7b5::t_85f5f1c23c1f81 1-82
+starter/experimental/starter-mail/examples/governance/main.go
+  s_8e0a3f7339a7b5::t_0e252e65cea972 1-219
+starter/experimental/starter-mail/examples/governance/source.go
+  s_8e0a3f7339a7b5::t_4e1642cf611e91 1-51
+starter/experimental/starter-mail/examples/observability/README.md
+  s_8e0a3f7339a7b5::t_95a8f6f9ddad3d 1-29
+starter/experimental/starter-mail/examples/observability/README_CN.md
+  s_8e0a3f7339a7b5::t_b4324096382604 1-27
+starter/experimental/starter-mail/examples/observability/check.sh
+  s_8e0a3f7339a7b5::t_e0c85ab51b7d1b 1-19
+starter/experimental/starter-mail/examples/observability/conf/app.properties
+  s_8e0a3f7339a7b5::t_675ac59c63a0e4 1-29
+starter/experimental/starter-mail/examples/observability/docker-compose.yml
+  s_8e0a3f7339a7b5::t_b0ce6be00b90d9 1-8
+starter/experimental/starter-mail/examples/observability/go.mod
+  s_8e0a3f7339a7b5::t_fd14fe82062f2b 1-80
+starter/experimental/starter-mail/examples/observability/go.sum
+  s_d264bb89441bd0::t_4231aaa351537f 1-142
+starter/experimental/starter-mail/examples/observability/main.go
+  s_8e0a3f7339a7b5::t_c2f6a40a377434 1-98
+starter/experimental/starter-milvus/examples/governance/README.md
+  s_8e0a3f7339a7b5::t_4601536dee5d13 1-28
+starter/experimental/starter-milvus/examples/governance/README_CN.md
+  s_8e0a3f7339a7b5::t_72144cef0d5800 1-24
+starter/experimental/starter-milvus/examples/governance/check.sh
+  s_8e0a3f7339a7b5::t_73bebc08bda9ea 1-23
+starter/experimental/starter-milvus/examples/governance/conf/app.properties
+  s_8e0a3f7339a7b5::t_9564eed5efd736 1-2
+starter/experimental/starter-milvus/examples/governance/conf/breaker.properties
+  s_8e0a3f7339a7b5::t_7b81fc19aa8717 1-5
+starter/experimental/starter-milvus/examples/governance/conf/ratelimit.properties
+  s_8e0a3f7339a7b5::t_6300f54c5c103d 1-5
+starter/experimental/starter-milvus/examples/governance/conf/timeoutretry.properties
+  s_8e0a3f7339a7b5::t_b98b3475508976 1-5
+starter/experimental/starter-milvus/examples/governance/docker-compose.yml
+  s_8e0a3f7339a7b5::t_3b6a77d812ef22 1-32
+starter/experimental/starter-milvus/examples/governance/go.mod
+  s_d264bb89441bd0::t_5d7750f95294ea 1-49
+starter/experimental/starter-milvus/examples/governance/go.sum
+  s_d264bb89441bd0::t_1f976135322788 1-398
+starter/experimental/starter-milvus/examples/governance/main.go
+  s_8e0a3f7339a7b5::t_ff1898be921986 1-215
+starter/experimental/starter-milvus/examples/governance/source.go
+  s_8e0a3f7339a7b5::t_f7d26f0d9f2719 1-51
+starter/experimental/starter-oauth2-client/examples/basic/README.md
+  s_8e0a3f7339a7b5::t_26da341b7e2a33 1,3-11
+starter/experimental/starter-oauth2-client/examples/basic/README_CN.md
+  s_8e0a3f7339a7b5::t_eacdb1f4dac0c7 1,3-8,12-15,19,26,29,43
+starter/experimental/starter-oauth2-client/examples/basic/check.sh
+  s_8e0a3f7339a7b5::t_99ebfb90295cda 6
+starter/experimental/starter-oauth2-client/examples/basic/main.go
+  s_8e0a3f7339a7b5::t_9b2f6ac5756cc5 16-21,234
+starter/experimental/starter-oauth2-client/examples/governance/README.md
+  s_d9309a48c39524::t_0ffe7e33784154 1-31
+starter/experimental/starter-oauth2-client/examples/governance/README_CN.md
+  s_d9309a48c39524::t_3bf7d793e8b9d0 1-27
+starter/experimental/starter-oauth2-client/examples/governance/check.sh
+  s_d9309a48c39524::t_9a1fe5ebac0133 1-7
+starter/experimental/starter-oauth2-client/examples/governance/conf/app.properties
+  s_d9309a48c39524::t_01cb9942874309 1-10
+starter/experimental/starter-oauth2-client/examples/governance/go.mod
+  s_d264bb89441bd0::t_02c68d23f1f813 1-83
+starter/experimental/starter-oauth2-client/examples/governance/go.sum
+  s_d264bb89441bd0::t_537ed0a3b1ac41 1-144
+starter/experimental/starter-oauth2-client/examples/governance/main.go
+  s_d9309a48c39524::t_27ca7b2f051125 1-331
+starter/experimental/starter-oauth2-client/examples/observability/README.md
+  s_d9309a48c39524::t_0559d347be4c84 1-27
+starter/experimental/starter-oauth2-client/examples/observability/README_CN.md
+  s_d9309a48c39524::t_6e9148455824fd 1-23
+starter/experimental/starter-oauth2-client/examples/observability/check.sh
+  s_d9309a48c39524::t_b78a4cb033f9a9 1-9
+starter/experimental/starter-oauth2-client/examples/observability/conf/app.properties
+  s_d9309a48c39524::t_763d715d413767 1-19
+starter/experimental/starter-oauth2-client/examples/observability/go.mod
+  s_d264bb89441bd0::t_130615ea58cadd 1-83
+starter/experimental/starter-oauth2-client/examples/observability/go.sum
+  s_d264bb89441bd0::t_b5ff0c95284303 1-144
+starter/experimental/starter-oauth2-client/examples/observability/main.go
+  s_d9309a48c39524::t_1c3e23f9f1127f 1-126
+starter/experimental/starter-oauth2-client/examples/observability/observability.go
+  s_d9309a48c39524::t_f0b6295a02119e 38
+starter/starter-elasticsearch/USAGE.md
+  s_8e0a3f7339a7b5::t_9dcfc538b68db1 7,377,380,389
+starter/starter-elasticsearch/USAGE_CN.md
+  s_8e0a3f7339a7b5::t_028557f54bfa14 7,362,365,374
+starter/starter-gorm-clickhouse/USAGE.md
+  s_d9309a48c39524::t_88b8d61570fa1b 5,318,321,329
+starter/starter-gorm-clickhouse/USAGE_CN.md
+  s_d9309a48c39524::t_f44a02ac86fd49 5,311,314,322
+starter/starter-gorm-mysql/USAGE.md
+  s_d9309a48c39524::t_8c84f2d76153b7 4
+starter/starter-gorm-mysql/USAGE_CN.md
+  s_d9309a48c39524::t_a847df53c334de 4
+starter/starter-gorm-postgres/USAGE.md
+  s_d9309a48c39524::t_87ec4a3f8d6963 4
+starter/starter-gorm-postgres/USAGE_CN.md
+  s_d9309a48c39524::t_b4de85de3f2e76 4
+starter/starter-gorm-sqlserver/USAGE.md
+  s_8e0a3f7339a7b5::t_6463943748c48b 5,304,307,309
+starter/starter-gorm-sqlserver/USAGE_CN.md
+  s_d9309a48c39524::t_569fe72950fcb8 5,294,297
+starter/starter-gorm/USAGE.md
+  s_8e0a3f7339a7b5::t_b7896112a81bb8 156
+starter/starter-gorm/USAGE_CN.md
+  s_8e0a3f7339a7b5::t_5c1800e73bf98a 149
+starter/starter-http-client/README.md
+  s_d264bb89441bd0::t_6962d688442053 84
+starter/starter-http-client/README_CN.md
+  s_8e0a3f7339a7b5::t_e5a22224c9d64b 73
+starter/starter-http-client/USAGE.md
+  s_8e0a3f7339a7b5::t_d1e7d8bd52c334 136,353,381
+starter/starter-http-client/USAGE_CN.md
+  s_8e0a3f7339a7b5::t_3392285f363cef 130,332,357
+starter/starter-mongodb/USAGE.md
+  s_8e0a3f7339a7b5::t_471589c4ad330b 6,138,311-312,411
+starter/starter-mongodb/USAGE_CN.md
+  s_8e0a3f7339a7b5::t_0dcfcac952cc4d 6,134,292,379
+starter/starter-neo4j/USAGE.md
+  s_8e0a3f7339a7b5::t_b4050103066649 6,145,432,435,445
+starter/starter-neo4j/USAGE_CN.md
+  s_8e0a3f7339a7b5::t_26d42274abc1f9 6,144,402,405,415
+starter/experimental/starter-asynq/examples/governance/conf/breaker.properties
+  s_8e0a3f7339a7b5::t_fed91a8eec3331 1-5
+starter/experimental/starter-asynq/examples/governance/conf/ratelimit.properties
+  s_8e0a3f7339a7b5::t_fa46be4ccc23c6 1-5
+starter/experimental/starter-asynq/examples/governance/conf/timeoutretry.properties
+  s_8e0a3f7339a7b5::t_fd3f7f921d4959 1-5
+starter/experimental/starter-mail/examples/governance/conf/breaker.properties
+  s_8e0a3f7339a7b5::t_d75101e455f4dd 1-5
+starter/experimental/starter-mail/examples/governance/conf/ratelimit.properties
+  s_8e0a3f7339a7b5::t_d51805bca9dd8b 1-5
+starter/experimental/starter-mail/examples/governance/conf/timeoutretry.properties
+  s_8e0a3f7339a7b5::t_b28837db8a8ca5 1-6
+starter/experimental/starter-oauth2-client/examples/governance/conf/breaker.properties
+  s_8e0a3f7339a7b5::t_be60708caaeed1 5-6
+starter/experimental/starter-oauth2-client/examples/governance/conf/timeoutretry.properties
+  s_8e0a3f7339a7b5::t_17a377d1ecec58 5
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "68719ae2817a1da480aacf3713c6e1cd61b14654",
+  "prompts": {},
+  "sessions": {
+    "s_8e0a3f7339a7b5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-ac5247ba5c2391581",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    },
+    "s_d264bb89441bd0": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "dca473f1-35c6-4157-9221-2ff08f26fcab",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    },
+    "s_d9309a48c39524": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-aa1468cacfd7d7504",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
