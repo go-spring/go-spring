@@ -75,15 +75,18 @@ func (t *RouteTable) buildPicker(routeID string, up *Upstream) (picker, error) {
 // Resolver freshness lives inside the discovery backend and the resolver has no
 // background watch, so the chain has no resources to release.
 //
-// The chain is CACHED per route id and REUSED across recompiles, and it is
+// The chain is CACHED per route id and REUSED across route compiles, and it is
 // registered under its governance label ONCE, here, at creation. Registration is
 // permanent and one-service-one-chain (see loadbalance.Manager.Chain), so
-// recompiling into a fresh chain would either strand the old registration and
+// compiling into a fresh chain would either strand the old registration and
 // pin a discarded chain, or fail as a duplicate. A route whose target (discovery
 // backend or service) changed cannot repoint its chain: its resolver is a
-// different service and the label is already registered, so the recompile fails
-// fast for the operator to notice. Caller holds [RouteTable.mu].
+// different service and the label is already registered, so the compile fails
+// fast for the operator to notice.
 func (t *RouteTable) chainFor(routeID string, up *Upstream) (*loadbalance.Chain, error) {
+	t.chainsMu.Lock()
+	defer t.chainsMu.Unlock()
+
 	disName := up.Discovery
 	if disName == "" {
 		disName = t.discovery

@@ -96,7 +96,7 @@ func (s *numbersService) Talk(in stream.Numbers_TalkServer) error {
 const addr = "127.0.0.1:18121"
 
 func main() {
-	smoke.Run(runTest, "Follow the README commands in another terminal.")
+	smoke.Run(runTest)
 
 	// smoke.Run returns after the container has shut down. The listener must
 	// be gone by then, not just the goroutines.

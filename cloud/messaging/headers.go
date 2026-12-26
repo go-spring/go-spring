@@ -32,12 +32,12 @@ const HeaderMessageID = "message-id"
 // be unique enough to key de-duplication.
 func NewMessageID() string { return randutil.Hex(16) }
 
-// EnsureMessageID stamps a fresh [NewMessageID] onto msg when its
+// ensureMessageID stamps a fresh [NewMessageID] onto msg when its
 // [HeaderMessageID] is empty, leaving an existing id untouched. Publishers call
 // it before sending so every envelope carries a dedup key by default; a caller
 // that owns the id (or deduplicates on a business key instead) just sets the
 // header first and this is a no-op.
-func EnsureMessageID(msg *Message) {
+func ensureMessageID(msg *Message) {
 	if msg.Header(HeaderMessageID) == "" {
 		msg.SetHeader(HeaderMessageID, NewMessageID())
 	}

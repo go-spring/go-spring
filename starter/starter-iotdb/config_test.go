@@ -20,6 +20,7 @@ import (
 	"testing"
 	"time"
 
+	"go-spring.org/cloud/governance/dataplane/outbound/connpool"
 	"go-spring.org/cloud/security"
 )
 
@@ -34,7 +35,7 @@ func validConfig() Config {
 		ConnectRetryMax: 3,
 		PingTimeout:     time.Second,
 		Pool: PoolSettings{
-			MaxSize:           10,
+			Settings:          connpool.Settings{MaxActive: 10},
 			ConnectionTimeout: time.Second,
 			WaitTimeout:       time.Second,
 		},
@@ -53,7 +54,7 @@ func TestConfigValidate(t *testing.T) {
 			mutate: func(c *Config) {
 				c.Model = ModelTree
 				c.Host = ""
-				c.NodeUrls = []string{"127.0.0.1:6667", "[::1]:6667"}
+				c.NodeURLs = []string{"127.0.0.1:6667", "[::1]:6667"}
 			},
 		},
 		{
@@ -71,9 +72,24 @@ func TestConfigValidate(t *testing.T) {
 			wantError: true,
 		},
 		{
+			name: "service name address",
+			mutate: func(c *Config) {
+				c.Host = ""
+				c.ServiceName = "iotdb-cluster"
+				c.Discovery = "default"
+			},
+		},
+		{
+			name: "service name with fixed host",
+			mutate: func(c *Config) {
+				c.ServiceName = "iotdb-cluster"
+				c.Discovery = "default"
+			},
+		},
+		{
 			name: "host and node urls",
 			mutate: func(c *Config) {
-				c.NodeUrls = []string{"127.0.0.1:6667"}
+				c.NodeURLs = []string{"127.0.0.1:6667"}
 			},
 			wantError: true,
 		},
@@ -95,7 +111,7 @@ func TestConfigValidate(t *testing.T) {
 			name: "node url without port",
 			mutate: func(c *Config) {
 				c.Host = ""
-				c.NodeUrls = []string{"127.0.0.1"}
+				c.NodeURLs = []string{"127.0.0.1"}
 			},
 			wantError: true,
 		},
@@ -103,7 +119,7 @@ func TestConfigValidate(t *testing.T) {
 			name: "node url without host",
 			mutate: func(c *Config) {
 				c.Host = ""
-				c.NodeUrls = []string{":6667"}
+				c.NodeURLs = []string{":6667"}
 			},
 			wantError: true,
 		},
@@ -111,7 +127,7 @@ func TestConfigValidate(t *testing.T) {
 			name: "node url port not numeric",
 			mutate: func(c *Config) {
 				c.Host = ""
-				c.NodeUrls = []string{"127.0.0.1:abc"}
+				c.NodeURLs = []string{"127.0.0.1:abc"}
 			},
 			wantError: true,
 		},
@@ -119,7 +135,7 @@ func TestConfigValidate(t *testing.T) {
 			name: "node url port out of range",
 			mutate: func(c *Config) {
 				c.Host = ""
-				c.NodeUrls = []string{"127.0.0.1:70000"}
+				c.NodeURLs = []string{"127.0.0.1:70000"}
 			},
 			wantError: true,
 		},
@@ -127,7 +143,7 @@ func TestConfigValidate(t *testing.T) {
 			name: "node url port zero",
 			mutate: func(c *Config) {
 				c.Host = ""
-				c.NodeUrls = []string{"127.0.0.1:0"}
+				c.NodeURLs = []string{"127.0.0.1:0"}
 			},
 			wantError: true,
 		},
@@ -146,16 +162,16 @@ func TestConfigValidate(t *testing.T) {
 			wantError: true,
 		},
 		{
-			name: "fetch size too large",
+			name: "connect retry zero",
 			mutate: func(c *Config) {
-				c.FetchSize = 1 << 31
+				c.ConnectRetryMax = 0
 			},
 			wantError: true,
 		},
 		{
-			name: "connect retry zero",
+			name: "fetch size too large",
 			mutate: func(c *Config) {
-				c.ConnectRetryMax = 0
+				c.FetchSize = 1 << 31
 			},
 			wantError: true,
 		},
@@ -167,9 +183,24 @@ func TestConfigValidate(t *testing.T) {
 			wantError: true,
 		},
 		{
-			name: "pool max size zero",
+			name: "pool max active zero",
 			mutate: func(c *Config) {
-				c.Pool.MaxSize = 0
+				c.Pool.MaxActive = 0
+			},
+			wantError: true,
+		},
+		{
+			name: "port zero with node urls",
+			mutate: func(c *Config) {
+				c.Host = ""
+				c.Port = 0
+				c.NodeURLs = []string{"127.0.0.1:6667"}
+			},
+		},
+		{
+			name: "port zero with host",
+			mutate: func(c *Config) {
+				c.Port = 0
 			},
 			wantError: true,
 		},
@@ -227,7 +258,7 @@ func TestPoolConfig(t *testing.T) {
 
 	c = validConfig()
 	c.Host = ""
-	c.NodeUrls = []string{"node1:6667", "node2:6667"}
+	c.NodeURLs = []string{"node1:6667", "node2:6667"}
 	pc, err = poolConfig(c)
 	if err != nil {
 		t.Fatalf("poolConfig returned error: %v", err)
@@ -261,7 +292,7 @@ func TestServiceAddress(t *testing.T) {
 		t.Fatalf("serviceAddress=%q", got)
 	}
 	c.Host = ""
-	c.NodeUrls = []string{"node1:6667", "node2:6667"}
+	c.NodeURLs = []string{"node1:6667", "node2:6667"}
 	if got := serviceAddress(c); got != "node1:6667" {
 		t.Fatalf("serviceAddress=%q", got)
 	}

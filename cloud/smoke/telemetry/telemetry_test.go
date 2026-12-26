@@ -28,17 +28,17 @@ import (
 	"go.opentelemetry.io/otel/trace"
 )
 
-func TestOTelProfileActive(t *testing.T) {
+func TestOtelProfileActive(t *testing.T) {
 	t.Setenv("GS_SPRING_PROFILES_ACTIVE", "")
-	if OTelProfileActive() {
+	if otelProfileActive() {
 		t.Fatal("expected inactive when empty")
 	}
 	t.Setenv("GS_SPRING_PROFILES_ACTIVE", "dev, otel")
-	if !OTelProfileActive() {
+	if !otelProfileActive() {
 		t.Fatal("expected active in comma-separated list")
 	}
 	t.Setenv("GS_SPRING_PROFILES_ACTIVE", "dev")
-	if OTelProfileActive() {
+	if otelProfileActive() {
 		t.Fatal("expected inactive for other profile")
 	}
 }
@@ -76,7 +76,7 @@ func TestAssertJaegerTracesAt(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	if err := AssertJaegerTracesAt(srv.URL, "demo-svc"); err != nil {
+	if err := assertJaegerTracesAt(srv.URL, "demo-svc"); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 	if hits.Load() < 2 {

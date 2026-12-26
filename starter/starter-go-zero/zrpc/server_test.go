@@ -96,6 +96,13 @@ func TestNewInstance(t *testing.T) {
 	assert.String(t, instance.Name).Equal("go-zero")
 }
 
+// TestNewInstanceBadAddr checks that an address that is not host:port fails at
+// construction.
+func TestNewInstanceBadAddr(t *testing.T) {
+	_, err := NewInstance(Config{Addr: "127.0.0.1:http"}, nil, nil)
+	assert.Error(t, err).Matches("go-zero zrpc: invalid port")
+}
+
 // TestServerStarterRunStop drives the lifecycle on a real ephemeral port: the
 // standard assembly with a ServiceRegistrar the way a Server bean hands one, a
 // real grpc client checking the native health service, then Stop making Run

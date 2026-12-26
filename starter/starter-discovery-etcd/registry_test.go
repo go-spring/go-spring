@@ -105,6 +105,29 @@ func TestDeregisterIdempotent(t *testing.T) {
 	assert.That(t, r.Deregister(context.Background(), reg)).Nil()
 }
 
+// TestDeregisterBoundsRevoke pins the shutdown bound: Deregister must give
+// Revoke a deadline of its own even when the caller's ctx has none (the
+// shutdown ctx does not), so an unreachable cluster cannot hold PreStop open.
+func TestDeregisterBoundsRevoke(t *testing.T) {
+	f := &deadlineFakeKV{fakeKV: newFakeKV()}
+	r := newTestRegistry(f, "/services/")
+	in := discovery.Instance{ServiceName: "orders", Addr: "10.0.0.1:8080"}
+	assert.Error(t, r.Register(context.Background(), in)).Nil()
+	assert.Error(t, r.Deregister(context.Background(), in)).Nil()
+	assert.That(t, f.sawDeadline).True()
+}
+
+// deadlineFakeKV records whether Revoke was handed a ctx with a deadline.
+type deadlineFakeKV struct {
+	*fakeKV
+	sawDeadline bool
+}
+
+func (f *deadlineFakeKV) Revoke(ctx context.Context, id clientv3.LeaseID) (*clientv3.LeaseRevokeResponse, error) {
+	_, f.sawDeadline = ctx.Deadline()
+	return f.fakeKV.Revoke(ctx, id)
+}
+
 // TestUpdateWeightUnregistered proves the guard: updating an instance that was
 // never Register-ed is an explanatory error, not a silent no-op.
 func TestUpdateWeightUnregistered(t *testing.T) {
@@ -149,7 +172,7 @@ func TestUpdateWeightHotReloadLive(t *testing.T) {
 	// Both halves go through the production constructor and adapter, so this
 	// live test covers the real wiring rather than a struct literal.
 	kv := cli
-	reg, err := newEtcdRegistry(EtcdConfig{KeyPrefix: "/services/weight-test/"}, kv, newTestRegObserver())
+	reg, err := newEtcdRegistry(context.Background(), EtcdConfig{KeyPrefix: "/services/weight-test/"}, kv, newTestRegObserver())
 	assert.Error(t, err).Nil()
 	disc := &etcdDiscovery{
 		obs:    newTestObserver(),
@@ -470,7 +493,7 @@ func TestRegisterEmitsClientSpan(t *testing.T) {
 // is how the live weight test ended up with a zero backoff — a retry loop that
 // spins hot instead of pacing.
 func newTestRegistry(client registryKV, keyPrefix string) *etcdRegistry {
-	r, err := newEtcdRegistry(EtcdConfig{KeyPrefix: keyPrefix}, client, newTestRegObserver())
+	r, err := newEtcdRegistry(context.Background(), EtcdConfig{KeyPrefix: keyPrefix}, client, newTestRegObserver())
 	if err != nil {
 		panic(err)
 	}

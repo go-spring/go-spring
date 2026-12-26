@@ -65,7 +65,7 @@ func init() {
 			if c.Health {
 				r.Provide(func(cons *Consumer) *health.Indicator {
 					return newHealth(name, cons)
-				}, gs.TagArg(name)).Name("rabbitmq-consumer:" + name)
+				}, gs.TagArg("messaging.consumer."+name)).Name("rabbitmq-consumer:" + name)
 			}
 		}
 		return nil

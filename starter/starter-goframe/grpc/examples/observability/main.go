@@ -124,7 +124,7 @@ func main() {
 	// The self-test reads the buffer through runTest's parameter.
 	gs.Provide(func() *syncBuffer { return spans }).Name("spans")
 
-	smoke.Run(runTest, "grpcurl -plaintext -d '{\"value\":\"world\"}' 127.0.0.1:18091 example.v1.Greeter/Greet")
+	smoke.Run(runTest)
 
 	smoke.AssertPortClosed(addr)
 	fmt.Println("listener is closed after shutdown")

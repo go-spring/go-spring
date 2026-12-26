@@ -1,6 +1,6 @@
 # HTTP Server
 
-`starter-http-server` 把标准库 `net/http` server 作为 Go-Spring bean 运行。每个 `${spring.http.<name>}` 条目
+`starter-http/server` 把标准库 `net/http` server 作为 Go-Spring bean 运行。每个 `${spring.http.<name>}` 条目
 是一个 `gs.Server`，由应用的 `Driver` bean 装配，并像其他 server starter（`starter-gin`、`starter-echo`……）
 一样由应用生命周期统一管理。没有内置的默认 HTTP server：没有配置条目的进程不开端口。
 不需要 Driver 也不需要配置的 stdlib server 用 `gs.ListenAndServe(addr, h)`——`gs.Run` 加一个 `net/http`
@@ -21,7 +21,7 @@ import (
 	"net/http"
 
 	"go-spring.org/spring/gs"
-	StarterHTTPServer "go-spring.org/starter-http-server"
+	StarterHTTPServer "go-spring.org/starter-http/server"
 )
 
 type apiDriver struct{}
@@ -101,7 +101,7 @@ import (
 	"net/http"
 
 	"go-spring.org/spring/gs"
-	StarterHTTPServer "go-spring.org/starter-http-server"
+	StarterHTTPServer "go-spring.org/starter-http/server"
 )
 
 type UserController struct{}
@@ -164,7 +164,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"go-spring.org/spring/gs"
-	StarterHTTPServer "go-spring.org/starter-http-server"
+	StarterHTTPServer "go-spring.org/starter-http/server"
 )
 
 // newRouter 用原生 API 构建路由器。
@@ -215,7 +215,7 @@ import (
 
 	"github.com/gorilla/mux"
 	"go-spring.org/spring/gs"
-	StarterHTTPServer "go-spring.org/starter-http-server"
+	StarterHTTPServer "go-spring.org/starter-http/server"
 )
 
 // logging 是记录请求日志的标准 HTTP 中间件。
@@ -271,7 +271,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"go-spring.org/spring/gs"
-	StarterHTTPServer "go-spring.org/starter-http-server"
+	StarterHTTPServer "go-spring.org/starter-http/server"
 )
 
 // logging 是记录请求日志的标准 HTTP 中间件。

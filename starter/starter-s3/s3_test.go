@@ -75,27 +75,20 @@ func TestDynamicTransportSwap(t *testing.T) {
 	assert.That(t, served).Equal("swapped")
 }
 
-// TestDynamicTransportProbeBypass proves the probe's exemption is built into
-// the indirection: once the stack is swapped in, an ordinary request goes
-// through it and a marked one goes straight to the base.
-func TestDynamicTransportProbeBypass(t *testing.T) {
+// TestProbeUsesRawClient proves the probe's exemption is by construction: it
+// calls the retained raw minio client over the base pool, not the governed
+// transport swapped into the DynamicTransport.
+func TestProbeUsesRawClient(t *testing.T) {
 	var served string
 	base := roundTripFunc(func(r *http.Request) (*http.Response, error) {
 		served = "base"
 		return httptest.NewRecorder().Result(), nil
 	})
-	swapped := roundTripFunc(func(r *http.Request) (*http.Response, error) {
-		served = "swapped"
-		return httptest.NewRecorder().Result(), nil
-	})
-	dyn := NewDynamicTransport(base)
-	dyn.Swap(swapped)
+	raw, err := newMinioClient(Config{Endpoint: "127.0.0.1:9000"}, base)
+	assert.Error(t, err).Nil()
+	c := &Client{raw: raw}
 
-	req := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:9000/", nil)
-	_, _ = dyn.RoundTrip(req)
-	assert.That(t, served).Equal("swapped")
-
-	_, _ = dyn.RoundTrip(req.WithContext(context.WithValue(context.Background(), probeKey{}, true)))
+	_ = c.Probe(context.Background())
 	assert.That(t, served).Equal("base")
 }
 

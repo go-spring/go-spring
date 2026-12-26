@@ -53,7 +53,7 @@ func main() {
 	// The consumer runs server-less: HTTP is disabled in consumer/conf and
 	// there is no Kitex server bean. Main waits for the application to start,
 	// runs the test and then stops the application.
-	smoke.Run(func(context.Context) { runTest(bean.Interface().(*Consumer)) }, "Follow the README commands in another terminal.")
+	smoke.Run(func(context.Context) { runTest(bean.Interface().(*Consumer)) })
 }
 
 // runTest calls the provider once over each transport and self-asserts.

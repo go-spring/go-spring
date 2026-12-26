@@ -67,18 +67,18 @@ func main() {
 
 	// Seed the key BEFORE the container starts: the source's construction does
 	// an initial Get, so a missing key would fail startup by design.
-	if err := publish(rulesV1); err != nil {
+	if err := publish(log.RootFields(), rulesV1); err != nil {
 		smoke.Fail("seed rules failed: key=%v, err=%v", documentKey, err)
 	}
 
-	smoke.Run(runTest, fmt.Sprintf("the app prints the resolved selection every second; publish a new document to %s (see README) and watch it flip", documentKey))
+	smoke.Run(runTest)
 }
 
 // selectionChain builds the demo service's selection chain once. The manager
 // owns one chain per service, so the chain is created at startup and polled for
 // the selection a pushed document resolves to.
-func selectionChain(center *outbound.Runtime) (*govlb.Chain, error) {
-	return center.LoadBalance.Chain(log.RootFields(),
+func selectionChain(ctx context.Context, center *outbound.Runtime) (*govlb.Chain, error) {
+	return center.LoadBalance.Chain(ctx,
 		func(context.Context) ([]discovery.Endpoint, error) {
 			return []discovery.Endpoint{{Addr: "10.0.0.1:8080", Healthy: true, Weight: 1}}, nil
 		}, "demo:service")
@@ -90,7 +90,7 @@ func selectionChain(center *outbound.Runtime) (*govlb.Chain, error) {
 func runTest(ctx context.Context, ts *struct {
 	Center *outbound.Runtime `autowire:""`
 }) {
-	chain, err := selectionChain(ts.Center)
+	chain, err := selectionChain(ctx, ts.Center)
 	if err != nil {
 		smoke.Fail("build selection chain failed: %v", err)
 	}
@@ -103,7 +103,7 @@ func runTest(ctx context.Context, ts *struct {
 	fmt.Println("cold-load OK: balancer is", got)
 
 	// Hot push: publish v2, then poll until the center applies it.
-	if err := publish(rulesV2); err != nil {
+	if err := publish(ctx, rulesV2); err != nil {
 		smoke.Fail("publish rules failed: %v", err)
 	}
 	smoke.Until(func() bool {
@@ -114,12 +114,12 @@ func runTest(ctx context.Context, ts *struct {
 }
 
 // publish writes the rules document to the watched ConfigMap data key.
-func publish(doc string) error {
+func publish(ctx context.Context, doc string) error {
 	cli, err := StarterK8s.NewClientset(StarterK8s.Settings{Kubeconfig: kubeconfig})
 	if err != nil {
 		return err
 	}
-	ctx, cancel := context.WithTimeout(log.RootFields(log.String("configmap", configMapName)), 5*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 
 	cm := &corev1.ConfigMap{

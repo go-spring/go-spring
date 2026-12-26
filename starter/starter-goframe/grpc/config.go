@@ -23,7 +23,7 @@ import "github.com/gogf/gf/contrib/rpc/grpcx/v2"
 // server does not start without it.
 type Config struct {
 	Addr string `value:"${addr}" expr:"$ != ''"`
-	Name string `value:"${name:=goframe}"`
+	Name string `value:"${name:=goframe-grpc}"`
 }
 
 // GrpcServerConfig maps the bound Config onto the *grpcx.GrpcServerConfig the

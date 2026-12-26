@@ -72,9 +72,14 @@ func newValidator(c Config) (*Validator, error) {
 		}
 		uri := c.JWKSetURI
 		if src == sourceIssuer {
-			if uri, err = discoverJWKSURI(c, client); err != nil {
-				return nil, err
+			doc, err := security.DiscoverOAuth2Metadata(c.IssuerURI, client)
+			if err != nil {
+				return nil, errutil.Explain(err, "oauth2-resourceserver")
 			}
+			if doc.JWKSURI == "" {
+				return nil, errutil.Explain(nil, "oauth2-resourceserver: discovery document for %s has no jwks_uri", c.IssuerURI)
+			}
+			uri = doc.JWKSURI
 		}
 		v.jwks = newJWKSCache(uri, c.JWKSRefresh, client)
 	}

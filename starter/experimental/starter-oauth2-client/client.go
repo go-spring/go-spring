@@ -122,9 +122,8 @@ func newClient(ctx *gs.ContextProvider, id string, c RegistrationConfig, p *Prov
 }
 
 // executorFor reads an executor off the governance plane. A nil runtime (a
-// standalone call, or a test wiring where gs forces every injection
-// nullable) yields nil, which leaves the transport unprotected — the same
-// behavior a governance-off document produces.
+// standalone call) yields nil, which leaves the transport unprotected — the
+// same behavior a governance-off document produces.
 func executorFor(runtime *outbound.Runtime, service string, def resilience.TimeoutRetry) chain.Executor {
 	if runtime == nil {
 		return nil

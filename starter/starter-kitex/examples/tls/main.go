@@ -119,7 +119,7 @@ func main() {
 	}
 	// Registered so the self-test can be handed the generated files.
 	gs.Provide(func() *certs.Files { return &files }).Name("certFiles")
-	smoke.Run(runTest, "The TLS server listens on 127.0.0.1:8891; follow the README commands in another terminal.")
+	smoke.Run(runTest)
 }
 
 // runTest asserts the TLS round trip and the plaintext client's rejection.

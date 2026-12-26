@@ -58,7 +58,7 @@ import (
 )
 
 func main() {
-	smoke.Run(runTest, "Follow the README commands in another terminal.")
+	smoke.Run(runTest)
 }
 
 // runTest keeps calling until exactly the expected instances have answered:

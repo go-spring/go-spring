@@ -35,12 +35,12 @@ func TestNewMessageIDUniqueAndShaped(t *testing.T) {
 
 func TestEnsureMessageID(t *testing.T) {
 	m := &Message{}
-	EnsureMessageID(m)
+	ensureMessageID(m)
 	id1 := m.Header(HeaderMessageID)
 	assert.That(t, id1 != "").True()
 
 	// An existing id is never overwritten.
 	m.SetHeader(HeaderMessageID, "my-own-id")
-	EnsureMessageID(m)
+	ensureMessageID(m)
 	assert.String(t, m.Header(HeaderMessageID)).Equal("my-own-id")
 }

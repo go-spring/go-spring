@@ -106,8 +106,12 @@ func TestRunStopsOnContextCancelAndStop(t *testing.T) {
 				t.Fatal("Run did not return")
 			}
 
-			if pc.shutdownCount() != 1 {
-				t.Fatalf("push consumer shut down %d times, want 1", pc.shutdownCount())
+			want := 1
+			if via == "ctx" {
+				want = 0 // Run does not clean up; Stop owns teardown
+			}
+			if pc.shutdownCount() != want {
+				t.Fatalf("push consumer shut down %d times, want %d", pc.shutdownCount(), want)
 			}
 			if err := c.Stop(context.Background()); err != nil {
 				t.Fatalf("second Stop: %v", err)

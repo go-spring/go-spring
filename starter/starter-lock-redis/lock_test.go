@@ -107,6 +107,7 @@ func newRenewFixture(t *testing.T, term gredis.Terminal, ttl, every time.Duratio
 	l := &redisLocker{
 		client: gredis.NewClient(lockTestRuntime(),
 			gredis.ClientConfig{System: "redis", Service: "redis:lock-test"}, term),
+		ctx:  context.Background(),
 		stop: make(chan struct{}),
 	}
 	h := &redisLock{

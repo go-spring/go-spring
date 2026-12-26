@@ -7,7 +7,7 @@
       "type": "string"
     },
     "name": {
-      "default": "goframe",
+      "default": "goframe-tcp",
       "description": "Server name passed to gtcp.NewServer.",
       "type": "string"
     }

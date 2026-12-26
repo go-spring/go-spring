@@ -1,8 +1,8 @@
 # starter-asynq example
 
-A single instance plays both roles: the producer enqueues a task, the worker
-(enabled in config) runs it, and the test asserts the round trip. It
-self-exits (`SIGTERM`) on success; any failure exits non-zero.
+A client entry enqueues a task, a server entry runs it, and the test asserts
+the round trip. It self-exits (`SIGTERM`) on success; any failure exits
+non-zero.
 
 ## Run
 

@@ -125,22 +125,11 @@ func (p *Publisher) ProduceSync(ctx context.Context, recs ...*kgo.Record) kgo.Pr
 // It is the capability a health indicator probes.
 func (p *Publisher) Ping(ctx context.Context) error { return p.kafka.Ping(ctx) }
 
-// Close tears the client down: any buffered produce records are flushed (so
-// in-flight messages are not dropped on shutdown) and the client closes. It is
-// the gs destroy method.
-func (p *Publisher) Close() error {
-	ctx, cancel := context.WithTimeout(log.RootFields(), flushTimeout)
-	defer cancel()
-	flushErr := p.kafka.Flush(ctx)
-	p.kafka.Close()
-	if flushErr != nil {
-		// A failed flush means buffered produce records were never delivered:
-		// those messages are lost, so shutdown must not swallow the error.
-		log.Error(ctx, log.TagAppDef, flushErr, "kafka: flush before close failed, buffered messages may be LOST")
-		return flushErr
-	}
-	return nil
-}
+// Close tears the client down through the chain protocol: the head's
+// Release(true) reaches the raw layer, which flushes buffered produce records
+// (so in-flight messages are not dropped on shutdown) and closes the client.
+// It is the gs destroy method.
+func (p *Publisher) Close() error { return p.chain.Release(true) }
 
 // InnerPublisher is the seam a client's synchronous produces run through.
 // franz-go delivers a concrete client and its hooks only observe (they do not
@@ -160,9 +149,9 @@ func (p *Publisher) Close() error {
 // chain; the async path returns immediately so an executor around it would be
 // meaningless.
 //
-// Release follows the chain protocol; the raw client's own lifecycle (flush
-// then close) belongs to [Publisher.Close], so the raw layer's Release is a
-// pass-through at either depth.
+// Release follows the chain protocol: [Publisher.Close] is the head's
+// Release(true); the raw layer flushes and closes the client only when
+// releaseRaw is true.
 type InnerPublisher interface {
 	// ProduceSync produces recs synchronously, blocking until the broker
 	// acknowledges.
@@ -181,9 +170,24 @@ type rawKafka struct{ cl *kgo.Client }
 // newRawKafka wraps a raw client as the chain's tail.
 func newRawKafka(cl *kgo.Client) *rawKafka { return &rawKafka{cl: cl} }
 
-// Release is the protocol's pass-through: the client's flush-and-close belongs
-// to [Publisher.Close], not the chain.
-func (r *rawKafka) Release(bool) error { return nil }
+// Release flushes and closes the raw client when releaseRaw is true; a
+// partial-depth release leaves it untouched.
+func (r *rawKafka) Release(releaseRaw bool) error {
+	if !releaseRaw {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(log.RootFields(), flushTimeout)
+	defer cancel()
+	flushErr := r.cl.Flush(ctx)
+	r.cl.Close()
+	if flushErr != nil {
+		// A failed flush means buffered produce records were never delivered:
+		// those messages are lost, so shutdown must not swallow the error.
+		log.Error(ctx, log.TagAppDef, flushErr, "kafka: flush before close failed, buffered messages may be LOST")
+		return flushErr
+	}
+	return nil
+}
 
 func (r *rawKafka) ProduceSync(ctx context.Context, recs ...*kgo.Record) kgo.ProduceResults {
 	return r.cl.ProduceSync(ctx, recs...)

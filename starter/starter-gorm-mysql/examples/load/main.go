@@ -45,7 +45,7 @@ var (
 
 func main() {
 	gs.Provide(&Service{}).As[gs.Rooter]()
-	smoke.Run(runTest, "the load runs once on startup; -concurrency and -duration set its shape.")
+	smoke.Run(runTest)
 }
 
 func runTest(ctx context.Context, ts *struct {

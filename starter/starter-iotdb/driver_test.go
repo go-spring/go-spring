@@ -21,6 +21,8 @@ import (
 	"testing"
 
 	"github.com/apache/iotdb-client-go/v2/client"
+	"go-spring.org/cloud/discovery"
+	"go-spring.org/cloud/governance/dataplane/outbound"
 )
 
 func TestNewTableClientRejectsNilPool(t *testing.T) {
@@ -57,5 +59,57 @@ func TestDefaultDriverRejectsUnknownModel(t *testing.T) {
 	c.Model = "graph"
 	if _, err := (DefaultDriver{}).CreateClient(context.Background(), "x", c, nil); err == nil {
 		t.Fatal("DefaultDriver.CreateClient accepted an unknown model")
+	}
+}
+
+func TestDefaultDriverMeshModeRequiresFixedAddress(t *testing.T) {
+	t.Setenv("GS_MESH_MODE", "on")
+	c := validConfig()
+	c.Host = ""
+	c.ServiceName = "iotdb-cluster"
+	c.Discovery = "static"
+	if _, err := (DefaultDriver{}).CreateClient(context.Background(), "x", c, &outbound.Runtime{}); err == nil {
+		t.Fatal("DefaultDriver.CreateClient accepted a service-name-only entry in mesh mode")
+	}
+}
+
+func TestResolveAddresses(t *testing.T) {
+	mgr := discovery.NewManager(map[string]discovery.Discovery{
+		"static": discovery.NewStaticDiscovery(
+			discovery.Endpoint{Addr: "10.0.0.1:6667", Healthy: true},
+			discovery.Endpoint{Addr: "10.0.0.2:6667", Healthy: true},
+			discovery.Endpoint{Addr: "10.0.0.3:6667", Disabled: true},
+		),
+	})
+	rt := &outbound.Runtime{Directory: mgr}
+
+	addrs, err := resolveAddresses(context.Background(), Config{
+		Addressing: discovery.Addressing{ServiceName: "iotdb-cluster", Discovery: "static"},
+	}, rt)
+	if err != nil {
+		t.Fatalf("resolveAddresses returned error: %v", err)
+	}
+	if len(addrs) != 2 || addrs[0] != "10.0.0.1:6667" || addrs[1] != "10.0.0.2:6667" {
+		t.Fatalf("addresses=%v", addrs)
+	}
+
+	for _, c := range []Config{
+		{Addressing: discovery.Addressing{ServiceName: "iotdb-cluster"}},
+		{Addressing: discovery.Addressing{ServiceName: "iotdb-cluster", Discovery: "missing"}},
+	} {
+		if _, err := resolveAddresses(context.Background(), c, rt); err == nil {
+			t.Fatalf("resolveAddresses(%+v) returned nil error", c.Addressing)
+		}
+	}
+
+	disabledOnly := &outbound.Runtime{Directory: discovery.NewManager(map[string]discovery.Discovery{
+		"static": discovery.NewStaticDiscovery(
+			discovery.Endpoint{Addr: "10.0.0.1:6667", Disabled: true},
+		),
+	})}
+	if _, err := resolveAddresses(context.Background(), Config{
+		Addressing: discovery.Addressing{ServiceName: "iotdb-cluster", Discovery: "static"},
+	}, disabledOnly); err == nil {
+		t.Fatal("resolveAddresses accepted a discovery snapshot with only disabled endpoints")
 	}
 }

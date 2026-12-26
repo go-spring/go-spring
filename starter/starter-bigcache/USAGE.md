@@ -34,7 +34,7 @@ Copy [examples/basic/conf/app.properties](examples/basic/conf/app.properties) â€
 showing a different shape:
 
 ```properties
-# The HTTP handlers are served by starter-http-server's entry named "api"; its
+# The HTTP handlers are served by starter-http/server's entry named "api"; its
 # address is declared here rather than left to the framework default.
 spring.http.api.addr=127.0.0.1:9090
 

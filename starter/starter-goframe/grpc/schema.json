@@ -7,7 +7,7 @@
       "type": "string"
     },
     "name": {
-      "default": "goframe",
+      "default": "goframe-grpc",
       "description": "Service name reported to goframe and, when one is installed, to the registry.",
       "type": "string"
     }

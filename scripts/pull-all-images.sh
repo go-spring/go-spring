@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 #
-# 仓库内所有 Docker 镜像的批量拉取命令（共 41 个）
+# 仓库内所有 Docker 镜像的批量拉取命令（共 42 个）
 # 由 scripts/collect-images.sh 自动生成，请勿手工编辑。
 # 用法：bash scripts/pull-all-images.sh
 
+docker pull apache/iotdb:2.0.10-standalone
 docker pull apache/rocketmq:5.3.1
 docker pull apache/seata-server:2.1.0
 docker pull apachepulsar/pulsar:3.2.0

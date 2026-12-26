@@ -87,7 +87,7 @@ func (p *GreetProvider) Greet(_ context.Context, req *greet.GreetRequest) (*gree
 const metricsURL = "http://127.0.0.1:9091/metrics"
 
 func main() {
-	smoke.Run(runTest, "Follow the README commands in another terminal.")
+	smoke.Run(runTest)
 }
 
 // runTest makes four calls — three succeeding, one refused — then asserts the

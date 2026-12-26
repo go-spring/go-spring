@@ -132,7 +132,7 @@ const (
 )
 
 func main() {
-	smoke.Run(runTest, "curl -s -X POST http://127.0.0.1:18083/greet -H 'Content-Type: application/json' -d '{\"name\":\"Go-Spring\",\"age\":\"10\"}'")
+	smoke.Run(runTest)
 
 	smoke.AssertPortClosed(addr)
 	fmt.Println("listener is closed after shutdown")

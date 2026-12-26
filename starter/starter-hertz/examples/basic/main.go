@@ -54,7 +54,7 @@ func (apiServer) Build(ctx context.Context, name string, config StarterHertz.Con
 }
 
 func main() {
-	smoke.Run(runTest, "curl http://127.0.0.1:8003/echo/hertz")
+	smoke.Run(runTest)
 }
 
 // runTest walks the example's routes; a wrong answer exits non-zero.

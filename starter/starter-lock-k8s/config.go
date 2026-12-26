@@ -25,9 +25,10 @@ import (
 // default so a minimal in-cluster configuration needs no more than the backend
 // value; the ServiceAccount config and the "default" namespace are used.
 //
-// Lock timing (TTL, renew, retry) is not configured here: it is carried by the
-// per-acquire [lock.Option] values (and their defaults), so the same knobs work
-// identically across every lock backend.
+// Lock timing (TTL, renew, retry) is not configured at the starter level here:
+// it is carried by the per-acquire [lock.Option] values (and their defaults).
+// The etcd, consul and redis lock starters also expose a starter-level `ttl`
+// default; k8s does not, and per-call options are the portable surface.
 type Config struct {
 	// Backend names this instance's implementation; only backend=k8s entries
 	// are claimed by this starter.

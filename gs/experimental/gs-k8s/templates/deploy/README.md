@@ -129,5 +129,5 @@ mounts labels/annotations at `/etc/podinfo`. Read them in the app with
 `go-spring.org/cloud/actuator/podinfo`:
 
 ```go
-gs.Object(&podinfo.PodInfo{})
+gs.Provide(&podinfo.PodInfo{})
 ```

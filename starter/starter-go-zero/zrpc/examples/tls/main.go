@@ -93,7 +93,7 @@ func main() {
 		smoke.Fail("generate certificates: %v", err)
 	}
 
-	smoke.Run(runTest, "grpcurl -cacert <ca.crt> -d '{\"value\":\"world\"}' 127.0.0.1:8081 example.v1.Greeter/Greet")
+	smoke.Run(runTest)
 }
 
 // runTest asserts the two sides of the TLS switch: a zrpc client with

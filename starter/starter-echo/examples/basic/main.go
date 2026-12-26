@@ -61,7 +61,7 @@ func (apiServer) Build(ctx context.Context, name string, config StarterEcho.Conf
 }
 
 func main() {
-	smoke.Run(runTest, "curl http://127.0.0.1:8002/echo/echo")
+	smoke.Run(runTest)
 }
 
 // runTest walks the example's routes; a wrong answer exits non-zero.

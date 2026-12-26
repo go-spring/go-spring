@@ -80,7 +80,7 @@ import (
 	// Import the Go-Spring core package.
 	"go-spring.org/spring/gs"
 	"context"
-	StarterHTTPServer "go-spring.org/starter-http-server"
+	StarterHTTPServer "go-spring.org/starter-http/server"
 )
 
 // UserService is a business service. The whole application only needs one instance.

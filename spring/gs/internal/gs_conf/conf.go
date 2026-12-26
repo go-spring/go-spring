@@ -82,7 +82,7 @@ func (c *AppConfig) Refresh(ctx context.Context) (flatten.Storage, error) {
 	}
 
 	env := extractEnvironments()
-	cmd, err := extractCmdArgs()
+	cmd, _, err := SplitCmdArgs()
 	if err != nil {
 		return nil, err
 	}

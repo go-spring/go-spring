@@ -209,8 +209,8 @@ gs.Run()
 ### 2.2 Discovery 寻址 —— 每端点一个池
 
 `database/sql` 自己决定一条语句用哪条物理连接，单池无法按轮遵守地址。设置
-`service-name` 后，`build` 解析首个存活端点作为 SEED，在其上打开 gorm（gormcore 会
-ping 它，clickhouse 也会跑 `SELECT version()`），并把 `OpenEndpoint(addr)` 交给
+`service-name` 后，`build` 解析首个存活端点作为 SEED，在其上打开 gorm（构造期不连库：
+gorm 自动 ping 已关闭，驱动 `SELECT version()` 探测已跳过），并把 `OpenEndpoint(addr)` 交给
 gormcore：把 `Addr = [addr]` 的 `Options` 拷贝喂给 `ch.OpenDB`。治理 executor 每轮选
 一个 peer，路由 `gorm.ConnPool` 在该 peer 自己的 `*sql.DB` 上执行语句 —— 重试重新选点、
 端点重发布被跟随、离开端点的池被回收。`ch.Options.DialContext` 不再选点，只把本轮的
@@ -247,10 +247,10 @@ key 位于 `spring.gorm.<name>.*`。Common keys（10 个）与 wrapper 级
 
 | Key | 类型 | 默认值 | 行为 / 联动 | 配错后果 |
 |-----|------|--------|------------|---------|
-| `addr` | string | "" | **native** 协议的 host:port（通常 9000 —— 不是 HTTP 的 8123）。⚠ `addr`/`service-name` 二选一强制（build 守卫）。 | 填了 HTTP 端口 → 握手乱码 / 启动 ping 失败。两者皆空 → "one of addr or service-name must be set"。 |
-| `user` | string | "default" | DSN userinfo / `ch.Auth.Username`。 | 用户错 → 启动 ping 期认证错误。 |
+| `addr` | string | "" | **native** 协议的 host:port（通常 9000 —— 不是 HTTP 的 8123）。⚠ `addr`/`service-name` 二选一强制（build 守卫）。 | 填了 HTTP 端口 → 握手乱码 / 首次查询（或 `ping=true` 时启动探测）失败。两者皆空 → "one of addr or service-name must be set"。 |
+| `user` | string | "default" | DSN userinfo / `ch.Auth.Username`。 | 用户错 → 首次查询（或 `ping=true` 时启动探测）认证失败。 |
 | `password` | string | "" | DSN userinfo / `ch.Auth.Password`。 | — |
-| `db` | string | "default" | DSN path / `ch.Auth.Database`。 | 库不存在 → 启动失败。 |
+| `db` | string | "default" | DSN path / `ch.Auth.Database`。 | 库不存在 → 首次查询（或 `ping=true` 时启动探测）失败。 |
 | `dial-timeout` | duration | 0 | DSN `dial_timeout=2s`（Go duration 字符串，不截断）/ `ch.Options.DialTimeout`。 | 太小 → 冷集群拨号超时。 |
 | `read-timeout` | duration | 0 | DSN `read_timeout=30s` / `ch.Options.ReadTimeout`。⚠ 长分析查询需要足够大或不设。 | 太小 → 大 SELECT 中途中断。 |
 
@@ -294,7 +294,7 @@ key 位于 `spring.gorm.<name>.*`。Common keys（10 个）与 wrapper 级
 spring.gorm.primary.tls.enabled=true
 ```
 
-3. `go run .` → native 路径握手挂起/失败，**启动 ping 在 `ping-timeout` 内失败** ——
+3. `go run .` → native 路径握手挂起/失败，**首次查询失败**（`ping=true` 时启动探测在 `ping-timeout` 内失败）——
    证明 TLS 确实生效（走了 native 路径），而不是静默空转。
 4. 对接开了 TLS 的服务器（`clickhouse/clickhouse-server:24` 配 TLS，端口 9440）：
    设 `addr=<host>:9440`、`tls.enabled=true`，加 `tls.ca-file`/`tls.server-name`；
@@ -335,8 +335,8 @@ attempt 级 `db.client.attempt.duration`、`db.client.active_requests`，以及�
 | 症状 | 可能原因 | 处置 |
 |------|---------|------|
 | 启动失败："one of addr or service-name must be set" | 两者皆空 | 设置其一（build 守卫，starter.go:62-64）。 |
-| 握手乱码 / ping 立即失败 | `addr` 指向 HTTP 端口 8123 而非 native 9000 | 用 native 端口。 |
-| 开 TLS 后启动 ping 失败 | 该端口的服务器未开 TLS | §4.1：换 9440 + tls keys，或关闭。 |
+| 握手乱码 / 查询立即失败 | `addr` 指向 HTTP 端口 8123 而非 native 9000 | 用 native 端口。 |
+| 开 TLS 后连接失败（`ping=true` 时启动探测，否则首次查询） | 该端口的服务器未开 TLS | §4.1：换 9440 + tls keys，或关闭。 |
 | 大分析查询中途中断 | `read-timeout` 太小 | 调大或保持 0。 |
 | `AutoMigrate` 失败（缺 ENGINE） | ClickHouse 要求表引擎 | `Set("gorm:table_options", "ENGINE=MergeTree ORDER BY (id)")`。 |
 | 事务代码报错 / 无效果 | ClickHouse 无多语句事务 | 批量写入；见 §3.4。 |

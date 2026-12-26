@@ -34,7 +34,7 @@ import (
 // newTestLocker builds a Locker backed by the client-go fake clientset so the
 // Lease acquire/renew/release logic runs without a cluster.
 func newTestLocker() *k8sLocker {
-	return newK8sLockerWithClient(fake.NewSimpleClientset(), "default", "lock-")
+	return newK8sLockerWithClient(context.Background(), fake.NewSimpleClientset(), "default", "lock-")
 }
 
 // TestTryAcquireContendedThenReleased proves the core mutual-exclusion contract:
@@ -123,7 +123,7 @@ func TestUnlockWaitsForInFlightRenewal(t *testing.T) {
 	ctx := context.Background()
 	base := fake.NewSimpleClientset()
 	g := newGatedLeases(base.CoordinationV1().Leases("default"))
-	l := newK8sLockerWithClient(&gatedClientset{Interface: base, leases: g}, "default", "lock-")
+	l := newK8sLockerWithClient(context.Background(), &gatedClientset{Interface: base, leases: g}, "default", "lock-")
 	defer func() { assert.Error(t, l.Close()).Nil() }()
 
 	held, ok, err := l.TryAcquire(ctx, "job",

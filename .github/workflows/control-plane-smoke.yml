@@ -63,7 +63,7 @@ jobs:
 
       - uses: actions/setup-go@v5
         with:
-          go-version-file: starter/starter-http-client/go.mod
+          go-version-file: starter/starter-http/go.mod
           cache: false
 
       - name: Smoke (${{ matrix.name }})

@@ -100,14 +100,14 @@ func newConsumer(ctx *gs.ContextProvider, name string, c ConsumerConfig, d Drive
 
 // Run subscribes every topic and starts the push consumer after the
 // application signals readiness, then blocks until ctx is cancelled or Stop is
-// called. Both exits run the same once-guarded cleanup. It implements
-// [gs.Server].
+// called. Run only starts the loops and blocks; teardown belongs to
+// [Consumer.Stop]. It implements [gs.Server].
 func (c *Consumer) Run(ctx context.Context, sig gs.ReadySignal) error {
 	loopCtx, cancel := context.WithCancel(ctx)
 	c.mu.Lock()
 	c.cancel = cancel
 	c.mu.Unlock()
-	defer c.close()
+	defer cancel()
 
 	<-sig.TriggerAndWait()
 	if loopCtx.Err() != nil {
@@ -121,8 +121,10 @@ func (c *Consumer) Run(ctx context.Context, sig gs.ReadySignal) error {
 		err := c.pc.Subscribe(topic, consumer.MessageSelector{
 			Type:       consumer.TAG,
 			Expression: "*",
-		}, func(msgCtx context.Context, exts ...*primitive.MessageExt) (consumer.ConsumeResult, error) {
-			return c.handleBatch(msgCtx, topic, exts)
+		}, func(_ context.Context, exts ...*primitive.MessageExt) (consumer.ConsumeResult, error) {
+			// Derive from loopCtx, not the SDK callback's ctx: consumer stop
+			// owns cancellation of the handler chain.
+			return c.handleBatch(loopCtx, topic, exts)
 		})
 		if err != nil {
 			return errutil.Explain(err, "rocketmq: subscribe %q", topic)
@@ -146,11 +148,13 @@ func (c *Consumer) Run(ctx context.Context, sig gs.ReadySignal) error {
 
 // handleBatch runs one batch of delivered messages through the inbound handle
 // (observe → admission → handler) and maps the outcome to RocketMQ's verdict.
-func (c *Consumer) handleBatch(ctx context.Context, topic string, exts []*primitive.MessageExt) (consumer.ConsumeResult, error) {
+// loopCtx is the consumer loop's context, so every message derives its ctx from
+// the consumer lifecycle (not from the SDK callback's ctx).
+func (c *Consumer) handleBatch(loopCtx context.Context, topic string, exts []*primitive.MessageExt) (consumer.ConsumeResult, error) {
 	for _, ext := range exts {
 		// Extract the load-test marker and continue the producer's W3C trace
 		// before declaring the consume. The message runs as a server request.
-		msgCtx := c.prop.Extract(ctx, propagate.StringMap(ext.GetProperties()))
+		msgCtx := c.prop.Extract(loopCtx, propagate.StringMap(ext.GetProperties()))
 		msgCtx = extractTraceContext(msgCtx, ext.GetProperties())
 		herr := inbound.Chain(
 			func(processCtx context.Context) error {
@@ -195,15 +199,15 @@ func (c *Consumer) inboundMiddleware(topic string) inbound.Middleware {
 // reachability, not a broker round trip.
 func (c *Consumer) Ping(ctx context.Context) error { return common.Ping(ctx, c.cfg) }
 
-// Stop stops and shuts the push consumer down. It is idempotent: when ctx
-// cancellation already cleaned up, Stop only returns. It implements [gs.Server].
+// Stop stops and shuts the push consumer down. It is idempotent: repeated calls
+// after the first cleanup only return. It implements [gs.Server].
 func (c *Consumer) Stop(context.Context) error {
 	c.close()
 	return c.stopErr
 }
 
-// close runs the one cleanup shared by Run's exit and Stop: cancel the wait and
-// shut the push consumer down.
+// close runs the Stop cleanup: cancel the wait and shut the push consumer
+// down. Run only starts and blocks; teardown belongs to Stop.
 func (c *Consumer) close() {
 	c.stopOnce.Do(func() {
 		c.mu.Lock()

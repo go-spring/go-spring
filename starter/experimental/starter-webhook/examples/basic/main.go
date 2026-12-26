@@ -29,7 +29,6 @@ import (
 	"time"
 
 	"go-spring.org/cloud/smoke"
-	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	StarterWebhook "go-spring.org/starter-webhook"
 )
@@ -64,7 +63,7 @@ func main() {
 	// so we need to register it as a root object.
 	gs.Provide(&Service{}).As[gs.Rooter]()
 
-	smoke.Run(runTest, "Receiver listening on http://"+receiverAddr+"/hook.")
+	smoke.Run(runTest)
 	_ = srv.Close()
 }
 
@@ -72,7 +71,7 @@ func runTest(ctx context.Context, ts *struct {
 	Svc *Service `autowire:""`
 }) {
 	s := ts.Svc
-	if err := s.Notifier.Send(log.RootFields(), &StarterWebhook.Notification{Title: "deploy", Text: "example finished"}); err != nil {
+	if err := s.Notifier.Send(ctx, &StarterWebhook.Notification{Title: "deploy", Text: "example finished"}); err != nil {
 		smoke.Fail("SEND failed: %v", err)
 	}
 

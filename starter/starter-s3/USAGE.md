@@ -233,11 +233,11 @@ reachability **and** that the credential pair is accepted. It is the single live
 implementation: the startup probe in `newClient` and the health indicator both call it.
 The indicator is registered per instance in `starter.go` under `s3:<name>` as a
 `health.Indicator`, so an app importing starter-actuator gets S3 readiness folded
-into `/readiness` with no extra wiring. The probe does NOT run the governed executor: the
-`DynamicTransport` routes a probe-marked ctx straight to the connection pool, and the mark
-is unexported so application code cannot claim that road — a tight limiter, an open breaker
-or a fault rule cannot report a live client as dead, and probe traffic is absent from the
-family metrics rather than filtered out of them (the redis probe's shape).
+into `/readiness` with no extra wiring. The probe does NOT run the governed executor:
+`Client.Probe` uses a retained raw `minio.Client` over the same base connection pool
+(never the `DynamicTransport`), so the exemption is by construction — a tight limiter, an
+open breaker or a fault rule cannot report a live client as dead, and probe traffic is
+absent from the family metrics rather than filtered out of them (the redis probe's shape).
 
 ---
 
@@ -348,4 +348,4 @@ Design suspects (for the audit ledger; first two carried over from the previous 
   examples/basic/'s `a`/`b`) share one resilience scope; no per-instance disambiguation.
 - The health probe and the fail-fast probe are the same ListBuckets call, now defined once in
   `Client.Probe`; the health indicator and the `newClient` startup probe both delegate to it,
-  and the probe's exemption lives in one place, `DynamicTransport.RoundTrip`.
+  and the probe's exemption lives in its retained raw client (`Client.raw`) over the base pool.

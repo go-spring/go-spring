@@ -69,8 +69,7 @@ func main() {
 		log.Info(log.RootFields(), log.TagAppDef, "no cluster reachable (no KUBECONFIG, not in-cluster); showing wiring only. See deploy/ to run leader election in a cluster.")
 		// The test returns at once: here the example only has to start, and
 		// Main ends the process once it has.
-		smoke.Run(func(context.Context) {},
-			"No K8s cluster is reachable, so the application only shows its wiring. See deploy/ for an in-cluster run.")
+		smoke.Run(func(context.Context) {})
 		return
 	}
 
@@ -88,17 +87,16 @@ func main() {
 			app.Property("spring.lock."+lockName+".kubeconfig", kubeconfig)
 		}
 		app.Provide(demo).As[gs.Rooter]()
-	}).Run(func(context.Context) {
+	}).Run(func(ctx context.Context) {
 		time.Sleep(300 * time.Millisecond)
-		demo.runElection()
-	}, "Leader election over a Lease is active.")
+		demo.runElection(ctx)
+	})
 }
 
 // runElection campaigns for leadership, logs the outcome, and self-terminates
 // once this instance becomes leader (or after a timeout), so the example is a
 // one-shot.
-func (d *ElectionDemo) runElection() {
-	ctx := log.RootFields()
+func (d *ElectionDemo) runElection(ctx context.Context) {
 	if d.Locker == nil {
 		log.Error(ctx, log.TagAppDef, fmt.Errorf("locker was not injected"), "locker was not injected")
 		_ = syscall.Kill(os.Getpid(), syscall.SIGTERM)
@@ -117,7 +115,7 @@ func (d *ElectionDemo) runElection() {
 		return
 	}
 
-	runCtx, cancel := context.WithCancel(log.RootFields())
+	runCtx, cancel := context.WithCancel(ctx)
 	go func() { _ = e.Run(runCtx) }()
 	defer cancel()
 

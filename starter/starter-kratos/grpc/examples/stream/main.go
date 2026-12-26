@@ -150,7 +150,7 @@ func chatHandler(srv any, stream grpc.ServerStream) error {
 }
 
 func main() {
-	smoke.Run(runTest, "grpcurl -plaintext -d '{\"value\":\"x\"}' 127.0.0.1:18121 stream.Echo/Feed")
+	smoke.Run(runTest)
 }
 
 // The parameter is what the self-test is given: the address the

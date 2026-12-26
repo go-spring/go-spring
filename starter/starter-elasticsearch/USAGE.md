@@ -178,9 +178,12 @@ gs.Run()
   │    │      label and sets exec = center.ExecutorFor("elasticsearch", service)
   │    │      (fault(governed executor); the governance center is required, so the
   │    │      injected resilience manager is always present),
-  │    │      then installs the transport: declaration outermost, resilience inside
-  │    └─ ping=true only: fail-fast probe HealthCheck(ctx, client) — one Info straight to
-  │        the raw client; failure releases the client (Destroy) and aborts boot
+  │    │      then installs the transport: declaration outermost, resilience inside;
+  │    │      also builds and retains the raw probe client over the same base pool
+  │    │      (picker-driven addressing, no executor) for HealthCheck
+  │    └─ ping=true only: fail-fast probe HealthCheck(ctx, client) — one Info through
+  │        the retained raw probe client (picker-driven addressing, no executor);
+  │        failure releases the client (Destroy) and aborts boot
   ├─ readiness: indicator flips UP (runs the raw client.Info via HealthCheck)
   └─ SIGTERM → Destroy: exec.Close → client.Close
 ```

@@ -25,11 +25,12 @@ import (
 // HealthCheck reports whether the Elasticsearch cluster is reachable by issuing
 // an Info request. It is a thin readiness probe suitable for wiring into a
 // health endpoint, and the single place an Elasticsearch liveness check is
-// defined. The probe goes straight to the raw client on purpose: a readiness
-// check must reflect the backend, not the wrapper. A context is always passed to
-// Info so the probe inherits cancellation and a deadline from its caller.
+// defined. The probe goes straight to the retained raw client on purpose: a
+// readiness check must reflect the backend, not the wrapper. A context is always
+// passed to Info so the probe inherits cancellation and a deadline from its
+// caller.
 func HealthCheck(ctx context.Context, client *Client) error {
-	res, err := client.Client.Info(client.Client.Info.WithContext(ctx))
+	res, err := client.raw.Info(client.raw.Info.WithContext(ctx))
 	if err != nil {
 		return err
 	}

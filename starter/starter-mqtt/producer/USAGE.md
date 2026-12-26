@@ -25,10 +25,10 @@ newPublisher
   1. bundled DefaultDriver bean, registered unconditionally — the entry's `driver` key selects it or a company bean by name
   2. d.CreatePublisher → common.Dial: broker URL, MQTT 5 options (client id,
      credentials, clean start, keep-alive, connect timeout, TLS), lifecycle
-     log/counter bridge; with ping=true the first connection is awaited,
-     bounded by ping-timeout
-  3. fail-fast (opt-in): an unreachable broker, bad credentials or TLS mismatch
-     aborts boot; the half-open manager is disconnected
+     log/counter bridge
+  3. fail-fast (opt-in): with ping=true wait once for the first connection,
+     bounded by ping-timeout; an unreachable broker, bad credentials or TLS
+     mismatch aborts boot and the half-open manager is disconnected
   4. build the governed chain over the manager, then the publish chain
      (EnsureID + load-test marking) over it
 

@@ -96,7 +96,7 @@ func main() {
 	// synchronous seed poll runs; unbound targets would show as DOWN.
 	time.Sleep(200 * time.Millisecond)
 
-	smoke.Run(runTest, "Follow the README commands in another terminal.")
+	smoke.Run(runTest)
 }
 
 // runTest fetches the dashboard, asserts that both configured instances

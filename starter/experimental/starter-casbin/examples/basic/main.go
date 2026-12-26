@@ -100,7 +100,7 @@ func init() {
 func main() {
 	gs.Provide(&Service{}).As[gs.Rooter]()
 
-	smoke.Run(runTest, "casbin runs in-process; there is no HTTP server to call")
+	smoke.Run(runTest)
 }
 
 func runTest(ctx context.Context, ts *struct {

@@ -41,20 +41,24 @@ type fakeSession struct {
 	querySQL  string
 	pinged    bool
 	releases  int
+	dataSet   dataSet
 }
 
-func (s *fakeSession) insert(_ context.Context, tablet *client.Tablet) error {
+func (s *fakeSession) insert(tablet *client.Tablet) error {
 	s.inserted = tablet
 	return s.insertErr
 }
 
-func (s *fakeSession) exec(_ context.Context, sql string) error {
+func (s *fakeSession) exec(sql string) error {
 	s.execSQL = sql
 	return s.execErr
 }
 
-func (s *fakeSession) query(_ context.Context, sql string) (*client.SessionDataSet, error) {
+func (s *fakeSession) query(_ context.Context, sql string) (dataSet, error) {
 	s.querySQL = sql
+	if s.dataSet != nil {
+		return s.dataSet, nil
+	}
 	return nil, s.queryErr
 }
 
@@ -97,7 +101,6 @@ func newTestClient(pool sessionPool) *Client {
 	return &Client{
 		pool:        pool,
 		chain:       NewGuardCall(NewRawCall(), nil, "iotdb:test"),
-		service:     "iotdb:test",
 		prop:        testProp,
 		pingTimeout: time.Second,
 	}
@@ -196,7 +199,7 @@ func TestClientQueryRejectsUse(t *testing.T) {
 	} {
 		pool := &fakePool{session: &fakeSession{}}
 		c := newTestClient(pool)
-		if err := c.Query(context.Background(), sql, func(*client.SessionDataSet) error {
+		if err := c.Query(context.Background(), sql, func(*Rows) error {
 			t.Fatal("query callback ran for a rejected USE")
 			return nil
 		}); err == nil {
@@ -236,7 +239,7 @@ func TestClientQueryReleasesOnError(t *testing.T) {
 	sess := &fakeSession{queryErr: errors.New("query failed")}
 	c := newTestClient(&fakePool{session: sess})
 	called := false
-	if err := c.Query(context.Background(), "SELECT 1", func(*client.SessionDataSet) error {
+	if err := c.Query(context.Background(), "SELECT 1", func(*Rows) error {
 		called = true
 		return nil
 	}); err == nil {
@@ -253,7 +256,7 @@ func TestClientQueryReleasesOnError(t *testing.T) {
 func TestClientQueryNilResult(t *testing.T) {
 	sess := &fakeSession{}
 	c := newTestClient(&fakePool{session: sess})
-	if err := c.Query(context.Background(), "SELECT 1", func(*client.SessionDataSet) error {
+	if err := c.Query(context.Background(), "SELECT 1", func(*Rows) error {
 		t.Fatal("callback ran for a nil result set")
 		return nil
 	}); err == nil {
@@ -325,14 +328,11 @@ func TestHealthCheckContextCanceled(t *testing.T) {
 	}
 }
 
-func TestDestroyClosesPoolOnce(t *testing.T) {
+func TestDestroy(t *testing.T) {
 	pool := &fakePool{session: &fakeSession{}}
 	c := newTestClient(pool)
 	if err := c.Destroy(); err != nil {
 		t.Fatalf("Destroy returned error: %v", err)
-	}
-	if err := c.Destroy(); err != nil {
-		t.Fatalf("second Destroy returned error: %v", err)
 	}
 	if pool.closes != 1 {
 		t.Fatalf("closes=%d, want 1", pool.closes)

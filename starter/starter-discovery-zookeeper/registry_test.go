@@ -66,9 +66,11 @@ func TestInstanceValueDrainEncoding(t *testing.T) {
 	assert.Number(t, v.Weight).Equal(0)
 }
 
-// newHealRegistry returns a registry with fake state/reRegister seams: no
-// ensemble is needed to drive the session monitor through loss and recovery.
-func newHealRegistry() (*zkRegistry, *atomic.Int32) {
+// newHealRegistry returns a registry with fake state/reRegister seams and a
+// synthetic event channel: no ensemble is needed to drive the session monitor
+// through loss and recovery.
+func newHealRegistry() (*zkRegistry, *atomic.Int32, chan zk.Event) {
+	events := make(chan zk.Event, 8)
 	r := &zkRegistry{
 		obs:         newTestRegObserver(),
 		basePath:    "/services",
@@ -76,12 +78,13 @@ func newHealRegistry() (*zkRegistry, *atomic.Int32) {
 		backoffCap:  20 * time.Millisecond,
 		regs:        map[string]discovery.Instance{},
 		done:        make(chan struct{}),
+		events:      events,
 	}
 	var cur atomic.Int32
 	cur.Store(int32(zk.StateHasSession))
 	r.state = func() zk.State { return zk.State(cur.Load()) }
 	r.reRegister = func(discovery.Instance) error { return nil }
-	return r, &cur
+	return r, &cur, events
 }
 
 // reconcileSession is the whole recovery decision: any non-session state marks
@@ -109,7 +112,7 @@ func TestReconcileSession(t *testing.T) {
 // back, every tracked instance is re-created, with backoff retries while the
 // ensemble is still failing.
 func TestMonitorSessionReCreatesNodesAfterRecovery(t *testing.T) {
-	r, cur := newHealRegistry()
+	r, cur, events := newHealRegistry()
 	var mu sync.Mutex
 	created := []discovery.Instance{}
 	failures := int32(2) // first two heal passes fail, as if the session flaps
@@ -125,11 +128,32 @@ func TestMonitorSessionReCreatesNodesAfterRecovery(t *testing.T) {
 	r.regs["/services/orders/orders-1.2.3.4:80"] = discovery.Instance{ServiceName: "orders", Addr: "1.2.3.4:80", Weight: 1}
 	r.regs["/service2"] = discovery.Instance{ServiceName: "billing", Addr: "1.2.3.4:90", Weight: 3}
 
+	// Signal the moment monitorSession reads the lost state, so the session is
+	// guaranteed to have been observed degraded before it recovers.
+	seenLost := make(chan struct{}, 1)
+	state := r.state
+	r.state = func() zk.State {
+		st := state()
+		if st != zk.StateHasSession {
+			select {
+			case seenLost <- struct{}{}:
+			default:
+			}
+		}
+		return st
+	}
 	go r.monitorSession()
-	// Session drops, then recovers on the next poll.
+	// Session drops, then recovers: events are only the wake-up signal, the
+	// state monitorSession acts on is read through r.state().
 	cur.Store(int32(zk.StateExpired))
-	time.Sleep(1500 * time.Millisecond)
+	events <- zk.Event{Type: zk.EventSession, State: zk.StateExpired}
+	select {
+	case <-seenLost:
+	case <-time.After(2 * time.Second):
+		t.Fatal("monitorSession did not observe the lost session")
+	}
 	cur.Store(int32(zk.StateHasSession))
+	events <- zk.Event{Type: zk.EventSession, State: zk.StateHasSession}
 
 	deadline := time.Now().Add(3 * time.Second)
 	for {
@@ -159,7 +183,7 @@ func TestMonitorSessionReCreatesNodesAfterRecovery(t *testing.T) {
 // Deregister must remove the instance from the heal set: a node recreated
 // after deregister would resurrect a drained instance.
 func TestDeregisterRemovesFromHealSet(t *testing.T) {
-	r, _ := newHealRegistry()
+	r, _, _ := newHealRegistry()
 	reg := discovery.Instance{ServiceName: "orders", Addr: "1.2.3.4:80", Weight: 1}
 	r.regs[r.pathFor(reg)] = reg
 	// Deregister deletes from the map before touching the (here nil) conn; the
@@ -174,7 +198,7 @@ func TestDeregisterRemovesFromHealSet(t *testing.T) {
 
 // healAll exits when Close is called even while every attempt fails.
 func TestHealAllExitsOnClose(t *testing.T) {
-	r, _ := newHealRegistry()
+	r, _, _ := newHealRegistry()
 	// One tracked discovery.Instance, so each heal pass must call reRegister (an empty
 	// heal set succeeds trivially and the loop would exit without any call).
 	r.regs["/services/orders/orders-1.2.3.4:80"] = discovery.Instance{ServiceName: "orders", Addr: "1.2.3.4:80", Weight: 1}

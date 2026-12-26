@@ -185,5 +185,5 @@ func (s *apiServer) Build(ctx context.Context, name string, config StarterDubbo.
 }
 
 func main() {
-	smoke.Run(runTest, "Follow the README commands in another terminal.")
+	smoke.Run(runTest)
 }

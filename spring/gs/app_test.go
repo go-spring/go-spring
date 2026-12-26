@@ -22,6 +22,7 @@ package gs
 import (
 	"context"
 	"errors"
+	"os"
 	"reflect"
 	"sync/atomic"
 	"testing"
@@ -326,4 +327,24 @@ func TestValidateRunTestFunc(t *testing.T) {
 		assert.That(t, ft).Equal(reflect.TypeFor[func(*runTestTarget)]())
 		assert.That(t, fv.IsValid()).True()
 	})
+}
+
+// TestArgs pins the shared command-line filter: Go-Spring's own options are
+// dropped in every supported form, and everything else is left for the
+// application's flag parser.
+func TestArgs(t *testing.T) {
+	origArgs := os.Args
+	t.Cleanup(func() { os.Args = origArgs })
+	t.Setenv("GS_ARGS_PREFIX", "")
+
+	os.Args = []string{"prog", "-manual", "-D", "spring.a=1", "-Dspring.b=2", "--", "pos"}
+	assert.That(t, Args()).Equal([]string{"-manual", "--", "pos"})
+
+	os.Args = []string{"prog", "-D", "debug", "-v"}
+	assert.That(t, Args()).Equal([]string{"-v"})
+
+	// A custom Go-Spring prefix leaves the application's own -D intact.
+	t.Setenv("GS_ARGS_PREFIX", "-P")
+	os.Args = []string{"prog", "-P", "spring.a=1", "-D", "keep"}
+	assert.That(t, Args()).Equal([]string{"-D", "keep"})
 }

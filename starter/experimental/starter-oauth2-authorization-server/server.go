@@ -25,7 +25,6 @@ import (
 	"github.com/golang-jwt/jwt/v5"
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
-	"go-spring.org/stdlib/errutil"
 	"go-spring.org/stdlib/httputil"
 )
 
@@ -51,7 +50,7 @@ type AuthServer struct {
 }
 
 // NewAuthServer builds the authorization server, failing fast on an ambiguous
-// or unparsable signing key or missing required collaborators.
+// or unparsable signing key.
 func NewAuthServer(
 	ctx *gs.ContextProvider,
 	c Config,
@@ -60,12 +59,6 @@ func NewAuthServer(
 	owner ResourceOwnerAuthenticator,
 	customizer TokenCustomizer,
 ) (*AuthServer, error) {
-	if clients == nil {
-		return nil, errutil.Explain(nil, "oauth2-authorization-server: ClientRegistry is required")
-	}
-	if store == nil {
-		return nil, errutil.Explain(nil, "oauth2-authorization-server: AuthorizationStore is required")
-	}
 	sgn, err := newSigner(c)
 	if err != nil {
 		log.Error(ctx.Context, log.TagAppDef, err, "create signer failed")

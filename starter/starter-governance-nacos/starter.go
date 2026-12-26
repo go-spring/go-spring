@@ -103,18 +103,16 @@ func init() {
 		starter.Claims("${spring.governance.source}", "nacos"),
 		starter.Config[transportConfig](),
 	)
-	// A configured source block without a backend is a configuration error,
-	// not a request to skip this starter.
-	gs.Module(gs.And(
-		gs.OnProperty(sourcePrefix),
-		gs.Or(
-			gs.Not(gs.OnProperty(sourcePrefix+".backend")),
-			gs.OnProperty(sourcePrefix+".backend").HavingValue(""),
-		),
-	), func(context.Context, gs.BeanProvider, flatten.Storage) error {
-		return errutil.Explain(nil, "governance nacos source: %q is required", sourcePrefix+".backend")
-	})
-	gs.Module(gs.OnProperty(sourcePrefix+".backend").HavingValue("nacos"), func(ctx context.Context, r gs.BeanProvider, p flatten.Storage) error {
+	// One module owns the source block: a configured block without a backend is
+	// a configuration error, a block naming another backend belongs to that
+	// starter, and the rest binds and registers this backend.
+	gs.Module(gs.OnProperty(sourcePrefix), func(ctx context.Context, r gs.BeanProvider, p flatten.Storage) error {
+		if v, _ := p.Value(sourcePrefix + ".backend"); v != "nacos" {
+			if v != "" {
+				return nil
+			}
+			return errutil.Explain(nil, "governance nacos source: %q is required", sourcePrefix+".backend")
+		}
 		var c transportConfig
 		if err := conf.Bind(p, &c, "${spring.governance.source}"); err != nil {
 			return err
@@ -251,20 +249,18 @@ type NacosSource[T any] struct {
 }
 
 // newNacosSource seeds the snapshot from the dataId's current content. When
-// optional is true (the dataId was derived from the app name) an absent or
-// unreadable document seeds an empty snapshot and keeps listening, so the root
-// stays unconfigured without failing startup; an explicitly configured dataId
-// still fails fast.
+// optional is true (the dataId was derived from the app name) an absent
+// document seeds an empty snapshot and keeps listening, so the root stays
+// unconfigured without failing startup; an explicitly configured dataId still
+// fails fast. A read error fails startup either way: nacos reports a missing
+// document as empty content with a nil error (server code 300), so any error
+// returned here is a genuine failure — unreachable server, bad parameters —
+// never absence.
 func newNacosSource[T any](ctx context.Context, hub *nacosHub, dataID string, optional bool) (*NacosSource[T], error) {
 	format := sourceFormat(hub.format, dataID)
 	content, err := hub.cli.GetConfig(ctx, vo.ConfigParam{DataId: dataID, Group: hub.group})
 	if err != nil {
-		if !optional {
-			return nil, errutil.Explain(err, "governance nacos source: get %s/%s failed", hub.group, dataID)
-		}
-		log.Warn(ctx, starterTag, "governance nacos source: derived dataId is not readable (leaving the root unconfigured)",
-			log.String("data_id", dataID), log.Err(err))
-		return newAbsentNacosSource[T](hub, dataID, format), nil
+		return nil, errutil.Explain(err, "governance nacos source: get %s/%s failed", hub.group, dataID)
 	}
 	if content == "" && optional {
 		return newAbsentNacosSource[T](hub, dataID, format), nil
@@ -274,7 +270,7 @@ func newNacosSource[T any](ctx context.Context, hub *nacosHub, dataID string, op
 		return nil, err
 	}
 	ps := source.NewPushSource(cfg, "nacos:"+hub.group+"/"+dataID)
-	ps.Push(log.RootFields(), source.Snapshot[T]{
+	ps.Push(ctx, source.Snapshot[T]{
 		Value:   cfg,
 		Version: source.ContentVersion([]byte(content)),
 	})

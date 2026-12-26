@@ -29,8 +29,7 @@ NewConsumer
   4. 构建 inbound handle（observe → admission → handler）；用 recover 与可选
      middleware 包装应用唯一的 handler
 
-Run —— 等待就绪信号后开始 poll，直到 ctx 取消或 Stop 被调用。两条退出路径走同一个
-       once 保护的清理：停止 poll 循环并关闭 client；因此 Stop 可重入。client 没有
+Run —— 等待就绪信号后开始 poll，直到 ctx 取消或 Stop 被调用。Run 只负责启动与阻塞；once 保护的清理归 Stop：停止 poll 循环并关闭 client；因此 Stop 可重入。client 没有
        关闭错误，Stop 返回 nil。
 ```
 

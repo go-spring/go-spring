@@ -20,7 +20,7 @@ spring.transaction.seata.tc-address=127.0.0.1:8091
 
 | Bean | Role |
 |---|---|
-| `*Client` | The process-wide seata-go client. Its construction **is** the init — TM, RM, the AT/XA drivers and the TC remoting are ready once the bean exists. Business code never holds it; inject it only to order a bean after the init. |
+| `*Client` | The process-wide seata-go client. Its construction **is** the init — TM, RM, the AT/XA drivers and the TC remoting are ready once the bean exists. Business code never holds it; exported as a `gs.Rooter` so the container constructs it at startup. |
 | `gs.Runner` | Registers every bean exported as `rm.TwoPhaseInterface` with the TC, once wiring is complete. A refused resource fails startup. |
 
 Everything else is seata-go used directly — this starter adds no vocabulary of

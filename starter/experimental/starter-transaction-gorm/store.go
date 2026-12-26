@@ -67,6 +67,18 @@ type GormStore struct {
 
 var _ transaction.Store = (*GormStore)(nil)
 
+// NewGormStore returns a durable [transaction.Store] backed by db. Migrate
+// creates the transaction_logs table it writes to.
+func NewGormStore(db *gorm.DB) *GormStore {
+	return &GormStore{DB: db}
+}
+
+// Migrate creates the transaction_logs table on db if it does not exist. The
+// table is model-neutral: saga, tcc and AT logs share it, keyed by (mode, id).
+func Migrate(db *gorm.DB) error {
+	return db.AutoMigrate(&transactionLogRow{})
+}
+
 // Save upserts log, keyed by (log.Mode, log.ID), overwriting any previous row.
 func (s *GormStore) Save(ctx context.Context, log transaction.Log) error {
 	row, err := toRow(log)

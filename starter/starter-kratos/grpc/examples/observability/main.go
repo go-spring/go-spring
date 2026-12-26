@@ -32,9 +32,9 @@ import (
 	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/cloud/smoke"
 	"go-spring.org/cloud/smoke/telemetry"
-	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	StarterKratosGRPC "go-spring.org/starter-kratos/grpc"
+	"go-spring.org/starter-kratos/grpc/helloworld"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/metric"
 	"go.opentelemetry.io/otel/propagation"
@@ -49,10 +49,7 @@ import (
 	"google.golang.org/protobuf/types/known/wrapperspb"
 )
 
-const (
-	method   = "/obs.Echo/Echo"
-	reqCount = "obs_server_requests_total"
-)
+const reqCount = "obs_server_requests_total"
 
 var (
 	spanExporter *tracetest.InMemoryExporter
@@ -84,7 +81,7 @@ func (d *apiServer) Build(ctx context.Context, _ string, config StarterKratosGRP
 		tracing.Server(),
 		metrics.Server(metrics.WithRequests(requests), metrics.WithSeconds(seconds)),
 	)
-	s.GRPC.RegisterService(&echoDesc, echoImpl{observer: d.o})
+	helloworld.Register(s.GRPC, echoImpl{observer: d.o})
 	return s, nil
 }
 
@@ -94,41 +91,14 @@ type Observer struct{ calls int }
 
 type echoImpl struct{ observer *Observer }
 
-func (e echoImpl) Echo(context.Context, *wrapperspb.StringValue) (*wrapperspb.StringValue, error) {
+func (e echoImpl) Greet(context.Context, *wrapperspb.StringValue) (*wrapperspb.StringValue, error) {
 	e.observer.calls++
 	return wrapperspb.String("pong"), nil
 }
 
-type echoServer interface {
-	Echo(context.Context, *wrapperspb.StringValue) (*wrapperspb.StringValue, error)
-}
-
-var echoDesc = grpc.ServiceDesc{
-	ServiceName: "obs.Echo",
-	HandlerType: (*echoServer)(nil),
-	Methods: []grpc.MethodDesc{{
-		MethodName: "Echo",
-		Handler: func(srv any, ctx context.Context, dec func(any) error, interceptor grpc.UnaryServerInterceptor) (any, error) {
-			in := new(wrapperspb.StringValue)
-			if err := dec(in); err != nil {
-				return nil, err
-			}
-			if interceptor == nil {
-				return srv.(echoServer).Echo(ctx, in)
-			}
-			info := &grpc.UnaryServerInfo{Server: srv, FullMethod: method}
-			handler := func(ctx context.Context, req any) (any, error) {
-				return srv.(echoServer).Echo(ctx, req.(*wrapperspb.StringValue))
-			}
-			return interceptor(ctx, in, info, handler)
-		},
-	}},
-	Metadata: "obs.proto",
-}
-
 func main() {
 	setup()
-	smoke.Run(runTest, "grpcurl -plaintext -d '{\"value\":\"x\"}' 127.0.0.1:18131 obs.Echo/Echo")
+	smoke.Run(runTest)
 }
 
 // setup installs the OTel globals the kratos middleware reads: a tracer
@@ -169,14 +139,15 @@ func runTest(ctx context.Context, ts *struct {
 	}
 	defer conn.Close()
 
-	resp := new(wrapperspb.StringValue)
+	var resp *wrapperspb.StringValue
 	smoke.Retry(func() error {
 		ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
 		ctx = metadata.AppendToOutgoingContext(ctx, "traceparent", "00-"+traceHex+"-"+spanHex+"-01")
-		err := conn.Invoke(ctx, method, wrapperspb.String("x"), resp)
+		var err error
+		resp, err = helloworld.Greet(ctx, conn, "x", nil)
 		cancel()
 		return err
-	}, 8*time.Second, "call "+method)
+	}, 8*time.Second, "call "+helloworld.Method)
 	if resp.GetValue() != "pong" {
 		smoke.Fail("reply: got %q want pong", resp.GetValue())
 	}
@@ -190,15 +161,15 @@ func runTest(ctx context.Context, ts *struct {
 	var found tracetest.SpanStub
 	smoke.Until(func() bool {
 		var ok bool
-		found, ok = telemetry.FindSpan(spanExporter.GetSpans(), method, wantTrace, trace.SpanKindUnspecified)
+		found, ok = telemetry.FindSpan(spanExporter.GetSpans(), helloworld.Method, wantTrace, trace.SpanKindUnspecified)
 		return ok
-	}, 5*time.Second, fmt.Sprintf("a server span named %s under trace %s; spans so far: %v", method, traceHex, telemetry.SpanNames(spanExporter.GetSpans())))
+	}, 5*time.Second, fmt.Sprintf("a server span named %s under trace %s; spans so far: %v", helloworld.Method, traceHex, telemetry.SpanNames(spanExporter.GetSpans())))
 	fmt.Printf("trace: server span %s under caller trace %s\n", found.SpanContext.SpanID(), wantTrace)
 
 	// The metrics middleware recorded the call into the counter the example
 	// registered on the manual reader.
 	var rm metricdata.ResourceMetrics
-	if err := metricReader.Collect(log.RootFields(), &rm); err != nil {
+	if err := metricReader.Collect(ctx, &rm); err != nil {
 		smoke.Fail("collect metrics: %v", err)
 	}
 	n := telemetry.SumCounter(rm, reqCount)

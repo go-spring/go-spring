@@ -84,7 +84,7 @@ const (
 )
 
 func main() {
-	smoke.Run(runTest, "curl -i http://127.0.0.1:18082/hello && curl -i http://127.0.0.1:18082/panic")
+	smoke.Run(runTest)
 
 	smoke.AssertPortClosed(addr)
 	fmt.Println("listener is closed after shutdown")

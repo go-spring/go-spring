@@ -44,14 +44,16 @@ func specFor(closers ...func()) Spec {
 
 // TestNewDBAssemblesWithoutProbe covers the default path (ping unset): the client
 // is assembled complete — observe plugin and resilience callbacks installed — and
-// no startup probe runs, so the wiring can skip a backend that is not up yet.
+// nothing connects, so a backend that is not up yet does not block startup.
 func TestNewDBAssemblesWithoutProbe(t *testing.T) {
-	db, err := NewDB(context.Background(), specFor(), testCenter(t), false)
+	spec := specFor()
+	spec.Dialector = fakeDialector{failPing: true}
+	db, err := NewDB(context.Background(), spec, testCenter(t), false)
 	assert.Error(t, err).Nil("new db")
 	defer func() { _ = db.Destroy() }()
 
-	if err := Ping(context.Background(), db.DB); err != nil {
-		t.Fatalf("assembled client must be usable: %v", err)
+	if err := Ping(context.Background(), db.DB); err == nil {
+		t.Fatal("expected the fake backend's ping to fail")
 	}
 }
 
@@ -89,12 +91,11 @@ func TestNewDBReleasesClosersOnOpenFailure(t *testing.T) {
 
 // TestNewDBProbeFailureAbandonsClient pins the probe's failure path: the probe is
 // the last step, so a DB that fails it is destroyed (running the closers) and the
-// error names the startup ping. The fake backend accepts gorm.Open's automatic
-// ping and refuses the startup probe that follows it.
+// error names the startup ping.
 func TestNewDBProbeFailureAbandonsClient(t *testing.T) {
 	closerRan := false
 	spec := specFor(func() { closerRan = true })
-	spec.Dialector = fakeDialector{failPingAt: 2}
+	spec.Dialector = fakeDialector{failPing: true}
 	db, err := NewDB(context.Background(), spec, testCenter(t), true)
 	if err == nil {
 		_ = db.Destroy()

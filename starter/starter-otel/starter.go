@@ -24,7 +24,6 @@ package StarterOTel
 
 import (
 	"context"
-	"sync"
 
 	"go-spring.org/cloud/actuator/endpoint"
 	"go-spring.org/cloud/traffic"
@@ -91,18 +90,6 @@ func init() {
 		Name("otel.load-test-hook").
 		As[gs.Rooter]()
 }
-
-var (
-
-	// runtimeOnce guards runtimemetrics.Start, which is not idempotent: the OTel
-	// contrib runtime instrumentation registers fresh async callbacks on the
-	// MeterProvider each call, so a second invocation (e.g. across gs.RunTest
-	// re-runs against the same provider) would create duplicate instruments.
-	// The first error is sticky so a later re-run does not silently lose the
-	// original failure.
-	runtimeOnce sync.Once
-	runtimeErr  error
-)
 
 // loadTestHook is the marker bean whose construction installs the container's
 // load-test convention into the span processor. A nil bean (no propagator
@@ -186,11 +173,11 @@ func setupTrace(ctx context.Context, cfg trace.TraceConfig, res *resource.Resour
 }
 
 // setupMetrics builds the MeterProvider from the metrics config, installs it as
-// the OTel global, registers it (and, for the pull-based Prometheus exporter, its
-// dedicated scrape server) as process-global stoppers via gs.RegisterStopper,
-// contributes the scrape handler as an actuator endpoint, and feeds Go runtime
-// metrics into the provider when enabled. It is a no-op when metrics is disabled
-// or exporter is "none".
+// the OTel global, registers it as a process-global stopper via
+// gs.RegisterStopper, contributes the scrape handler as an actuator endpoint,
+// registers a dedicated scrape server bean when metrics.port>0, and feeds Go
+// runtime metrics into the provider when enabled. It is a no-op when metrics is
+// disabled or exporter is "none".
 func setupMetrics(ctx context.Context, r gs.BeanProvider, cfg metric.MetricsConfig, res *resource.Resource) error {
 	if !cfg.Enable || cfg.Exporter == "none" {
 		return nil
@@ -205,15 +192,15 @@ func setupMetrics(ctx context.Context, r gs.BeanProvider, cfg metric.MetricsConf
 	// Feed Go runtime metrics (GC, heap, goroutines, GOMAXPROCS, ...) into
 	// the MeterProvider we just built. The instrumentation registers async
 	// callbacks on this provider; they are torn down by mp.Shutdown above,
-	// so there is no separate stop hook to manage. startRuntime is guarded so
-	// a re-run of setup (e.g. across gs.RunTest) does not register duplicate
-	// callbacks on an already-instrumented provider.
+	// so there is no separate stop hook to manage. Every setup builds a fresh
+	// provider, so each one gets its own runtime instruments; a re-run of setup
+	// (e.g. across gs.RunTest) simply instruments the new provider.
 	if cfg.Runtime.Enable {
 		opts := []runtimemetrics.Option{runtimemetrics.WithMeterProvider(mp)}
 		if cfg.Runtime.MinReadMemStatsInterval > 0 {
 			opts = append(opts, runtimemetrics.WithMinimumReadMemStatsInterval(cfg.Runtime.MinReadMemStatsInterval))
 		}
-		if err := startRuntime(opts); err != nil {
+		if err := runtimemetrics.Start(opts...); err != nil {
 			return err
 		}
 		log.Info(ctx, log.TagAppDef, "runtime metrics enabled")
@@ -221,29 +208,19 @@ func setupMetrics(ctx context.Context, r gs.BeanProvider, cfg metric.MetricsConf
 	// Pull-based (prometheus) exporter: contribute the scrape handler as an
 	// endpoint.Endpoint so starter-actuator, if present, serves /metrics on
 	// the shared management port - no cross-starter import. The dedicated
-	// server (ps.Server) is optional and only runs when metrics.port>0.
-	if ps != nil {
-		if ps.Server != nil {
-			gs.RegisterStopper("otel-metrics-scrape-server", ps.Server.Shutdown)
-		}
-		if ps.Handler != nil {
-			r.Provide(&endpoint.Endpoint{Pattern: cfg.Path, Handler: ps.Handler}).Name("otel.metrics-endpoint")
+	// scrape server is optional and only registered when metrics.port>0; it is
+	// a gs.Server so its listener follows Run/Stop like every other server.
+	if ps != nil && ps.Handler != nil {
+		r.Provide(&endpoint.Endpoint{Pattern: cfg.Path, Handler: ps.Handler}).Name("otel.metrics-endpoint")
+		if cfg.Port > 0 {
+			r.Provide(newScrapeServer,
+				gs.IndexArg(0, gs.ValueArg(cfg.Port)),
+				gs.IndexArg(1, gs.ValueArg(cfg.Path)),
+				gs.IndexArg(2, gs.ValueArg(ps.Handler)),
+			).Name("otel.metrics-scrape").As[gs.Server]()
 		}
 	}
 
 	log.Info(ctx, log.TagAppDef, "init metrics provider success", log.String("exporter", cfg.Exporter), log.Bool("runtime_metrics", cfg.Runtime.Enable))
 	return nil
-}
-
-// startRuntime starts the OTel Go-runtime metrics instrumentation exactly
-// once per process. runtimemetrics.Start registers async callbacks on the
-// MeterProvider and is not idempotent, so a second call (e.g. across gs.RunTest
-// re-runs) would register duplicate instruments. The first call's outcome is
-// sticky: a later re-run reuses it rather than silently masking the original
-// error or re-registering callbacks.
-func startRuntime(opts []runtimemetrics.Option) error {
-	runtimeOnce.Do(func() {
-		runtimeErr = runtimemetrics.Start(opts...)
-	})
-	return runtimeErr
 }

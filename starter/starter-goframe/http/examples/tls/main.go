@@ -86,7 +86,7 @@ func main() {
 	}
 	// The self-test reads the generated files through runTest's parameter.
 	gs.Provide(func() *certs.Files { return &files }).Name("certFiles")
-	smoke.Run(runTest, "curl --cacert certs/ca.crt https://127.0.0.1:18443/hello")
+	smoke.Run(runTest)
 
 	// smoke.Run returns after the container has shut down. The listener must be
 	// gone by then, not just the goroutine.

@@ -23,7 +23,7 @@ go run . -concurrency=32 -duration=10s       # or run directly against a ClickHo
 - The driver dials the **native TCP port 9000** (not the HTTP port 8123); this
   mirrors the starter's existing `example/conf/app.properties`.
 - Connection keys (`spring.gorm.load.*`) live under the instance
-  prefix; `resilience.*` is a top-level absolute property ref shared across all starters.
+  prefix.
 - Assumption: the `clickhouse/clickhouse-server` default image ships a passwordless
   `default` user and `default` database (verified against the starter's existing
   example). If your image requires auth, set `spring.gorm.load.password`.

@@ -51,5 +51,5 @@ func main() {
 
 	// Nothing to assert here, the consumer calls this provider. Block until
 	// the application stops, so that Main keeps it running.
-	smoke.Run(func(ctx context.Context) { <-ctx.Done() }, "Resolves, picks, and calls a real HTTP backend.")
+	smoke.Run(func(ctx context.Context) { <-ctx.Done() })
 }

@@ -43,7 +43,7 @@ func newApp() *App { return &App{} }
 func main() {
 	gs.Provide(newApp).As[gs.Rooter]()
 
-	smoke.Run(runTest, "follow the README commands in another terminal.")
+	smoke.Run(runTest)
 }
 
 // runTest asserts the guarantees against the already-migrated database and

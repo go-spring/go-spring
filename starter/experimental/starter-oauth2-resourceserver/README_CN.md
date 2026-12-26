@@ -31,9 +31,10 @@ Token，并把结果挂到框架中立的 `security.TokenValidator` 抽象
   - `jwk-set-uri`：直接给 JWKS 端点，适合不发布发现文档的签发方。
   - `public-key` / `public-key-file`：静态 RSA/ECDSA PEM 公钥。
   - `secret`：共享 HMAC 密钥。
-- **惰性加载远端密钥**：JWKS 在第一次校验时才拉取，因此签发方与本应用同进程
-  （例如旁边挂着一个授权服务器）也不会在启动期死锁；密钥按 `jwks-refresh`
-  刷新，遇到未知 `kid` 立即重拉（每秒至多一次）以吸收密钥轮换。
+- **惰性加载远端密钥**：对 `jwk-set-uri`，JWKS 在第一次校验时才拉取，因此本进程内的
+  JWKS 端点也不会在启动期死锁；`issuer-uri` 则要求签发方在构造期已在服务，因为它的
+  发现文档在构造期读取。密钥按 `jwks-refresh` 刷新，遇到未知 `kid` 立即重拉（每秒至多一次）
+  以吸收密钥轮换。
 - **防算法混淆**：非对称密钥来源永不接受 HMAC；可用 `algorithm` 钉死单一算法。
 - **权限映射**：`scope`、`roles` 声明（字符串或数组）展平进
   `Authentication.Authorities`，供 `security.Authorize` /
@@ -123,7 +124,7 @@ Apache License 2.0
 
 ## 设计说明
 
-* **只提供校验器，不提供中间件栈。** 本 starter 只贡献一个 `security.TokenValidator`；401 还是放行、以及权限检查，都由 `starter-http-server` 的 `Authenticate`/`Authorize` 决定，由你在自己的 mux 上组合。
-* **发现是急式的，密钥是惰性的。** `issuer-uri` 的发现文档在 bean 构造期读取——issuer 写错会在启动时暴露，而不是变成线上排查 401；JWKS 本身在第一次用到时才拉，签发方短暂不可用不会拖垮启动，同进程自指也不会死锁。
+* **只提供校验器，不提供中间件栈。** 本 starter 只贡献一个 `security.TokenValidator`；401 还是放行、以及权限检查，都由 `starter-http/server` 的 `Authenticate`/`Authorize` 决定，由你在自己的 mux 上组合。
+* **发现是急式的，密钥是惰性的。** `issuer-uri` 的发现文档在 bean 构造期读取——issuer 写错会在启动时暴露，而不是变成线上排查 401；JWKS 本身在第一次用到时才拉，签发方短暂不可用不会拖垮启动，`jwk-set-uri` 指回本进程也不会死锁；`issuer-uri` 仍要求签发方在构造期已在服务，因为发现文档那时就要读。
 * **密钥轮换无需重启。** 密钥按 `jwks-refresh` 缓存；遇到未知 `kid` 立即重拉一次（每秒至多一次），刷新失败时继续用缓存密钥兜底并打 Warn，因此 IdP 短暂抖动不会变成拒绝尖峰。
 * **一份实现。** JWT 校验只有这一个 owner；"只配一个共享密钥、不做 OAuth2"同样是它的 `secret` 来源，不再另起 starter。

@@ -25,6 +25,7 @@ import (
 	"errors"
 
 	"github.com/apache/iotdb-client-go/v2/client"
+	"github.com/apache/thrift/lib/go/thrift"
 	"go-spring.org/cloud/governance/dataplane/outbound/chain"
 	"go-spring.org/cloud/traffic"
 	"go-spring.org/log"
@@ -38,12 +39,11 @@ const iotdbSystem = "iotdb"
 var accessTag = log.RegisterAppTag("iotdb", "access")
 
 // operation builds the semantic identity of one IoTDB call. The operation word
-// is "insert", "exec" or "query"; detail is the SQL statement, or empty for a
-// tablet insert.
-func operation(ctx context.Context, prop traffic.Propagator, service, kind, detail string) chain.Operation {
+// is "insert", "exec", "query" or "fetch"; detail is the SQL statement, or
+// empty for a tablet insert. The service label is added by [GuardCall].
+func operation(ctx context.Context, prop traffic.Propagator, kind, detail string) chain.Operation {
 	op := chain.DBOp(ctx, prop, iotdbSystem, kind, detail)
 	op.Observe.Log.Tag = accessTag
-	op.Service = service
 	return op
 }
 
@@ -59,7 +59,23 @@ func isServerError(err error) bool {
 	return errors.As(err, &batch)
 }
 
-// callOptions is the outcome declaration shared by every operation.
+// isRetryableError reports whether a failure is a transport exception the
+// client library raised while talking to IoTDB — the one retry class the
+// library publishes (its Thrift transport). Server verdicts are answers, not
+// transient failures; local errors without a transport exception are left
+// alone rather than guessed retryable.
+func isRetryableError(err error) bool {
+	if err == nil || isServerError(err) {
+		return false
+	}
+	var te thrift.TTransportException
+	return errors.As(err, &te)
+}
+
+// callOptions is the outcome declaration shared by every operation. Writes
+// (Insert, Exec) additionally carry the no-retry guard unless retry-writes is
+// enabled; result-set Next carries it unconditionally.
 var callOptions = []chain.RunOption{
 	chain.AnswerIf(isServerError),
+	chain.RetryOn(isRetryableError),
 }

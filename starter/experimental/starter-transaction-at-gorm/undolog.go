@@ -77,7 +77,9 @@ func decodeContext(s string) (undoContext, error) {
 
 // Migrate creates the at_undo_log table on db if it does not exist. A backend
 // starter or application calls it once at startup (fail-fast) before enabling AT
-// on that database.
+// on that database. The optional global log uses starter-transaction-gorm's
+// transaction_logs table; migrate that with transaction-gorm's Migrate when
+// contributing its Store.
 func Migrate(db *gorm.DB) error {
-	return db.AutoMigrate(&undoRow{}, &globalLogRow{})
+	return db.AutoMigrate(&undoRow{})
 }

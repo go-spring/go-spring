@@ -91,7 +91,7 @@ func (d *apiServer) Build(ctx context.Context, _ string, config StarterKratosHTT
 }
 
 func main() {
-	smoke.Run(runTest, "curl -i -X POST -d '{\"name\":\"world\",\"age\":30}' http://127.0.0.1:18221/greet")
+	smoke.Run(runTest)
 }
 
 // The parameter is what the self-test is given: the address the

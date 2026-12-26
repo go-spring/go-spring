@@ -90,7 +90,7 @@ func (p *GreetProvider) Greet(_ context.Context, req *greet.GreetRequest) (*gree
 }
 
 func main() {
-	smoke.Run(runTest, "Follow the README commands in another terminal.")
+	smoke.Run(runTest)
 }
 
 // runTest self-asserts the retried call and the same call without a retry

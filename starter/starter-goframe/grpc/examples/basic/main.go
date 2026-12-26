@@ -28,7 +28,6 @@ import (
 
 	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/cloud/smoke"
-	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	StarterGoFrameGRPC "go-spring.org/starter-goframe/grpc"
 	"go-spring.org/starter-goframe/grpc/examples/basic/idl/echo"
@@ -96,7 +95,7 @@ const (
 )
 
 func main() {
-	smoke.Run(runTest, "grpcurl -plaintext -d '{\"message\":\"hello\"}' 127.0.0.1:18001 echo.EchoService/Echo")
+	smoke.Run(runTest)
 
 	// smoke.Run returns after the container has shut down. The listeners must
 	// be gone by then, not just the goroutines.
@@ -110,7 +109,7 @@ func runTest(ctx context.Context) {
 	// api: no prefix.
 	api := newClient(ctx, apiAddr)
 	defer api.Close()
-	resp, err := echo.NewEchoServiceClient(api).Echo(log.RootFields(), &echo.EchoRequest{Message: "hello"})
+	resp, err := echo.NewEchoServiceClient(api).Echo(ctx, &echo.EchoRequest{Message: "hello"})
 	if err != nil {
 		smoke.Fail("api echo: %v", err)
 	}
@@ -119,7 +118,7 @@ func runTest(ctx context.Context) {
 	}
 
 	// business error: the handler's status reaches the caller unchanged.
-	_, err = echo.NewEchoServiceClient(api).Echo(log.RootFields(), &echo.EchoRequest{Message: "fail"})
+	_, err = echo.NewEchoServiceClient(api).Echo(ctx, &echo.EchoRequest{Message: "fail"})
 	st, ok := status.FromError(err)
 	if !ok || st.Code() != codes.InvalidArgument || st.Message() != "echo refused" {
 		smoke.Fail("business error: got %v, want InvalidArgument/echo refused", err)
@@ -129,7 +128,7 @@ func runTest(ctx context.Context) {
 	// admin: different addr, its own Server bean.
 	admin := newClient(ctx, adminAddr)
 	defer admin.Close()
-	resp, err = echo.NewEchoServiceClient(admin).Echo(log.RootFields(), &echo.EchoRequest{Message: "hello"})
+	resp, err = echo.NewEchoServiceClient(admin).Echo(ctx, &echo.EchoRequest{Message: "hello"})
 	if err != nil {
 		smoke.Fail("admin echo: %v", err)
 	}

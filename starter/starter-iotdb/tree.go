@@ -24,7 +24,6 @@ import (
 	"context"
 
 	"github.com/apache/iotdb-client-go/v2/client"
-	"go-spring.org/stdlib/errutil"
 )
 
 // treeSessionOps is the slice of the tree session the starter drives. It lets
@@ -71,30 +70,25 @@ type treeSession struct {
 }
 
 // insert writes a time-series tablet through the tree session.
-func (s *treeSession) insert(ctx context.Context, tablet *client.Tablet) error {
-	if err := checkContext(ctx); err != nil {
-		return err
-	}
-	if tablet == nil {
-		return errutil.Explain(nil, "iotdb: nil tablet")
-	}
+func (s *treeSession) insert(tablet *client.Tablet) error {
 	return s.ops.InsertTablet(tablet, false)
 }
 
 // exec runs a non-query statement through the tree session.
-func (s *treeSession) exec(ctx context.Context, sql string) error {
-	if err := checkContext(ctx); err != nil {
-		return err
-	}
+func (s *treeSession) exec(sql string) error {
 	return s.ops.ExecuteNonQueryStatement(sql)
 }
 
 // query runs a query through the tree session and returns its result set.
-func (s *treeSession) query(ctx context.Context, sql string) (*client.SessionDataSet, error) {
+func (s *treeSession) query(ctx context.Context, sql string) (dataSet, error) {
 	if err := checkContext(ctx); err != nil {
 		return nil, err
 	}
-	return s.ops.ExecuteQueryStatement(sql, queryTimeout(ctx))
+	ds, err := s.ops.ExecuteQueryStatement(sql, queryTimeout(ctx))
+	if err != nil || ds == nil {
+		return nil, err
+	}
+	return &clientDataSet{ds: ds}, nil
 }
 
 // ping uses the tree session's own connection check, which accepts a context.

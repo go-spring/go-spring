@@ -11,9 +11,11 @@ and routing is plain function composition.
 
 Routes are declared entirely in config under `spring.gateway.routes.<id>` and
 are **hot-reloadable** — any standard config refresh (a `starter-config-file`
-volume watch, `starter-config-nacos`, ...) rebuilds the compiled route table with
-no gateway-specific machinery. A route that fails to compile leaves the previous
-table in place, so a bad edit never takes the gateway down.
+volume watch, `starter-config-nacos`, ...) rebinds them with no gateway-specific
+machinery. Each route is recompiled lazily when a request reaches it with a
+changed raw value; a route that fails to compile keeps its previous compiled
+version (if any) and the other routes are unaffected, so a bad edit never takes
+the gateway down.
 
 Upstreams are either **direct** (`http(s)://host:port`) or **discovery-backed**
 (`lb://<service>`), the latter reusing `cloud/discovery` + `cloud/governance/dataplane/outbound/loadbalance`.
@@ -139,9 +141,10 @@ The [main.go](examples/basic/main.go) program demonstrates and asserts:
 
 ## Advanced Features
 
-* **Hot reload** — routes bind through a `gs.Dync` map; any config refresh rebuilds
-  the compiled table on the next request. A route that fails to compile is
-  rejected and the previous table keeps serving.
+* **Hot reload** — routes bind through a `gs.Dync` map; each route is recompiled
+  lazily when a request reaches it with a changed raw value. A route that fails
+  to compile keeps serving its previous compiled version (if any); other routes
+  are unaffected.
 * **TLS / mTLS** — set `spring.gateway.server.tls.enabled=true` with `cert-file`/
   `key-file`; adding `ca-file` turns on mutual TLS (clients must present a cert).
 * **Graceful drain** — the gateway is a `gs.Server`, so it listens early (a port
@@ -164,9 +167,10 @@ The [main.go](examples/basic/main.go) program demonstrates and asserts:
 
 ## Design Notes
 
-* **Routes warm up rather than compile eagerly.** The `FilterWrapper` map is only
-  populated after construction, so compilation happens in the server's `warmup()`;
-  a bad route still fails startup, just slightly later than construction.
+* **Routes compile in the route table's `Init`, after field injection.** The
+  `FilterWrapper` map is only populated after construction, so compilation waits
+  for the bean's `Init` hook (after field injection, before servers start); a bad
+  route fails startup there, whether or not `spring.gateway.server.addr` is set.
 * **The route map's default must be empty.** Write `${routes:=}`, never
   `${routes:={}}` — the bind layer rejects a non-empty map default.
 * **`lb://` rides the shared client-side stack.** Discovery and load balancing

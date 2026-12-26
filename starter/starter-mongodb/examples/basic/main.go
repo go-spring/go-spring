@@ -40,7 +40,7 @@ func (s *Service) coll() *StarterMongoDB.Collection {
 func main() {
 	gs.Provide(&Service{}).As[gs.Rooter]()
 
-	smoke.Run(runTest, "the CRUD smoke runs once on startup and exits.")
+	smoke.Run(runTest)
 }
 
 func runTest(ctx context.Context, ts *struct {

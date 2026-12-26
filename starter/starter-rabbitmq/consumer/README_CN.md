@@ -38,7 +38,7 @@ spring.messaging.consumer.a.topics=orders
 ### 3. 消费
 
 提供一个 `messaging.Handler` bean；每个 consumer 实例按类型注入它，并把消息
-来源队列作为参数传入。consumer 持有 channel 与投递循环，在应用就绪信号后启动，
+来源队列作为参数传入。consumer 持有 channel 与投递循环，先声明并消费队列、再发就绪信号，
 关闭时释放。
 
 ```go

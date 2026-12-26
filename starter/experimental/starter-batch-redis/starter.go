@@ -34,7 +34,7 @@
 // register the same (name, batch.JobRepository) pair and fail the container's
 // start-up duplicate check. See starter/DESIGN.md §2.2.
 //
-// It is exported as batch.JobRepository, so the batch runner (starter-batch)
+// It is exported as batch.JobRepository, so the batch runner (cloud/experimental/batch)
 // picks it up by interface via spring.batch.repository=<bean name>:
 //
 //	spring.redis.cache.backend=redigo

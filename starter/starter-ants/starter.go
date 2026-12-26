@@ -61,17 +61,18 @@ func init() {
 		// the `driver` tag's default.
 		p = flatten.WithoutMapKeys(p, "spring.ants", []string{"default-driver"})
 		return conf.BindEach(p, "${spring.ants}", func(name string, c Config) error {
-			// Index 1 selects the Driver bean by ${driver}: unset → the single
-			// Driver bean (an error when more than one is registered — then
-			// name the one to use); set → that bean name, and naming a bean
-			// that does not exist fails loud.
-			// Index 2 injects the Observer bean ("?" allows disabling metrics
-			// when nil is supplied explicitly).
-			r.Provide(func(ctx *gs.ContextProvider, d Driver, obs gopool.Observer) (*gopool.Pool, error) {
-				return createPool(ctx.Context, name, c, d, obs)
-			},
-				gs.IndexArg(1, gs.TagArg(c.Driver)),
-				gs.IndexArg(2, gs.TagArg("?")),
+			// IndexArg places name (index 1) and c (index 2) explicitly, leaving
+			// index 0 (*gs.ContextProvider) to be autowired. Index 3 selects the
+			// Driver bean by ${driver}: unset → the single Driver bean (an error
+			// when more than one is registered — then name the one to use);
+			// set → that bean name, and naming a bean that does not exist fails
+			// loud. Index 4 injects the Observer bean ("?" allows disabling
+			// metrics when nil is supplied explicitly).
+			r.Provide(createPool,
+				gs.IndexArg(1, gs.ValueArg(name)),
+				gs.IndexArg(2, gs.ValueArg(c)),
+				gs.IndexArg(3, gs.TagArg(c.Driver)),
+				gs.IndexArg(4, gs.TagArg("?")),
 			).Name(name).Destroy(func(pool *gopool.Pool) error {
 				// Release stops the purge goroutine and unregisters the
 				// pool's stats observer; queued tasks are dropped.
@@ -87,22 +88,22 @@ func init() {
 // pool-assembly Driver bean, which the container always supplies (the bundled
 // DefaultDriver is registered unconditionally) — which assembles the family's
 // *gopool.Pool around its backend. The starter does not wrap the result.
-func createPool(ctx context.Context, instanceName string, c Config, d Driver, obs gopool.Observer) (*gopool.Pool, error) {
-	log.Debug(ctx, log.TagAppDef, "creating ants pool", func() []log.Field {
+func createPool(ctx *gs.ContextProvider, instanceName string, c Config, d Driver, obs gopool.Observer) (*gopool.Pool, error) {
+	log.Debug(ctx.Context, log.TagAppDef, "creating ants pool", func() []log.Field {
 		return []log.Field{
 			log.String("instance", instanceName),
 			log.Int("size", c.Size),
 		}
 	})
 
-	pool, err := d.CreatePool(ctx, instanceName, c, obs)
+	pool, err := d.CreatePool(ctx.Context, instanceName, c, obs)
 	if err != nil {
-		log.Error(ctx, log.TagAppDef, err, "ants: create pool failed",
+		log.Error(ctx.Context, log.TagAppDef, err, "ants: create pool failed",
 			log.String("instance", instanceName),
 			log.Int("size", c.Size))
 		return nil, errutil.Explain(err, "ants: create pool %q", instanceName)
 	}
-	log.Info(ctx, log.TagAppDef, "init ants pool success",
+	log.Info(ctx.Context, log.TagAppDef, "init ants pool success",
 		log.String("instance", instanceName),
 		log.Int("size", c.Size))
 	return pool, nil

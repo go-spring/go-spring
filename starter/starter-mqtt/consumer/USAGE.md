@@ -24,17 +24,18 @@ import _ "go-spring.org/starter-mqtt/consumer"
 newConsumer
   1. bundled DefaultDriver bean, registered unconditionally — the entry's `driver` key selects it or a company bean by name
   2. d.CreateConsumer → common.Dial: broker URL, MQTT 5 options, lifecycle
-     log/counter bridge; with ping=true the first connection is awaited,
-     bounded by ping-timeout (with ping=false it connects asynchronously and
-     Run's first subscription waits for it); the consumer's delivery route and
-     reconnect restore are installed
-  3. build the inbound handle (observe → admission → handler); wrap the single
+     log/counter bridge; the consumer's delivery route and reconnect restore
+     are installed
+  3. startup probe (opt-in): with ping=true wait once for the first connection,
+     bounded by ping-timeout and disconnecting on failure (with ping=false the
+     connection is established asynchronously and Run's first subscription
+     waits for it)
+  4. build the inbound handle (observe → admission → handler); wrap the single
      application handler with recover + optional middleware
 
 Run  — after the readiness signal, SUBSCRIBE every topic (QoS 1, with the
        shared-subscription prefix when group is set), then block until ctx is
-       cancelled or Stop is called. Both exits run the same once-guarded
-       cleanup: cancel the wait, unsubscribe every topic and disconnect; Stop
+       cancelled or Stop is called. Run only starts and blocks; the once-guarded cleanup belongs to Stop: cancel the wait, unsubscribe every topic and disconnect; Stop
        is therefore idempotent and returns the disconnect error.
 ```
 

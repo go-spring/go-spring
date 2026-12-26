@@ -133,15 +133,16 @@ func TestBuildPlainSpec(t *testing.T) {
 		t.Fatalf("pool settings must flow from Config to Spec: %+v", spec.Pool)
 	}
 
-	// Port 1 on loopback is closed: the open must fail fast with a connection
-	// error from the shared open path, returning a nil client.
+	// Port 1 on loopback is closed: with ping=false the open does not connect,
+	// so it returns a complete client; an explicit Ping hits the closed port.
 	client, err := gormcore.Open(spec, testCenter(t))
-	if err == nil {
-		_ = client.Destroy()
-		t.Fatal("expected a connection error for a closed port")
+	assert.Error(t, err).Nil("open without ping")
+	if client == nil {
+		t.Fatal("expected a client when ping is off")
 	}
-	if client != nil {
-		t.Fatalf("expected nil client on failure, got %v", client)
+	defer func() { _ = client.Destroy() }()
+	if err := gormcore.Ping(context.Background(), client.DB); err == nil {
+		t.Fatal("expected a connection error when pinging a closed port")
 	}
 }
 

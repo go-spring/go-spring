@@ -129,9 +129,6 @@ func newLoginHandler(c RegistrationConfig, cl *Client, mgr *session.Manager) (*L
 	if cl.provider.UserInfoURI() == "" {
 		return nil, errutil.Explain(nil, "oauth2-client: provider %q has no userinfo endpoint; the login flow reads identity there (set user-info-uri or a discoverable issuer-uri)", cl.provider.ID())
 	}
-	if mgr == nil {
-		return nil, errutil.Explain(nil, "oauth2-client: login handler needs a *session.Manager")
-	}
 	if c.DefaultTargetURL == "" {
 		c.DefaultTargetURL = "/"
 	}

@@ -24,5 +24,5 @@ package StarterGoFrameHTTP
 // sharing a name are the same server.
 type Config struct {
 	Addr string `value:"${addr}" expr:"$ != ''"`
-	Name string `value:"${name:=goframe}"`
+	Name string `value:"${name:=goframe-http}"`
 }

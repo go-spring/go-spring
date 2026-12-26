@@ -49,7 +49,7 @@ import (
 	"net/http"
 
 	"go-spring.org/spring/gs"
-	StarterHTTPServer "go-spring.org/starter-http-server"
+	StarterHTTPServer "go-spring.org/starter-http/server"
 )
 
 // The Driver assembles the net/http server: the standard assembly from the
@@ -117,7 +117,7 @@ import (
 	"net/http"
 
 	"go-spring.org/spring/gs"
-	StarterHTTPServer "go-spring.org/starter-http-server"
+	StarterHTTPServer "go-spring.org/starter-http/server"
 )
 
 func init() {

@@ -22,18 +22,16 @@ import (
 	"testing"
 
 	"github.com/apache/iotdb-client-go/v2/client"
+	"github.com/apache/thrift/lib/go/thrift"
 )
 
 func TestOperationIdentity(t *testing.T) {
-	op := operation(context.Background(), testProp, "iotdb:test", "query", "SELECT 1")
+	op := operation(context.Background(), testProp, "query", "SELECT 1")
 	if op.Request.System != iotdbSystem {
 		t.Fatalf("system=%q, want %q", op.Request.System, iotdbSystem)
 	}
 	if op.Request.Action != "query" {
 		t.Fatalf("action=%q", op.Request.Action)
-	}
-	if op.Service != "iotdb:test" {
-		t.Fatalf("service=%q", op.Service)
 	}
 	if op.Observe.Metric.Name != "db.client" {
 		t.Fatalf("metric name=%q", op.Observe.Metric.Name)
@@ -57,6 +55,21 @@ func TestOperationIdentity(t *testing.T) {
 	}
 	if spanAttrs["db.statement"] != "SELECT 1" {
 		t.Fatalf("span attrs=%v", spanAttrs)
+	}
+}
+
+func TestIsRetryableError(t *testing.T) {
+	if isRetryableError(nil) {
+		t.Fatal("nil error classified as retryable")
+	}
+	if isRetryableError(&client.ExecutionError{Code: 1, Message: "bad query"}) {
+		t.Fatal("server verdict classified as retryable")
+	}
+	if isRetryableError(errors.New("local error")) {
+		t.Fatal("plain local error classified as retryable")
+	}
+	if !isRetryableError(thrift.NewTTransportException(thrift.END_OF_FILE, "EOF")) {
+		t.Fatal("thrift transport exception not classified as retryable")
 	}
 }
 

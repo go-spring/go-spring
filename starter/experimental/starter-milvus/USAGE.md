@@ -162,16 +162,20 @@ gs.Run()
   ├─ NewClient [client.go:82] owns the whole assembly — dial + guard + governance:
   │   client.NewClient(ctx, {Address, Username, Password, DBName,
   │   DialOptions: guardDialOptions(slot)}) — gRPC dial with the guard
-  │   interceptors installed (inert until governance is applied)
+  │   interceptors installed (inert until governance is applied); it also builds a
+  │   second SDK client with lazyDialOptions() (no guard) and retains it as raw
+  │   probe client. Both are built without dialing: WithBlock is dropped and
+  │   DisableConn skips the SDK's constructor Connect RPC, so construction does
+  │   not touch the backend; gRPC connects lazily on the first RPC
   ├─ ...then fixes identity and applies governance:
   │   service = ServiceLabel("milvus", addr) →
   │   center.ExecutorFor("milvus", service) — the injected *outbound.Runtime the ctor
   │   hands in → (fault-wrapped mgr.ExecutorFor) → slot.apply — the
-  │   interceptors guard every RPC from here on; the resilience manager is required, so the center is always present
-  ├─ ping=true only: fail-fast probe HealthCheck (ListCollections once), error → Destroy()+boot fails
-  │   [starter.go:89] — a wrong address or bad credential never reaches "serving"
-  ├─ readiness: indicator repeats HealthCheck (the same ListCollections probe) periodically
-  └─ SIGTERM → Destroy [client.go:94]: exec.Close() then o.client.Close() — closes the gRPC conn
+  │   interceptors guard every business RPC from here on; the resilience manager is required, so the center is always present
+  ├─ ping=true only: fail-fast probe HealthCheck (ListCollections once on the raw probe client),
+  │   error → Destroy()+boot fails [starter.go:89] — a wrong address or bad credential never reaches "serving"
+  ├─ readiness: indicator repeats HealthCheck (the same ListCollections probe on the raw client) periodically
+  └─ SIGTERM → Destroy [client.go:94]: exec.Close() then governed + raw gRPC conns both close
 ```
 
 There is no `Init` hook: `newClient` assembles the client (dial + guard + governance) and only
@@ -197,10 +201,10 @@ interceptors read a per-client slot that `NewClient` creates, applies with
 in an exported signature, so the constructor owns both the dial and the governing step.
 The executor is built from the `*resilience.Manager` and
 `*clientfault.Manager` carried by the injected `*outbound.Runtime`
-(the resilience manager is required — the container always supplies it;
-governance is applied as the client is built, so the fail-fast probe in
-`newClient` runs *after* the slot is applied and on a governance-on boot the probe itself rides the
-guard). The interceptor is also the **declaration seam**: it puts the RPC's identity on the
+(the resilience manager is required — the container always supplies it).
+`NewClient` also dials a second SDK connection without the guard interceptors and retains it as the
+raw probe client, so `HealthCheck` bypasses governance by construction (the raw connection is
+closed in `Destroy`). The interceptor is also the **declaration seam**: it puts the RPC's identity on the
 caller's context before `exec.Execute` runs (`chain.WithOperation(ctx, operation(method))`),
 and the emitter inside the executor reads it at Execute entry — the one place that sees the
 whole call, retries included — to name the span, the `db.client.*` metrics and the access log.
@@ -227,7 +231,7 @@ tag, both directions.
 | `username` | string | `""` | Auth credential; both halves must be set together when the cluster has auth on. ⚠ `username` without `password` (or vice versa) is silently half-sent. | Wrong pair → auth error on first use (or the probe at boot when `ping=true`). |
 | `password` | string | `""` | See `username`. | See `username`. |
 | `ping` | bool | `false` | Startup connectivity probe: when true the ctor runs `HealthCheck` (a `ListCollections`) once and fails the boot if it errors, restoring fail-fast. Off by default so a server that is not up yet does not block startup. | `ping=true` against a down server → boot error `milvus: startup probe failed`. |
-| `ping-timeout` | duration | `1500ms` | Budget of the `ping` startup probe: one dial, TLS handshake, auth and a trivial request. Raise it only for a genuinely slow handshake; a server that is not up yet is a reason to leave `ping` off. | Too small → boot fails on a slow handshake; huge → slow boot when the server is down. |
+| `ping-timeout` | duration | `1500ms` | Budget of the `ping` startup probe: lazy connection establishment, auth and one trivial request. Raise it only for a genuinely slow handshake; a server that is not up yet is a reason to leave `ping` off, not a longer wait. | Too small → boot fails on a slow handshake; huge → slow boot when the server is down. |
 | `health` | bool | `true` | Whether this instance contributes a `health.Indicator` (name `milvus:<name>`) for the actuator's readiness/startup probes. Set false to keep the instance out of the aggregated health report. | `health=false` → no `milvus:<name>` component in `/readyz`. |
 
 No `driver` registry, no `mode` (one topology: standalone/cluster is server-side), no

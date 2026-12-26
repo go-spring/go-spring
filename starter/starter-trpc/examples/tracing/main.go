@@ -141,7 +141,7 @@ func main() {
 	go func() { _ = srv.Serve(ln) }()
 	defer srv.Stop()
 
-	smoke.Run(func(ctx context.Context) { runTest(ctx, sink) }, "Follow the README commands in another terminal.")
+	smoke.Run(func(ctx context.Context) { runTest(ctx, sink) })
 }
 
 // serviceName is what the tracing plugin names the resource: the app and

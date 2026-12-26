@@ -40,7 +40,7 @@ competing consumers arise from several instances consuming the same queue.
 
 Provide one `messaging.Handler` bean; every consumer instance injects it by
 type and calls it with the queue the message came from. The consumer owns the
-channels and delivery loops, starts after the application signals readiness and
+channels and delivery loops, declares+consumes before signaling readiness and
 closes them on shutdown.
 
 ```go

@@ -34,12 +34,24 @@ import (
 	"go-spring.org/log"
 )
 
-// register starts the periodic registration/heartbeat loop and returns a stop
-// function (which also removes the executor from the admin).
-func (e *Executor) register(ctx context.Context) func() {
-	tick := time.NewTicker(e.cfg.RegistryInterval)
+// startRegistry starts the periodic registration/heartbeat loop. It reports
+// false when Stop has already run, so a Run racing a shutdown does not start
+// a loop that nobody will stop.
+func (e *Executor) startRegistry(ctx context.Context) bool {
+	stop := make(chan struct{})
 	done := make(chan struct{})
+	e.mu.Lock()
+	if e.stopped {
+		e.mu.Unlock()
+		return false
+	}
+	e.regStop = stop
+	e.regDone = done
+	e.mu.Unlock()
 	go func() {
+		defer close(done)
+		tick := time.NewTicker(e.cfg.RegistryInterval)
+		defer tick.Stop()
 		if err := e.registryOnce(ctx); err != nil {
 			log.Warn(ctx, log.TagAppDef, "xxl-job registry failed", log.Err(err))
 		}
@@ -49,20 +61,29 @@ func (e *Executor) register(ctx context.Context) func() {
 				if err := e.registryOnce(ctx); err != nil {
 					log.Warn(ctx, log.TagAppDef, "xxl-job registry failed", log.Err(err))
 				}
-			case <-done:
-				tick.Stop()
+			case <-stop:
 				return
 			}
 		}
 	}()
-	return func() {
-		close(done)
-		// The cleanup runs as Run unwinds, when ctx may already be cancelled.
-		stopCtx := context.WithoutCancel(ctx)
-		if err := e.registryRemove(stopCtx); err != nil {
-			log.Warn(stopCtx, log.TagAppDef, "xxl-job deregistration failed", log.Err(err))
-		}
+	return true
+}
+
+// stopRegistry ends the registration/heartbeat loop and waits for it to exit.
+// It reports whether a loop was running, so Stop only de-registers an executor
+// that actually registered.
+func (e *Executor) stopRegistry() bool {
+	e.mu.Lock()
+	e.stopped = true
+	stop, done := e.regStop, e.regDone
+	e.regStop, e.regDone = nil, nil
+	e.mu.Unlock()
+	if stop == nil {
+		return false
 	}
+	close(stop)
+	<-done
+	return true
 }
 
 // registryOnce POSTs one registration/heartbeat to every admin address.

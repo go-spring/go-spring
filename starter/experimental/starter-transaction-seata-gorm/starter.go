@@ -108,9 +108,6 @@ func init() {
 // The Client parameter is injected for ordering — the seata client's sql.Init
 // registers the driver before the datasource opens — and is not called.
 func newDB(ctx context.Context, c Config, runtime *outbound.Runtime, _ *seataclient.Client) (*gormcore.DB, error) {
-	if c.Addr == "" {
-		return nil, errutil.Explain(nil, "seata datasource: addr must be set")
-	}
 	log.Debug(ctx, log.TagAppDef, "creating seata at gorm client", func() []log.Field {
 		return []log.Field{log.String("addr", c.Addr), log.String("db", c.DB)}
 	})

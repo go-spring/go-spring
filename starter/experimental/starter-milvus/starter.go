@@ -69,14 +69,13 @@ func init() {
 // guard and governance included — and when c.Ping is set probes it once so a
 // wrong address or bad credential fails fast at startup instead of on first
 // query; the probe is off by default, so a server that is not up yet does not
-// block startup. There is no Init hook: the client is complete when this ctor
-// returns.
+// block startup (construction is lazy and does not dial). There is no Init
+// hook: the client is complete when this ctor returns.
 //
-// center is the runtime the container injects — the family's sole
-// injection point; the ctor hands it to [NewClient], so the client is
-// assembled complete in one step, with the resilience manager required: the
-// container supplies it via the runtime, so a center without one
-// fails at construction.
+// runtime carries the container's facilities — the family's sole injection
+// point; the ctor hands it to [NewClient], so the client is assembled complete
+// in one step, with the resilience manager required: the container supplies it
+// via the runtime, so a runtime without one fails at construction.
 //
 // cp carries the application context gs injects into a constructor (a bare
 // context.Context is not an injectable bean).
@@ -87,9 +86,8 @@ func newClient(cp *gs.ContextProvider, c Config, runtime *outbound.Runtime) (*Cl
 		return nil, err
 	}
 	// Fail-fast probe: HealthCheck lists collections, verifying reachability +
-	// auth. The guard is already installed, so the probe runs under it, matching
-	// the assembled-then-probed order of the other client starters; it goes
-	// straight to the raw client (see [HealthCheck]). On failure the client just
+	// auth. It goes through the client's retained raw connection, bypassing the
+	// guard interceptors (see [HealthCheck]). On failure the client just
 	// assembled is released, not leaked. Off by default (c.Ping): a server that
 	// is not up yet must not block startup.
 	if c.Ping {

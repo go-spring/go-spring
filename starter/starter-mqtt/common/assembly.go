@@ -14,13 +14,13 @@
  * limitations under the License.
  */
 
-// assembly.go holds the direction-neutral construction helpers each
-// direction's Driver composes: the shared dial (broker URL, MQTT 5 options,
-// TLS, credentials, connection lifecycle), the opt-in first-connection wait
-// and the runtime connectivity probe. The Driver interface and its default
-// implementation belong to producer and consumer — a company may replace
-// either side independently — but neither side re-implements how an MQTT
-// connection is assembled.
+// assembly.go holds the direction-neutral connection helpers: the shared dial
+// each direction's Driver composes (broker URL, MQTT 5 options, TLS,
+// credentials, connection lifecycle), the opt-in startup probe the direction's
+// bean constructor runs after the Driver returns, and the runtime connectivity
+// probe. The Driver interface and its default implementation belong to
+// producer and consumer — a company may replace either side independently —
+// but neither side re-implements how an MQTT connection is assembled.
 
 package common
 
@@ -49,13 +49,13 @@ const (
 var ErrNotConnected = errors.New("mqtt: client is not connected")
 
 // Dial starts one connection from the connection-level configuration and
-// installs the direction's callbacks. When Ping is set it waits once for the
-// first broker connection (bounded by ping-timeout) and fails construction if
-// it cannot connect; otherwise it returns the manager immediately and the
-// connection is established asynchronously, surfacing problems on first use.
-// onPublish is the direction's delivery callback list (empty for a publisher);
-// onUp runs on every (re)connect once the manager is current. A custom driver
-// composes it and keeps the returned manager private.
+// installs the direction's callbacks. It only constructs: the opt-in startup
+// probe (Config.Ping) is the starter's lifecycle concern, run by the
+// direction's bean constructor through [Probe] after Dial returns. Without
+// that probe the connection is established asynchronously, surfacing problems
+// on first use. onPublish is the direction's delivery callback list (empty
+// for a publisher); onUp runs on every (re)connect once the manager is
+// current. A custom driver composes it and keeps the returned manager private.
 func Dial(ctx context.Context, name string, c ConnConfig, observe connstate.Observer,
 	onPublish []func(paho.PublishReceived) (bool, error),
 	onUp func(cm *autopaho.ConnectionManager)) (*autopaho.ConnectionManager, error) {
@@ -119,23 +119,46 @@ func Dial(ctx context.Context, name string, c ConnConfig, observe connstate.Obse
 	if err != nil {
 		return nil, errutil.Explain(err, "mqtt: create connection")
 	}
-	if c.Ping {
-		if err := awaitConnected(ctx, cm, c.PingTimeout); err != nil {
-			dctx, cancel := context.WithTimeout(log.RootFields(), time.Second)
-			_ = cm.Disconnect(dctx)
-			cancel()
-			return nil, errutil.Explain(netutil.RedactURLInError(err, c.Broker), "mqtt client connect failed: %s", displayBroker)
-		}
-	}
 	log.Info(ctx, log.TagAppDef, "create mqtt client success", log.String("broker", displayBroker), log.String("name", name))
 	return cm, nil
 }
 
+// probeConn is the slice of the connection the startup probe needs. Both
+// *autopaho.ConnectionManager (a publisher's connection) and the consumer's
+// manager satisfy it.
+type probeConn interface {
+	AwaitConnection(ctx context.Context) error
+	Disconnect(ctx context.Context) error
+}
+
+// Probe runs the opt-in startup connectivity probe (Config.Ping): it waits
+// once for the first broker connection, bounded by ping-timeout, and fails
+// construction if it cannot connect, so a misconfigured broker URL, bad
+// credentials or TLS mismatch surfaces at startup rather than on the first
+// publish/consume. On failure it disconnects the manager with the caller's
+// context uncancelled and a one-second bound. A driver only constructs; the
+// direction's bean constructor calls Probe after the Driver has returned the
+// connection.
+func Probe(ctx context.Context, cm probeConn, c ConnConfig) error {
+	if !c.Ping {
+		return nil
+	}
+	if cm == nil {
+		return ErrNotConnected
+	}
+	if err := awaitConnected(ctx, cm, c.PingTimeout); err != nil {
+		displayBroker := netutil.RedactURL(c.Broker)
+		dctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Second)
+		_ = cm.Disconnect(dctx)
+		cancel()
+		return errutil.Explain(netutil.RedactURLInError(err, c.Broker), "mqtt client connect failed: %s", displayBroker)
+	}
+	return nil
+}
+
 // awaitConnected blocks until the connection's first broker connection, bounded
-// by timeout when non-zero. It is the starter's opt-in fail-fast connectivity
-// check: a misconfigured broker URL, bad credentials or TLS mismatch surfaces at
-// startup rather than on the first publish/consume.
-func awaitConnected(ctx context.Context, cm *autopaho.ConnectionManager, timeout time.Duration) error {
+// by timeout when non-zero.
+func awaitConnected(ctx context.Context, cm probeConn, timeout time.Duration) error {
 	waitCtx, cancel := ctx, context.CancelFunc(func() {})
 	if timeout > 0 {
 		waitCtx, cancel = context.WithTimeout(ctx, timeout)

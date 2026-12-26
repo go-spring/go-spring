@@ -29,11 +29,12 @@ newConsumer
   4. build the inbound handle (observe → admission → handler); wrap the single
      application handler with recover + optional middleware
 
-Run  — after the readiness signal, declare+consume every queue, then block
-       until ctx is cancelled or Stop is called. Both exits run the same
-       once-guarded cleanup: cancel the wait, close every channel (ending the
-       delivery streams), wait for the loops and close the connection; Stop is
-       therefore idempotent and returns the connection close error.
+Run  — declare+consume every queue first, then signal readiness, then block
+       until ctx is cancelled or Stop is called. QueueDeclare and Consume are
+       synchronous, so readiness means the consumers are already subscribed and
+       a binding failure fails startup. Run only starts and blocks; the once-guarded cleanup belongs to Stop: cancel the wait, close every channel (ending the delivery
+       streams), wait for the loops and close the connection; Stop is therefore
+       idempotent and returns the connection close error.
 ```
 
 ## 2. Delivery semantics

@@ -27,7 +27,7 @@
   访问日志),label 为 `oauth2-provider:<provider-id>`;业务请求的 label 为
   `oauth2:<registration-id>`,支持 `timeout` / `retry.*` 静态基线。
 - **认证层可组合**:`Transport(next)` 只负责"加 token",可以套在调用方自己装配的 transport 上
-  (服务发现路由、自定义 TLS);`*http.Client` 只是便利封装。`starter-http-client` 的路由用
+  (服务发现路由、自定义 TLS);`*http.Client` 只是便利封装。`starter-http/client` 的路由用
   `spring.http-client.<name>.oauth2=<registration-id>` 引用一个 registration,即得到带服务发现 +
   负载均衡 + OAuth2 认证的调用。
 - **标准接缝**:`*Client` 同时导出为 `oauth2.TokenSource`,可直接喂给 gRPC 的 oauth2

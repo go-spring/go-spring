@@ -102,7 +102,7 @@ between the caller and the replacement.
 
 Transport, timeouts, cookie jar, and TLS config are never constructed inside
 `httpclt` — all of that belongs to the replaced `DoRequest`. That is exactly
-why client-side integrations (`starter-http-client`, tests, contract stubs)
+why client-side integrations (`starter-http/client`, tests, contract stubs)
 stay pluggable without touching generated code.
 
 A few rules keep this seam stable:
@@ -120,12 +120,12 @@ A few rules keep this seam stable:
   `dispatchTransport` degrades to a pure routing table (`route()` + `Close()`)
   rather than implementing `http.RoundTripper`.
 
-For a real wiring example see `starter-http-client`: it assembles a
+For a real wiring example see `starter-http/client`: it assembles a
 process-wide `dispatchTransport`, routes each request by `req.Host` (i.e. the
 Target) to its configured transport, and replaces `httpclt.DoRequest`
 wholesale — generated code is completely unaware. The combined implementation
 of discovery, load balancing, resilience, and trace propagation lives in
-`go-spring.org/starter-http-client/httpx`.
+`go-spring.org/starter-http/client/httpx`.
 
 ## License
 

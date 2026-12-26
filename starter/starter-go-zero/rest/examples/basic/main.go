@@ -119,7 +119,7 @@ func routes(server *rest.Server, g *Greeter) {
 }
 
 func main() {
-	smoke.Run(runTest, "curl 'http://127.0.0.1:8888/greet?name=world'")
+	smoke.Run(runTest)
 }
 
 // runTest drives the server; fail exits non-zero.

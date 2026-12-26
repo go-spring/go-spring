@@ -157,7 +157,7 @@ const (
 )
 
 func main() {
-	smoke.Run(runTest, "Follow the README commands in another terminal.")
+	smoke.Run(runTest)
 }
 
 // runTest exercises the server through what trpc_go.yaml configured. The

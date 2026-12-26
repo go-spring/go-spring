@@ -58,7 +58,7 @@ func init() {
 func main() {
 	gs.Provide(&Service{}).As[gs.Rooter]()
 
-	smoke.Run(runTest, "Follow the README commands in another terminal.")
+	smoke.Run(runTest)
 }
 
 // runTest publishes a message through the outbound bean and waits for the

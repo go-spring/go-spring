@@ -176,7 +176,7 @@ docker run -d --name jaeger -p 16686:16686 -p 4317:4317 jaegertracing/all-in-one
 **验证**:
 
 ```bash
-go run .                                        # 容器启动;client 创建期即 ping
+go run .                                        # 容器启动;完成装配（默认首次查询才连接，除非 ping=true）
 curl -s :9370/readyz                            # UP,包含 gorm:mysql:primary
 curl -s :9370/metrics | grep db_client_operation_duration
 # Jaeger UI:http://127.0.0.1:16686 —— service "demo",每个操作一个 "query" span
@@ -293,12 +293,12 @@ executor 执行（不能重新选点），并被标记 `NoRetry`——事务内�
 | `max-idle-conns` | int | 0 | `>0` → `SetMaxIdleConns`;0 = database/sql 默认(2)。 | 高 QPS 下 0 → 反复重连抖动;> max-open 会被 database/sql 收敛。 |
 | `conn-max-lifetime` | duration | 0 | `>0` → `SetConnMaxLifetime`;0 = 不限。 | 0 且 LB 静默丢弃空闲连接 → 运行中期报 stale connection。 |
 | `conn-max-idle-time` | duration | 0 | `>0` → `SetConnMaxIdleTime`;0 = 不限。 | 主要与上面 lifetime 联动。 |
-| `ping-timeout` | duration | 1500ms | 启动 ping(`PingContext`)的时限——仅 `ping=true` 时执行。`<=0` 回落 1500ms。 | 太小 → 冷启动 DB 时启动失败;太大 → DB 宕机时启动缓慢。 |
-| `slow-threshold` | duration | 0 | `>0` 安装 warn 级 gorm 慢查询 logger,输出经 **go-spring.org/log**(`log.Warn`,TagAppDef)转发——进配置的 appender,而非裸 stdout。0 保持 gorm 默认 logger。⚠ 消息体是 GORM 的单行文本,不是结构化字段。 | 0 → 完全没有慢日志;要结构化字段 → 消息体是纯文本(改用访问日志)。 |
+| `ping-timeout` | duration | 1500ms | 启动连通性探测(`PingContext`)的时限——仅 `ping=true` 时执行。gorm 的自动 ping 已关闭，所以这是构造期唯一的连库检查。`<=0` 回落 1500ms。 | 太小 → 冷启动 DB 时启动失败;太大 → DB 宕机时启动缓慢。 |
+| `slow-threshold` | duration | 0 | 安装 warn 级 gorm logger,输出经 **go-spring.org/log**(`log.Warn`,TagAppDef)转发——进配置的 appender,而非裸 stdout。`>0` 记录慢于该阈值的查询;`0` 关闭慢查询日志,SQL 错误仍会经同一 logger 上报。⚠ 消息体是 GORM 的单行文本,不是结构化字段。 | `0` → 无慢日志;要结构化字段 → 消息体是纯文本(改用访问日志)。 |
 | `service-name` | string | — | 切换为服务发现寻址:客户端在首个存活端点上打开,之后每个治理轮选一个 peer 并在它自己的池上执行（重试重新选点;端点重发布会跟随并回收旧池）。设置后 `addr` 被忽略(示例故意用 dummy `0.0.0.0:0` 证明)。mesh 模式(`GS_MESH_MODE=on`)下 sidecar 接管发现,`addr` 原样使用。⚠ `max-open-conns` 变成每端点预算;此模式下 `PrepareStmt` 不受支持。 | 不设且无 `addr` → 方言构建报错("one of addr or service-name must be set")。 |
 | `scheme` | string | — | 把发现收窄到单一传输 scheme(如 `tls`)。⚠ 未设 `service-name` 时为死 key(仅在此时被读取)。 | 设了但无 service-name → 静默忽略。 |
 | `discovery` | string | — | 选择解析 `service-name` 的已注册 discovery 后端。没有家族级回退:条目自己命名后端。⚠ 未设 `service-name` 时为死 key。 | service-name 已设但未配置或名字无对应 bean → 启动报错；设了但无 service-name → 静默忽略。 |
-| `ping` | bool | false | 可选启动探测:装配完成后 `gormcore.HealthCheck` 单次 ping,DB 不可达则启动失败;默认关,未就绪的 DB 到首次使用才暴露。 | 期待 fail-fast 却没开 → 启动"成功",首个查询失败。 |
+| `ping` | bool | false | 可选启动探测：装配完成后 `gormcore.HealthCheck` 在 `ping-timeout` 内单次 ping，库不可达则启动失败。默认关：构造期不连库——gorm 的自动 ping 已关闭，mysql/clickhouse 的 `SELECT VERSION()` 探测已跳过——未就绪的后端到首次使用才暴露。⚠ mysql/clickhouse 下，驱动按服务器版本设置的 migrator flag（MariaDB / 旧 MySQL、ClickHouse < 20.4 / 21.11）不会生效；需要时提供自定义 `Driver` bean。SQLite 仍会在构造期打开本地文件并读 `sqlite_version()`。 | 期待 fail-fast 却没开 → 启动"成功"，首个查询失败。 |
 | `health` | bool | true | 为实例注册 `gorm:<dialect>:<entry>` 健康指示器;false 让它不卷入聚合健康。 | false → 无指示器 bean,不再上报该 DB 的就绪。 |
 
 死 key 说明:对 **sqlite** 而言整个发现三件套(`service-name`/`scheme`/`discovery`)结构性

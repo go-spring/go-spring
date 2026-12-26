@@ -63,8 +63,9 @@ type transportConfig struct {
 	// explicit `key.<root>` entry always wins.
 	AppName string `value:"${app-name:=}"`
 
-	// Settings carries endpoints / username / password / dial-timeout / tls.*,
-	// bound flat beside the source's own keys.
+	// Settings carries endpoints / username / password / dial-timeout / tls.*
+	// plus the ping / ping-timeout startup probe, bound flat beside the source's
+	// own keys.
 	StarterEtcd.Settings
 
 	// Format overrides document-format detection for every root; by default it

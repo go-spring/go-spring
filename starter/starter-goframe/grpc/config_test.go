@@ -38,7 +38,7 @@ func TestConfigDefaults(t *testing.T) {
 	var c Config
 	assert.That(t, conf.Bind(p, &c)).Nil()
 	assert.String(t, c.Addr).Equal(":9000")
-	assert.String(t, c.Name).Equal("goframe")
+	assert.String(t, c.Name).Equal("goframe-grpc")
 }
 
 // TestConfigOverrides binds every key to a non-default value.

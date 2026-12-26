@@ -31,15 +31,16 @@ import (
 	"go-spring.org/cloud/governance/dataplane/outbound/chain"
 	"go-spring.org/cloud/smoke"
 	"go-spring.org/spring/gs"
-	StarterAsynq "go-spring.org/starter-asynq"
+	StarterAsynqClient "go-spring.org/starter-asynq/client"
+	StarterAsynqServer "go-spring.org/starter-asynq/server"
 )
 
 const taskType = "governance:greet"
 
 // Service holds the producer and worker beans.
 type Service struct {
-	Client *StarterAsynq.Client `autowire:"a"`
-	Server *StarterAsynq.Server `autowire:"a:server"`
+	Client *StarterAsynqClient.Client `autowire:"a"`
+	Server *StarterAsynqServer.Server `autowire:"asynq.server.a"`
 }
 
 // Init runs after gs field-injects both beans, so the handler registration
@@ -58,7 +59,7 @@ func (s *Service) Init() error {
 func main() {
 	gs.Provide(&Service{}).As[gs.Rooter]().Init((*Service).Init)
 
-	smoke.Run(runTest, "the governance smoke runs once on startup and exits.")
+	smoke.Run(runTest)
 }
 
 var completed = make(chan string, 64)

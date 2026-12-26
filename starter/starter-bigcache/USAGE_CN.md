@@ -29,7 +29,7 @@ go get go-spring.org/starter-bigcache
 复制 [examples/basic/conf/app.properties](examples/basic/conf/app.properties)——三个实例，各展示一种形态：
 
 ```properties
-# HTTP handler 由 starter-http-server 的 "api" 条目提供，地址在这里声明而不是留给框架默认值。
+# HTTP handler 由 starter-http/server 的 "api" 条目提供，地址在这里声明而不是留给框架默认值。
 spring.http.api.addr=127.0.0.1:9090
 
 # 每个条目都完整配置；没有家族级 default 桶。

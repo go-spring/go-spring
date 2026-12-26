@@ -2,7 +2,7 @@
 
 Detailed usage reference. Overview: [README.md](README.md). Every behavior claim is verified against
 the starter source (`starter.go`, `config.go`, `redisrepo.go`) and the runnable smoke example
-[starter-batch/examples/basic/conf/app.properties](../starter-batch/examples/basic/conf/app.properties) (`example/check.sh`, docker-gated). Batch
+[cloud/experimental/batch/examples/basic](../../../cloud/experimental/batch/examples/basic) (`example/check.sh`, docker-gated). Batch
 semantics themselves (JobExecution / StepExecution, chunk model, restart-from-last-chunk) belong to
 `go-spring.org/cloud/experimental/batch` — this document covers the Redis backend and the
 go-spring wiring only.
@@ -37,8 +37,8 @@ demo/
 ```
 require (
     go-spring.org/spring           v1.3.x
-    go-spring.org/starter-batch    latest
     go-spring.org/starter-batch-redis latest
+    go-spring.org/cloud v0.0.0
     go-spring.org/starter-redigo latest
 )
 ```
@@ -50,7 +50,6 @@ package main
 
 import (
     "go-spring.org/spring/gs"
-    _ "go-spring.org/starter-batch"
     _ "go-spring.org/starter-batch-redis"   // contributes the Redis JobRepository
     _ "go-spring.org/starter-redigo"      // contributes *gredis.Client beans
 )
@@ -69,7 +68,6 @@ import (
     gredis "go-spring.org/cloud/redis"
     "go-spring.org/cloud/experimental/batch"
     "go-spring.org/spring/gs"
-    "go-spring.org/starter-batch"
 )
 
 // reconcileJob needs a live client, so it cannot be a plain
@@ -100,13 +98,13 @@ type Progress struct {
 func init() {
     gs.Provide(&reconcileJob{}).
         Name("reconcile").
-        As[StarterBatch.JobDefinition]()
+        As[batch.JobDefinition]()
     gs.Provide(&Progress{}) // inject where you need status queries
 }
 ```
 
 (seqReader and writeChunk are application code — see the smoke example for a complete
-checkpoint-carrying reader: `../starter-batch/examples/basic/conf/app.properties/main.go:117-145`.)
+checkpoint-carrying reader: `cloud/experimental/batch/examples/basic/main.go`.)
 
 **conf/app.properties** — the complete surface:
 
@@ -121,7 +119,7 @@ spring.batch-repository.main.client=cache
 spring.batch-repository.main.key-prefix=demo:batch:
 spring.batch-repository.main.ttl=24h
 
-# --- batch runner (starter-batch namespace) — picks the repo up by name -------
+# --- batch runner (batch package) — picks the repo up by name -------
 spring.batch.repository=redis.main
 spring.batch.drain-timeout=30s
 spring.batch.jobs.reconcile.run-on-startup=true
@@ -147,7 +145,7 @@ External dependency: one Redis (the only one). No registry, no database.
 ### 2.1 Bean lifecycle
 
 ```
-import starter-redigo + starter-batch + starter-batch-redis
+import starter-redigo + cloud/experimental/batch + starter-batch-redis
   ├─ redigo: gs.Module(OnProperty("spring.redis"), BindByBackend) → *gredis.Client bean "cache"
   ├─ batch-redis: gs.Module(OnProperty("spring.batch-repository"), BindByBackend)
   │     └─ per entry <name>: Provide(newRedisRepository, ValueArg(c), TagArg(<client>))
@@ -160,11 +158,11 @@ gs.Run()
   │                (starter.go:57-60 — no silent default client)
   ├─ wiring: TagArg(c.Client) injects the named *gredis.Client (the seam that ties the
   │           repository to a redis instance; starter.go:62-64)
-  ├─ Launcher.Init: pickRepository resolves spring.batch.repository (launcher.go:164-185);
+  ├─ Launcher.Init: pickRepository resolves spring.batch.repository (cloud/experimental/batch/launcher.go:163-184);
   │           unknown name → fail-fast; 0 repos → memory fallback (logged);
   │           >1 repo and no name → fail-fast "name one explicitly"
   ├─ Server.Run: waits for ready signal, fires run-on-startup jobs in background
-  │           goroutines (starter.go(starter-batch):123-161)
+  │           goroutines (cloud/experimental/batch/starter.go:124-171)
   └─ SIGTERM: Stop drains in-flight launches up to spring.batch.drain-timeout
 ```
 
@@ -220,14 +218,14 @@ single hash deliberately: Save/Find/List are one round-trip each (`redisrepo.go:
 | `<name>.key-prefix` | string | "" | Prepended to `job:`/`steps:`/`seq` keys. Use to keep multiple apps sharing one Redis disjoint. ⚠ changing it orphans prior history — restart-resume then starts fresh. | Colliding prefixes between apps → cross-app resume corruption. |
 | `<name>.ttl` | duration | 0 | `>0` → EXPIRE applied and **refreshed** on every write, so long-running steps stay alive (`redisrepo.go:113-121`). 0 keeps records forever (open-ended restart windows). | Too small → records expire mid-run: a restart after expiry reprocesses from scratch. |
 
-### 3.2 Load-bearing keys owned by the runner (`spring.batch.*`, starter-batch)
+### 3.2 Load-bearing keys owned by the runner (`spring.batch.*`, cloud/experimental/batch)
 
 | Key | Default | Behavior | Misconfiguration consequence |
 |-----|---------|----------|------------------------------|
-| `spring.batch.repository` | "" | Names this repository for the runner. Empty + exactly one repo bean → implicit pick; empty + several → fail-fast (`launcher.go:164-185`). | Typo → boot fails "no batch.JobRepository bean of that name". |
+| `spring.batch.repository` | "" | Names this repository for the runner. Empty + exactly one repo bean → implicit pick; empty + several → fail-fast (`cloud/experimental/batch/launcher.go:163-184`). | Typo → boot fails "no batch.JobRepository bean of that name". |
 | `spring.batch.drain-timeout` | 30s | SIGTERM drain bound for startup launches. | 0 waits forever; too small abandons launches mid-chunk (resume still safe). |
 | `spring.batch.jobs.<job>.run-on-startup` | false | Launch `<job>` once at readiness. | Job configured but no JobDefinition bean → boot fails (`launcher.go:97-103`). |
-| `spring.batch.jobs.<job>.params.*` | — | Instance identity: changing a param **creates a new instance**, not a restart of the old one (`config.go(starter-batch):58-61`). | Retrying with a new date → old incomplete instance stays incomplete forever (with ttl=0, also leaks keys). |
+| `spring.batch.jobs.<job>.params.*` | — | Instance identity: changing a param **creates a new instance**, not a restart of the old one (`config.go:58-61`). | Retrying with a new date → old incomplete instance stays incomplete forever (with ttl=0, also leaks keys). |
 
 ⚠ Namespace split, by design: repositories bind under `spring.batch-repository.<name>` because the
 runner owns `spring.batch.*` for job/step/chunk config (`config.go:27-31`). `spring.batch.repository`
@@ -253,7 +251,7 @@ redis-cli get demo:batch:seq               # monotonically growing
 
 ### 4.2 Crash-resume drill (the starter's core guarantee)
 
-This is exactly what `starter-batch/examples/basic/conf/app.properties/check.sh:53-86` automates:
+This is exactly what `cloud/experimental/batch/examples/basic/check.sh` automates:
 
 ```bash
 PHASE=1 go run .   # example's writer os.Exit(1)s after ~half committed; expect non-zero exit
@@ -262,7 +260,7 @@ PHASE=2 go run .   # fresh process, same (name, params) → resumes; prints
                   # "Completed: read=10000 write=10000 SCARD=10000 (no item reprocessed)"
 ```
 
-Or simply `cd ../starter-batch/examples/basic/conf/app.properties && ./check.sh` (docker-gated; skips gracefully without
+Or simply `cd cloud/experimental/batch/examples/basic && ./check.sh` (docker-gated; skips gracefully without
 docker).
 
 ### 4.3 TTL drill
@@ -280,7 +278,7 @@ incomplete → same `job:<instanceKey>`, restart branch taken.
 
 The starter logs repository creation at Debug under tag `_app_def`
 (`starter.go:61`): `creating batch redis repository name=… client=… keyPrefix=…`. Run/commit
-logging (`batch:`, `_app_batch`) and the repository's health/metrics come from starter-batch and
+logging (`batch:`, `_app_batch`) and the repository's health/metrics come from cloud/experimental/batch and
 starter-redigo respectively — this starter contributes neither an indicator nor metrics.
 
 ---
@@ -309,7 +307,7 @@ starter-redigo respectively — this starter contributes neither an indicator no
 
 Design suspects (for the audit ledger; entries 1-2 carried over from the previous audit):
 
-1. No example of its own — correctness is exercised through starter-batch's example, whose
+1. No example of its own — correctness is exercised through cloud/experimental/batch's example, whose
    check.sh runs the example twice against the same Redis to assert restart-resume.
 2. Experimental: lives under `experimental/` (unreviewed marker, not a quality grade).
 3. Reads are not pipelined: one commit = 3 sequential round-trips (SET, EXPIRE, HSET) — a

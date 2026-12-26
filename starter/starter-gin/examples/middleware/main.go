@@ -146,7 +146,7 @@ func newID() string {
 }
 
 func main() {
-	smoke.Run(runTest, "curl -i http://127.0.0.1:8031/api/greet ; curl -i http://127.0.0.1:8031/api/panic ; curl -i -X OPTIONS http://127.0.0.1:8031/api/greet")
+	smoke.Run(runTest)
 }
 
 // runTest asserts each middleware from the outside: the request ID the caller

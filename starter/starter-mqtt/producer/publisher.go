@@ -69,6 +69,11 @@ func newPublisher(ctx *gs.ContextProvider, name string, c PublisherConfig, d Dri
 	if err != nil {
 		return nil, err
 	}
+	// The driver only constructs; the startup probe belongs to this bean's
+	// construction path, after the connection is complete.
+	if err := common.Probe(ctx.Context, conn, c.ConnConfig); err != nil {
+		return nil, err
+	}
 	serviceLabel := common.ServiceLabel(c.Broker)
 	p := &Publisher{
 		cm:   conn,

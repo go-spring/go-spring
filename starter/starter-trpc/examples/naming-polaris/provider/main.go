@@ -64,5 +64,5 @@ func (g *greeter) SayHi(ctx context.Context, req *greetpb.SayHiRequest) (*greetp
 func main() {
 	// Nothing to assert here, the consumer calls this provider. Block until
 	// the application stops, so that Main keeps it running.
-	smoke.Run(func(ctx context.Context) { <-ctx.Done() }, "Follow the README commands in another terminal.")
+	smoke.Run(func(ctx context.Context) { <-ctx.Done() })
 }

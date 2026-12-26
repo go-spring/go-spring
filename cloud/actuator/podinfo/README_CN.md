@@ -44,7 +44,7 @@ go get go-spring.org/cloud
 （init 里一行），哪里要用 Pod 事实就 autowire 指针：
 
 ```go
-func init() { gs.Object(&podinfo.PodInfo{}) }
+func init() { gs.Provide(&podinfo.PodInfo{}) }
 
 type MyService struct {
     Pod *podinfo.PodInfo `autowire:""`
@@ -57,7 +57,7 @@ func (s *MyService) Describe() {
 }
 ```
 
-bean 由谁提供：**应用自己**——即上面的 `gs.Object(&podinfo.PodInfo{})` 一行。
+bean 由谁提供：**应用自己**——即上面的 `gs.Provide(&podinfo.PodInfo{})` 一行。
 框架不提供，这一行需要应用自己来写。
 
 在 Kubernetes 之外（没有 Downward API 变量）时，每个字段为空，`Labels()` 返回空 map

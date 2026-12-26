@@ -147,7 +147,7 @@ func (p *EchoProvider) Echo(_ context.Context, name string) (string, error) {
 func (p *EchoProvider) Reference() string { return echoInterface }
 
 func main() {
-	smoke.Run(runTest, "Follow the README commands in another terminal.")
+	smoke.Run(runTest)
 }
 
 // runTest calls the served method and asserts both what the handler returned

@@ -158,13 +158,21 @@ func (g *GuardCall) Release(releaseRaw bool) error {
 	return err
 }
 
+// lazyDialOptions returns the SDK's DefaultGrpcOpts minus its first entry
+// grpc.WithBlock(): without WithBlock grpc.DialContext does not wait for the
+// connection, so construction never touches the backend and gRPC connects
+// lazily on the first RPC.
+func lazyDialOptions() []grpc.DialOption {
+	return append([]grpc.DialOption{}, client.DefaultGrpcOpts[1:]...)
+}
+
 // guardDialOptions returns the gRPC dial options that route every RPC through
 // the slot's executor once applied. The SDK skips its own DefaultGrpcOpts when
 // custom DialOptions are supplied, so they are re-added first (keepalive,
 // connect backoff, 2GB recv limit) — the starter's options are additive, not a
-// replacement.
+// replacement. It starts from lazyDialOptions.
 func guardDialOptions(slot *guardSlot) []grpc.DialOption {
-	opts := append([]grpc.DialOption{}, client.DefaultGrpcOpts...)
+	opts := lazyDialOptions()
 	opts = append(opts,
 		grpc.WithChainUnaryInterceptor(unaryGuard(slot)),
 		grpc.WithChainStreamInterceptor(streamGuard(slot)),

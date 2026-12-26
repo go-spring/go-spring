@@ -56,30 +56,25 @@ type tableSession struct {
 }
 
 // insert writes a relational tablet through the table session.
-func (s *tableSession) insert(ctx context.Context, tablet *client.Tablet) error {
-	if err := checkContext(ctx); err != nil {
-		return err
-	}
-	if tablet == nil {
-		return errutil.Explain(nil, "iotdb: nil tablet")
-	}
+func (s *tableSession) insert(tablet *client.Tablet) error {
 	return s.session.Insert(tablet)
 }
 
 // exec runs a non-query statement through the table session.
-func (s *tableSession) exec(ctx context.Context, sql string) error {
-	if err := checkContext(ctx); err != nil {
-		return err
-	}
+func (s *tableSession) exec(sql string) error {
 	return s.session.ExecuteNonQueryStatement(sql)
 }
 
 // query runs a query through the table session and returns its result set.
-func (s *tableSession) query(ctx context.Context, sql string) (*client.SessionDataSet, error) {
+func (s *tableSession) query(ctx context.Context, sql string) (dataSet, error) {
 	if err := checkContext(ctx); err != nil {
 		return nil, err
 	}
-	return s.session.ExecuteQueryStatement(sql, queryTimeout(ctx))
+	ds, err := s.session.ExecuteQueryStatement(sql, queryTimeout(ctx))
+	if err != nil || ds == nil {
+		return nil, err
+	}
+	return &clientDataSet{ds: ds}, nil
 }
 
 // ping runs a read-only query. The table session interface has no Ping, so the

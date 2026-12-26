@@ -146,11 +146,17 @@ func TestNewPickPoolRequiresBackend(t *testing.T) {
 }
 
 func TestGormConfig(t *testing.T) {
-	// No slow threshold → gorm's default logger stays in place.
-	if cfg := GormConfig(PoolConfig{}); cfg.Logger != nil {
-		t.Fatal("expected nil logger when SlowThreshold is unset")
+	// No slow threshold → the logger is still installed (errors keep going
+	// through go-spring.org/log); only slow-query logging is off, and gorm's
+	// automatic ping is always disabled.
+	cfg := GormConfig(PoolConfig{})
+	if cfg.Logger == nil {
+		t.Fatal("expected a logger even when SlowThreshold is unset")
 	}
-	// Slow threshold set → a warn-level slow-query logger is installed.
+	if !cfg.DisableAutomaticPing {
+		t.Fatal("expected gorm's automatic ping to be disabled")
+	}
+	// Slow threshold set → the same logger logs slow queries.
 	if cfg := GormConfig(PoolConfig{SlowThreshold: 200 * time.Millisecond}); cfg.Logger == nil {
 		t.Fatal("expected a logger when SlowThreshold is set")
 	}
@@ -201,12 +207,15 @@ func TestOpenDialectorFailure(t *testing.T) {
 	}
 }
 
-func TestOpenPingFailure(t *testing.T) {
-	// gorm.Open auto-pings on Initialize, so a failing backend surfaces as the
-	// open error here; the starter must fail fast instead of returning an
-	// unusable DB.
-	_, err := Open(Spec{Engine: "fake", Dialector: fakeDialector{failPing: true}, Pool: PoolConfig{PingTimeout: 500 * time.Millisecond}}, testCenter(t))
-	if err == nil || !strings.Contains(err.Error(), "ping refused") {
-		t.Fatalf("want ping failure to fail the open, got %v", err)
+func TestOpenDoesNotAutoPing(t *testing.T) {
+	// gorm's automatic ping is disabled: Open assembles a DB even when the
+	// backend refuses a ping. The ping switch is the only startup probe.
+	db, err := Open(Spec{Engine: "fake", Dialector: fakeDialector{failPing: true}, Pool: PoolConfig{PingTimeout: 500 * time.Millisecond}}, testCenter(t))
+	if err != nil {
+		t.Fatalf("Open must not ping automatically, got %v", err)
+	}
+	defer func() { _ = db.Destroy() }()
+	if err := Ping(context.Background(), db.DB); err == nil || !strings.Contains(err.Error(), "ping refused") {
+		t.Fatalf("want the fake backend's ping to fail, got %v", err)
 	}
 }

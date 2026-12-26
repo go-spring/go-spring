@@ -128,8 +128,12 @@ func TestRunStopsOnContextCancelAndStop(t *testing.T) {
 				t.Fatal("Run did not return")
 			}
 
-			if client.closeCount() != 1 || pc.closeCount() != 1 {
-				t.Fatalf("closes: client=%d consumer=%d, want 1 each", client.closeCount(), pc.closeCount())
+			want := 1
+			if via == "ctx" {
+				want = 0 // Run does not clean up; Stop owns teardown
+			}
+			if client.closeCount() != want || pc.closeCount() != want {
+				t.Fatalf("closes: client=%d consumer=%d, want %d each", client.closeCount(), pc.closeCount(), want)
 			}
 			if err := c.Stop(context.Background()); err != nil {
 				t.Fatalf("second Stop: %v", err)

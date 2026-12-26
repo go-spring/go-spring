@@ -70,7 +70,7 @@ func (appServer) Build(ctx context.Context, name string, config StarterEcho.Conf
 }
 
 func main() {
-	smoke.Run(runTest, "curl http://127.0.0.1:8023/echo/echo ; curl http://127.0.0.1:8024/greet?name=world")
+	smoke.Run(runTest)
 }
 
 // runTest walks both instances' routes; a wrong answer exits non-zero.

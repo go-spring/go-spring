@@ -120,7 +120,7 @@ func tickCount(c *app.RequestContext) (int, bool) {
 }
 
 func main() {
-	smoke.Run(runTest, "curl -i 'http://127.0.0.1:8056/ticks?count=3'")
+	smoke.Run(runTest)
 }
 
 // runTest reads the stream as a client would and asserts its shape; a wrong

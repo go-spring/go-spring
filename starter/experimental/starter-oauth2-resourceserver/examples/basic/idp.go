@@ -40,9 +40,10 @@ const idpAddr = "127.0.0.1:9091"
 // fakeIdP stands in for an external authorization server. It serves an OIDC
 // discovery document, a JWKS and an RFC 7662 introspection endpoint, signs
 // RS256 access tokens, and can rotate its signing key while running — which is what lets the example prove that
-// a resource server picks a new key up without a restart. It is also the
-// proof that remote keys are loaded lazily: its listener only exists because
-// this process opened it, and the validators are built after.
+// a resource server picks a new key up without a restart. It is opened before
+// the application starts, so the issuer-uri discovery fetch at construction
+// finds it serving; the jwk-set-uri entry's first JWKS fetch happens lazily on
+// the first validation.
 type fakeIdP struct {
 	mu   sync.Mutex
 	kid  string

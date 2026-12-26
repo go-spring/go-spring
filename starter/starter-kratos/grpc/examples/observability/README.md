@@ -17,7 +17,7 @@ spring.kratos-grpc.api.name=kratos-observability
 ## Manual testing
 
 ```bash
-grpcurl -plaintext -d '{"value":"x"}' 127.0.0.1:18131 obs.Echo/Echo
+grpcurl -plaintext -d '{"value":"x"}' 127.0.0.1:18131 example.v1.Greeter/Greet
 ```
 
 `smoke.Run` supports `-manual`, which keeps the app running for interactive checks:

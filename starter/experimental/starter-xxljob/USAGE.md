@@ -124,26 +124,26 @@ import starter-xxljob
              ├─ expr validation on Config (app-name != '', admin-addresses
              │  non-empty, port > 0 — BIND-time failure)
              ├─ Provide(newExecutor).Name(<name>).
-             │   .As[gs.Server]().Destroy(...)           [starter.go:32-38]
+             │   .As[gs.Server]()                         [starter.go:44-48]
              └─ if c.Health: Provide(health.Indicator).
-                Name("xxljob:"+<name>)                             [starter.go:40-45]
+                Name("xxljob:"+<name>)                             [starter.go:50-55]
 gs.Run()
   ├─ bean wiring: app autowires *Executor by instance name
   ├─ Rooter Init phase: app Service.Init calls RegisterHandler
-  ├─ newExecutor (construction, executor.go:72-90): mux with
+  ├─ newExecutor (construction, executor.go:93-115): mux with
   │   /run /beat /idleBeat /kill /log; http.Server on :port
   │   (ReadHeaderTimeout 5s)
-  ├─ Runner phase: Executor.Run (executor.go:94-112)
+  ├─ Runner phase: Executor.Run (executor.go:119-141)
   │   ├─ prepare(): outboundIP() via UDP dial 8.8.8.8 (registry.go),
   │   │   ensureLogDir() mkdir -p
-  │   ├─ net.Listen on the callback port; then register(ctx): ticker loop —
+  │   ├─ net.Listen on the callback port; then startRegistry(ctx): ticker loop —
   │   │   registryOnce() POSTs {"registryGroup":"EXECUTOR","registryKey":app-name,
   │   │   "registryValue":"http://<ip>:<port>/"} to every admin's /api/registry;
-  │   │   stop fn POSTs /api/registry/remove; failed POSTs are logged
+  │   │   failed POSTs are logged
   │   ├─ sig.TriggerAndWait() → ready
-  │   └─ srv.Serve until ctx.Done → srv.Shutdown
-  └─ on SIGTERM: Stop → http.Server.Shutdown(ctx) (drains callbacks);
-       deferred stopRegistry removes the registration on the way out
+  │   └─ srv.Serve until Stop shuts it down
+  └─ on SIGTERM: Stop → end registry loop → de-register from admin (5s timeout)
+       → cancel running tasks → http.Server.Shutdown(ctx) (drains callbacks)
 ```
 
 ### 2.2 Design rationale cited from source
@@ -239,9 +239,9 @@ dropping it; the registry call is retried on the next interval, the callback is 
 
 ### 4.5 Shutdown drain
 
-`kill -TERM` during a running task: `Stop` calls `http.Server.Shutdown(ctx)` — the
-callback server drains in-flight HTTP; running task goroutines are not forcibly stopped by the
-starter (no stored cancel sweep on shutdown). Registration removal is POSTed on the way out.
+`kill -TERM` during a running task: `Stop` ends the registry/heartbeat loop, POSTs
+`/api/registry/remove` under a 5s timeout, cancels every running task's context, then calls
+`http.Server.Shutdown(ctx)` so in-flight HTTP callbacks drain.
 
 ---
 

@@ -206,7 +206,7 @@ slow-threshold、service-name/scheme/discovery——见
 
 | Key | 类型 | 默认 | 行为 / 联动 | 配错后果 |
 |-----|------|------|------------|----------|
-| `user` | string | — | DSN user 段。**必填**（无 expr 校验；空值拼出 `":pass@..."`，驱动报认证错误）。 | 启动 ping 认证失败。 |
+| `user` | string | — | DSN user 段。**必填**（无 expr 校验；空值拼出 `":pass@..."`，驱动报认证错误）。 | 首次查询（或 `ping=true` 时启动探测）认证失败。 |
 | `password` | string | — | DSN password 段。**必填**，不做 URL 转义（go-sql-driver 要求对 `:` `/` 等做百分号转义——需自行处理）。 | 认证失败；含特殊字符的密码未转义会破坏解析。 |
 | `db` | string | — | 库名。**必填。** | 首次查询报 `No database selected`（ping 不碰库，能通过）。 |
 | `addr` | string | — | `tcp(...)` 里的 host:port。未设 `service-name` 时**必填**。⚠ 发现模式下 `addr` 是死 key——被发现的 seed 端点替换。 | 两者都不设 → build 报 `one of addr or service-name must be set`。 |

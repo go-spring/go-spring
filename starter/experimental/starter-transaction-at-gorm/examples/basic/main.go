@@ -23,7 +23,6 @@ import (
 
 	"go-spring.org/cloud/experimental/transaction/at"
 	"go-spring.org/cloud/smoke"
-	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	StarterTransactionATGorm "go-spring.org/starter-transaction-at-gorm"
 	"go-spring.org/stdlib/errutil"
@@ -175,7 +174,7 @@ func (s *BankService) undoRows() int64 {
 func main() {
 	gs.Provide(newBankService).As[gs.Rooter]()
 
-	smoke.Run(runTest, "Follow the README commands in another terminal.")
+	smoke.Run(runTest)
 }
 
 // runTest exercises the commit path, the rollback path and the write-write
@@ -227,8 +226,8 @@ func runTest(ctx context.Context, ts *struct {
 	if !errors.Is(err, at.ErrLockConflict) {
 		smoke.Fail("isolation path: want ErrLockConflict, got: %v", err)
 	}
-	_ = s.coord.Rollback(log.RootFields(), xid2)
-	_ = s.coord.Rollback(log.RootFields(), xid)
+	_ = s.coord.Rollback(ctx, xid2)
+	_ = s.coord.Rollback(ctx, xid)
 	fmt.Println("isolation path OK: second global transaction rejected with ErrLockConflict")
 	verifyObservability(ts.ActuatorAddr)
 

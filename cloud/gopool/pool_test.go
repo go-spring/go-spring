@@ -96,8 +96,8 @@ func TestSubmitStatus(t *testing.T) {
 		{"other error", errors.New("boom"), statusError},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := SubmitStatus(tc.err); got != tc.want {
-				t.Fatalf("SubmitStatus(%v) = %q, want %q", tc.err, got, tc.want)
+			if got := submitStatus(tc.err); got != tc.want {
+				t.Fatalf("submitStatus(%v) = %q, want %q", tc.err, got, tc.want)
 			}
 		})
 	}
@@ -137,7 +137,7 @@ func TestOTelObserverEmitsSubmitCounterAndPoolGauges(t *testing.T) {
 
 	// One ok, one overload, then closed after release on io.
 	for _, err := range []error{nil, ErrPoolOverload, ErrPoolClosed} {
-		obs.Submit(context.Background(), "io", SubmitStatus(err))
+		obs.Submit(context.Background(), "io", submitStatus(err))
 	}
 	// PreStop ends every series at once; a second call is a no-op.
 	obs.PreStop(context.Background())

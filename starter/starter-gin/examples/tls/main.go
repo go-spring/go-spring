@@ -72,7 +72,7 @@ func main() {
 	}
 	// Registered so the self-test can be handed the generated files.
 	gs.Provide(func() *certs.Files { return &files }).Name("certFiles")
-	smoke.Run(runTest, "curl --cacert certs/ca.crt --cert certs/client.crt --key certs/client.key https://127.0.0.1:18443/ping")
+	smoke.Run(runTest)
 }
 
 // runTest is given the address spring.gin.tls listens on and the generated

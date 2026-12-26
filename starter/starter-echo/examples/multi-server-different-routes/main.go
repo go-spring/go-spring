@@ -68,7 +68,7 @@ func (adminServer) Build(ctx context.Context, name string, config StarterEcho.Co
 }
 
 func main() {
-	smoke.Run(runTest, "curl http://127.0.0.1:18003/whoami ; curl http://127.0.0.1:18004/whoami")
+	smoke.Run(runTest)
 }
 
 // runTest proves each instance was built by its OWN Server bean; a wrong

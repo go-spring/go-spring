@@ -20,7 +20,6 @@ import (
 	"context"
 	"net/http"
 	"net/url"
-	"reflect"
 	"sort"
 	"strings"
 	"sync"
@@ -54,8 +53,9 @@ type FilterWrapper interface {
 }
 
 // gatewayConfig binds the gateway's routing config under ${spring.gateway}.
-// Routes is dynamic: any standard config refresh rebinds it, and the route table
-// recompiles on the next request (see RouteTable.current).
+// Routes is dynamic: any standard config refresh rebinds it; each route is
+// recompiled lazily when a request reaches it with a different raw value (see
+// RouteTable.routeFor).
 type gatewayConfig struct {
 	Routes     gs.Dync[map[string]RouteRaw] `value:"${routes:=}"`
 	Resilience map[string]policyRaw         `value:"${resilience:=}"`
@@ -68,16 +68,17 @@ type TracingConfig struct {
 	Enabled bool `value:"${enabled:=true}"`
 }
 
-// RouteTable holds the compiled routes and rebuilds them when the bound routes
-// map changes. Matching reads a lock-free atomic snapshot; recompilation only
-// happens when the underlying Dync map is swapped by a config refresh.
+// RouteTable holds one compiled entry per route id. Each route is applied on
+// demand: a request that reaches a route whose raw value changed since it was
+// last compiled recompiles only that route; other routes are unaffected, so
+// config edits converge route by route and a bad route only affects itself.
 type RouteTable struct {
 	ctx context.Context
 	obs Observer
 
 	// Cfg is bound from ${spring.gateway} by field injection after construction.
-	// Its Routes field is a gs.Dync map, so a config refresh swaps the underlying
-	// map and current() recompiles on the next request.
+	// Its Routes field is a gs.Dync map; a config refresh swaps the underlying
+	// map, and Match reads the new raw values directly.
 	Cfg gatewayConfig `value:"${spring.gateway}"`
 
 	// serverAddr mirrors spring.gateway.server.addr (empty when unset) so Init
@@ -87,7 +88,7 @@ type RouteTable struct {
 
 	// Wrappers holds bean-backed filters (jwt-auth, lua) collected by name. It is
 	// populated by field injection after the constructor returns, so route
-	// compilation must be deferred until warmup() runs (see GatewayServer.Run).
+	// compilation is deferred until Init runs (after field injection).
 	Wrappers map[string]FilterWrapper `autowire:"?"`
 
 	// Validators holds the process's security.TokenValidator beans by name
@@ -96,11 +97,20 @@ type RouteTable struct {
 	// built it knowing about the gateway. Injected alongside Wrappers.
 	Validators map[string]security.TokenValidator `autowire:"?"`
 
-	compiled atomic.Pointer[[]*Route]
+	// entries holds *routeEntry by route id. An entry publishes the raw value
+	// it was last compiled (or attempted) from, so the next request compares
+	// RouteRaw values with == and recompiles only on change.
+	entries sync.Map
 
-	mu        sync.Mutex // guards recompilation and lastPtr
-	lastPtr   uintptr    // identity of the last-compiled routes map
-	discovery string     // default backend label (spring.gateway.discovery)
+	// ready reports that warmup validated the initial routes; health reads it.
+	ready atomic.Bool
+
+	// order caches the route match order for the raw map it was built from;
+	// Match validates it against the current raw ids/priorities each request
+	// and rebuilds it only when the route set or a priority changes.
+	order atomic.Pointer[[]routeOrderKey]
+
+	discovery string // default backend label (spring.gateway.discovery)
 
 	// disc is the process's discovery directory, read off the runtime
 	// once by newRouteTable. lb:// upstreams resolve their ${discovery} label
@@ -109,7 +119,8 @@ type RouteTable struct {
 	disc *discovery.Manager
 
 	// execs pools resilience executors by policy name so routes sharing a policy
-	// share breaker/limiter state. Rebuilt on each recompile.
+	// share breaker/limiter state. Built once in warmup: the policies are static
+	// config (not a Dync field).
 	execs map[string]chain.Executor
 
 	// ctr and lbMgr are the governance authorities the container injected. ctr is
@@ -131,33 +142,52 @@ type RouteTable struct {
 	// chains caches the endpoint-selection chain per route id, so a recompile
 	// REUSES the chain it built last time rather than replacing it. Registration
 	// is permanent and one-service-one-chain (see loadbalance.Manager.Chain), so a
-	// fresh chain per route-table edit would either strand the old registration
+	// fresh chain per route edit would either strand the old registration
 	// and pin a discarded chain, or fail as a duplicate.
 	//
 	// A route whose upstream changed (a new target or discovery backend) cannot
 	// repoint its chain: the resolver is a different service and the label is
-	// already registered, so the recompile fails fast and the operator must
-	// restart (or use a new route id). Route edits are operator actions, not a hot
-	// path.
+	// already registered, so the compile fails fast and the operator must
+	// restart (or use a new route id). Route edits are operator actions, not a
+	// hot path.
 	//
 	// Governance changes to a route's SELECTION do not come through here: they
 	// move the label, and the manager rebuilds the registered chain in place,
 	// which the cached pointer follows (see loadbalance.Chain).
-	chains map[string]chainEntry
+	chains   map[string]chainEntry
+	chainsMu sync.Mutex // guards chains across concurrent per-route compiles
 }
 
 // chainEntry is a cached chain plus the upstream identity it was built for, so a
-// recompile can tell reuse from a changed target. Caller holds [RouteTable.mu].
+// compile can tell reuse from a changed target. Caller holds [RouteTable.chainsMu].
 type chainEntry struct {
 	chain   *loadbalance.Chain
 	disc    string
 	service string
 }
 
+// routeSnapshot is the immutable state of one route id: the raw value it was
+// last compiled (or attempted) from, and the last route that compiled
+// successfully (nil if none), which keeps serving if a later edit fails.
+// routeFor swaps the snapshot atomically so the unchanged-route fast path is
+// lock-free and allocation-free.
+type routeSnapshot struct {
+	raw      RouteRaw
+	compiled *Route
+}
+
+// routeEntry is one route's published snapshot plus the mutex that serializes
+// compilation when the raw value changes.
+type routeEntry struct {
+	mu   sync.Mutex
+	snap atomic.Pointer[routeSnapshot]
+}
+
 // newRouteTable builds the table. Config (Cfg) and bean-backed filters (Wrappers)
 // are populated by field injection after the constructor returns, so route
-// compilation is deferred to warmup() — called from GatewayServer.Run — where a
-// bad initial config fails startup. The discovery directory comes off the center
+// compilation is deferred to Init — wired via .Init on the bean definition — where a
+// bad initial config fails startup. After Init, routes changed by a config
+// refresh are recompiled lazily per route as requests reach them. The discovery directory comes off the center
 // (see the center note below): it is the container's named Discovery backends,
 // discovery directory (optional: an app with no backend bean gets an empty one,
 // whose lookups miss, and any lb:// upstream then fails to compile with the
@@ -217,109 +247,169 @@ func (t *RouteTable) limiterFor(kind string) (routeLimiter, bool) {
 	}, true
 }
 
-// Init runs after field injection. It warns when routes are configured but the
-// gateway server is not (spring.gateway.server.addr unset): the server bean is
-// conditionally registered on that key, so such routes are never served — an
-// easily missed misconfiguration that is otherwise silent.
+// Init runs after field injection: it warns when routes are configured but the
+// gateway server is not (spring.gateway.server.addr unset) and then compiles the
+// initial routes. Compiling here rather than in GatewayServer.Run keeps the
+// table independent of the conditional server bean, so readiness and health do
+// not stay false forever when no addr is configured, and a bad initial config
+// fails wiring regardless.
 func (t *RouteTable) Init() error {
 	raw := t.Cfg.Routes.Value()
-	if t.serverAddr != "" || len(raw) == 0 {
-		return nil
-	}
-	ids := make([]string, 0, len(raw))
-	for id := range raw {
-		ids = append(ids, id)
-	}
-	sort.Strings(ids)
-	log.Warn(t.ctx, log.TagAppDef, "gateway: routes configured but spring.gateway.server.addr is not set, they will not be served",
-		log.Int("routes", len(ids)),
-		log.String("ids", strings.Join(ids, ", ")))
-	return nil
-}
-
-// warmup compiles the initial route table. It runs after the Wrappers field has
-// been injected, so bean-backed filters resolve; any error fails startup.
-func (t *RouteTable) warmup() error {
-	t.discovery = t.Cfg.Discovery
-	return t.recompile(t.Cfg.Routes.Value())
-}
-
-// current returns the live compiled routes, recompiling first if a config
-// refresh has swapped in a new routes map. The cheap fast path is a single
-// atomic load plus a pointer compare; recompilation is rare (only on refresh).
-func (t *RouteTable) current() []*Route {
-	raw := t.Cfg.Routes.Value()
-	if reflect.ValueOf(raw).Pointer() != atomic.LoadUintptr(&t.lastPtr) {
-		if err := t.recompile(raw); err != nil {
-			// Keep serving the previous table: a bad hot edit must never take the
-			// gateway down. Surface it loudly via log + metric.
-			t.obs.ReloadError(t.ctx)
-			log.Error(t.ctx, log.TagAppDef, err, "gateway: route reload failed, keeping previous table")
-			// Adopt the pointer so we do not retry the same broken map every request.
-			atomic.StoreUintptr(&t.lastPtr, reflect.ValueOf(raw).Pointer())
+	if t.serverAddr == "" && len(raw) > 0 {
+		ids := make([]string, 0, len(raw))
+		for id := range raw {
+			ids = append(ids, id)
 		}
+		sort.Strings(ids)
+		log.Warn(t.ctx, log.TagAppDef, "gateway: routes configured but spring.gateway.server.addr is not set, they will not be served",
+			log.Int("routes", len(ids)),
+			log.String("ids", strings.Join(ids, ", ")))
 	}
-	if p := t.compiled.Load(); p != nil {
-		return *p
-	}
-	return nil
+	return t.warmup()
 }
 
-// Match returns the first route whose predicates all accept req, or nil.
-func (t *RouteTable) Match(req *http.Request) *Route {
-	for _, r := range t.current() {
-		if r.match(req) {
-			return r
-		}
-	}
-	return nil
+// routeOrderKey is one route's placement in the match order.
+type routeOrderKey struct {
+	id   string
+	prio int
 }
 
-// recompile builds a fresh compiled route slice from raw and atomically swaps it
-// in. On any error it leaves the current table untouched and returns the error.
-// Routes are ordered by descending priority, ties broken by ascending id — the
-// historical id-sorted order, which stays the documented default when priority
-// is unset.
-func (t *RouteTable) recompile(raw map[string]RouteRaw) error {
-	t.mu.Lock()
-
-	execs, err := t.buildExecutors()
-	if err != nil {
-		t.mu.Unlock()
-		return err
-	}
-
-	type keyed struct {
-		id   string
-		prio int
-	}
-	keys := make([]keyed, 0, len(raw))
+// sortedRouteKeys orders routes by descending priority, ties broken by
+// ascending id — the historical id-sorted order, which stays the documented
+// default when priority is unset.
+func sortedRouteKeys(raw map[string]RouteRaw) []routeOrderKey {
+	keys := make([]routeOrderKey, 0, len(raw))
 	for id, r := range raw {
-		keys = append(keys, keyed{id: id, prio: r.Priority})
+		keys = append(keys, routeOrderKey{id: id, prio: r.Priority})
 	}
-	sort.SliceStable(keys, func(i, j int) bool {
+	sort.Slice(keys, func(i, j int) bool {
 		if keys[i].prio != keys[j].prio {
 			return keys[i].prio > keys[j].prio
 		}
 		return keys[i].id < keys[j].id
 	})
+	return keys
+}
 
-	routes := make([]*Route, 0, len(keys))
+// orderMatches reports whether keys is still the match order for raw: same
+// route ids and same priorities. Other raw fields do not affect ordering.
+func orderMatches(keys []routeOrderKey, raw map[string]RouteRaw) bool {
+	if len(keys) != len(raw) {
+		return false
+	}
 	for _, k := range keys {
-		id := k.id
-		rt, err := t.compileRoute(id, raw[id], execs)
-		if err != nil {
-			t.mu.Unlock()
-			return errutil.Explain(err, "route %q", id)
+		r, ok := raw[k.id]
+		if !ok || r.Priority != k.prio {
+			return false
 		}
-		routes = append(routes, rt)
+	}
+	return true
+}
+
+// routeOrder returns the match order for raw, reusing the cached order when raw
+// still has the same ids and priorities, and rebuilding it otherwise. A rebuild
+// also drops entries of routes that no longer exist in raw.
+func (t *RouteTable) routeOrder(raw map[string]RouteRaw) []routeOrderKey {
+	if p := t.order.Load(); p != nil && orderMatches(*p, raw) {
+		return *p
+	}
+	keys := sortedRouteKeys(raw)
+	t.order.Store(&keys)
+	t.entries.Range(func(id, _ any) bool {
+		if _, ok := raw[id.(string)]; !ok {
+			t.entries.Delete(id)
+		}
+		return true
+	})
+	return keys
+}
+
+// warmup validates and compiles every initial route. It runs after the Wrappers
+// field has been injected, so bean-backed filters resolve; any error fails
+// startup. The compiled entries are cached for the first requests.
+func (t *RouteTable) warmup() error {
+	t.discovery = t.Cfg.Discovery
+	execs, err := t.buildExecutors()
+	if err != nil {
+		return err
+	}
+	t.execs = execs
+
+	raw := t.Cfg.Routes.Value()
+	order := sortedRouteKeys(raw)
+	t.order.Store(&order)
+	for _, k := range order {
+		rt, err := t.compileRoute(k.id, raw[k.id], execs)
+		if err != nil {
+			return errutil.Explain(err, "route %q", k.id)
+		}
+		e := &routeEntry{}
+		e.snap.Store(&routeSnapshot{raw: raw[k.id], compiled: rt})
+		t.entries.Store(k.id, e)
+	}
+	t.ready.Store(true)
+	return nil
+}
+
+// routeFor returns the compiled route for id, compiling raw only when it differs
+// from the raw value this route last compiled (or attempted) with. The unchanged
+// fast path is a lock-free snapshot load plus a RouteRaw compare; only a changed
+// route takes the entry lock to compile. A failed compile is remembered for that
+// raw value, so requests do not retry it; the route's previous compiled version,
+// if any, keeps serving. Returns nil when the route has never compiled
+// successfully.
+func (t *RouteTable) routeFor(id string, raw RouteRaw) *Route {
+	v, ok := t.entries.Load(id)
+	if !ok {
+		v, _ = t.entries.LoadOrStore(id, &routeEntry{})
+	}
+	e := v.(*routeEntry)
+	if s := e.snap.Load(); s != nil && s.raw == raw {
+		return s.compiled
 	}
 
-	t.compiled.Store(&routes)
-	t.execs = execs
-	atomic.StoreUintptr(&t.lastPtr, reflect.ValueOf(raw).Pointer())
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if s := e.snap.Load(); s != nil && s.raw == raw {
+		return s.compiled
+	}
 
-	t.mu.Unlock()
+	var prev *Route
+	if s := e.snap.Load(); s != nil {
+		prev = s.compiled
+	}
+	rt, err := t.compileRoute(id, raw, t.execs)
+	if err != nil {
+		t.obs.ReloadError(t.ctx)
+		if prev != nil {
+			log.Error(t.ctx, log.TagAppDef, err,
+				"gateway: route compile failed, keeping previous route", log.String("route", id))
+		} else {
+			log.Error(t.ctx, log.TagAppDef, err,
+				"gateway: route compile failed, route unavailable", log.String("route", id))
+		}
+		e.snap.Store(&routeSnapshot{raw: raw, compiled: prev})
+		return prev
+	}
+	e.snap.Store(&routeSnapshot{raw: raw, compiled: rt})
+	return rt
+}
+
+// Match returns the first route whose predicates all accept req, or nil. Only
+// routes whose raw value changed are recompiled, and only when the request
+// reaches them, so a config edit's cost lands on the requests that use it and a
+// bad route cannot keep the others from taking effect.
+func (t *RouteTable) Match(req *http.Request) *Route {
+	raw := t.Cfg.Routes.Value()
+	for _, k := range t.routeOrder(raw) {
+		r := t.routeFor(k.id, raw[k.id])
+		if r == nil {
+			continue
+		}
+		if r.match(req) {
+			return r
+		}
+	}
 	return nil
 }
 

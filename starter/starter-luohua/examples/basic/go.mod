@@ -8,7 +8,7 @@ require (
 	go-spring.org/cloud v0.0.0
 	go-spring.org/spring v1.3.4
 	go-spring.org/starter-gin v0.0.0
-	go-spring.org/starter-http-server v0.0.0
+	go-spring.org/starter-http v0.0.0
 	go-spring.org/starter-luohua v0.0.0
 	go-spring.org/stdlib v0.1.7
 )
@@ -80,7 +80,7 @@ replace (
 	go-spring.org/log => ../../../../log
 	go-spring.org/spring => ../../../../spring
 	go-spring.org/starter-gin => ../../../starter-gin
-	go-spring.org/starter-http-server => ../../../starter-http-server
+	go-spring.org/starter-http => ../../../starter-http
 	go-spring.org/starter-luohua => ../..
 	go-spring.org/starter-otel => ../../../starter-otel
 	go-spring.org/stdlib => ../../../../stdlib

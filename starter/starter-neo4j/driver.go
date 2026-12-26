@@ -49,12 +49,12 @@ import (
 // — not the raw neo4j.DriverWithContext, so a driver takes part in the type the
 // rest of the ecosystem sees and future wrapper capabilities are reachable from
 // it. It returns the client COMPLETE: the wrapper derives the service label from
-// the Config it is handed, so the driver fixes identity here; center is the
-// container's runtime (carrying the resilience/fault/loadbalance
-// authorities and the discovery directory), which [NewClient] applies while
-// building. Nothing patches the client afterwards.
+// the Config it is handed, so the driver fixes identity here; runtime carries
+// the container's facilities (the resilience/fault/loadbalance authorities and
+// the discovery directory), which [NewClient] applies while building. Nothing
+// patches the client afterwards.
 //
-// center is one object rather than a parameter per capability so this interface
+// runtime is one object rather than a parameter per capability so this interface
 // — which every company driver implements — stays stable as capabilities are
 // added. A driver that has no use for one of its facilities simply ignores it.
 //
@@ -64,7 +64,7 @@ import (
 //
 // The entry's ${discovery} label rides on the config (config.Discovery, cited by the
 // entry itself): the driver resolves the backend it names from
-// center.Directory itself, failing construction when an entry routes by
+// runtime.Directory itself, failing construction when an entry routes by
 // service-name and the label names no bean.
 //
 // name is the config entry's key (spring.neo4j.<name>), passed as an argument rather
@@ -87,7 +87,7 @@ type DefaultDriver struct{}
 //
 // When in-process discovery applies (a service name is set and the process is
 // not in mesh mode), the discovery backend the entry's ${discovery} label names
-// is resolved from center.Directory and ONE eligible endpoint is picked as the
+// is resolved from runtime.Directory and ONE eligible endpoint is picked as the
 // routing driver's SEED address and spliced into the URI host. This is seed
 // resolution, not load balancing: the pool is built over that address for the
 // driver's lifetime, and every later address decision belongs to the driver's

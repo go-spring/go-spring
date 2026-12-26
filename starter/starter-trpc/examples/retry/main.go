@@ -85,7 +85,7 @@ func (s *GreetServiceImpl) Hedge(ctx context.Context, req *greet.GreetRequest) (
 }
 
 func main() {
-	smoke.Run(runTest, "Follow the README commands in another terminal.")
+	smoke.Run(runTest)
 }
 
 // runTest self-asserts the retried call and the hedged call. It is given the

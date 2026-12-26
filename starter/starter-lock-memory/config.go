@@ -20,10 +20,11 @@ import "time"
 
 // Config binds one in-process lock instance under
 // "spring.lock.<name>" with `backend=memory`. Besides the backend value it
-// carries only the keys every lock backend accepts — the startup probe and
-// the health switch — so switching an instance to memory is a one-value
-// change. Timing comes from the per-acquire [lock.Option] values like on
-// every other backend.
+// carries the startup probe and health switch (the same two keys the etcd,
+// consul and redis lock starters accept; lock-k8s does not expose them), so
+// switching such an instance to memory is a one-value change. Timing comes
+// from the per-acquire [lock.Option] values; memory has no starter-level `ttl`
+// key, unlike etcd, consul and redis.
 type Config struct {
 	// Backend names this instance's implementation; only backend=memory entries
 	// are claimed by this starter.

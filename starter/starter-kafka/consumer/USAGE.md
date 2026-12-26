@@ -33,7 +33,7 @@ NewConsumer
      application handler with recover + optional middleware
 
 Run  — waits for the readiness signal, then polls until ctx is cancelled or
-       Stop is called. Both exits run the same once-guarded cleanup: stop the
+       Stop is called. Run only starts and blocks; the once-guarded cleanup belongs to Stop: stop the
        poll loop and close the client; Stop is therefore idempotent. It returns
        nil because the client has no close error.
 ```

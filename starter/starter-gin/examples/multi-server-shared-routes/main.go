@@ -68,7 +68,7 @@ func (appServer) Build(ctx context.Context, name string, config StarterGin.Confi
 }
 
 func main() {
-	smoke.Run(runTest, "curl http://127.0.0.1:8001/echo/gin ; curl http://127.0.0.1:8002/greet?name=world")
+	smoke.Run(runTest)
 }
 
 // runTest walks both instances' routes; fail exits non-zero.

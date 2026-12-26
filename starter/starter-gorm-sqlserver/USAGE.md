@@ -244,7 +244,7 @@ Keys under `spring.gorm.<name>.*`. Common keys (10) and wrapper `observability`:
 |-----|------|---------|---------------------|------------------------------|
 | `user` / `password` | string | — **required** (no default in tag) | Query-escaped into the DSN userinfo. | Missing → bind error at startup. |
 | `host` | string | "" | Dialed when no `service-name`. ⚠ One of `host`/`service-name` is mandatory (build guard, starter.go:64-66). | Both empty → instance fails fast with "one of host or service-name must be set". |
-| `port` | string | 1433 | String, appended after `:`. | Wrong port → startup ping fails within `ping-timeout`. |
+| `port` | string | 1433 | String, appended after `:`. | Wrong port → connection failure on the first query (or the startup probe with `ping=true`, bounded by `ping-timeout`). |
 | `db` | string | — **required** | DSN `database=` parameter. | Missing → bind error. |
 | `dial-timeout` | duration | 0 | → DSN `dial+timeout=<seconds>` (integer seconds; sub-second values **round up** to 1s — truncation to 0 would mean "no timeout"). 0 = driver default. | Too low → intermittent dial timeouts on loaded networks. |
 | `connect-timeout` | duration | 0 | → DSN `connection+timeout=<seconds>` (same round-up rule). 0 = driver default. SQL Server has no DSN read/write timeout — per-op deadlines go through `WithContext` + governance. | Too low → login timeouts under load. |
@@ -282,7 +282,7 @@ validates.
 spring.gorm.primary.tls.enabled=true
 ```
 
-3. `go run .` → startup ping fails within `ping-timeout` with a TLS trust error
+3. `go run .` → the first query fails with a TLS trust error (with `ping=true` the startup probe fails within `ping-timeout`)
    (certificate signed by unknown authority).
 4. Add trust (either fixes it):
 
@@ -331,7 +331,7 @@ logger (routed through go-spring.org/log, TagAppDef, plain-text body).
 |---------|--------------|-----|
 | Startup fails: "one of host or service-name must be set" | both empty | set one (build guard, starter.go:64-66). |
 | Startup ping timeout against a healthy host | server still initializing (mssql image is slow) | rely on the compose healthcheck, not the open port. |
-| TLS trust error at startup | `tls.enabled=true` without `insecure-skip-verify`/`ca-file` | add trust or disable encrypt (§4.1). |
+| TLS trust error on the startup probe (`ping=true`) or first query | `tls.enabled=true` without `insecure-skip-verify`/`ca-file` | add trust or disable encrypt (§4.1). |
 | Expecting mTLS, client never presents a cert | `tls.cert-file`/`key-file` are not bound | not expressible via the DSN; needs a custom connector. |
 | Cert hostname mismatch with discovery dummies | the discovery-resolved address is not the name in the certificate | set `tls.server-name` to the certificate's name (→ `hostNameInCertificate`). |
 | Discovery instance never connects | backend label mismatch (`discovery` key) or service not registered | check the bean name vs config; resolver errors log at startup. |

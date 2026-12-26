@@ -45,6 +45,12 @@ type Client struct {
 	// methods.
 	client.Client
 
+	// raw is the ungoverned probe client: a second SDK client dialed without
+	// the guard interceptors, so HealthCheck bypasses governance by
+	// construction. gRPC installs interceptors per connection at dial time, so
+	// this is the only way to keep a probe road that never enters the guard.
+	raw client.Client
+
 	// cfg is the connection config, retained for the resilience service label.
 	cfg Config
 
@@ -64,50 +70,71 @@ func (o *Client) SetCallWrapper(wrap func(InnerCall) InnerCall) {
 }
 
 // NewClient builds a complete Client — connection, identity, guard and
-// governance — from cfg and the container's facilities. It dials the Milvus
-// connection itself: the guard is a gRPC interceptor chain carried on the dial
-// options (see guard.go), and dial options are fixed the moment the SDK client
-// is created, so the ordering "install the guard, then dial" is this
-// constructor's to own. That is also why the guard slot stays private — an
-// exported seam taking an unexported *guardSlot could not be called from
-// outside the package, so it would be an exported name in appearance only.
+// governance — from cfg and the container's facilities. Construction does not
+// dial: the SDK clients are built with grpc.WithBlock() dropped and
+// DisableConn set, so gRPC connects lazily on the first RPC (the SDK's
+// constructor Connect handshake is skipped). The guard is a gRPC interceptor
+// chain carried on the dial options (see guard.go), and dial options are fixed
+// the moment the SDK client is created, so the ordering "install the guard,
+// then dial" is this constructor's to own. That is also why the guard slot
+// stays private — an exported seam taking an unexported *guardSlot could not
+// be called from outside the package, so it would be an exported name in
+// appearance only.
 //
-// center carries the container's facilities (see [outbound.Runtime]), and is
+// runtime carries the container's facilities (see [outbound.Runtime]), and is
 // applied HERE so a Client cannot exist half-assembled: there is no Init step,
 // no later patching, and nothing the container has to remember to call. A
 // hand-built client must supply a [outbound.Runtime] over a
-// [resilience.Manager]: [outbound.Runtime.ResilienceClient] is required, so a nil
-// center is a construction error — [outbound.Runtime.ExecutorFor] panics —
+// [resilience.Manager]: [outbound.Runtime.ExecutorFor] is required, so a nil
+// runtime is a construction error — [outbound.Runtime.ExecutorFor] panics —
 // never a graceful downgrade to an unprotected client.
 //
 // The executor is resolved through [outbound.Runtime.ExecutorFor] and handed
-// to the slot before any RPC can flow, so every subsequent call — the caller's
-// startup probe included — already runs under the guard. The manager resolves
-// its backing executor lazily, on each Execute, so the call order relative to
-// the center's wiring is irrelevant.
+// to the slot before any RPC can flow, so every subsequent business call
+// already runs under the guard. The probe gets its own unguarded SDK connection
+// (raw) for [HealthCheck]. The manager resolves its backing executor lazily, on
+// each Execute, so the call order relative to the runtime's wiring is irrelevant.
 func NewClient(ctx context.Context, cfg Config, runtime *outbound.Runtime) (*Client, error) {
-	slot := &guardSlot{}
-	raw, err := client.NewClient(ctx, client.Config{
-		Address:     cfg.Addr,
-		Username:    cfg.Username,
-		Password:    cfg.Password,
-		DBName:      cfg.Database,
-		DialOptions: guardDialOptions(slot),
-	})
+	sdkCfg := client.Config{
+		Address:  cfg.Addr,
+		Username: cfg.Username,
+		Password: cfg.Password,
+		DBName:   cfg.Database,
+		// Both SDK clients are built without dialing: lazyDialOptions drops
+		// grpc.WithBlock() and DisableConn skips the SDK's constructor Connect
+		// RPC, so construction never blocks on an unavailable backend; gRPC
+		// connects lazily on the first RPC. The probe client still gets the
+		// SDK's default options and auth metadata but no guard interceptors.
+		DisableConn: true,
+		DialOptions: lazyDialOptions(),
+	}
+	probe, err := client.NewClient(ctx, sdkCfg)
 	if err != nil {
+		return nil, errutil.Explain(err, "milvus: create probe client")
+	}
+	slot := &guardSlot{}
+	sdkCfg.DialOptions = guardDialOptions(slot)
+	cl, err := client.NewClient(ctx, sdkCfg)
+	if err != nil {
+		_ = probe.Close()
 		return nil, errutil.Explain(err, "milvus: create client")
 	}
 	service := label.ServiceLabel("milvus", cfg.Addr)
 	exec := runtime.ExecutorFor("milvus", service, nil, cfg.TimeoutRetry)
 	slot.apply(NewGuardCall(NewRawCall(), exec, service), runtime.Traffic)
-	return &Client{Client: raw, cfg: cfg, slot: slot}, nil
+	return &Client{Client: cl, raw: probe, cfg: cfg, slot: slot}, nil
 }
 
 // Destroy releases the resilience executor (if governance was applied) and
-// closes the connection. It is the gs destroy method.
+// closes both connections (governed and raw probe). It is the gs destroy
+// method.
 func (o *Client) Destroy() error {
 	if c, _ := o.slot.load(); c != nil {
 		_ = c.Release(true)
 	}
-	return o.Close()
+	err := o.Close()
+	if perr := o.raw.Close(); err == nil {
+		err = perr
+	}
+	return err
 }

@@ -51,11 +51,11 @@ func init() {
 	gs.Provide(func(g *Greeter, shared *service.ServiceConf) StarterGoZeroREST.Server {
 		return &restServer{g: g, shared: shared}
 	},
-		gs.TagArg("?")).Name("go-zero-rest")
+		gs.IndexArg(1, gs.TagArg("?"))).Name("go-zero-rest")
 	gs.Provide(func(g *Greeter, shared *service.ServiceConf) StarterGoZeroZRPC.Server {
 		return &zrpcServer{g: g, shared: shared}
 	},
-		gs.TagArg("?")).Name("go-zero-zrpc")
+		gs.IndexArg(1, gs.TagArg("?"))).Name("go-zero-zrpc")
 }
 
 // restServer builds the native RestConf with the shared ServiceConf applied,
@@ -132,7 +132,7 @@ func (s *greetingService) Greet(_ context.Context, req *wrapperspb.StringValue) 
 }
 
 func main() {
-	smoke.Run(runTest, "curl 'http://127.0.0.1:8888/greet?name=world' && grpcurl -plaintext localhost:8081 grpc.health.v1.Health/Check")
+	smoke.Run(runTest)
 }
 
 // The parameter is what the self-test is given: the addresses the

@@ -65,7 +65,7 @@ func init() {
 			// governance are applied while the Driver builds it, and Destroy tears
 			// down the executor. The entry's ${discovery} label is bound directly
 			// on the config (there is no family-wide fallback) and resolved against
-			// the center's discovery directory.
+			// the runtime's discovery directory.
 			// The Driver param (index 3) is selected by the entry's ${driver} key:
 			// unset → the single Driver bean (an error when more than one is
 			// registered — then name the one to use); set → that bean name, and
@@ -113,19 +113,18 @@ func init() {
 // The entry's ${discovery} label is bound directly on the config (there is no
 // family-wide fallback); the driver resolves the backend it names itself.
 //
-// center is the runtime the container injects (nil in a standalone,
-// non-gs call) — the family's sole injection point; the ctor hands the center
-// straight to the driver, which passes it to [NewClient]: the client is
-// assembled complete in one step, with the resilience manager required: the
-// container supplies it via the runtime, so a center without one fails
-// at construction.
+// runtime carries the container's facilities — the family's sole injection
+// point; the container injects it directly, and the ctor hands it straight to
+// the driver, which passes it to [NewClient]: the client is assembled complete
+// in one step, with the resilience manager required: the container supplies it
+// via the runtime, so a runtime without one fails at construction.
 func newClient(ctx *gs.ContextProvider, name string, c Config, d Driver,
 	runtime *outbound.Runtime) (*Client, error) {
 	// When in-process discovery owns the node list, a configured addresses list
 	// can never take effect — say so instead of dropping it silently. (In mesh
 	// mode the sidecar owns discovery, so it is the service-name that is
 	// ignored; that is the documented, shared-config case and stays quiet.)
-	if runtime != nil && runtime.UsesDiscovery(c.ServiceName) && len(c.Addresses) > 0 {
+	if runtime.UsesDiscovery(c.ServiceName) && len(c.Addresses) > 0 {
 		addresses := make([]string, 0, len(c.Addresses))
 		for _, a := range c.Addresses {
 			addresses = append(addresses, netutil.RedactURL(a))

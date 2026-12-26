@@ -105,7 +105,7 @@ func (s *echoService) Echo(ctx context.Context, req *echo.EchoRequest) (*echo.Ec
 }
 
 func main() {
-	smoke.Run(runTest, "etcdctl --endpoints=127.0.0.1:2379 get /gsvc --prefix --keys-only")
+	smoke.Run(runTest)
 
 	// smoke.Run has stopped both servers, which deregisters them.
 	registry.AssertDeregistered(serviceName)

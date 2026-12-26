@@ -22,6 +22,6 @@ go run . -concurrency=32 -duration=10s       # or run directly against a SQL Ser
   (upper + lower + digit). The `db=master` uses the built-in system database so
   no extra CREATE DATABASE step is needed.
 - Connection keys (`spring.gorm.load.*`) live under the instance
-  prefix; `resilience.*` is a top-level absolute property ref shared across all starters.
+  prefix.
 - SQL Server is slow to bootstrap in docker (the watchdog in `check.sh` allows
   90s; the TCP-wait loop allows 60s of retries).

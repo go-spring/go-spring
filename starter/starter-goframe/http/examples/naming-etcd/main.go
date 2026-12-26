@@ -87,7 +87,7 @@ func (apiServer) Build(ctx context.Context, name string, config StarterGoFrameHT
 }
 
 func main() {
-	smoke.Run(runTest, "etcdctl --endpoints=127.0.0.1:2379 get /gsvc --prefix --keys-only")
+	smoke.Run(runTest)
 
 	// smoke.Run has stopped the server, which deregisters it.
 	registry.AssertDeregistered(serviceName)

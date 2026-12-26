@@ -114,7 +114,7 @@ func (p *GreetProvider) Greet(ctx context.Context, req *greet.GreetRequest) (*gr
 }
 
 func main() {
-	smoke.Run(runTest, "Follow the README commands in another terminal.")
+	smoke.Run(runTest)
 }
 
 // runTest dials the served server directly (no registry) and asserts the

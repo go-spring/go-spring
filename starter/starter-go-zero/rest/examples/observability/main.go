@@ -83,7 +83,7 @@ func greet(w http.ResponseWriter, r *http.Request) {
 }
 
 func main() {
-	smoke.Run(runTest, "curl 127.0.0.1:9104/metrics")
+	smoke.Run(runTest)
 }
 
 // The parameter is what the self-test is given: the address the

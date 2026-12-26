@@ -28,7 +28,7 @@ newConsumer
   4. 构建 inbound handle；用 recover 与可选 middleware 包装应用唯一的 handler
 
 Run —— 就绪信号后按 selector TAG * Subscribe 每个 topic，再 Start，然后阻塞到
-       ctx 取消或 Stop 被调用。两条退出路径走同一个 once 保护的清理：取消等待并
+       ctx 取消或 Stop 被调用。Run 只负责启动与阻塞；once 保护的清理归 Stop：取消等待并
        Shutdown push consumer；因此 Stop 可重入并返回 Shutdown 错误。
 ```
 

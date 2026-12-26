@@ -75,7 +75,7 @@ func register(s *gtcp.Server) {
 }
 
 func main() {
-	smoke.Run(runTest, "nc 127.0.0.1 8003   # type a line, get it echoed back")
+	smoke.Run(runTest)
 
 	// smoke.Run returns after the container has shut down.
 	smoke.AssertPortClosed(appAddr)

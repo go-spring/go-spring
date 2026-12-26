@@ -23,12 +23,12 @@ import (
 	"time"
 
 	"go-spring.org/cloud/security"
-	StarterHTTPServer "go-spring.org/starter-http-server"
+	StarterHTTPServer "go-spring.org/starter-http/server"
 	StarterLuohua "go-spring.org/starter-luohua"
 )
 
 // TestHTTPGuardedRoute exercises luohua's identity through the real
-// starter-http-server security shell over HTTP: no token → 401, wrong authority
+// starter-http/server security shell over HTTP: no token → 401, wrong authority
 // → 403, a luohua token with the right authority → 200 with the subject. It is
 // the net/http-family counterpart of router_test.go's gin TestGuardedRoute and
 // proves luohua's company token scheme feeds every go-spring HTTP family shell.

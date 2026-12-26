@@ -49,7 +49,7 @@ import (
 	"net/http"
 
 	"go-spring.org/spring/gs"
-	StarterHTTPServer "go-spring.org/starter-http-server"
+	StarterHTTPServer "go-spring.org/starter-http/server"
 )
 
 // Driver 负责装配 net/http server：starter 的标准装配，再在它的 mux 上挂路由。
@@ -118,7 +118,7 @@ import (
 
 	"go-spring.org/spring/gs"
 	"context"
-	StarterHTTPServer "go-spring.org/starter-http-server"
+	StarterHTTPServer "go-spring.org/starter-http/server"
 )
 
 func init() {

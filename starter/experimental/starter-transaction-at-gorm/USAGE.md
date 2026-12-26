@@ -100,8 +100,9 @@ func newBankService(coord at.Coordinator, lock at.GlobalLock) (*BankService, err
     if err := accountDB.AutoMigrate(&account{}); err != nil { return nil, err }
     if err := stockDB.AutoMigrate(&stock{}); err != nil { return nil, err }
 
-    // Enrollment step 1: the AT tables — at_undo_log and, for the optional
-    // global log, at_global_log (fail-fast).
+    // Enrollment step 1: the AT undo table at_undo_log (fail-fast). The
+    // optional global log uses starter-transaction-gorm's transaction_logs;
+    // migrate that with transaction-gorm's Migrate when using its Store.
     if err := StarterTransactionATGorm.Migrate(accountDB); err != nil { return nil, err }
     if err := StarterTransactionATGorm.Migrate(stockDB); err != nil { return nil, err }
 
@@ -114,8 +115,10 @@ func newBankService(coord at.Coordinator, lock at.GlobalLock) (*BankService, err
     // Optional: persist the coordinator's global log (branches + phase-two
     // decision). Contribute it as a bean BEFORE the coordinator is built; with it,
     // startup recovery replays the recorded decision instead of always rolling
-    // back. Required when the database is shared between processes.
-    // gs.Provide(func() transaction.Store { return StarterTransactionATGorm.NewStore(accountDB) })
+    // back. Required when the database is shared between processes. Use
+    // starter-transaction-gorm's model-neutral store (migrate transaction_logs
+    // first with tgorm.Migrate):
+    // gs.Provide(func() transaction.Store { return tgorm.NewGormStore(accountDB) })
 
     if err := accountDB.Create(&account{ID: 1, Balance: 100}).Error; err != nil { return nil, err }
     if err := stockDB.Create(&stock{ID: 1, Count: 10}).Error; err != nil { return nil, err }
@@ -170,7 +173,7 @@ spring.transaction.at.enabled=true
 # almost nothing — without starter-otel (the global tracer is then a no-op).
 
 # Startup crash recovery. With a transaction.Store bean the coordinator first
-# replays each global transaction's recorded decision (at_global_log); then the
+# replays each global transaction's recorded decision (transaction_logs); then the
 # Runner scans every enrolled database's at_undo_log and rolls back whatever
 # remains. Set false only when recovery is handled externally.
 spring.transaction.at.recover-on-start=true
@@ -216,7 +219,7 @@ gs.Run()
   │  per database — enrollment is CODE wiring, invisible in configuration; the
   │  plugin registers the handle for the recovery scan (plugin.go Initialize)
   └─ recovery Runner: with a Store, first replays each global transaction's
-     recorded decision (at_global_log); then scans each enrolled database's
+     recorded decision (transaction_logs); then scans each enrolled database's
      at_undo_log for whatever remains (§4.3); no server, no port
 ```
 
@@ -282,7 +285,7 @@ top-level absolute keys under that prefix. Verified against
 | Key | Type | Default | Behavior / interactions | Misconfiguration consequence |
 |-----|------|---------|-------------------------|------------------------------|
 | `spring.transaction.at.enabled` | bool | `true` | `OnProperty(...).HavingValue("true").MatchIfMissing()` (starter.go:70). `false` contributes neither bean — import without assembly. | `false` → autowiring `at.Coordinator`/`at.GlobalLock` fails at container assembly (no such bean); runtime writes run without capture, silently non-AT. |
-| `spring.transaction.at.recover-on-start` | bool | `true` | Registers the crash-recovery gs.Runner (starter.go, recovery.go). At startup it first replays the coordinator's recorded decisions (`at_global_log`, when a Store bean is contributed), then scans every AT-enrolled database's `at_undo_log` and rolls back whatever remains (see §4.3). | `false` → orphaned undo logs from a crash are NOT replayed: `at_undo_log` keeps growing and phase-one business changes stay applied until reconciled manually. |
+| `spring.transaction.at.recover-on-start` | bool | `true` | Registers the crash-recovery gs.Runner (starter.go, recovery.go). At startup it first replays the coordinator's recorded decisions (`transaction_logs`, when a Store bean is contributed), then scans every AT-enrolled database's `at_undo_log` and rolls back whatever remains (see §4.3). | `false` → orphaned undo logs from a crash are NOT replayed: `at_undo_log` keeps growing and phase-one business changes stay applied until reconciled manually. |
 
 No enum keys; no coupled keys. Note the *enrollment* knobs (resource id, which databases
 join) are **code, not configuration** — see §6.

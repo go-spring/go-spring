@@ -48,4 +48,4 @@
 - 交付之前自己扫一遍「第二 owner」，也就是同一个事实是不是还有别处持有。每次改动之后，主动提出下一步可以简化什么。判断错了就直接认。
 - `TODO-*`、`temp/` 这类工作文档只留在工作区，不提交。`git add` 只加已跟踪的文件，或者逐文件确认。
 - 构建和测试的范围要限制在 diff 触及的模块里，也就是 `git diff --name-only` 列出来的文件所在的模块目录。如果改动了 Driver 或者注册的接缝，那么就再加上 `contrib/conformance`。diff 触及的示例要通过它自己的冒烟脚本来验证，也就是跑一遍 `scripts/check-examples.sh <dir|glob>`。只有三种情况才跑全量的 `scripts/check-build-all.sh` 和 `check-all.sh`，分别是改动跨了共享内核、动了 `go.mod` 或者 `go.work` 的版本、用户要求跑。共享内核指的是 `spring/gs`、`cloud/governance`、`cloud/discovery`、`cloud/traffic`、`cloud/observability` 和 `stdlib`。全量跑一遍大约要 15 分钟，所以永远不拿它当默认选项（2026-12-18）。
-- 在 2026-12-18 之前就已经失败的项不算回归，所以不要跑，也不要当成新问题来报，这样的项目前只有 `starter-grpc-client` 的 `TestPicker_RotatesAndEvictsFailingInstance`。`scripts/check-observability.sh` 目前不在 `check-all.sh` 里，因为它的规则还没跟上现在的装配，它匹配的那些形状在 2026-12-08 之前就已经删掉了。只有在动到可观测相关的声明时才手动去跑它。要把其中哪一项说成新问题之前，先和基线提交比一下。
+- 在 2026-12-18 之前就已经失败的项不算回归，所以不要跑，也不要当成新问题来报，这样的项目前只有 `starter-grpc/client` 的 `TestPicker_RotatesAndEvictsFailingInstance`。`scripts/check-observability.sh` 目前不在 `check-all.sh` 里，因为它的规则还没跟上现在的装配，它匹配的那些形状在 2026-12-08 之前就已经删掉了。只有在动到可观测相关的声明时才手动去跑它。要把其中哪一项说成新问题之前，先和基线提交比一下。

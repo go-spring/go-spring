@@ -21,7 +21,8 @@
 // Driver bean (its constructor returns StarterBigCache.Driver) — the entry's
 // ${driver} key decides which one an instance is built through. Because a
 // custom driver is a bean, it may inject the configuration it needs at wiring
-// time.
+// time; a driver that wants the process's observability injects [Observer] the
+// way [DefaultDriver] does, rather than building one of its own.
 
 package StarterBigCache
 

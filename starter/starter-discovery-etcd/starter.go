@@ -195,7 +195,7 @@ func newEtcdBackend(ctx *gs.ContextProvider, c EtcdConfig, name string, discFact
 		_ = cli.Close()
 		return nil, err
 	}
-	reg, err := newEtcdRegistry(c, kv, regObs)
+	reg, err := newEtcdRegistry(ctx.Context, c, kv, regObs)
 	if err != nil {
 		_ = cli.Close()
 		return nil, err

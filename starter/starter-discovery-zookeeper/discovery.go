@@ -196,7 +196,7 @@ func (d *zkDiscovery) watchLoop(name string, e *serviceEntry) {
 			// NOT that this watcher is done — the client reconnects on its own
 			// and shutdown is signalled by done. Treating it as terminal is what
 			// let a blip landing on this very call retire the watcher for good
-			// while the registry (which polls Conn.State) recovered and
+			// while the registry (which watches session events) recovered and
 			// re-registered, leaving the instance published but undiscoverable.
 			//
 			// Ensemble unreachable (or the directory gone): keep the stale

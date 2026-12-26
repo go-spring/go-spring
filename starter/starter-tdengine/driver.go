@@ -48,11 +48,11 @@ import (
 //
 // CreateClient returns the module's exported [Client] — the wrapper apps inject
 // — not the raw *sql.DB, so a driver takes part in the type the rest of the
-// ecosystem sees. It returns the client COMPLETE: center supplies the
+// ecosystem sees. It returns the client COMPLETE: runtime supplies the
 // container's facilities (see [outbound.Runtime]), which [NewClient] applies
 // while building. Nothing patches the client afterwards.
 //
-// center is one object rather than a parameter per capability so this interface
+// runtime is one object rather than a parameter per capability so this interface
 // — which every company driver implements — stays stable as capabilities are
 // added. A driver that has no use for one of its authorities simply ignores it.
 //
@@ -81,7 +81,7 @@ type DefaultDriver struct{}
 // connector — and hands the connector to [NewClient], which builds the guarded
 // pool so the starter can route per-statement resilience + observability
 // (database/sql offers no transport to swap, so the guard rides the driver.Conn
-// level). center is passed straight through to [NewClient], so the client is
+// level). runtime is passed straight through to [NewClient], so the client is
 // assembled complete — identity and governance both applied — before it is
 // returned. It does not run the startup ping probe, which is the starter's
 // lifecycle concern (newClient in starter.go).

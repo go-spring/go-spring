@@ -7,7 +7,7 @@
       "type": "string"
     },
     "name": {
-      "default": "goframe",
+      "default": "goframe-ws",
       "description": "goframe server name, unique among the goframe HTTP servers in the process: ghttp keeps its *ghttp.Server instances in a named registry, so two entries sharing a name are the same server, even across the http and ws sub-packages.",
       "type": "string"
     }

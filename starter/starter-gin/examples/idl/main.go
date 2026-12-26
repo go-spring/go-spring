@@ -107,7 +107,7 @@ func (apiServer) Build(ctx context.Context, name string, config StarterGin.Confi
 }
 
 func main() {
-	smoke.Run(runTest, "curl -i http://127.0.0.1:8035/greet/Ada ; curl -i -X POST -d '{\"item\":\"book\",\"count\":2}' http://127.0.0.1:8035/orders")
+	smoke.Run(runTest)
 }
 
 // runTest asserts the routes the IDL declared, including the validation and

@@ -33,12 +33,32 @@ import (
 // session is one borrowed IoTDB session. The implementation decides whether it
 // is the table or the tree session type; the Client never sees that type.
 type session interface {
-	insert(ctx context.Context, tablet *client.Tablet) error
-	exec(ctx context.Context, sql string) error
-	query(ctx context.Context, sql string) (*client.SessionDataSet, error)
+	insert(tablet *client.Tablet) error
+	exec(sql string) error
+	query(ctx context.Context, sql string) (dataSet, error)
 	ping(ctx context.Context) error
 	release() error
 }
+
+// dataSet is the result set seam: the two models return the same library type,
+// and this wrapper lets tests stand in for it while keeping the raw handle for
+// the non-RPC typed getters.
+type dataSet interface {
+	Next() (bool, error)
+	Close() error
+	raw() *client.SessionDataSet
+}
+
+// clientDataSet adapts the library's result set to [dataSet].
+type clientDataSet struct {
+	ds *client.SessionDataSet
+}
+
+func (d *clientDataSet) Next() (bool, error) { return d.ds.Next() }
+
+func (d *clientDataSet) Close() error { return d.ds.Close() }
+
+func (d *clientDataSet) raw() *client.SessionDataSet { return d.ds }
 
 // sessionPool lends sessions from one model-specific pool.
 type sessionPool interface {
@@ -51,7 +71,7 @@ type sessionPool interface {
 // finished with the data set.
 type queryResult struct {
 	session session
-	dataSet *client.SessionDataSet
+	dataSet dataSet
 }
 
 // checkContext reports whether the operation's context has already ended. The
@@ -88,6 +108,9 @@ func queryTimeout(ctx context.Context) *int64 {
 // "-- c\nUSE db" therefore cannot bypass the check; neither can a later
 // statement in a multi-statement input. The same word inside a comment, string
 // literal or quoted identifier is left alone.
+//
+// Keep this a lexer, not substring or regex matching: comments, quoting and
+// statement boundaries are the regression cases in session_test.go.
 func rejectSessionStateSQL(sql string) error {
 	atStatementStart := true
 	for i := 0; i < len(sql); {

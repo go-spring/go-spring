@@ -82,7 +82,7 @@ func main() {
 	// logging through slog now join the same pipeline and context fields.
 	slog.SetDefault(slog.New(log.SlogHandler(tagSlog)))
 
-	smoke.Run(runTest, "Follow the README commands in another terminal.")
+	smoke.Run(runTest)
 }
 
 // runTest exercises the two consolidated outcomes and exits non-zero on any
@@ -96,7 +96,7 @@ func runTest(ctx context.Context, ts *struct {
 	// (1) Trace ↔ log correlation. Start a span, then confirm the log hook
 	// this example installed lifts the span's trace_id/span_id off the context.
 	// Emitting a real log line proves the same ids render in the log output.
-	ctx, span := otel.Tracer("example").Start(log.RootFields(), "demo-request")
+	ctx, span := otel.Tracer("example").Start(ctx, "demo-request")
 	log.Info(ctx, tag, "handling demo request")
 
 	fields := log.FieldsFromContext(ctx)

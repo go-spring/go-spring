@@ -31,8 +31,7 @@ newConsumer
 
 Run  — after the readiness signal, subscribes every topic under the shared
        subscription with one receive loop per topic, then blocks until ctx is
-       cancelled or Stop is called. Both exits run the same once-guarded
-       cleanup: cancel the loops, wait for them, close every consumer and the
+       cancelled or Stop is called. Run only starts and blocks; the once-guarded cleanup belongs to Stop: cancel the loops, wait for them, close every consumer and the
        client; Stop is therefore idempotent and returns nil.
 ```
 

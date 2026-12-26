@@ -63,18 +63,20 @@ The container now holds three beans:
 Optionally contribute a durable `transaction.Store` so the coordinator persists
 each global transaction's branches and its commit/rollback decision. Startup
 recovery then follows the recorded decision instead of always inferring
-rollback — required when the database is shared between processes:
+rollback — required when the database is shared between processes. Use
+`starter-transaction-gorm`'s model-neutral store (its `transaction_logs` table
+serves Saga, TCC and AT):
 
 ```go
-gs.Provide(func() transaction.Store { return atgorm.NewStore(db) })
+if err := tgorm.Migrate(db); err != nil { ... }
+gs.Provide(func() transaction.Store { return tgorm.NewGormStore(db) })
 ```
 
 ### 2. Enrol each database in AT
 
-For every `*gorm.DB` that should participate, migrate the AT tables once
-(`at_undo_log` and, for the optional global log, `at_global_log`) and install
-the plugin with a distinct **resource id** (recorded in undo logs and lock
-keys). `coord` and `lock` are the beans above.
+For every `*gorm.DB` that should participate, migrate the AT table once
+(`at_undo_log`) and install the plugin with a distinct **resource id**
+(recorded in undo logs and lock keys). `coord` and `lock` are the beans above.
 
 ```go
 if err := atgorm.Migrate(db); err != nil { ... }
@@ -154,7 +156,7 @@ Bound under `${spring.transaction.at}` (shared with Saga and TCC under the
 | Key | Default | Description |
 |---|---|---|
 | `spring.transaction.at.enabled` | `true` | Turn the starter's beans on/off. |
-| `spring.transaction.at.recover-on-start` | `true` | Startup crash recovery. With a `transaction.Store` bean, the coordinator replays each global transaction's recorded decision (`at_global_log`); then a gs.Runner scans every AT-enrolled database's `at_undo_log` and rolls back whatever remains. Set `false` when reconciliation is handled externally. |
+| `spring.transaction.at.recover-on-start` | `true` | Startup crash recovery. With a `transaction.Store` bean, the coordinator replays each global transaction's recorded decision (`transaction_logs`); then a gs.Runner scans every AT-enrolled database's `at_undo_log` and rolls back whatever remains. Set `false` when reconciliation is handled externally. |
 
 ## License
 

@@ -27,7 +27,6 @@ import (
 	"github.com/eclipse/paho.golang/paho"
 	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/cloud/messaging/connstate"
-	"go-spring.org/log"
 	"go-spring.org/starter-mqtt/common"
 )
 
@@ -46,7 +45,8 @@ const componentName = "go-spring.org/starter-mqtt/consumer"
 // inbound callbacks: autopaho fixes them at construction, so the consumer
 // installs its delivery route and reconnect restore into it after construction.
 // A driver only constructs: it does not probe. The fail-fast first-connection
-// wait is part of the shared dial. name is the instance name, used by the
+// wait is run by the starter's bean constructor after the driver returns the
+// connection. name is the instance name, used by the
 // construction logs; it is OPAQUE to the driver — never branch on it, as
 // per-instance differences belong in ConnConfig and picking another
 // implementation belongs to the entry's ${driver} key.
@@ -89,7 +89,7 @@ func (d DefaultDriver) CreateConsumer(ctx context.Context, name string, config c
 			// The restore must outlive the constructor context: reconnects
 			// happen long after startup. The manager itself never changes, so
 			// only the subscriptions need restoring.
-			cc.reconnected(log.RootFields())
+			cc.reconnected(context.WithoutCancel(ctx))
 		})
 	if err != nil {
 		return nil, err

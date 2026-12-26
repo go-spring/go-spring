@@ -65,7 +65,7 @@ type Greeter struct{ prefix string }
 func (g *Greeter) greet(name string) string { return g.prefix + ", " + name }
 
 func main() {
-	smoke.Run(runTest, "curl 'http://127.0.0.1:18201/greet?name=world'")
+	smoke.Run(runTest)
 }
 
 // The parameter is what the self-test is given: the address the

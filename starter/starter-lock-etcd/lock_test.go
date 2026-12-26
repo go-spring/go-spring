@@ -47,7 +47,7 @@ func TestTTLSeconds(t *testing.T) {
 // opts: etcd manages lease keep-alive and blocking acquire internally, so a
 // starter-level renew/retry default would be meaningless.
 func TestDefaults_OnlyTTL(t *testing.T) {
-	l := &etcdLocker{defaults: lock.DefaultOptions{TTL: 45 * time.Second}}
+	l := &etcdLocker{defaults: lock.DefaultOptions{TTL: 45 * time.Second}, ctx: context.Background()}
 
 	o := lock.Resolve(l.defaults)
 	assert.That(t, o.TTL).Equal(45 * time.Second)    // starter default applied
@@ -63,7 +63,7 @@ func TestDefaults_OnlyTTL(t *testing.T) {
 // loud: the concurrency package always keepalives the session, so silently
 // renewing would be the opposite of what the caller asked for.
 func TestDisabledRenewIsRejected(t *testing.T) {
-	l := &etcdLocker{}
+	l := &etcdLocker{ctx: context.Background()}
 	_, err := l.Acquire(context.Background(), "jobs", lock.WithRenewInterval(-time.Second))
 	assert.Error(t, err).NotNil()
 	_, _, err = l.TryAcquire(context.Background(), "jobs", lock.WithRenewInterval(-time.Second))

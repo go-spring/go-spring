@@ -88,8 +88,12 @@ func TestRunStopsOnContextCancelAndStop(t *testing.T) {
 				t.Fatal("Run did not return")
 			}
 
-			if hook.closed.Load() != 1 {
-				t.Fatalf("client closed %d times, want 1", hook.closed.Load())
+			want := int32(1)
+			if via == "ctx" {
+				want = 0 // Run does not clean up; Stop owns teardown
+			}
+			if hook.closed.Load() != want {
+				t.Fatalf("client closed %d times, want %d", hook.closed.Load(), want)
 			}
 			if err := c.Stop(context.Background()); err != nil {
 				t.Fatalf("second Stop: %v", err)

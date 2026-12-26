@@ -20,7 +20,6 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
-	"strings"
 
 	"go-spring.org/cloud/governance/capability/label"
 	"go-spring.org/cloud/governance/dataplane/outbound"
@@ -105,104 +104,48 @@ func newProvider(id string, c ProviderConfig, runtime *outbound.Runtime) (*Provi
 // and fills in every endpoint left empty. Per OIDC, the document's "issuer"
 // must equal the issuer identifier that was asked for.
 func (p *Provider) discover(c ProviderConfig) error {
-	issuer := strings.TrimSuffix(c.IssuerURI, "/")
 	client, err := c.fetchClient()
 	if err != nil {
 		return err
 	}
-	doc, err := fetchMetadata(issuer+"/.well-known/openid-configuration", client)
+	doc, err := security.DiscoverOAuth2Metadata(c.IssuerURI, client)
 	if err != nil {
-		doc, err = fetchMetadata(issuer+"/.well-known/oauth-authorization-server", client)
-		if err != nil {
-			return errutil.Explain(err, "issuer %s publishes no discovery document", issuer)
-		}
-	}
-	if got := strings.TrimSuffix(doc.issuer, "/"); got != issuer {
-		return errutil.Explain(nil, "discovery document for %s advertises issuer %q", issuer, doc.issuer)
+		return err
 	}
 	if p.endpoint.AuthURL == "" {
-		p.endpoint.AuthURL = doc.authorizationURI
+		p.endpoint.AuthURL = doc.AuthorizationEndpoint
 	}
 	if p.endpoint.TokenURL == "" {
-		p.endpoint.TokenURL = doc.tokenURI
+		p.endpoint.TokenURL = doc.TokenEndpoint
 	}
 	if p.endpoint.DeviceAuthURL == "" {
-		p.endpoint.DeviceAuthURL = doc.deviceAuthURI
+		p.endpoint.DeviceAuthURL = doc.DeviceAuthEndpoint
 	}
 	if p.userInfoURI == "" {
-		p.userInfoURI = doc.userInfoURI
+		p.userInfoURI = doc.UserInfoEndpoint
 	}
 	return nil
 }
 
-type issuerMetadata struct {
-	issuer           string
-	authorizationURI string
-	tokenURI         string
-	deviceAuthURI    string
-	userInfoURI      string
-}
-
-func fetchMetadata(url string, client *http.Client) (issuerMetadata, error) {
-	req, err := http.NewRequest(http.MethodGet, url, nil)
-	if err != nil {
-		return issuerMetadata{}, errutil.Explain(err, "build discovery request")
-	}
-	resp, err := client.Do(req)
-	if err != nil {
-		return issuerMetadata{}, errutil.Explain(err, "fetch discovery document %s", url)
-	}
-	defer func() { _ = resp.Body.Close() }()
-	if resp.StatusCode != http.StatusOK {
-		return issuerMetadata{}, errutil.Explain(nil, "fetch discovery document %s: status %d", url, resp.StatusCode)
-	}
-	var doc struct {
-		Issuer        string `json:"issuer"`
-		AuthEndpoint  string `json:"authorization_endpoint"`
-		TokenEndpoint string `json:"token_endpoint"`
-		DeviceAuth    string `json:"device_authorization_endpoint"`
-		UserInfo      string `json:"userinfo_endpoint"`
-	}
-	if err := json.NewDecoder(resp.Body).Decode(&doc); err != nil {
-		return issuerMetadata{}, errutil.Explain(err, "decode discovery document %s", url)
-	}
-	return issuerMetadata{
-		issuer:           doc.Issuer,
-		authorizationURI: doc.AuthEndpoint,
-		tokenURI:         doc.TokenEndpoint,
-		deviceAuthURI:    doc.DeviceAuth,
-		userInfoURI:      doc.UserInfo,
-	}, nil
-}
-
 // fetchClient builds the plain client for the one startup discovery fetch.
 func (c ProviderConfig) fetchClient() (*http.Client, error) {
-	tlsCfg, err := c.TLS.BuildClient()
+	tr, err := c.TLS.BuildClientTransport()
 	if err != nil {
 		return nil, errutil.Explain(err, "oauth2-client: tls")
 	}
-	client := &http.Client{Timeout: c.DiscoveryTimeout}
-	if tlsCfg != nil {
-		tr := http.DefaultTransport.(*http.Transport).Clone()
-		tr.TLSClientConfig = tlsCfg
-		client.Transport = tr
-	}
-	return client, nil
+	return &http.Client{Timeout: c.DiscoveryTimeout, Transport: tr}, nil
 }
 
 // otelTransport returns the base transport for outbound HTTP calls: the
 // default transport with the entry's TLS settings, emitting client spans
 // through the OTel globals that starter-otel installs (no-ops without it).
 func otelTransport(tlsConfig security.TLSConfig) (http.RoundTripper, error) {
-	tlsCfg, err := tlsConfig.BuildClient()
+	base, err := tlsConfig.BuildClientTransport()
 	if err != nil {
 		return nil, errutil.Explain(err, "tls")
 	}
-	base := http.DefaultTransport
-	if tlsCfg != nil {
-		tr := http.DefaultTransport.(*http.Transport).Clone()
-		tr.TLSClientConfig = tlsCfg
-		base = tr
+	if base == nil {
+		base = http.DefaultTransport
 	}
 	return otelhttp.NewTransport(base), nil
 }

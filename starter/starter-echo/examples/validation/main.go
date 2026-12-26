@@ -188,7 +188,7 @@ func jsonErrorHandler(err error, c echo.Context) {
 }
 
 func main() {
-	smoke.Run(runTest, "curl -i -X POST -d '{\"item\":\"book\",\"count\":2}' http://127.0.0.1:8041/orders")
+	smoke.Run(runTest)
 }
 
 // runTest asserts the five behaviors; a wrong answer exits non-zero.

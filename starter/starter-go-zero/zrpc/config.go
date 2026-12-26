@@ -17,6 +17,9 @@
 package StarterGoZeroZRPC
 
 import (
+	"net"
+	"strconv"
+
 	"github.com/zeromicro/go-zero/core/conf"
 	"github.com/zeromicro/go-zero/zrpc"
 	"go-spring.org/stdlib/errutil"
@@ -51,6 +54,21 @@ type Config struct {
 	ConfigFile string `value:"${config-file:=}"`
 }
 
+// checkAddr validates Addr as host:port with a port in 1..65535, so a bad
+// address fails at construction like the rest starter's does. ListenOn takes
+// the whole string, so an empty host (all interfaces) is left as is.
+func (c Config) checkAddr() error {
+	_, port, err := net.SplitHostPort(c.Addr)
+	if err != nil {
+		return errutil.Explain(err, "go-zero zrpc: parse addr %q", c.Addr)
+	}
+	n, err := strconv.Atoi(port)
+	if err != nil || n <= 0 || n > 65535 {
+		return errutil.Explain(err, "go-zero zrpc: invalid port %q in addr %q", port, c.Addr)
+	}
+	return nil
+}
+
 // RpcServerConf builds the native zrpc.RpcServerConf from the config file (or
 // go-zero's defaults when no file is configured) and this entry's endpoint.
 //
@@ -68,6 +86,9 @@ func (c Config) RpcServerConf() (zrpc.RpcServerConf, error) {
 		return zrpc.RpcServerConf{}, errutil.Explain(err, "go-zero zrpc: apply defaults")
 	}
 
+	if err := c.checkAddr(); err != nil {
+		return zrpc.RpcServerConf{}, err
+	}
 	rc.ListenOn = c.Addr
 	if c.Name != "" {
 		rc.Name = c.Name

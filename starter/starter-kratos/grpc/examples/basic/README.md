@@ -4,7 +4,7 @@
 
 ## What it teaches
 
-One configured kratos gRPC server. A `Server` bean (required) calls `NewInstance` and registers a hand-written unary service on the native transport through `Instance.GRPC`. The handler bean is injected, so the application's bean graph reaches the transport through the starter. Business failures travel as native gRPC status codes.
+One configured kratos gRPC server. A `Server` bean (required) calls `NewInstance` and registers the shared `helloworld` service on the native transport through `Instance.GRPC`. The handler bean is injected, so the application's bean graph reaches the transport through the starter. Business failures travel as native gRPC status codes.
 
 ## Configuration
 
@@ -17,7 +17,7 @@ spring.kratos-grpc.api.name=kratos-basic
 ## Manual testing
 
 ```bash
-grpcurl -plaintext -d '{"value":"world"}' 127.0.0.1:18101 basic.Greeter/Greet
+grpcurl -plaintext -d '{"value":"world"}' 127.0.0.1:18101 example.v1.Greeter/Greet
 ```
 
 `smoke.Run` supports `-manual`, which keeps the app running for interactive checks:

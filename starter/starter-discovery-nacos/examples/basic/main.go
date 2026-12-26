@@ -35,7 +35,6 @@ import (
 
 	"go-spring.org/cloud/discovery"
 	"go-spring.org/cloud/smoke"
-	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 
 	// Blank-import registers the center module: the shared client, the
@@ -48,7 +47,7 @@ const serviceName = "orders"
 
 func main() {
 	gs.Provide(NewVerifyRunner).As[gs.Rooter]()
-	smoke.Run(runTest, "Follow the README commands in another terminal.")
+	smoke.Run(runTest)
 }
 
 // VerifyRunner resolves this process's own registration back through the nacos
@@ -69,10 +68,6 @@ func runTest(ctx context.Context, ts *struct {
 	Backend discovery.Discovery `autowire:"main"`
 }) {
 	d := ts.Backend
-	if d == nil {
-		log.Error(ctx, log.TagAppDef, fmt.Errorf("discovery backend %q not wired", "main"), "discovery backend", log.String("value", "main"))
-		return
-	}
 	var eps []discovery.Endpoint
 	smoke.Retry(func() error {
 		var err error

@@ -86,7 +86,7 @@ func init() {
 }
 
 func main() {
-	smoke.Run(runTest, "the actuator serves on :9370 by default: curl http://127.0.0.1:9370/health")
+	smoke.Run(runTest)
 }
 
 // runTest asserts the endpoints behave as documented: /health is always UP,

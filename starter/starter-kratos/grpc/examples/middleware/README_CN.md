@@ -20,7 +20,7 @@ spring.kratos-grpc.admin.name=kratos-grpc-middleware-admin
 ## 手动验证
 
 ```bash
-grpcurl -plaintext -d '{}' 127.0.0.1:18111 middleware.Tag/Get ; grpcurl -plaintext -d '{}' 127.0.0.1:18112 middleware.Tag/Get
+grpcurl -plaintext -d '{"value":"x"}' 127.0.0.1:18111 example.v1.Greeter/Greet ; grpcurl -plaintext -d '{"value":"x"}' 127.0.0.1:18112 example.v1.Greeter/Greet
 ```
 
 `smoke.Run` 支持 `-manual`，保持进程运行以便交互验证：

@@ -34,16 +34,14 @@ import (
 	"go-spring.org/cloud/smoke"
 	"go-spring.org/spring/gs"
 	StarterKratosGRPC "go-spring.org/starter-kratos/grpc"
+	"go-spring.org/starter-kratos/grpc/helloworld"
 	clientv3 "go.etcd.io/etcd/client/v3"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/protobuf/types/known/wrapperspb"
 )
 
-const (
-	name   = "kratos-naming"
-	method = "/naming.Greet/Greet"
-)
+const name = "kratos-naming"
 
 func init() {
 	// The Server constructor is the bean seam: it builds the native registrar
@@ -76,7 +74,7 @@ func (d *apiServer) Build(ctx context.Context, _ string, config StarterKratosGRP
 	if err != nil {
 		return nil, err
 	}
-	s.GRPC.RegisterService(&greetDesc, greetImpl{})
+	helloworld.Register(s.GRPC, greetImpl{})
 	return s, nil
 }
 
@@ -86,35 +84,8 @@ func (greetImpl) Greet(context.Context, *wrapperspb.StringValue) (*wrapperspb.St
 	return wrapperspb.String("hello from etcd"), nil
 }
 
-type greetServer interface {
-	Greet(context.Context, *wrapperspb.StringValue) (*wrapperspb.StringValue, error)
-}
-
-var greetDesc = grpc.ServiceDesc{
-	ServiceName: "naming.Greet",
-	HandlerType: (*greetServer)(nil),
-	Methods: []grpc.MethodDesc{{
-		MethodName: "Greet",
-		Handler: func(srv any, ctx context.Context, dec func(any) error, interceptor grpc.UnaryServerInterceptor) (any, error) {
-			in := new(wrapperspb.StringValue)
-			if err := dec(in); err != nil {
-				return nil, err
-			}
-			if interceptor == nil {
-				return srv.(greetServer).Greet(ctx, in)
-			}
-			info := &grpc.UnaryServerInfo{Server: srv, FullMethod: method}
-			handler := func(ctx context.Context, req any) (any, error) {
-				return srv.(greetServer).Greet(ctx, req.(*wrapperspb.StringValue))
-			}
-			return interceptor(ctx, in, info, handler)
-		},
-	}},
-	Metadata: "naming.proto",
-}
-
 func main() {
-	smoke.Run(runTest, "grpcurl -plaintext -d '{}' 127.0.0.1:18141 naming.Greet/Greet")
+	smoke.Run(runTest)
 }
 
 // The parameter is what the self-test is given: the etcd address the Server
@@ -158,11 +129,13 @@ func runTest(ctx context.Context, ts *struct {
 	}
 	defer conn.Close()
 
-	resp := new(wrapperspb.StringValue)
+	var resp *wrapperspb.StringValue
 	smoke.Retry(func() error {
 		callCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
 		defer cancel()
-		return conn.Invoke(callCtx, method, &wrapperspb.StringValue{}, resp)
+		var err error
+		resp, err = helloworld.Greet(callCtx, conn, "", nil)
+		return err
 	}, 5*time.Second, "call "+u.Host)
 	if resp.GetValue() != "hello from etcd" {
 		smoke.Fail("reply: got %q", resp.GetValue())

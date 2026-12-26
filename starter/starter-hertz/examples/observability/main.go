@@ -136,7 +136,7 @@ func greet(_ context.Context, c *app.RequestContext) {
 }
 
 func main() {
-	smoke.Run(runTest, "curl -i http://127.0.0.1:8055/api/greet ; curl -s http://127.0.0.1:9985/metrics | grep http_server")
+	smoke.Run(runTest)
 }
 
 // traceparentRe matches the W3C header: version-traceid-spanid-flags.

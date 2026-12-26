@@ -5,7 +5,11 @@ models, SQL and the native Go client APIs are Apache IoTDB's own documentation;
 this file documents the Go-Spring increment. The behavior below is implemented
 by the module's `starter.go`, `config.go`, `driver.go`, `client.go`,
 `session.go`, `table.go`, `tree.go`, `health.go` and `run.go`, and is exercised
-by the runnable [example](example/).
+by the runnable [examples/basic/](examples/basic/),
+[examples/governance/](examples/governance/),
+[examples/observability/](examples/observability/),
+[examples/load/](examples/load/), [examples/driver/](examples/driver/) and
+[examples/discovery/](examples/discovery/).
 
 **Activation**: any `spring.iotdb` key (the module is
 `OnProperty("spring.iotdb")`, a prefix check). The prefix names the
@@ -21,7 +25,7 @@ implementation, so every `spring.iotdb.<name>` entry is bound directly by
 The example uses three instances on one IoTDB 2.0.10 server: an `admin`
 table-model instance without a database (to create the table database), a
 `table` instance pointing at that database, and a `tree` instance. The admin
-entry sets `spring.iotdb.admin.pool.max-size=1` and uses its empty-database pool
+entry sets `spring.iotdb.admin.pool.max-active=1` and uses its empty-database pool
 to verify that commented `USE` input is rejected without changing the reused
 session. File tree:
 
@@ -123,7 +127,7 @@ spring.iotdb.admin.port=6667
 spring.iotdb.admin.username=root
 spring.iotdb.admin.password=root
 spring.iotdb.admin.ping=true
-spring.iotdb.admin.pool.max-size=1
+spring.iotdb.admin.pool.max-active=1
 
 spring.iotdb.table.model=table
 spring.iotdb.table.host=127.0.0.1
@@ -142,7 +146,7 @@ spring.iotdb.tree.password=root
 **Verify** against the bundled example (IoTDB 2.0.10 in Docker):
 
 ```bash
-cd starter/starter-iotdb/example
+cd starter/starter-iotdb/examples/basic
 docker compose -p gs-iotdb-example up -d
 go run .
 # prints: IoTDB round trip OK: table=21.5 tree=22.5
@@ -153,7 +157,9 @@ The example's `check.sh` runs the same flow with the repository's smoke helpers
 and tears the container down afterwards. The compose service sets
 `dn_rpc_address=0.0.0.0`, caps `MEMORY_SIZE`, and gates on the DataNode's own
 "set up successfully" log line because the RPC port opens before the server is
-ready.
+ready. [examples/governance/](examples/governance/) drives the same client
+through hot-reloaded timeout, breaker and rate-limit rules against a local TCP
+proxy fronting IoTDB.
 
 ---
 
@@ -164,10 +170,11 @@ ready.
 ```
 import starter-iotdb
   └─ starter.Component("iotdb", Kind("iotdb"), Claims("${spring.iotdb}"), Config[Config]())
-  └─ gs.Provide(func() Driver { return DefaultDriver{} }).Name("iotdb.driver")
+  └─ gs.Provide(func() Driver { return DefaultDriver{} }).Name("DefaultDriver")
   └─ gs.Module(OnProperty("spring.iotdb"))
+        └─ hide `spring.iotdb.default-driver` from the binder
         └─ conf.BindEach(p, "${spring.iotdb}", ...)
-              ├─ Provide(newClient, name, Config, Driver, *governance.Runtime).Name(<name>)
+              ├─ Provide(newClient, name, Config, Driver, *outbound.Runtime).Name(<name>)
               │       .Destroy((*Client).Destroy)
               └─ Provide health.Indicator named "iotdb:<name>" (unless health=false)
 
@@ -201,8 +208,8 @@ pool and returns it when the attempt finishes:
 
 - **table model**: `TableSessionPool.GetSession` returns
   `client.ITableSession`; releasing it calls its `Close`, which returns the
-  session to the pool. A query's `SessionDataSet` keeps the session checked out
-  until the data set is closed.
+  session to the pool. A query's result set keeps the session checked out until
+  the result set is closed.
 - **tree model**: `SessionPool.GetSession` returns a `client.Session`;
   releasing it calls `SessionPool.PutBack`. Calling `Session.Close` here would
   close the connection, so the starter never does that on the normal path.
@@ -216,12 +223,20 @@ the caller still receives the server error. Transport failures follow the
 executor's retry policy.
 
 `Query` runs the execute call under the executor and then invokes the callback
-with the result set while the session is still borrowed. The starter closes the
-data set and releases the session after the callback returns, including on a
-panic. Row iteration (`Next`, typed getters, `Close` inside the callback) is
-outside the governed round: the span, operation metric and access-log line
-measure the query call itself. Do not retain the data set or hand it to another
-goroutine after the callback.
+with a `*Rows` while the session is still borrowed. Each `Rows.Next(ctx)` is
+its own governed `fetch` call (never retried, with the same timeout, breaker,
+limiter and observability as the opening query); the typed getters promoted
+from the embedded `*client.SessionDataSet` send no RPC, and `Rows.Close` is
+ungoverned so cleanup is never blocked by an open breaker. The embedded
+`SessionDataSet` field is the raw escape hatch — calling its `Next` or `Close`
+bypasses governance. The starter closes the result set and releases the
+session after the callback returns, including on a panic. Do not retain `Rows`
+or hand it to another goroutine after the callback.
+
+The library's `SessionDataSet.Next` carries the `timeoutMs` captured when the
+query was executed and ignores the per-fetch context. A `Rows.Next` governance
+timeout can therefore classify an expired call in the access log, but cannot
+cancel a fetch already in flight.
 
 Health checks are the exception: `HealthCheck` takes a session directly from
 the pool and does not enter the governance chain. A readiness probe must reflect
@@ -254,7 +269,7 @@ The common client API is:
 |---|---|---|
 | `Insert(ctx, tablet)` | `ITableSession.Insert` with a tablet built by `client.NewRelationalTablet` | `Session.InsertTablet(tablet, false)` with a tablet built by `client.NewTablet`; the library sorts the tablet |
 | `Exec(ctx, sql)` | table SQL, e.g. `CREATE TABLE`, `SELECT` through `Query` | tree SQL, e.g. `CREATE TIMESERIES` |
-| `Query(ctx, sql, fn)` | result set is handed to `fn`; the starter closes it | same |
+| `Query(ctx, sql, fn)` | `*Rows` is handed to `fn`; `Rows.Next(ctx)` is governed, the embedded `*client.SessionDataSet` promotes typed getters; the starter closes it | same |
 | `HealthCheck(ctx, client)` | a read-only `SHOW DATABASES` query | the session's `Ping` |
 | `Destroy()` | releases the executor and closes the table pool | releases the executor and closes the tree pool |
 
@@ -263,7 +278,8 @@ Tree-specific shortcuts such as `InsertRecord`, `InsertRecords`,
 common API. SQL through `Exec` and `Query` remains available. A tree-model
 query result includes the client's `Time` column and the server's measurement
 names, which are full paths; read a value with the name returned by
-`GetColumnNames` (or a positional getter), not with a bare measurement name.
+`rows.GetColumnNames()` (or a positional getter), not with a bare measurement
+name.
 The example's `resultColumn` helper accepts either the exact name or a
 measurement suffix.
 
@@ -278,19 +294,29 @@ tree pool does not have that reset, which is why tree entries normally leave
 `database` empty and use full paths.
 
 A custom `Driver` can build its own pool and call `NewTableClient` or
-`NewTreeClient`; the Driver bean is selected by the entry's `driver` key. The
-bundled `DefaultDriver` is always registered, so once an application contributes
-another `Driver` bean an empty `driver` key is an ambiguity error — name the
-bean on every entry that needs it. `Client.SetCallWrapper` installs a custom
-layer over the call chain (build-time only).
+`NewTreeClient`; the Driver bean is selected by the entry's `driver` key, which
+defaults to the family-level `spring.iotdb.default-driver`. The bundled
+`DefaultDriver` is always registered, so once an application contributes another
+`Driver` bean an empty selection is an ambiguity error — set `driver` on the
+entry (or `default-driver` once) to name the bean. `Client.SetCallWrapper`
+installs a custom layer over the call chain (build-time only).
 
-### 2.4 Service label
+### 2.4 Service label and discovery
 
-The governance service label is `iotdb:<address>`, where `<address>` is the
-first `node-urls` entry or `host:port`. Limiter and breaker state is scoped per
-instance address: two entries pointing at the same address share one bucket,
-while a multi-node entry is one client labelled by its first node. There is no
-starter-level service discovery; `node-urls` is handed to the client library.
+The governance service label is `iotdb:<service-name>` when `service-name` is
+set, otherwise `iotdb:<address>`, where `<address>` is the first `node-urls`
+entry or `host:port`. Limiter and breaker state is scoped per instance label:
+two entries pointing at the same address share one bucket, while a multi-node
+entry is one client labelled by its first node or service name.
+
+With `service-name` set (and mesh mode off), the driver resolves the discovery
+backend once at construction and uses the live endpoints (skipping disabled
+ones) as the native pool's `node-urls` seed; a configured `host`/`node-urls` is
+ignored with a warning.
+The library owns endpoint selection from there, so republishing addresses does
+not re-seed a running pool. In mesh mode the service name is ignored and the
+fixed address is dialed. Without `service-name`, `node-urls` is handed straight
+to the client library.
 
 ---
 
@@ -304,11 +330,15 @@ is; validation runs at bind time.
 
 | Key | Type | Default | Behavior / interactions | Misconfiguration consequence |
 |---|---|---|---|---|
-| `driver` | string | `""` | Names the `Driver` bean that assembles the client. Empty means the single `Driver` bean in the container. | An application Driver plus an empty key → ambiguous bean error; a nonexistent name → boot error. |
+| `driver` | string | `""` | Names the `Driver` bean that assembles the client. Empty falls back to `spring.iotdb.default-driver`; when that is empty too, the single `Driver` bean in the container. | An application Driver plus an empty key → ambiguous bean error; a nonexistent name → boot error. |
+| `spring.iotdb.default-driver` | string | `""` | Family-level key beside the entries (an instance cannot be named `default-driver`): the Driver bean every entry with an empty `driver` is built through. Set it once in the organization's baseline instead of on every entry. | Typo → the first entry that inherits it fails at boot. |
 | `model` | string | `table` | `table` or `tree`; selects the native pool, SQL dialect, session type and tablet flavour. | Any other value → bind validation error. |
-| `host` | string | `""` | RPC host for a standalone server. Set `host` and `port`, or `node-urls`, never both. A host must not include a port. | Missing both forms, both forms, or `host:port` in `host` → bind error. |
-| `port` | int | `6667` | RPC port for a standalone server, 1..65535. Ignored when `node-urls` is set. | Out of range → bind error. |
-| `node-urls` | array | `—` | Cluster/double-live RPC endpoints (`host:port`; bracketed IPv6 is accepted). Each port must be numeric and in 1..65535. | Malformed entry, missing host/port, non-numeric/out-of-range port, or combined with `host` → bind error. |
+| `host` | string | `""` | RPC host for a standalone server. Set `host` and `port`, or `node-urls`, never both. A host must not include a port. Ignored with a warning when `service-name` resolves endpoints. | Missing all address forms, both fixed forms, or `host:port` in `host` → bind error. |
+| `port` | int | `6667` | RPC port for a standalone server, 1..65535 when `host` is set. Ignored when `node-urls` is set. | Non-numeric/out of range → bind error; `0` is allowed only while ignored. |
+| `node-urls` | array | `—` | Cluster/double-live RPC endpoints (`host:port`; bracketed IPv6 is accepted). Each port must be numeric and in 1..65535. Ignored with a warning when `service-name` resolves endpoints. | Malformed entry, missing host/port, non-numeric/out-of-range port, or combined with `host` → bind error. |
+| `service-name` | string | `""` | Routes the entry through service discovery: the driver resolves the live RPC endpoints once at construction and seeds the native pool with them. Empty means direct addressing. Mesh mode ignores it and dials the fixed address. | Set with no `discovery` backend or unresolvable/no endpoints → boot error. |
+| `discovery` | string | `""` | Name of the discovery backend bean that resolves `service-name`. No family-wide fallback. | Names no bean → boot error. |
+| `scheme` | string | `""` | Narrows discovery to endpoints of one transport scheme (e.g. `tls`). Empty returns every scheme; only consulted when `service-name` is set. | No matching endpoints → boot error. |
 | `username` / `password` | string | `""` | Set both to authenticate; leave both empty for anonymous access. | Only one of the pair → bind error. |
 | `database` | string | `""` | Initial database. For the table model it selects the table database; the tree model normally leaves it empty. | A table database that does not exist → session acquisition fails. |
 | `fetch-size` | int | `1024` | Rows fetched per round trip. | Non-positive or larger than int32 → bind error. |
@@ -317,6 +347,7 @@ is; validation runs at bind time.
 | `ping` | bool | `false` | Runs one `HealthCheck` at construction and fails startup when the backend is unreachable. Off by default so a server that is not up yet does not block startup. | `ping=true` against a down server → boot error. A table entry with `database` set also needs that database to exist at probe time. |
 | `ping-timeout` | duration | `1500ms` | Budget for the startup probe. Also used as the health-check deadline when the caller's context carries none. | Non-positive → bind error; too small → slow handshakes fail. |
 | `health` | bool | `true` | Contributes a `health.Indicator` named `iotdb:<name>` for the actuator. | `health=false` → no `iotdb:<name>` component in `/readyz`. |
+| `retry-writes` | bool | `false` | Lifts the no-retry guard on `Insert` and `Exec`; off by default because a governance retry re-runs the call as a new request. | `Insert`/`Exec` still run under timeout/breaker/limiter, just never retried. |
 | `timeout` | duration | `0` | Wall-time budget of a governed call, retries and backoff included. Queries map it to the library's millisecond timeout; insert/exec cannot be cancelled in flight. | 0 adopts the conservative 3s floor; too small → slow calls end with the round deadline. |
 | `connect-timeout` | duration | `0` | Dial-site budget for clients whose connect path reads the round context. The native IoTDB pool's connection budget is `pool.connection-timeout`. | 0 adopts the conservative 1s floor; does not change the native pool's own connect budget. |
 
@@ -324,7 +355,9 @@ is; validation runs at bind time.
 
 | Key | Type | Default | Behavior / interactions | Misconfiguration consequence |
 |---|---|---|---|---|
-| `pool.max-size` | int | `10` | Maximum sessions in the native pool. | Non-positive → bind error. |
+| `pool.max-active` | int | `10` | Maximum sessions in the native pool (`connpool.Settings.MaxActive`). | Non-positive → bind error. |
+| `pool.max-idle` | int | `5` | Shared pool block key, accepted for a shared baseline; the native session pool has no idle stack and ignores it. | — |
+| `pool.max-lifetime` | duration | `2m` | Shared pool block key, accepted for a shared baseline; the native session pool has no lifetime knob and ignores it. | — |
 | `pool.connection-timeout` | duration | `5s` | Transport connect budget for a standalone session; the cluster `node-urls` path does not receive it. | Non-positive → bind error; too small → acquisition fails on slow networks. |
 | `pool.wait-timeout` | duration | `5s` | How long an operation waits for a free session when the pool is exhausted. | Non-positive → bind error; too small → "get session timeout" under load. |
 | `pool.compression` | bool | `false` | RPC compression for this pool's sessions. | — |
@@ -358,16 +391,20 @@ below. A zero timeout or connect-timeout adopts the family's conservative floor
 | `retry.randomization-factor` | float | `0` | Jitter fraction in [0,1). |
 | `retry.retry-budget` | int | `0` | Cap on retries in flight for the executor. |
 
-Retries re-acquire a session on each attempt. A retry schedule for a service
-also applies to `Insert`; choose it deliberately when a repeated tablet insert
-must not be retried.
+Retries apply only to transport exceptions (`thrift.TTransportException`); a
+server verdict (`*client.ExecutionError` or `*client.BatchError`) is an answer
+and is not retried. Retries re-acquire a session on each attempt. `Insert` and
+`Exec` are writes and are marked no-retry unless `retry-writes=true`; `Rows.Next`
+is never retried because a failed fetch leaves the result set in an uncertain
+state.
 
 ### 3.5 Instrumentation
 
 There are no observability config keys: instrumentation is always attached when
 the client is built. Import `starter-otel` for real spans and metrics; without
 it those signals are no-ops and only the access log is written. The declaration
-is `db.system=iotdb` plus the operation word; SQL is span/log detail and is not
+is `db.system=iotdb` plus the operation word (`insert`, `exec`, `query`,
+`fetch`); SQL is span/log detail and is not
 a metric label.
 
 The starter registers no `connpool` metrics: the two native session pools do
@@ -380,7 +417,7 @@ not expose statistics.
 ### 4.1 Real-backend smoke
 
 ```bash
-cd starter/starter-iotdb/example
+cd starter/starter-iotdb/examples/basic
 ./check.sh
 ```
 
@@ -389,7 +426,8 @@ readiness line, runs the example and greps for `IoTDB round trip OK:`. It skips
 with a warning when Docker is unavailable and tears the container down on exit.
 Run `docker compose -p gs-iotdb-example down -v` before a manual rerun; the
 example's tree setup uses `CREATE DATABASE` because the 2.0.10 tree parser does
-not accept `IF NOT EXISTS` there.
+not accept `IF NOT EXISTS` there. The governance drill lives in
+[examples/governance/](examples/governance/) and runs the same way (`./check.sh`).
 
 ### 4.2 Health via actuator
 
@@ -413,9 +451,10 @@ curl -s :9370/metrics | grep -E 'db.client.(operation.duration|attempt.duration|
 ```
 
 An `Insert` has `db.operation=insert` and no `db.statement`; its tablet target
-is not exposed by the client library's public API. Query result iteration is
-outside the governed call, so the counts describe the execute call rather than
-the rows read afterwards.
+is not exposed by the client library's public API. Each `Rows.Next` is a
+governed `db.operation=fetch` call, so fetch time and failures are visible
+alongside the opening `query`; the promoted typed getters are local and emit
+nothing.
 
 ### 4.4 Startup probe drill
 
@@ -439,17 +478,18 @@ exhaustion is answered by `pool.wait-timeout`, not by the call context.
 
 | Symptom | Likely cause | Fix |
 |---|---|---|
-| Boot: `address is required` | Neither `host` nor `node-urls` set | Set `host` or `node-urls`. |
+| Boot: `address is required` | None of `host`, `node-urls` or `service-name` set | Set `host`/`port`, `node-urls`, or `service-name`. |
 | Boot: `host/port and node-urls are mutually exclusive` | Both address forms set | Keep one form. |
 | Boot: `host ... must not include a port` | `host=127.0.0.1:6667` | Put the port in `port`. |
 | Boot: `invalid node-urls entry` | Missing host/port, or the port is not numeric and in 1..65535 | Fix the `host:port` entries; bracket IPv6 addresses. |
+| Boot: discovery backend or service not found | `service-name` set without a valid `discovery` bean, or the service resolves no endpoints | Cite an existing discovery bean; check the service name and backend snapshot. |
 | Boot: `model must be "table" or "tree"` | Typo in `model` | Use `table` or `tree`. |
 | Boot: TLS build error | Missing/unreadable CA, cert or key file; cert/key one-sided | Fix the files and set both cert and key for mTLS. |
 | Session acquisition fails after boot | Table `database` does not exist, credentials are wrong, or the server is down | Create the table database first (an admin entry without `database` is a convenient way); check credentials and address. |
 | `USE is not supported` | Application ran a `USE` statement through `Exec` or `Query` | Set `database` on the instance; tree model uses full paths. |
-| Query tree: `unknown column name: temperature` | Tree result names are full measurement paths and the client adds `Time` | Read a name from `ds.GetColumnNames()`, accept a path suffix, or use a positional getter. |
-| Query does not stop at the context deadline | The deadline is converted to the library's query timeout, but a slow native call or a row fetch outside the call can outlive it | Bound the server-side work and pool timeouts; see §2.2. |
-| `get session timeout` | Pool of `pool.max-size` sessions is exhausted | Raise `pool.max-size`, update `pool.wait-timeout`, and return sessions promptly; the query callback owns its session until it returns. |
+| Query tree: `unknown column name: temperature` | Tree result names are full measurement paths and the client adds `Time` | Read a name from `rows.GetColumnNames()`, accept a path suffix, or use a positional getter. |
+| Query does not stop at the context deadline | The deadline is converted to the library's query timeout, but a slow native call can outlive it (`Rows.Next` is its own governed call) | Bound the server-side work and pool timeouts; see §2.2. |
+| `get session timeout` | Pool of `pool.max-active` sessions is exhausted | Raise `pool.max-active`, update `pool.wait-timeout`, and return sessions promptly; the query callback owns its session until it returns. |
 | No spans or metrics | `starter-otel` is not imported | Import `starter-otel` and configure providers. |
 | No `connpool.*` metrics | The native pools expose no statistics | Expected; use the server and operation signals. |
 | Startup probe fails for table despite server up | `database` names a database that does not exist yet | Create it before startup or omit `database` on a bootstrap entry. |
@@ -461,10 +501,10 @@ exhaustion is answered by `pool.wait-timeout`, not by the call context.
 
 | Item | Value |
 |---|---|
-| Required inputs | one address form (`host`+`port` or `node-urls`); credentials paired; the table `database` must exist at first session |
+| Required inputs | one address form (`host`+`port`, `node-urls`, or `service-name`); credentials paired; the table `database` must exist at first session |
 | External dependency | `github.com/apache/iotdb-client-go/v2` v2.0.10, Apache-2.0; verified with IoTDB 2.0.10 |
 | Model surfaces | table `TableSessionPool` / `ITableSession`; tree `SessionPool` / `Session` |
-| Intentional gaps | tree-specific shortcuts, service discovery, pool statistics, in-flight cancellation for insert/exec |
+| Intentional gaps | tree-specific shortcuts, pool statistics, in-flight cancellation for insert/exec, live re-resolution after a discovery republish |
 | Known traps | `USE` on a pooled session; tree result column names; table health uses a metadata query because the table session has no `Ping`; tree `Session.Close` closes the connection instead of returning it |
 
 The native pool's wait timeout and the standalone connect budget are the bounds

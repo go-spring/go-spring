@@ -46,8 +46,8 @@ type PoolConfig struct {
 	MaxIdleConns    int           // Max idle connections (0 = default 2)
 	ConnMaxLifetime time.Duration // Max lifetime of a connection (0 = unlimited)
 	ConnMaxIdleTime time.Duration // Max idle time of a connection (0 = unlimited)
-	PingTimeout     time.Duration // Startup connectivity-check bound (0 = 1500ms)
-	SlowThreshold   time.Duration // GORM slow-query log threshold (0 = off)
+	PingTimeout     time.Duration // Extra startup probe bound (0 = 1500ms)
+	SlowThreshold   time.Duration // GORM slow-query log threshold (0 = no slow-query logs)
 }
 
 // PoolSettings is the transport-agnostic half of the shared config block:
@@ -62,20 +62,23 @@ type PoolSettings struct {
 	ConnMaxLifetime time.Duration `value:"${conn-max-lifetime:=0}"`  // Max lifetime of a connection (0 = unlimited)
 	ConnMaxIdleTime time.Duration `value:"${conn-max-idle-time:=0}"` // Max idle time of a connection (0 = unlimited)
 
-	// PingTimeout bounds the startup connectivity check (run only when [Ping] is
-	// enabled). The client then fails fast during creation if the server cannot
-	// be reached within this window.
+	// PingTimeout bounds the startup connectivity probe run when [Ping] is
+	// enabled, so a backend that cannot be reached fails construction within this
+	// window.
 	PingTimeout time.Duration `value:"${ping-timeout:=1500ms}"`
 
-	// SlowThreshold enables GORM slow-query logging when > 0: queries slower than
-	// this are logged at warn level.
+	// SlowThreshold sets the GORM slow-query logging threshold: queries slower
+	// than this are logged at warn level through go-spring.org/log. 0 disables
+	// slow-query logging; SQL errors are still reported through go-spring.org/log.
 	SlowThreshold time.Duration `value:"${slow-threshold:=0}"`
 
-	// Ping enables the startup connectivity probe: when true the constructor
-	// pings the backend once and fails startup if it is unreachable, surfacing
-	// misconfiguration early. Default is false: a backend that is not up yet
-	// must not block the application from starting; connectivity problems
-	// surface on first use instead. Set true to restore fail-fast behaviour.
+	// Ping enables the startup connectivity probe: when true, the constructor
+	// pings the backend once within PingTimeout and fails startup if it is
+	// unreachable. Default is false: construction does not connect to the
+	// backend (gorm's automatic ping is disabled and the mysql/clickhouse
+	// version probes are skipped), so a backend that is not up yet must not
+	// block the application from starting; connectivity problems surface on
+	// first use instead.
 	Ping bool `value:"${ping:=false}"`
 
 	// Health controls whether the starter contributes a health.Indicator bean
@@ -164,22 +167,24 @@ func (logWriter) Printf(format string, args ...any) {
 	}
 }
 
-// GormConfig builds the *gorm.Config for a client. When SlowThreshold is set,
-// GORM's logger reports queries slower than the threshold at warn level
-// through go-spring.org/log (TagAppDef), not the Go standard library.
+// GormConfig builds the *gorm.Config for a client. gorm's own automatic ping is
+// disabled: the startup connectivity check is the entry's ping switch (run by
+// the dialect wiring through [StartupPing]), bounded by PingTimeout. GORM's
+// logger always writes through go-spring.org/log (TagAppDef), not the Go
+// standard library; SlowThreshold 0 disables slow-query logging, and SQL errors
+// are still reported through the same writer.
 func GormConfig(pool PoolConfig) *gorm.Config {
-	cfg := &gorm.Config{}
-	if pool.SlowThreshold > 0 {
-		cfg.Logger = logger.New(
+	return &gorm.Config{
+		DisableAutomaticPing: true,
+		Logger: logger.New(
 			logWriter{},
 			logger.Config{
 				SlowThreshold: pool.SlowThreshold,
 				LogLevel:      logger.Warn,
 				Colorful:      false,
 			},
-		)
+		),
 	}
-	return cfg
 }
 
 // applyPoolSQL applies the same settings to a raw pool. The router calls it for

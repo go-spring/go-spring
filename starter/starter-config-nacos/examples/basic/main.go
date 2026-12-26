@@ -34,7 +34,6 @@ import (
 
 	"github.com/nacos-group/nacos-sdk-go/v2/vo"
 	"go-spring.org/cloud/smoke"
-	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 
 	// Blank-import registers the "nacos" config provider, consumable via
@@ -61,7 +60,7 @@ func main() {
 	})
 	gs.Provide(pool).As[gs.Rooter]()
 
-	smoke.Run(runTest, "Follow the README commands in another terminal.")
+	smoke.Run(runTest)
 }
 
 // runTest drives the pool through the hot-reload scenario in poolflow.go,
@@ -80,13 +79,13 @@ func runTest(ctx context.Context, ts *struct {
 	}
 	defer func() { _ = cli.Close() }()
 
-	runPoolTest(ts.Pool, func(cfg PoolConfig) error { return publish(cli, cfg) })
+	runPoolTest(ts.Pool, func(cfg PoolConfig) error { return publish(ctx, cli, cfg) })
 }
 
 // publish writes the pool.* properties to the Nacos data id through the SDK's
 // gRPC publish path (POST /nacos/v1/cs/configs is gone in Nacos 3.2+).
-func publish(cli *StarterNacos.ConfigClient, cfg PoolConfig) error {
-	ok, err := cli.PublishConfig(log.RootFields(), vo.ConfigParam{
+func publish(ctx context.Context, cli *StarterNacos.ConfigClient, cfg PoolConfig) error {
+	ok, err := cli.PublishConfig(ctx, vo.ConfigParam{
 		DataId:  dataID,
 		Group:   group,
 		Content: poolProperties(cfg),

@@ -2,6 +2,7 @@ go 1.27
 
 use (
 	./cloud
+	./cloud/experimental/batch/examples/basic
 	./cloud/experimental/loadtest/examples/basic
 	./cloud/experimental/session/examples/basic
 	./cloud/lock/examples/basic
@@ -33,17 +34,15 @@ use (
 	./starter/experimental/starter-asynq
 	./starter/experimental/starter-asynq/examples/basic
 	./starter/experimental/starter-asynq/examples/governance
-	./starter/experimental/starter-batch
 	./starter/experimental/starter-batch-redis
-	./starter/experimental/starter-batch/examples/basic
 	./starter/experimental/starter-casbin
 	./starter/experimental/starter-casbin/examples/basic
 	./starter/experimental/starter-gateway
 	./starter/experimental/starter-gateway/examples/basic
-	./starter/experimental/starter-grpc-client
-	./starter/experimental/starter-grpc-client/examples/basic
-	./starter/experimental/starter-grpc-client/examples/discovery
-	./starter/experimental/starter-grpc-client/examples/governance
+	./starter/starter-grpc
+	./starter/starter-grpc/client/examples/basic
+	./starter/starter-grpc/client/examples/discovery
+	./starter/starter-grpc/client/examples/governance
 	./starter/experimental/starter-mail
 	./starter/experimental/starter-mail/examples/basic
 	./starter/experimental/starter-mail/examples/governance
@@ -209,13 +208,13 @@ use (
 	./starter/starter-gorm-mysql/examples/governance
 	./starter/starter-gorm-mysql/examples/load
 	./starter/starter-gorm-mysql/examples/observability
-	./starter/starter-gorm-postgres
-	./starter/starter-gorm-postgres/examples/basic
-	./starter/starter-gorm-postgres/examples/discovery
-	./starter/starter-gorm-postgres/examples/driver
-	./starter/starter-gorm-postgres/examples/governance
-	./starter/starter-gorm-postgres/examples/load
-	./starter/starter-gorm-postgres/examples/observability
+	./starter/starter-gorm-postgresql
+	./starter/starter-gorm-postgresql/examples/basic
+	./starter/starter-gorm-postgresql/examples/discovery
+	./starter/starter-gorm-postgresql/examples/driver
+	./starter/starter-gorm-postgresql/examples/governance
+	./starter/starter-gorm-postgresql/examples/load
+	./starter/starter-gorm-postgresql/examples/observability
 	./starter/starter-gorm-sqlite
 	./starter/starter-gorm-sqlite/examples/basic
 	./starter/starter-gorm-sqlite/examples/driver
@@ -238,8 +237,7 @@ use (
 	./starter/starter-governance-nacos/examples/basic
 	./starter/starter-governance-sentinel
 	./starter/starter-governance-sentinel/examples/basic
-	./starter/starter-grpc-server
-	./starter/starter-grpc-server/examples/basic
+	./starter/starter-grpc/server/examples/basic
 	./starter/starter-hertz
 	./starter/starter-hertz/examples/basic
 	./starter/starter-hertz/examples/idl
@@ -250,16 +248,20 @@ use (
 	./starter/starter-hertz/examples/stream
 	./starter/starter-hertz/examples/tls
 	./starter/starter-hertz/examples/validation
-	./starter/starter-http-client
-	./starter/starter-http-client/examples/basic
-	./starter/starter-http-client/examples/discovery
-	./starter/starter-http-client/examples/governance
-	./starter/starter-http-client/examples/load
-	./starter/starter-http-client/examples/observability
-	./starter/starter-http-server
-	./starter/starter-http-server/examples/basic
+	./starter/starter-http
+	./starter/starter-http/client/examples/basic
+	./starter/starter-http/client/examples/discovery
+	./starter/starter-http/client/examples/governance
+	./starter/starter-http/client/examples/load
+	./starter/starter-http/client/examples/observability
+	./starter/starter-http/server/examples/basic
 	./starter/starter-iotdb
-	./starter/starter-iotdb/example
+	./starter/starter-iotdb/examples/basic
+	./starter/starter-iotdb/examples/discovery
+	./starter/starter-iotdb/examples/driver
+	./starter/starter-iotdb/examples/governance
+	./starter/starter-iotdb/examples/load
+	./starter/starter-iotdb/examples/observability
 	./starter/starter-k8s
 	./starter/starter-kafka
 	./starter/starter-kafka/examples/basic
@@ -353,7 +355,7 @@ use (
 	./starter/starter-tdengine/examples/basic
 	./starter/starter-tdengine/examples/governance
 	./starter/starter-thrift
-	./starter/starter-thrift/examples/basic
+	./starter/starter-thrift/server/examples/basic
 	./starter/starter-trpc
 	./starter/starter-trpc/examples/basic
 	./starter/starter-trpc/examples/naming-consul

@@ -43,7 +43,7 @@ func newResolver() *resolver { return &resolver{} }
 
 func main() {
 	gs.Provide(newResolver).As[gs.Rooter]()
-	smoke.Run(runTest, "Resolves, picks, and calls a real HTTP backend.")
+	smoke.Run(runTest)
 }
 
 // runTest resolves serviceName, picks one of its endpoints with a round-robin

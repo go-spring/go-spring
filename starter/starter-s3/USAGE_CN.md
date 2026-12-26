@@ -214,10 +214,10 @@ atomic.Value，因为活动的 tripper 是多种具体类型之一）——并�
 **与**凭据被接受。它是唯一的探活实现：`newClient` 里的启动探测与健康指示器都调用它。
 指示器在 `starter.go` 里按实例以 `s3:<name>` 注册为
 `health.Indicator`，因此引入 starter-actuator 的应用无需额外接线即可把 S3 readiness
-并入 `/readiness`。探测**不走**治理 executor：`DynamicTransport` 把带探针标记的 ctx
-直接路由到连接池，标记未导出、应用代码无法占用这条路——限流再紧、熔断打开、放火
-规则都不会把活着的 client 报成死，探测流量也不进家族指标而不是事后过滤（与 redis
-探针同形）。
+并入 `/readiness`。探测**不走**治理 executor：`Client.Probe` 使用保留的原始
+`minio.Client`，直接走同一个底层连接池（不经过 `DynamicTransport`），豁免由构造保证
+——限流再紧、熔断打开、放火规则都不会把活着的 client 报成死，探测流量也不进家族指标
+而不是事后过滤（与 redis 探针同形）。
 
 ---
 
@@ -318,5 +318,5 @@ Debug、纯成功 Info。连接池经共享的 `connpool.*` 指标上报，标�
 - 新增：服务标签只有 `s3:<endpoint>`——同端点两实例（如 examples/basic/ 的 `a`/`b`）共享
   一个 resilience 作用域，无按实例区分。
 - 健康探测与 fail-fast 探测同为 ListBuckets，现只在 `Client.Probe` 定义一处，
-  探测豁免只落在 `DynamicTransport.RoundTrip` 一处；
+  探测豁免由保留的原始 client（`Client.raw`，走 base 连接池）保证；
   健康指示器与 `newClient` 的启动探测都委托给它。

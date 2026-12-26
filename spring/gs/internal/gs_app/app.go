@@ -81,6 +81,12 @@ type ReadySignal interface {
 // An error returned once the application is ready is the reason it shuts
 // down, and the process then exits with status 1.
 //
+// When the application shuts down — by signal, or because a server failed
+// after readiness — Stop is called on every server, including one whose Run
+// returned an error. Stop must therefore be safe even if Run never reached
+// serving. An error before readiness stops startup instead, and Stop is not
+// called.
+//
 // Typical use cases include:
 //   - HTTP servers
 //   - gRPC servers

@@ -113,7 +113,7 @@ func (d *apiServer) greetWS(w http.ResponseWriter, r *http.Request) {
 }
 
 func main() {
-	smoke.Run(runTest, "Use a WebSocket client against ws://127.0.0.1:8888/greet; see the README.")
+	smoke.Run(runTest)
 }
 
 // runTest opens one socket, exchanges two frames over the same connection and

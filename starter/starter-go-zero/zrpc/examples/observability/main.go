@@ -97,7 +97,7 @@ func (greetingService) Greet(_ context.Context, req *wrapperspb.StringValue) (*w
 }
 
 func main() {
-	smoke.Run(runTest, "curl 127.0.0.1:9103/metrics")
+	smoke.Run(runTest)
 }
 
 // runTest makes several calls — successful and failing — then reads each

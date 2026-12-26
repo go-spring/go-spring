@@ -34,7 +34,7 @@ starter 是**集成模块**:只负责把某一个第三方服务或框架接入 
 - **所有 `init()` 都放在 `starter.go` 里。** 注册是 starter 的入口,必须能在一处
   读完:包内其他文件一律不声明 `init()`。各能力文件(`config.go`、`client.go`、
   `observe.go`……)只放类型、构造函数与辅助函数——即实现,永远不放注册。无可注册
-  内容的 module(纯库如 `starter-http-server`,或 `starter-gorm` —— 它的注册由各
+  内容的 module(纯库如 `starter-http/server`,或 `starter-gorm` —— 它的注册由各
   方言自己的 `starter.go` 完成)干脆没有 `init()`。
 - **子包同样适用。** starter 靠副效应导入的辅助包——`starter-otel/metric` 下的
   exporter 工厂、`internal/logger` 下的框架日志桥——对外只暴露一个普通的
@@ -74,7 +74,7 @@ RPC(`grpc`、`kitex`、`thrift`、`dubbo`……)类 starter 自持一个网络�
   `Server` bean,绝不是按 name 分支——`scripts/check-driver-name.sh` 同样覆盖 server starter 及其 example 的 `server.go`。
 - **没有内置默认 server。** `spring/gs` 不注册任何 server:没有 server 条目的进程不开端口。
   显式开启走代码而不是条目:`gs.ListenAndServe(addr, h)`(或 `gs.Configure(...).ListenAndServe`)
-  等于 `gs.Run` 加一个 stdlib `net/http` server——没有 `Server` bean、不读属性、没有 TLS 和中间件,那些归 `starter-http-server`。
+  等于 `gs.Run` 加一个 stdlib `net/http` server——没有 `Server` bean、不读属性、没有 TLS 和中间件,那些归 `starter-http/server`。
   多协议框架的子包只共用一个模块,其余各自独立——每个协议一个扁平键族,各自声明组件、Config、`Server` 接口。
 
 | Family | 键 | 实例 | gs.Server bean | 标准装配(ADD) | REPLACE |
@@ -83,7 +83,7 @@ RPC(`grpc`、`kitex`、`thrift`、`dubbo`……)类 starter 自持一个网络�
 | `gin` | `spring.gin.<name>` | 逐条目 | `gin.<name>` | `NewInstance(c)` → `Instance.Engine` | 自己构建 `&Instance{Engine, HTTPServer, TLSConfig}` |
 | `hertz` | `spring.hertz.<name>` | 逐条目 | `hertz.<name>` | `NewInstance(c)` → `Instance.Hertz` | 自己构建 `&Instance{Hertz, Addr}` |
 | `http-server` | `spring.http.<name>` | 逐条目 | `http.<name>` | `NewInstance(c)` → `Instance.ServeMux`;中间件走 `Instance.HTTPServer.Handler` | 自己构建 `&Instance{ServeMux, HTTPServer, TLSConfig}` |
-| `thrift` | `spring.thrift.<name>` | 逐条目 | `thrift.<name>` | `NewInstance(c)` 校验线协议设置 → 设置 `Instance.Processor` | 无:`TSimpleServer` 在 Run 里按 `Instance.Config` 构建 |
+| `thrift` | `spring.thrift.<name>` | 逐条目 | `thrift.<name>` | `NewInstance(c)` 校验线协议设置 → 设置 `Instance.Processor` | 无:`NewServerStarter` 按 `Instance.Config` 构建 `TSimpleServer` |
 | `grpc-server` | `spring.grpc.<name>` | 逐条目 | `grpc.<name>` | `NewInstance(c)` → `Instance.GRPC`;选项来自 `Config.ServerOptions()` | 自己构建 `&Instance{Addr, GRPC}`,即 `grpc.NewServer(opts...)` |
 | `dubbo` | `spring.dubbo.server.<name>`(instance:`spring.dubbo.global`) | 逐条目,一个进程级 instance | `dubbo.<name>` | 注入 `*Assembly` bean → `Assembly.NewServer(name, c)` → `Instance.Native` | 同一个 `Assembly.NewServer(name, c, opts...)` |
 | `goframe-{http,tcp,ws}` | `spring.goframe-<proto>.<name>` | 逐条目 | `<family>.<name>` | `NewInstance(c)` → `Instance.HTTP` / `.TCP` / `.WS` | 无:原生对象只由 `Config` 配置 |
@@ -127,6 +127,10 @@ key/group 下管理 Go-Spring 自家出向客户端与业务侧治理,封装的 
   `gs.Server`，让它的 `Stop` 在关闭时执行——绝不用 `gs.Runner`（其 `Run` 必须快速返回）。当被封装的
   库自身的 `Run` 会安装信号处理器时，改用它的 `Start` 并在 ctx 上等待，这样它就不会和 Go-Spring
   自己的关闭流程抢信号。
+- **`Run` 只负责启动和阻塞,`Stop` 负责清理。** `Run` 不在 defer 里关闭 server 的资源:返回时取消
+  自己的循环 ctx 可以,但 channel、连接、client 一律只在 `Stop` 里释放(幂等)。正常关闭与 ctx
+  取消都汇合到 `Stop`;就绪前失败路径不在 `Run` 里另加兜底——统一的 lifecycle 模型胜过每条路径
+  各写一份清理。
 - **面向运维的 server 在启动期就提供服务。** 运维 / 诊断 server（看板、bean / 配置查看器）在就绪
   信号之前就应答，而不是等它，好让运维能看到启动过程。面向开发者的文档 UI 则挂到已有的
   app/actuator mux 上，不自己占一个端口。
@@ -151,6 +155,8 @@ key/group 下管理 Go-Spring 自家出向客户端与业务侧治理,封装的 
   两者均为破坏性键改名(无 relaxed binding,旧键静默失效)。排除项:`asynq`/`xxljob` 只加 health,
   没有启动期 `ping`;`spring.<x>.server.health.enabled` 是 server 自服务的 liveness 路由,不动。形状例外:`starter-gorm`
   把 `Ping`/`Health` 放进 `PoolSettings`、各方言 `Config` 匿名嵌入;`starter-gateway` 用属性条件。
+  `starter-gorm` 用关闭 gorm 自动 ping、跳过 mysql/clickhouse 构造期版本探测的方式兑现这个开关:
+  `ping=false` 不连库,`ping=true` 跑一次受 `ping-timeout` 约束的探测。
 
 ### 2.2 Client 类(driver 模式 + 多实例)
 
@@ -209,6 +215,10 @@ key/group 下管理 Go-Spring 自家出向客户端与业务侧治理,封装的 
   校验。缺 `backend` 是点名条目的接线错误。与前缀重复的 `backend`
   (`spring.redis.<name>.backend=redigo`)是要避免的反模式。
 
+  - **同族成员共享的是命名空间和 bean 契约,不是配置键集合。** starter 级键只在那个后端
+    自己的设置确实需要时才存在;可移植参数留在能力的 per-call `Option` 上(如
+    `lock.WithTTL`),所以某个键一家有一家没有是后端差异,不是要补齐的缺失。本地/开发替身
+    (如 `lock-memory`)可以为了接线一致刻意镜像生产 starter 的键集合;那是例外,不是族基线。
   - **两种形状都要求每个条目完整配置。** 没有家族级 `default` 桶,也没有 `instances`
     层:跨实例共享的值是配置中心的职责(同一份文档到处 import),不是绑定规则。它也以
     另一种方式消除了保留词问题:家族这一层只有用户自选的实例名,任何名字都合法。
@@ -327,7 +337,9 @@ key/group 下管理 Go-Spring 自家出向客户端与业务侧治理,封装的 
   `scripts/check-observability.sh` 为它单开一节,既不会在每一族的检查里失败,也不会悄悄飘回链上。
 - **启动期连接校验可选(`ping`)。** 客户端库允许时,单次探测有超时上界(如 Redis
   `PING` 用 `DialTimeout`);是否在构造期执行由每实例 `ping=true` 显式开启,默认关,
-  未就绪的后端不阻塞启动。
+  未就绪的后端不阻塞启动。在 `starter-gorm` 里 gorm 自动 ping 已关闭、mysql/clickhouse
+  跳过版本探测,所以这次可选探测是构造期唯一的连接;需要这两个驱动按版本设置的 migrator
+  flag 时,应用要自己提供 Driver bean。
 - **每个实例都有 `Destroy`。** 每个 bean 注册析构函数,`Close()` 连接并停掉其背后的
   后台 goroutine 或服务发现 watch。缺失 destroy 曾是已知缺口,现在是硬性要求。
 - **一个关注点一个文件 —— 标准的 client starter 骨架。** client starter 把横切关注点
@@ -404,7 +416,7 @@ key/group 下管理 Go-Spring 自家出向客户端与业务侧治理,封装的 
   探测项，也没有可关闭的东西。
 - **driver 的契约是一个签名。** `CreateClient(ctx context.Context, config Config, center
   *outbound.Runtime) (T, error)`,`T` 是**模块导出的客户端类型**——有包装体返回包装体,没有则返回裸类型。
-  driver 只做构建,不做注册,返回**身份完整**的类型,绝不返回残缺体。少数老 starter 仍是较短的
+  driver 只做构建,不做注册,不做探针(ping/health 归 starter 构造函数),返回**身份完整**的类型,绝不返回残缺体。少数老 starter 仍是较短的
   `CreateClient(ctx, name string, config Config)`,属未收尾的滞后,不是第二种形状。
 - **`Config` 是用户在 properties 里写的,`Center` 是容器提供的。** 一个声明、一个注入——别把容器
   bean 塞进 `Config` 字段。`*outbound.Runtime` 是容器交给 client 的那一个对象:它暴露 `Resilience *resilience.Manager` /
@@ -752,7 +764,7 @@ key/group 下管理 Go-Spring 自家出向客户端与业务侧治理,封装的 
     `db.operation` label、只进 span 与日志的语句 detail、同样的指标名、自己的 access tag ——
     保护也保持在 dial 层。这是驱动的约束,是有意接受的。
     `starter-oauth2-client` 的每次调用经 resilience 层打每调用日志（与
-    `starter-http-client` 同源:走注入的 `*outbound.Runtime`,用
+    `starter-http/client` 同源:走注入的 `*outbound.Runtime`,用
     `resilience.NewRoundTripper` 装两处——provider 的端点 client,以及每个 registration
     的业务 transport）。oauth2 库从 context（`oauth2.HTTPClient`）里拿到的是 provider
     的端点 client,所以 token 换取与其他调用一样受治理、有日志——2026-12-14 起;此前它

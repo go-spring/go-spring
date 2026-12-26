@@ -236,7 +236,7 @@ key 位于 `spring.gorm.<name>.*`。Common keys（10 个）与 wrapper 级
 |-----|------|--------|------------|---------|
 | `user` / `password` | string | — **必填**（tag 无默认值） | 查询转义后进 DSN userinfo。 | 缺失 → 启动期绑定错误。 |
 | `host` | string | "" | 无 `service-name` 时拨号它。⚠ `host`/`service-name` 二选一强制（build 守卫，starter.go:64-66）。 | 两者皆空 → 实例快速失败 "one of host or service-name must be set"。 |
-| `port` | string | 1433 | 字符串，拼在 `:` 后。 | 端口错 → 启动 ping 在 `ping-timeout` 内失败。 |
+| `port` | string | 1433 | 字符串，拼在 `:` 后。 | 端口错 → 首次查询失败（或 `ping=true` 时启动探测在 `ping-timeout` 内失败）。 |
 | `db` | string | — **必填** | DSN 的 `database=` 参数。 | 缺失 → 绑定错误。 |
 | `dial-timeout` | duration | 0 | → DSN `dial+timeout=<秒>`（整数秒；亚秒值**向上取整**到 1s —— 截断成 0 等于"无超时"）。0 = 驱动默认。 | 太小 → 高负载网络间歇性拨号超时。 |
 | `connect-timeout` | duration | 0 | → DSN `connection+timeout=<秒>`（同样的取整规则）。0 = 驱动默认。SQL Server 无 DSN 级读写超时 —— 逐操作超时走 `WithContext` + governance。 | 太小 → 负载下登录超时。 |
@@ -274,7 +274,7 @@ mTLS 仍无法经 DSN 表达 —— 需要时用自定义 connector。
 spring.gorm.primary.tls.enabled=true
 ```
 
-3. `go run .` → 启动 ping 在 `ping-timeout` 内报 TLS 信任错误
+3. `go run .` → 首次查询报 TLS 信任错误（`ping=true` 时启动探测在 `ping-timeout` 内报错）
    （certificate signed by unknown authority）。
 4. 补上信任（任一即可修复）：
 
@@ -319,8 +319,8 @@ logger（经 go-spring.org/log 转发，TagAppDef，消息体为纯文本）。
 | 症状 | 可能原因 | 处置 |
 |------|---------|------|
 | 启动失败："one of host or service-name must be set" | 两者皆空 | 设置其一（build 守卫，starter.go:64-66）。 |
-| 主机健康但启动 ping 超时 | 服务器仍在初始化（mssql 镜像慢） | 以 compose 健康检查为准，别看端口开没开。 |
-| 启动期 TLS 信任错误 | `tls.enabled=true` 且无 `insecure-skip-verify`/`ca-file` | 补信任或关 encrypt（§4.1）。 |
+| 主机健康但启动探测超时（`ping=true`） | 服务器仍在初始化（mssql 镜像慢） | 以 compose 健康检查为准，别看端口开没开。 |
+| 启动探测（`ping=true`）或首次查询报 TLS 信任错误 | `tls.enabled=true` 且无 `insecure-skip-verify`/`ca-file` | 补信任或关 encrypt（§4.1）。 |
 | 期望 mTLS 但客户端从不出示证书 | `tls.cert-file`/`key-file` 未绑定 | DSN 表达不了；需自定义 connector。 |
 | discovery 哑地址下证书主机名不匹配 | discovery 解析出的地址不在证书里 | 把 `tls.server-name` 设为证书里的名字（→ `hostNameInCertificate`）。 |
 | discovery 实例连不上 | backend 标签不匹配（`discovery` key）或服务未注册 | 核对 bean 名与配置；resolver 错误启动期有日志。 |

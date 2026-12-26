@@ -22,13 +22,14 @@ go get go-spring.org/starter-batch-redis
 
 ## Quick Start
 
-### 1. Import the two starters (plus the runner if you use one)
+### 1. Import the Redis client starter and this repository starter
 
 ```go
 import (
     _ "go-spring.org/starter-redigo"
     _ "go-spring.org/starter-batch-redis"
-    // _ "go-spring.org/starter-batch"        // the batch runner, if used
+    // importing go-spring.org/cloud/experimental/batch registers the runner
+    // once the application also provides a batch.JobDefinition bean.
 )
 ```
 

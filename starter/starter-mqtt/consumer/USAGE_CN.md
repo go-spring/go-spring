@@ -22,15 +22,14 @@ import _ "go-spring.org/starter-mqtt/consumer"
 newConsumer
   1. 内置 DefaultDriver bean，无条件注册——条目的 `driver` key 按名选它或公司 bean
   2. d.CreateConsumer → common.Dial：broker URL、MQTT 5 选项、连接生命周期
-     日志/计数桥；ping=true 时按 ping-timeout 有界等待首次连接（ping=false
-     时异步建立，由 Run 的首次订阅等待）；同时装入 consumer 的投递路由与
-     重连恢复回调
-  3. 构建入站 handle（observe → 准入 → handler）；用 recover + 可选中间件包裹
+     日志/计数桥；同时装入 consumer 的投递路由与重连恢复回调
+  3. 启动探针（可选）：ping=true 时按 ping-timeout 有界等待首次连接，失败即
+     断开连接（ping=false 时异步建立，由 Run 的首次订阅等待）
+  4. 构建入站 handle（observe → 准入 → handler）；用 recover + 可选中间件包裹
      唯一的应用 handler
 
 Run  —— 应用就绪后按 QoS 1 订阅每个 topic（设置 group 时带共享订阅前缀），
-       然后阻塞到 ctx 取消或 Stop 被调用。两条退出路径走同一个 once 保护的清理：
-       取消等待、退订每个 topic 并断开连接；因此 Stop 可重入并返回断连错误。
+       然后阻塞到 ctx 取消或 Stop 被调用。Run 只负责启动与阻塞；once 保护的清理归 Stop：取消等待、退订每个 topic 并断开连接；因此 Stop 可重入并返回断连错误。
 ```
 
 启动连通性由 `ping` 控制（默认 false）：开启后构造期等待一次首次 broker

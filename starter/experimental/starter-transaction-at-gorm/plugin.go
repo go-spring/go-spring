@@ -54,7 +54,8 @@ type atPlugin struct {
 // on. resource is the branch id recorded in undo logs and lock keys (use a
 // distinct value per database, e.g. "account-db"). coord and lock are the beans
 // this starter contributes. Install it with db.Use(NewPlugin(...)) after calling
-// [Migrate] on the same database.
+// [Migrate] on the same database (for the optional global log, also call
+// starter-transaction-gorm's Migrate).
 //
 //	if err := atgorm.Migrate(db); err != nil { ... }
 //	if err := db.Use(atgorm.NewPlugin("account-db", coord, lock)); err != nil { ... }

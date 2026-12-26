@@ -275,6 +275,7 @@ conf.Bind(props, &cfg, "${app}") // 所有字段在 app.* 之下查找键
 ## 运行时刷新与生命周期
 
 - **运行时热更新只有 `gs.Dync[T]` 一个原语。** 粗粒度 per-field 全量重绑,无 diff、无 per-key 回调。`gs.OnProperty` 是启动期条件、**不是**运行时监听器——要「对某键变化做出反应」须自己轮询 Dync 或自建 watcher。
+- **刷新只提交值,"应用"由消费方按需完成,只要求最终一致。** 刷新线程只做绑定、校验、两阶段原子提交,不执行消费者逻辑;`OnChanged` 回调同步跑在刷新线程上,不能承担二次处理(用户代码可能阻塞,比如发网络请求,会把刷新线程夯死)。消费方自己读/轮询 `Dync` 感知新值:`Value()` 已是新值就说明刷新提交成功,失败时旧值不动。二次处理放在消费方自己的请求路径或后台任务里,不要求与提交同时生效、也不要求整体原子——可以延迟、逐条随使用逐步生效、坏的只影响它自己;推送时只能做静态校验(格式、范围、语法),配置是否真的可行(如下游地址是否可达)只能随实际请求逐步验证。
 - **刷新入口是进程级门面** `gs.RefreshProperties(ctx)` / `gs.AppStarted()`;旧的 `gs.PropertiesRefresher` bean 已删——别再引入 Refresher 注入。新 config provider 直调门面;pre-start 调用返回 error,由调用方 warn/drop。
 - **config provider 是带生命周期的对象。** 除 `Load` 外实现 `Close`(停 watcher/listener/client 并清缓存)。`Close` 可重复调用,下一次 `Load` 要能**重新武装**(生成代次 ctx、清空 `clients`/`listened` 等 map)。注册控制器对象本身,**绝不**注册 `ctrl.Load` 方法值(丢接收者);纯函数来源用 `provider.ProviderFunc` 包一层(其 `Close` 是 no-op)。
 - **`CloseAll` 由应用运行时在关停时调用一次**(优雅路径在容器关闭前;`gs.Run` / `gs.RunTest` 另有 defer 兜底,覆盖启动失败)。注册表不拥有生命周期、`Close` 后不清空注册表——同一进程可先后跑多个实例(如 `gs.RunTest` 连跑);目录不等于生命周期所有者。

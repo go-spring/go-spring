@@ -104,15 +104,15 @@ func NewConsumer(ctx *gs.ContextProvider, name string, c ConsumerConfig, d Drive
 }
 
 // Run starts the delivery loop after the application signals readiness and
-// blocks until ctx is cancelled or Stop is called. Both exits run the same
-// once-guarded cleanup, closing the client exactly once. It implements
-// [gs.Server].
+// blocks until ctx is cancelled or Stop is called. Run only starts the loop and
+// blocks; teardown (closing the client exactly once) belongs to [Consumer.Stop].
+// It implements [gs.Server].
 func (c *Consumer) Run(ctx context.Context, sig gs.ReadySignal) error {
 	loopCtx, cancel := context.WithCancel(ctx)
 	c.mu.Lock()
 	c.cancel = cancel
 	c.mu.Unlock()
-	defer c.close()
+	defer cancel()
 
 	<-sig.TriggerAndWait()
 	if loopCtx.Err() != nil {
@@ -188,15 +188,15 @@ func (c *Consumer) deliver(loopCtx context.Context, msgCtx context.Context, rec 
 // not a delivery signal.
 func (c *Consumer) Ping(ctx context.Context) error { return c.kafka.Ping(ctx) }
 
-// Stop cancels the poll loop and closes the client. It is idempotent: when ctx
-// cancellation already cleaned up, Stop only returns. It implements [gs.Server].
+// Stop cancels the poll loop and closes the client. It is idempotent: repeated
+// calls after the first cleanup only return. It implements [gs.Server].
 func (c *Consumer) Stop(context.Context) error {
 	c.close()
 	return nil
 }
 
-// close runs the one cleanup shared by Run's exit and Stop: cancel the loop
-// context, then close the client.
+// close runs the Stop cleanup: cancel the loop context, then close the
+// client. Run only starts and blocks; teardown belongs to Stop.
 func (c *Consumer) close() {
 	c.stop.Do(func() {
 		c.mu.Lock()

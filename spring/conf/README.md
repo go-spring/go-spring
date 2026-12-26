@@ -292,6 +292,19 @@ All extensions must be registered during `init()`:
   (coarse, per-field), with no diff and no per-key callback. `gs.OnProperty` is a
   startup-time condition, **not** a runtime listener — to react to a key change,
   poll a `Dync` yourself or build a watcher.
+- **Refresh commits values; applying them is the consumer's own gradual job, and
+  eventual consistency is enough.** The refresh thread only binds, validates, and
+  two-phase-commits; it runs no consumer logic. The `OnChanged` listener runs
+  synchronously on the refresh thread and must not carry secondary processing —
+  user code can block there (e.g. a network request) and stall the refresh.
+  Consumers read/poll `Dync` themselves to notice a new value: `Value()` returning
+  the new value means the refresh committed, and on failure the old value stays.
+  Secondary processing belongs in the consumer's own request path or background
+  task. It need not take effect at commit time or all-or-nothing — it may lag,
+  converge item by item as items are used, and let one bad item fail without
+  affecting the rest. Push time can only do static checks (format, range,
+  syntax); whether the config is truly viable (e.g. a downstream address is
+  reachable) is verified gradually by real traffic.
 - **The refresh entry is the process-level facade** `gs.RefreshProperties(ctx)` /
   `gs.AppStarted()`; the old `gs.PropertiesRefresher` bean is gone — do not
   reintroduce a Refresher injection. A new config provider calls the facade

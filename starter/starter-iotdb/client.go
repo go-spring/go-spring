@@ -23,12 +23,12 @@ package StarterIoTDB
 
 import (
 	"context"
-	"sync"
 	"time"
 
 	"github.com/apache/iotdb-client-go/v2/client"
-	"go-spring.org/cloud/governance"
 	"go-spring.org/cloud/governance/capability/label"
+	"go-spring.org/cloud/governance/dataplane/outbound"
+	"go-spring.org/cloud/governance/dataplane/outbound/resilience"
 	"go-spring.org/cloud/traffic"
 	"go-spring.org/stdlib/errutil"
 )
@@ -41,17 +41,15 @@ import (
 type Client struct {
 	pool        sessionPool
 	chain       InnerCall
-	service     string
 	prop        traffic.Propagator
 	pingTimeout time.Duration
-	destroyOnce sync.Once
-	destroyErr  error
+	retryWrites bool
 }
 
 // NewTableClient wraps a table-model session pool. It is the constructor for a
 // custom [Driver] that builds its own pool; cfg supplies the identity and the
 // static timeout/retry baseline.
-func NewTableClient(pool *client.TableSessionPool, cfg Config, runtime *governance.Runtime) (*Client, error) {
+func NewTableClient(pool *client.TableSessionPool, cfg Config, runtime *outbound.Runtime) (*Client, error) {
 	if pool == nil {
 		return nil, errutil.Explain(nil, "iotdb: table session pool is nil")
 	}
@@ -61,7 +59,7 @@ func NewTableClient(pool *client.TableSessionPool, cfg Config, runtime *governan
 // NewTreeClient wraps a tree-model session pool. It is the constructor for a
 // custom [Driver] that builds its own pool; cfg supplies the identity and the
 // static timeout/retry baseline.
-func NewTreeClient(pool *client.SessionPool, cfg Config, runtime *governance.Runtime) (*Client, error) {
+func NewTreeClient(pool *client.SessionPool, cfg Config, runtime *outbound.Runtime) (*Client, error) {
 	if pool == nil {
 		return nil, errutil.Explain(nil, "iotdb: tree session pool is nil")
 	}
@@ -71,20 +69,17 @@ func NewTreeClient(pool *client.SessionPool, cfg Config, runtime *governance.Run
 // newClientWithPool assembles the complete Client — identity, chain and
 // executor — over a model-specific pool. The runtime is required: a nil one is
 // an assembly error, not a silent unprotected client.
-func newClientWithPool(pool sessionPool, cfg Config, runtime *governance.Runtime) (*Client, error) {
-	if pool == nil {
-		return nil, errutil.Explain(nil, "iotdb: session pool is nil")
-	}
+func newClientWithPool(pool sessionPool, cfg Config, runtime *outbound.Runtime) (*Client, error) {
 	if runtime == nil {
 		return nil, errutil.Explain(nil, "iotdb: governance runtime is required")
 	}
-	service := label.ServiceLabel(iotdbSystem, serviceAddress(cfg))
+	service := label.ServiceLabel(iotdbSystem, cfg.ServiceName, serviceAddress(cfg))
 	return &Client{
 		pool:        pool,
 		chain:       NewGuardCall(NewRawCall(), runtime.ExecutorFor(iotdbSystem, service, nil, cfg.TimeoutRetry), service),
-		service:     service,
 		prop:        runtime.Traffic,
 		pingTimeout: cfg.PingTimeout,
+		retryWrites: cfg.RetryWrites,
 	}, nil
 }
 
@@ -104,7 +99,10 @@ func (o *Client) Insert(ctx context.Context, tablet *client.Tablet) error {
 	if tablet == nil {
 		return errutil.Explain(nil, "iotdb: nil tablet")
 	}
-	op := operation(ctx, o.prop, o.service, "insert", "")
+	if !o.retryWrites {
+		ctx = resilience.NoRetry(ctx)
+	}
+	op := operation(ctx, o.prop, "insert", "")
 	return o.chain.Run(ctx, op, func(attemptCtx context.Context) error {
 		if err := checkContext(attemptCtx); err != nil {
 			return err
@@ -113,7 +111,7 @@ func (o *Client) Insert(ctx context.Context, tablet *client.Tablet) error {
 		if err != nil {
 			return err
 		}
-		if err := sess.insert(attemptCtx, tablet); err != nil {
+		if err := sess.insert(tablet); err != nil {
 			_ = sess.release()
 			return err
 		}
@@ -127,7 +125,10 @@ func (o *Client) Exec(ctx context.Context, sql string) error {
 	if err := rejectSessionStateSQL(sql); err != nil {
 		return err
 	}
-	op := operation(ctx, o.prop, o.service, "exec", sql)
+	if !o.retryWrites {
+		ctx = resilience.NoRetry(ctx)
+	}
+	op := operation(ctx, o.prop, "exec", sql)
 	return o.chain.Run(ctx, op, func(attemptCtx context.Context) error {
 		if err := checkContext(attemptCtx); err != nil {
 			return err
@@ -136,7 +137,7 @@ func (o *Client) Exec(ctx context.Context, sql string) error {
 		if err != nil {
 			return err
 		}
-		if err := sess.exec(attemptCtx, sql); err != nil {
+		if err := sess.exec(sql); err != nil {
 			_ = sess.release()
 			return err
 		}
@@ -144,20 +145,20 @@ func (o *Client) Exec(ctx context.Context, sql string) error {
 	})
 }
 
-// Query runs a query and hands the result set to fn while the borrowed session
-// is still checked out. fn must consume the result before returning and must
-// not retain the data set; the starter closes the data set and returns the
-// session after fn returns. Row iteration is outside the governed call.
-// Session-scoped USE is refused; select the database through the instance
-// config.
-func (o *Client) Query(ctx context.Context, sql string, fn func(*client.SessionDataSet) error) error {
+// Query runs a query and hands the governed result set to fn while the
+// borrowed session is still checked out. fn must consume the rows before
+// returning and must not retain them; the starter closes the result set and
+// returns the session after fn returns. Each [Rows.Next] is governed as its
+// own fetch call. Session-scoped USE is refused; select the database through
+// the instance config.
+func (o *Client) Query(ctx context.Context, sql string, fn func(*Rows) error) error {
 	if fn == nil {
 		return errutil.Explain(nil, "iotdb: query callback is nil")
 	}
 	if err := rejectSessionStateSQL(sql); err != nil {
 		return err
 	}
-	op := operation(ctx, o.prop, o.service, "query", sql)
+	op := operation(ctx, o.prop, "query", sql)
 	var result queryResult
 	err := o.chain.Run(ctx, op, func(attemptCtx context.Context) error {
 		if err := checkContext(attemptCtx); err != nil {
@@ -189,19 +190,20 @@ func (o *Client) Query(ctx context.Context, sql string, fn func(*client.SessionD
 		_ = result.dataSet.Close()
 		_ = result.session.release()
 	}()
-	return fn(result.dataSet)
+	rows := &Rows{
+		SessionDataSet: result.dataSet.raw(),
+		dataSet:        result.dataSet,
+		chain:          o.chain,
+		prop:           o.prop,
+		sql:            sql,
+	}
+	return fn(rows)
 }
 
 // Destroy releases the governance executor and closes the pool. It is the gs
-// destroy method and is safe to call more than once.
+// destroy method.
 func (o *Client) Destroy() error {
-	o.destroyOnce.Do(func() {
-		if o.chain != nil {
-			o.destroyErr = o.chain.Release(true)
-		}
-		if o.pool != nil {
-			o.pool.close()
-		}
-	})
-	return o.destroyErr
+	err := o.chain.Release(true)
+	o.pool.close()
+	return err
 }

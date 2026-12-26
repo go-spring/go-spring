@@ -23,7 +23,7 @@
 | `DeadLetter(h, dlq, suffix, RetryPolicy)` | 重试耗尽后把消息发到 `topic+suffix`（如 `"orders"` + `".dlq"`）并 ack 原消息。副本保留原 headers，另加 `x-dlq-error` / `x-dlq-retries` / `x-dlq-key`。DLQ 发送本身失败则返回原错误——丢死信比重投更糟。 |
 | `Recover(h)` | 把 panic 的 handler 转成错误，一条坏消息杀不死投递循环。 |
 | `Recorder` / `NewRecorder()` | 包内提供给测试的 `Publisher`：按 topic 记录每次发送（`Topics`、`Messages`），不投递任何消息。`Fail(err)` 让后续发送失败，用来演练重试 / 死信路径。它是 publisher 的替身，不是 broker——投递语义在这里没有表示。 |
-| `NewMessageID()` / `HeaderMessageID` | 生成 32 位 hex id + 它所属的保留 header。至少一次投递下消费端去重是生产必做；以这个 id 为键。driver 的 publisher 侧经 `EnsureMessageID` 缺失即自动盖章。 |
+| `NewMessageID()` / `HeaderMessageID` | 生成 32 位 hex id + 它所属的保留 header。至少一次投递下消费端去重是生产必做；以这个 id 为键。driver 的 publisher 侧缺失时自动盖章。 |
 
 各 starter（`starter-nats`、`starter-kafka`、`starter-pulsar`、`starter-rabbitmq`、
 `starter-mqtt`、`starter-rocketmq`）为每个出站实例暴露一个 `messaging.Publisher` bean，

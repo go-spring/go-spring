@@ -21,5 +21,5 @@ package StarterGoFrameTCP
 // server does not start without it. Name is passed to gtcp.NewServer.
 type Config struct {
 	Addr string `value:"${addr}" expr:"$ != ''"`
-	Name string `value:"${name:=goframe}"`
+	Name string `value:"${name:=goframe-tcp}"`
 }

@@ -101,7 +101,7 @@ func main() {
 	}
 	fmt.Println("certificates written to certs/")
 
-	smoke.Run(runTest, "grpcurl -cacert certs/ca.crt -d '{\"value\":\"world\"}' 127.0.0.1:18444 example.v1.Greeter/Greet")
+	smoke.Run(runTest)
 
 	smoke.AssertPortClosed(addr)
 	fmt.Println("TLS listener is closed after shutdown")

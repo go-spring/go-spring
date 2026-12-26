@@ -68,7 +68,7 @@ func (apiServer) Build(ctx context.Context, _ string, config StarterKratosWS.Con
 }
 
 func main() {
-	smoke.Run(runTest, "websocat ws://127.0.0.1:18301/ws   # send a framed tag message")
+	smoke.Run(runTest)
 }
 
 // The parameter is what the self-test is given: the address and path of the

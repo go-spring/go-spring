@@ -103,20 +103,18 @@ func newConsumer(ctx *gs.ContextProvider, name string, c ConsumerConfig, d Drive
 	}, nil
 }
 
-// Run declares and consumes every topic after the application signals
-// readiness, then blocks until ctx is cancelled or Stop is called. Both exits
-// run the same once-guarded cleanup. It implements [gs.Server].
+// Run declares and consumes every topic first, then signals readiness and
+// blocks until ctx is cancelled or Stop is called. AMQP's QueueDeclare and
+// Consume are synchronous, so binding before TriggerAndWait means readiness
+// implies the consumers are already subscribed, and a binding failure is a
+// startup failure. Run only starts the loops and blocks; teardown belongs to
+// [Consumer.Stop]. It implements [gs.Server].
 func (c *Consumer) Run(ctx context.Context, sig gs.ReadySignal) error {
 	loopCtx, cancel := context.WithCancel(ctx)
 	c.mu.Lock()
 	c.cancel = cancel
 	c.mu.Unlock()
-	defer c.close()
-
-	<-sig.TriggerAndWait()
-	if loopCtx.Err() != nil {
-		return nil
-	}
+	defer cancel()
 
 	for _, topic := range c.topics {
 		if loopCtx.Err() != nil {
@@ -145,6 +143,10 @@ func (c *Consumer) Run(ctx context.Context, sig gs.ReadySignal) error {
 		c.channels = append(c.channels, ch)
 		c.mu.Unlock()
 		go c.consumeLoop(loopCtx, topic, deliveries)
+	}
+	<-sig.TriggerAndWait()
+	if loopCtx.Err() != nil {
+		return nil
 	}
 	log.Info(ctx, log.TagAppDef, "rabbitmq consumer started", log.Strings("topics", c.topics))
 
@@ -218,15 +220,16 @@ func (c *Consumer) inboundMiddleware(queue string) inbound.Middleware {
 func (c *Consumer) Ping(ctx context.Context) error { return common.Ping(ctx, c.Conn) }
 
 // Stop closes every channel (which ends the delivery streams), waits for the
-// loops, and closes the connection. It is idempotent: when ctx cancellation
-// already cleaned up, Stop only returns. It implements [gs.Server].
+// loops, and closes the connection. It is idempotent: repeated calls after the
+// first cleanup only return. It implements [gs.Server].
 func (c *Consumer) Stop(context.Context) error {
 	c.close()
 	return c.stopErr
 }
 
-// close runs the one cleanup shared by Run's exit and Stop: cancel the wait,
-// close every channel, wait for the loops and close the connection.
+// close runs the Stop cleanup: cancel the wait, close every channel, wait
+// for the loops and close the connection. Run only starts and blocks; teardown
+// belongs to Stop.
 func (c *Consumer) close() {
 	c.stopOnce.Do(func() {
 		c.mu.Lock()

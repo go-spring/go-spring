@@ -43,7 +43,7 @@ func HealthCheck(ctx context.Context, db *DB) error {
 // once per configured instance and exported as health.Indicator, so an
 // application that also imports starter-actuator gets the database folded into
 // /readiness with no extra wiring. prefix is the dialect label (e.g.
-// "gorm:mysql:", "gorm:postgres:"). The probe only calls [HealthCheck], so it
+// "gorm:mysql:", "gorm:postgresql:"). The probe only calls [HealthCheck], so it
 // shares the module's one connectivity check.
 func NewClientHealth(prefix, name string, db *DB) *health.Indicator {
 	return &health.Indicator{Name: prefix + name, Probe: func(ctx context.Context) error {

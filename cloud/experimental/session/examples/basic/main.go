@@ -40,7 +40,7 @@ import (
 	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/cloud/smoke"
 	"go-spring.org/spring/gs"
-	StarterHTTPServer "go-spring.org/starter-http-server"
+	StarterHTTPServer "go-spring.org/starter-http/server"
 	_ "go-spring.org/starter-session-memory"
 )
 
@@ -107,7 +107,7 @@ func (d *apiServer) Build(ctx context.Context, name string, config StarterHTTPSe
 }
 
 func main() {
-	smoke.Run(runTest, "Follow the README commands in another terminal.")
+	smoke.Run(runTest)
 }
 
 // The parameter is what the self-test is given: the address the http entry

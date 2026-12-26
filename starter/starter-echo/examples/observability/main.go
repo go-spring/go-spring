@@ -118,7 +118,7 @@ func traceparentResponse(next echo.HandlerFunc) echo.HandlerFunc {
 }
 
 func main() {
-	smoke.Run(runTest, "curl -i -H 'traceparent: 00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01' http://127.0.0.1:8042/api/greet")
+	smoke.Run(runTest)
 }
 
 // runTest asserts trace propagation and the per-route request metric; fail

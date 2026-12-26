@@ -152,7 +152,7 @@ func (s *NumbersServiceImpl) Talk(ctx context.Context, st nums.Numbers_TalkServe
 }
 
 func main() {
-	smoke.Run(runTest, "Numbers listens on :8891; follow the README commands in another terminal.")
+	smoke.Run(runTest)
 }
 
 // runTest drives the three streaming modes, checks the stream middleware on

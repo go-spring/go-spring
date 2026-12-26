@@ -78,9 +78,9 @@ func newPublisher(ctx *gs.ContextProvider, name string, c PublisherConfig, d Dri
 	// client stays direction-neutral: observe → rate limit/breaker → fault over
 	// the raw adapter, with the picker nil (RabbitMQ owns addressing).
 	serviceLabel := common.ServiceLabel(c.Vhost, c.URL)
-	inner := newGovernedPublisher(newRawPublisher(),
+	p := &Publisher{Conn: conn, prop: runtime.Traffic}
+	p.chain = newGovernedPublisher(newRawPublisher(p),
 		runtime.ExecutorFor("rabbitmq", serviceLabel, nil, c.TimeoutRetry), runtime.Traffic, serviceLabel)
-	p := &Publisher{Conn: conn, chain: inner, prop: runtime.Traffic}
 	p.publish = messaging.PublishChain(p.publishMessage, messaging.EnsureID, messaging.LoadTest(p.prop))
 	return p, nil
 }
@@ -136,16 +136,10 @@ func (p *Publisher) publishMessage(ctx context.Context, topic string, msg *messa
 	return guardedPublish(ctx, p.chain, ch, "", topic, false, false, publishingFor(msg))
 }
 
-// Close closes every channel and the connection.
-func (p *Publisher) Close() error {
-	p.mu.Lock()
-	for _, ch := range p.channels {
-		_ = ch.Close()
-	}
-	p.channels = nil
-	p.mu.Unlock()
-	return p.Conn.Close()
-}
+// Close tears the publisher down through the chain protocol: the head's
+// Release(true) reaches the raw layer, which closes every channel and the
+// connection. It is the gs destroy method.
+func (p *Publisher) Close() error { return p.chain.Release(true) }
 
 // --- Envelope <-> AMQP ---
 
@@ -240,8 +234,9 @@ var _ propagation.TextMapCarrier = publishingCarrier{}
 // under the layer keeps doing its job — the topics a layer rewrites are what
 // the identity layer declares, and the executor still protects every publish.
 //
-// Release follows the chain protocol; the connection's own lifecycle belongs to
-// [Publisher.Close], so the raw layer's Release is a pass-through at either depth.
+// Release follows the chain protocol: [Publisher.Close] is the head's
+// Release(true); the raw layer closes the channels and connection only when
+// releaseRaw is true.
 type InnerPublisher interface {
 	// Publish publishes pub to exchange/routingKey on ch (a caller-created
 	// channel; channels are not safe for concurrent use).
@@ -251,17 +246,30 @@ type InnerPublisher interface {
 	Release(releaseRaw bool) error
 }
 
-// rawPublisher is the adapter layer: it injects the W3C trace context into the
-// publishing (from the attempt ctx the layers above handed down, so the
-// traceparent carries the executor's span) and makes the wire call.
-type rawPublisher struct{}
+// rawPublisher is the adapter layer and the chain's tail: it injects the W3C
+// trace context into the publishing (from the attempt ctx the layers above
+// handed down, so the traceparent carries the executor's span), makes the wire
+// call, and owns the publisher's channel/connection teardown.
+type rawPublisher struct{ p *Publisher }
 
-// newRawPublisher builds the adapter layer.
-func newRawPublisher() *rawPublisher { return &rawPublisher{} }
+// newRawPublisher builds the adapter layer for p.
+func newRawPublisher(p *Publisher) *rawPublisher { return &rawPublisher{p: p} }
 
-// Release is the protocol's pass-through: the connection's lifecycle belongs
-// to [Publisher.Close], not the chain.
-func (r *rawPublisher) Release(bool) error { return nil }
+// Release closes every channel and the connection when releaseRaw is true; a
+// partial-depth release leaves them untouched.
+func (r *rawPublisher) Release(releaseRaw bool) error {
+	if !releaseRaw {
+		return nil
+	}
+	p := r.p
+	p.mu.Lock()
+	for _, ch := range p.channels {
+		_ = ch.Close()
+	}
+	p.channels = nil
+	p.mu.Unlock()
+	return p.Conn.Close()
+}
 
 func (r *rawPublisher) Publish(ctx context.Context, ch *amqp.Channel, exchange, key string, mandatory, immediate bool, pub amqp.Publishing) error {
 	injectW3C(ctx, &pub)

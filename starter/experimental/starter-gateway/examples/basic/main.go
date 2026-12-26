@@ -49,7 +49,7 @@ func init() {
 func main() {
 	startBackend()
 
-	smoke.Run(runTest, "curl -i http://127.0.0.1:9440/api/echo")
+	smoke.Run(runTest)
 }
 
 // startBackend runs a tiny HTTP upstream that reports the path it received and

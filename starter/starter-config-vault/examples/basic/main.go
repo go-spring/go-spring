@@ -80,7 +80,7 @@ func main() {
 	gs.Provide(demo).As[gs.Rooter]()
 	gs.Provide(pool).As[gs.Rooter]()
 
-	smoke.Run(runTest, "Follow the README commands in another terminal.")
+	smoke.Run(runTest)
 }
 
 func runTest(ctx context.Context, ts *struct {

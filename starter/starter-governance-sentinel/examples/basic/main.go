@@ -19,15 +19,20 @@
 // same pipeline (matching, timeout, retry, metrics) runs with sentinel's flow
 // control in the limiter slot.
 //
+// The container wires the path: the ratelimit package contributes the shared
+// Factory, starter-governance-sentinel contributes its Provider bean, and the
+// resilience package contributes its Manager over the collected providers. The
+// example only injects the Manager and applies a rate-limit rule.
+//
 // It asserts its expectations and exits non-zero on failure, so no external
 // services (or docker) are required.
 package main
 
 import (
+	"context"
 	"fmt"
 	"net"
 	"net/http"
-	"os"
 
 	"go-spring.org/cloud/governance/capability/matcher"
 	"go-spring.org/cloud/governance/capability/ratelimit"
@@ -37,35 +42,17 @@ import (
 )
 
 func main() {
-	// Unset env vars that leak from the developer shell so runs are reproducible
-	// and consistent with sibling examples.
-	_ = os.Unsetenv("_")
-	_ = os.Unsetenv("TERM")
-	_ = os.Unsetenv("TERM_SESSION_ID")
-
-	demoRateLimitAlgorithm()
-
-	fmt.Println("resilience seams smoke: OK")
+	smoke.Run(runTest)
 }
 
-// demoRateLimitAlgorithm proves the fusion: a resilience policy naming the
-// sentinel limiter algorithm gets its admission decision from sentinel, while
-// the call still runs through the framework's engine (so timeout, retry and the
-// neutral ErrRateLimited are the engine's).
-func demoRateLimitAlgorithm() {
-	// Both providers feed one factory; the rule picks the algorithm by name.
-	fact, err := ratelimit.NewFactory([]ratelimit.Provider{
-		ratelimit.NewLocalProvider(),
-		StarterGovernanceSentinel.Provider{},
-	})
-	if err != nil {
-		smoke.Fail("ratelimit factory: %v", err)
-	}
-
-	mgr, err := resilience.NewManager(fact)
-	if err != nil {
-		smoke.Fail("resilience manager: %v", err)
-	}
+// runTest proves the fusion: a resilience policy naming the sentinel limiter
+// algorithm gets its admission decision from sentinel, while the call still
+// runs through the framework's engine (so timeout, retry and the neutral
+// ErrRateLimited are the engine's).
+func runTest(ctx context.Context, ts *struct {
+	Manager *resilience.Manager `autowire:""`
+}) {
+	mgr := ts.Manager
 	if err := mgr.ApplyRateLimit(resilience.RateLimitSettings{Services: []resilience.RateLimitService{{
 		Service: "sentinel:example",
 		Rules: []resilience.RateLimitRule{{
@@ -76,7 +63,7 @@ func demoRateLimitAlgorithm() {
 			},
 		}},
 	}}}); err != nil {
-		smoke.Fail("rate limit policy: %v", err)
+		smoke.Fail("apply rate-limit rules: %v", err)
 	}
 	exec := mgr.Wrap("sentinel:example", nil, resilience.TimeoutRetry{})
 
@@ -98,7 +85,11 @@ func demoRateLimitAlgorithm() {
 
 	var admitted, limited int
 	for range 3 {
-		resp, err := client.Get("http://" + ln.Addr().String() + "/ping")
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://"+ln.Addr().String()+"/ping", nil)
+		if err != nil {
+			smoke.Fail("build request: %v", err)
+		}
+		resp, err := client.Do(req)
 		if err != nil {
 			limited++
 			continue

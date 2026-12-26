@@ -65,7 +65,7 @@ func (s *GreetServiceImpl) Greet(ctx context.Context, req *greet.GreetRequest) (
 }
 
 func main() {
-	smoke.Run(runTest, "Follow the README commands in another terminal.")
+	smoke.Run(runTest)
 }
 
 func runTest(ctx context.Context) {

@@ -33,7 +33,6 @@ import (
 	"time"
 
 	"go-spring.org/cloud/smoke"
-	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 
 	// Blank-import registers the "etcd" config provider, consumable via
@@ -58,7 +57,7 @@ func main() {
 	})
 	gs.Provide(pool).As[gs.Rooter]()
 
-	smoke.Run(runTest, "Follow the README commands in another terminal.")
+	smoke.Run(runTest)
 }
 
 // runTest drives the pool through the hot-reload scenario in poolflow.go,
@@ -66,11 +65,11 @@ func main() {
 func runTest(ctx context.Context, ts *struct {
 	Pool *Pool `autowire:""`
 }) {
-	runPoolTest(ts.Pool, publish)
+	runPoolTest(ts.Pool, func(cfg PoolConfig) error { return publish(ctx, cfg) })
 }
 
 // publish writes the pool.* properties to the etcd key using a direct client.
-func publish(cfg PoolConfig) error {
+func publish(ctx context.Context, cfg PoolConfig) error {
 	cli, err := clientv3.New(clientv3.Config{
 		Endpoints:   []string{etcdAddr},
 		DialTimeout: 5 * time.Second,
@@ -79,7 +78,7 @@ func publish(cfg PoolConfig) error {
 		return err
 	}
 	defer func() { _ = cli.Close() }()
-	ctx, cancel := context.WithTimeout(log.RootFields(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	_, err = cli.Put(ctx, etcdKey, poolProperties(cfg))
 	return err

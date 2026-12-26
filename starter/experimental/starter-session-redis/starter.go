@@ -35,14 +35,13 @@
 //
 // It is exported as session.SessionStore, so an application injects it by
 // interface and hands it to a session.Manager to serve shared, cross-replica
-// HTTP sessions:
-//
-// Inside starter-http-server's Driver:
+// HTTP sessions. In its starter-http/server Server bean's Build, after
+// assembling the standard *Instance:
 //
 //	mgr := session.NewManager(store, session.Options{})
-//	s.SetHandler(mgr.Middleware(s.ServeMux()))   // s: the Driver's *Server
+//	s.HTTPServer.Handler = mgr.Middleware(s.ServeMux)
 //
-// with the store injected into the Driver's constructor by gs.TagArg("web").
+// with the store injected into the Server bean's constructor.
 package StarterSessionRedis
 
 import (

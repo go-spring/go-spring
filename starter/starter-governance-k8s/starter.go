@@ -82,18 +82,16 @@ func init() {
 		starter.Claims("${spring.governance.source}", "k8s"),
 		starter.Config[transportConfig](),
 	)
-	// A configured source block without a backend is a configuration error,
-	// not a request to skip this starter.
-	gs.Module(gs.And(
-		gs.OnProperty(sourcePrefix),
-		gs.Or(
-			gs.Not(gs.OnProperty(sourcePrefix+".backend")),
-			gs.OnProperty(sourcePrefix+".backend").HavingValue(""),
-		),
-	), func(context.Context, gs.BeanProvider, flatten.Storage) error {
-		return errutil.Explain(nil, "governance k8s source: %q is required", sourcePrefix+".backend")
-	})
-	gs.Module(gs.OnProperty(sourcePrefix+".backend").HavingValue("k8s"), func(ctx context.Context, r gs.BeanProvider, p flatten.Storage) error {
+	// One module owns the source block: a configured block without a backend is
+	// a configuration error, a block naming another backend belongs to that
+	// starter, and the rest binds and registers this backend.
+	gs.Module(gs.OnProperty(sourcePrefix), func(ctx context.Context, r gs.BeanProvider, p flatten.Storage) error {
+		if v, _ := p.Value(sourcePrefix + ".backend"); v != "k8s" {
+			if v != "" {
+				return nil
+			}
+			return errutil.Explain(nil, "governance k8s source: %q is required", sourcePrefix+".backend")
+		}
 		var c transportConfig
 		if err := conf.Bind(p, &c, "${spring.governance.source}"); err != nil {
 			return err
@@ -226,7 +224,7 @@ func newK8sSource[T any](seedCtx context.Context, hub *k8sHub, name, dataKey str
 		return nil, err
 	}
 	ps := source.NewPushSource(cfg, "k8s:"+hub.namespace+"/"+name+"#"+dataKey)
-	ps.Push(log.RootFields(), source.Snapshot[T]{
+	ps.Push(seedCtx, source.Snapshot[T]{
 		Value:   cfg,
 		Version: cm.ResourceVersion,
 	})

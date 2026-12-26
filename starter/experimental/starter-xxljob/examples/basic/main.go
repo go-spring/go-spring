@@ -86,7 +86,7 @@ func main() {
 
 	gs.Provide(&Service{}).As[gs.Rooter]().Init((*Service).Init)
 
-	smoke.Run(runTest, "Follow the README commands in another terminal.")
+	smoke.Run(runTest)
 }
 
 // mockAdmin serves just enough xxl-job admin REST to exercise the executor:

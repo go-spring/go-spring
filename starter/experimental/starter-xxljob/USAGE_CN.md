@@ -118,27 +118,26 @@ import starter-xxljob
              ├─ Config 的 expr 校验（app-name != ''、admin-addresses
              │  非空、port > 0——绑定期即失败）
              ├─ Provide(newExecutor).Name(<name>).
-             │   .As[gs.Server]().Destroy(...)           [starter.go:32-38]
+             │   .As[gs.Server]()                         [starter.go:44-48]
              └─ if c.Health: Provide(health.Indicator).
-                Name("xxljob:"+<name>)                             [starter.go:40-45]
+                Name("xxljob:"+<name>)                             [starter.go:50-55]
 gs.Run()
   ├─ bean 装配：应用按实例名 autowire *Executor
   ├─ Rooter Init 阶段：应用 Service.Init 调 RegisterHandler
-  ├─ newExecutor（构造期，executor.go:72-90）：mux 挂
+  ├─ newExecutor（构造期，executor.go:93-115）：mux 挂
   │   /run /beat /idleBeat /kill /log；http.Server 监听 :port
   │   （ReadHeaderTimeout 5s）
-  ├─ Runner 阶段：Executor.Run（executor.go:94-112）
+  ├─ Runner 阶段：Executor.Run（executor.go:119-141）
   │   ├─ prepare()：outboundIP() 经 UDP 拨 8.8.8.8（registry.go）、
   │   │   ensureLogDir() 建目录
-  │   ├─ net.Listen 绑定回调端口；随后 register(ctx)：ticker 循环——
+  │   ├─ net.Listen 绑定回调端口；随后 startRegistry(ctx)：ticker 循环——
   │   │   registryOnce() 向每个 admin 的 /api/registry POST
   │   │   {"registryGroup":"EXECUTOR","registryKey":app-name,
-  │   │   "registryValue":"http://<ip>:<port>/"}；stop 函数向
-  │   │   /api/registry/remove POST；POST 失败记录日志
+  │   │   "registryValue":"http://<ip>:<port>/"}；POST 失败记录日志
   │   ├─ sig.TriggerAndWait() → 就绪
-  │   └─ srv.Serve 直到 ctx.Done → srv.Shutdown
-  └─ SIGTERM 时：Stop → http.Server.Shutdown(ctx)（排空回调）；
-       defer 的 stopRegistry 顺路摘除注册
+  │   └─ srv.Serve 直到 Stop 关闭 server
+  └─ SIGTERM 时：Stop → 停注册循环 → 5s 超时内摘除 admin 注册
+       → 取消运行中的任务 → http.Server.Shutdown(ctx)（排空回调）
 ```
 
 ### 2.2 源码注释中的设计理由
@@ -230,9 +229,9 @@ executor 记录日志而不是静默丢弃；注册请求在下一个周期重�
 
 ### 4.5 退出排空
 
-任务运行中 `kill -TERM`：`Stop` 调 `http.Server.Shutdown(ctx)`——回调 server 排空
-在途 HTTP；starter 不强制停掉运行中的任务 goroutine（停机不做 cancel 清扫）。摘除注册
-的请求在退出路径上补发。
+任务运行中 `kill -TERM`：`Stop` 先停掉注册/心跳循环，在 5s 超时内 POST
+`/api/registry/remove`，再取消所有运行中任务的 context，最后调
+`http.Server.Shutdown(ctx)` 排空在途 HTTP 回调。
 
 ---
 

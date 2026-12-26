@@ -31,7 +31,7 @@ import (
 var httpServerTag = log.RegisterAppTag("http", "server")
 
 // Timeouts of the server behind ListenAndServe, the same values as the Config
-// defaults of starter-http-server. ReadHeaderTimeout reuses the read timeout,
+// defaults of starter-http/server. ReadHeaderTimeout reuses the read timeout,
 // so it also bounds slow-header attacks.
 const (
 	httpReadTimeout  = 5 * time.Second

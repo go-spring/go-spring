@@ -61,6 +61,19 @@ func TestConfigAddrRequired(t *testing.T) {
 	assert.Error(t, conf.Bind(p, &c)).Matches("addr")
 }
 
+// TestRpcServerConfBadAddr: an Addr that is not host:port or names an invalid
+// port fails at construction, matching the rest starter.
+func TestRpcServerConfBadAddr(t *testing.T) {
+	_, err := Config{Addr: "127.0.0.1"}.RpcServerConf()
+	assert.Error(t, err).Matches("go-zero zrpc: parse addr")
+
+	_, err = Config{Addr: "127.0.0.1:http"}.RpcServerConf()
+	assert.Error(t, err).Matches("go-zero zrpc: invalid port")
+
+	_, err = Config{Addr: ":99999"}.RpcServerConf()
+	assert.Error(t, err).Matches("go-zero zrpc: invalid port")
+}
+
 // TestRpcServerConfNativeDefaults: without a file the native RpcServerConf
 // still gets go-zero's documented defaults, since that is what go-zero's own
 // conf loader does. Health and Timeout are pinned as representatives.

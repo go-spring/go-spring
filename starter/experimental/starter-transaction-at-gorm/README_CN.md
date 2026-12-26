@@ -58,17 +58,18 @@ import _ "go-spring.org/starter-transaction-at-gorm"
 
 可选地，贡献一个持久化的 `transaction.Store`，让协调器保存每个全局事务的分支与
 提交/回滚决策。启动恢复会按已记录的决策重放，而不是一律推断为回滚——数据库被多进程
-共享时必须配置：
+共享时必须配置。使用 `starter-transaction-gorm` 那份模型无关的 store（它的
+`transaction_logs` 表同时服务 Saga、TCC 和 AT）：
 
 ```go
-gs.Provide(func() transaction.Store { return atgorm.NewStore(db) })
+if err := tgorm.Migrate(db); err != nil { ... }
+gs.Provide(func() transaction.Store { return tgorm.NewGormStore(db) })
 ```
 
 ### 2. 为每个数据库启用 AT
 
-对每个需要参与的 `*gorm.DB`，先迁移一次 AT 表（`at_undo_log`，以及可选的全局日志
-`at_global_log`），再用一个独立的**资源 id**（记录进 undo log 与锁键）安装插件。
-`coord` 与 `lock` 即上述两个 bean。
+对每个需要参与的 `*gorm.DB`，先迁移一次 AT 表（`at_undo_log`），再用一个独立的
+**资源 id**（记录进 undo log 与锁键）安装插件。`coord` 与 `lock` 即上述两个 bean。
 
 ```go
 if err := atgorm.Migrate(db); err != nil { ... }
@@ -138,7 +139,7 @@ place := at.GlobalAT(coord)
 | 键 | 默认 | 说明 |
 |---|---|---|
 | `spring.transaction.at.enabled` | `true` | 开关本 starter 的 bean。 |
-| `spring.transaction.at.recover-on-start` | `true` | 启动崩溃恢复。有 `transaction.Store` bean 时，协调器先按记录的决策重放（`at_global_log`）；随后 gs.Runner 扫描每个已接入库的 `at_undo_log` 并回滚剩余项。外部对账时设 `false`。 |
+| `spring.transaction.at.recover-on-start` | `true` | 启动崩溃恢复。有 `transaction.Store` bean 时，协调器先按记录的决策重放（`transaction_logs`）；随后 gs.Runner 扫描每个已接入库的 `at_undo_log` 并回滚剩余项。外部对账时设 `false`。 |
 
 ## 许可证
 

@@ -1,0 +1,88 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "addr": {
+      "description": "Addr is the Redis server address, \"host:port\". Required.",
+      "minLength": 1,
+      "type": "string"
+    },
+    "concurrency": {
+      "default": 10,
+      "description": "Concurrency is the maximum number of tasks the server processes concurrently (default 10).",
+      "type": "integer"
+    },
+    "db": {
+      "default": 0,
+      "description": "DB is the Redis database index (default 0).",
+      "type": "integer"
+    },
+    "driver": {
+      "default": "${spring.asynq.server.default-driver:=}",
+      "description": "Driver names this direction's [Driver] bean that assembles the instance, selected by bean name. An entry that does not set it inherits the family-level `spring.asynq.server.default-driver` (set once for every entry — the form an organization's baseline uses for \"all our server instances share a driver\"); an empty value means the single Driver bean in the container — fine while the bundled [DefaultDriver] is the only one, an error once the application contributes its own. Naming a bean that does not exist fails construction.",
+      "type": "string"
+    },
+    "health": {
+      "default": true,
+      "description": "Health controls whether the starter contributes a health.Indicator bean for this instance (readiness/startup probes via starter-actuator). On by default; set false to keep this instance out of the aggregated health report, e.g. for a backend whose downtime must not pull the pod out of rotation.",
+      "type": "boolean"
+    },
+    "password": {
+      "default": "",
+      "type": "string"
+    },
+    "queues": {
+      "description": "Queues maps queue names to their priority weight; higher weight = processed more often. Empty means the \"default\" queue at weight 1.",
+      "type": "object"
+    },
+    "shutdown-timeout": {
+      "default": "8s",
+      "description": "ShutdownTimeout is how long the server waits for in-flight tasks to finish on shutdown before giving up.",
+      "type": "string"
+    },
+    "tls": {
+      "description": "TLS configures client-to-Redis TLS (security shared block).",
+      "properties": {
+        "ca-file": {
+          "default": "",
+          "description": "CAFile is a PEM bundle of root CAs used to verify the peer certificate. When empty the host's default root set is used.",
+          "type": "string"
+        },
+        "cert-file": {
+          "default": "",
+          "description": "CertFile and KeyFile are the PEM key pair this side presents. Leave both empty when no client/peer certificate is required.",
+          "type": "string"
+        },
+        "enabled": {
+          "default": false,
+          "description": "Enabled turns TLS on. It defaults to false so a starter never negotiates TLS unless the operator asks for it.",
+          "type": "boolean"
+        },
+        "insecure-skip-verify": {
+          "default": false,
+          "description": "InsecureSkipVerify disables peer certificate verification. Intended for local testing only - never enable it in production.",
+          "type": "boolean"
+        },
+        "key-file": {
+          "default": "",
+          "type": "string"
+        },
+        "server-name": {
+          "default": "",
+          "description": "ServerName overrides the name checked against the peer certificate, useful when dialing by IP or through a service-discovery label.",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "username": {
+      "default": "",
+      "description": "Username / Password authenticate against Redis ACL. Both optional.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "addr"
+  ],
+  "title": "spring.asynq.server",
+  "type": "object"
+}

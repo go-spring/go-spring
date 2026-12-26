@@ -175,7 +175,7 @@ policy into them. The circuit breaker is an outbound organ
       on 2026-12-08, and nothing replaced them for hertz, http-server, grpc,
       trpc or thrift. A Server bean's `Build` receives the runtime, so an
       application can wire it itself; for a net/http server that is
-      `ServerPolicy` from starter-http-server, which no example uses yet.
+      `ServerPolicy` from starter-http/server, which no example uses yet.
       Whether the adapter comes back as one shared function is still open.
     - dubbo is the documented exception: it keeps its own URL-param governance
       model and fires its own inbound fault shell, with no admission and therefore no

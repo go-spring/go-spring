@@ -152,12 +152,17 @@ func build(ctx context.Context, c Config, runtime *outbound.Runtime) (gormcore.S
 	var picker *loadbalance.Chain
 
 	var (
-		dialector    gorm.Dialector = clickhouse.Open(c.DSN())
+		dialector gorm.Dialector = clickhouse.New(clickhouse.Config{
+			DSN:                       c.DSN(),
+			SkipInitializeWithVersion: true,
+		})
 		resolver     discovery.Resolver
 		seedAddr     string
 		openEndpoint func(addr string) (*sql.DB, error)
 	)
 
+	// Both dialector paths skip the driver's construction-time SELECT version()
+	// probe, so ping=false does not connect (see GormConfig's DisableAutomaticPing).
 	useNative := useDiscovery || c.TLS.Enabled
 	if useNative {
 		seedAddr = c.Addr
@@ -207,7 +212,7 @@ func build(ctx context.Context, c Config, runtime *outbound.Runtime) (gormcore.S
 				return ch.OpenDB(&o), nil
 			}
 		}
-		dialector = clickhouse.New(clickhouse.Config{Conn: ch.OpenDB(opts)})
+		dialector = clickhouse.New(clickhouse.Config{Conn: ch.OpenDB(opts), SkipInitializeWithVersion: true})
 	}
 
 	return gormcore.Spec{

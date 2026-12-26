@@ -18,6 +18,7 @@ package StarterGovernanceNacos
 
 import (
 	"context"
+	"errors"
 	"sync"
 	"testing"
 
@@ -41,6 +42,7 @@ type fakeConfigClient struct {
 
 	mu       sync.Mutex
 	data     string
+	getErr   error
 	listens  int
 	closed   bool
 	onChange func(namespace, group, dataId, data string)
@@ -49,6 +51,9 @@ type fakeConfigClient struct {
 func (f *fakeConfigClient) GetConfig(context.Context, vo.ConfigParam) (string, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.getErr != nil {
+		return "", f.getErr
+	}
 	return f.data, nil
 }
 
@@ -151,6 +156,32 @@ func TestNacosSource_BadSeedFailsFast(t *testing.T) {
 	fake := &fakeConfigClient{data: "govern: {"}
 	if _, err := newNacosSource[loadbalance.Settings](context.Background(), &nacosHub{cli: fake, group: "DEFAULT_GROUP"}, "governance.yaml", false); err == nil {
 		t.Fatal("bad initial document should fail construction")
+	}
+}
+
+// TestNacosSource_AbsentOptionalStaysUnconfigured pins the derived-dataId
+// contract: an absent document (nacos reports it as empty content, no error)
+// leaves the root unconfigured instead of failing startup.
+func TestNacosSource_AbsentOptionalStaysUnconfigured(t *testing.T) {
+	fake := &fakeConfigClient{data: ""}
+	src, err := newNacosSource[loadbalance.Settings](context.Background(),
+		&nacosHub{cli: fake, group: "DEFAULT_GROUP"}, "derived-governance.yaml", true)
+	if err != nil {
+		t.Fatalf("absent derived document must not fail startup: %v", err)
+	}
+	if got := src.Snapshot(); got.Value.Balancer != "" || got.Version != "" {
+		t.Fatalf("absent document should seed the empty snapshot, got %+v", got)
+	}
+}
+
+// TestNacosSource_ReadErrorFailsEvenWhenOptional pins the distinction the SDK
+// makes: a GetConfig error is a real failure (unreachable server, bad params),
+// not an absent document, so optional must not swallow it.
+func TestNacosSource_ReadErrorFailsEvenWhenOptional(t *testing.T) {
+	fake := &fakeConfigClient{getErr: errors.New("nacos unreachable")}
+	if _, err := newNacosSource[loadbalance.Settings](context.Background(),
+		&nacosHub{cli: fake, group: "DEFAULT_GROUP"}, "derived-governance.yaml", true); err == nil {
+		t.Fatal("a read error at an optional derived dataId must fail startup")
 	}
 }
 

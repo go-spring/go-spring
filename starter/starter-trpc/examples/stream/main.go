@@ -102,7 +102,7 @@ func (s *NumbersServiceImpl) Talk(stream streampb.Numbers_TalkServer) error {
 }
 
 func main() {
-	smoke.Run(runTest, "Follow the README commands in another terminal.")
+	smoke.Run(runTest)
 }
 
 // openCount opens a server-streaming Count stream, retrying until the server

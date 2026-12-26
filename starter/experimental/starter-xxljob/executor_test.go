@@ -54,6 +54,7 @@ func newTestExecutor(t *testing.T, adminURL string) (*Executor, *atomic.Value) {
 		cfg:      Config{AdminAddresses: []string{adminURL}},
 		registry: map[string]TaskFunc{},
 		running:  map[int64][]*runEntry{},
+		baseCtx:  context.Background(),
 	}, &lastBody
 }
 
@@ -260,4 +261,100 @@ func TestHealthProbesCallbackListener(t *testing.T) {
 	assert.Error(t, ind.Probe(context.Background())).NotNil()
 	e.listening.Store(false)
 	assert.Error(t, ind.Probe(context.Background())).Matches("not listening")
+}
+
+// TestStopCancelsRunningTasks pins the lifecycle: Stop is the single shutdown
+// point, cancels every task still tracked as running, and is safe to call
+// again.
+func TestStopCancelsRunningTasks(t *testing.T) {
+	e, _ := newTestExecutor(t, "")
+	e.srv = &http.Server{}
+	started := make(chan struct{})
+	cancelled := make(chan struct{})
+	e.registry["waitJob"] = func(ctx context.Context, _ string) error {
+		close(started)
+		<-ctx.Done()
+		close(cancelled)
+		return ctx.Err()
+	}
+
+	body, _ := json.Marshal(TriggerParam{JobID: 3, LogID: 3003, ExecutorHandler: "waitJob"})
+	rec := httptest.NewRecorder()
+	e.handleRun(rec, httptest.NewRequest(http.MethodPost, "/run", bytes.NewReader(body)))
+	assert.That(t, rec.Code).Equal(http.StatusOK)
+
+	select {
+	case <-started:
+	case <-time.After(5 * time.Second):
+		t.Fatal("task did not start")
+	}
+	assert.Error(t, e.Stop(context.Background())).Nil()
+	select {
+	case <-cancelled:
+	case <-time.After(5 * time.Second):
+		t.Fatal("Stop did not cancel the running task")
+	}
+	// A second Stop must stay harmless.
+	assert.Error(t, e.Stop(context.Background())).Nil()
+}
+
+// TestStopBeforeRunIsSafe pins the contract that Stop may run before Run
+// reached serving: it skips registration cleanup, shuts the server down
+// cleanly, and refuses a late registration loop.
+func TestStopBeforeRunIsSafe(t *testing.T) {
+	e, _ := newTestExecutor(t, "")
+	e.srv = &http.Server{}
+	assert.Error(t, e.Stop(context.Background())).Nil()
+	if e.startRegistry(context.Background()) {
+		t.Fatal("a Run racing Stop must not start a registration loop")
+	}
+}
+
+// TestStopDeregistersAdmin pins the moved deregistration path: the loop started
+// by Run is ended and the executor is removed from the admin in Stop.
+func TestStopDeregistersAdmin(t *testing.T) {
+	var mu sync.Mutex
+	var paths []string
+	admin := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		paths = append(paths, r.URL.Path)
+		mu.Unlock()
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer admin.Close()
+
+	e, err := newExecutor(nil, "a", Config{
+		AppName:          "app",
+		Port:             19999,
+		AdminAddresses:   []string{admin.URL},
+		RegistryInterval: time.Hour,
+	})
+	assert.Error(t, err).Nil()
+	if !e.startRegistry(context.Background()) {
+		t.Fatal("startRegistry refused before Stop")
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		mu.Lock()
+		registered := len(paths) > 0 && paths[0] == "/api/registry"
+		mu.Unlock()
+		if registered {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("registration never reached the admin")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+
+	assert.Error(t, e.Stop(context.Background())).Nil()
+	mu.Lock()
+	defer mu.Unlock()
+	var removed bool
+	for _, p := range paths {
+		if p == "/api/registry/remove" {
+			removed = true
+		}
+	}
+	assert.That(t, removed).True()
 }

@@ -143,7 +143,7 @@ func (s *EchoServiceImpl) Echo(ctx context.Context, req *echo.EchoRequest) (*ech
 }
 
 func main() {
-	smoke.Run(runTest, "The server listens on :8889; follow the README commands in another terminal.")
+	smoke.Run(runTest)
 }
 
 // runTest self-asserts the order the middlewares run in, the value one of

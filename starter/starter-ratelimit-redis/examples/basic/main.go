@@ -28,7 +28,7 @@ import (
 	"go-spring.org/cloud/governance/dataplane/outbound/resilience"
 	"go-spring.org/cloud/smoke"
 	"go-spring.org/spring/gs"
-	StarterHTTPServer "go-spring.org/starter-http-server"
+	StarterHTTPServer "go-spring.org/starter-http/server"
 
 	// Blank-import both starters: starter-redigo publishes the *gredis.Client
 	// bean named by spring.redis-ratelimit.client, and starter-ratelimit-redis
@@ -83,7 +83,7 @@ func serve(exec chain.Executor) http.HandlerFunc {
 }
 
 func main() {
-	smoke.Run(runTest, "Try: curl http://127.0.0.1:9090/a/ && curl http://127.0.0.1:9090/b/")
+	smoke.Run(runTest)
 }
 
 // The parameter is what the self-test is given: the address the http entry

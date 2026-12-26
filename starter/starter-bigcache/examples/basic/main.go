@@ -28,7 +28,7 @@ import (
 	"go-spring.org/cloud/smoke"
 	"go-spring.org/spring/gs"
 	StarterBigCache "go-spring.org/starter-bigcache"
-	StarterHTTPServer "go-spring.org/starter-http-server"
+	StarterHTTPServer "go-spring.org/starter-http/server"
 )
 
 // Service injects the per-instance wrapped clients. bigcache exposes no hook/
@@ -93,7 +93,7 @@ func main() {
 		}
 		_, _ = w.Write([]byte("OK"))
 	})
-	smoke.Run(runTest, "curl http://127.0.0.1:9090/set ; curl http://127.0.0.1:9090/get")
+	smoke.Run(runTest)
 
 	// Example usage:
 	//
@@ -215,7 +215,7 @@ func runTest(ctx context.Context, ts *struct {
 	}
 
 	// Feature 7: the HTTP surface registered in main, served by the net/http
-	// server (starter-http-server) on ${spring.http.api.addr}.
+	// server (starter-http/server) on ${spring.http.api.addr}.
 	base := "http://" + ts.Addr
 	smoke.Get(base + "/set").AssertBody("OK")
 	smoke.Get(base + "/get").AssertBody("value")

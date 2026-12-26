@@ -80,7 +80,7 @@ func init() {
 }
 
 func main() {
-	smoke.Run(runTest, "The server listens on :18080; follow the README commands in another terminal.")
+	smoke.Run(runTest)
 }
 
 // runTest walks the example's routes over HTTP: /token mints a luohua token,

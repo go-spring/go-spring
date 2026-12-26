@@ -29,9 +29,8 @@ import (
 // verifyObservability checks the actuator health probes and OTel signals:
 // runtime metrics on :9370/metrics, stdout traces and access logs.
 func verifyObservability() {
-	for _, path := range []string{"/health", "/readyz"} {
-		smoke.Get("http://127.0.0.1:9370" + path).AssertStatus(http.StatusOK)
-	}
+	smoke.Get("http://127.0.0.1:9370" + "/health").AssertStatus(http.StatusOK)
+	smoke.Get("http://127.0.0.1:9370" + "/readyz").AssertStatus(http.StatusOK)
 	fmt.Println("health: actuator probes UP on :9370")
 
 	if err := telemetry.Verify("http://127.0.0.1:9370/metrics", "go_goroutine_count", "lock-etcd-example"); err != nil {

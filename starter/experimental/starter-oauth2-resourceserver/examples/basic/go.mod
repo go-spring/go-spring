@@ -7,7 +7,7 @@ require (
 	go-spring.org/cloud v0.0.0
 	go-spring.org/log v0.1.4
 	go-spring.org/spring v1.3.4
-	go-spring.org/starter-http-server v0.0.0
+	go-spring.org/starter-http v0.0.0
 	go-spring.org/starter-oauth2-resourceserver v0.0.0-00010101000000-000000000000
 )
 
@@ -43,4 +43,4 @@ replace go-spring.org/cloud => ../../../../../cloud
 
 replace go-spring.org/starter-oauth2-resourceserver => ../../
 
-replace go-spring.org/starter-http-server => ../../../../starter-http-server
+replace go-spring.org/starter-http => ../../../../starter-http

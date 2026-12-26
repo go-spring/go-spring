@@ -60,9 +60,9 @@ type Observer interface {
 	ObserveStats(instance string, read func() Stats) error
 }
 
-// SubmitStatus maps a [Pool.Submit] error onto the bounded status label
+// submitStatus maps a [Pool.Submit] error onto the bounded status label
 // (ok|overload|closed|error) an [Observer] receives.
-func SubmitStatus(err error) string {
+func submitStatus(err error) string {
 	switch {
 	case err == nil:
 		return statusOK

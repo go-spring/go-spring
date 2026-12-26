@@ -173,25 +173,6 @@ func TestJSON(t *testing.T) {
 	assert.That(t, strings.HasPrefix(stderr, "FAIL: GET "+srv.URL+": body is not JSON: ")).True()
 }
 
-func TestWaitReady(t *testing.T) {
-	// The server starts answering only after a delay; WaitReady outlasts it.
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.WriteHeader(http.StatusNotFound) // any answer counts as ready
-	}))
-	// Nothing listens on a closed server: the timeout is a FAIL.
-	url := srv.URL
-	srv.Close()
-	code, stderr := catch(t, func() { WaitReady(url, 200*time.Millisecond) })
-	assert.That(t, code).Equal(1)
-	assert.That(t, strings.HasPrefix(stderr, "FAIL: GET "+url+": still failing after 200ms: ")).True()
-
-	srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.WriteHeader(http.StatusNotFound)
-	}))
-	defer srv.Close()
-	WaitReady(srv.URL, 2*time.Second) // a 404 is still an answer
-}
-
 func TestAssertPortClosed(t *testing.T) {
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	assert.That(t, err).Nil()
@@ -315,13 +296,4 @@ func TestUntilAndRetry(t *testing.T) {
 	})
 	assert.That(t, code).Equal(1)
 	assert.That(t, stderr).Equal("FAIL: call greet: still failing after 120ms: connection refused\n")
-}
-
-func TestWithoutProperties(t *testing.T) {
-	t.Setenv("GS_ARGS_PREFIX", "")
-	args := []string{"-manual", "-D", "spring.a=1", "-Dspring.b=2", "--", "pos"}
-	assert.That(t, withoutProperties(args)).Equal([]string{"-manual", "--", "pos"})
-
-	t.Setenv("GS_ARGS_PREFIX", "-P")
-	assert.That(t, withoutProperties([]string{"-P", "spring.a=1", "-D", "keep"})).Equal([]string{"-D", "keep"})
 }

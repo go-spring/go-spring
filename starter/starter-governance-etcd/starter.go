@@ -104,18 +104,16 @@ func init() {
 		starter.Claims("${spring.governance.source}", "etcd"),
 		starter.Config[transportConfig](),
 	)
-	// A configured source block without a backend is a configuration error,
-	// not a request to skip this starter.
-	gs.Module(gs.And(
-		gs.OnProperty(sourcePrefix),
-		gs.Or(
-			gs.Not(gs.OnProperty(sourcePrefix+".backend")),
-			gs.OnProperty(sourcePrefix+".backend").HavingValue(""),
-		),
-	), func(context.Context, gs.BeanProvider, flatten.Storage) error {
-		return errutil.Explain(nil, "governance etcd source: %q is required", sourcePrefix+".backend")
-	})
-	gs.Module(gs.OnProperty(sourcePrefix+".backend").HavingValue("etcd"), func(ctx context.Context, r gs.BeanProvider, p flatten.Storage) error {
+	// One module owns the source block: a configured block without a backend is
+	// a configuration error, a block naming another backend belongs to that
+	// starter, and the rest binds and registers this backend.
+	gs.Module(gs.OnProperty(sourcePrefix), func(ctx context.Context, r gs.BeanProvider, p flatten.Storage) error {
+		if v, _ := p.Value(sourcePrefix + ".backend"); v != "etcd" {
+			if v != "" {
+				return nil
+			}
+			return errutil.Explain(nil, "governance etcd source: %q is required", sourcePrefix+".backend")
+		}
 		var c transportConfig
 		if err := conf.Bind(p, &c, "${spring.governance.source}"); err != nil {
 			return err
@@ -130,7 +128,7 @@ func init() {
 		// One client per process, shared by every root's source; the sources
 		// only own their watch. gs destroys the sources before the hub, so no
 		// watch outlives the client.
-		r.Provide(newEtcdHub, gs.IndexArg(0, gs.ValueArg(c))).Name("governance-etcd.hub").Destroy((*etcdHub).Close)
+		r.Provide(newEtcdHub, gs.IndexArg(1, gs.ValueArg(c))).Name("governance-etcd.hub").Destroy((*etcdHub).Close)
 		return nil
 	})
 }
@@ -214,12 +212,23 @@ type etcdHub struct {
 	format string
 }
 
-// newEtcdHub builds the client from the bound transport config. Construction is
-// lazy like the SDK's: no key is read until a source seeds its snapshot.
-func newEtcdHub(c transportConfig) (*etcdHub, error) {
+// newEtcdHub builds the client from the bound transport config and, when Ping
+// is set, probes the cluster. The probe is the fail-fast: an unreachable
+// cluster fails startup here, once per process. With Ping off (the default)
+// construction stays lazy like the SDK's: no key is read until a source seeds
+// its snapshot.
+func newEtcdHub(cp *gs.ContextProvider, c transportConfig) (*etcdHub, error) {
 	cli, err := StarterEtcd.New(c.Settings)
 	if err != nil {
 		return nil, errutil.Explain(err, "governance etcd source: create client for %v failed", c.Endpoints)
+	}
+	if c.Ping {
+		pctx, cancel := context.WithTimeout(cp.Context, c.PingTimeout)
+		defer cancel()
+		if err := cli.Probe(pctx); err != nil {
+			_ = cli.Close()
+			return nil, errutil.Explain(err, "governance etcd source: startup probe failed")
+		}
 	}
 	return &etcdHub{cli: cli, format: c.Format}, nil
 }
@@ -282,7 +291,7 @@ func newEtcdSource[T any](seedCtx context.Context, hub *etcdHub, key string, opt
 		return nil, err
 	}
 	ps := source.NewPushSource(cfg, "etcd:"+key)
-	ps.Push(log.RootFields(), source.Snapshot[T]{
+	ps.Push(seedCtx, source.Snapshot[T]{
 		Value:   cfg,
 		Version: strconv.FormatInt(kvFirst.ModRevision, 10),
 	})

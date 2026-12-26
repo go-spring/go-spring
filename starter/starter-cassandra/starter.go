@@ -103,13 +103,11 @@ func contactTarget(c Config) string {
 // configuration, wrapped so every statement declares its identity (see
 // [GuardQuery.op]) and flows through the governance guard.
 //
-// center is the runtime — the family's sole injection point. The
-// wiring injects it NULLABLY, so it is nil in a container without governance as
-// well as in a standalone (non-gs) call; the ctor hands it to the driver, which
-// passes it to
-// [NewClient] — so the client is assembled complete in one step, with the
-// resilience manager required: the container supplies it via the governance
-// center, so a center without one fails at construction.
+// runtime is the family's sole injection point. The wiring injects it by type
+// and it is required: a container without an *outbound.Runtime bean, or without
+// the authorities it autowires, fails at construction. The ctor hands it to the
+// driver, which passes it to [NewClient] — so the client is assembled complete
+// in one step, with governance applied.
 func newClient(ctx *gs.ContextProvider, name string, c Config, d Driver, runtime *outbound.Runtime) (*Client, error) {
 	log.Debug(ctx.Context, log.TagAppDef, "creating cassandra client", func() []log.Field {
 		fields := []log.Field{log.Strings("hosts", c.Hosts)}
@@ -127,7 +125,7 @@ func newClient(ctx *gs.ContextProvider, name string, c Config, d Driver, runtime
 	// list can never take effect — say so instead of dropping it silently. (In
 	// mesh mode the sidecar owns discovery, so the service-name is the one
 	// ignored; that is the documented, shared-config case and stays quiet.)
-	if runtime != nil && runtime.UsesDiscovery(c.ServiceName) && len(c.Hosts) > 0 {
+	if runtime.UsesDiscovery(c.ServiceName) && len(c.Hosts) > 0 {
 		log.Warn(ctx.Context, log.TagAppDef, "cassandra: hosts is ignored for an instance with a service-name: contact points are resolved via service discovery",
 			log.String("service_name", c.ServiceName))
 	}

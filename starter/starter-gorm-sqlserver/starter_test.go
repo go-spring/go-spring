@@ -68,7 +68,7 @@ func testCenter(t *testing.T) *outbound.Runtime {
 
 // No SQL Server is reachable from unit tests, so these tests pin the driver
 // assembly: the URL-style DSN (including the TLS parameter mapping), the build
-// validation, fail-fast open against a closed port, and the conditional bean
+// validation, lazy open against a closed port, and the conditional bean
 // registration.
 
 func TestDSN(t *testing.T) {
@@ -168,15 +168,16 @@ func TestBuild(t *testing.T) {
 		t.Fatalf("pool settings must flow from Config to Spec: %+v", spec.Pool)
 	}
 
-	// Port 1 on loopback is closed: the open must fail fast (dial timeout
-	// bounded by PingTimeout), returning a nil client rather than hanging.
+	// Port 1 on loopback is closed: with ping=false the open does not connect,
+	// so it returns a complete client; an explicit Ping hits the closed port.
 	client, err := gormcore.Open(spec, testCenter(t))
-	if err == nil {
-		_ = client.Destroy()
-		t.Fatal("expected a connection error for a closed port")
+	assert.Error(t, err).Nil("open without ping")
+	if client == nil {
+		t.Fatal("expected a client when ping is off")
 	}
-	if client != nil {
-		t.Fatalf("expected nil client on failure, got %v", client)
+	defer func() { _ = client.Destroy() }()
+	if err := gormcore.Ping(context.Background(), client.DB); err == nil {
+		t.Fatal("expected a connection error when pinging a closed port")
 	}
 }
 

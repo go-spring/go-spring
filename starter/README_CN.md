@@ -25,7 +25,7 @@ starter,并通过它们的公开缝提供一整家组织的默认 —— 身份�
 | --- | --- | --- |
 | `starter-gin` | [gin-gonic/gin](https://github.com/gin-gonic/gin) | 多实例（`spring.gin.<name>`）：每个条目一个 `gs.Server` bean，由与条目同名的 `Server` bean 装配；路由和中间件归 Server bean |
 | `starter-echo` | [labstack/echo](https://github.com/labstack/echo) | 多实例（`spring.echo.<name>`）：每个条目一个 `gs.Server` bean，由与条目同名的 `Server` bean 装配；路由和中间件归 Server bean |
-| `starter-http-server` | Go `net/http` | 多实例（`spring.http.<name>`）：每个条目一个 `gs.Server` bean，由与条目同名的 `Server` bean 装配；外加安全中间件套件（`Authenticate` / `Authorize` / `CORS` / `CSRF`）。取代原内置的 `spring.http.server` |
+| `starter-http/server` | Go `net/http` | 多实例（`spring.http.<name>`）：每个条目一个 `gs.Server` bean，由与条目同名的 `Server` bean 装配；外加安全中间件套件（`Authenticate` / `Authorize` / `CORS` / `CSRF`）。取代原内置的 `spring.http.server` |
 | `starter-hertz` | [CloudWeGo Hertz](https://github.com/cloudwego/hertz) | 多实例（`spring.hertz.<name>`）：每个条目一个 `gs.Server` bean，由与条目同名的 `Server` bean 装配；路由和中间件归 Server bean |
 | `starter-go-zero/rest` | [zeromicro/go-zero](https://github.com/zeromicro/go-zero) | 每进程一个 server（`spring.go-zero-rest`）：由名为 `go-zero-rest` 的 `Server` bean 装配；原生 `RestConf` 来自 go-zero 配置文件，原生 run option 由 Server bean 交给 `NewInstance` |
 | `starter-goframe/http` | [gogf/gf](https://github.com/gogf/gf) | 多实例（`spring.goframe-http.<name>`，另有 `/tcp`、`/ws`、`/grpc`）：每个条目一个 `gs.Server` bean；由与条目同名的 `Server` bean 装配；原生代码选项由 Server bean 交给 `NewInstance` |
@@ -38,7 +38,13 @@ starter,并通过它们的公开缝提供一整家组织的默认 —— 身份�
 
 | Starter | 底层库 | 说明 |
 | --- | --- | --- |
-| `starter-http-client` | Go `net/http` + [`gs-http-gen`](../gs/gs-http-gen) | 声明式 HTTP 客户端(对标 OpenFeign / `@HttpExchange`):在同一个 `*http.Client` 背后接入发现 + 负载均衡 + 韧性 + 链路追踪透传 |
+| `starter-http/client` | Go `net/http` + [`gs-http-gen`](../gs/gs-http-gen) | 声明式 HTTP 客户端(对标 OpenFeign / `@HttpExchange`):在同一个 `*http.Client` 背后接入发现 + 负载均衡 + 韧性 + 链路追踪透传 |
+
+## RPC 客户端
+
+| Starter | 底层库 | 说明 |
+| --- | --- | --- |
+| `starter-grpc/client` | [google.golang.org/grpc](https://pkg.go.dev/google.golang.org/grpc) | `grpc-client` dialer bean：`Client.Dial` 建立的连接由 discovery + 负载均衡链选端点，按 `grpc:<service>` 接受治理 |
 
 ## 配置中心
 
@@ -73,9 +79,9 @@ starter 只贡献各自的 `Registry`。
 
 | Starter | 底层库 | 说明 |
 | --- | --- | --- |
-| `starter-grpc-server` | [google.golang.org/grpc](https://pkg.go.dev/google.golang.org/grpc) | 多实例（`spring.grpc.<name>`）：每个条目一个 `gs.Server` bean，由与条目同名的 `Server` bean 装配；注册服务和 option 归 Server bean |
+| `starter-grpc/server` | [google.golang.org/grpc](https://pkg.go.dev/google.golang.org/grpc) | 多实例（`spring.grpc.<name>`）：每个条目一个 `gs.Server` bean，由与条目同名的 `Server` bean 装配；注册服务和 option 归 Server bean |
 | `starter-kitex` | [cloudwego/kitex](https://github.com/cloudwego/kitex) | 每进程一个 server（`spring.kitex`）：由名为 `kitex` 的 `Server` bean 装配；注册中心、TLS、tracer 和中间件都是 Server bean 交给 `NewInstance` 的原生 `server.Option` |
-| `starter-thrift` | [Apache Thrift](https://thrift.apache.org/) | 多实例（`spring.thrift.<name>`）：每个条目一个基于 `TSimpleServer` 的 `gs.Server` bean，由与条目同名的 `Server` bean 装配；processor 归 Server bean |
+| `starter-thrift/server` | [Apache Thrift](https://thrift.apache.org/) | 多实例（`spring.thrift.<name>`）：每个条目一个基于 `TSimpleServer` 的 `gs.Server` bean，由与条目同名的 `Server` bean 装配；processor 归 Server bean |
 | `starter-trpc` | [trpc-group/trpc-go](https://github.com/trpc-group/trpc-go) | 每进程一个 server（`spring.trpc`），配置全在原生 `trpc_go.yaml` 里；名为 `trpc` 的 `Server` bean 就是在"服务"，只调不服务的进程交付 `SetupFunc` |
 | `starter-dubbo` | [dubbo-go/v3](https://pkg.go.dev/dubbo.apache.org/dubbo-go/v3) | 单实例（`spring.dubbo.global` + 原生 `dubbogo.yaml`），每个 `spring.dubbo.server.<name>` 条目一个 `gs.Server` bean；同时提供进程级 `*client.Client` |
 | `starter-go-zero/zrpc` | [zeromicro/go-zero](https://github.com/zeromicro/go-zero) | 每进程一个 server（`spring.go-zero-zrpc`）：由名为 `go-zero-zrpc` 的 `Server` bean 装配；原生 `RpcServerConf` 来自 go-zero 配置文件，原生 gRPC option 由 Server bean 交给 `NewInstance` |
@@ -97,7 +103,7 @@ starter 只贡献各自的 `Registry`。
 | Starter | 底层库 | 领域 |
 | --- | --- | --- |
 | `starter-gorm-mysql` | [gorm](https://gorm.io/) | MySQL 关系型数据库（TiDB、OceanBase MySQL 模式同样适用 —— 二者均兼容 MySQL 线协议） |
-| `starter-gorm-postgres` | [gorm](https://gorm.io/) | PostgreSQL 关系型数据库 |
+| `starter-gorm-postgresql` | [gorm](https://gorm.io/) | PostgreSQL 关系型数据库 |
 | `starter-gorm-sqlserver` | [gorm](https://gorm.io/) | Microsoft SQL Server 关系型数据库 |
 | `starter-gorm-clickhouse` | [gorm](https://gorm.io/) | ClickHouse OLAP 列式数据库 |
 | `starter-mongodb` | [mongo-driver/v2](https://go.mongodb.org/mongo-driver/v2) | MongoDB 文档数据库 |

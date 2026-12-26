@@ -73,7 +73,7 @@ func (s *GreeterServiceImpl) SayHi(ctx context.Context, req *greetpb.SayHiReques
 }
 
 func main() {
-	smoke.Run(runTest, "Follow the README commands in another terminal.")
+	smoke.Run(runTest)
 }
 
 const (

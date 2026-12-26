@@ -36,7 +36,7 @@ func main() {
 	// starter's client; the reference is dialed once here and shared.
 	gs.Provide(greet.NewGreetService)
 
-	smoke.Run(runTest, "Follow the README commands in another terminal.")
+	smoke.Run(runTest)
 }
 
 // runTest exercises the Greet RPC end-to-end and asserts on the echoed value.

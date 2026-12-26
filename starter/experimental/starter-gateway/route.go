@@ -22,10 +22,11 @@
 //
 // Routes are declared under spring.gateway.routes.<id> and are hot-reloadable:
 // the route table binds them through a gs.Dync field, so any standard config
-// refresh (starter-config-file volume watch, starter-config-nacos, ...) rebuilds
-// the compiled table with no gateway-specific machinery. A route that fails to
-// compile leaves the previous table in place, so a bad edit never takes the
-// gateway down.
+// refresh (starter-config-file volume watch, starter-config-nacos, ...) rebinds
+// them with no gateway-specific machinery. Each route is recompiled lazily when
+// a request reaches it with a changed raw value; a route that fails to compile
+// keeps serving its previous compiled version (if any) and the other routes are
+// unaffected, so a bad edit never takes the gateway down.
 //
 // Upstreams are either direct (http(s)://host:port) or discovery-backed
 // (lb://<service>), the latter reusing cloud/discovery + cloud/governance/dataplane/outbound/loadbalance.

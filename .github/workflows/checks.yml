@@ -26,7 +26,7 @@ jobs:
       # the gate follows versions.yaml instead of a second hand-maintained pin.
       - uses: actions/setup-go@v5
         with:
-          go-version-file: starter/starter-http-client/go.mod
+          go-version-file: starter/starter-http/go.mod
           cache: false
 
       # scripts/gofmt-all.sh --check formats with goimports; a fresh runner has

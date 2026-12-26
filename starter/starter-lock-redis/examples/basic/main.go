@@ -55,7 +55,7 @@ type Service struct {
 func main() {
 	gs.Provide(&Service{}).As[gs.Rooter]()
 
-	smoke.Run(runTest, "Follow the README commands in another terminal.")
+	smoke.Run(runTest)
 }
 
 // runTest self-asserts the Redis lock contract against a real server. Every

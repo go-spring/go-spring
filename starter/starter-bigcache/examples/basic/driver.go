@@ -41,13 +41,17 @@ var removals atomic.Int64
 //
 // Since a Driver bean is process-wide, this one assembles every instance under
 // ${spring.bigcache}, so it copies the knobs DefaultDriver copies and adds its
-// own on top.
-type HookingBigCacheDriver struct{}
+// own on top. The observer is injected, like DefaultDriver's, so the container's
+// bigcache.observer bean is the one that records every instance's signals and
+// unregisters its callbacks on shutdown.
+type HookingBigCacheDriver struct {
+	obs StarterBigCache.Observer
+}
 
 // CreateClient builds one instance. It follows the Driver contract's error rule:
 // the error it returns reaches the container unwrapped, so it names the stage and
 // the instance itself.
-func (HookingBigCacheDriver) CreateClient(ctx context.Context, name string,
+func (d HookingBigCacheDriver) CreateClient(ctx context.Context, name string,
 	config StarterBigCache.Config) (*StarterBigCache.Cache, error) {
 
 	log.Info(ctx, log.TagAppDef, "HookingBigCacheDriver::CreateClient", log.String("name", name))
@@ -71,12 +75,7 @@ func (HookingBigCacheDriver) CreateClient(ctx context.Context, name string,
 	// NewCache is the only way to build the wrapper: it fixes the instance's
 	// identity and its observability in one step. The raw cache is running by now,
 	// so it is this branch's to close if the wrapping fails.
-	obs, err := StarterBigCache.NewOTelObserver()
-	if err != nil {
-		_ = client.Close()
-		return nil, err
-	}
-	cache, err := StarterBigCache.NewCache(client, name, obs)
+	cache, err := StarterBigCache.NewCache(client, name, d.obs)
 	if err != nil {
 		_ = client.Close()
 		return nil, err
@@ -89,7 +88,9 @@ func init() {
 	// ${spring.bigcache} names it in its ${driver} key: the starter's bundled
 	// DefaultDriver is registered alongside it and is used only by an entry that
 	// names nothing else — with both present, an empty key is an ambiguity error.
-	gs.Provide(func() StarterBigCache.Driver {
-		return HookingBigCacheDriver{}
+	// The Observer is injected from the container, the same way DefaultDriver gets
+	// it.
+	gs.Provide(func(obs StarterBigCache.Observer) StarterBigCache.Driver {
+		return HookingBigCacheDriver{obs: obs}
 	}).Name("hook")
 }

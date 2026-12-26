@@ -28,7 +28,7 @@
 // so it cannot register itself; the application registers it as a bean and
 // autowires the pointer:
 //
-//	gs.Object(&podinfo.PodInfo{})
+//	gs.Provide(&podinfo.PodInfo{})
 //
 //	type MyService struct {
 //	    Pod *podinfo.PodInfo `autowire:""`

@@ -98,7 +98,7 @@ func (c *Consumer) Run(ctx context.Context, sig gs.ReadySignal) error {
 	c.mu.Lock()
 	c.cancel = cancel
 	c.mu.Unlock()
-	defer c.close()
+	defer cancel()
 
 	<-sig.TriggerAndWait()
 	if loopCtx.Err() != nil {
@@ -195,15 +195,16 @@ func (c *Consumer) Ping(ctx context.Context) error {
 }
 
 // Stop cancels the receive loops, waits for them, closes every consumer and the
-// client. It is idempotent: when ctx cancellation already cleaned up, Stop only
-// returns. It implements [gs.Server].
+// client. It is idempotent: repeated calls after the first cleanup only return.
+// It implements [gs.Server].
 func (c *Consumer) Stop(context.Context) error {
 	c.close()
 	return nil
 }
 
-// close runs the one cleanup shared by Run's exit and Stop: cancel the loops,
-// wait for them, then close every consumer and the client.
+// close runs the Stop cleanup: cancel the loops, wait for them, then close
+// every consumer and the client. Run only starts and blocks; teardown belongs
+// to Stop.
 func (c *Consumer) close() {
 	c.stopOnce.Do(func() {
 		c.mu.Lock()

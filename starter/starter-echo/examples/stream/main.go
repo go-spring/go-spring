@@ -105,7 +105,7 @@ func ticks(c echo.Context) error {
 }
 
 func main() {
-	smoke.Run(runTest, "curl -i 'http://127.0.0.1:8043/ticks?count=3'")
+	smoke.Run(runTest)
 }
 
 // runTest reads the stream as a client would and asserts its shape; fail

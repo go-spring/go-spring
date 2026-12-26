@@ -33,8 +33,8 @@ func newTestStore(t *testing.T) *GormStore {
 	t.Helper()
 	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
 	assert.Error(t, err).Nil()
-	assert.Error(t, db.AutoMigrate(&transactionLogRow{})).Nil()
-	return &GormStore{DB: db}
+	assert.Error(t, Migrate(db)).Nil()
+	return NewGormStore(db)
 }
 
 func TestGormStore_SaveLoadDeleteList(t *testing.T) {

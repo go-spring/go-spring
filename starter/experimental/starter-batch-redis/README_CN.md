@@ -21,13 +21,14 @@ go get go-spring.org/starter-batch-redis
 
 ## 快速开始
 
-### 1. 同时引入两个 Starter（如使用批处理 runner，再引入一个）
+### 1. 引入 Redis 客户端 starter 与本 repository starter
 
 ```go
 import (
     _ "go-spring.org/starter-redigo"
     _ "go-spring.org/starter-batch-redis"
-    // _ "go-spring.org/starter-batch"        // 批处理 runner，可选
+    // 导入 go-spring.org/cloud/experimental/batch 后，应用提供 batch.JobDefinition
+    // bean 时会自动注册 runner。
 )
 ```
 

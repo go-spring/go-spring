@@ -14,10 +14,9 @@
  * limitations under the License.
  */
 
-// Package main is the example for starter-asynq: one instance plays both
-// roles — the producer Client enqueues a task, the worker Server (enabled
-// in config) runs it. The handler signals completion on a channel; the test
-// asserts the round trip and self-exits.
+// Package main is the example for starter-asynq: the client entry enqueues a
+// task, the server entry runs it. The handler signals completion on a channel;
+// the test asserts the round trip and self-exits.
 package main
 
 import (
@@ -29,15 +28,16 @@ import (
 	"github.com/hibiken/asynq"
 	"go-spring.org/cloud/smoke"
 	"go-spring.org/spring/gs"
-	StarterAsynq "go-spring.org/starter-asynq"
+	StarterAsynqClient "go-spring.org/starter-asynq/client"
+	StarterAsynqServer "go-spring.org/starter-asynq/server"
 )
 
 const taskType = "example:greet"
 
 // Service holds the producer and worker beans.
 type Service struct {
-	Client *StarterAsynq.Client `autowire:"a"`
-	Server *StarterAsynq.Server `autowire:"a:server"`
+	Client *StarterAsynqClient.Client `autowire:"a"`
+	Server *StarterAsynqServer.Server `autowire:"asynq.server.a"`
 }
 
 // Init runs after gs field-injects both beans, so the handler registration
@@ -51,7 +51,7 @@ func (s *Service) Init() error {
 func main() {
 	gs.Provide(&Service{}).As[gs.Rooter]().Init((*Service).Init)
 
-	smoke.Run(runTest, "Follow the README commands in another terminal.")
+	smoke.Run(runTest)
 }
 
 // completed signals a processed task payload back to runTest.

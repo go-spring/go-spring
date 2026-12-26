@@ -18,6 +18,7 @@
 - **零值可用**：通过默认值、延迟初始化或者内部兜底，来保证零值是安全的，避免「还没初始化就 panic」。
 - **避免全局状态**：不使用全局变量，配置、单例和客户端都通过 Go-Spring 的 IoC/DI 注入来拿。
 - **启动期注入**：IoC/DI 的装配在启动期就完成，不引入运行期的动态注入。
+- **用构造函数注册 Bean，用 `.As[T]()` 导出接口**：`gs.Provide` 优先传返回具体类型的构造函数，比如 `gs.Provide(newCouponTCC)`，不要在容器外预建带状态的实例再塞进去。接口用 `.As[T]()` 导出，比如 `.As[rm.TwoPhaseInterface]()`、`.As[gs.Rooter]()`。`.As[T]()` 只是往 Bean 的导出类型列表里追加，不会改变它自身的具体类型，所以按接口导出的 Bean 仍可按具体类型注入；同时导出多个接口时尤其要注意这一点。预建的实例 Bean 在测试或容器重复启动时会被 `Clone()` 成零值，状态丢失；构造函数让每次容器运行都拿到一份新实例。
 - **Bean 冲突显式化**：同名同类型的 Bean 不靠隐式覆盖，而是用条件，也就是 Condition，互斥地显式选取。
 	- **优先使用默认 Bean 名称**：用 `gs.Provide` 注册 Bean 的时候，不传显式名称，除非这个 Bean 必须按名称被引用，比如多实例配置匹配、同类型 Bean 歧义消除这类情况。其余情况一律让容器分配默认名称。
 - **Starter 优先**：要接入外部组件，比如 Redis、MySQL、Kafka 这些，先查 `starter/` 里有没有现成的 Starter。能复用就复用，不要从零开始写初始化。
@@ -224,7 +225,7 @@
 ## 8. Go 语言习惯
 
 - **原汁原味 Go**：适配 Spring 的理念，但是不强行面向对象，保持 Go 的自然习惯。
-- **正确使用 context**：请求流必须携带 `context.Context`，尽量不用 `context.TODO()` 和 `context.Background()`。确实需要开一条孤立的 ctx 的时候，比如后台流的根，非测试代码优先用 `log.RootFields(...)` 开头。它兼作「这是合法的孤立 ctx 起点」的标记，并且顺带挂上日志字段。裸的 `context.Background()` 留给测试。
+- **正确使用 context**：请求流必须携带 `context.Context`，尽量不用 `context.TODO()` 和 `context.Background()`。新作用域的 ctx 要在作用域产生的那一刻从上层拥有者 ctx 派生——例如 server `Run` 用 `context.WithCancel(ctx)` 派生 loop ctx，每条消息再从该 loop ctx 上追加 trace/值——使取消、deadline 与日志上下文沿拥有关系向下传递。不要在流程中途就地造根；SDK 回调传进来的 ctx 不属于自己的生命周期时，改用自己持有的父 ctx 派生。确实需要开一条孤立的 ctx 的时候，比如后台流的根，非测试代码优先用 `log.RootFields(...)` 开头。它兼作「这是合法的孤立 ctx 起点」的标记，并且顺带挂上日志字段。裸的 `context.Background()` 留给测试。
 - **边界检查**：在 API 的边界做输入验证，尽早发现错误。
 - **避免过度抽象**：只在真正需要的时候抽象，遵循 YAGNI，不为不确定的未来做预先规划。
 - **最小依赖**：只添加必要的外部依赖。

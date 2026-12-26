@@ -33,7 +33,6 @@ MANUAL=(
 	starter/starter-config-k8s
 	starter/starter-config-vault
 	starter/starter-governance-sentinel
-	starter/experimental/starter-batch
 	starter/experimental/starter-gateway
 )
 

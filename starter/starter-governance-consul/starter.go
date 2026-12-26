@@ -76,18 +76,16 @@ func init() {
 		starter.Claims("${spring.governance.source}", "consul"),
 		starter.Config[transportConfig](),
 	)
-	// A configured source block without a backend is a configuration error,
-	// not a request to skip this starter.
-	gs.Module(gs.And(
-		gs.OnProperty(sourcePrefix),
-		gs.Or(
-			gs.Not(gs.OnProperty(sourcePrefix+".backend")),
-			gs.OnProperty(sourcePrefix+".backend").HavingValue(""),
-		),
-	), func(context.Context, gs.BeanProvider, flatten.Storage) error {
-		return errutil.Explain(nil, "governance consul source: %q is required", sourcePrefix+".backend")
-	})
-	gs.Module(gs.OnProperty(sourcePrefix+".backend").HavingValue("consul"), func(ctx context.Context, r gs.BeanProvider, p flatten.Storage) error {
+	// One module owns the source block: a configured block without a backend is
+	// a configuration error, a block naming another backend belongs to that
+	// starter, and the rest binds and registers this backend.
+	gs.Module(gs.OnProperty(sourcePrefix), func(ctx context.Context, r gs.BeanProvider, p flatten.Storage) error {
+		if v, _ := p.Value(sourcePrefix + ".backend"); v != "consul" {
+			if v != "" {
+				return nil
+			}
+			return errutil.Explain(nil, "governance consul source: %q is required", sourcePrefix+".backend")
+		}
 		var c transportConfig
 		if err := conf.Bind(p, &c, "${spring.governance.source}"); err != nil {
 			return err
@@ -99,7 +97,7 @@ func init() {
 		for _, pl := range plans {
 			governanceRoots[pl.root](r, pl.root, pl.key, pl.optional)
 		}
-		r.Provide(newConsulHub, gs.IndexArg(0, gs.ValueArg(c))).Name("governance-consul.hub")
+		r.Provide(newConsulHub, gs.IndexArg(1, gs.ValueArg(c))).Name("governance-consul.hub")
 		return nil
 	})
 }
@@ -177,13 +175,13 @@ type consulHub struct {
 	format     string
 }
 
-func newConsulHub(c transportConfig) (*consulHub, error) {
+func newConsulHub(cp *gs.ContextProvider, c transportConfig) (*consulHub, error) {
 	cli, err := StarterConsul.New(c.Settings)
 	if err != nil {
 		return nil, errutil.Explain(err, "governance consul source: create client for %s failed", c.Address)
 	}
 	if c.Ping {
-		ctx, cancel := context.WithTimeout(log.RootFields(), c.PingTimeout)
+		ctx, cancel := context.WithTimeout(cp.Context, c.PingTimeout)
 		defer cancel()
 		if err := cli.Probe(ctx); err != nil {
 			return nil, errutil.Explain(err, "governance consul source: startup probe failed")
@@ -232,7 +230,7 @@ func newConsulSource[T any](seedCtx context.Context, hub *consulHub, key string,
 		return nil, err
 	}
 	ps := source.NewPushSource(cfg, "consul:"+key)
-	ps.Push(log.RootFields(), source.Snapshot[T]{
+	ps.Push(seedCtx, source.Snapshot[T]{
 		Value:   cfg,
 		Version: strconv.FormatUint(pair.ModifyIndex, 10),
 	})

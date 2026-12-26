@@ -18,9 +18,14 @@
       "description": "Database is the session's initial database. For the table model it selects the database; leave it empty for the tree model unless the server requires one.",
       "type": "string"
     },
-    "driver": {
+    "discovery": {
       "default": "",
-      "description": "Driver names the [Driver] bean that assembles this instance's client, selected by bean name. Empty means the single Driver bean in the container.",
+      "description": "Discovery is the name of the discovery backend that resolves ServiceName (its bean name, \"\u003cbackend\u003e.\u003cname\u003e\", registered by a discovery starter). Empty means unset: no discovery backend is wired, and the entry must not route by service-name alone. There is no family-wide fallback; an entry that routes by service-name names its backend here.",
+      "type": "string"
+    },
+    "driver": {
+      "default": "${spring.iotdb.default-driver:=}",
+      "description": "Driver names the [Driver] bean that assembles this instance's client, selected by bean name. An entry that does not set it inherits the family-level `spring.iotdb.default-driver` (set once for every entry — the form an organization's baseline uses for \"all our instances share a driver\"); an empty value means the single Driver bean in the container — fine while the bundled [DefaultDriver] is the only one, an error once the application contributes its own. Naming a bean that does not exist fails construction.",
       "type": "string"
     },
     "fetch-size": {
@@ -36,7 +41,7 @@
     },
     "host": {
       "default": "",
-      "description": "Host is the RPC host of a standalone server. Set Host and Port, or NodeUrls; the two address forms are mutually exclusive.",
+      "description": "Host is the RPC host of a standalone server. Set Host and Port, or NodeURLs; the two address forms are mutually exclusive.",
       "type": "string"
     },
     "model": {
@@ -49,7 +54,7 @@
       "type": "string"
     },
     "node-urls": {
-      "description": "NodeUrls lists RPC endpoints (\"host:port\") for a cluster or double-live deployment. The client tries them in order; IPv6 endpoints use the bracketed form. Each port must be a number from 1 to 65535. Set NodeUrls instead of Host: the two forms are mutually exclusive.",
+      "description": "NodeURLs lists RPC endpoints (\"host:port\") for a cluster or double-live deployment. The client tries them in order; IPv6 endpoints use the bracketed form. Each port must be a number from 1 to 65535. Set NodeURLs instead of Host: the two forms are mutually exclusive.",
       "items": {
         "type": "string"
       },
@@ -85,11 +90,23 @@
           "exclusiveMinimum": 0,
           "type": "string"
         },
-        "max-size": {
+        "max-active": {
           "default": 10,
-          "description": "MaxSize is the maximum number of sessions the pool holds.",
-          "exclusiveMinimum": 0,
+          "description": "MaxActive is the ceiling on connections the pool may hold at once — per endpoint under the family's own pool, pool-wide under a driver whose native pool is endpoint-agnostic.",
+          "minimum": 0,
           "type": "integer"
+        },
+        "max-idle": {
+          "default": 5,
+          "description": "MaxIdle is the depth of the idle stack: how many released connections stay parked for reuse. Parked beyond it are closed.",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "max-lifetime": {
+          "default": "2m",
+          "description": "MaxLifetime is how long a connection may serve before it is retired — its TOTAL age, not how long it has sat idle: a connection under constant load is rotated too, which is what keeps a failover, restart or discovery update from leaving a stale connection serving. The family's pool enforces it on release and on reuse; a driver with a native reuse cap maps it onto that. Shorter values make traffic switching during discovery updates smoother. 0 disables the cap.",
+          "minimum": 0,
+          "type": "string"
         },
         "wait-timeout": {
           "default": "5s",
@@ -102,8 +119,8 @@
     },
     "port": {
       "default": 6667,
-      "description": "Port is the RPC port of a standalone server. Ignored when NodeUrls is set.",
-      "exclusiveMinimum": 0,
+      "description": "Port is the RPC port of a standalone server. Ignored when NodeURLs is set.",
+      "minimum": 0,
       "type": "integer"
     },
     "retry": {
@@ -147,6 +164,21 @@
         }
       },
       "type": "object"
+    },
+    "retry-writes": {
+      "default": false,
+      "description": "RetryWrites lifts the no-retry guard on Insert and Exec. Off by default: a governance retry re-runs the call as a new request, so a write whose reply was lost may execute twice. Turn it on only for writes made idempotent by the caller, and own that guarantee.",
+      "type": "boolean"
+    },
+    "scheme": {
+      "default": "",
+      "description": "Scheme narrows discovery to endpoints of one transport scheme (e.g. \"tls\"). Empty (the default) returns every scheme; set it when a service exposes both plain and secure instances and this client should reach only one. Only consulted when ServiceName is set.",
+      "type": "string"
+    },
+    "service-name": {
+      "default": "",
+      "description": "ServiceName routes the entry through service discovery (and load balancing) instead of a fixed address. Empty means direct addressing; when set, the Discovery name must identify a registered backend bean or assembly fails. Mesh mode ignores it: the sidecar owns discovery+LB (see [go-spring.org/cloud/governance/dataplane/outbound.Runtime.UsesDiscovery]).",
+      "type": "string"
     },
     "time-zone": {
       "default": "Asia/Shanghai",

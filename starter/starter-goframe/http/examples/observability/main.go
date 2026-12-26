@@ -183,7 +183,7 @@ func main() {
 	// The self-test reads the span buffer through runTest's parameter.
 	gs.Provide(func() *telemetry { return tel }).Name("telemetry")
 
-	smoke.Run(runTest, "curl http://127.0.0.1:18084/hello && curl http://127.0.0.1:18084/metrics")
+	smoke.Run(runTest)
 
 	tel.shutdown(log.RootFields())
 

@@ -27,7 +27,7 @@ import (
 	gredis "go-spring.org/cloud/redis"
 	"go-spring.org/cloud/smoke"
 	"go-spring.org/spring/gs"
-	StarterHTTPServer "go-spring.org/starter-http-server"
+	StarterHTTPServer "go-spring.org/starter-http/server"
 
 	// Blank-import both starters: starter-redigo publishes the *redis.Client
 	// under spring.redis.<name>, and starter-session-redis contributes a
@@ -58,7 +58,7 @@ func main() {
 	smoke.Configure(func(app gs.App) {
 		app.Property("spring.session.web.key-prefix", runPrefix+"web:")
 		app.Property("spring.session.alt.key-prefix", runPrefix+"alt:")
-	}).Run(runTest, "Follow the README commands in another terminal.")
+	}).Run(runTest)
 }
 
 // runTest gets the same stores and client the HTTP handlers use, and the

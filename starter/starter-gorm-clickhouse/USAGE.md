@@ -212,8 +212,9 @@ custom `*tls.Config` nor a discovery-backed dialer — so either forces the nati
 
 `database/sql` decides by itself which physical connection a statement uses, so a single
 pool cannot honour a per-round address. With `service-name` set, `build` resolves the
-first live endpoint as the SEED, opens gorm over it (gormcore pings it and clickhouse runs
-`SELECT version()`), and hands gormcore an `OpenEndpoint(addr)` opener: an `Options` copy
+first live endpoint as the SEED, opens gorm over it without connecting at construction
+(gorm's automatic ping is disabled and the driver's `SELECT version()` probe is skipped),
+and hands gormcore an `OpenEndpoint(addr)` opener: an `Options` copy
 with `Addr = [addr]` fed to `ch.OpenDB`. The governance executor picks a peer for every
 round and the routing `gorm.ConnPool` executes the statement on that peer's own `*sql.DB`
 — a retry re-picks, a republished endpoint set is followed, and departed pools are
@@ -252,10 +253,10 @@ Keys under `spring.gorm.<name>.*`. Common keys (10) and wrapper `observability`:
 
 | Key | Type | Default | Behavior / coupling | Misconfiguration consequence |
 |-----|------|---------|---------------------|------------------------------|
-| `addr` | string | "" | host:port of the **native** protocol (typically 9000 — not the HTTP 8123 port). ⚠ One of `addr`/`service-name` mandatory (build guard). | HTTP port → handshake garbage / ping failure at startup. Both empty → "one of addr or service-name must be set". |
-| `user` | string | "default" | DSN userinfo / `ch.Auth.Username`. | Wrong user → auth error at startup ping. |
+| `addr` | string | "" | host:port of the **native** protocol (typically 9000 — not the HTTP 8123 port). ⚠ One of `addr`/`service-name` mandatory (build guard). | HTTP port → handshake garbage / connection failure on the first query (or the startup probe with `ping=true`). Both empty → "one of addr or service-name must be set". |
+| `user` | string | "default" | DSN userinfo / `ch.Auth.Username`. | Wrong user → auth error on the first query (or the startup probe with `ping=true`). |
 | `password` | string | "" | DSN userinfo / `ch.Auth.Password`. | — |
-| `db` | string | "default" | DSN path / `ch.Auth.Database`. | Unknown db → startup failure. |
+| `db` | string | "default" | DSN path / `ch.Auth.Database`. | Unknown db → connection failure on the first query (or the startup probe with `ping=true`). |
 | `dial-timeout` | duration | 0 | DSN `dial_timeout=2s` (Go duration string, not truncated) / `ch.Options.DialTimeout`. | Too low → dial timeouts on cold clusters. |
 | `read-timeout` | duration | 0 | DSN `read_timeout=30s` / `ch.Options.ReadTimeout`. ⚠ Long analytical queries need this generous or unset. | Too low → big SELECTs aborted mid-read. |
 
@@ -300,8 +301,9 @@ seed endpoint resolves `opts.Addr`; an `addr` set anyway is ignored with a warni
 spring.gorm.primary.tls.enabled=true
 ```
 
-3. `go run .` → the native-path handshake hangs/fails and the **startup ping fails within
-   `ping-timeout`** — proving TLS took effect (native path) rather than silently no-op'ing.
+3. `go run .` → the native-path handshake hangs/fails on the **first query** (with
+   `ping=true` the startup probe fails within `ping-timeout`) — proving TLS took effect
+   (native path) rather than silently no-op'ing.
 4. Against a TLS-enabled server (`docker run ... clickhouse/clickhouse-server:24` with
    `clickhouse-server-config` TLS, port 9440): set `addr=<host>:9440`, `tls.enabled=true`,
    plus `tls.ca-file`/`tls.server-name`; round trip returns. Add `cert-file`+`key-file` to
@@ -342,8 +344,8 @@ by `observability` level.
 | Symptom | Likely cause | Fix |
 |------|--------------|------|
 | Startup fails: "one of addr or service-name must be set" | both empty | set one (build guard, starter.go:62-64). |
-| Handshake garbage / immediate ping failure | `addr` points at HTTP port 8123, not native 9000 | use the native port. |
-| Startup ping fails right after enabling TLS | server not TLS-enabled on that port | §4.1: use 9440 + tls keys, or disable. |
+| Handshake garbage / immediate query failure | `addr` points at HTTP port 8123, not native 9000 | use the native port. |
+| Connection fails right after enabling TLS (startup probe with `ping=true`, first query otherwise) | server not TLS-enabled on that port | §4.1: use 9440 + tls keys, or disable. |
 | Big analytical queries abort mid-read | `read-timeout` too low | raise or leave 0. |
 | `AutoMigrate` fails (missing ENGINE) | ClickHouse requires a table engine | `Set("gorm:table_options", "ENGINE=MergeTree ORDER BY (id)")`. |
 | Transaction code errors / no effect | ClickHouse has no multi-statement tx | batch writes; see dialect gotchas §3.4. |

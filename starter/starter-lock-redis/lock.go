@@ -125,6 +125,7 @@ func asInt64(v any) (int64, error) {
 type redisLocker struct {
 	cfg    Config
 	client *gredis.Client
+	ctx    context.Context
 
 	stop     chan struct{}
 	stopOnce sync.Once
@@ -148,6 +149,7 @@ func newRedisLocker(ctx *gs.ContextProvider, c Config, client *gredis.Client) (*
 	return &redisLocker{
 		cfg:    c,
 		client: client,
+		ctx:    ctx.Context,
 		stop:   make(chan struct{}),
 	}, nil
 }
@@ -290,7 +292,7 @@ func (l *redisLocker) renewLoop(h *redisLock, ttl, every time.Duration) {
 		case <-l.stop:
 			return
 		case <-ticker.C:
-			ctx, cancel := context.WithTimeout(log.RootFields(), every)
+			ctx, cancel := context.WithTimeout(l.ctx, every)
 			res, err := eval(ctx, l.client, renewLua, renewSHA, []string{h.storeKey}, h.token, ttlMillis)
 			cancel()
 			if err != nil {
@@ -304,7 +306,7 @@ func (l *redisLocker) renewLoop(h *redisLock, ttl, every time.Duration) {
 				// longer provable — declare the lock lost so the critical
 				// section stops even though the backend is unreachable.
 				if time.Since(lastRenew) >= ttl {
-					log.Warn(log.RootFields(), log.TagAppDef,
+					log.Warn(l.ctx, log.TagAppDef,
 						"redis lock lost: renewal failed past ttl",
 						log.String("lock.key", h.key), log.Err(err))
 					h.markLost()
@@ -318,7 +320,7 @@ func (l *redisLocker) renewLoop(h *redisLock, ttl, every time.Duration) {
 				}
 				// The key vanished or a new owner took over: we no longer hold
 				// the lock. Fire Lost() so the critical section can bail.
-				log.Warn(log.RootFields(), log.TagAppDef,
+				log.Warn(l.ctx, log.TagAppDef,
 					"redis lock lost: key released or taken over",
 					log.String("lock.key", h.key))
 				h.markLost()

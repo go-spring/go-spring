@@ -182,9 +182,10 @@ gs.Run()
   │    │      exec = center.ExecutorFor("elasticsearch", service)
   │    │      （fault(受治理 executor)；治理中心必填，故注入的 resilience manager
   │    │      始终存在），
-  │    │      然后装入传输层：声明层在最外层，resilience 在其内
-  │    └─ 仅 ping=true：fail-fast 探测 HealthCheck(ctx, client)——一次直连裸 client 的
-  │        Info；失败则释放 client（Destroy）并中止启动
+  │    │      然后装入传输层：声明层在最外层，resilience 在其内；同时构建并保留
+  │    │      走同一 base 连接池的裸探针 client（picker 寻址、不走 executor）供 HealthCheck 使用
+  │    └─ 仅 ping=true：fail-fast 探测 HealthCheck(ctx, client)——经保留的裸探针 client
+  │        （picker 寻址、不走 executor）发一次 Info；失败则释放 client（Destroy）并中止启动
   ├─ 就绪：指示器转 UP（经 HealthCheck 执行裸 client.Info）
   └─ SIGTERM → Destroy：exec.Close → client.Close
 ```

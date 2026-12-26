@@ -36,6 +36,9 @@ type Config struct {
 // — a registered TLS config and a service-discovery dialer — never reach the
 // connection. They are rejected here rather than accepted and ignored.
 func (c Config) Validate() error {
+	if c.Addr == "" {
+		return errutil.Explain(nil, "seata datasource: addr must be set")
+	}
 	if c.TLS.Enabled {
 		return errutil.Explain(nil, "seata datasource: tls is not supported by the seata-at-mysql driver")
 	}

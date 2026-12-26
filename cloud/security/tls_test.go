@@ -24,6 +24,7 @@ import (
 	"crypto/x509/pkix"
 	"encoding/pem"
 	"math/big"
+	"net/http"
 	"os"
 	"path/filepath"
 	"testing"
@@ -152,4 +153,30 @@ func TestTLSConfig_BuildServer_RequiresKeyPair(t *testing.T) {
 	_, err := TLSConfig{Enabled: true}.BuildServer()
 	assert.Error(t, err)
 	assert.Contains(t, err.Error(), "server TLS requires cert-file and key-file")
+}
+
+func TestTLSConfig_BuildClientTransport(t *testing.T) {
+	// Disabled TLS returns (nil, nil) so the caller keeps the default transport.
+	tr, err := TLSConfig{Enabled: false}.BuildClientTransport()
+	assert.NoError(t, err)
+	assert.Nil(t, tr)
+
+	// Enabled TLS returns a clone of the default transport with the built
+	// *tls.Config applied; the shared default transport is left untouched.
+	defaultTr := http.DefaultTransport.(*http.Transport)
+	defaultCfg := defaultTr.TLSClientConfig
+	tr, err = TLSConfig{Enabled: true, ServerName: "peer", InsecureSkipVerify: true}.BuildClientTransport()
+	require.NoError(t, err)
+	transport, ok := tr.(*http.Transport)
+	require.True(t, ok)
+	require.NotNil(t, transport.TLSClientConfig)
+	assert.Equal(t, "peer", transport.TLSClientConfig.ServerName)
+	assert.True(t, transport.TLSClientConfig.InsecureSkipVerify)
+	assert.True(t, transport != defaultTr)
+	assert.True(t, defaultTr.TLSClientConfig == defaultCfg)
+
+	// Build errors surface as before.
+	_, err = TLSConfig{Enabled: true, CertFile: "/cert.pem"}.BuildClientTransport()
+	assert.Error(t, err)
+	assert.Contains(t, err.Error(), "cert-file is set but key-file is empty")
 }

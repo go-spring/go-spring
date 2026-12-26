@@ -43,7 +43,7 @@ configuration is inert.
 - **A composable authentication layer**: `Transport(next)` only adds the
   token, so it wraps a transport the caller assembles elsewhere (a
   service-discovered route, a custom TLS stack); the `*http.Client` is a
-  convenience on top. A `starter-http-client` route cites a registration with
+  convenience on top. A `starter-http/client` route cites a registration with
   `spring.http-client.<name>.oauth2=<registration-id>` and gets discovery +
   load balancing + OAuth2 authentication in one entry.
 - **The standard seam**: the `*Client` is also exported as an

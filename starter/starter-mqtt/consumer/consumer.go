@@ -91,15 +91,16 @@ func (c *ConsumerConn) setHandlers(route func(topic string, p *paho.Publish) boo
 	c.mu.Unlock()
 }
 
-// Close disconnects the connection. It is the bean destroy method.
-func (c *ConsumerConn) Close() error {
+// Close disconnects the connection, bounding the disconnect with the caller's
+// ctx plus the fixed one-second teardown timeout.
+func (c *ConsumerConn) Close(ctx context.Context) error {
 	m := c.manager()
 	if m == nil {
 		return nil
 	}
-	ctx, cancel := context.WithTimeout(log.RootFields(), time.Second)
+	dctx, cancel := context.WithTimeout(ctx, time.Second)
 	defer cancel()
-	return m.Disconnect(ctx)
+	return m.Disconnect(dctx)
 }
 
 // onDelivery is the connection's inbound router: autopaho hands it every message
@@ -150,6 +151,7 @@ type Consumer struct {
 	subs       map[string]string
 	subscribed []string
 	cancel     context.CancelFunc
+	loopCtx    context.Context
 	once       sync.Once
 	stopErr    error
 }
@@ -160,9 +162,14 @@ func newConsumer(ctx *gs.ContextProvider, name string, c ConsumerConfig, d Drive
 	if err != nil {
 		return nil, err
 	}
+	// The driver only constructs; the startup probe belongs to this bean's
+	// construction path, after the connection is complete.
+	if err := common.Probe(ctx.Context, conn.manager(), c.ConnConfig); err != nil {
+		return nil, err
+	}
 	inb, err := runtime.InboundFor(common.System, common.ServiceLabel(c.Broker))
 	if err != nil {
-		_ = conn.Close()
+		_ = conn.Close(ctx.Context)
 		return nil, err
 	}
 	cons := &Consumer{
@@ -180,14 +187,15 @@ func newConsumer(ctx *gs.ContextProvider, name string, c ConsumerConfig, d Drive
 }
 
 // Run subscribes every topic after the application signals readiness, then
-// blocks until ctx is cancelled or Stop is called. Both exits run the same
-// once-guarded cleanup. It implements [gs.Server].
+// blocks until ctx is cancelled or Stop is called. Run only starts the loops and blocks; teardown belongs to
+// [Consumer.Stop]. It implements [gs.Server].
 func (c *Consumer) Run(ctx context.Context, sig gs.ReadySignal) error {
 	loopCtx, cancel := context.WithCancel(ctx)
 	c.mu.Lock()
 	c.cancel = cancel
+	c.loopCtx = loopCtx
 	c.mu.Unlock()
-	defer c.close()
+	defer cancel()
 
 	<-sig.TriggerAndWait()
 	if loopCtx.Err() != nil {
@@ -215,7 +223,7 @@ func (c *Consumer) Run(ctx context.Context, sig gs.ReadySignal) error {
 			}
 		}
 		if loopCtx.Err() != nil {
-			_ = c.removeSubscription(topic)
+			_ = c.removeSubscription(context.WithoutCancel(loopCtx), topic)
 			return nil
 		}
 	}
@@ -320,7 +328,7 @@ func (c *Consumer) addSubscription(ctx context.Context, topic, sharedTopic strin
 }
 
 // removeSubscription unsubscribes topic and forgets it.
-func (c *Consumer) removeSubscription(topic string) error {
+func (c *Consumer) removeSubscription(ctx context.Context, topic string) error {
 	c.mu.Lock()
 	sharedTopic, ok := c.subs[topic]
 	if ok {
@@ -334,7 +342,7 @@ func (c *Consumer) removeSubscription(topic string) error {
 	if m == nil {
 		return nil
 	}
-	_, err := m.Unsubscribe(log.RootFields(), &paho.Unsubscribe{Topics: []string{sharedTopic}})
+	_, err := m.Unsubscribe(ctx, &paho.Unsubscribe{Topics: []string{sharedTopic}})
 	return err
 }
 
@@ -381,16 +389,16 @@ func (c *Consumer) resubscribe(ctx context.Context) {
 }
 
 // Stop unsubscribes every topic and disconnects the connection. It is
-// idempotent: when ctx cancellation already cleaned up, Stop only returns. It
+// idempotent: repeated calls after the first cleanup only return. It
 // implements [gs.Server].
-func (c *Consumer) Stop(context.Context) error {
-	c.close()
+func (c *Consumer) Stop(ctx context.Context) error {
+	c.close(ctx)
 	return c.stopErr
 }
 
-// close runs the one cleanup shared by Run's exit and Stop: cancel the wait,
-// unsubscribe every topic and disconnect the connection.
-func (c *Consumer) close() {
+// close runs the Stop cleanup: cancel the wait, unsubscribe every topic and
+// disconnect the connection. Run only starts and blocks; teardown belongs to Stop.
+func (c *Consumer) close(ctx context.Context) {
 	c.once.Do(func() {
 		c.mu.Lock()
 		cancel := c.cancel
@@ -400,11 +408,11 @@ func (c *Consumer) close() {
 		topics := c.subscribed
 		c.mu.Unlock()
 		for _, topic := range topics {
-			if err := c.removeSubscription(topic); err != nil {
-				log.Warn(log.RootFields(), log.TagAppDef, "mqtt: unsubscribe failed", log.String("topic", topic), log.Err(err))
+			if err := c.removeSubscription(ctx, topic); err != nil {
+				log.Warn(ctx, log.TagAppDef, "mqtt: unsubscribe failed", log.String("topic", topic), log.Err(err))
 			}
 		}
-		c.stopErr = c.ConsumerConn.Close()
+		c.stopErr = c.ConsumerConn.Close(ctx)
 	})
 }
 
@@ -428,7 +436,10 @@ func (c *Consumer) route(topic string, p *paho.Publish) bool {
 // redelivered.
 func (c *Consumer) deliver(topic string, p *paho.Publish) {
 	msg := fromPublish(p)
-	msgCtx := otel.GetTextMapPropagator().Extract(log.RootFields(), common.NewUserCarrier(p.Properties))
+	c.mu.Lock()
+	rootCtx := c.loopCtx
+	c.mu.Unlock()
+	msgCtx := otel.GetTextMapPropagator().Extract(rootCtx, common.NewUserCarrier(p.Properties))
 	if c.prop != nil {
 		msgCtx = c.prop.Extract(msgCtx, common.NewUserCarrier(p.Properties))
 	}

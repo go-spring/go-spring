@@ -65,8 +65,8 @@ func Configure(cfg func(gs.App)) *Smoke {
 
 // Run is [Smoke.Run] on a smoke run with nothing configured: the application
 // starts through gs.Run.
-func Run(test any, manualHint string) {
-	new(Smoke).start(test, manualHint)
+func Run(test any) {
+	new(Smoke).start(test)
 }
 
 // Run runs an example's self-asserting smoke test. Call it from the example's
@@ -103,20 +103,20 @@ func Run(test any, manualHint string) {
 // something else stops it.
 //
 // -manual skips test and keeps the application running for interactive
-// verification, printing manualHint after "Server is running. " so the
-// example can point at its own URLs. Go-Spring command-line properties
+// verification. It points at the "Manual Testing" section of the example's
+// README.md, where the commands live. Go-Spring command-line properties
 // ("-D key=value") pass through to the application unchanged.
-func (s *Smoke) Run(test any, manualHint string) {
-	s.start(test, manualHint)
+func (s *Smoke) Run(test any) {
+	s.start(test)
 }
 
 // start is the body of both entries. Each of them is one frame below the
 // example's main, so callSite looks the same distance up from here for both.
-func (s *Smoke) start(test any, manualHint string) {
+func (s *Smoke) start(test any) {
 	file, line := callSite()
 	chdirTo(filepath.Dir(file))
 	manual := flag.Bool("manual", false, "run in manual verification mode (server stays up)")
-	_ = flag.CommandLine.Parse(withoutProperties(os.Args[1:]))
+	_ = flag.CommandLine.Parse(gs.Args())
 
 	// Unset env vars that leak from the developer shell so runs are reproducible
 	// and consistent with sibling examples.
@@ -126,7 +126,7 @@ func (s *Smoke) start(test any, manualHint string) {
 
 	if *manual {
 		fmt.Println("=== Manual verification mode ===")
-		fmt.Println("Server is running. " + manualHint)
+		fmt.Println(`Try the "Manual Testing" section of README.md.`)
 		fmt.Println("Press Ctrl+C to stop.")
 	} else {
 		fn, args := testCall(test, file, line)
@@ -198,30 +198,6 @@ func testCall(test any, file string, line int) (reflect.Value, []reflect.Value) 
 // test. gs has no signal for "the servers are up", and a server can report
 // readiness before it binds its port, so a fixed wait is what it takes.
 const bootDelay = 500 * time.Millisecond
-
-// withoutProperties drops the Go-Spring command-line properties ("-D key=value"
-// or "-Dkey=value") from args. The config layer reads them from os.Args
-// itself; the flag package would reject them, since -D is not a flag Run
-// defines. GS_ARGS_PREFIX overrides the prefix, as it does for the config
-// layer.
-func withoutProperties(args []string) []string {
-	prefix := "-D"
-	if s := strings.TrimSpace(os.Getenv("GS_ARGS_PREFIX")); s != "" {
-		prefix = s
-	}
-	kept := make([]string, 0, len(args))
-	for i := 0; i < len(args); i++ {
-		if args[i] == prefix {
-			i++ // the value that follows is the property, not a flag either
-			continue
-		}
-		if strings.HasPrefix(args[i], prefix) {
-			continue
-		}
-		kept = append(kept, args[i])
-	}
-	return kept
-}
 
 // Resp is one answer from the server under test, with the body fully read.
 // Method and URL name the request, so a failing assertion can say which.
@@ -348,7 +324,7 @@ func (r Resp) JSON(v any) Resp {
 // Until polls cond every 50ms and ends the process if it is still false
 // after timeout; what names the condition in that message. It is for a state
 // only the example can observe — a registry entry, a counter, a bean wired —
-// where WaitReady and WaitPort do not apply.
+// where a port probe does not apply.
 func Until(cond func() bool, timeout time.Duration, what string) {
 	start := time.Now()
 	for !cond() {
@@ -377,25 +353,11 @@ func Retry(fn func() error, timeout time.Duration, what string) {
 	}
 }
 
-// WaitReady polls url every 50ms until the server answers — whatever the
-// status, since any answer means it is listening — and ends the process if
-// nothing answers within timeout. It replaces the fixed sleep an example
-// would otherwise need before calling its own routes.
-func WaitReady(url string, timeout time.Duration) {
-	client := &http.Client{Timeout: 2 * time.Second}
-	Retry(func() error {
-		resp, err := client.Get(url) //nolint:gosec // the example dials its own server
-		if err == nil {
-			_ = resp.Body.Close()
-		}
-		return err
-	}, timeout, "GET "+url)
-}
-
 // WaitPort polls addr every 50ms until it accepts a TCP connection and ends
-// the process if it does not within timeout. It is WaitReady for servers that
-// speak no HTTP, and what an example calls before opening a stream, since a
-// client whose server is still binding fails its first call.
+// the process if it does not within timeout. It is for a client that must
+// dial after the server absorbs its listener — one whose first call fails if
+// the server is still binding — not for ordinary startup waiting, which
+// Run covers with its fixed pause.
 func WaitPort(addr string, timeout time.Duration) {
 	Retry(func() error {
 		conn, err := net.DialTimeout("tcp", addr, 200*time.Millisecond)

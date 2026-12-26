@@ -88,7 +88,7 @@ func main() {
 	}
 	// Registered so the self-test can be handed the generated files.
 	gs.Provide(func() *certs.Files { return &files }).Name("certFiles")
-	smoke.Run(runTest, "Follow the README commands in another terminal.")
+	smoke.Run(runTest)
 }
 
 // runTest asserts both directions of mutual TLS. The first client presents the

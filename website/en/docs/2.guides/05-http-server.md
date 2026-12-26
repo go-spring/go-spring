@@ -1,6 +1,6 @@
 # HTTP Server
 
-`starter-http-server` runs a standard-library `net/http` server as a Go-Spring
+`starter-http/server` runs a standard-library `net/http` server as a Go-Spring
 bean. Each `${spring.http.<name>}` entry becomes one `gs.Server`, built by an
 application `Driver` bean and managed by the application lifecycle like every
 other server starter (`starter-gin`, `starter-echo`, ...). There is no
@@ -24,7 +24,7 @@ import (
 	"net/http"
 
 	"go-spring.org/spring/gs"
-	StarterHTTPServer "go-spring.org/starter-http-server"
+	StarterHTTPServer "go-spring.org/starter-http/server"
 )
 
 type apiDriver struct{}
@@ -109,7 +109,7 @@ import (
 	"net/http"
 
 	"go-spring.org/spring/gs"
-	StarterHTTPServer "go-spring.org/starter-http-server"
+	StarterHTTPServer "go-spring.org/starter-http/server"
 )
 
 type UserController struct{}
@@ -172,7 +172,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"go-spring.org/spring/gs"
-	StarterHTTPServer "go-spring.org/starter-http-server"
+	StarterHTTPServer "go-spring.org/starter-http/server"
 )
 
 // newRouter builds the router with its native API.
@@ -223,7 +223,7 @@ import (
 
 	"github.com/gorilla/mux"
 	"go-spring.org/spring/gs"
-	StarterHTTPServer "go-spring.org/starter-http-server"
+	StarterHTTPServer "go-spring.org/starter-http/server"
 )
 
 // logging is standard HTTP middleware used to record request logs.
@@ -279,7 +279,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"go-spring.org/spring/gs"
-	StarterHTTPServer "go-spring.org/starter-http-server"
+	StarterHTTPServer "go-spring.org/starter-http/server"
 )
 
 // logging is standard HTTP middleware used to record request logs.

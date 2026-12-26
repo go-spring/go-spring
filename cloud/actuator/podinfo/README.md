@@ -47,7 +47,7 @@ cannot register itself. Register it as a bean — one line in an init file — a
 autowire the pointer wherever the Pod facts are needed:
 
 ```go
-func init() { gs.Object(&podinfo.PodInfo{}) }
+func init() { gs.Provide(&podinfo.PodInfo{}) }
 
 type MyService struct {
     Pod *podinfo.PodInfo `autowire:""`
@@ -60,7 +60,7 @@ func (s *MyService) Describe() {
 }
 ```
 
-Who provides the bean: **your application** — the `gs.Object(&podinfo.PodInfo{})`
+Who provides the bean: **your application** — the `gs.Provide(&podinfo.PodInfo{})`
 line above. The framework does not provide it; writing this line is the
 application's job.
 

@@ -104,6 +104,8 @@ type Log struct {
 //
 // Logs are keyed by (Mode, ID): Load, Delete and List take the mode explicitly
 // so one Store can serve both models without interpreting their Status values.
+// A Store must round-trip every field of Log: the three models share the bean
+// type, so a Store that drops a field silently breaks another model's recovery.
 type Store interface {
 	// Save writes (or overwrites) log, keyed by (log.Mode, log.ID).
 	Save(ctx context.Context, log Log) error

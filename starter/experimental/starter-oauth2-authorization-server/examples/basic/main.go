@@ -28,7 +28,7 @@ import (
 	"go-spring.org/cloud/security"
 	"go-spring.org/cloud/smoke"
 	"go-spring.org/spring/gs"
-	StarterHTTPServer "go-spring.org/starter-http-server"
+	StarterHTTPServer "go-spring.org/starter-http/server"
 	StarterOAuth2AuthorizationServer "go-spring.org/starter-oauth2-authorization-server"
 
 	// Blank-importing the resourceserver starter registers the validator
@@ -47,7 +47,7 @@ type tokenResponse struct {
 
 func init() {
 	// The http entry's Server bean builds the application's single handler on the
-	// server starter-http-server assembles from ${spring.http.api}: it mounts
+	// server starter-http/server assembles from ${spring.http.api}: it mounts
 	// the authorization server's endpoints under /oauth2 and protects the
 	// business API with the security middleware chain (CORS + authentication +
 	// authorization), where authentication is the resourceserver starter's
@@ -83,7 +83,7 @@ func main() {
 		})
 	}).Name("example.customizer")
 
-	smoke.Run(runTest, "Follow the README commands in another terminal.")
+	smoke.Run(runTest)
 }
 
 // apiServer is the application's Server bean for the http entry.

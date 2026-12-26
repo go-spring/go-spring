@@ -134,14 +134,14 @@ func (r *RedisRepository) ObtainExecution(ctx context.Context, name string, para
 	je := &batch.JobExecution{
 		ID:        fmt.Sprintf("%s-%d", ik[:8], n),
 		JobName:   name,
-		Params:    cloneParams(params),
+		Params:    params,
 		Status:    batch.StatusPending,
 		StartTime: time.Now(),
 	}
 	if err := r.writeJob(ctx, ik, je); err != nil {
 		return nil, false, err
 	}
-	return cloneJob(je), false, nil
+	return je, false, nil
 }
 
 // SaveJobExecution overwrites the stored JobExecution record. It is called on
@@ -223,26 +223,6 @@ func (r *RedisRepository) ListStepExecutions(ctx context.Context, jobExecutionID
 		out = append(out, &se)
 	}
 	return out, nil
-}
-
-// cloneJob / cloneParams keep the "returned pointer is not the stored pointer"
-// discipline of the memory repo, so an ObtainExecution caller mutating the
-// returned struct cannot corrupt an in-flight write.
-func cloneJob(je *batch.JobExecution) *batch.JobExecution {
-	cp := *je
-	cp.Params = cloneParams(je.Params)
-	return &cp
-}
-
-func cloneParams(p batch.Params) batch.Params {
-	if p == nil {
-		return nil
-	}
-	out := make(batch.Params, len(p))
-	for k, v := range p {
-		out[k] = v
-	}
-	return out
 }
 
 // Compile-time interface check.

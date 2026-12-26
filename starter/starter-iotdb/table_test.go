@@ -78,7 +78,7 @@ func TestTableSessionInsert(t *testing.T) {
 	fake := &fakeTableSession{}
 	s := &tableSession{session: fake}
 	tablet := newTestRelationalTablet()
-	if err := s.insert(context.Background(), tablet); err != nil {
+	if err := s.insert(tablet); err != nil {
 		t.Fatalf("insert returned error: %v", err)
 	}
 	if fake.inserted != tablet {
@@ -86,21 +86,10 @@ func TestTableSessionInsert(t *testing.T) {
 	}
 }
 
-func TestTableSessionInsertRejectsNilTablet(t *testing.T) {
-	fake := &fakeTableSession{}
-	s := &tableSession{session: fake}
-	if err := s.insert(context.Background(), nil); err == nil {
-		t.Fatal("insert(nil) returned nil error")
-	}
-	if fake.inserted != nil {
-		t.Fatal("insert reached the session for a nil tablet")
-	}
-}
-
 func TestTableSessionExec(t *testing.T) {
 	fake := &fakeTableSession{}
 	s := &tableSession{session: fake}
-	if err := s.exec(context.Background(), "CREATE TABLE readings"); err != nil {
+	if err := s.exec("CREATE TABLE readings"); err != nil {
 		t.Fatalf("exec returned error: %v", err)
 	}
 	if fake.execSQL != "CREATE TABLE readings" {
@@ -154,18 +143,5 @@ func TestTableSessionRelease(t *testing.T) {
 	}
 	if fake.closeCalls != 1 {
 		t.Fatalf("closeCalls=%d, want 1", fake.closeCalls)
-	}
-}
-
-func TestTableSessionCanceledContext(t *testing.T) {
-	ctx, cancel := context.WithCancel(context.Background())
-	cancel()
-	fake := &fakeTableSession{}
-	s := &tableSession{session: fake}
-	if err := s.exec(ctx, "CREATE TABLE t"); err == nil {
-		t.Fatal("exec returned nil error for a canceled context")
-	}
-	if fake.execSQL != "" {
-		t.Fatalf("exec reached the session with %q", fake.execSQL)
 	}
 }

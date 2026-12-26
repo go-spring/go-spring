@@ -48,7 +48,7 @@ not belong here.
   the actuator reads the registry at runtime. The per-capability files (`config.go`, `client.go`,
   `observe.go`, ...) hold types, constructors and helpers — the implementation —
   never a registration. A module with nothing to register (a pure library such
-  as `starter-http-server`, or `starter-gorm`, whose registration runs from each
+  as `starter-http/server`, or `starter-gorm`, whose registration runs from each
   dialect's own `starter.go`) simply has no `init()` at all.
 - **Sub-packages follow the same rule.** A helper package the starter imports
   for its side effect — an exporter server under `starter-otel/metric`, a
@@ -116,7 +116,7 @@ below is the only thing that differs per family:
   with no server entry opens no port. The opt-in is code rather than an
   entry: `gs.ListenAndServe(addr, h)` (or `gs.Configure(...).ListenAndServe`)
   is `gs.Run` plus one stdlib `net/http` server — no `Server` bean, no
-  property, no TLS or middleware; those are `starter-http-server`'s. The
+  property, no TLS or middleware; those are `starter-http/server`'s. The
   sub-packages of a multi-protocol framework share a module but nothing else
   — one flat key family per protocol, each with its own component, Config and
   Server interface.
@@ -127,7 +127,7 @@ below is the only thing that differs per family:
 | `gin` | `spring.gin.<name>` | per entry | `gin.<name>` | `NewInstance(c)` → `Instance.Engine` | your own `&Instance{Engine, HTTPServer, TLSConfig}` |
 | `hertz` | `spring.hertz.<name>` | per entry | `hertz.<name>` | `NewInstance(c)` → `Instance.Hertz` | your own `&Instance{Hertz, Addr}` |
 | `http-server` | `spring.http.<name>` | per entry | `http.<name>` | `NewInstance(c)` → `Instance.ServeMux`; middleware via `Instance.HTTPServer.Handler` | your own `&Instance{ServeMux, HTTPServer, TLSConfig}` |
-| `thrift` | `spring.thrift.<name>` | per entry | `thrift.<name>` | `NewInstance(c)` validates the wire settings → set `Instance.Processor` | none: the `TSimpleServer` is built in Run from `Instance.Config` |
+| `thrift` | `spring.thrift.<name>` | per entry | `thrift.<name>` | `NewInstance(c)` validates the wire settings → set `Instance.Processor` | none: `NewServerStarter` builds the `TSimpleServer` from `Instance.Config` |
 | `grpc-server` | `spring.grpc.<name>` | per entry | `grpc.<name>` | `NewInstance(c)` → `Instance.GRPC`; options from `Config.ServerOptions()` | your own `&Instance{Addr, GRPC}` with `grpc.NewServer(opts...)` |
 | `dubbo` | `spring.dubbo.server.<name>` (instance: `spring.dubbo.global`) | per entry, one process-level instance | `dubbo.<name>` | inject the `*Assembly` bean → `Assembly.NewServer(name, c)` → `Instance.Native` | the same `Assembly.NewServer(name, c, opts...)` |
 | `goframe-{http,tcp,ws}` | `spring.goframe-<proto>.<name>` | per entry | `<family>.<name>` | `NewInstance(c)` → `Instance.HTTP` / `.TCP` / `.WS` | none: the native object is configured from `Config` alone |
@@ -189,6 +189,11 @@ the platform layer, or a thin interceptor wired in app/baseline code).
   return quickly. When the wrapped library's own `Run` installs a signal handler,
   drive its `Start` and block on the context instead, so it cannot race Go-Spring's
   own shutdown.
+- **`Run` starts and blocks; `Stop` owns teardown.** `Run` must not defer-close the
+  server's resources: canceling its loop context on return is fine, but channels,
+  connections and clients are released only in `Stop` (idempotent). Normal shutdown and
+  ctx cancellation both converge on `Stop`; the pre-readiness error path gets no separate
+  cleanup in `Run` — one lifecycle model beats a fallback on every path.
 - **Operator-facing servers serve during startup.** An operator or diagnostic server
   (a dashboard, a bean/config inspector) answers before the ready signal rather than
   waiting on it, so an operator can watch the boot. A dev-facing docs UI instead
@@ -226,7 +231,10 @@ the platform layer, or a thin interceptor wired in app/baseline code).
   `spring.<x>.server.health.enabled` is the
   server's own liveness route and is untouched. Shape exceptions: `starter-gorm`
   puts `Ping` / `Health` in `PoolSettings` with each dialect's `Config` anonymously
-  embedding it; `starter-gateway` uses a property condition.
+  embedding it; `starter-gateway` uses a property condition. `starter-gorm`
+  implements the switch by disabling gorm's automatic ping and skipping the
+  mysql/clickhouse construction-time version probes, so `ping=false` does not
+  connect; `ping=true` runs one probe bounded by `ping-timeout`.
 
 ### 2.2 Client starters (driver mode + multi-instance)
 
@@ -302,6 +310,13 @@ Database, cache, and message-queue clients (`redigo`, `gorm-*`, `mongodb`,
   a wiring error naming the entry. A `backend` that repeats the prefix
   (`spring.redis.<name>.backend=redigo`) is the anti-pattern to avoid.
 
+  - **Members share the namespace and bean contract, not a config-key set.** A
+    starter-level key exists only where that backend's own settings call for
+    one; portable knobs stay on the capability's per-call `Option` (e.g.
+    `lock.WithTTL`), so a key present in one backend and absent in another is a
+    backend difference, not a missing feature to fill in. A local/dev stand-in
+    (e.g. `lock-memory`) may deliberately mirror a production starter's keys
+    for wiring parity; that is an exception, not the family's baseline.
   - **Every entry is configured in full in both shapes.** There is no
     family-wide `default` bucket and no `instances` level: a value shared across
     instances is a configuration-center concern (import the same document
@@ -497,7 +512,10 @@ Database, cache, and message-queue clients (`redigo`, `gorm-*`, `mongodb`,
   allows it, a single probe is bounded by a timeout (e.g. Redis `PING` with
   `DialTimeout`); whether it runs at construction is enabled explicitly per
   instance with `ping=true`, off by default so an unready backend cannot block
-  boot.
+  boot. In `starter-gorm`, gorm's automatic ping is disabled and mysql/clickhouse
+  skip their version probes, so the opt-in probe is the only connection made at
+  construction; a deployment needing those drivers' version-derived migrator
+  flags supplies its own Driver bean.
 - **Every instance has a `Destroy`.** Each bean registers a destructor that
   `Close()`s the connection and stops any background goroutine or discovery
   watch behind it. Missing destroy hooks were a known gap and are now required.
@@ -1160,7 +1178,7 @@ baseline (its identity, wire vocabulary, error catalog, standard drivers).
     tag — and its protection stays dial-level. This is a driver constraint,
     deliberately accepted.
     `starter-oauth2-client` logs every call through the same resilience layer as
-    `starter-http-client` (it reaches that layer via the injected `*outbound.Runtime`
+    `starter-http/client` (it reaches that layer via the injected `*outbound.Runtime`
     and installs it with `resilience.NewRoundTripper` twice: once on the provider's
     endpoint client, once on each registration's business transport). The oauth2
     library reaches the token endpoint through the provider client it reads from the

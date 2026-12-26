@@ -79,7 +79,7 @@ func main() {
 			client.WithLoadBalance("roundrobin"))
 	})
 
-	smoke.Run(runTest, "Follow the README commands in another terminal.")
+	smoke.Run(runTest)
 }
 
 // greetCalls is how many RPCs runTest issues. A single call is enough to prove

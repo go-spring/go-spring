@@ -53,6 +53,7 @@ type instanceValue struct {
 // registry re-grants a lease and re-puts the key with exponential backoff, so
 // the entry always comes back without operator action.
 type etcdRegistry struct {
+	ctx context.Context
 	// client is the lease-protocol seam (client.go): the production value wraps
 	// the backend's *clientv3.Client, tests inject an in-process double.
 	client    registryKV
@@ -127,11 +128,12 @@ func (r *etcdRegistry) stopHold(h *hold) {
 // newEtcdRegistry returns a registry writing through cli (the shared center
 // client; the cluster was already probed when cli was built) with c's prefix
 // and TTL. It does NOT close cli — the owner (etcdBackend) does.
-func newEtcdRegistry(c EtcdConfig, cli registryKV, obs registration.Observer) (*etcdRegistry, error) {
+func newEtcdRegistry(ctx context.Context, c EtcdConfig, cli registryKV, obs registration.Observer) (*etcdRegistry, error) {
 	if cli == nil {
 		return nil, errutil.Explain(nil, "discovery-etcd: nil etcd client")
 	}
 	return &etcdRegistry{
+		ctx:         ctx,
 		client:      cli,
 		keyPrefix:   c.KeyPrefix,
 		ttlSecs:     c.ttlSeconds(),
@@ -176,8 +178,11 @@ func (r *etcdRegistry) revokeQuietly(ctx context.Context, id clientv3.LeaseID, w
 	}
 }
 
-// revokeTimeout bounds one lease-revoke on a failure path: the cluster is
-// often the reason that path failed, so the cleanup must not block on it.
+// revokeTimeout bounds one lease-revoke, on the failure paths (where the
+// cluster is often the reason the path failed) and on Deregister (where the
+// caller's shutdown ctx may carry no deadline at all); a dead cluster must not
+// hold the caller open. The timeout nests under the caller's ctx when it has
+// one.
 const revokeTimeout = 5 * time.Second
 
 // normalizeWeight clamps a misconfigured negative weight to 1 at write time.
@@ -270,7 +275,7 @@ func (r *etcdRegistry) etcdPublish(ctx context.Context, h *hold) (<-chan *client
 
 	// KeepAlive runs until its context is cancelled (on stop). The returned
 	// channel must be drained or the lease will not be renewed.
-	kaCtx, kaCancel := context.WithCancel(log.RootFields())
+	kaCtx, kaCancel := context.WithCancel(r.ctx)
 	ka, err := r.client.KeepAlive(kaCtx, grant.ID)
 	if err != nil {
 		kaCancel()
@@ -427,6 +432,12 @@ func (r *etcdRegistry) Deregister(ctx context.Context, reg discovery.Instance) e
 	}
 	r.stopHold(h)
 	if err := registration.DeregisterAttempt(ctx, r.obs, reg.ServiceName, func(ctx context.Context) error {
+		// Bound the revoke here: the caller's ctx may be the shutdown ctx, which
+		// carries no deadline, and an unreachable cluster would otherwise keep
+		// WaitForReady waiting until the process gives up. Same budget as the
+		// failure-path revoke.
+		ctx, cancel := context.WithTimeout(ctx, revokeTimeout)
+		defer cancel()
 		_, err := r.client.Revoke(ctx, lease)
 		return err
 	}); err != nil {

@@ -37,7 +37,6 @@ import (
 	"github.com/zeromicro/go-zero/rest/httpx"
 	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/cloud/smoke"
-	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	StarterGoZeroREST "go-spring.org/starter-go-zero/rest"
 )
@@ -104,7 +103,7 @@ func boom(http.ResponseWriter, *http.Request) {
 }
 
 func main() {
-	smoke.Run(runTest, "curl -i http://127.0.0.1:8888/greet?name=world")
+	smoke.Run(runTest)
 }
 
 // The parameter is what the self-test is given: the address the
@@ -115,17 +114,17 @@ func runTest(ctx context.Context, ts *struct {
 	base := "http://" + ts.Addr
 
 	// The application's middleware ran and its header reached the client.
-	resp := do(base, http.MethodGet, "/greet?name=world").
+	resp := do(ctx, base, http.MethodGet, "/greet?name=world").
 		AssertStatus(http.StatusOK).
 		AssertHeader("x-request-id", "generated")
 	fmt.Println("application middleware ran:", resp.Body)
 
 	// A panic in the handler is recovered by go-zero's built-in recovery.
-	do(base, http.MethodGet, "/panic").AssertStatus(http.StatusInternalServerError)
+	do(ctx, base, http.MethodGet, "/panic").AssertStatus(http.StatusInternalServerError)
 	fmt.Println("panic recovered by the native recovery middleware")
 
 	// The process is still serving: recovery did not take the server down.
-	do(base, http.MethodGet, "/greet?name=after").AssertStatus(http.StatusOK)
+	do(ctx, base, http.MethodGet, "/greet?name=after").AssertStatus(http.StatusOK)
 	if got := calls.Load(); got < 3 {
 		smoke.Fail("application middleware calls = %d, want at least 3", got)
 	}
@@ -133,7 +132,7 @@ func runTest(ctx context.Context, ts *struct {
 }
 
 // do sends a body-less request to the route at path.
-func do(base, method, path string) smoke.Resp {
-	req, _ := http.NewRequestWithContext(log.RootFields(), method, base+path, nil)
+func do(ctx context.Context, base, method, path string) smoke.Resp {
+	req, _ := http.NewRequestWithContext(ctx, method, base+path, nil)
 	return smoke.Do(req)
 }

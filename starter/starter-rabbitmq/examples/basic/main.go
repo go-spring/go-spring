@@ -30,10 +30,32 @@ import (
 	"go-spring.org/stdlib/errutil"
 )
 
-const queueName = "hello"
+const (
+	queueName    = "hello"
+	inboundQueue = "hello-inbound"
+)
+
+// received carries messages the managed consumer delivers to recvHandler.
+var received = make(chan string, 4)
+
+type recvHandler struct{}
+
+func (recvHandler) Handle(_ context.Context, topic string, m *messaging.Message) error {
+	if topic == inboundQueue {
+		select {
+		case received <- string(m.Payload):
+		default:
+		}
+	}
+	return nil
+}
 
 type Service struct {
 	Pub *StarterRabbitMQProducer.Publisher `autowire:"a"`
+}
+
+func init() {
+	gs.Provide(&recvHandler{}).As[messaging.Handler]()
 }
 
 func main() {
@@ -41,7 +63,7 @@ func main() {
 	// so we need to register it as a root object.
 	gs.Provide(&Service{}).As[gs.Rooter]()
 
-	smoke.Run(runTest, "curl http://127.0.0.1:9370/readyz")
+	smoke.Run(runTest)
 }
 
 // publish declares the queue and sends a message onto it on the RAW connection.
@@ -144,6 +166,25 @@ func runTest(ctx context.Context, ts *struct {
 	govBody, err := s.consume()
 	if err != nil || govBody != "governed" {
 		smoke.Fail("managed CONSUME failed: %v, body=%v", err, govBody)
+	}
+
+	// Feature 5: managed consumer (governed inbound path, registered by the
+	// starter's messaging.consumer.<name> entry and its health indicator).
+	if ch, err := s.Pub.Conn.Channel(); err == nil {
+		_, _ = ch.QueueDeclare(inboundQueue, false, false, false, false, nil)
+		_, _ = ch.QueuePurge(inboundQueue, false)
+		_ = ch.Close()
+	}
+	if err := s.Pub.Publish(ctx, inboundQueue, &messaging.Message{Payload: []byte("inbound")}); err != nil {
+		smoke.Fail("inbound PUBLISH failed: %v", err)
+	}
+	select {
+	case body := <-received:
+		if body != "inbound" {
+			smoke.Fail("inbound CONSUME mismatch: body=%q", body)
+		}
+	case <-time.After(5 * time.Second):
+		smoke.Fail("inbound CONSUME timed out")
 	}
 
 }

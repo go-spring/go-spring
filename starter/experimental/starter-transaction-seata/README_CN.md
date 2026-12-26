@@ -19,7 +19,7 @@ spring.transaction.seata.tc-address=127.0.0.1:8091
 
 | Bean | 职责 |
 |---|---|
-| `*Client` | 进程级 seata-go 客户端。它的构造**就是**初始化——bean 存在即 TM、RM、AT/XA 驱动与 TC 远程连接全部就绪。业务代码不持有它；注入它只为让某个 bean 排在初始化之后。 |
+| `*Client` | 进程级 seata-go 客户端。它的构造**就是**初始化——bean 存在即 TM、RM、AT/XA 驱动与 TC 远程连接全部就绪。业务代码不持有它；导出为 `gs.Rooter`，由容器在启动时构造。 |
 | `gs.Runner` | 装配完成后，把所有导出为 `rm.TwoPhaseInterface` 的 bean 注册到 TC。资源被拒则启动失败。 |
 
 其余全部直接用 seata-go——本 starter 不发明任何自己的词汇：

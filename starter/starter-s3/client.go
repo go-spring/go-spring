@@ -70,6 +70,11 @@ type Client struct {
 	// re-declare here.
 	*minio.Client
 
+	// raw is the ungoverned probe client: a second minio.Client over the SAME
+	// base connection pool (never dyn), so Client.Probe bypasses the governed
+	// stack by construction without a per-call switch.
+	raw *minio.Client
+
 	// cfg is the connection config, retained for the resilience service label.
 	cfg Config
 
@@ -141,6 +146,11 @@ func NewClient(client *minio.Client, dyn *DynamicTransport, cfg Config, runtime 
 		dyn:          dyn,
 		serviceLabel: label.ServiceLabel("s3", cfg.Endpoint),
 	}
+	raw, err := newMinioClient(cfg, dyn.Base())
+	if err != nil {
+		return nil, errutil.Explain(err, "s3: create probe client failed for %s", cfg.Endpoint)
+	}
+	c.raw = raw
 	if pt, ok := dyn.Base().(*Transport); ok && runtime.PoolObserver != nil {
 		runtime.PoolObserver.RegisterPool(c.serviceLabel, pt.Stats)
 	}
@@ -154,23 +164,19 @@ func NewClient(client *minio.Client, dyn *DynamicTransport, cfg Config, runtime 
 	return c, nil
 }
 
-// probeKey marks the ctx of the one call that bypasses the governed stack. It
-// is unexported, so application code cannot set it: an application ListBuckets
-// through the promoted minio method stays an ordinary governed call.
-type probeKey struct{}
-
-// Probe runs the client's health check: one ListBuckets, straight to the
-// connection pool. It does NOT run the governed executor — the exemption is by
-// construction, not by layers agreeing to look away: a tight limiter or an open
-// circuit cannot report a live client as dead, a fault exercise cannot fail
-// the instance serving it, and probe traffic is absent from the family metrics
-// rather than filtered out of them — the same road the redis probe takes. What
-// the probe DOES exercise is what a business request physically ends on — the
-// pool, the endpoint, the credential pair — which is what makes its answer
-// evidence. The ctx's deadline is the caller's: the startup probe bounds it by
-// ping-timeout, the runtime health checker by its own check-timeout.
+// Probe runs the client's health check: one ListBuckets on the retained raw
+// probe client, straight to the connection pool. It does NOT run the governed
+// executor — the exemption is by construction, not by layers agreeing to look
+// away: a tight limiter or an open circuit cannot report a live client as dead,
+// a fault exercise cannot fail the instance serving it, and probe traffic is
+// absent from the family metrics rather than filtered out of them — the same
+// road the redis probe takes. What the probe DOES exercise is what a business
+// request physically ends on — the pool, the endpoint, the credential pair —
+// which is what makes its answer evidence. The ctx's deadline is the caller's:
+// the startup probe bounds it by ping-timeout, the runtime health checker by
+// its own check-timeout.
 func (c *Client) Probe(ctx context.Context) error {
-	_, err := c.Client.ListBuckets(context.WithValue(ctx, probeKey{}, true))
+	_, err := c.raw.ListBuckets(ctx)
 	return err
 }
 
@@ -225,13 +231,10 @@ func (t *DynamicTransport) Swap(rt http.RoundTripper) {
 	t.cur.Store(&roundTripperBox{rt: rt})
 }
 
-// RoundTrip delegates to the currently-active round-tripper — except for the
-// probe, which goes straight to the base. This is the one place the exemption
-// lives: the stack above never sees the request.
+// RoundTrip delegates to the currently-active round-tripper. The probe
+// bypasses this indirection by using its own client over base (see
+// [Client.Probe]), so the stack above never sees it.
 func (t *DynamicTransport) RoundTrip(req *http.Request) (*http.Response, error) {
-	if _, probe := req.Context().Value(probeKey{}).(bool); probe {
-		return t.base.RoundTrip(req)
-	}
 	return t.cur.Load().rt.RoundTrip(req)
 }
 

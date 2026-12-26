@@ -35,6 +35,7 @@ import (
 	"go-spring.org/cloud/governance/dataplane/outbound/chain"
 	"go-spring.org/cloud/governance/dataplane/outbound/loadbalance"
 	"go-spring.org/cloud/governance/dataplane/outbound/resilience"
+	balancer "go-spring.org/cloud/loadbalance"
 	"go-spring.org/cloud/traffic"
 	"go-spring.org/log"
 	"go-spring.org/stdlib/errutil"
@@ -85,9 +86,15 @@ type Client struct {
 	// nil for a custom driver that built the raw client without the indirection.
 	dyn *dynamicTransport
 
+	// raw is the ungoverned probe client: a second *elasticsearch.Client over
+	// the same base connection pool (never dyn), so HealthCheck bypasses the
+	// governed stack by construction. For a custom driver with no dyn it is
+	// the embedded client itself (already ungoverned).
+	raw *elasticsearch.Client
+
 	// exec is the resilience executor protecting requests, set by [NewClient] from
-	// the runtime it is handed. The center is required to carry a
-	// [resilience.Manager]: [outbound.Runtime.ExecutorFor] panics on a center
+	// the runtime it is handed. The runtime is required to carry a
+	// [resilience.Manager]: [outbound.Runtime.ExecutorFor] panics on a runtime
 	// without one rather than leaving the round-tripper unprotected.
 	exec chain.Executor
 	// serviceLabel is the resilience service key ("elasticsearch:<...>") exec
@@ -122,11 +129,11 @@ func (c *Client) SetTransportWrapper(wrap func(http.RoundTripper) http.RoundTrip
 // resilience transport can be swapped into it; a custom driver that
 // installed no indirection passes anything else (typically nil).
 //
-// center carries the container's facilities (see [outbound.Runtime]), and is
+// runtime carries the container's facilities (see [outbound.Runtime]), and is
 // applied HERE so a Client cannot exist half-assembled: there is no Init step,
 // no later patching, and nothing the container has to remember to call. A
-// hand-built client must supply a center holding a [resilience.Manager]:
-// [outbound.Runtime.ExecutorFor] is required, so a nil center
+// hand-built client must supply a runtime holding a [resilience.Manager]:
+// [outbound.Runtime.ExecutorFor] is required, so a nil runtime
 // is a construction error — [outbound.Runtime.ExecutorFor] panics — never a
 // graceful downgrade to an unprotected client.
 //
@@ -134,7 +141,7 @@ func (c *Client) SetTransportWrapper(wrap func(http.RoundTripper) http.RoundTrip
 // [label.ServiceLabel] helper, so limiter and breaker state is scoped per
 // Elasticsearch cluster rather than per request. Runtime.ExecutorFor resolves
 // the executor lazily, on each Execute, so the call order relative to the
-// center's wiring is irrelevant.
+// runtime's wiring is irrelevant.
 //
 // Addressing rides the executor: the picker is a governed [loadbalance.Chain]
 // when the entry routes by service-name, a static [loadbalance.Pool] when it
@@ -144,6 +151,12 @@ func (c *Client) SetTransportWrapper(wrap func(http.RoundTripper) http.RoundTrip
 // node — the same seam the other outbound clients use. Building the picker can
 // fail (unknown discovery backend, unresolvable service), which is why this
 // constructor reports an error.
+//
+// For a governed client ([NewClient] sees a [dynamicTransport]) it also builds
+// a retained raw [elasticsearch.Client] from cfg over the base pool, with the
+// same picker driving addressing but no executor — [HealthCheck] probes through
+// it. A custom driver that installed no indirection already has an ungoverned
+// client, so that client is kept as the probe road.
 func NewClient(client *elasticsearch.Client, transport http.RoundTripper, cfg Config, runtime *outbound.Runtime) (*Client, error) {
 	c := &Client{
 		Client: client,
@@ -163,6 +176,18 @@ func NewClient(client *elasticsearch.Client, transport http.RoundTripper, cfg Co
 	if err != nil {
 		return nil, err
 	}
+	// The probe goes straight to the base pool through its own client: same
+	// config/auth/TLS, picker-driven addressing, no resilience round-tripper.
+	base := http.DefaultTransport
+	if c.dyn != nil {
+		raw, err := elasticsearch.NewClient(newElasticsearchConfig(cfg, &probeTransport{base: base, picker: picker}, false))
+		if err != nil {
+			return nil, errutil.Explain(err, "elasticsearch: create probe client")
+		}
+		c.raw = raw
+	} else {
+		c.raw = client
+	}
 	c.exec = runtime.ExecutorFor("elasticsearch", c.serviceLabel, picker, cfg.TimeoutRetry)
 	c.prop = runtime.Traffic
 	// The round-tripper is handed only the request, so this callback is the
@@ -170,12 +195,37 @@ func NewClient(client *elasticsearch.Client, transport http.RoundTripper, cfg Co
 	// the executor reads it. Building it inside the executor would run per
 	// attempt; see [operation]. The routing transport sits BELOW the executor
 	// so each round's pick is what the actual dial uses.
-	c.transport = resilience.NewRoundTripper(&routedTransport{base: http.DefaultTransport}, c.exec, c.serviceLabel,
+	c.transport = resilience.NewRoundTripper(&routedTransport{base: base}, c.exec, c.serviceLabel,
 		func(req *http.Request) chain.Operation {
 			return operation(req.Context(), c.prop, req.Method, req.URL.Path)
 		})
 	c.installTransport()
 	return c, nil
+}
+
+// probeTransport is the raw probe's addressing seam, below the raw client's
+// auth/TLS transport and above the base connection pool: it picks a peer
+// directly from the addressing surface (never the governed executor) and
+// rewrites the request onto it, mirroring the redis client's [Client.Probe].
+type probeTransport struct {
+	base   http.RoundTripper
+	picker loadbalance.Picker
+}
+
+func (t *probeTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	if t.picker == nil {
+		return t.base.RoundTrip(req)
+	}
+	peer, err := t.picker.Pick(req.Context(), balancer.PickInfo{}, nil)
+	if err != nil {
+		return nil, err
+	}
+	r := req.Clone(req.Context())
+	r.URL.Host = peer.Addr
+	r.Host = peer.Addr
+	resp, err := t.base.RoundTrip(r)
+	peer.Complete(req.Context(), err)
+	return resp, err
 }
 
 // pickerFor arms the client's endpoint selection, the same seam whether the

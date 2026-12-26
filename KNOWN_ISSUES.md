@@ -8,13 +8,13 @@
 
 ## 一、未结案的缺陷
 
-### 1.1 `starter-http-client` 开 resilience 后对直连后端 100% 失败(未定位)
+### 1.1 `starter-http/client` 开 resilience 后对直连后端 100% 失败(未定位)
 
 发现于 2026-08-12,给 http-client 接 fault(放火)时端到端验证撞见,**根因至今未定位**。
 
 **现象**:开 resilience 后对直连后端 100% 请求失败、熔断器秒开;关 resilience(plain transport)则 0 错误。
 
-**复现**:`starter-http-client/examples/load/go.mod`,conf 设 `spring.http-client.load.resilience.enabled=true`(任意 error-threshold / max-retries / timeout)+ 内嵌后端 `127.0.0.1:18080`(curl 直连正常返回 200)。
+**复现**:`starter-http/client/examples/load/go.mod`,conf 设 `spring.http-client.load.resilience.enabled=true`(任意 error-threshold / max-retries / timeout)+ 内嵌后端 `127.0.0.1:18080`(curl 直连正常返回 200)。
 
 **当时的判断**:不是 fault 接线引入的(fault off 时路径等价)。怀疑是 resilience 的 RoundTripper 与 httpx 声明式 transport(`fixedHostTransport` → `otelhttp` → `DefaultTransport`)交互的问题——疑似把成功 200 误计为失败,或重试导致后端拒连,从而熔断秒开。影响的是 http-client 的 resilience 整体可用性,不止 fault。
 
@@ -163,7 +163,7 @@
 
 ### 结构性坑与端口
 
-- ~~gs 内置 `SimpleHttpServer` 默认 `:9090` 与 starter-otel prometheus exporter 默认端口相撞~~ —— 已解决(2026-12-04;2026-12-17 起内置 server 整体移除,net/http server 改由 `starter-http-server` 按条目配置,无默认端口):保留 `SimpleHttpServer` 的 `:9090`,`spring.observability.metrics.port` 默认改为 `9464`(OTel Prometheus exporter 惯例),两者可共存。`metrics.port=0` 仍可把 `/metrics` 交给 starter-actuator 托管。
+- ~~gs 内置 `SimpleHttpServer` 默认 `:9090` 与 starter-otel prometheus exporter 默认端口相撞~~ —— 已解决(2026-12-04;2026-12-17 起内置 server 整体移除,net/http server 改由 `starter-http/server` 按条目配置,无默认端口):保留 `SimpleHttpServer` 的 `:9090`,`spring.observability.metrics.port` 默认改为 `9464`(OTel Prometheus exporter 惯例),两者可共存。`metrics.port=0` 仍可把 `/metrics` 交给 starter-actuator 托管。
 - 治理 `ExecutorFor` 首次调用若早于 GoLive(provider 注册)会落 noop(懒解析),测试要等就绪。`spring.resilience.driver` 现为静态 gs 属性(启动期经 `gs.TagArg` 按 bean 名注入 Driver),`app.Property` 与 conf 文件均可设置。
 - ~~`starter-goframe` 及 contrib/goframe 系 4 个模块编译失败是上游 `otelmetric v2.10.2` × `contrib/instrumentation/runtime` 的版本冲突~~ —— 已解决(2026-12-08):`starter-goframe` 改成纯 server 库,不再依赖 otelmetric 与 prometheus exporter,冲突随之消失;goframe 四个 example 已回到 go.work `use`。(2026-12-17:contrib/goframe 系 4 个双进程示例已删除——能力全部由 `starter-goframe` 的 examples 覆盖,http 侧补了 `naming-etcd`。)
 

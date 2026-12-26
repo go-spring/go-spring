@@ -63,4 +63,7 @@ func TestConfig_RejectsTLSAndDiscovery(t *testing.T) {
 
 	_, err = bindConfig(t, map[string]any{"service-name": "order-mysql"})
 	assert.Error(t, err).NotNil()
+
+	_, err = bindConfig(t, map[string]any{"addr": "", "password": "secret"})
+	assert.Error(t, err).Matches("addr must be set")
 }

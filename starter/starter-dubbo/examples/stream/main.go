@@ -110,7 +110,7 @@ func (p *NumbersProvider) Talk(_ context.Context, stream streampb.Numbers_TalkSe
 }
 
 func main() {
-	smoke.Run(runTest, "Follow the README commands in another terminal.")
+	smoke.Run(runTest)
 }
 
 // runTest drives the three streaming modes. Each stream is opened with a

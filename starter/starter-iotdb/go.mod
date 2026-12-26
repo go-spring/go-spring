@@ -2,20 +2,19 @@ module go-spring.org/starter-iotdb
 
 go 1.27
 
+// Local, not-yet-published observe kit. Removed once the module is tagged.
+
 require (
 	github.com/apache/iotdb-client-go/v2 v2.0.10
+	github.com/apache/thrift v0.24.0
+	go-spring.org/cloud v0.0.0
 	go-spring.org/log v0.1.4
 	go-spring.org/spring v1.3.4
 	go-spring.org/stdlib v0.1.7
 )
 
-// Local, not-yet-published observe kit. Removed once the module is tagged.
-
-require go-spring.org/cloud v0.0.0
-
 require (
 	github.com/antlr4-go/antlr/v4 v4.13.1 // indirect
-	github.com/apache/thrift v0.24.0 // indirect
 	github.com/bytedance/mockey v1.4.8 // indirect
 	github.com/cespare/xxhash/v2 v2.3.0 // indirect
 	github.com/expr-lang/expr v1.17.8 // indirect

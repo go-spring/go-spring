@@ -97,7 +97,8 @@ func newBankService(coord at.Coordinator, lock at.GlobalLock) (*BankService, err
     if err := accountDB.AutoMigrate(&account{}); err != nil { return nil, err }
     if err := stockDB.AutoMigrate(&stock{}); err != nil { return nil, err }
 
-    // 接入第 1 步：建 AT 表 —— at_undo_log，以及可选的全局日志 at_global_log（fail-fast）。
+    // 接入第 1 步：建 AT 表 at_undo_log（fail-fast）。可选全局日志用
+    // starter-transaction-gorm 的 transaction_logs，使用其 Store 时调 tgorm.Migrate 建表。
     if err := StarterTransactionATGorm.Migrate(accountDB); err != nil { return nil, err }
     if err := StarterTransactionATGorm.Migrate(stockDB); err != nil { return nil, err }
 
@@ -157,7 +158,7 @@ spring.transaction.at.enabled=true
 # 几乎零开销（全局 tracer 是 no-op）。
 
 # 启动崩溃恢复。有 transaction.Store bean 时，协调器先按记录的决策重放
-# （at_global_log）；随后 Runner 扫描每个已接入库的 at_undo_log 并回滚剩余项。
+# （transaction_logs）；随后 Runner 扫描每个已接入库的 at_undo_log 并回滚剩余项。
 # 仅当恢复由外部处理时才设 false。
 spring.transaction.at.recover-on-start=true
 
@@ -201,7 +202,7 @@ gs.Run()
   ├─ 你的 bean 构造函数执行: 每库 Migrate(db) + db.Use(NewPlugin(resource, coord, lock))
   │  —— 接入是代码接线，配置里看不见；plugin 同时把句柄登记给恢复扫描
   │  （plugin.go Initialize）
-  └─ 恢复 Runner：有 Store 时先按记录的决策重放（at_global_log），再扫描每个已接入库的 at_undo_log，回滚剩余项
+  └─ 恢复 Runner：有 Store 时先按记录的决策重放（transaction_logs），再扫描每个已接入库的 at_undo_log，回滚剩余项
      孤儿（§4.3）；无 server、无端口
 ```
 
@@ -257,7 +258,7 @@ gs.Run()
 | Key | 类型 | 默认值 | 行为 / 联动 | 配错后果 |
 |-----|------|--------|-------------|----------|
 | `spring.transaction.at.enabled` | bool | `true` | `OnProperty(...).HavingValue("true").MatchIfMissing()`（starter.go:70）。`false` 不装配任何 bean——只引入模块。 | `false` → 容器装配时注入 `at.Coordinator`/`at.GlobalLock` 失败（无此 bean）；运行期写入不被捕获、静默退化为非 AT。 |
-| `spring.transaction.at.recover-on-start` | bool | `true` | 注册崩溃恢复 gs.Runner（starter.go、recovery.go）。启动时先按协调器的记录决策重放（有 Store 时的 `at_global_log`），再扫描每个已接入库的 `at_undo_log`，回滚剩余项（见 §4.3）。 | `false` → 崩溃遗留的孤儿 undo log 不被回放：`at_undo_log` 持续增长，一阶段的业务变更保持已应用，需人工对账。 |
+| `spring.transaction.at.recover-on-start` | bool | `true` | 注册崩溃恢复 gs.Runner（starter.go、recovery.go）。启动时先按协调器的记录决策重放（有 Store 时的 `transaction_logs`），再扫描每个已接入库的 `at_undo_log`，回滚剩余项（见 §4.3）。 | `false` → 崩溃遗留的孤儿 undo log 不被回放：`at_undo_log` 持续增长，一阶段的业务变更保持已应用，需人工对账。 |
 
 无枚举 key；无联动 key。注意"接入"旋钮（resource id、哪些库加入）是**代码不是配置**——
 见 §6。

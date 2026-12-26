@@ -54,6 +54,7 @@ type consulLocker struct {
 	monitorRetries   int
 	monitorRetryTime time.Duration
 	defaults         lock.DefaultOptions
+	ctx              context.Context
 	closeOnce        sync.Once
 }
 
@@ -84,6 +85,7 @@ func newConsulLocker(ctx *gs.ContextProvider, c Config) (*consulLocker, error) {
 	l := &consulLocker{
 		client:           cli,
 		keyPrefix:        kp,
+		ctx:              ctx.Context,
 		monitorRetries:   c.MonitorRetries,
 		monitorRetryTime: c.MonitorRetryTime,
 		// Consul manages session renewal internally and blocks in its own acquire
@@ -135,7 +137,7 @@ func (l *consulLocker) Acquire(ctx context.Context, key string, opts ...lock.Opt
 		}
 		return nil, errutil.Explain(nil, "lock-consul: acquire %s returned no leader channel", key)
 	}
-	return newConsulLock(al, key, o.Token, leaderCh), nil
+	return newConsulLock(l.ctx, al, key, o.Token, leaderCh), nil
 }
 
 // TryAcquire makes a single non-blocking attempt. ok=false with nil error is
@@ -167,7 +169,7 @@ func (l *consulLocker) TryAcquire(ctx context.Context, key string, opts ...lock.
 		}
 		return nil, false, nil
 	}
-	return newConsulLock(al, key, o.Token, leaderCh), true, nil
+	return newConsulLock(l.ctx, al, key, o.Token, leaderCh), true, nil
 }
 
 // Close is idempotent. The api.Client has no Close method; held handles keep
@@ -234,7 +236,7 @@ type consulLock struct {
 	once     sync.Once
 }
 
-func newConsulLock(al *api.Lock, key, token string, leaderCh <-chan struct{}) *consulLock {
+func newConsulLock(ctx context.Context, al *api.Lock, key, token string, leaderCh <-chan struct{}) *consulLock {
 	h := &consulLock{al: al, key: key, token: token, leaderCh: leaderCh}
 	// A closed leaderCh means the lock is no longer held (or a monitor error
 	// says we cannot know). Release the handle either way: leaving a
@@ -243,7 +245,7 @@ func newConsulLock(al *api.Lock, key, token string, leaderCh <-chan struct{}) *c
 	go func() {
 		<-leaderCh
 		if err := h.release(); err != nil {
-			log.Warn(log.RootFields(), log.TagAppDef, "lock-consul: release after loss failed",
+			log.Warn(ctx, log.TagAppDef, "lock-consul: release after loss failed",
 				log.String("key", key), log.Err(err))
 		}
 	}()

@@ -132,10 +132,9 @@ func (s *OrderService) place(ctx context.Context, txID string, qty, cost int) (t
 }
 
 func main() {
-	svc := newOrderService()
-	gs.Provide(svc).As[gs.Rooter]()
+	gs.Provide(newOrderService).As[gs.Rooter]()
 
-	smoke.Run(runTest, "Follow the README commands in another terminal.")
+	smoke.Run(runTest)
 }
 
 // runTest exercises the commit and rollback paths and asserts the ledgers end in

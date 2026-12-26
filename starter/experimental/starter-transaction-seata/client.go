@@ -43,9 +43,9 @@ import (
 // seata-go registers it with the TC when it opens, so there the TC must be up
 // at startup and its absence fails the datasource's construction.
 //
-// Business code never holds a Client; it is injected where a bean must simply
-// ORDER itself after the init (see the TCC registration Runner), and the
-// seata-go packages are used directly:
+// Business code never holds a Client: the starter exports it as a gs.Rooter so
+// the container constructs it at startup (its constructor is the init), and
+// the seata-go packages are used directly:
 //
 //	err := tm.WithGlobalTx(ctx, &tm.GtxConfig{Name: "PlaceOrder", Timeout: time.Minute}, func(ctx context.Context) error {
 //		return db.WithContext(ctx).Transaction(func(tx *gorm.DB) error { ... })

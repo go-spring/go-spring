@@ -40,7 +40,7 @@ func init() {
 }
 
 func main() {
-	smoke.Run(runTest, "")
+	smoke.Run(runTest)
 }
 
 // runTest polls until the probe's BeanDefinition is released. Once the

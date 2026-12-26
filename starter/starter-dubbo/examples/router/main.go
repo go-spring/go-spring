@@ -94,7 +94,7 @@ func (p *EchoProvider) Blocked(_ context.Context, name string) (string, error) {
 func (p *EchoProvider) Reference() string { return interfaceName }
 
 func main() {
-	smoke.Run(runTest, "Follow the README commands in another terminal.")
+	smoke.Run(runTest)
 }
 
 // runTest proves both halves of the rule: Echo keeps working, Blocked is

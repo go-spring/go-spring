@@ -61,7 +61,7 @@ func (s *EchoServiceImpl) Echo(ctx context.Context, req *echo.EchoRequest) (*ech
 }
 
 func main() {
-	smoke.Run(runTest, "The server listens on :8895; follow the README commands in another terminal.")
+	smoke.Run(runTest)
 }
 
 // runTest builds a generic client from the IDL file and calls Echo by name.

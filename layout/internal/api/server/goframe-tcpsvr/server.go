@@ -10,7 +10,6 @@ import (
 
 	"github.com/gogf/gf/v2/net/gtcp"
 	"go-spring.org/cloud/governance/dataplane/inbound"
-	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	StarterGoFrameTCP "go-spring.org/starter-goframe/tcp"
 )
@@ -37,9 +36,10 @@ func (d *apiServer) Build(ctx context.Context, name string, config StarterGoFram
 		return nil, err
 	}
 	// gtcp hands the handler a bare connection, outside any request
-	// context, so the controller loop starts its own root context.
+	// context; the connection's lifetime belongs to this server instance, so
+	// the controller loop derives from the Build ctx.
 	s.TCP.SetHandler(func(conn *gtcp.Conn) {
-		d.ctrl.Serve(log.RootFields(), conn.Conn)
+		d.ctrl.Serve(ctx, conn.Conn)
 	})
 	return s, nil
 }

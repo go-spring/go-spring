@@ -76,7 +76,7 @@ func main() {
 	})
 	gs.Provide(pool).As[gs.Rooter]()
 
-	smoke.Run(runTest, "Follow the README commands in another terminal.")
+	smoke.Run(runTest)
 }
 
 // initialConfig keeps pool.max-conn-age short so the self-test can observe a

@@ -135,7 +135,7 @@ func main() {
 	gs.Provide(lock.NewMemoryLocker()).Name("memory").As[lock.Locker]().
 		Destroy(func(l *lock.MemoryLocker) { _ = l.Close() })
 
-	smoke.Run(runTest, "Follow the README commands in another terminal.")
+	smoke.Run(runTest)
 }
 
 // The parameter is what the self-test is given: the actuator's address, where

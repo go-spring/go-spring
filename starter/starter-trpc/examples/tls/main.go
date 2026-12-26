@@ -66,7 +66,7 @@ func main() {
 	if _, err := certs.Write("certs", certs.Options{DNS: []string{"localhost"}}); err != nil {
 		smoke.Fail("write certificates: %v", err)
 	}
-	smoke.Run(runTest, "Follow the README commands in another terminal.")
+	smoke.Run(runTest)
 }
 
 // runTest exercises the two directions of the file's TLS configuration. The

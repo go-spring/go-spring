@@ -4,7 +4,7 @@
 
 ## 展示内容
 
-一个配置好的 kratos gRPC server。必填的 `Server` bean 调 `NewInstance`，再通过 `Instance.GRPC` 在原生 transport 上注册手写 unary 服务。handler bean 由容器注入，展示应用 bean 图如何经 starter 到达 transport。业务失败以原生 gRPC status code 返回。
+一个配置好的 kratos gRPC server。必填的 `Server` bean 调 `NewInstance`，再通过 `Instance.GRPC` 在原生 transport 上注册共享的 `helloworld` 服务。handler bean 由容器注入，展示应用 bean 图如何经 starter 到达 transport。业务失败以原生 gRPC status code 返回。
 
 ## 配置
 
@@ -17,7 +17,7 @@ spring.kratos-grpc.api.name=kratos-basic
 ## 手动验证
 
 ```bash
-grpcurl -plaintext -d '{"value":"world"}' 127.0.0.1:18101 basic.Greeter/Greet
+grpcurl -plaintext -d '{"value":"world"}' 127.0.0.1:18101 example.v1.Greeter/Greet
 ```
 
 `smoke.Run` 支持 `-manual`，保持进程运行以便交互验证：

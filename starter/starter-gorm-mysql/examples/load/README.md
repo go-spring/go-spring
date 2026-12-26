@@ -18,6 +18,4 @@ go run . -concurrency=32 -duration=10s       # or run directly against a MySQL
   The load-test targets client-side overhead (resilience / observability
   callbacks in the gorm processor chain), not raw DB throughput, so a trivial
   query isolates the client path cleanly.
-- Connection keys (`spring.gorm.load.*`) live under the instance prefix;
-  `resilience.*` is a top-level absolute property ref shared
-  across all starters.
+- Connection keys (`spring.gorm.load.*`) live under the instance prefix.

@@ -59,7 +59,7 @@ func init() {
 func main() {
 	gs.Provide(&Service{}).As[gs.Rooter]()
 
-	smoke.Run(runTest, "curl http://127.0.0.1:9370/readyz")
+	smoke.Run(runTest)
 }
 
 func runTest(ctx context.Context, ts *struct {

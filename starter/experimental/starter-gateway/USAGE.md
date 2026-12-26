@@ -131,19 +131,20 @@ gs.Run()
   │                discovery name, tracing toggle)
   ├─ field injection INTO the route table bean: Wrappers map[string]FilterWrapper
   │                (autowire "?", compile.go:78) — bean-backed filters resolve here
-  ├─ GatewayServer.Run (server.go:79):
+  ├─ RouteTable.Init:
   │    1. tbl.warmup() — first compile; a bad initial config FAILS STARTUP
-  │    2. Cfg.TLS.BuildServer() — bad cert files fail startup
-  │    3. net.Listen — port clash fails startup
-  │    4. <-sig.TriggerAndWait() — serves only after app readiness
-  ├─ readiness: health flips UP (route table compiled, metrics.go:150-157)
-  └─ on SIGTERM: Stop → http.Server.Shutdown drains in-flight;
-                 RouteTable.Destroy stops every discovery watch (proxy.go:139)
+  ├─ GatewayServer.Run (server.go:71), only when spring.gateway.server.addr is set:
+  │    1. Cfg.TLS.BuildServer() — bad cert files fail startup
+  │    2. net.Listen — port clash fails startup
+  │    3. <-sig.TriggerAndWait() — serves only after app readiness
+  ├─ readiness: health flips UP (route table compiled, metrics.go:175-187)
+  └─ on SIGTERM: Stop → http.Server.Shutdown drains in-flight
 ```
 
-Design reasons (source comments): compilation is deferred to warmup because `Wrappers` is
-field-injected after construction (compile.go:76-78); the server "listens early, then serves
-after readiness" to align with graceful-drain orchestration (server.go:44-46).
+Design reasons (source comments): compilation is deferred from construction to the route
+table's `Init` because `Wrappers` is field-injected after construction (compile.go:88-92);
+the server "listens early, then serves after readiness" to align with graceful-drain
+orchestration (server.go:44-46).
 
 ### 2.2 Route compile pipeline — exact order per route (compile.go:221-263)
 
@@ -153,7 +154,7 @@ id-sorted order):
 
 1. **Predicate compile** (`buildPredicates`, predicate.go:29) — each non-empty literal becomes a
    `Predicate`; malformed `headers`/`queries` pairs or a non-RFC3339 `after` return a parse
-   error → whole recompile aborted.
+   error → that route's compile fails.
 2. **Upstream parse** (`parseUpstream`, compile.go:377) — `lb://svc` becomes a discovery-backed
    `Upstream`; anything else must parse as `http(s)://host` or it errors.
 3. **Executor resolve** (compile.go:232) — a non-empty `resilience.policy` must name a key of
@@ -168,7 +169,8 @@ id-sorted order):
    declaration order, then `instrument` (route-id context stamp + metrics), then the tracing
    span wrapper if enabled.
 
-On any stage error the compiled table is left untouched (keep-last-good, §4.2).
+On any stage error only that route's compile fails: it keeps its previous compiled version
+(if any), and the other routes are unaffected (§4.3).
 
 ### 2.3 One proxied request, layer by layer
 
@@ -205,7 +207,7 @@ On any stage error the compiled table is left untouched (keep-last-good, §4.2).
 |-----|------|---------|-------------------------|------------------------------|
 | `routes` | map `id→RouteRaw` | empty | **Hot-reloadable** (`gs.Dync`, compile.go:52). Each `<id>` is a route; ids are map keys so uniqueness is structural. | Empty → gateway serves 404 for everything (table compiles to zero routes, still UP). |
 | `resilience` | map name→(ignored) | empty | **Name registry only**: keys name the executors routes may reference; the value is an empty struct — policy values live in the governance rules document (`spring.governance.*`) keyed `gateway:<name>` (route.go:114-128). | Sub-keys under `resilience.<name>.*` are silently ignored by the driver (legacy compat). |
-| `discovery` | string | "" | Default discovery backend for `lb://` routes lacking `upstream.discovery`. ⚠ An `lb://` route with neither → compile error (proxy.go:98). | Routes fail to compile (startup error / reload keeps old table). |
+| `discovery` | string | "" | Default discovery backend for `lb://` routes lacking `upstream.discovery`. ⚠ An `lb://` route with neither → compile error (proxy.go:98). | Routes fail to compile (startup error / hot edit keeps that route's previous version). |
 | `tracing.enabled` | bool | true | Wraps every matched request in gateway server+client spans. | Needs starter-otel for real export; without it a silent no-op. |
 | `health` | bool | true | Contributes the `gateway` `health.Indicator` (a property condition, not a Config field — `gs.OnProperty("spring.gateway.health").HavingValue("true").MatchIfMissing()`). | `false` → the gateway is absent from `/readiness`; a route table that fails to compile goes unreported. |
 
@@ -225,7 +227,7 @@ On any stage error the compiled table is left untouched (keep-last-good, §4.2).
 | *(removed)* | — | — | `upstream.balancer` moved to governance: `spring.governance.client.loadbalance.services[N].balancer` on the rule matching `gateway:<route-id>`. An unknown strategy there is ignored (keeps the current one) rather than failing the reload. | The chain is rebuilt from scratch on push — no route-table reload needed. |
 | `upstream.discovery` | string | "" | Per-route backend override of top-level `discovery`. | |
 | *(removed)* | — | — | `upstream.suspend-threshold` / `upstream.suspend-for` moved to governance: `spring.governance.client.loadbalance.services[N].request-failures` / `.suspend-for`, with `suspend-for` empty falling back to the tracker's 5s default. | A zombie instance (up but failing) stops receiving traffic for the cool-down instead of yielding periodic 502s. |
-| `resilience.policy` | string | "" | Must name an existing `spring.gateway.resilience.<name>` key. ⚠ Coupling: unknown name → `unknown resilience policy` compile error (compile.go:236). | Startup failure / reload keeps old table. |
+| `resilience.policy` | string | "" | Must name an existing `spring.gateway.resilience.<name>` key. ⚠ Coupling: unknown name → `unknown resilience policy` compile error (compile.go:236). | Startup failure / hot edit keeps that route's previous version. |
 
 ⚠ **Precedence coupling**: when no route sets `priority`, matching order is sorted by route id
 (compile.go). Renaming an id changes precedence; overlapping paths resolve to the
@@ -294,16 +296,17 @@ curl -i :9440/nope                     # 404 Not Found — no route matched
 
 ### 4.2 Hot route edit (no restart)
 
-`spring.gateway.routes` is a `gs.Dync` field (compile.go:52): any refresh-capable config
-source (starter-config-file volume watch, starter-config-nacos, ...) swaps the map, and the
-**next request** lazily recompiles the table (`RouteTable.current`, compile.go:116 — the fast
-path is one atomic load + pointer compare).
+`spring.gateway.routes` is a `gs.Dync` field (compile.go): any refresh-capable config source
+(starter-config-file volume watch, starter-config-nacos, ...) swaps the map. Each route is
+applied lazily when a request reaches it: the route's raw `RouteRaw` value is compared with the
+one it was last compiled from, and only a changed route is recompiled — the whole table is not
+rebuilt.
 
 1. Add a route to the live config source:
    `spring.gateway.routes.ping.predicates.path=/ping/**` +
    `spring.gateway.routes.ping.upstream.target=http://127.0.0.1:19000`.
 2. Trigger the source's refresh (file watcher mtime / nacos push). No restart, no log line on
-   success — the new table simply takes effect on the next request:
+   success — the new route is compiled when a request reaches it:
    `curl -i :9440/ping/anything` → 200 from the upstream.
 3. Modify an existing route (e.g. change `stripPrefix(1)` to `stripPrefix(2)`) and repeat —
    the upstream path changes accordingly.
@@ -311,22 +314,26 @@ path is one atomic load + pointer compare).
 Note: a plain static `app.properties` without a refresh source never swaps the map — hot reload
 requires one of the dynamic config starters.
 
-### 4.3 Reload error keeps the old table
+### 4.3 Compile error keeps the previous route
 
 Inject a broken route (parse error), e.g. `filters=stripPrefix(abc)` or
 `upstream.target=ftp://x` or `resilience.policy=nonexistent`:
 
-1. Old table still serving: `curl -i :9440/api/orders/42` → 200 as before.
-2. New/broken route absent: `curl -i :9440/ping/x` → 404.
-3. Error surfaced loudly — grep the app log:
-   `grep 'route reload failed, keeping previous table'` (compile.go:123, Error level, tag AppDef).
-4. Metric incremented:
+1. The bad route's previous compiled version (if any) keeps serving:
+   `curl -i :9440/api/orders/42` → 200 as before.
+2. A never-compiled broken route is skipped during matching (the request falls through to later
+   routes; it is 404 only if none matches).
+3. Other routes keep taking effect on their own — one bad route does not block them.
+4. Error surfaced loudly — grep the app log:
+   `grep 'route compile failed'` (Error level, tag AppDef; `keeping previous route` when an old
+   version exists, `route unavailable` otherwise).
+5. Metric incremented once per changed bad raw value:
    `curl -s :9370/metrics | grep gateway_route_reload_errors` → 1.
-5. The broken map's pointer is adopted (compile.go:125) so the same broken edit is NOT retried
-   every request; fixing the config and refreshing again recompiles normally.
+6. The failed raw value is remembered for that route so the same broken edit is NOT retried
+   every request; fixing the config and refreshing again recompiles on the next use.
 
-Contrast: the FIRST compile at startup fails the whole application (server.go:82) — only
-post-startup reloads keep-last-good.
+Contrast: the FIRST compile at startup validates every initial route in `RouteTable.Init`
+and fails the whole application — only post-startup edits keep the route's previous version.
 
 ### 4.4 Rate limit drill
 
@@ -346,9 +353,10 @@ for i in $(seq 1 100); do curl -s -o /dev/null -w '%{http_code}\n' -X POST :9440
 - Spans: server span `gateway <route>` and client span `proxy <route>`, attributes
   `http.request.method`, `url.path`, `gateway.route`, and on completion
   `http.response.status_code` + `status`.
-- Health: `curl :9370/healthz` — the `gateway` indicator is UP iff the route table compiled
-  (metrics.go:150-157). An `lb://` route with zero live instances stays UP by design — that is
-  a per-route concern (503s + Warn logs), not a gateway-wide failure.
+- Health: `curl :9370/healthz` — the `gateway` indicator is UP once warmup validated the
+  initial routes. An `lb://` route with zero live instances, or a route whose hot edit failed
+  to compile, stays UP by design — those are per-route concerns (503s + Warn logs), not a
+  gateway-wide failure.
 - Traces (with starter-otel): server span `gateway <routeId>` with `gateway.route` attribute +
   child client span `proxy <routeId>`; 5xx marks the client span Error. Filter by route id in
   your tracing backend.
@@ -366,8 +374,8 @@ Stop the upstream → each request gets `502 Bad Gateway` (proxy.go:180) with a 
 | Symptom | Likely cause | Fix |
 |---------|--------------|-----|
 | Gateway doesn't listen | `spring.gateway.server.addr` missing | Set it — it is the activation key. Routes configured without it now log a startup WARN naming the orphaned route(s) (RouteTable.Init, compile.go) — they are never served. |
-| App fails at startup with `route %q: gateway: invalid …` | Initial route table has a parse error (predicate/upstream/filter) | Fix the literal; first compile is fatal by design (server.go:82). |
-| `route reload failed, keeping previous table` in logs | Hot edit broken; old table still serving | Fix the literal and refresh again; watch `gateway.route_reload_errors`. |
+| App fails at startup with `route %q: gateway: invalid …` | Initial route table has a parse error (predicate/upstream/filter) | Fix the literal; the first compile (`RouteTable.Init`) is fatal by design. |
+| `route compile failed, keeping previous route` / `route unavailable` in logs | Hot edit broken; that route keeps its previous compiled version (if any), other routes unaffected | Fix the literal and refresh again; watch `gateway.route_reload_errors`. |
 | Always 404 | No route's predicates match (path typo, methods/host/headers predicate rejecting) | Remember first-match in priority-then-id order; a more specific route with a later id never wins over an overlapping earlier id — set `priority` to override. |
 | `unknown resilience policy` | `resilience.policy` names no key under `spring.gateway.resilience` | Add the name as a (value-less) key; policy VALUES come from the governance rules document (`spring.governance.*`) under `gateway:<name>`. |
 | Legacy `resilience.<name>.max-retries` etc. have no effect | By design — value is an empty struct; driver ignores sub-keys (route.go:121-128) | Move policy to the governance center, service label `gateway:<name>`. |

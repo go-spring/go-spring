@@ -23,27 +23,29 @@ import (
 	"go-spring.org/stdlib/testing/assert"
 )
 
-func TestExtractCmdArgs(t *testing.T) {
+func TestSplitCmdArgs(t *testing.T) {
 	t.Run("no args - empty", func(t *testing.T) {
 		os.Args = nil
 
-		p, err := extractCmdArgs()
+		p, rest, err := SplitCmdArgs()
 		assert.That(t, err).Nil()
 		assert.That(t, p).NotNil()
+		assert.Number(t, len(rest)).Equal(0)
 	})
 
 	t.Run("no args - only executable", func(t *testing.T) {
 		os.Args = []string{"test"}
 
-		p, err := extractCmdArgs()
+		p, rest, err := SplitCmdArgs()
 		assert.That(t, err).Nil()
 		assert.That(t, p).NotNil()
+		assert.Number(t, len(rest)).Equal(0)
 	})
 
 	t.Run("normal", func(t *testing.T) {
 		os.Args = []string{"test", "-D", "name=go-spring", "-D", "debug"}
 
-		p, err := extractCmdArgs()
+		p, rest, err := SplitCmdArgs()
 		assert.That(t, err).Nil()
 		v, ok := p.Get("name")
 		assert.That(t, ok).True()
@@ -51,12 +53,13 @@ func TestExtractCmdArgs(t *testing.T) {
 		v, ok = p.Get("debug")
 		assert.That(t, ok).True()
 		assert.That(t, v).Equal("true")
+		assert.Number(t, len(rest)).Equal(0)
 	})
 
 	t.Run("missing arg", func(t *testing.T) {
 		os.Args = []string{"test", "-D"}
 
-		p, err := extractCmdArgs()
+		p, _, err := SplitCmdArgs()
 		assert.Error(t, err).Matches("cmd option -D requires an argument")
 		assert.That(t, p).Nil()
 	})
@@ -68,17 +71,18 @@ func TestExtractCmdArgs(t *testing.T) {
 		defer func() { _ = os.Setenv(CommandArgsPrefix, oldEnv) }()
 		_ = os.Setenv(CommandArgsPrefix, "--option")
 
-		p, err := extractCmdArgs()
+		p, rest, err := SplitCmdArgs()
 		assert.That(t, err).Nil()
 		v, ok := p.Get("port")
 		assert.That(t, ok).True()
 		assert.That(t, v).Equal("8080")
+		assert.Number(t, len(rest)).Equal(0)
 	})
 
 	t.Run("ignore args", func(t *testing.T) {
 		os.Args = []string{"test", "-v", "-D", "env=prod", "--log-level=info"}
 
-		p, err := extractCmdArgs()
+		p, rest, err := SplitCmdArgs()
 		assert.That(t, err).Nil()
 		v, ok := p.Get("env")
 		assert.That(t, ok).True()
@@ -87,12 +91,13 @@ func TestExtractCmdArgs(t *testing.T) {
 		assert.That(t, ok).False()
 		_, ok = p.Get("-v")
 		assert.That(t, ok).False()
+		assert.That(t, rest).Equal([]string{"-v", "--log-level=info"})
 	})
 
 	t.Run("empty value assignment", func(t *testing.T) {
 		os.Args = []string{"test", "-D", "name="}
 
-		p, err := extractCmdArgs()
+		p, _, err := SplitCmdArgs()
 		assert.That(t, err).Nil()
 		v, ok := p.Get("name")
 		assert.That(t, ok).True()
@@ -103,7 +108,7 @@ func TestExtractCmdArgs(t *testing.T) {
 		// When key is empty after trimming, it should return an error
 		os.Args = []string{"test", "-D", "   =value"}
 
-		p, err := extractCmdArgs()
+		p, _, err := SplitCmdArgs()
 		assert.Error(t, err).Matches("cmd option -D has empty key")
 		assert.That(t, p).Nil()
 	})
@@ -111,7 +116,7 @@ func TestExtractCmdArgs(t *testing.T) {
 	t.Run("custom prefix with spaces", func(t *testing.T) {
 		os.Args = []string{"test", "-D", "database.url=localhost:3306"}
 
-		p, err := extractCmdArgs()
+		p, _, err := SplitCmdArgs()
 		assert.That(t, err).Nil()
 		v, ok := p.Get("database.url")
 		assert.That(t, ok).True()
@@ -121,7 +126,7 @@ func TestExtractCmdArgs(t *testing.T) {
 	t.Run("mixed args", func(t *testing.T) {
 		os.Args = []string{"test", "-D", "valid=key", "-x", "-D", "another=value"}
 
-		p, err := extractCmdArgs()
+		p, rest, err := SplitCmdArgs()
 		assert.That(t, err).Nil()
 		v, ok := p.Get("valid")
 		assert.That(t, ok).True()
@@ -131,5 +136,6 @@ func TestExtractCmdArgs(t *testing.T) {
 		assert.That(t, v).Equal("value")
 		_, ok = p.Get("-x")
 		assert.That(t, ok).False()
+		assert.That(t, rest).Equal([]string{"-x"})
 	})
 }

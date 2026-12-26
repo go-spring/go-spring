@@ -32,7 +32,7 @@
 - `spring/` 在仓内只依赖 `log/` 和 `stdlib/`，并且**只含纯核心**：一边是 `gs`，也就是 IoC 容器和生命周期；另一边是 `conf`，也就是分层配置引擎。里面不含三方业务包，也不含能力家族。
 - `cloud/`，也就是模块 `go-spring.org/cloud`，是**生态抽象库**：治理运行时 `cloud/governance`（控制面、数据面和组合根），以及 cache、discovery、lock、messaging、scheduling、actuator、
   security、traffic 等能力家族。能力抽象本身不要求容器，但拥有默认 bean 的包会在自己的 `starter.go`
-  里用 `gs` 注册，比如 `cloud/cache`、`cloud/discovery`、`cloud/lock`、`cloud/scheduling`。
+  里用 `gs` 注册，比如 `cloud/cache`、`cloud/discovery`、`cloud/lock`、`cloud/scheduling`、`cloud/experimental/batch`。其中 `cloud/scheduling` 和 `cloud/experimental/batch` 还把各自唯一的 `Server` / runner 一并折入；可互换的后端（如 `starter-lock-*`、`starter-batch-redis`）仍把各自的 gs 接线留在 starter 里。
   因此它依赖 `stdlib`、`log` 和 `spring`，但是**不依赖任何 `starter`**。治理运行时内部的平面布局见
   [cloud/governance/README_CN.md](cloud/governance/README_CN.md)。
 - `starter-*` 与 `gs-*` 位于上层，所以可以引入三方包。

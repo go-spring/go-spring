@@ -187,8 +187,8 @@ gs.Run()
   │     ├─ setupTrace:TracerProvider + 传播器 → otel.Set*Globals
   │     │     └─ gs.RegisterStopper("otel-trace", tp.Shutdown)        [starter.go:172]
   │     └─ setupMetrics:MeterProvider → otel.SetMeterProvider
-  │        ├─ runtime 指标(进程内仅一次)                              [starter.go:204-212]
-  │        ├─ prometheus:RegisterStopper("otel-metrics-scrape-server", ...)
+  │        ├─ runtime 指标注册到新建的 provider                      [starter.go:198-207]
+  │        ├─ prometheus:Provide(newScrapeServer).As[gs.Server]()   (port>0)
   │        └─ Provide(metric.NewEndpoint).As[endpoint.Endpoint]()
   ├─ bean 构造(gorm client、echo engine、http transport……)
   │     —— 任何读 otel.GetTracerProvider()/GetMeterProvider() 的组件
@@ -233,9 +233,9 @@ init 直接 panic。
 ### 2.3 停机:stopper flush 顺序
 
 SIGTERM 后,待所有 server 停止、IoC 容器关闭,`runStoppers` 逐个调用已注册的 stopper
-(gs/stopper.go:26-30、86-100)。这里注册的有:`otel-trace`(tp.Shutdown)、
-`otel-metrics`(mp.Shutdown),以及——仅 prometheus 且 port>0 时——
-`otel-metrics-scrape-server`(srv.Shutdown)。
+(gs/stopper.go:26-30、86-100)。这里注册的有:`otel-trace`(tp.Shutdown)与
+`otel-metrics`(mp.Shutdown)。独立 Prometheus 抓取 server(port>0)不是 stopper:
+它是 `gs.Server` bean,在 stoppers 之前随其它 server 一起停止。
 
 - **没有确定的 flush 顺序。** stopper 按 map 迭代序执行,契约上彼此独立
   (gs/stopper.go:51-55):"Stoppers must be independent: like servers, they run in no defined
@@ -247,7 +247,8 @@ SIGTERM 后,待所有 server 停止、IoC 容器关闭,`runStoppers` 逐个调�
 - **跳过会丢什么**:trace 侧用 `sdktrace.WithBatcher`(trace/provider.go:55),批间隔内
   尚未导出的 span 缓存在队列里,`tp.Shutdown` 正是负责冲刷的那一下。`kill -9`(或没跑
   stopper)会丢掉队列里全部 span。metrics 的 PeriodicReader 同样在 `mp.Shutdown` 冲刷最后
-  一次采集。Prometheus 是 pull 型——没有 flush,stopper 只关抓取 server。
+  一次采集。Prometheus 是 pull 型——没有 flush;独立抓取 server 是 `gs.Server`,
+  在 stoppers 之前随其它 server 一起停止。
 - 某个 stopper 失败只记日志,不阻塞其余(gs/stopper.go:94-97);注册表会被清空,二次调用
   是 no-op。
 
@@ -323,10 +324,10 @@ go-spring 自己也用这套机制加了一个属性:被标记为压测流量的
 | `metrics.exporter` | string | otlp-grpc | otlp-grpc \| otlp-http \| prometheus \| stdout \| none(§2.2)。 | 未知名 → setup 失败并列出合法名。 |
 | `metrics.endpoint` | string | "" | 仅 otlp;与 trace 同样的 SDK 默认回落。对 prometheus/stdout 是死 key。 | 与 trace.endpoint 同样的惰性失败形态。 |
 | `metrics.insecure` | bool | true | 仅 otlp。 | 对 prometheus/stdout 是死 key——设了无效。 |
-| `metrics.port` | int | **9464** | 仅 prometheus:>0 在 setup 期**同步**起一个独立第二 HTTP server(metric/prometheus/exporter.go 的 `serveMetrics`);0 = 抓取 handler 只经 actuator 挂载服务。 | ⚠ 默认 9464 + actuator → `/metrics` 两个端口都有(endpoint bean 无条件贡献)。0 + 未引 actuator → handler 导出了却没人服务,静默。端口占用 → 启动响亮失败。 |
+| `metrics.port` | int | **9464** | 仅 prometheus:>0 注册一个**独立抓取 server bean**(`scrape.go` 的 `scrapeServer`,是 `gs.Server`):listener 在 `Run` 里绑定、在 `Stop` 里排空;0 = 抓取 handler 只经 actuator 挂载服务。 | ⚠ 默认 9464 + actuator → `/metrics` 两个端口都有(endpoint bean 无条件贡献)。0 + 未引 actuator → handler 导出了却没人服务,静默。端口占用 → `Run` 失败,启动响亮失败。 |
 | `metrics.path` | string | /metrics | 仅 prometheus;独立 server 与 actuator 挂载**共用**(starter.go:220)。 | 自定义 path 同时改两处——Prometheus 抓取配置要跟着改。 |
 | `metrics.interval` | duration | 10s | otlp/stdout PeriodicReader 的推送节奏(metric/provider.go:101-107)。prometheus/none 死 key。 | 0/负数回落 reader 自身默认(不是"越快越好")。 |
-| `metrics.runtime.enable` | bool | true | 经 OTel contrib 喂 Go 运行时指标(GC、heap、goroutine、GOMAXPROCS),进程内仅启动一次(starter.go:204-212)。 | 关掉丢 `go_goroutine_count` 等——examples/basic/ 冒烟就断言这些。 |
+| `metrics.runtime.enable` | bool | true | 经 OTel contrib 喂 Go 运行时指标(GC、heap、goroutine、GOMAXPROCS),每次 setup 注册到新建的 MeterProvider 上(starter.go:198-207)。 | 关掉丢 `go_goroutine_count` 等——examples/basic/ 冒烟就断言这些。 |
 | `metrics.runtime.min-read-mem-stats-interval` | duration | 15s | 限制 `runtime.ReadMemStats`(stop-the-world)频率;0 = 仪表自身默认(metric/provider.go:57-62)。 | 过低 → 采集频繁带来可测的 STW 开销。 |
 
 ⚠ **按 exporter 的死 key**(任何阶段都无告警):`endpoint`/`insecure` 对
@@ -403,7 +404,7 @@ curl -i :9370/health                                   # 探针同端口共存
 
 改回 `metrics.port=9464` 重启:`/metrics` 在 `:9464`(独立 server,日志
 `prometheus scrape server listening`)与 `:9370`(actuator 挂载)**两处**都应答——endpoint
-bean 与 port 无关地贡献(starter.go:215-223)。再去掉 starter-actuator import 且 `port=0`:
+bean 与 port 无关地贡献(starter.go:213-222)。再去掉 starter-actuator import 且 `port=0`:
 `/metrics` 哪都不在——但 2026-08 起该组合会在启动时 WARN 并给出修复建议。
 
 ### 4.4 日志↔trace 关联演练
@@ -433,7 +434,7 @@ curl -s :8002/hello/world >/dev/null
 | 无 span、启动 WARN `OTLP endpoint ... is not reachable`、collector 日志空 | OTLP exporter 惰性连接;启动探针(internal/probe)3s TCP 拨号失败时按 (信号,endpoint) 各 WARN 一次——不阻断启动(collector 可能晚于应用起) | 核对 endpoint:端口(4317 grpc 对 4318 http)与 `insecure` 对 TLS;exporter 会在后台持续重试。 |
 | 别的服务有 span、唯独本服务没有 | `sampler-ratio` 比例过低 | 调高比例;≤0 自 2026-08 起启动即报错(要完全不采就用 exporter=none/enable=false)。 |
 | 启动失败:`unknown exporter` / `unknown propagator` | `trace.exporter` / `metrics.exporter` / `trace.propagator` 拼错 | 错误信息已列出注册名;改用合法名。 |
-| 启动失败:prometheus scrape server 绑定报错 | `metrics.port` > 0 且端口占用(同步绑定是刻意的,metric/prometheus/exporter.go) | 腾端口、换端口,或设 0 走 actuator 挂载。 |
+| 启动失败:prometheus scrape server 绑定报错 | `metrics.port` > 0 且端口占用(抓取 server 在 `Run` 里绑定,因此启动失败) | 腾端口、换端口,或设 0 走 actuator 挂载。 |
 | `/metrics` 也在 :9464 应答,只想走 actuator | 默认 `metrics.port=9464` 会起独立 server,即使 actuator 挂载存在 | 设 `spring.observability.metrics.port=0`。 |
 | `/metrics` 哪都不在、无日志 | `port=0` 且进程内没链入 starter-actuator(或没配 `spring.actuator.addr`)——无人收集的 endpoint bean 就是不被装配 | 引入 starter-actuator(并配 `spring.actuator.addr`)或改用正端口 `metrics.port`。 |
 | 跨服务链路在本跳断开、日志丢 trace_id | trace 支柱关闭(`trace.enable=false`/`none`)同时不装传播器、无有效 span context | 保持 trace 开启(传播器是横切关注点——§6 嫌疑 5),并装 log.FieldsFromContext 钩子(§1)。 |

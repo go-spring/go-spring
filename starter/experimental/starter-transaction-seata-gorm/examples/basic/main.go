@@ -93,19 +93,18 @@ func (c *couponTCC) recorded() []string {
 // Service wires the AT datasource and the TCC resource into one place.
 type Service struct {
 	DB *gormcore.DB `autowire:"seata.order"`
-	// Coupon is set at wiring (main), not autowired: the bean is exported as
-	// rm.TwoPhaseInterface for the TC registration, which is not this type.
-	Coupon *couponTCC
+	// Coupon is the TCC resource, injected by its concrete type; the same bean
+	// is also exported as rm.TwoPhaseInterface for the TC registration.
+	Coupon *couponTCC `autowire:""`
 }
 
 func main() {
-	coupon := newCouponTCC()
-	// The TCC resource is exported as rm.TwoPhaseInterface so the starter's
-	// Runner registers it with the TC.
-	gs.Provide(coupon).As[rm.TwoPhaseInterface]()
-	gs.Provide(&Service{Coupon: coupon}).As[gs.Rooter]()
+	// The TCC resource is built by the container and exported as
+	// rm.TwoPhaseInterface so the starter's Runner registers it with the TC.
+	gs.Provide(newCouponTCC).As[rm.TwoPhaseInterface]()
+	gs.Provide(&Service{}).As[gs.Rooter]()
 
-	smoke.Run(runTest, "Follow the README commands in another terminal.")
+	smoke.Run(runTest)
 }
 
 // globalTx brackets fn in one global transaction on the TC, as business code

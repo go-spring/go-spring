@@ -56,7 +56,7 @@ func (apiServer) Build(_ context.Context, _ string, config StarterGoZeroZRPC.Con
 }
 
 func main() {
-	smoke.Run(runTest, "the example.v1.Numbers streams are up; ./check.sh is the executable client.")
+	smoke.Run(runTest)
 }
 
 // runTest drives both stream modes over real gRPC and checks the result. fail

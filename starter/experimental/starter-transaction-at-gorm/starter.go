@@ -46,11 +46,13 @@
 //
 // Optionally, contribute a durable transaction.Store for the coordinator's
 // global log (branches + phase-two decision), so startup recovery follows a
-// recorded commit instead of always inferring rollback:
+// recorded commit instead of always inferring rollback. Use
+// starter-transaction-gorm's store:
 //
-//	gs.Provide(func() transaction.Store { return atgorm.NewStore(db) })
+//	if err := tgorm.Migrate(db); err != nil { ... }
+//	gs.Provide(func() transaction.Store { return tgorm.NewGormStore(db) })
 //
-// Migrate creates the at_global_log table on the chosen database.
+// Migrate creates the at_undo_log table on the chosen database.
 //
 // This is a Contributor-archetype starter (see starter/DESIGN.md §2.3): it opens
 // no port and starts no server. It is the transparency-first sibling of
@@ -96,10 +98,10 @@ func init() {
 	// autowired GlobalLock. Exported as the at.Coordinator
 	// interface so business code depends on the abstraction, not this construction.
 	// The third argument is an OPTIONAL transaction.Store bean. When the
-	// application contributes one (NewStore over a migrated database), the
-	// coordinator records each global transaction's branches and phase-two
-	// decision, so startup recovery follows the recorded decision instead of
-	// always inferring rollback.
+	// application contributes one (e.g. starter-transaction-gorm's GormStore
+	// over a migrated database), the coordinator records each global
+	// transaction's branches and phase-two decision, so startup recovery
+	// follows the recorded decision instead of always inferring rollback.
 	gs.Provide(newCoordinator,
 		gs.IndexArg(0, gs.TagArg("${spring.transaction.at}")),
 		gs.IndexArg(1, gs.TagArg("")),

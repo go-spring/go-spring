@@ -23,6 +23,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elastic/go-elasticsearch/v8"
 	"go-spring.org/cloud/discovery"
 	"go-spring.org/cloud/governance/dataplane/outbound"
 	"go-spring.org/cloud/governance/dataplane/outbound/chain"
@@ -35,7 +36,11 @@ type captureRT struct{ host string }
 
 func (c *captureRT) RoundTrip(r *http.Request) (*http.Response, error) {
 	c.host = r.URL.Host
-	return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(""))}, nil
+	return &http.Response{
+		StatusCode: http.StatusOK,
+		Header:     http.Header{"X-Elastic-Product": []string{"Elasticsearch"}},
+		Body:       io.NopCloser(strings.NewReader("")),
+	}, nil
 }
 
 // TestRoutedTransportRewritesOntoRoundPeer pins the addressing seam: the peer
@@ -97,4 +102,33 @@ func TestPickerForCloudIDLeavesSelectionToLibrary(t *testing.T) {
 	p, err := pickerFor(Config{CloudID: "deployment"}, "elasticsearch:test", &outbound.Runtime{})
 	assert.That(t, err).Nil()
 	assert.That(t, p).Nil()
+}
+
+// TestProbeTransportRewritesOntoPickedPeer pins the raw probe's addressing
+// seam: the probe picks its peer directly from the picker (never the governed
+// executor) and dials the base pool with the request rewritten onto it.
+func TestProbeTransportRewritesOntoPickedPeer(t *testing.T) {
+	base := &captureRT{}
+	p, err := pickerFor(Config{Addresses: []string{"http://10.0.0.2:9200"}}, "elasticsearch:test", &outbound.Runtime{})
+	assert.That(t, err).Nil()
+	rt := &probeTransport{base: base, picker: p}
+
+	req, err := http.NewRequest(http.MethodGet, "http://seed:9200/", nil)
+	assert.That(t, err).Nil()
+	_, err = rt.RoundTrip(req)
+	assert.That(t, err).Nil()
+	assert.That(t, base.host).Equal("10.0.0.2:9200")
+	assert.That(t, req.URL.Host).Equal("seed:9200")
+}
+
+// TestHealthCheckUsesRawClient pins that the probe reads the retained raw
+// client, not the embedded governed one.
+func TestHealthCheckUsesRawClient(t *testing.T) {
+	base := &captureRT{}
+	raw, err := elasticsearch.NewClient(newElasticsearchConfig(Config{Addresses: []string{"http://seed:9200"}}, base, false))
+	assert.That(t, err).Nil()
+	c := &Client{raw: raw}
+
+	assert.Error(t, HealthCheck(context.Background(), c)).Nil()
+	assert.That(t, base.host).Equal("seed:9200")
 }

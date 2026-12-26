@@ -167,8 +167,8 @@ Cache 封装永不加 `Reset`（清空全部）类破坏性方法：
 
 ## 边界
 
-- 不做进程内 `Memory`、`MultiLevel`、aspect 桥接。进程内这一层用 bigcache，
-  其他适配由调用方自己写。
+- `Memory` 是测试和单节点用的辅助实现，不是生产后端；进程内这一层用 bigcache。
+  不做 `MultiLevel`、aspect 桥接；其他适配由调用方自己写。
 - 不做击穿保护、异步刷新、负缓存。这些是调用方的策略，不进接口。
 - 本包不依赖容器。driver 注册表和 `spring.cache` module 在 starter-cache，
   import 哪个后端 starter，接线就由它激活。

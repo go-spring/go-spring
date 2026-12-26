@@ -132,9 +132,10 @@ import starter-cassandra
   └─ gs.Module(OnProperty("spring.cassandra"))：任一 spring.cassandra key 存在即触发
         └─ conf.BindEach(p, "${spring.cassandra}", ...)
               → 每个 <name> 条目一份 Config
-              ├─ Provide(newClient, IndexArg(1, ValueArg(c)),
-              │            IndexArg(2, TagArg(c.Driver)),
-              │            IndexArg(3, *outbound.Runtime)).Name(<name>)
+              ├─ Provide(newClient, IndexArg(1, ValueArg(name)),
+              │            IndexArg(2, ValueArg(c)),
+              │            IndexArg(3, TagArg(c.Driver))).Name(<name>)
+              │       （*outbound.Runtime 是第 4 个参数，按类型注入）
               │       .Destroy((*Client).Close)
               └─ Provide 名为 "cassandra:<name>" 的 health.Indicator，
                   按名注入上面的 client（TagArg）[starter.go:59-62]
@@ -145,16 +146,16 @@ gs.Run()
   │     再看 spring.cassandra.default-driver，都没有则取容器中唯一的 Driver bean
   │     （内置 DefaultDriver 始终注册；"唯一"仅当它只有一个时成立——应用自己注册后
   │     两处都没写 → "found 2 beans" 启动报错；写了不存在的 bean 名则启动失败）→
-  │     driver.CreateClient(ctx, name, c, center) 返回 *Client
-  │     （session + 身份 + 治理）：NewClient 设 exec = center.ExecutorFor("cassandra", service)，
-  │     即 center.FaultClient().WrapClientExecutor(center.ResilienceClient().ExecutorFor("cassandra", service))，
-  │     center 为注入的 *outbound.Runtime —— 构造期 exec 链即就绪
+  │     driver.CreateClient(ctx, name, c, runtime) 返回 *Client
+  │     （session + 身份 + 治理）：NewClient 设 exec = runtime.ExecutorFor("cassandra", service)，
+  │     即 runtime.FaultClient().WrapClientExecutor(runtime.ResilienceClient().ExecutorFor("cassandra", service))，
+  │     runtime 为注入的 *outbound.Runtime —— 构造期 exec 链即就绪
   ├─ 仅 ping=true：fail-fast 探活——newClient 调 HealthCheck [starter.go:100]，一条 system.local 查询直达裸 session
   ├─ readiness：indicator 委托 HealthCheck 查询 system.local [health.go:34]
   └─ SIGTERM → Close [client.go]：exec.Close → session.Close
 ```
 
-没有 `Init` 钩子：`NewClient` 在 driver 装配期即固定 client 身份并应用治理中心（center）的治理，
+没有 `Init` 钩子：`NewClient` 在 driver 装配期即固定 client 身份并应用注入的 runtime 的治理，
 `newClient` 返回时 bean 已完整。由于治理在构造期应用、先于探活，因此探活失败会销毁一个已受治理的
 client（`Close`），不会泄漏执行器。
 
@@ -229,9 +230,9 @@ resilience 执行器（限流/熔断/重试核心）→ gocql。fault 注入器
 
 ### 2.4 Driver 构造缝
 
-`Driver.CreateClient(ctx, name string, Config, center *outbound.Runtime) (*Client, error)` 拥有完整 session
+`Driver.CreateClient(ctx, name string, Config, runtime *outbound.Runtime) (*Client, error)` 拥有完整 session
 装配 —— hosts、PasswordAuthenticator、一致性级别、超时、CQL 版本、TLS [driver.go:63-95] ——
-并在构建期应用 center 的治理，返回已完整的 `*Client` wrapper（身份与治理均经 `NewClient` 固定
+并在构建期应用 runtime 的治理，返回已完整的 `*Client` wrapper（身份与治理均经 `NewClient` 固定
 [driver.go:95]）；只有启动探活留在 starter 生命周期里（`newClient`）。session 装配是
 **容器 bean**：starter 无条件注册内置的 `DefaultDriver`（`driver.go:56`）——没有可选 bean，
 也不存在回退到它一说。公司/伞包 starter 也可以提供自己的 `Driver` bean

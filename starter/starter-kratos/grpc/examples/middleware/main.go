@@ -35,6 +35,7 @@ import (
 	"go-spring.org/cloud/smoke"
 	"go-spring.org/spring/gs"
 	StarterKratosGRPC "go-spring.org/starter-kratos/grpc"
+	"go-spring.org/starter-kratos/grpc/helloworld"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/grpc/metadata"
@@ -61,7 +62,7 @@ func (d *apiServer) Build(ctx context.Context, _ string, config StarterKratosGRP
 		return nil, err
 	}
 	s.GRPC.Use("/*", stamp("api"))
-	s.GRPC.RegisterService(&tagServiceDesc, tagImpl{tag: "api"})
+	helloworld.Register(s.GRPC, tagImpl{tag: "api"})
 	return s, nil
 }
 
@@ -73,7 +74,7 @@ func (d *adminServer) Build(ctx context.Context, _ string, config StarterKratosG
 		return nil, err
 	}
 	s.GRPC.Use("/*", stamp("admin"))
-	s.GRPC.RegisterService(&tagServiceDesc, tagImpl{tag: "admin"})
+	helloworld.Register(s.GRPC, tagImpl{tag: "admin"})
 	return s, nil
 }
 
@@ -117,38 +118,15 @@ func (r *recorder) snapshot() ([]string, map[string][]string) {
 	return append([]string(nil), r.names...), r.endpoint
 }
 
-// tagService is a hand-written unary service answering with its tag.
-type tagService interface{ Tag() string }
-
+// tagImpl answers every call with its tag.
 type tagImpl struct{ tag string }
 
-func (t tagImpl) Tag() string { return t.tag }
-
-var tagServiceDesc = grpc.ServiceDesc{
-	ServiceName: "middleware.Tag",
-	HandlerType: (*tagService)(nil),
-	Methods: []grpc.MethodDesc{{
-		MethodName: "Get",
-		Handler: func(srv any, ctx context.Context, dec func(any) error, interceptor grpc.UnaryServerInterceptor) (any, error) {
-			in := new(wrapperspb.StringValue)
-			if err := dec(in); err != nil {
-				return nil, err
-			}
-			if interceptor == nil {
-				return wrapperspb.String(srv.(tagService).Tag()), nil
-			}
-			info := &grpc.UnaryServerInfo{Server: srv, FullMethod: "/middleware.Tag/Get"}
-			handler := func(ctx context.Context, req any) (any, error) {
-				return wrapperspb.String(srv.(tagService).Tag()), nil
-			}
-			return interceptor(ctx, in, info, handler)
-		},
-	}},
-	Metadata: "middleware_tag.proto",
+func (t tagImpl) Greet(context.Context, *wrapperspb.StringValue) (*wrapperspb.StringValue, error) {
+	return wrapperspb.String(t.tag), nil
 }
 
 func main() {
-	smoke.Run(runTest, "grpcurl -plaintext -d '{}' 127.0.0.1:18111 middleware.Tag/Get ; grpcurl -plaintext -d '{}' 127.0.0.1:18112 middleware.Tag/Get")
+	smoke.Run(runTest)
 }
 
 // The parameter is what the self-test is given: the addresses of the
@@ -182,13 +160,15 @@ func assertTag(ctx context.Context, addr, want string) {
 	}
 	defer conn.Close()
 
-	resp := new(wrapperspb.StringValue)
+	var resp *wrapperspb.StringValue
 	var md metadata.MD
 	smoke.Retry(func() error {
 		callCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
 		defer cancel()
 		md = nil
-		return conn.Invoke(callCtx, "/middleware.Tag/Get", &wrapperspb.StringValue{}, resp, grpc.Header(&md))
+		var err error
+		resp, err = helloworld.Greet(callCtx, conn, "", &md)
+		return err
 	}, 8*time.Second, "call "+addr)
 	if got := resp.GetValue(); got != want {
 		smoke.Fail("%s answered %q, want %q (wrong Server bean selected)", addr, got, want)

@@ -92,10 +92,10 @@ func init() {
 // first use; the probe is off by default, so a server that is not up yet does
 // not block startup. A failed probe abandons the client.
 //
-// center is the runtime the container injects — the family's sole
-// injection point; the ctor hands it to the driver, which passes it to
-// [NewClient]. The resilience manager is required — the container supplies it
-// via the runtime — so a center without one fails at construction.
+// runtime carries the container's facilities — the family's sole injection
+// point; the ctor hands it to the driver, which passes it to [NewClient]. The
+// resilience manager is required — the container supplies it via the runtime —
+// so a runtime without one fails at construction.
 func newClient(ctx *gs.ContextProvider, name string, c Config, d Driver, runtime *outbound.Runtime) (*Client, error) {
 	addr := dsnAddr(c.DSN)
 

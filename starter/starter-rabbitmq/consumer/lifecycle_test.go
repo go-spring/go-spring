@@ -94,8 +94,12 @@ func TestRunStopsOnContextCancelAndStop(t *testing.T) {
 				t.Fatal("Run did not return")
 			}
 
-			if conn.closeCount() != 1 {
-				t.Fatalf("connection closed %d times, want 1", conn.closeCount())
+			want := 1
+			if via == "ctx" {
+				want = 0 // Run does not clean up; Stop owns teardown
+			}
+			if conn.closeCount() != want {
+				t.Fatalf("connection closed %d times, want %d", conn.closeCount(), want)
 			}
 			if err := c.Stop(context.Background()); err != nil {
 				t.Fatalf("second Stop: %v", err)

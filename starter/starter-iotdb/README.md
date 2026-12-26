@@ -100,16 +100,16 @@ err = s.Table.Exec(ctx,
 err = s.Tree.Exec(ctx,
     "CREATE TIMESERIES root.iotdb_smoke.d1.temperature WITH DATATYPE=DOUBLE, ENCODING=PLAIN")
 
-err = s.Table.Query(ctx, "SELECT temperature FROM readings", func(ds *client.SessionDataSet) error {
+err = s.Table.Query(ctx, "SELECT temperature FROM readings", func(rows *StarterIoTDB.Rows) error {
     for {
-        ok, err := ds.Next()
+        ok, err := rows.Next(ctx)
         if err != nil {
             return err
         }
         if !ok {
             return nil
         }
-        value, err := ds.GetDouble("temperature")
+        value, err := rows.GetDouble("temperature")
         if err != nil {
             return err
         }
@@ -119,7 +119,11 @@ err = s.Table.Query(ctx, "SELECT temperature FROM readings", func(ds *client.Ses
 ```
 
 The starter closes the result set and returns the session after the callback
-returns. Do not retain the result set beyond the callback.
+returns. Each `rows.Next(ctx)` is a governed `fetch` call, so page fetches carry
+the same timeout, breaker, limiter and observability as the opening query. The
+typed getters are promoted from the embedded `*client.SessionDataSet` and send
+no RPC; use `rows.SessionDataSet` only as the raw escape hatch, and do not
+retain the result set beyond the callback.
 
 ## Core Features
 
@@ -130,22 +134,29 @@ returns. Do not retain the result set beyond the callback.
 - **Native session pools** — one `TableSessionPool` or `SessionPool` per
   instance, with size, connection timeout, wait timeout and RPC compression.
 - **Driver seam** — the bundled `DefaultDriver` builds the pool selected by
-  `model`; an application can contribute its own `Driver` bean.
+  `model`; an application can contribute its own `Driver` bean and select it per
+  entry with `driver`, or once for every entry with
+  `spring.iotdb.default-driver`.
 - **Fail-fast startup probe + health indicator** — an opt-in `HealthCheck` at
   boot (`ping=true`; off by default) and an `iotdb:<name>` indicator for
   `starter-actuator` (`health=false` to skip it).
-- **Governed operations** — `Insert`, `Exec` and `Query` run through the
-  resilience executor: rate limiting, circuit breaking, fault injection and
-  retries are configured by the shared governance rules. Server errors are
-  answers, not endpoint failures.
+- **Governed operations** — `Insert`, `Exec`, `Query` and its `Rows.Next` page
+  fetches run through the resilience executor: rate limiting, circuit breaking,
+  fault injection and retries are configured by the shared governance rules.
+  Transport exceptions are the retry class; server verdicts are answers, not
+  endpoint failures. Writes (`Insert`/`Exec`) skip retries unless
+  `retry-writes=true`.
 - **TLS** — the shared `tls` block enables client TLS and optional mutual TLS.
 - **Cluster endpoints** — `node-urls` passes a list of RPC endpoints to the
   client's cluster/double-live mode.
+- **Discovery seed** — `service-name` + `discovery` resolve the live RPC
+  endpoints once at construction and seed the native session pool; mesh mode
+  ignores the service name and dials the fixed address.
 
 ## Observability
 
 The starter only declares each operation: `db.system=iotdb`, the operation word
-(`insert`, `exec`, `query`), and the SQL statement as span/log detail. The
+(`insert`, `exec`, `query`, `fetch`), and the SQL statement as span/log detail. The
 resilience layer emits the client span, `db.client.operation.duration` and
 `db.client.attempt.duration` histograms, the in-flight
 `db.client.active_requests` counter, and one access log tagged
@@ -191,12 +202,15 @@ metrics or breaker statistics.
   client library sort the tablet (`InsertTablet(tablet, false)`).
 * **Tree result names.** A tree-model query result carries the client's `Time`
   column and the server's measurement names, which are full paths. Use
-  `GetColumnNames` and the returned name, or a positional getter, for the tree
-  model.
-* **No service discovery, no pool metrics.** The client library owns
-  endpoint selection through `node-urls`; the starter does not integrate
-  Go-Spring discovery. The native pools expose no statistics, so the starter
-  registers no `connpool` metrics.
+  `rows.GetColumnNames()` and the returned name, or a positional getter, for the
+  tree model.
+* **Discovery is a construction-time seed, no pool metrics.** With
+  `service-name` set, the driver resolves the live endpoint snapshot once at
+  construction and hands the RPC endpoints to the native pool as its node list;
+  the client library owns endpoint selection from there, so republishing
+  addresses does not re-seed a running pool. Without `service-name` the
+  configured `host`/`port` or `node-urls` is used. The native pools expose no
+  statistics, so the starter registers no `connpool` metrics.
 * **Supported operations.** Tablet inserts and result reading are shaped by the
   `iotdb-client-go` v2 APIs; the semver of that module is the API boundary for
   the starter. This module targets IoTDB 2.0.x and is exercised by its example
@@ -205,17 +219,17 @@ metrics or breaker statistics.
 See [USAGE.md](USAGE.md) for the complete configuration reference, lifecycle
 details and troubleshooting.
 
-## Example
+## Examples
 
-The [example](example/) is a self-asserting smoke application: it creates
-table-model and tree-model instances against a local IoTDB 2.0.10, writes a
-tablet through each, reads both rows back and checks the health route. Its
-`admin` entry has a one-session, no-database pool and verifies that commented
+[examples/basic/](examples/basic/) is a self-asserting smoke application: it
+creates table-model and tree-model instances against a local IoTDB 2.0.10,
+writes a tablet through each, reads both rows back and checks the health route.
+Its `admin` entry has a one-session, no-database pool and verifies that commented
 `USE` statements are rejected without changing the reused session. It is built
 and tested as its own module.
 
 ```bash
-cd starter/starter-iotdb/example
+cd starter/starter-iotdb/examples/basic
 docker compose -p gs-iotdb-example up -d
 go run .
 # prints: IoTDB round trip OK: table=21.5 tree=22.5
@@ -224,3 +238,17 @@ docker compose -p gs-iotdb-example down -v
 
 `check.sh` runs the same flow with the repository's smoke helpers and tears the
 container down afterwards.
+
+[examples/governance/](examples/governance/) drives the same client through
+hot-reloaded timeout, retry, circuit-breaker and rate-limit rules against a
+local TCP proxy fronting IoTDB; run `./check.sh` in that directory. The other
+examples follow the same shape:
+
+- [examples/observability/](examples/observability/) — actuator health probes,
+  OTel metrics and stdout trace spans with no application instrumentation.
+- [examples/load/](examples/load/) — tablet insert + query load test through the
+  shared `loadtest` harness (`-concurrency`, `-duration`).
+- [examples/driver/](examples/driver/) — a custom `Driver` bean selected by
+  `spring.iotdb.default-driver`.
+- [examples/discovery/](examples/discovery/) — RPC endpoints resolved through a
+  discovery backend by `service-name`.

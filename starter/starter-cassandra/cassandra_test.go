@@ -43,10 +43,10 @@ import (
 // testProp is the process traffic convention these fixtures run under.
 var testProp = traffic.NewDefaultPropagator(traffic.DefaultBinding())
 
-// newTestCenter builds a runtime over an unarmed resilience manager
+// newTestRuntime builds a runtime over an unarmed resilience manager
 // and an empty fault injector — the container-supplied facilities a Client is
 // assembled with.
-func newTestCenter(t *testing.T) *outbound.Runtime {
+func newTestRuntime(t *testing.T) *outbound.Runtime {
 	t.Helper()
 	fact, err := ratelimit.NewFactory([]ratelimit.Provider{ratelimit.NewLocalProvider()})
 	if err != nil {
@@ -175,7 +175,7 @@ func newGuardedExec(t *testing.T, p ratelimit.Policy) chain.Executor {
 // retry — so the call runs inline and returns its result unchanged, with the
 // guarded layer's identity passed explicitly to the executor.
 func TestGuardPassThrough(t *testing.T) {
-	c := NewClient(nil, Config{Hosts: []string{"127.0.0.1"}}, newTestCenter(t))
+	c := NewClient(nil, Config{Hosts: []string{"127.0.0.1"}}, newTestRuntime(t))
 	tail := &fakeTail{}
 	cap := &captureExec{next: c.exec}
 	head := NewGuardQuery(tail, cap, "cassandra:test", "SELECT 1", testProp)
@@ -332,7 +332,7 @@ func (p passthroughLayer) Exec(ctx context.Context) error { return p.InnerQuery.
 // layer over the query's chain head still runs the terminal method through the
 // guarded chain below it, whose identity reaches the executor.
 func TestInnerQueryReorganize(t *testing.T) {
-	c := NewClient(nil, Config{Hosts: []string{"127.0.0.1"}}, newTestCenter(t))
+	c := NewClient(nil, Config{Hosts: []string{"127.0.0.1"}}, newTestRuntime(t))
 	tail := &fakeTail{}
 	cap := &captureExec{next: c.exec}
 	head := NewGuardQuery(tail, cap, "cassandra:test", "SELECT original", testProp)
@@ -348,7 +348,7 @@ func TestInnerQueryReorganize(t *testing.T) {
 // assembled, so every statement the client creates carries it.
 func TestQueryWrapperApplies(t *testing.T) {
 	wrapped := false
-	c := NewClient(nil, Config{Hosts: []string{"test"}}, newTestCenter(t))
+	c := NewClient(nil, Config{Hosts: []string{"test"}}, newTestRuntime(t))
 	c.SetQueryWrapper(func(head InnerQuery) InnerQuery {
 		wrapped = true
 		return passthroughLayer{InnerQuery: head}
@@ -364,7 +364,7 @@ func TestQueryWrapperApplies(t *testing.T) {
 // through the guarded layer; the settings land on the driver statement the tail
 // executes.
 func TestQueryChainingStaysGuarded(t *testing.T) {
-	c := NewClient(nil, Config{Hosts: []string{"127.0.0.1"}}, newTestCenter(t))
+	c := NewClient(nil, Config{Hosts: []string{"127.0.0.1"}}, newTestRuntime(t))
 	tail := &fakeTail{}
 	cap := &captureExec{next: c.exec}
 

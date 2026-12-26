@@ -118,5 +118,5 @@ Deployment 通过 Downward API 注入 Pod 字段(`GS_POD_NAME`、`GS_POD_NAMESPA
 挂载到 `/etc/podinfo`。在应用里用 `go-spring.org/cloud/actuator/podinfo` 读取:
 
 ```go
-gs.Object(&podinfo.PodInfo{})
+gs.Provide(&podinfo.PodInfo{})
 ```

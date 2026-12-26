@@ -20,13 +20,17 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
+	rocketmq "github.com/apache/rocketmq-client-go/v2"
 	"github.com/apache/rocketmq-client-go/v2/consumer"
+	"github.com/apache/rocketmq-client-go/v2/primitive"
 	"go-spring.org/cloud/governance/capability/ratelimit"
 	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/cloud/governance/dataplane/inbound/admission"
 	serverfault "go-spring.org/cloud/governance/dataplane/inbound/fault"
 	inboundobserve "go-spring.org/cloud/governance/dataplane/inbound/observe"
+	"go-spring.org/cloud/messaging"
 	"go-spring.org/cloud/traffic"
 )
 
@@ -85,5 +89,92 @@ func TestConsumeResultOf(t *testing.T) {
 	}
 	if got, cerr := consumeResultOf(rerr); got != consumer.ConsumeRetryLater || cerr != nil {
 		t.Fatalf("refusal => (%v, %v), want (ConsumeRetryLater, nil)", got, cerr)
+	}
+}
+
+// capturePushConsumer captures the subscription callback so the test can drive
+// one delivery and observe the handler's context.
+type capturePushConsumer struct {
+	rocketmq.PushConsumer
+	cb      func(context.Context, ...*primitive.MessageExt) (consumer.ConsumeResult, error)
+	started chan struct{}
+}
+
+func (f *capturePushConsumer) Subscribe(_ string, _ consumer.MessageSelector,
+	cb func(context.Context, ...*primitive.MessageExt) (consumer.ConsumeResult, error)) error {
+	f.cb = cb
+	return nil
+}
+
+func (f *capturePushConsumer) Start() error {
+	close(f.started)
+	return nil
+}
+
+func (f *capturePushConsumer) Shutdown() error { return nil }
+
+// TestHandlerContextDerivesFromConsumerLoop pins that a delivered message's
+// handler context descends from the consumer loop context, not the SDK
+// callback's ctx: cancelling Run cancels the handler context.
+func TestHandlerContextDerivesFromConsumerLoop(t *testing.T) {
+	factories, err := ratelimit.NewFactory([]ratelimit.Provider{ratelimit.NewLocalProvider()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, err := admission.NewManager(factories)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer m.Close()
+	inb, err := inbound.Over("rocketmq", "rocketmq:svc", m, nil, serverfault.NewManager())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	pc := &capturePushConsumer{started: make(chan struct{})}
+	handlerCtx := make(chan context.Context, 1)
+	c := &Consumer{
+		pc:     pc,
+		topics: []string{"t-test"},
+		prop:   traffic.NewDefaultPropagator(traffic.DefaultBinding()),
+		inb:    inb,
+		handler: messaging.HandlerFunc(func(ctx context.Context, _ string, _ *messaging.Message) error {
+			handlerCtx <- ctx
+			return nil
+		}),
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	done := make(chan error, 1)
+	go func() { done <- c.Run(ctx, readyNow()) }()
+	select {
+	case <-pc.started:
+	case <-time.After(2 * time.Second):
+		t.Fatal("consumer did not start")
+	}
+
+	// The SDK passes its own ctx; the handler must still inherit loopCtx.
+	go func() { _, _ = pc.cb(context.Background(), &primitive.MessageExt{}) }()
+	var hctx context.Context
+	select {
+	case hctx = <-handlerCtx:
+	case <-time.After(2 * time.Second):
+		t.Fatal("handler not called")
+	}
+
+	cancel()
+	select {
+	case <-hctx.Done():
+	case <-time.After(2 * time.Second):
+		t.Fatal("handler context was not cancelled with the consumer loop")
+	}
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatalf("Run: %v", err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("Run did not return")
 	}
 }

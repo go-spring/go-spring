@@ -31,6 +31,7 @@ import (
 	"go-spring.org/cloud/smoke"
 	"go-spring.org/spring/gs"
 	StarterGoFrameGRPC "go-spring.org/starter-goframe/grpc"
+	"go-spring.org/starter-goframe/grpc/helloworld"
 	StarterGoFrameHTTP "go-spring.org/starter-goframe/http"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
@@ -87,7 +88,7 @@ func (s *grpcServer) Build(ctx context.Context, name string, config StarterGoFra
 	if err != nil {
 		return nil, err
 	}
-	instance.GRPC.RegisterService(&greeterServiceDesc, &greetingService{greeter: s.g})
+	helloworld.Register(instance.GRPC, &greetingService{greeter: s.g})
 	return instance, nil
 }
 
@@ -104,46 +105,14 @@ func (g *Greeter) Greet(name string) string {
 
 func (g *Greeter) Count() int64 { return g.count.Load() }
 
-const (
-	serviceName = "basic.Greeter"
-	method      = "/" + serviceName + "/Greet"
-)
-
-type greeterServer interface {
-	Greet(context.Context, *wrapperspb.StringValue) (*wrapperspb.StringValue, error)
-}
-
 type greetingService struct{ greeter *Greeter }
 
 func (s *greetingService) Greet(_ context.Context, req *wrapperspb.StringValue) (*wrapperspb.StringValue, error) {
 	return wrapperspb.String(s.greeter.Greet(req.GetValue())), nil
 }
 
-var greeterServiceDesc = grpc.ServiceDesc{
-	ServiceName: serviceName,
-	HandlerType: (*greeterServer)(nil),
-	Methods: []grpc.MethodDesc{{
-		MethodName: "Greet",
-		Handler: func(srv any, ctx context.Context, dec func(any) error, interceptor grpc.UnaryServerInterceptor) (any, error) {
-			in := new(wrapperspb.StringValue)
-			if err := dec(in); err != nil {
-				return nil, err
-			}
-			if interceptor == nil {
-				return srv.(greeterServer).Greet(ctx, in)
-			}
-			info := &grpc.UnaryServerInfo{Server: srv, FullMethod: method}
-			handler := func(ctx context.Context, req any) (any, error) {
-				return srv.(greeterServer).Greet(ctx, req.(*wrapperspb.StringValue))
-			}
-			return interceptor(ctx, in, info, handler)
-		},
-	}},
-	Metadata: "basic.proto",
-}
-
 func main() {
-	smoke.Run(runTest, "curl 'http://127.0.0.1:18080/greet?name=world' && grpcurl -plaintext -d '{\"value\":\"world\"}' 127.0.0.1:18001 basic.Greeter/Greet")
+	smoke.Run(runTest)
 }
 
 // The parameter is what the self-test is given: the addresses of the
@@ -168,13 +137,14 @@ func runTest(ctx context.Context, ts *struct {
 	}
 	defer conn.Close()
 
-	resp := new(wrapperspb.StringValue)
+	var resp *wrapperspb.StringValue
 	smoke.Retry(func() error {
 		ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
-		err := conn.Invoke(ctx, method, wrapperspb.String("grpc"), resp)
+		var err error
+		resp, err = helloworld.Greet(ctx, conn, "grpc", nil)
 		cancel()
 		return err
-	}, 8*time.Second, "call "+method)
+	}, 8*time.Second, "call "+helloworld.Method)
 	fmt.Println("gRPC Greet:", resp.GetValue())
 	if resp.GetValue() != "Hello, grpc" {
 		smoke.Fail("unexpected gRPC greeting: got %q", resp.GetValue())

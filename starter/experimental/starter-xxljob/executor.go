@@ -62,10 +62,21 @@ type Executor struct {
 	mu      sync.Mutex
 	running map[int64][]*runEntry // jobId -> running runs, for /kill & /idleBeat
 
+	// Registration loop state, guarded by mu: regStop closes to end the
+	// heartbeat loop, regDone closes when it has exited. stopped is set by
+	// Stop so a Run racing a shutdown does not start a new loop.
+	regStop chan struct{}
+	regDone chan struct{}
+	stopped bool
+
 	srv       *http.Server
 	listening atomic.Bool
 	ip        string // this host's outbound address, for registration
 	once      sync.Once
+
+	// baseCtx is the executor's lifetime context (the application ctx), parent
+	// of every triggered job's cancellation scope.
+	baseCtx context.Context
 }
 
 // RegisterHandler registers fn under handler name. It must be called before
@@ -86,6 +97,9 @@ func newExecutor(ctx *gs.ContextProvider, name string, c Config) (*Executor, err
 		registry:     map[string]TaskFunc{},
 		running:      map[int64][]*runEntry{},
 	}
+	if ctx != nil {
+		e.baseCtx = ctx.Context
+	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("/run", e.handleRun)
 	mux.HandleFunc("/beat", e.handleBeat)
@@ -101,7 +115,7 @@ func newExecutor(ctx *gs.ContextProvider, name string, c Config) (*Executor, err
 }
 
 // Run implements gs.Server: register with the admin, then serve callbacks
-// until ctx is cancelled.
+// until Stop shuts the callback server down.
 func (e *Executor) Run(ctx context.Context, sig gs.ReadySignal) error {
 	if err := e.prepare(); err != nil {
 		return err
@@ -112,16 +126,13 @@ func (e *Executor) Run(ctx context.Context, sig gs.ReadySignal) error {
 	}
 	e.listening.Store(true)
 	defer e.listening.Store(false)
-	stopRegistry := e.register(ctx)
-	defer stopRegistry()
+	if !e.startRegistry(ctx) {
+		_ = ln.Close()
+		return nil
+	}
 	if sig != nil {
 		sig.TriggerAndWait()
 	}
-	go func() {
-		<-ctx.Done()
-		// ctx is already done here; the shutdown itself needs one that is not.
-		_ = e.srv.Shutdown(context.WithoutCancel(ctx))
-	}()
 	err = e.srv.Serve(ln)
 	if errutil.IsServerClosed(err) {
 		return nil
@@ -129,15 +140,38 @@ func (e *Executor) Run(ctx context.Context, sig gs.ReadySignal) error {
 	return err
 }
 
-// Stop gracefully shuts the callback server down, propagating ctx into
-// http.Server.Shutdown so the drain rides the shutdown context.
+// Stop is the single shutdown point (the kernel calls it on every gs.Server,
+// whether or not Run reached serving): end the registration loop, de-register
+// from the admin under a bounded timeout, cancel every running task, then
+// drain the callback server.
 func (e *Executor) Stop(ctx context.Context) error {
 	log.Info(ctx, log.TagAppDef, "xxl-job executor shutting down")
+	registered := e.stopRegistry()
+	if registered {
+		rctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+		defer cancel()
+		if err := e.registryRemove(rctx); err != nil {
+			log.Warn(rctx, log.TagAppDef, "xxl-job deregistration failed", log.Err(err))
+		}
+	}
+	e.cancelRunning()
 	return e.srv.Shutdown(ctx)
 }
 
-// Destroy is the bean destroy path.
-func (e *Executor) Destroy() error { return e.Stop(log.RootFields()) }
+// cancelRunning cancels every task currently tracked as running.
+func (e *Executor) cancelRunning() {
+	e.mu.Lock()
+	var cancels []context.CancelFunc
+	for _, list := range e.running {
+		for _, entry := range list {
+			cancels = append(cancels, entry.cancel)
+		}
+	}
+	e.mu.Unlock()
+	for _, cancel := range cancels {
+		cancel()
+	}
+}
 
 // prepare resolves the outbound IP once (for registration) and ensures the
 // log dir exists.
@@ -202,7 +236,7 @@ func (e *Executor) handleRun(w http.ResponseWriter, r *http.Request) {
 		writeTriggerResponse(w, 500, "no handler registered for "+p.ExecutorHandler)
 		return
 	}
-	ctx, cancel := context.WithCancel(log.RootFields())
+	ctx, cancel := context.WithCancel(e.baseCtx)
 	entry := e.trackRunning(p.JobID, cancel)
 
 	go func() {

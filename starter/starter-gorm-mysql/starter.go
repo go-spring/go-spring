@@ -184,9 +184,10 @@ func build(ctx context.Context, c Config, runtime *outbound.Runtime) (gormcore.S
 			return gormcore.Spec{}, err
 		}
 
-		// Open gorm over the seed endpoint: gorm's Initialize runs SELECT VERSION()
-		// and its automatic ping dials, so the seed must be a live node. Every
-		// governed round is then routed to that round's picked peer instead.
+		// Open gorm over the seed endpoint: nothing is queried at construction (the
+		// automatic ping is disabled and the version probe is skipped), so the seed
+		// pool is only the fallback. Every governed round is routed to that round's
+		// picked peer instead.
 		dc := c
 		dc.Network = "tcp"
 		dc.Addr = seedAddr
@@ -238,8 +239,12 @@ func build(ctx context.Context, c Config, runtime *outbound.Runtime) (gormcore.S
 		closers = append(closers, func() { mysql.DeregisterTLSConfig(tlsName) })
 	}
 	return gormcore.Spec{
-		Engine:       "mysql",
-		Dialector:    gormmysql.Open(dsn),
+		Engine: "mysql",
+		// SkipInitializeWithVersion: the driver's SELECT VERSION() probe would
+		// connect at construction even when ping=false. The migrator flags that
+		// probe sets for MariaDB/old MySQL are not applied; a deployment that
+		// needs them supplies its own Driver bean.
+		Dialector:    gormmysql.New(gormmysql.Config{DSN: dsn, SkipInitializeWithVersion: true}),
 		Picker:       picker,
 		OpenEndpoint: openEndpoint,
 		SeedAddr:     seedAddr,

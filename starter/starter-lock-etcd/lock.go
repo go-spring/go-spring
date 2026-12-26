@@ -38,6 +38,7 @@ type etcdLocker struct {
 	client    *StarterEtcd.Client
 	keyPrefix string
 	defaults  lock.DefaultOptions
+	ctx       context.Context
 
 	closeOnce sync.Once
 }
@@ -83,6 +84,7 @@ func newEtcdLocker(ctx *gs.ContextProvider, c Config) (*etcdLocker, error) {
 	return &etcdLocker{
 		client:    cli,
 		keyPrefix: c.KeyPrefix,
+		ctx:       ctx.Context,
 		// etcd manages lease keep-alive and blocking acquire internally, so only
 		// TTL is a meaningful starter-level default here; renew/retry stay at the
 		// lock package's per-call defaults.
@@ -103,7 +105,7 @@ func (l *etcdLocker) Acquire(ctx context.Context, key string, opts ...lock.Optio
 		_ = sess.Close()
 		return nil, err
 	}
-	return newEtcdLock(key, o.Token, sess, mu), nil
+	return newEtcdLock(l.ctx, key, o.Token, sess, mu), nil
 }
 
 // TryAcquire attempts to take the lock once without blocking. concurrency.Mutex
@@ -122,7 +124,7 @@ func (l *etcdLocker) TryAcquire(ctx context.Context, key string, opts ...lock.Op
 		}
 		return nil, false, err
 	}
-	return newEtcdLock(key, o.Token, sess, mu), true, nil
+	return newEtcdLock(l.ctx, key, o.Token, sess, mu), true, nil
 }
 
 // Close releases the shared etcd client. Locks already handed out own their
@@ -187,7 +189,7 @@ type etcdLock struct {
 	lost     chan struct{} // fan-in of session.Done and released
 }
 
-func newEtcdLock(key, token string, sess *concurrency.Session, mu *concurrency.Mutex) *etcdLock {
+func newEtcdLock(ctx context.Context, key, token string, sess *concurrency.Session, mu *concurrency.Mutex) *etcdLock {
 	h := &etcdLock{
 		key:      key,
 		token:    token,
@@ -208,7 +210,7 @@ func newEtcdLock(key, token string, sess *concurrency.Session, mu *concurrency.M
 			select {
 			case <-h.released:
 			default:
-				log.Warn(log.RootFields(), log.TagAppDef,
+				log.Warn(ctx, log.TagAppDef,
 					"lock-etcd: lease lost before unlock",
 					log.String("key", h.key), log.String("token", h.token))
 			}

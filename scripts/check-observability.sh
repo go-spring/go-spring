@@ -158,6 +158,12 @@ code_only() {
 # (kitex/kratos 的 RegisterRPCTag 就写在 internal/logger/logger.go,漏掉 = 静默误报)。
 # 排除 example*:示例程序不是组件的插桩,把它们拼进来只会**多出**属性键,
 # 从而掩盖真实的缺失 —— 只能造成假绿,不能造成假红。
+comp_dir() {
+  local path="$1"
+  if [ -d "starter/$path" ]; then printf '%s\n' "starter/$path"; return 0; fi
+  find starter -maxdepth 2 -type d -name "$path" 2>/dev/null | head -1
+}
+
 component_src() {
   find "$1" -maxdepth 3 -name '*.go' ! -name '*_test.go' \
     ! -path '*/example/*' ! -path '*/example-*/*' ! -path '*/examples/*' -exec cat {} + > "$2" 2>/dev/null
@@ -386,7 +392,7 @@ check_declare email 'email.client' 'email.system email.operation'
 check_observability_only() {
   local comp dir n=0
   for comp in "$@"; do
-    dir=$(find starter -maxdepth 2 -type d -name "$comp" 2>/dev/null | head -1)
+    dir=$(comp_dir "$comp")
     [ -n "$dir" ] || { report "[仅可观测] $comp: 目录不存在(登记漂移)"; continue; }
     n=$((n+1))
     CLASSIFIED="$CLASSIFIED $comp"
@@ -400,7 +406,7 @@ check_observability_only() {
 check_observability_only \
   starter-kafka starter-nats starter-pulsar \
   starter-rabbitmq starter-rocketmq starter-mqtt starter-asynq starter-webhook \
-  starter-http-server
+  starter-http/server
 
 # ── 原登记缺口:mongodb 已闭合 ─────────────────────────────────────────────
 #
@@ -726,7 +732,7 @@ join_missing() {
 check_baseline() {
   local comp dir src n=0 k
   for comp in $BASELINE_MEMBERS; do
-    dir=$(find starter -maxdepth 2 -type d -name "$comp" 2>/dev/null | head -1)
+    dir=$(comp_dir "$comp")
     [ -n "$dir" ] || { report "[底线] $comp: 目录不存在(成员表漂移)"; continue; }
     n=$((n+1))
     src="$TMPDIR_PREP/base_$(printf '%s' "$comp" | tr '/' '_').go"
@@ -756,7 +762,7 @@ check_baseline() {
 # ── 委托段:可观测完全由共享层提供的组件 ────────────────────────────────
 #
 # 这些组件自己不建仪器、也不发每调用信号 —— 信号全部来自它们装配的共享层
-# (starter-http-client:metric 与 span 由 httpx 包里的 otelhttp 发出,每调用的日志由
+# (starter-http/client:metric 与 span 由 httpx 包里的 otelhttp 发出,每调用的日志由
 # cloud/governance/dataplane/outbound/resilience 的发射点发)。
 # 因此这里能查的**不是**"词汇齐不齐",而是"接线还在不在":每条登记必须能 grep 到全部
 # 接入点,少一处即报错。
@@ -771,7 +777,7 @@ check_baseline() {
 # (它证明不了成不成立,只能证明接线没被拆),登记表不是免检牌。
 DELEGATES="
   starter-ants:pool\.Observer[[:space:]]*=[[:space:]]*obs|goroutine\.SubmitStatus\(
-  starter-http-client:otelhttp.NewTransport|ExecutorFor\(
+  starter-http/client:otelhttp.NewTransport|ExecutorFor\(
   starter-oauth2-client:otelhttp.NewTransport|resilience.NewRoundTripper\(
   starter-lock-consul:ObservedLocker\{Locker:[[:space:]]*inner,[[:space:]]*System:[[:space:]]*\"consul\"
   starter-lock-etcd:ObservedLocker\{Locker:[[:space:]]*inner,[[:space:]]*System:[[:space:]]*\"etcd\"
@@ -781,7 +787,7 @@ DELEGATES="
   starter-transaction-saga:\.WithObserver\(transaction\.SagaObserver\{\}\)
   starter-transaction-tcc:\.WithObserver\(transaction\.TccObserver\{\}\)
 "
-# starter-http-client / starter-oauth2-client 的每调用日志**来自 resilience 发射点**:
+# starter-http/client / starter-oauth2-client 的每调用日志**来自 resilience 发射点**:
 # http-client 经 httpx 用注入的 Manager 的 ExecutorFor 拿执行器(包裹与观测都在
 # Manager 内完成);oauth2-client 则用 resilience.NewRoundTripper 把执行器装到自己的
 # http.Client 上。两者都在装配处把执行器接上,拆掉这条接线,日志与指标会一起消失。
@@ -794,7 +800,7 @@ check_delegates() {
   local e comp dir ev evs src n=0
   for e in $DELEGATES; do
     comp="${e%%:*}"; evs="${e#*:}"
-    dir=$(find starter -maxdepth 2 -type d -name "$comp" 2>/dev/null | head -1)
+    dir=$(comp_dir "$comp")
     [ -n "$dir" ] || { report "[委托] $comp: 目录不存在(登记漂移)"; continue; }
     n=$((n+1))
     src="$TMPDIR_PREP/dlg_$(printf '%s' "$comp" | tr '/' '_').go"
@@ -896,9 +902,16 @@ check_cloud_join
 INSTRUMENTED_SIGNAL='otel\.Tracer\(|otel\.Meter\(|GetMeterProvider\(\)\.Meter\(|otelhttp\.|metric\.WithAttributes\(|semconv\.|observability\.NewOperationObserver\(|observability\.NewServerObserver\(|chain\.(DB|Messaging|HTTP)Op\(|observability\.ServerObserve\{'
 
 unclassified=''
-for name in $(grep -rlE "$INSTRUMENTED_SIGNAL" --include='*.go' starter/ 2>/dev/null \
+for rel in $(grep -rlE "$INSTRUMENTED_SIGNAL" --include='*.go' starter/ 2>/dev/null \
              | grep -v _test | grep -v '/example' \
-             | sed 's|^starter/experimental/||; s|^starter/||; s|/.*$||' | sort -u); do
+             | sed 's|^starter/experimental/||; s|^starter/||' | sort -u); do
+  name=''
+  for comp in $CLASSIFIED; do
+    case "$rel" in
+      "$comp"|"$comp/"*) name="$comp"; break ;;
+    esac
+  done
+  [ -n "$name" ] || name=$(printf '%s' "$rel" | sed 's|/.*$||')
   printf '%s\n' " $CLASSIFIED " | grep -q " $name " || unclassified="$unclassified $name"
 done
 # 有插桩却没归入任何一节 = 真漏检,置 fail。这条只有在**遍历域足够宽**时才有意义 ——
@@ -911,10 +924,10 @@ done
 # 是**反向**识别的:成员靠"已经建了仪器"发现,一个从未插桩的 starter 对任何检查都隐形。
 #
 # 登记 = 声明"这个组件应当有可观测能力"。它在清单里而扫描不到插桩,就是缺陷。
-EXPECT_INSTRUMENTED="starter-http-server starter-webhook starter-milvus"
+EXPECT_INSTRUMENTED="starter-http/server starter-webhook starter-milvus"
 
 for name in $EXPECT_INSTRUMENTED; do
-  dir=$(find starter -maxdepth 2 -type d -name "$name" 2>/dev/null | head -1)
+  dir=$(comp_dir "$name")
   [ -n "$dir" ] || { report "[正向] $name: 目录不存在(清单漂移)"; continue; }
   grep -rqE "$INSTRUMENTED_SIGNAL" --include='*.go' --exclude='*_test.go' \
        --exclude-dir=example --exclude-dir=example-otel --exclude-dir=examples "$dir" 2>/dev/null \

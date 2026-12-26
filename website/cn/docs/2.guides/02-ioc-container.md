@@ -80,7 +80,7 @@ import (
 	// 引入 Go-Spring 核心包
 	"go-spring.org/spring/gs"
 	"context"
-	StarterHTTPServer "go-spring.org/starter-http-server"
+	StarterHTTPServer "go-spring.org/starter-http/server"
 )
 
 // UserService 业务服务，整个应用只需要创建一个实例

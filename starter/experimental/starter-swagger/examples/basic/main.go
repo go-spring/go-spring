@@ -24,7 +24,7 @@ import (
 	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/cloud/smoke"
 	"go-spring.org/spring/gs"
-	StarterHTTPServer "go-spring.org/starter-http-server"
+	StarterHTTPServer "go-spring.org/starter-http/server"
 	StarterSwagger "go-spring.org/starter-swagger"
 )
 
@@ -52,7 +52,7 @@ func (d *apiServer) Build(ctx context.Context, name string, config StarterHTTPSe
 }
 
 func main() {
-	smoke.Run(runTest, "Follow the README commands in another terminal.")
+	smoke.Run(runTest)
 }
 
 func runTest(ctx context.Context, ts *struct {

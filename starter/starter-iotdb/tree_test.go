@@ -87,7 +87,7 @@ func TestTreeSessionInsert(t *testing.T) {
 	ops := &fakeTreeOps{}
 	s, _ := newTestTreeSession(ops)
 	tablet := newTestTreeTablet()
-	if err := s.insert(context.Background(), tablet); err != nil {
+	if err := s.insert(tablet); err != nil {
 		t.Fatalf("insert returned error: %v", err)
 	}
 	if ops.inserted != tablet {
@@ -98,21 +98,10 @@ func TestTreeSessionInsert(t *testing.T) {
 	}
 }
 
-func TestTreeSessionInsertRejectsNilTablet(t *testing.T) {
-	ops := &fakeTreeOps{}
-	s, _ := newTestTreeSession(ops)
-	if err := s.insert(context.Background(), nil); err == nil {
-		t.Fatal("insert(nil) returned nil error")
-	}
-	if ops.inserted != nil {
-		t.Fatal("insert reached the session for a nil tablet")
-	}
-}
-
 func TestTreeSessionExec(t *testing.T) {
 	ops := &fakeTreeOps{}
 	s, _ := newTestTreeSession(ops)
-	if err := s.exec(context.Background(), "CREATE TIMESERIES root.test.d1.temperature"); err != nil {
+	if err := s.exec("CREATE TIMESERIES root.test.d1.temperature"); err != nil {
 		t.Fatalf("exec returned error: %v", err)
 	}
 	if ops.execSQL != "CREATE TIMESERIES root.test.d1.temperature" {

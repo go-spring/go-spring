@@ -113,7 +113,7 @@ func (o *Client) SetBatchWrapper(wrap func(InnerBatch) InnerBatch) { o.batchWrap
 // applied HERE so a Client cannot exist half-assembled: there is no Init step,
 // no later patching, and nothing the container has to remember to call. A
 // hand-built client must supply a [outbound.Runtime] over a
-// [resilience.Manager]: [outbound.Runtime.ResilienceClient] is required, so a
+// [resilience.Manager]: [outbound.Runtime.ExecutorFor] is required, so a
 // nil runtime is a construction error — [outbound.Runtime.ExecutorFor]
 // panics — never a graceful downgrade to an unprotected client.
 //

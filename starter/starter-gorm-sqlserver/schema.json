@@ -68,12 +68,12 @@
       },
       "ping": {
         "default": false,
-        "description": "Ping enables the startup connectivity probe: when true the constructor pings the backend once and fails startup if it is unreachable, surfacing misconfiguration early. Default is false: a backend that is not up yet must not block the application from starting; connectivity problems surface on first use instead. Set true to restore fail-fast behaviour.",
+        "description": "Ping enables the startup connectivity probe: when true, the constructor pings the backend once within PingTimeout and fails startup if it is unreachable. Default is false: construction does not connect to the backend (gorm's automatic ping is disabled and the mysql/clickhouse version probes are skipped), so a backend that is not up yet must not block the application from starting; connectivity problems surface on first use instead.",
         "type": "boolean"
       },
       "ping-timeout": {
         "default": "1500ms",
-        "description": "PingTimeout bounds the startup connectivity check (run only when [Ping] is enabled). The client then fails fast during creation if the server cannot be reached within this window.",
+        "description": "PingTimeout bounds the startup connectivity probe run when [Ping] is enabled, so a backend that cannot be reached fails construction within this window.",
         "type": "string"
       },
       "port": {
@@ -93,7 +93,7 @@
       },
       "slow-threshold": {
         "default": "0",
-        "description": "SlowThreshold enables GORM slow-query logging when \u003e 0: queries slower than this are logged at warn level.",
+        "description": "SlowThreshold sets the GORM slow-query logging threshold: queries slower than this are logged at warn level through go-spring.org/log. 0 disables slow-query logging; SQL errors are still reported through go-spring.org/log.",
         "type": "string"
       },
       "tls": {

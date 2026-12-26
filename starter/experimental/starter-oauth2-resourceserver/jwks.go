@@ -26,7 +26,6 @@ import (
 	"encoding/json"
 	"math/big"
 	"net/http"
-	"strings"
 	"sync"
 	"time"
 
@@ -43,79 +42,20 @@ const minJWKSReload = time.Second
 // httpClient builds the client used for the discovery and JWKS fetches,
 // applying the entry's TLS settings when they are enabled.
 func (c Config) httpClient() (*http.Client, error) {
-	tlsCfg, err := c.TLS.BuildClient()
+	tr, err := c.TLS.BuildClientTransport()
 	if err != nil {
 		return nil, errutil.Explain(err, "oauth2-resourceserver: tls")
 	}
-	client := &http.Client{Timeout: c.JWKSTimeout}
-	if tlsCfg != nil {
-		tr := http.DefaultTransport.(*http.Transport).Clone()
-		tr.TLSClientConfig = tlsCfg
-		client.Transport = tr
-	}
-	return client, nil
-}
-
-// discoverJWKSURI resolves the JWKS endpoint of an issuer from its metadata
-// document: the OIDC discovery document first, then the RFC 8414 authorization
-// server metadata document. Per OIDC, the document's "issuer" must equal the
-// issuer identifier that was asked for — a mismatch means the issuer-uri points
-// at the wrong party, so it fails construction rather than trusting whatever
-// keys the document advertises.
-func discoverJWKSURI(c Config, client *http.Client) (string, error) {
-	const prefix = "oauth2-resourceserver: "
-	issuer := strings.TrimSuffix(c.IssuerURI, "/")
-	doc, err := fetchMetadata(issuer+"/.well-known/openid-configuration", client)
-	if err != nil {
-		// A plain OAuth2 authorization server (no OIDC) publishes its metadata
-		// under the RFC 8414 path instead.
-		doc, err = fetchMetadata(issuer+"/.well-known/oauth-authorization-server", client)
-		if err != nil {
-			return "", errutil.Explain(err, prefix+"issuer %s publishes no discovery document", issuer)
-		}
-	}
-	if got := strings.TrimSuffix(doc.issuer, "/"); got != issuer {
-		return "", errutil.Explain(nil, prefix+"discovery document for %s advertises issuer %q", issuer, doc.issuer)
-	}
-	return doc.jwksURI, nil
-}
-
-type issuerMetadata struct {
-	issuer  string
-	jwksURI string
-}
-
-func fetchMetadata(url string, client *http.Client) (issuerMetadata, error) {
-	req, err := http.NewRequest(http.MethodGet, url, nil)
-	if err != nil {
-		return issuerMetadata{}, errutil.Explain(err, "oauth2-resourceserver: build discovery request")
-	}
-	resp, err := client.Do(req)
-	if err != nil {
-		return issuerMetadata{}, errutil.Explain(err, "oauth2-resourceserver: fetch discovery document %s", url)
-	}
-	defer func() { _ = resp.Body.Close() }()
-	if resp.StatusCode != http.StatusOK {
-		return issuerMetadata{}, errutil.Explain(nil, "oauth2-resourceserver: fetch discovery document %s: status %d", url, resp.StatusCode)
-	}
-	var doc struct {
-		Issuer  string `json:"issuer"`
-		JWKSURI string `json:"jwks_uri"`
-	}
-	if err := json.NewDecoder(resp.Body).Decode(&doc); err != nil {
-		return issuerMetadata{}, errutil.Explain(err, "oauth2-resourceserver: decode discovery document %s", url)
-	}
-	if doc.JWKSURI == "" {
-		return issuerMetadata{}, errutil.Explain(nil, "oauth2-resourceserver: discovery document %s has no jwks_uri", url)
-	}
-	return issuerMetadata{issuer: doc.Issuer, jwksURI: doc.JWKSURI}, nil
+	return &http.Client{Timeout: c.JWKSTimeout, Transport: tr}, nil
 }
 
 // jwksCache holds the verification keys published at a JWKS endpoint, keyed by
 // "kid". Nothing is fetched at construction: the first load happens when the
-// first token needs a key, so an entry whose issuer lives in this same process
-// (a starter-oauth2-authorization-server mounted next to it) does not deadlock
-// at startup against a listener that is not serving yet. Afterwards the cache
+// first token needs a key, so an entry configured with jwk-set-uri does not
+// deadlock at startup against a JWKS endpoint in this same process. An entry
+// configured with issuer-uri is different: its discovery document is fetched
+// while the validator is constructed (see [security.DiscoverOAuth2Metadata]),
+// so that issuer must already be serving when this process starts. Afterwards the cache
 // reloads when the refresh interval elapses or when a token presents an unknown
 // "kid" — the latter absorbs key rotation without waiting for the interval.
 type jwksCache struct {

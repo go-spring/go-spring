@@ -18,12 +18,15 @@ package StarterGovernanceEtcd
 
 import (
 	"context"
+	"strings"
 	"sync"
 	"testing"
 	"time"
 
 	"go-spring.org/cloud/governance/capability/source"
 	"go-spring.org/cloud/governance/dataplane/outbound/loadbalance"
+	"go-spring.org/spring/gs"
+	StarterEtcd "go-spring.org/starter-etcd"
 	"go.etcd.io/etcd/api/v3/mvccpb"
 	clientv3 "go.etcd.io/etcd/client/v3"
 )
@@ -141,4 +144,26 @@ func TestEtcdSource_BadSeedFailsFast(t *testing.T) {
 	if _, err := newEtcdSource[loadbalance.Settings](context.Background(), &etcdHub{cli: fake}, "/governance.yaml", false); err == nil {
 		t.Fatal("bad initial value should fail construction")
 	}
+}
+
+// TestNewEtcdHubPingFailsFast pins the ping switch: with ping on, an
+// unreachable cluster fails the hub constructor; with ping off the client stays
+// lazy and construction succeeds.
+func TestNewEtcdHubPingFailsFast(t *testing.T) {
+	cp := &gs.ContextProvider{Context: context.Background()}
+	c := transportConfig{Settings: StarterEtcd.Settings{
+		Endpoints:   []string{"127.0.0.1:1"},
+		DialTimeout: 100 * time.Millisecond,
+		Ping:        true,
+		PingTimeout: 200 * time.Millisecond,
+	}}
+	if _, err := newEtcdHub(cp, c); err == nil || !strings.Contains(err.Error(), "startup probe failed") {
+		t.Fatalf("ping=true at an unreachable cluster should fail with startup probe error, got %v", err)
+	}
+	c.Ping = false
+	hub, err := newEtcdHub(cp, c)
+	if err != nil {
+		t.Fatalf("ping=false must not probe: %v", err)
+	}
+	_ = hub.Close()
 }

@@ -32,14 +32,17 @@ func init() {
 	// injection; the runtime is collected by the constructor, and with
 	// it the discovery directory (lb:// upstreams resolve their label against it)
 	// and the authorities it drives per-route protection and endpoint selection
-	// with; route compilation is deferred to server startup (warmup).
+	// with; initial route compilation runs in Init (after field injection), so a
+	// bad initial config fails startup whether or not the server is registered,
+	// and later edits compile lazily per route on the request that reaches them.
 	// Discovery runs inside the backend (loaders have no resources), so there is
 	// no destroy half to register.
 	gs.Provide(newRouteTable,
 		// The runtime is the family's sole injection point: it hands
 		// out the resilience/loadbalance authorities and the discovery directory.
 		gs.IndexArg(3, gs.TagArg("")), // required limiter factory
-	).Name("gateway.route-table")
+	).Name("gateway.route-table").
+		Init((*RouteTable).Init)
 
 	// The listen-port server, wired into graceful drain as a gs.Server. Named
 	// so it coexists with the application's main HTTP server (which also

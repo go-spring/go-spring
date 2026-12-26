@@ -34,7 +34,8 @@ import (
 // fakeTail is a scripted InnerPublisher tail: it counts the produces that reached
 // it. It stands in for the raw adapter so chain tests need no broker.
 type fakeTail struct {
-	ran int
+	ran      int
+	releases []bool
 }
 
 func (f *fakeTail) ProduceSync(context.Context, ...*kgo.Record) kgo.ProduceResults {
@@ -42,7 +43,10 @@ func (f *fakeTail) ProduceSync(context.Context, ...*kgo.Record) kgo.ProduceResul
 	return nil
 }
 
-func (f *fakeTail) Release(bool) error { return nil }
+func (f *fakeTail) Release(raw bool) error {
+	f.releases = append(f.releases, raw)
+	return nil
+}
 
 // recordingExec is the chain seam under the governed producer: it records the
 // operation it was handed and either runs the round or refuses it.
@@ -120,6 +124,39 @@ func (t topicLayer) ProduceSync(ctx context.Context, recs ...*kgo.Record) kgo.Pr
 		out = append(out, &kgo.Record{Topic: t.prefix + r.Topic, Key: r.Key, Value: r.Value})
 	}
 	return t.InnerPublisher.ProduceSync(ctx, out...)
+}
+
+// releaseLayer records that the chain protocol reached this custom layer.
+type releaseLayer struct {
+	InnerPublisher
+	called *bool
+}
+
+func (l releaseLayer) Release(raw bool) error {
+	*l.called = true
+	return l.InnerPublisher.Release(raw)
+}
+
+// TestCloseReleasesThroughChain pins that Publisher.Close is the chain head's
+// Release(true): a custom layer installed via SetPublishWrapper sees the
+// release and the raw tail receives releaseRaw=true.
+func TestCloseReleasesThroughChain(t *testing.T) {
+	tail := &fakeTail{}
+	p := &Publisher{chain: newGovernedKafka(tail, nil, testProp, "")}
+	called := false
+	p.SetPublishWrapper(func(head InnerPublisher) InnerPublisher {
+		return releaseLayer{InnerPublisher: head, called: &called}
+	})
+
+	if err := p.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+	if !called {
+		t.Fatal("Close did not invoke the custom layer's Release")
+	}
+	if len(tail.releases) != 1 || !tail.releases[0] {
+		t.Fatalf("raw tail releases = %v, want [true]", tail.releases)
+	}
 }
 
 // TestInnerKafkaReorganize pins the wrap-head protocol: a custom layer over

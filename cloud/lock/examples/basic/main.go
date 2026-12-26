@@ -34,5 +34,5 @@ import (
 func main() {
 	// Nothing to assert here: the demo under service/ runs and stops the
 	// application by itself, and Main only needs to keep it up until then.
-	smoke.Run(func(ctx context.Context) { <-ctx.Done() }, "The demo under service/ runs once the application has started.")
+	smoke.Run(func(ctx context.Context) { <-ctx.Done() })
 }

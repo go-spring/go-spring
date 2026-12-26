@@ -126,10 +126,11 @@ Verified dependency facts (do not violate):
 
   Everything else in `cloud/` stays gs-free. A family root registers only the
   defaults it owns; a single-implementation family folds its one runtime in too
-  (`cloud/scheduling` registers the `Server` that drives its `Job` beans — a
-  separate starter would only be an import to forget), while a family with
-  interchangeable backends keeps each backend's gs wiring in its starter (the
-  `starter-lock-*` backends).
+  (`cloud/scheduling` registers the `Server` that drives its `Job` beans, and
+  `cloud/experimental/batch` the runner `Server` / `Launcher` that drives its
+  `JobDefinition` beans — a separate starter would only be an import to forget),
+  while a family with interchangeable backends keeps each backend's gs wiring in
+  its starter (the `starter-lock-*` and `starter-batch-redis` backends).
 - `starter-*` and `gs-*` sit on top and may pull third-party packages.
 - Nothing in a lower layer may import a higher layer. A `starter` importing
   another `starter`, or `spring`/`cloud` importing a `starter`, is a layering
@@ -147,7 +148,7 @@ on an in-workspace module sends `go mod tidy` to the proxy and 404s. See the
 | `stdlib/` | foundation | Zero-dependency general-purpose utilities (a completion of the Go standard library) | Pure Go helpers — types, encoding, collections, hashing, text, ... | Any third-party import; capability abstractions / driver registries (those live in `cloud/`); container/DI logic | [stdlib/README.md](stdlib/README.md) |
 | `log/` | foundation | Structured logging model, config grammar, adapters | The logging model, appenders, field encoding, log config parser | Business logging; hard deps on `spring` | [log/README.md](log/README.md) |
 | `spring/` | core | IoC container, dependency injection, app lifecycle, layered config engine — the pure core (`gs` + `conf`) | Bean model, injection, start/stop state machine, config binding/refresh | Third-party business packages; capability abstractions (those live in `cloud/`); integration code that wires a real backend | [spring/README.md](spring/README.md) |
-| `cloud/` | ecosystem | Capability abstractions: governance, discovery, cache, repository, i18n/validation, ... | Ecosystem interfaces + driver seams usable with or without the container; the packages that own a default bean register it (the governance packages, and the family roots `cache`/`lock`/`discovery`/`scheduling`/`batch`/`transaction` for their Observer/Manager — `scheduling` also its single-implementation `Server`) | Spring imports beyond those; third-party SDKs; gs wiring for a pluggable backend (that belongs in its starter) | [cloud/](cloud/) per-family docs |
+| `cloud/` | ecosystem | Capability abstractions: governance, discovery, cache, repository, i18n/validation, ... | Ecosystem interfaces + driver seams usable with or without the container; the packages that own a default bean register it (the governance packages, and the family roots `cache`/`lock`/`discovery`/`scheduling`/`batch`/`transaction` for their Observer/Manager — `scheduling` and `experimental/batch` also their single-implementation runners/`Server`) | Spring imports beyond those; third-party SDKs; gs wiring for a pluggable backend (that belongs in its starter) | [cloud/](cloud/) per-family docs |
 | `starter/` | integration | One module per third-party service/framework, wired into the IoC container | `starter-*` modules following the five archetypes; the family design guide; one single-process example per capability under `starter/<family>/examples/` | Business logic; deployment scaffolding; a *new* shared-helper package living only to serve starters (use an existing natural home instead - see trap below) | [starter/DESIGN.md](starter/DESIGN.md) |
 | `gs/` | tooling | Dev tools: scaffolding (`gs`), the governance-rule workbench (`gs-console`), schema checks (`gs-schema`), code generation (`gs-http-gen`), mocking (`gs-mock`) | CLI/codegen/tooling that operates *on* projects; the `gs/experimental/` area | Runtime framework code; anything imported by a running app | [gs/README.md](gs/README.md) |
 | `contrib/` | demo | Runnable examples a starter example cannot show | A registry-backend tour (`discovery/`), two-process e2e probes and the cross-starter contract tests (`conformance/`) | Anything a starter example can show (that lives under `starter/<family>/examples/`); reusable modules (those become `starter-*`); deployment scaffolding | [contrib/DIRECTORY_CONVENTIONS.md](contrib/DIRECTORY_CONVENTIONS.md) §0 |

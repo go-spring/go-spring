@@ -77,7 +77,7 @@ func main() {
 	// The self-test reads the generated files through runTest's parameter.
 	gs.Provide(func() *certs.Files { return &files }).Name("certFiles")
 
-	smoke.Run(runTest, "curl --cacert <ca.crt> 'https://127.0.0.1:8888/greet?name=world'")
+	smoke.Run(runTest)
 }
 
 // runTest asserts the two sides of the TLS switch: a client that trusts the

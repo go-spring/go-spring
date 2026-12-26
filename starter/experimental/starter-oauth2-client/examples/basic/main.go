@@ -154,7 +154,7 @@ func main() {
 	// even though nothing else depends on it.
 	gs.Provide(&Service{}).As[gs.Rooter]()
 
-	smoke.Run(runTest, "Follow the README commands in another terminal.")
+	smoke.Run(runTest)
 }
 
 func runTest(ctx context.Context, ts *struct {

@@ -42,7 +42,7 @@ func newResolver() *resolver { return &resolver{} }
 
 func main() {
 	gs.Provide(newResolver).As[gs.Rooter]()
-	smoke.Run(runTest, "Resolves the same service through two named backends.")
+	smoke.Run(runTest)
 }
 
 // runTest resolves serviceName through each backend and prints each result.

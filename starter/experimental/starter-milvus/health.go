@@ -19,13 +19,13 @@ package StarterMilvus
 import "context"
 
 // HealthCheck is the module's single connectivity probe: it lists collections —
-// one round trip that verifies reachability and auth. It goes straight to the
-// raw client on purpose — a readiness check must reflect the backend, not the
-// rate limiter, and must not feed the guard's statistics — so it calls the
-// embedded SDK client's ListCollections directly. The startup probe in
-// [newClient] and the per-instance actuator indicator both delegate here,
-// so there is exactly one implementation.
+// one round trip that verifies reachability and auth. It goes through the
+// retained raw client on purpose — a readiness check must reflect the backend,
+// not the rate limiter, and must not feed the guard's statistics — so it never
+// enters the guard interceptors. The startup probe in [newClient] and the
+// per-instance actuator indicator both delegate here, so there is exactly one
+// implementation.
 func HealthCheck(ctx context.Context, c *Client) error {
-	_, err := c.Client.ListCollections(ctx)
+	_, err := c.raw.ListCollections(ctx)
 	return err
 }

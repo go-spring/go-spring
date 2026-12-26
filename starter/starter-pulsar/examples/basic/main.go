@@ -52,7 +52,7 @@ func init() {
 func main() {
 	gs.Provide(&Service{}).As[gs.Rooter]()
 
-	smoke.Run(runTest, "Follow the README commands in another terminal.")
+	smoke.Run(runTest)
 }
 
 // publish sends one message through the outbound messaging bean (governed path).

@@ -26,7 +26,7 @@ import (
 	"time"
 
 	"github.com/apache/iotdb-client-go/v2/client"
-	"go-spring.org/cloud/governance"
+	"go-spring.org/cloud/governance/dataplane/outbound"
 	"go-spring.org/stdlib/errutil"
 )
 
@@ -38,9 +38,18 @@ import (
 // CreateClient returns the module's exported [Client] — the wrapper
 // applications inject — complete with its identity and governance. The name is
 // the config entry's key (spring.iotdb.<name>); Config stays a pure projection
-// of the entry's properties, so the instance name is passed separately.
+// of the entry's properties, so the instance name is passed separately. name
+// is OPAQUE to the driver: use it for logs, errors and labels, and pass it
+// down to what it builds — but never branch on it. Per-instance differences
+// belong in [Config]; picking another implementation belongs to the entry's
+// ${driver} key.
+//
+// A driver must NOT probe the backend. Construction is its whole job; the
+// startup probe (Config.Ping) is the starter's lifecycle concern and runs in
+// the bean constructor only after CreateClient has returned the complete
+// client, so it observes a fully assembled identity and governance path.
 type Driver interface {
-	CreateClient(ctx context.Context, name string, c Config, runtime *governance.Runtime) (*Client, error)
+	CreateClient(ctx context.Context, name string, c Config, runtime *outbound.Runtime) (*Client, error)
 }
 
 // DefaultDriver is the default implementation of [Driver].
@@ -50,9 +59,26 @@ type DefaultDriver struct{}
 // Client over it. It validates the config and does not open a connection; the
 // pool connects when a session is first acquired. The startup probe, when
 // configured with c.Ping, is the starter constructor's concern.
-func (DefaultDriver) CreateClient(_ context.Context, _ string, c Config, runtime *governance.Runtime) (*Client, error) {
+func (DefaultDriver) CreateClient(ctx context.Context, _ string, c Config, runtime *outbound.Runtime) (*Client, error) {
 	if err := c.Validate(); err != nil {
 		return nil, err
+	}
+	if runtime == nil {
+		return nil, errutil.Explain(nil, "iotdb: governance runtime is required")
+	}
+	// When in-process discovery owns the RPC endpoints, resolve the snapshot
+	// once at construction and seed the native pool with it; the library owns
+	// endpoint selection from there. Mesh mode ignores ServiceName and dials
+	// the configured fixed address instead.
+	if runtime.UsesDiscovery(c.ServiceName) {
+		addrs, err := resolveAddresses(ctx, c, runtime)
+		if err != nil {
+			return nil, err
+		}
+		c.Host = ""
+		c.NodeURLs = addrs
+	} else if c.ServiceName != "" && c.Host == "" && len(c.NodeURLs) == 0 {
+		return nil, errutil.Explain(nil, "iotdb: no address: mesh mode ignores service-name, so host/port or node-urls must be set")
 	}
 	poolConf, err := poolConfig(c)
 	if err != nil {
@@ -60,16 +86,37 @@ func (DefaultDriver) CreateClient(_ context.Context, _ string, c Config, runtime
 	}
 	connectionTimeout := durationToMillis(c.Pool.ConnectionTimeout)
 	waitTimeout := durationToMillis(c.Pool.WaitTimeout)
-	switch c.Model {
-	case ModelTable:
-		pool := client.NewTableSessionPool(poolConf, c.Pool.MaxSize, connectionTimeout, waitTimeout, c.Pool.Compression)
-		return NewTableClient(&pool, c, runtime)
-	case ModelTree:
-		pool := client.NewSessionPool(poolConf, c.Pool.MaxSize, connectionTimeout, waitTimeout, c.Pool.Compression)
+	if c.Model == ModelTree {
+		pool := client.NewSessionPool(poolConf, c.Pool.MaxActive, connectionTimeout, waitTimeout, c.Pool.Compression)
 		return NewTreeClient(&pool, c, runtime)
-	default:
-		return nil, errutil.Explain(nil, "iotdb: unsupported model %q", c.Model)
 	}
+	pool := client.NewTableSessionPool(poolConf, c.Pool.MaxActive, connectionTimeout, waitTimeout, c.Pool.Compression)
+	return NewTableClient(&pool, c, runtime)
+}
+
+// resolveAddresses resolves c.ServiceName through the discovery backend the
+// entry cites and returns the current live endpoint snapshot as "host:port"
+// RPC endpoints. The resolution is a single read at construction: it seeds the
+// native pool; the client library owns endpoint selection from there.
+func resolveAddresses(ctx context.Context, c Config, runtime *outbound.Runtime) ([]string, error) {
+	resolver, err := runtime.DiscoveryResolver(ctx, "iotdb", c.Discovery, c.ServiceName, c.Scheme)
+	if err != nil {
+		return nil, err
+	}
+	eps, err := resolver(ctx)
+	if err != nil {
+		return nil, errutil.Explain(err, "iotdb: resolve service %s", c.ServiceName)
+	}
+	addrs := make([]string, 0, len(eps))
+	for _, ep := range eps {
+		if !ep.Disabled {
+			addrs = append(addrs, ep.Addr)
+		}
+	}
+	if len(addrs) == 0 {
+		return nil, errutil.Explain(nil, "iotdb: service %s resolved no eligible endpoint", c.ServiceName)
+	}
+	return addrs, nil
 }
 
 // poolConfig projects Config onto the client library's pool configuration. The
@@ -88,8 +135,8 @@ func poolConfig(c Config) (*client.PoolConfig, error) {
 		ConnectRetryMax: c.ConnectRetryMax,
 		Database:        c.Database,
 	}
-	if len(c.NodeUrls) > 0 {
-		pc.NodeUrls = append([]string(nil), c.NodeUrls...)
+	if len(c.NodeURLs) > 0 {
+		pc.NodeUrls = c.NodeURLs
 	} else {
 		pc.Host = c.Host
 		pc.Port = strconv.Itoa(c.Port)

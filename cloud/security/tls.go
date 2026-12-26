@@ -19,6 +19,7 @@ package security
 import (
 	"crypto/tls"
 	"crypto/x509"
+	"net/http"
 	"os"
 
 	"go-spring.org/stdlib/errutil"
@@ -86,6 +87,24 @@ func (c TLSConfig) BuildClient() (_ *tls.Config, err error) {
 		}
 	}
 	return cfg, nil
+}
+
+// BuildClientTransport turns the config into a client-side http.RoundTripper: a
+// clone of [http.DefaultTransport] carrying the built *tls.Config. It returns
+// (nil, nil) when TLS is disabled — a nil [http.Client].Transport is the
+// default transport, so a caller can pass the result straight through instead
+// of cloning for nothing.
+func (c TLSConfig) BuildClientTransport() (http.RoundTripper, error) {
+	tlsCfg, err := c.BuildClient()
+	if err != nil {
+		return nil, err
+	}
+	if tlsCfg == nil {
+		return nil, nil
+	}
+	tr := http.DefaultTransport.(*http.Transport).Clone()
+	tr.TLSClientConfig = tlsCfg
+	return tr, nil
 }
 
 // BuildServer turns the config into a server-side *tls.Config, or (nil, nil)

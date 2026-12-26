@@ -87,8 +87,9 @@ func TestGovernedPublisherRejectionSkipsPublish(t *testing.T) {
 // reached it and answers from a settable error. It stands in for the raw
 // adapter so chain tests need no live broker.
 type fakeTail struct {
-	ran int
-	err error
+	ran      int
+	err      error
+	releases []bool
 }
 
 func (f *fakeTail) Publish(context.Context, *amqp.Channel, string, string, bool, bool, amqp.Publishing) error {
@@ -96,7 +97,10 @@ func (f *fakeTail) Publish(context.Context, *amqp.Channel, string, string, bool,
 	return f.err
 }
 
-func (f *fakeTail) Release(bool) error { return nil }
+func (f *fakeTail) Release(raw bool) error {
+	f.releases = append(f.releases, raw)
+	return nil
+}
 
 // queueLayer wraps the chain head and namespaces every queue name it passes
 // down — the kind of behavior change no amqp middleware could express.
@@ -107,6 +111,39 @@ type queueLayer struct {
 
 func (q queueLayer) Publish(ctx context.Context, ch *amqp.Channel, exchange, key string, mandatory, immediate bool, pub amqp.Publishing) error {
 	return q.InnerPublisher.Publish(ctx, ch, exchange, q.prefix+key, mandatory, immediate, pub)
+}
+
+// releaseLayer records that the chain protocol reached this custom layer.
+type releaseLayer struct {
+	InnerPublisher
+	called *bool
+}
+
+func (l releaseLayer) Release(raw bool) error {
+	*l.called = true
+	return l.InnerPublisher.Release(raw)
+}
+
+// TestCloseReleasesThroughChain pins that Publisher.Close is the chain head's
+// Release(true): a custom layer installed via SetPublishWrapper sees the
+// release and the raw tail receives releaseRaw=true.
+func TestCloseReleasesThroughChain(t *testing.T) {
+	tail := &fakeTail{}
+	p := &Publisher{chain: newGovernedPublisher(tail, nil, traffic.NewDefaultPropagator(traffic.DefaultBinding()), "")}
+	called := false
+	p.SetPublishWrapper(func(head InnerPublisher) InnerPublisher {
+		return releaseLayer{InnerPublisher: head, called: &called}
+	})
+
+	if err := p.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+	if !called {
+		t.Fatal("Close did not invoke the custom layer's Release")
+	}
+	if len(tail.releases) != 1 || !tail.releases[0] {
+		t.Fatalf("raw tail releases = %v, want [true]", tail.releases)
+	}
 }
 
 // TestPublishWrapperReorganize pins the wrap-head protocol: a custom layer

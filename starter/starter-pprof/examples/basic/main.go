@@ -27,7 +27,7 @@ import (
 )
 
 func main() {
-	smoke.Run(runTest, "Follow the README commands in another terminal.")
+	smoke.Run(runTest)
 
 	// Example usage (the pprof starter serves its endpoints on 127.0.0.1:9981
 	// by default and requires the configured token):

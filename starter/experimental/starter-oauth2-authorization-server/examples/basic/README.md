@@ -8,7 +8,7 @@ zero external dependencies and a self-asserting smoke run.
 
 - **Container seams**: registers `ResourceOwnerAuthenticator` and `TokenCustomizer` (stamping `aud`) as beans
 - **authorization_code + PKCE (S256)**: public client code exchange, PKCE mismatch rejection
-- **Resource server interop**: verified by `starter-oauth2-resourceserver` behind `starter-http-server`'s Authenticate / Authorize / CORS / CSRF middleware chain
+- **Resource server interop**: verified by `starter-oauth2-resourceserver` behind `starter-http/server`'s Authenticate / Authorize / CORS / CSRF middleware chain
 - **refresh_token rotation**: replaying a rotated refresh token is rejected
 - **client_credentials**: confidential client access-token issuance
 - **Introspection & revocation**: `/oauth2/introspect` active -> `/oauth2/revoke` -> `"active": false`

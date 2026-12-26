@@ -44,10 +44,10 @@ func PublishChain(f PublishFunc, mws ...PublishMiddleware) PublishFunc {
 }
 
 // EnsureID is the middleware that stamps a message id when the envelope carries
-// none (see [EnsureMessageID]).
+// none (see [ensureMessageID]).
 func EnsureID(next PublishFunc) PublishFunc {
 	return func(ctx context.Context, topic string, msg *Message) error {
-		EnsureMessageID(msg)
+		ensureMessageID(msg)
 		return next(ctx, topic, msg)
 	}
 }

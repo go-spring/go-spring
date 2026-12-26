@@ -163,7 +163,7 @@ func wireName(req any, field string) string {
 }
 
 func main() {
-	smoke.Run(runTest, "curl -i -X POST -d '{\"item\":\"book\",\"count\":2}' http://127.0.0.1:8054/orders ; curl -i -X POST -d '{\"count\":2}' http://127.0.0.1:8054/orders")
+	smoke.Run(runTest)
 }
 
 // runTest asserts every validation case from the outside; a wrong answer

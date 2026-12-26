@@ -124,7 +124,7 @@ func (r *recorder) count() int {
 }
 
 func main() {
-	smoke.Run(runTest, "curl -i http://127.0.0.1:18211/whoami ; curl -i http://127.0.0.1:18212/whoami")
+	smoke.Run(runTest)
 }
 
 // The parameter is what the self-test is given: the addresses of the

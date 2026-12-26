@@ -12,7 +12,7 @@ import (
 
 	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/spring/gs"
-	StarterThrift "go-spring.org/starter-thrift"
+	StarterThriftServer "go-spring.org/starter-thrift/server"
 )
 
 func init() {
@@ -20,7 +20,7 @@ func init() {
 	// and binds no processor: this package provides the Server bean that binds
 	// this service's processor on the "api" entry. It is a bean, so it injects
 	// this service's handler itself.
-	gs.Provide(func(handler thrift.GS_PROJECT_NAMEService) StarterThrift.Server {
+	gs.Provide(func(handler thrift.GS_PROJECT_NAMEService) StarterThriftServer.Server {
 		return &apiServer{handler: handler}
 	}).Name("api")
 }
@@ -31,8 +31,8 @@ type apiServer struct {
 	handler thrift.GS_PROJECT_NAMEService
 }
 
-func (d *apiServer) Build(ctx context.Context, name string, config StarterThrift.Config, runtime *inbound.Runtime) (*StarterThrift.Instance, error) {
-	s, err := StarterThrift.NewInstance(config)
+func (d *apiServer) Build(ctx context.Context, name string, config StarterThriftServer.Config, runtime *inbound.Runtime) (*StarterThriftServer.Instance, error) {
+	s, err := StarterThriftServer.NewInstance(config)
 	if err != nil {
 		return nil, err
 	}

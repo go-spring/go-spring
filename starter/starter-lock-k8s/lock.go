@@ -47,6 +47,7 @@ type k8sLocker struct {
 	client    kubernetes.Interface
 	namespace string
 	keyPrefix string
+	ctx       context.Context
 }
 
 // newK8sLocker builds a Locker from c, creating the shared clientset eagerly so
@@ -66,17 +67,18 @@ func newK8sLocker(ctx *gs.ContextProvider, c Config) (*k8sLocker, error) {
 		return nil, err
 	}
 	log.Info(ctx.Context, log.TagAppDef, "create k8s locker success", log.String("namespace", c.Namespace))
-	return newK8sLockerWithClient(client, c.Namespace, c.KeyPrefix), nil
+	return newK8sLockerWithClient(ctx.Context, client, c.Namespace, c.KeyPrefix), nil
 }
 
 // newK8sLockerWithClient builds a Locker around an already-constructed client.
 // It is the seam tests use to inject a client-go fake clientset instead of a
 // live cluster.
-func newK8sLockerWithClient(client kubernetes.Interface, namespace, keyPrefix string) *k8sLocker {
+func newK8sLockerWithClient(ctx context.Context, client kubernetes.Interface, namespace, keyPrefix string) *k8sLocker {
 	return &k8sLocker{
 		client:    client,
 		namespace: namespace,
 		keyPrefix: keyPrefix,
+		ctx:       ctx,
 	}
 }
 
@@ -122,7 +124,7 @@ func (l *k8sLocker) tryOnce(ctx context.Context, key string, o lock.Options) (lo
 		return nil, false, errutil.Explain(nil,
 			"lock-k8s: disabling auto-renew is not supported; the lease renewal loop always runs")
 	}
-	loopCtx, cancel := context.WithCancel(log.RootFields())
+	loopCtx, cancel := context.WithCancel(l.ctx)
 	h := &k8sLock{
 		key:           key,
 		token:         o.Token,

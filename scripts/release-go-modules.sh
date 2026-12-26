@@ -59,7 +59,8 @@ SPRING_DIR="spring"
 
 STARTER_DIRS=(
     "starter/starter-gin"
-    "starter/starter-grpc-server"
+    "starter/starter-grpc"
+    "starter/starter-http"
     "starter/starter-kitex"
     "starter/starter-trpc"
     "starter/starter-dubbo"

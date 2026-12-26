@@ -86,7 +86,8 @@ type Spec struct {
 //
 // runtime is the container's composition root (see [outbound.Runtime]); ping
 // runs the startup connectivity probe (the entry's ping key), whose window is
-// spec.Pool.PingTimeout (0 = 1500ms).
+// spec.Pool.PingTimeout (0 = 1500ms). When ping is false nothing connects at
+// construction: gorm's automatic ping is disabled (see [GormConfig]).
 func NewDB(ctx context.Context, spec Spec, runtime *outbound.Runtime, ping bool) (*DB, error) {
 	db, err := Open(spec, runtime)
 	if err != nil {
@@ -101,12 +102,13 @@ func NewDB(ctx context.Context, spec Spec, runtime *outbound.Runtime, ping bool)
 	return db, nil
 }
 
-// StartupPing is the opt-in startup connectivity probe: it pings the assembled
-// DB within timeout (0 = 1500ms) so an unreachable database surfaces during boot
-// rather than on the first query. HealthCheck goes straight to the raw pool on
-// purpose: it is a connectivity check, not business traffic, so it must not open
-// a span or spend limiter/breaker budget. A caller that gets an error abandons
-// the DB and destroys it.
+// StartupPing is the startup connectivity probe enabled by the entry's ping
+// key: it pings the assembled DB within timeout (0 = 1500ms) so an unreachable
+// database surfaces during boot rather than on the first query. Open itself
+// does not connect (gorm's automatic ping is disabled). HealthCheck goes
+// straight to the raw pool on purpose: it is a connectivity check, not business
+// traffic, so it must not open a span or spend limiter/breaker budget. A caller
+// that gets an error abandons the DB and destroys it.
 func StartupPing(ctx context.Context, db *DB, timeout time.Duration) error {
 	if timeout <= 0 {
 		timeout = 1500 * time.Millisecond

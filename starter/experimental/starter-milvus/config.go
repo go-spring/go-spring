@@ -35,16 +35,17 @@ type Config struct {
 	Password string `value:"${password:=}"`
 
 	// Ping enables the startup connectivity probe: when true the constructor
-	// pings the backend once and fails startup if it is unreachable, surfacing
-	// misconfiguration early. Default is false: a backend that is not up yet
-	// must not block the application from starting; connectivity problems
-	// surface on first use instead. Set true to restore fail-fast behaviour.
+	// probes the backend once with HealthCheck (ListCollections) and fails
+	// startup if it is unreachable, surfacing misconfiguration early. Default
+	// is false: construction does not dial (the SDK client is built lazily),
+	// so a backend that is not up yet does not block startup; connectivity
+	// problems surface on first use.
 	Ping bool `value:"${ping:=false}"`
 
-	// PingTimeout bounds the startup probe run by Ping. The 1500ms default
-	// covers what ONE probe pays - dial, TLS handshake, auth and a trivial
-	// request - so raise it only for a genuinely slow handshake; a server that
-	// is not up yet is a reason to leave Ping off, not a longer wait.
+	// PingTimeout bounds the startup probe run by Ping: one auth-verifying
+	// ListCollections round trip, including lazy connection establishment.
+	// The 1500ms default covers what that probe pays; raise it only for a
+	// genuinely slow handshake.
 	PingTimeout time.Duration `value:"${ping-timeout:=1500ms}" expr:"int($) > 0"`
 
 	// Health controls whether the starter contributes a health.Indicator bean

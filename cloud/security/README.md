@@ -56,7 +56,7 @@ through the `TokenValidator` it was wired with and puts the result on the
 request context:
 
 ```go
-import httpsvr "go-spring.org/starter-http-server"
+import httpsvr "go-spring.org/starter-http/server"
 
 chain := httpsvr.Chain(
     httpsvr.Authenticate(validator, true), // required=true: no token -> 401
@@ -170,10 +170,10 @@ component-specific one.
 
 This package deliberately ships no HTTP middleware: each server family installs
 its own, in its own idiom, on top of the shared identity model — stdlib
-`http.Handler` decorators in `starter-http-server`; gin and echo applications
+`http.Handler` decorators in `starter-http/server`; gin and echo applications
 wrap the same primitives in `gin.HandlerFunc` / `echo.MiddlewareFunc` themselves
 (`starter-luohua/examples/basic/security_gin.go` is a worked examples/basic/). CORS is
-likewise each family's own concern (`starter-http-server` ships one; gin uses
+likewise each family's own concern (`starter-http/server` ships one; gin uses
 `gin-contrib/cors`, echo its built-in).
 
 A new server family follows the same rule: write a thin shell in the family's

@@ -29,7 +29,7 @@ Serve an application-provided web engine through the Go-Spring server lifecycle.
 | --- | --- | --- |
 | `starter-gin` | [gin-gonic/gin](https://github.com/gin-gonic/gin) | Multi-instance (`spring.gin.<name>`): one `gs.Server` bean per entry, assembled by the `Server` bean named after the entry; routes and middleware are the Server bean's |
 | `starter-echo` | [labstack/echo](https://github.com/labstack/echo) | Multi-instance (`spring.echo.<name>`): one `gs.Server` bean per entry, assembled by the `Server` bean named after the entry; routes and middleware are the Server bean's |
-| `starter-http-server` | Go `net/http` | Multi-instance (`spring.http.<name>`): one `gs.Server` bean per entry, assembled by the `Server` bean named after the entry; plus the security middleware kit (`Authenticate` / `Authorize` / `CORS` / `CSRF`). Replaces the former built-in `spring.http.server` |
+| `starter-http/server` | Go `net/http` | Multi-instance (`spring.http.<name>`): one `gs.Server` bean per entry, assembled by the `Server` bean named after the entry; plus the security middleware kit (`Authenticate` / `Authorize` / `CORS` / `CSRF`). Replaces the former built-in `spring.http.server` |
 | `starter-hertz` | [CloudWeGo Hertz](https://github.com/cloudwego/hertz) | Multi-instance (`spring.hertz.<name>`): one `gs.Server` bean per entry, assembled by the `Server` bean named after the entry; routes and middleware are the Server bean's |
 | `starter-go-zero/rest` | [zeromicro/go-zero](https://github.com/zeromicro/go-zero) | One server per process (`spring.go-zero-rest`): assembled by the `Server` bean named `go-zero-rest`; the native `RestConf` comes from a go-zero config file, and native run options are handed to `NewInstance` by the Server bean |
 | `starter-goframe/http` | [gogf/gf](https://github.com/gogf/gf) | Multi-instance (`spring.goframe-http.<name>`, also `/tcp`, `/ws`, `/grpc`): one `gs.Server` bean per entry; assembled by the `Server` bean named after the entry; native code options are handed to `NewInstance` by the Server bean |
@@ -42,7 +42,13 @@ assembled `*http.Client` with discovery, load balancing and resilience wired in.
 
 | Starter | Underlying library | Notes |
 | --- | --- | --- |
-| `starter-http-client` | Go `net/http` + [`gs-http-gen`](../gs/gs-http-gen) | Declarative HTTP client (OpenFeign / `@HttpExchange` equivalent): discovery + load balancing + resilience + trace propagation behind one `*http.Client` |
+| `starter-http/client` | Go `net/http` + [`gs-http-gen`](../gs/gs-http-gen) | Declarative HTTP client (OpenFeign / `@HttpExchange` equivalent): discovery + load balancing + resilience + trace propagation behind one `*http.Client` |
+
+## RPC Client
+
+| Starter | Underlying library | Notes |
+| --- | --- | --- |
+| `starter-grpc/client` | [google.golang.org/grpc](https://pkg.go.dev/google.golang.org/grpc) | The `grpc-client` dialer bean: `Client.Dial` opens a connection whose resolver + picker run discovery and load balancing, governed under `grpc:<service>` |
 
 ## Config Providers
 
@@ -82,9 +88,9 @@ handle. No middleware, registry wiring or governance — use the framework's own
 
 | Starter | Underlying library | Notes |
 | --- | --- | --- |
-| `starter-grpc-server` | [google.golang.org/grpc](https://pkg.go.dev/google.golang.org/grpc) | Multi-instance (`spring.grpc.<name>`): one `gs.Server` bean per entry, assembled by the `Server` bean named after the entry; service registration and options are the Server bean's |
+| `starter-grpc/server` | [google.golang.org/grpc](https://pkg.go.dev/google.golang.org/grpc) | Multi-instance (`spring.grpc.<name>`): one `gs.Server` bean per entry, assembled by the `Server` bean named after the entry; service registration and options are the Server bean's |
 | `starter-kitex` | [cloudwego/kitex](https://github.com/cloudwego/kitex) | One server per process (`spring.kitex`): assembled by the `Server` bean named `kitex`; registries, TLS, tracers and middleware are native `server.Option`s handed to `NewInstance` by the Server bean |
-| `starter-thrift` | [Apache Thrift](https://thrift.apache.org/) | Multi-instance (`spring.thrift.<name>`): one `gs.Server` bean per entry around `TSimpleServer`, assembled by the `Server` bean named after the entry; the processor is the Server bean's |
+| `starter-thrift/server` | [Apache Thrift](https://thrift.apache.org/) | Multi-instance (`spring.thrift.<name>`): one `gs.Server` bean per entry around `TSimpleServer`, assembled by the `Server` bean named after the entry; the processor is the Server bean's |
 | `starter-trpc` | [trpc-group/trpc-go](https://github.com/trpc-group/trpc-go) | One server per process (`spring.trpc`), configured entirely in a native `trpc_go.yaml`; a `Server` bean named `trpc` is what makes the process a server, a process that only calls contributes a `SetupFunc` |
 | `starter-dubbo` | [dubbo-go/v3](https://pkg.go.dev/dubbo.apache.org/dubbo-go/v3) | One process-level instance (`spring.dubbo.global` + a native `dubbogo.yaml`) plus one `gs.Server` bean per `spring.dubbo.server.<name>` entry; also provides the process-level `*client.Client` |
 | `starter-go-zero/zrpc` | [zeromicro/go-zero](https://github.com/zeromicro/go-zero) | One server per process (`spring.go-zero-zrpc`): assembled by the `Server` bean named `go-zero-zrpc`; the native `RpcServerConf` comes from a go-zero config file, and native gRPC options are handed to `NewInstance` by the Server bean |
@@ -108,7 +114,7 @@ already runs.
 | Starter | Underlying library | Domain |
 | --- | --- | --- |
 | `starter-gorm-mysql` | [gorm](https://gorm.io/) | MySQL relational database (also TiDB and OceanBase MySQL mode — both speak the MySQL wire protocol) |
-| `starter-gorm-postgres` | [gorm](https://gorm.io/) | PostgreSQL relational database |
+| `starter-gorm-postgresql` | [gorm](https://gorm.io/) | PostgreSQL relational database |
 | `starter-gorm-sqlserver` | [gorm](https://gorm.io/) | Microsoft SQL Server relational database |
 | `starter-gorm-clickhouse` | [gorm](https://gorm.io/) | ClickHouse OLAP columnar database |
 | `starter-mongodb` | [mongo-driver/v2](https://go.mongodb.org/mongo-driver/v2) | MongoDB document database |
@@ -148,7 +154,7 @@ already runs.
 
 | Starter | Underlying library | Domain |
 | --- | --- | --- |
-| `starter-asynq` | [hibiken/asynq](https://github.com/hibiken/asynq) | Redis-backed task queue (producer + opt-in worker) |
+| `starter-asynq` | [hibiken/asynq](https://github.com/hibiken/asynq) | Redis-backed task queue (client producer + server worker, split directions) |
 | `starter-xxljob` | stdlib only | xxl-job executor (registry/run/kill/log protocol, hand-rolled) |
 
 ## Security / Authorization

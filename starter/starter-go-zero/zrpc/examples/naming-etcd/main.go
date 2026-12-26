@@ -81,7 +81,7 @@ func (s *greetingService) Greet(_ context.Context, req *wrapperspb.StringValue) 
 }
 
 func main() {
-	smoke.Run(runTest, "docker compose up -d etcd && go run .")
+	smoke.Run(runTest)
 }
 
 // runTest builds a client that knows only the etcd key, then calls until the

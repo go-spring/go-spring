@@ -128,7 +128,7 @@ func (p *Pool) SubmitValue[T any](ctx context.Context, f goutil.GoValueFunc[T], 
 func (p *Pool) submit(ctx context.Context, run func()) error {
 	err := p.terminal.Submit(run)
 	if p.observer != nil {
-		p.observer.Submit(ctx, p.Name, SubmitStatus(err))
+		p.observer.Submit(ctx, p.Name, submitStatus(err))
 	}
 	return err
 }

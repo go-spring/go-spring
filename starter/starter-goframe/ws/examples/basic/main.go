@@ -70,7 +70,7 @@ func register(s *ghttp.Server) {
 }
 
 func main() {
-	smoke.Run(runTest, "websocat ws://127.0.0.1:18002/echo   # type a message, get it echoed back")
+	smoke.Run(runTest)
 
 	smoke.AssertPortClosed("127.0.0.1:18002")
 	fmt.Println("listener is closed after shutdown")

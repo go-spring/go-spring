@@ -18,7 +18,6 @@ package main
 
 import (
 	"fmt"
-	"io"
 	"net/http"
 
 	"go-spring.org/cloud/smoke"
@@ -32,18 +31,8 @@ import (
 // (bigcache_operation_total, etc.) rather than per-op spans. actuatorAddr is
 // the actuator's spring.actuator.addr.
 func verifyObservability(actuatorAddr string) {
-	for _, path := range []string{"/health", "/readyz"} {
-		url := "http://" + actuatorAddr + path
-		resp, err := http.Get(url)
-		if err != nil {
-			smoke.Fail("request %s: %v", url, err)
-		}
-		_, _ = io.Copy(io.Discard, resp.Body)
-		_ = resp.Body.Close()
-		if resp.StatusCode != http.StatusOK {
-			smoke.Fail("unexpected status for %s: got %d want 200", url, resp.StatusCode)
-		}
-	}
+	smoke.Get("http://" + actuatorAddr + "/health").AssertStatus(http.StatusOK)
+	smoke.Get("http://" + actuatorAddr + "/readyz").AssertStatus(http.StatusOK)
 	fmt.Println("health: actuator probes UP on", actuatorAddr)
 
 	if err := telemetry.AssertMetrics("http://"+actuatorAddr+"/metrics", "bigcache_operation_total"); err != nil {

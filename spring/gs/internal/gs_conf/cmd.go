@@ -29,9 +29,10 @@ import (
 // for command-line options if needed.
 const CommandArgsPrefix = "GS_ARGS_PREFIX"
 
-// extractCmdArgs extracts command-line parameters as key-value pairs.
+// SplitCmdArgs separates Go-Spring command-line properties from the
+// application's own arguments.
 //
-// Supported formats:
+// Supported property forms:
 //
 //	<prefix> key=value
 //	<prefix> key              (defaults to "true")
@@ -39,14 +40,14 @@ const CommandArgsPrefix = "GS_ARGS_PREFIX"
 //	<prefix>key               (defaults to "true")
 //
 // The default prefix is "-D", which can be overridden by the
-// environment variable `GS_ARGS_PREFIX`.
-//
-// Arguments that do not match the configured prefix are ignored.
-func extractCmdArgs() (*flatten.Properties, error) {
+// environment variable `GS_ARGS_PREFIX`. Arguments that do not match the
+// configured prefix are returned unchanged in rest, in their original order.
+func SplitCmdArgs() (*flatten.Properties, []string, error) {
 
 	p := flatten.NewProperties(nil)
+	rest := make([]string, 0)
 	if len(os.Args) <= 1 {
-		return p, nil
+		return p, rest, nil
 	}
 
 	// Determine the option prefix.
@@ -61,7 +62,7 @@ func extractCmdArgs() (*flatten.Properties, error) {
 		if cmdArgs[i] == option {
 			// separated form: <prefix> key=value
 			if i+1 >= len(cmdArgs) {
-				return nil, errutil.Explain(nil, "cmd option %s requires an argument", option)
+				return nil, rest, errutil.Explain(nil, "cmd option %s requires an argument", option)
 			}
 			i++
 			str = cmdArgs[i]
@@ -70,19 +71,20 @@ func extractCmdArgs() (*flatten.Properties, error) {
 			str = s
 		} else {
 			// not a Go-Spring command-line option
+			rest = append(rest, cmdArgs[i])
 			continue
 		}
 		if str = strings.TrimSpace(str); str == "" {
-			return nil, errutil.Explain(nil, "cmd option %s requires an argument", option)
+			return nil, rest, errutil.Explain(nil, "cmd option %s requires an argument", option)
 		}
 		ss := strings.SplitN(str, "=", 2)
 		if strings.TrimSpace(ss[0]) == "" {
-			return nil, errutil.Explain(nil, "cmd option %s has empty key", option)
+			return nil, rest, errutil.Explain(nil, "cmd option %s has empty key", option)
 		}
 		if len(ss) == 1 {
 			ss = append(ss, "true")
 		}
 		p.Set(ss[0], ss[1])
 	}
-	return p, nil
+	return p, rest, nil
 }

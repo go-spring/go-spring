@@ -31,7 +31,7 @@ import (
 // those; a metric with no such sample contributes zero.
 func Sum(body, metric string, want map[string]string) float64 {
 	var total float64
-	for _, sample := range Samples(body, metric, want) {
+	for _, sample := range samples(body, metric, want) {
 		total += sample.Value
 	}
 	return total
@@ -40,20 +40,20 @@ func Sum(body, metric string, want map[string]string) float64 {
 // Has reports whether body holds at least one sample of metric whose labels
 // carry all of want.
 func Has(body, metric string, want map[string]string) bool {
-	return len(Samples(body, metric, want)) > 0
+	return len(samples(body, metric, want)) > 0
 }
 
-// Sample is one exposition line: its labels as written, and its value.
-type Sample struct {
+// sample is one exposition line: its labels as written, and its value.
+type sample struct {
 	Labels string
 	Value  float64
 }
 
-// Samples returns the samples of metric whose labels carry all of want,
+// samples returns the samples of metric whose labels carry all of want,
 // written as `key="value"`. A line whose value does not parse to a finite
 // number is skipped.
-func Samples(body, metric string, want map[string]string) []Sample {
-	var out []Sample
+func samples(body, metric string, want map[string]string) []sample {
+	var out []sample
 	for line := range strings.SplitSeq(body, "\n") {
 		line = strings.TrimPrefix(line, " ") // OpenMetrics-style indentation
 		rest, ok := strings.CutPrefix(line, metric)
@@ -75,7 +75,7 @@ func Samples(body, metric string, want map[string]string) []Sample {
 		if err != nil || math.IsNaN(v) || math.IsInf(v, 0) {
 			continue
 		}
-		out = append(out, Sample{Labels: labels, Value: v})
+		out = append(out, sample{Labels: labels, Value: v})
 	}
 	return out
 }

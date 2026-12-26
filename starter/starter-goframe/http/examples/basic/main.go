@@ -115,7 +115,7 @@ const (
 )
 
 func main() {
-	smoke.Run(runTest, "curl http://127.0.0.1:18080/hello && curl 'http://127.0.0.1:18080/greet?name=Go-Spring'")
+	smoke.Run(runTest)
 
 	// smoke.Run returns after the container has shut down. The listener must be
 	// gone by then, not just the goroutine.

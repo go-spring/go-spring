@@ -209,7 +209,7 @@ slow-threshold / service-name/scheme/discovery — are in
 
 | Key | Type | Default | Behavior / interactions | Misconfiguration consequence |
 |-----|------|---------|-------------------------|------------------------------|
-| `user` | string | — | DSN user part. **Required** (no expr validation; empty user yields `":pass@..."` and a driver auth error). | Auth failure at startup ping. |
+| `user` | string | — | DSN user part. **Required** (no expr validation; empty user yields `":pass@..."` and a driver auth error). | Auth failure on the first query (or the startup probe with `ping=true`). |
 | `password` | string | — | DSN password part. **Required**, no URL-escaping applied (go-sql-driver requires percent-encoding of `:` `/` etc. — escape it yourself). | Auth failure; a password with special chars breaks parsing unless escaped. |
 | `db` | string | — | Database name. **Required.** | `No database selected` on first query (ping passes — ping doesn't touch the db). |
 | `addr` | string | — | `host:port` inside `tcp(...)`. Required **unless** `service-name` is set. ⚠ In discovery mode `addr` is dead — the seed endpoint resolved from discovery replaces it. | Empty with no `service-name` → build error `one of addr or service-name must be set`. |

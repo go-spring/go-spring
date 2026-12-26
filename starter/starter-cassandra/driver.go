@@ -42,7 +42,7 @@ import (
 // — not the raw *gocql.Session, so a driver takes part in the type the rest of
 // the ecosystem sees and future wrapper capabilities are reachable from it. It
 // returns the client COMPLETE: the wrapper derives its service label from the
-// Config it is handed; center carries the container's facilities (see
+// Config it is handed; runtime carries the container's facilities (see
 // [outbound.Runtime]), which [NewClient] applies while building. Nothing
 // patches the client afterwards.
 //
@@ -53,7 +53,7 @@ import (
 // probe performed here would run before that, and would duplicate the one
 // [HealthCheck] policy the starter and the Actuator indicator share.
 //
-// center is one object rather than a parameter per capability so this interface
+// runtime is one object rather than a parameter per capability so this interface
 // — which every company driver implements — stays stable as capabilities are
 // added. A driver that has no use for one of its authorities simply ignores it.
 //
@@ -81,7 +81,7 @@ type DefaultDriver struct{}
 // configuration. It owns full session assembly — hosts, proxy address
 // translation, PasswordAuthenticator, consistency level, timeouts, TLS — but
 // not the startup probe, which is the
-// starter's lifecycle concern (see newClient in starter.go). center is handed
+// starter's lifecycle concern (see newClient in starter.go). runtime is handed
 // straight to [NewClient], so the returned client is complete.
 func (DefaultDriver) CreateClient(ctx context.Context, name string, config Config, runtime *outbound.Runtime) (*Client, error) {
 	// conf.Bind has already validated a bound entry; a hand-built Config

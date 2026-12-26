@@ -73,6 +73,12 @@
 //
 //	gs.Provide(func(shared *service.ServiceConf) Server { return &apiServer{shared} }, gs.TagArg("?")).Name("go-zero-zrpc")
 //
+// A bare gs.TagArg("?") binds to the first parameter; when the constructor has
+// other parameters before shared, mark its position with gs.IndexArg:
+//
+//	gs.Provide(func(g *Greeter, shared *service.ServiceConf) Server { ... },
+//		gs.IndexArg(1, gs.TagArg("?"))).Name("go-zero-zrpc")
+//
 // The lifecycle contract is the starter's: [ServerStarter.Run] starts the
 // server after the readiness signal, [ServerStarter.Stop] runs go-zero's
 // shutdown phase. Never branch on the name a Server bean is handed;

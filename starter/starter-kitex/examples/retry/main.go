@@ -112,7 +112,7 @@ func retryPolicy() retry.Policy {
 }
 
 func main() {
-	smoke.Run(runTest, "The retry server listens on 127.0.0.1:8890; follow the README commands in another terminal.")
+	smoke.Run(runTest)
 }
 
 // runTest self-asserts the retried call and the same call without a policy.

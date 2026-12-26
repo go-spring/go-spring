@@ -34,7 +34,6 @@ import (
 	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/cloud/smoke"
 	"go-spring.org/cloud/smoke/telemetry"
-	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	StarterKratosHTTP "go-spring.org/starter-kratos/http"
 	"go.opentelemetry.io/otel"
@@ -96,7 +95,7 @@ type Observer struct{ calls int }
 
 func main() {
 	setup()
-	smoke.Run(runTest, "curl -i http://127.0.0.1:18231/greet")
+	smoke.Run(runTest)
 }
 
 // setup installs the OTel globals the kratos middleware reads: a tracer
@@ -151,7 +150,7 @@ func runTest(ctx context.Context, ts *struct {
 
 	// The metrics middleware recorded the call into the counter.
 	var rm metricdata.ResourceMetrics
-	if err := metricReader.Collect(log.RootFields(), &rm); err != nil {
+	if err := metricReader.Collect(ctx, &rm); err != nil {
 		smoke.Fail("collect metrics: %v", err)
 	}
 	n := telemetry.SumCounter(rm, reqCount)

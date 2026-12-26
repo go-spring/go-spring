@@ -9,9 +9,9 @@
 路由即普通的函数组合。
 
 路由完全通过 `spring.gateway.routes.<id>` 配置声明，并且**支持热更新**——任何标准的
-配置刷新（`starter-config-file` 卷监听、`starter-config-nacos` 等）都会重建已编译的路由
-表，无需任何网关专属机制。编译失败的路由会保留上一份路由表，因此一次错误的改动绝不会
-让网关宕机。
+配置刷新（`starter-config-file` 卷监听、`starter-config-nacos` 等）都会重新绑定路由，
+无需任何网关专属机制。每条路由在请求走到它、且原始值变了时才重新编译；编译失败的路由
+保留上一次编译成功的版本（如果有），其他路由不受影响，因此一次错误的改动绝不会让网关宕机。
 
 上游分为**直连**（`http(s)://host:port`）与**服务发现**（`lb://<service>`）两类，后者复用
 `cloud/discovery` + `cloud/governance/dataplane/outbound/loadbalance`。转发经由 `cloud/governance/dataplane/outbound/resilience` 完成重试／熔断／
@@ -124,8 +124,8 @@ spring.gateway.routes.api.upstream.target=http://127.0.0.1:19000
 
 ## 高级特性
 
-* **热更新** —— 路由通过 `gs.Dync` map 绑定；任何配置刷新都会在下一次请求时重建已编译路由
-  表。编译失败的路由会被拒绝，上一份路由表继续服务。
+* **热更新** —— 路由通过 `gs.Dync` map 绑定；每条路由在请求走到它、且原始值变了时才重新
+  编译。编译失败的路由保留上一次编译成功的版本（如果有），其他路由不受影响。
 * **TLS / mTLS** —— 设置 `spring.gateway.server.tls.enabled=true` 并配 `cert-file`/`key-file`；
   再加 `ca-file` 即开启双向 TLS（客户端必须出示证书）。
 * **优雅停机** —— 网关是 `gs.Server`，因此提前监听（端口冲突在启动即失败）、就绪后才对外
@@ -143,9 +143,9 @@ spring.gateway.routes.api.upstream.target=http://127.0.0.1:19000
 
 ## 设计说明
 
-* **路由走 warmup 而非 eager 编译。** `FilterWrapper` map 在构造之后才有值，
-  因此编译发生在 server 的 `warmup()` 里；坏路由仍在启动时失败，只是比构造期
-  稍晚一点。
+* **路由在路由表 bean 的 `Init` 里编译（字段注入之后）。** `FilterWrapper` map
+  在构造之后才有值，因此编译等到 bean 的 `Init` 钩子（字段注入后、server 启动前）；
+  坏路由在那里就让启动失败，与是否配置 `spring.gateway.server.addr` 无关。
 * **路由 map 的默认值必须为空。** 写 `${routes:=}`，**不要**写 `${routes:={}}`
   ——bind 层会拒绝非空 map 默认值。
 * **`lb://` 复用共享的客户端栈。** 服务发现与负载均衡来自 `cloud/discovery` +

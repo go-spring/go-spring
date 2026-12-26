@@ -28,7 +28,7 @@ change, not a business-code rewrite.
 | `DeadLetter(h, dlq, suffix, RetryPolicy)` | After retries are exhausted, publishes to `topic+suffix` (e.g. `"orders"` + `".dlq"`) and acks the original. The copy keeps the original headers plus `x-dlq-error` / `x-dlq-retries` / `x-dlq-key`. If the DLQ publish itself fails, the original error is returned — losing a dead letter is worse than redelivering. |
 | `Recover(h)` | Converts a panicking handler into an error so one bad message cannot kill the delivery loop. |
 | `Recorder` / `NewRecorder()` | The in-package `Publisher` for tests: records every publish per topic (`Topics`, `Messages`) and delivers nothing. `Fail(err)` makes publishes fail so retry / dead-letter paths can be exercised. It is a publisher stand-in, not a broker — delivery semantics have no representation here. |
-| `NewMessageID()` / `HeaderMessageID` | A fresh 32-hex id + the reserved header it goes in. At-least-once delivery makes consumer-side de-duplication a must; key it on this id. Driver publishers auto-stamp it via `EnsureMessageID` when absent. |
+| `NewMessageID()` / `HeaderMessageID` | A fresh 32-hex id + the reserved header it goes in. At-least-once delivery makes consumer-side de-duplication a must; key it on this id. Driver publishers auto-stamp it when absent. |
 
 Broker starters (`starter-nats`, `starter-kafka`, `starter-pulsar`,
 `starter-rabbitmq`, `starter-mqtt`, `starter-rocketmq`) each expose a

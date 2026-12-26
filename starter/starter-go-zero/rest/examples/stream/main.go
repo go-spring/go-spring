@@ -79,7 +79,7 @@ func events(w http.ResponseWriter, _ *http.Request) {
 }
 
 func main() {
-	smoke.Run(runTest, "curl -N -H 'Accept: text/event-stream' http://127.0.0.1:8888/events")
+	smoke.Run(runTest)
 }
 
 // The parameter is what the self-test is given: the address the

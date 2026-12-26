@@ -21,6 +21,8 @@ import (
 	"strconv"
 	"time"
 
+	"go-spring.org/cloud/discovery"
+	"go-spring.org/cloud/governance/dataplane/outbound/connpool"
 	"go-spring.org/cloud/governance/dataplane/outbound/resilience"
 	"go-spring.org/cloud/security"
 	"go-spring.org/stdlib/errutil"
@@ -35,8 +37,14 @@ const (
 // Config defines one IoTDB client instance.
 type Config struct {
 	// Driver names the [Driver] bean that assembles this instance's client,
-	// selected by bean name. Empty means the single Driver bean in the container.
-	Driver string `value:"${driver:=}"`
+	// selected by bean name. An entry that does not set it inherits the
+	// family-level `spring.iotdb.default-driver` (set once for every entry — the
+	// form an organization's baseline uses for "all our instances share a
+	// driver"); an empty value means the single Driver bean in the container —
+	// fine while the bundled [DefaultDriver] is the only one, an error once the
+	// application contributes its own. Naming a bean that does not exist fails
+	// construction.
+	Driver string `value:"${driver:=${spring.iotdb.default-driver:=}}"`
 
 	// Model selects the IoTDB data model: "table" (the default) or "tree". The
 	// table model uses the relational table SQL dialect and the table session
@@ -44,17 +52,31 @@ type Config struct {
 	Model string `value:"${model:=table}" expr:"$ == 'table' || $ == 'tree'"`
 
 	// Host is the RPC host of a standalone server. Set Host and Port, or
-	// NodeUrls; the two address forms are mutually exclusive.
+	// NodeURLs; the two address forms are mutually exclusive.
 	Host string `value:"${host:=}"`
 
-	// Port is the RPC port of a standalone server. Ignored when NodeUrls is set.
-	Port int `value:"${port:=6667}" expr:"$ > 0 && $ < 65536"`
+	// Port is the RPC port of a standalone server. Ignored when NodeURLs is set.
+	Port int `value:"${port:=6667}" expr:"$ >= 0 && $ < 65536"`
 
-	// NodeUrls lists RPC endpoints ("host:port") for a cluster or double-live
+	// NodeURLs lists RPC endpoints ("host:port") for a cluster or double-live
 	// deployment. The client tries them in order; IPv6 endpoints use the
-	// bracketed form. Each port must be a number from 1 to 65535. Set NodeUrls
+	// bracketed form. Each port must be a number from 1 to 65535. Set NodeURLs
 	// instead of Host: the two forms are mutually exclusive.
-	NodeUrls []string `value:"${node-urls:=}"`
+	NodeURLs []string `value:"${node-urls:=}"`
+
+	// Addressing routes the entry through service discovery instead of the fixed
+	// address forms above. ServiceName names the service to resolve and Discovery
+	// cites the backend bean; the driver resolves the endpoint snapshot at
+	// construction and seeds the native pool with those RPC endpoints. Mesh mode
+	// ignores ServiceName: the sidecar owns discovery and the fixed address is
+	// dialed. See discovery.Addressing for the shared contract.
+	discovery.Addressing
+
+	// Scheme narrows discovery to endpoints of one transport scheme (e.g. "tls").
+	// Empty (the default) returns every scheme; set it when a service exposes
+	// both plain and secure instances and this client should reach only one.
+	// Only consulted when ServiceName is set.
+	Scheme string `value:"${scheme:=}"`
 
 	// Username is the IoTDB user. Username and Password must be set together;
 	// both empty means anonymous access.
@@ -101,6 +123,12 @@ type Config struct {
 	// report.
 	Health bool `value:"${health:=true}"`
 
+	// RetryWrites lifts the no-retry guard on Insert and Exec. Off by default:
+	// a governance retry re-runs the call as a new request, so a write whose
+	// reply was lost may execute twice. Turn it on only for writes made
+	// idempotent by the caller, and own that guarantee.
+	RetryWrites bool `value:"${retry-writes:=false}"`
+
 	// The embedded [resilience.TimeoutRetry] is this instance's static
 	// timeout/retry baseline, seeded into the governance channel at
 	// construction. A pushed rule wins. An unset timeout or connect-timeout leg
@@ -109,10 +137,13 @@ type Config struct {
 	resilience.TimeoutRetry
 }
 
-// PoolSettings configures the native session pool of one IoTDB client.
+// PoolSettings configures the native session pool of one IoTDB client: the
+// shared [connpool.Settings] block plus the few native knobs it has no
+// counterpart for. MaxActive maps to the pool's session ceiling; MaxIdle and
+// MaxLifetime are accepted for a shared pool baseline and ignored by the
+// native pool.
 type PoolSettings struct {
-	// MaxSize is the maximum number of sessions the pool holds.
-	MaxSize int `value:"${max-size:=10}" expr:"$ > 0"`
+	connpool.Settings
 
 	// ConnectionTimeout is the transport connection timeout the client library
 	// applies when it opens a standalone session. The cluster (node-urls) session
@@ -126,19 +157,21 @@ type PoolSettings struct {
 	Compression bool `value:"${compression:=false}"`
 }
 
-// Validate enforces the cross-field rules the tag expressions cannot express.
-// It is called when the configuration is bound and again by the default driver
-// for a hand-built Config.
+// Validate enforces the cross-field rules the tag expressions cannot express,
+// and mirrors the single-field bounds in the expr tags so a hand-built Config
+// (which skips the binder) gets the same checks. It is called when the
+// configuration is bound and again by the default driver for a hand-built
+// Config.
 func (c Config) Validate() error {
 	switch c.Model {
 	case ModelTable, ModelTree:
 	default:
 		return errutil.Explain(nil, "iotdb: model must be %q or %q, got %q", ModelTable, ModelTree, c.Model)
 	}
-	if c.Host == "" && len(c.NodeUrls) == 0 {
-		return errutil.Explain(nil, "iotdb: address is required: set host/port or node-urls")
+	if c.Host == "" && len(c.NodeURLs) == 0 && c.ServiceName == "" {
+		return errutil.Explain(nil, "iotdb: address is required: set host/port, node-urls or service-name")
 	}
-	if c.Host != "" && len(c.NodeUrls) > 0 {
+	if c.Host != "" && len(c.NodeURLs) > 0 {
 		return errutil.Explain(nil, "iotdb: host/port and node-urls are mutually exclusive")
 	}
 	if c.Host != "" {
@@ -149,7 +182,7 @@ func (c Config) Validate() error {
 			return errutil.Explain(nil, "iotdb: port must be between 1 and 65535, got %d", c.Port)
 		}
 	}
-	for _, raw := range c.NodeUrls {
+	for _, raw := range c.NodeURLs {
 		host, port, err := net.SplitHostPort(raw)
 		if err != nil {
 			return errutil.Explain(err, "iotdb: invalid node-urls entry %q", raw)
@@ -180,8 +213,8 @@ func (c Config) Validate() error {
 	if c.PingTimeout <= 0 {
 		return errutil.Explain(nil, "iotdb: ping-timeout must be positive")
 	}
-	if c.Pool.MaxSize <= 0 {
-		return errutil.Explain(nil, "iotdb: pool.max-size must be positive, got %d", c.Pool.MaxSize)
+	if c.Pool.MaxActive <= 0 {
+		return errutil.Explain(nil, "iotdb: pool.max-active must be positive, got %d", c.Pool.MaxActive)
 	}
 	if c.Pool.ConnectionTimeout <= 0 {
 		return errutil.Explain(nil, "iotdb: pool.connection-timeout must be positive")
@@ -195,8 +228,8 @@ func (c Config) Validate() error {
 // serviceAddress names an instance for logs and governance: the first node URL
 // for a cluster, or host:port for a standalone server.
 func serviceAddress(c Config) string {
-	if len(c.NodeUrls) > 0 {
-		return c.NodeUrls[0]
+	if len(c.NodeURLs) > 0 {
+		return c.NodeURLs[0]
 	}
 	return net.JoinHostPort(c.Host, strconv.Itoa(c.Port))
 }

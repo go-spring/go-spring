@@ -122,7 +122,7 @@ const maxIntrospectionCache = 4096
 // authorization server is briefly unavailable — so misconfiguration surfaces
 // on the first request, as an introspection error.
 func newOpaqueValidator(c OpaqueConfig) (*OpaqueValidator, error) {
-	tlsCfg, err := c.TLS.BuildClient()
+	tr, err := c.TLS.BuildClientTransport()
 	if err != nil {
 		return nil, errutil.Explain(err, "oauth2-resourceserver: tls")
 	}
@@ -141,12 +141,7 @@ func newOpaqueValidator(c OpaqueConfig) (*OpaqueValidator, error) {
 	if c.Timeout <= 0 {
 		c.Timeout = 3 * time.Second
 	}
-	v := &OpaqueValidator{cfg: c, client: &http.Client{Timeout: c.Timeout}, cache: map[[32]byte]cachedIntrospection{}}
-	if tlsCfg != nil {
-		tr := http.DefaultTransport.(*http.Transport).Clone()
-		tr.TLSClientConfig = tlsCfg
-		v.client.Transport = tr
-	}
+	v := &OpaqueValidator{cfg: c, client: &http.Client{Timeout: c.Timeout, Transport: tr}, cache: map[[32]byte]cachedIntrospection{}}
 	switch {
 	case c.ClientSecret == "" || c.ClientAuthMethod == "none":
 		v.style = authStyleNone

@@ -58,19 +58,19 @@ func Verify(metricsURL, marker, service string) error {
 		return err
 	}
 	fmt.Printf("observability: metrics (%s) exposed on %s\n", marker, metricsURL)
-	if !OTelProfileActive() {
+	if !otelProfileActive() {
 		return nil
 	}
-	if err := AssertJaegerTraces(service); err != nil {
+	if err := assertJaegerTraces(service); err != nil {
 		return err
 	}
 	fmt.Printf("observability: traces found in Jaeger for service %q\n", service)
 	return nil
 }
 
-// OTelProfileActive reports whether GS_SPRING_PROFILES_ACTIVE enables the
+// otelProfileActive reports whether GS_SPRING_PROFILES_ACTIVE enables the
 // "otel" profile (supports comma-separated profile lists such as "dev,otel").
-func OTelProfileActive() bool {
+func otelProfileActive() bool {
 	for p := range strings.SplitSeq(os.Getenv("GS_SPRING_PROFILES_ACTIVE"), ",") {
 		if strings.TrimSpace(p) == "otel" {
 			return true
@@ -101,14 +101,14 @@ func AssertMetrics(metricsURL, marker string) error {
 	return fmt.Errorf("smoke: %s did not expose %q: %w", metricsURL, marker, lastErr)
 }
 
-// AssertJaegerTraces flushes the global TracerProvider and checks DefaultJaegerURL
+// assertJaegerTraces flushes the global TracerProvider and checks DefaultJaegerURL
 // for at least one trace belonging to service.
-func AssertJaegerTraces(service string) error {
-	return AssertJaegerTracesAt(DefaultJaegerURL, service)
+func assertJaegerTraces(service string) error {
+	return assertJaegerTracesAt(DefaultJaegerURL, service)
 }
 
-// AssertJaegerTracesAt is AssertJaegerTraces against an explicit Jaeger base URL.
-func AssertJaegerTracesAt(jaegerURL, service string) error {
+// assertJaegerTracesAt is assertJaegerTraces against an explicit Jaeger base URL.
+func assertJaegerTracesAt(jaegerURL, service string) error {
 	if flusher, ok := otel.GetTracerProvider().(interface{ ForceFlush(context.Context) error }); ok {
 		ctx, cancel := context.WithTimeout(log.RootFields(), 5*time.Second)
 		err := flusher.ForceFlush(ctx)

@@ -24,7 +24,6 @@ import (
 
 	"go-spring.org/cloud/messaging"
 	"go-spring.org/cloud/smoke"
-	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	_ "go-spring.org/starter-nats/consumer"
 	StarterNATSProducer "go-spring.org/starter-nats/producer"
@@ -77,7 +76,7 @@ func init() {
 func main() {
 	gs.Provide(&Service{}).As[gs.Rooter]()
 
-	smoke.Run(runTest, "Follow the README commands in another terminal.")
+	smoke.Run(runTest)
 }
 
 func runTest(ctx context.Context, ts *struct {
@@ -90,7 +89,7 @@ func runTest(ctx context.Context, ts *struct {
 	// Feature 1: core pub/sub through the messaging outbound bean; the consumer
 	// server delivers to the single handler with the topic it came from.
 	{
-		if err := s.Main.Publish(log.RootFields(), "demo.pubsub", &messaging.Message{Payload: []byte("hello")}); err != nil {
+		if err := s.Main.Publish(ctx, "demo.pubsub", &messaging.Message{Payload: []byte("hello")}); err != nil {
 			smoke.Fail("publish failed: %v", err)
 		}
 		select {
@@ -108,7 +107,7 @@ func runTest(ctx context.Context, ts *struct {
 	{
 		const n = 10
 		for i := 0; i < n; i++ {
-			if err := s.Work.Publish(log.RootFields(), "demo.queue", &messaging.Message{Payload: []byte("job")}); err != nil {
+			if err := s.Work.Publish(ctx, "demo.queue", &messaging.Message{Payload: []byte("job")}); err != nil {
 				smoke.Fail("queue publish failed: %v", err)
 			}
 		}

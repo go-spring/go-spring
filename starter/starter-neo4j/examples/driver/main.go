@@ -59,7 +59,7 @@ func (s *Service) query(ctx context.Context, cypher string, params map[string]an
 func main() {
 	gs.Provide(&Service{}).As[gs.Rooter]()
 
-	smoke.Run(runTest, "the driver smoke runs once on startup and exits.")
+	smoke.Run(runTest)
 }
 
 func runTest(ctx context.Context, ts *struct {

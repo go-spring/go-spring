@@ -47,16 +47,23 @@ spring.transaction.saga.store=gorm
 spring.transaction.tcc.store=gorm
 ```
 
-任一键命中都会注册本 Store,一份实现同时服务两种模式。构造时会调用
-`db.AutoMigrate(&transactionLogRow{})`,建表失败即快速失败。表名固定为
-`transaction_logs`,不受 gorm 复数化规则影响。
+任一键命中都会注册本 Store,一份实现同时服务三种模式。构造时会调用
+`Migrate(db)`(即 `db.AutoMigrate(&transactionLogRow{})`),建表失败即快速失败。
+表名固定为 `transaction_logs`,不受 gorm 复数化规则影响。
+
+自行选择数据库的应用(例如 AT 按调用点选库)可以直接构造同一份 store:
+
+```go
+if err := tgorm.Migrate(db); err != nil { ... }
+gs.Provide(func() transaction.Store { return tgorm.NewGormStore(db) })
+```
 
 ## Schema
 
 | 列名           | 类型   | 说明                                          |
 | -------------- | ------ | --------------------------------------------- |
 | `id`           | 主键   | 实例 id                                       |
-| `mode`         | 主键   | `saga` / `tcc`,与 `id` 组成复合主键           |
+| `mode`         | 主键   | `saga` / `tcc` / `at`,与 `id` 组成复合主键    |
 | `method`       | string | 通过 `Registry.Lookup` 重建步骤/参与者         |
 | `status`       | int    | 建索引;模型自己的状态枚举,Store 不解释        |
 | `in_progress`  | string | 当前正在执行的步骤/参与者                      |

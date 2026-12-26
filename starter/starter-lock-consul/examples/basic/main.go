@@ -39,7 +39,7 @@ func main() {
 	// root bean to keep it in the container graph.
 	gs.Provide(&Service{}).As[gs.Rooter]()
 
-	smoke.Run(runTest, "Follow the README commands in another terminal.")
+	smoke.Run(runTest)
 }
 
 func runTest(ctx context.Context, ts *struct {

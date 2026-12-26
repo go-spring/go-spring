@@ -57,11 +57,11 @@ func init() {
 		p = flatten.WithoutMapKeys(p, "spring.neo4j", []string{"default-driver"})
 		return conf.BindEach(p, "${spring.neo4j}", func(name string, c Config) error {
 			// newClient reads the authorities off the injected runtime and hands the
-			// center straight to the driver, which passes it to [NewClient] — so the
+			// runtime straight to the driver, which passes it to [NewClient] — so the
 			// client is assembled complete in one step. The wrapper bean owns the
 			// resulting resilience executor and Destroy tears it down. The entry's
 			// ${discovery} label is bound directly on the config (there is no family-wide
-			// fallback); the driver resolves it against the center's discovery directory.
+			// fallback); the driver resolves it against the runtime's discovery directory.
 			// The Driver param (index 3) is selected by the entry's ${driver} key: unset
 			// → the single Driver bean (an error when more than one is registered — then
 			// name the one to use); set → that bean name, and naming a bean that does not
@@ -107,7 +107,7 @@ func init() {
 //
 // When in-process discovery applies (a service name is set and the process is
 // not in mesh mode), the driver builds a Resolver against the backend the
-// entry's ${discovery} label names, looked up in the center's discovery
+// entry's ${discovery} label names, looked up in the runtime's discovery
 // directory, picks one eligible endpoint, and splices its address into the URI
 // host. That is seed resolution, not client-side load balancing: the driver
 // builds one pool over the seed and owns every later server choice through its
@@ -122,11 +122,11 @@ func init() {
 // The entry's ${discovery} label is bound directly on the config (there is no
 // family-wide fallback); the driver resolves the backend it names itself.
 //
-// center is the runtime — the family's sole injection point. The ctor
-// hands the center straight to the driver, which passes it to [NewClient] — so
-// the client is assembled complete in one step, with the resilience manager
-// required: the container supplies it via the runtime, so a center
-// without one fails at construction.
+// runtime carries the container's facilities — the family's sole injection
+// point. The ctor hands it straight to the driver, which passes it to
+// [NewClient] — so the client is assembled complete in one step, with the
+// resilience manager required: the container supplies it via the runtime, so a
+// runtime without one fails at construction.
 func newClient(ctx *gs.ContextProvider, name string, c Config, d Driver, runtime *outbound.Runtime) (*Client, error) {
 	displayURI := netutil.RedactURL(c.URI)
 	log.Debug(ctx.Context, log.TagAppDef, "creating neo4j client", func() []log.Field {

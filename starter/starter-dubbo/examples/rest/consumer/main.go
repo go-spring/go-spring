@@ -106,7 +106,7 @@ func main() {
 		return NewGreetService(cli, client.WithRequestTimeout(3*time.Second))
 	})
 
-	smoke.Run(runTest, "Follow the README commands in another terminal.")
+	smoke.Run(runTest)
 }
 
 // runTest exercises the Greet RPC end-to-end and asserts on the echoed value.

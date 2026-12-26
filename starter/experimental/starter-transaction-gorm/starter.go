@@ -73,10 +73,10 @@ var enabled = gs.Or(
 // *gormcore.DB and returns it as the concrete [GormStore], creating the
 // transaction_logs table if absent (fail-fast on error).
 func newGormStore(_ gormConfig, db *gormcore.DB) (*GormStore, error) {
-	if err := db.AutoMigrate(&transactionLogRow{}); err != nil {
+	if err := Migrate(db.DB); err != nil {
 		log.Error(log.RootFields(), log.TagAppDef, err, "auto-migrate transaction_logs failed")
 		return nil, err
 	}
 	log.Info(log.RootFields(), log.TagAppDef, "create gorm transaction store success")
-	return &GormStore{DB: db.DB}, nil
+	return NewGormStore(db.DB), nil
 }

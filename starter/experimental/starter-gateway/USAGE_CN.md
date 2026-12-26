@@ -129,18 +129,18 @@ gs.Run()
   │            discovery 名、tracing 开关)
   ├─ 字段注入到路由表 bean:Wrappers map[string]FilterWrapper
   │            (autowire "?",compile.go:78)——bean 型 filter 在此解析
-  ├─ GatewayServer.Run(server.go:79):
+  ├─ RouteTable.Init:
   │    1. tbl.warmup() —— 首次编译;初始配置错误直接启动失败
-  │    2. Cfg.TLS.BuildServer() —— 证书文件坏启动失败
-  │    3. net.Listen —— 端口冲突启动失败
-  │    4. <-sig.TriggerAndWait() —— 应用就绪后才开始对外服务
-  ├─ 就绪:health 翻 UP(路由表已编译,metrics.go:150-157)
-  └─ SIGTERM:Stop → http.Server.Shutdown 排空在途请求;
-              RouteTable.Destroy 停掉所有 discovery watch(proxy.go:139)
+  ├─ GatewayServer.Run(server.go:71),仅当配置了 spring.gateway.server.addr:
+  │    1. Cfg.TLS.BuildServer() —— 证书文件坏启动失败
+  │    2. net.Listen —— 端口冲突启动失败
+  │    3. <-sig.TriggerAndWait() —— 应用就绪后才开始对外服务
+  ├─ 就绪:health 翻 UP(路由表已编译,metrics.go:175-187)
+  └─ SIGTERM:Stop → http.Server.Shutdown 排空在途请求
 ```
 
-设计理由(源码注释):编译推迟到 warmup,是因为 `Wrappers` 在构造之后才被字段注入
-(compile.go:76-78);server "先 listen、就绪后再 serve",对齐框架的优雅排空编排
+设计理由(源码注释):编译从构造期推迟到路由表的 `Init`,是因为 `Wrappers` 在构造之后才被
+字段注入(compile.go:88-92);server "先 listen、就绪后再 serve",对齐框架的优雅排空编排
 (server.go:44-46)。
 
 ### 2.2 路由编译管线 —— 每路由精确顺序(compile.go:221-263)
@@ -150,7 +150,7 @@ gs.Run()
 
 1. **Predicate 编译**(`buildPredicates`,predicate.go:29)——每个非空字面量变成一个
    `Predicate`;`headers`/`queries` 键值对畸形或 `after` 非 RFC3339 返回 parse error
-   → 整次重编译中止。
+   → 该路由编译失败。
 2. **Upstream 解析**(`parseUpstream`,compile.go:377)——`lb://svc` 变成 discovery 支撑的
    `Upstream`;其余必须能解析为 `http(s)://host`,否则报错。
 3. **Executor 解析**(compile.go:232)——非空 `resilience.policy` 必须指向
@@ -164,7 +164,7 @@ gs.Run()
 6. **链组装**(compile.go:253-260)——filter 按声明顺序由外向内包住 proxy,再套
    `instrument`(路由 id 写入 context + metrics),启用时最后套 tracing span 包装。
 
-任一阶段出错,已编译的旧表原样保留(keep-last-good,见 §4.3)。
+任一阶段出错只会让该路由编译失败:它保留上一次编译成功的版本(如果有),其他路由不受影响(见 §4.3)。
 
 ### 2.3 一次代理请求逐层走读
 
@@ -201,7 +201,7 @@ gs.Run()
 |-----|------|--------|-------------|----------|
 | `routes` | map `id→RouteRaw` | 空 | **可热更新**(`gs.Dync`,compile.go:52)。每个 `<id>` 是一条路由;id 是 map key,唯一性由结构保证。 | 空 → 网关对一切请求 404(表编译为 0 条路由,仍算 UP)。 |
 | `resilience` | map 名→(忽略) | 空 | **仅名字注册表**:key 是路由可引用的 executor 名;value 是空结构体——策略值在治理规则文档(`spring.governance.*`)下、按 `gateway:<name>` 键控(route.go:114-128)。 | `resilience.<name>.*` 下的子 key 被绑定器静默忽略(遗留兼容)。 |
-| `discovery` | string | "" | `lb://` 路由未配 `upstream.discovery` 时的默认后端。⚠ 两者都缺 → 编译错误(proxy.go:98)。 | 路由编译失败(启动报错 / reload 保留旧表)。 |
+| `discovery` | string | "" | `lb://` 路由未配 `upstream.discovery` 时的默认后端。⚠ 两者都缺 → 编译错误(proxy.go:98)。 | 路由编译失败(启动报错 / 热编辑保留该路由旧版本)。 |
 | `tracing.enabled` | bool | true | 每个匹配请求包一层 gateway server+client span。 | 需 starter-otel 才真实导出;否则静默空操作。 |
 | `health` | bool | true | 贡献 `gateway` 这个 `health.Indicator`（以属性条件实现,非 Config 字段——`gs.OnProperty("spring.gateway.health").HavingValue("true").MatchIfMissing()`）。 | `false` → 网关不出现在 `/readiness`;路由表编译失败将无从上报。 |
 
@@ -221,7 +221,7 @@ gs.Run()
 | *(已移除)* | — | — | `upstream.balancer` 迁到治理:命中 `gateway:<route-id>` 的规则的 `spring.governance.client.loadbalance.services[N].balancer`。策略名未知会被忽略(沿用当前策略),不会让 reload 失败。 | 链路在 push 时整条重建换策略,不需要重载路由表。 |
 | `upstream.discovery` | string | "" | 覆盖顶层 `discovery` 的每路由后端。 | |
 | *(已移除)* | — | — | `upstream.suspend-threshold` / `upstream.suspend-for` 迁到治理:`spring.governance.client.loadbalance.services[N].request-failures` / `.suspend-for`,`suspend-for` 留空回落 tracker 的 5s 默认。 | 僵尸实例(活着但持续失败)在冷却期内不再收流量,不再周期性产出 502。 |
-| `resilience.policy` | string | "" | 必须指向已存在的 `spring.gateway.resilience.<name>` key。⚠ 耦合:未知名字 → `unknown resilience policy` 编译错误(compile.go:236)。 | 启动失败 / reload 保留旧表。 |
+| `resilience.policy` | string | "" | 必须指向已存在的 `spring.gateway.resilience.<name>` key。⚠ 耦合:未知名字 → `unknown resilience policy` 编译错误(compile.go:236)。 | 启动失败 / 热编辑保留该路由旧版本。 |
 
 ⚠ **优先级耦合**:没有任何路由配 `priority` 时,匹配顺序按路由 id 排序(compile.go)。
 改 id 会改变优先级;重叠路径解析到字典序靠前的 id。配 `priority` 可让优先级显式化、
@@ -289,33 +289,36 @@ curl -i :9440/nope                     # 404 Not Found —— 无路由匹配
 
 ### 4.2 热更新路由(免重启)
 
-`spring.gateway.routes` 是 `gs.Dync` 字段(compile.go:52):任何支持刷新的配置源
-(starter-config-file 卷 watch、starter-config-nacos……)换掉 map 后,**下一个请求**惰性
-重编译路由表(`RouteTable.current`,compile.go:116 —— 快路径只有一次原子读 + 指针比较)。
+`spring.gateway.routes` 是 `gs.Dync` 字段(compile.go):任何支持刷新的配置源
+(starter-config-file 卷 watch、starter-config-nacos……)换掉 map 后,每条路由在请求走到它时
+各自应用:用原始 `RouteRaw` 值和上次编译它的值比较,只重新编译变了的那条,不重建整张表。
 
 1. 向在线配置源新增路由:`spring.gateway.routes.ping.predicates.path=/ping/**` +
    `spring.gateway.routes.ping.upstream.target=http://127.0.0.1:19000`。
-2. 触发该源的刷新(文件 watcher mtime / nacos 推送)。无重启,成功时也无日志——新表
-   直接在下一请求生效:`curl -i :9440/ping/anything` → 上游返回 200。
+2. 触发该源的刷新(文件 watcher mtime / nacos 推送)。无重启,成功时也无日志——新路由
+   在请求走到它时编译:`curl -i :9440/ping/anything` → 上游返回 200。
 3. 修改现有路由(如 `stripPrefix(1)` 改 `stripPrefix(2)`)再刷新——上游收到的路径相应变化。
 
 注意:没有刷新源的静态 `app.properties` 永远不会换 map——热更新必须搭配动态配置 starter。
 
-### 4.3 reload 出错保留旧表
+### 4.3 编译出错保留旧路由
 
 注入一条坏路由(parse error),如 `filters=stripPrefix(abc)`、
 `upstream.target=ftp://x` 或 `resilience.policy=nonexistent`:
 
-1. 旧表继续服务:`curl -i :9440/api/orders/42` → 依旧 200。
-2. 新(坏)路由不存在:`curl -i :9440/ping/x` → 404。
-3. 错误高声暴露 —— grep 应用日志:
-   `grep 'route reload failed, keeping previous table'`(compile.go:123,Error 级,tag AppDef)。
-4. 指标递增:`curl -s :9370/metrics | grep gateway_route_reload_errors` → 1。
-5. 坏 map 的指针被采纳(compile.go:125),同一份坏编辑不会每请求重试;修好配置再刷新即
+1. 坏路由之前编译成功的版本(如果有)继续服务:`curl -i :9440/api/orders/42` → 依旧 200。
+2. 从未编译成功过的坏路由在匹配时被跳过(请求落到后续路由;没有路由匹配才 404)。
+3. 其他路由各自照常生效——一条坏路由不会挡住其他路由。
+4. 错误高声暴露 —— grep 应用日志:
+   `grep 'route compile failed'`(Error 级,tag AppDef;有旧版本时文案 `keeping previous route`,
+   否则 `route unavailable`)。
+5. 指标递增,每份新的坏原始值计一次:
+   `curl -s :9370/metrics | grep gateway_route_reload_errors` → 1。
+6. 失败的原始值会记在这条路由上,同一份坏编辑不会每请求重试;修好配置再刷新,下次用到即
    正常重编译。
 
-对比:启动时的**首次**编译失败会终止整个应用(server.go:82)——只有启动后的 reload 才
-keep-last-good。
+对比:启动时的**首次**编译在 `RouteTable.Init` 里校验全部初始路由并让整个应用启动失败——
+只有启动后的编辑才保留该路由的旧版本。
 
 ### 4.4 限流演练
 
@@ -335,9 +338,9 @@ for i in $(seq 1 100); do curl -s -o /dev/null -w '%{http_code}\n' -X POST :9440
 - Span:服务端 span `gateway <route>` 与客户端 span `proxy <route>`,属性
   `http.request.method`、`url.path`、`gateway.route`,结束时再加
   `http.response.status_code` 与 `status`。
-- 健康:`curl :9370/healthz` —— `gateway` 指示器在路由表已编译时 UP(metrics.go:150-157)。
-  `lb://` 路由无存活实例时仍 UP —— 这是每路由的局部问题(503 + Warn 日志),不是整个
-  网关的失败。
+- 健康:`curl :9370/healthz` —— `gateway` 指示器在 warmup 校验完初始路由后 UP。
+  `lb://` 路由无存活实例、或某条路由热编辑编译失败时仍 UP —— 这些是每路由的局部问题
+  (503 + Warn 日志),不是整个网关的失败。
 - trace(配 starter-otel):server span `gateway <routeId>`(带 `gateway.route` 属性)+
   子 client span `proxy <routeId>`;5xx 会把 client span 标为 Error。可在 tracing 后端按
   路由 id 过滤。
@@ -355,8 +358,8 @@ for i in $(seq 1 100); do curl -s -o /dev/null -w '%{http_code}\n' -X POST :9440
 | 症状 | 可能原因 | 处置 |
 |------|----------|------|
 | 网关不监听 | 缺 `spring.gateway.server.addr` | 配上——它是激活 key。只配路由不配它现在会在启动时打 WARN 点名孤儿路由(RouteTable.Init,compile.go)——这些路由不会被服务。 |
-| 启动失败 `route %q: gateway: invalid …` | 初始路由表有 parse error(predicate/upstream/filter) | 修字面量;首次编译按设计即致命(server.go:82)。 |
-| 日志出现 `route reload failed, keeping previous table` | 热编辑坏了;旧表仍在服务 | 修字面量再刷新;观察 `gateway.route_reload_errors`。 |
+| 启动失败 `route %q: gateway: invalid …` | 初始路由表有 parse error(predicate/upstream/filter) | 修字面量;首次编译(`RouteTable.Init`)按设计即致命。 |
+| 日志出现 `route compile failed, keeping previous route` / `route unavailable` | 热编辑坏了;该路由保留上一次编译成功的版本(如果有),其他路由不受影响 | 修字面量再刷新;观察 `gateway.route_reload_errors`。 |
 | 永远 404 | 没有路由断言能匹配(path 拼写错、methods/host/headers 断言拒绝) | 记住按 priority→id 顺序取首个匹配;id 靠后的更具体路由赢不了靠前的重叠路由——配 `priority` 可覆盖。 |
 | `unknown resilience policy` | `resilience.policy` 指向的名字不在 `spring.gateway.resilience` 下 | 把名字加为(无值的)key;策略值来自治理规则文档(`spring.governance.*`)、服务标签 `gateway:<name>`。 |
 | 遗留 `resilience.<name>.max-retries` 等不生效 | 设计如此——value 是空结构体;绑定器忽略子 key(route.go:121-128) | 把策略迁到治理中心,服务标签 `gateway:<name>`。 |

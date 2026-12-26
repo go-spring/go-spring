@@ -30,6 +30,7 @@ import (
 	"go-spring.org/spring/gs/internal/gs"
 	"go-spring.org/spring/gs/internal/gs_app"
 	"go-spring.org/spring/gs/internal/gs_bean"
+	"go-spring.org/spring/gs/internal/gs_conf"
 	"go-spring.org/stdlib/errutil"
 	"go-spring.org/stdlib/goutil"
 )
@@ -123,6 +124,20 @@ func (s *AppStarter) startApp() error {
 	return nil
 }
 
+// Args returns os.Args[1:] with Go-Spring's command-line properties removed
+// ("-D key=value" / "-Dkey=value" / "-D key"; the prefix is overridable with
+// GS_ARGS_PREFIX). Every other argument is returned unchanged and in its
+// original order, ready for the application's own flag parser:
+//
+//	flag.CommandLine.Parse(gs.Args())
+//	gs.Run()
+//
+// gs.Run still reads its properties from os.Args itself.
+func Args() []string {
+	_, rest, _ := gs_conf.SplitCmdArgs()
+	return rest
+}
+
 // Run creates and starts a new application using default settings.
 // Blocks until termination signal is received (SIGINT/SIGTERM).
 func Run() {
@@ -133,7 +148,7 @@ func Run() {
 // through a standard net/http server, and blocks until termination signal is
 // received (SIGINT/SIGTERM) like [Run]. A nil h serves http.DefaultServeMux.
 // The server reads no property: its address is addr, its timeouts are those of
-// starter-http-server's defaults, and TLS, middleware and further servers are
+// starter-http/server's defaults, and TLS, middleware and further servers are
 // that starter's.
 //
 // Example:

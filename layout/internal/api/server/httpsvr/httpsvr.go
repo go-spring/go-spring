@@ -9,7 +9,7 @@ import (
 
 	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/spring/gs"
-	StarterHTTPServer "go-spring.org/starter-http-server"
+	StarterHTTPServer "go-spring.org/starter-http/server"
 )
 
 // ServerConfig carries the middleware sub-configs of this service's Server bean,
@@ -21,7 +21,7 @@ type ServerConfig struct {
 }
 
 func init() {
-	// The stdlib net/http server is starter-http-server's ${spring.http.api};
+	// The stdlib net/http server is starter-http/server's ${spring.http.api};
 	// this package provides the Server bean named after the entry, which
 	// mounts the routes under the middleware chain. The middleware sub-configs
 	// are bound onto the Server bean's constructor.

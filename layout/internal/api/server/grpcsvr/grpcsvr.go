@@ -2,7 +2,7 @@
 // provides the Server bean that builds the "api" instance under
 // ${spring.grpc.api} (see conf/app.properties) on the starter's standard
 // assembly and registers the composed controller on it;
-// starter-grpc-server owns the *grpc.Server and drives startup and graceful
+// starter-grpc/server owns the *grpc.Server and drives startup and graceful
 // shutdown.
 package grpcsvr
 
@@ -12,7 +12,7 @@ import (
 
 	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/spring/gs"
-	StarterGRPCServer "go-spring.org/starter-grpc-server"
+	StarterGRPCServer "go-spring.org/starter-grpc/server"
 )
 
 func init() {

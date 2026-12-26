@@ -58,7 +58,7 @@ var pageTemplate = template.Must(template.New("swagger").Parse(`<!DOCTYPE html>
 // The starter contributes it to the actuator as an endpoint.Endpoint so the
 // actuator auto-mounts it on the management port with no wiring; it is also a
 // plain http.Handler, so an app without the actuator can mount it on its own
-// HTTP server via *gs.HttpServeMux.
+// HTTP server in its Server bean's Build: s.ServeMux.Handle(ui.Path(), ui).
 type UI struct {
 	basePath string
 	specURL  string

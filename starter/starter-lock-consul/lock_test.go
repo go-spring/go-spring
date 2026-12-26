@@ -63,7 +63,7 @@ func TestCtxStopCh_ClosesOnParentDone(t *testing.T) {
 func TestKeyPrefix_DefaultAndApplied(t *testing.T) {
 	// The default prefix is "lock/" (see newConsulLocker); resolved options keep
 	// the starter TTL layered beneath per-call opts.
-	l := &consulLocker{defaults: lock.DefaultOptions{TTL: 20 * time.Second}}
+	l := &consulLocker{defaults: lock.DefaultOptions{TTL: 20 * time.Second}, ctx: context.Background()}
 	o := lock.Resolve(l.defaults)
 	assert.That(t, o.TTL).Equal(20 * time.Second)
 	o = lock.Resolve(l.defaults, lock.WithTTL(2*time.Minute))
@@ -74,7 +74,7 @@ func TestKeyPrefix_DefaultAndApplied(t *testing.T) {
 // loud: api.Lock always starts a session renewer, so silently renewing would be
 // the opposite of what the caller asked for.
 func TestDisabledRenewIsRejected(t *testing.T) {
-	l := &consulLocker{keyPrefix: "lock/"}
+	l := &consulLocker{keyPrefix: "lock/", ctx: context.Background()}
 	_, err := l.Acquire(context.Background(), "jobs", lock.WithRenewInterval(-time.Second))
 	assert.Error(t, err).NotNil()
 	_, _, err = l.TryAcquire(context.Background(), "jobs", lock.WithRenewInterval(-time.Second))
@@ -85,7 +85,7 @@ func TestDisabledRenewIsRejected(t *testing.T) {
 // leaderCh that never fires.
 func TestConsulLockHandleAccessors(t *testing.T) {
 	leaderCh := make(chan struct{})
-	h := newConsulLock(nil, "jobs", "tok-1", leaderCh)
+	h := newConsulLock(context.Background(), nil, "jobs", "tok-1", leaderCh)
 	assert.That(t, h.Key()).Equal("jobs")
 	assert.That(t, h.Token()).Equal("tok-1")
 	select {

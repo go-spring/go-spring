@@ -1,0 +1,24 @@
+name: gs-iotdb-load
+
+services:
+  iotdb:
+    image: apache/iotdb:2.0.10-standalone
+    container_name: iotdb-load
+    command:
+      - bash
+      - -c
+      - |
+        set -e
+        sed -i '/^MEMORY_SIZE=/d' /iotdb/conf/datanode-env.sh
+        printf 'MEMORY_SIZE=768M\n' >> /iotdb/conf/datanode-env.sh
+        sed -i '/^dn_rpc_address=/d' /iotdb/conf/iotdb-system.properties
+        printf 'dn_rpc_address=0.0.0.0\n' >> /iotdb/conf/iotdb-system.properties
+        exec /iotdb/sbin/entrypoint.sh all
+    ports:
+      - "127.0.0.1:16670:6667"
+    healthcheck:
+      test: ["CMD-SHELL", "grep -q 'Congratulations, IoTDB DataNode is set up successfully' /iotdb/logs/log_datanode_all.log"]
+      interval: 5s
+      timeout: 5s
+      retries: 60
+      start_period: 20s

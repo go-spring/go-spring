@@ -116,7 +116,7 @@ func main() {
 	otel.SetTextMapPropagator(propagation.TraceContext{})
 	defer func() { _ = tp.Shutdown(context.Background()) }()
 
-	smoke.Run(runTest, "The observability server listens on spring.kitex.addr; metrics on http://"+metricsAddr+metricsPath+".")
+	smoke.Run(runTest)
 }
 
 // runTest makes a few calls, then reads both observation backends. It is

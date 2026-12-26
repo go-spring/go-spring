@@ -37,9 +37,10 @@ the two heavily overlapping modules `starter-oauth2-resource-server` and
     discovery document.
   - `public-key` / `public-key-file` — a static RSA/ECDSA PEM.
   - `secret` — a shared HMAC secret.
-- **Lazy remote keys** — the JWKS is fetched on the first validation, so an
-  issuer living in this same process (an authorization server mounted next
-  to it) cannot deadlock startup; keys refresh on `jwks-refresh`, and an
+- **Lazy remote keys** — for `jwk-set-uri`, the JWKS is fetched on the first
+  validation, so a JWKS endpoint in this same process cannot deadlock startup;
+  an `issuer-uri` entry still needs its issuer serving at construction, because
+  the discovery document is read there. Keys refresh on `jwks-refresh`, and an
   unknown `kid` triggers a reload (at most once per second) to absorb key
   rotation.
 - **Algorithm-confusion hardening** — HMAC is never accepted for an asymmetric
@@ -137,7 +138,7 @@ Apache License 2.0
 
 ## Design notes
 
-* **A validator, not a middleware stack.** The starter contributes one `security.TokenValidator`; 401-vs-pass-through and authority checks belong to `starter-http-server`'s `Authenticate`/`Authorize`, composed on your own mux.
-* **Discovery is eager, keys are lazy.** The `issuer-uri` discovery document is read at bean construction — a wrong issuer surfaces at startup instead of as a production 401 hunt; the JWKS itself is fetched on first use, so a briefly unavailable issuer does not block startup and a same-process issuer cannot deadlock it.
+* **A validator, not a middleware stack.** The starter contributes one `security.TokenValidator`; 401-vs-pass-through and authority checks belong to `starter-http/server`'s `Authenticate`/`Authorize`, composed on your own mux.
+* **Discovery is eager, keys are lazy.** The `issuer-uri` discovery document is read at bean construction — a wrong issuer surfaces at startup instead of as a production 401 hunt; the JWKS itself is fetched on first use, so a briefly unavailable JWKS endpoint does not block startup and a same-process `jwk-set-uri` endpoint cannot deadlock it; an `issuer-uri` still requires its issuer serving at construction, for the discovery document.
 * **Key rotation needs no restart.** Keys are cached for `jwks-refresh`; an unknown `kid` triggers one reload (at most one per second), and a failed refresh keeps serving the cached keys with a warning, so a short IdP blip does not become a spike of rejections.
 * **One implementation.** JWT verification has a single owner; "just a shared secret, no OAuth2" is its `secret` source, not a separate starter.

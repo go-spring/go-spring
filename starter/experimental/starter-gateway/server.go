@@ -69,12 +69,6 @@ func (s *GatewayServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 // Run listens immediately, then serves after readiness is signaled, aligning the
 // gateway with the framework's graceful-drain orchestration.
 func (s *GatewayServer) Run(ctx context.Context, sig gs.ReadySignal) error {
-	// Compile the route table now that FilterWrapper beans have been injected, so
-	// a bad initial config (unknown filter, missing wrapper bean) fails startup.
-	if err := s.tbl.warmup(); err != nil {
-		return err
-	}
-
 	tlsCfg, err := s.Cfg.TLS.BuildServer()
 	if err != nil {
 		return err

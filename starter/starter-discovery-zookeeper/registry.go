@@ -55,10 +55,12 @@ type instanceValue struct {
 // (ensemble restart, network partition longer than the session timeout), the
 // nodes vanish too — so a monitor goroutine watches the session state and
 // re-creates every registered node once the session is re-established, with
-// exponential backoff. go-zookeeper/zk v1.0.4 exposes no state-change
-// callback, so the monitor polls Conn.State once a second.
+// exponential backoff. Session changes arrive on the event channel returned by
+// zk.Connect; the events are only wake-up signals, the state itself is always
+// read through Conn.State.
 type zkRegistry struct {
 	conn     *zk.Conn
+	events   <-chan zk.Event
 	basePath string
 	acl      []zk.ACL
 
@@ -100,13 +102,16 @@ func (r *zkRegistry) Close() {
 
 // newZookeeperRegistry returns a registry writing through conn (the shared
 // center connection; the ensemble was already probed when conn was built)
-// with c's base path. It does NOT close conn — the owner (zkCenter) does.
-func newZookeeperRegistry(bgCtx context.Context, c ZookeeperConfig, conn *zk.Conn, obs registration.Observer) (*zkRegistry, error) {
+// with c's base path. events is the connection's event channel (the second
+// return of zk.Connect), the session-change signal monitorSession waits on.
+// It does NOT close conn — the owner (zkCenter) does.
+func newZookeeperRegistry(bgCtx context.Context, c ZookeeperConfig, conn *zk.Conn, events <-chan zk.Event, obs registration.Observer) (*zkRegistry, error) {
 	if conn == nil {
 		return nil, errutil.Explain(nil, "discovery-zookeeper: nil zookeeper connection")
 	}
 	r := &zkRegistry{
 		conn:        conn,
+		events:      events,
 		basePath:    strings.TrimRight(c.BasePath, "/"),
 		acl:         zk.WorldACL(zk.PermAll),
 		backoffBase: time.Second,
@@ -265,31 +270,41 @@ func (r *zkRegistry) Deregister(ctx context.Context, reg discovery.Instance) err
 	})
 }
 
-// monitorSession polls the connection state once a second. Leaving
+// monitorSession waits on the connection's session events. Leaving
 // StateHasSession means the session is going away (or already expired) and the
 // ephemeral nodes will vanish with it; returning to StateHasSession after a
-// loss triggers re-creation of every registered node. Re-creating after a mere
-// blip (a reconnect that never expired the session) is harmless: Register
-// replaces the node, so the entry is refreshed rather than duplicated.
+// loss triggers re-creation of every registered node. Events are only the
+// wake-up signal: the state is read through r.state() (Conn.State), so an
+// event's own State is never trusted and a coalesced or repeated event is
+// harmless. Re-creating after a mere blip (a reconnect that never expired the
+// session) is harmless too: Register replaces the node, so the entry is
+// refreshed rather than duplicated.
 func (r *zkRegistry) monitorSession() {
-	ticker := time.NewTicker(time.Second)
-	defer ticker.Stop()
-	degraded := false
+	// Seed from the current state so an initial StateConnecting event during
+	// startup is not reported as a lost session.
+	degraded := r.state() != zk.StateHasSession
 	for {
 		select {
 		case <-r.done:
 			return
-		case <-ticker.C:
+		case ev, ok := <-r.events:
+			if !ok {
+				return
+			}
+			if ev.Type != zk.EventSession {
+				continue
+			}
 			wasDegraded := degraded
-			// Plain assignment, not :=, so degraded carries across ticks.
+			// Plain assignment, not :=, so degraded carries across events.
 			var heal bool
 			degraded, heal = reconcileSession(degraded, r.state())
 			if degraded && !wasDegraded {
-				err := errutil.Explain(nil, "zookeeper session lost in state %s; registered nodes will be re-created", r.state())
+				st := r.state()
+				err := errutil.Explain(nil, "zookeeper session lost in state %s; registered nodes will be re-created", st)
 				log.Error(r.bgCtx, starterTag, err, "zookeeper session lost; registered nodes are gone or going, they will be re-created once the session is re-established",
 					log.String("system", r.obs.System()),
 					log.String("center", r.obs.Center()),
-					log.String("state", r.state().String()))
+					log.String("state", st.String()))
 			}
 			if heal {
 				r.healAll()
@@ -313,6 +328,9 @@ func reconcileSession(degraded bool, st zk.State) (stillDegraded, heal bool) {
 // attempt (the session is not usable yet) is retried with exponential backoff
 // (1s doubling, capped at 1min) until all nodes are back or Close is called.
 func (r *zkRegistry) healAll() {
+	if r.tracked() == 0 {
+		return
+	}
 	backoff := r.backoffBase
 	for {
 		select {
@@ -347,6 +365,14 @@ func (r *zkRegistry) healAll() {
 			backoff = r.backoffCap
 		}
 	}
+}
+
+// tracked reports how many instances are currently registered with this
+// registry, the heal set healAll walks.
+func (r *zkRegistry) tracked() int {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return len(r.regs)
 }
 
 // reRegisterAll re-runs the node-creation step for every tracked instance.

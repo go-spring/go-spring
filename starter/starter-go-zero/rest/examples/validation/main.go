@@ -141,7 +141,7 @@ func greet(w http.ResponseWriter, r *http.Request) {
 const addr = "127.0.0.1:8888"
 
 func main() {
-	smoke.Run(runTest, "curl 'http://127.0.0.1:8888/greet?name=Go-Spring&age=10'")
+	smoke.Run(runTest)
 	smoke.AssertPortClosed(addr)
 	fmt.Println("listener is closed after shutdown")
 }

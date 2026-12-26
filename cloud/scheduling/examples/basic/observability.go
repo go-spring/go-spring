@@ -30,10 +30,8 @@ import (
 // actuator's base URL: runtime metrics at /metrics, stdout traces and
 // stdout trace export and access logs.
 func verifyObservability(base string) {
-	for _, path := range []string{"/health", "/readyz"} {
-		url := base + path
-		smoke.Get(url).AssertStatus(http.StatusOK)
-	}
+	smoke.Get(base + "/health").AssertStatus(http.StatusOK)
+	smoke.Get(base + "/readyz").AssertStatus(http.StatusOK)
 	fmt.Println("health: actuator probes UP at", base)
 
 	if err := telemetry.Verify(base+"/metrics", "go_goroutine_count", "scheduler-example"); err != nil {

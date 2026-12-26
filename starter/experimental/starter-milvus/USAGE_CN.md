@@ -159,16 +159,18 @@ gs.Run()
   ├─ NewClient [client.go:82] 一次组装完拨号 + 守卫 + 治理：
   │   client.NewClient(ctx, {Address, Username, Password, DBName,
   │   DialOptions: guardDialOptions(slot)}) gRPC 拨号（守卫拦截器随拨号装上，
-  │   治理应用之前为透传）
+  │   治理应用之前为透传）；同时用 lazyDialOptions()（无守卫）再建一个 SDK client
+  │   保留为裸探针 client。两个 client 构造期都不拨号：去掉 WithBlock 并用
+  │   DisableConn 跳过 SDK 构造期的 Connect RPC，构造不碰后端；首个 RPC 时才懒建连接
   ├─ 随后定身份并应用治理：
   │   service = ServiceLabel("milvus", addr) →
   │   center.ExecutorFor("milvus", service)——构造期传入的注入 `*outbound.Runtime`
   │   携带 `*resilience.Manager` / `*clientfault.Manager` →（fault 包裹 mgr.ExecutorFor）→
-  │   slot.apply——此后每个 RPC 都过守卫；resilience manager 必填，center 始终存在
-  ├─ 仅 ping=true：fail-fast 探针 HealthCheck（ListCollections 一次），出错 → Destroy()+启动失败
+  │   slot.apply——此后每个业务 RPC 都过守卫；resilience manager 必填，center 始终存在
+  ├─ 仅 ping=true：fail-fast 探针 HealthCheck（在裸探针 client 上 ListCollections 一次），出错 → Destroy()+启动失败
   │   [starter.go:89]——地址/凭据错，进程到不了 "serving"
-  ├─ readiness：指示器周期性重复 HealthCheck（同一个 ListCollections 探针）
-  └─ SIGTERM → Destroy [client.go:94]：exec.Close() 后 o.client.Close() 关闭 gRPC 连接
+  ├─ readiness：指示器周期性重复 HealthCheck（同一个裸 client 上的 ListCollections 探针）
+  └─ SIGTERM → Destroy [client.go:94]：exec.Close() 后受治理与裸两条 gRPC 连接一并关闭
 ```
 
 没有 `Init` 钩子：`newClient` 先把客户端装配完整（拨号 + 守卫 + 治理），随后才探测，
@@ -190,8 +192,9 @@ slot，该 slot 由 `NewClient` 内部创建、用 `center.ExecutorFor("milvus",
 应用并保持私有——它不能出现在导出的签名里（拨号时 dial options 已固定，所以构造器把
 拨号和应用两步一并收进来）——执行器由构造期传入的 `*outbound.Runtime` 携带的
 `*resilience.Manager` 与 `*clientfault.Manager` 构建
-（resilience manager 必填——容器始终提供；治理在客户端构造时即应用，
-所以 `newClient` 的 fail-fast 探针在 slot 应用之后才跑，治理开启时探针本身也过守卫）。
+（resilience manager 必填——容器始终提供）。
+`NewClient` 还会额外拨一条不带守卫拦截器的 SDK 连接并保留为裸探针 client，
+因此 `HealthCheck` 从构造上绕过治理（该裸连接在 `Destroy` 中关闭）。
 拦截器同时是**声明 seam**：
 它在 `exec.Execute` 之前把 RPC 身份放到调用方 ctx 上
 （`chain.WithOperation(ctx, operation(method))`），executor 内的发射器在 Execute
@@ -217,7 +220,7 @@ collection/index/search/insert
 | `username` | string | `""` | 鉴权凭据；集群开鉴权时两半必须成对设置。⚠ 只设 `username` 不设 `password`（或反之）会被静默发送一半。 | 配错 → 首次使用时（`ping=true` 时为启动探针）失败，携带服务端鉴权错误。 |
 | `password` | string | `""` | 见 `username`。 | 见 `username`。 |
 | `ping` | bool | `false` | 启动连通探活：true 时构造期跑一次 `HealthCheck`（一次 `ListCollections`），出错则启动失败，恢复 fail-fast。默认关闭，使尚未就绪的 server 不阻塞启动。 | `ping=true` 且 server 已挂 → 启动报 `milvus: startup probe failed`。 |
-| `ping-timeout` | duration | `1500ms` | `ping` 启动探测的预算：一次拨号 + TLS 握手 + 鉴权 + 一个最简请求。只在握手确实慢时调大；服务端没起来应该关 `ping`，而不是拉长等待。 | 太小 → 握手慢的后端启动失败；太大 → 后端宕机时启动缓慢。 |
+| `ping-timeout` | duration | `1500ms` | `ping` 启动探测的预算：懒建连接 + 鉴权 + 一个最简请求。只在握手确实慢时调大；服务端没起来应该关 `ping`，而不是拉长等待。 | 太小 → 握手慢的后端启动失败；太大 → 后端宕机时启动缓慢。 |
 | `health` | bool | `true` | 本实例是否贡献 `health.Indicator`（名 `milvus:<name>`）供 actuator 就绪/启动探测。置 false 可把该实例排除在聚合健康报告之外。 | `health=false` → `/readyz` 无 `milvus:<name>` 组件。 |
 
 无 `driver` 注册表、无 `mode`（单机/集群是服务端拓扑）、无服务发现、无 otel key

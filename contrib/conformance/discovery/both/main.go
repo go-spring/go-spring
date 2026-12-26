@@ -41,7 +41,7 @@ func newResolver() *resolver { return &resolver{} }
 
 func main() {
 	gs.Provide(newResolver).As[gs.Rooter]()
-	smoke.Run(runTest, "Keeps resolving until it finds an endpoint.")
+	smoke.Run(runTest)
 }
 
 // runTest polls the backend until it returns an endpoint for serviceName,

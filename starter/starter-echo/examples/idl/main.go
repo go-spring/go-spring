@@ -96,7 +96,7 @@ func (greetService) Ticks(_ context.Context, req *greet.TicksReq, out chan<- *ht
 }
 
 func main() {
-	smoke.Run(runTest, "curl -i http://127.0.0.1:8044/greet/Ada")
+	smoke.Run(runTest)
 }
 
 // runTest asserts the three IDL endpoints and the validation the IDL

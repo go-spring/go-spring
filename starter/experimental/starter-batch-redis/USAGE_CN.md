@@ -2,7 +2,7 @@
 
 详细使用参考。概览见 [README_CN.md](README_CN.md)。所有行为声明均对照源码
 （`starter.go`、`config.go`、`redisrepo.go`）与可运行的冒烟示例
-[starter-batch/examples/basic/conf/app.properties](../starter-batch/examples/basic/conf/app.properties)（`example/check.sh`，docker 门控）核对。
+[cloud/experimental/batch/examples/basic](../../../cloud/experimental/batch/examples/basic)（`example/check.sh`，docker 门控）核对。
 批量语义本身（JobExecution / StepExecution、chunk 模型、断点续跑）属于
 `go-spring.org/cloud/experimental/batch`——本文只讲 Redis 后端与 go-spring 接线。
 
@@ -34,8 +34,8 @@ demo/
 ```
 require (
     go-spring.org/spring           v1.3.x
-    go-spring.org/starter-batch    latest
     go-spring.org/starter-batch-redis latest
+    go-spring.org/cloud v0.0.0
     go-spring.org/starter-redigo latest
 )
 ```
@@ -47,7 +47,6 @@ package main
 
 import (
     "go-spring.org/spring/gs"
-    _ "go-spring.org/starter-batch"
     _ "go-spring.org/starter-batch-redis"   // 贡献 Redis JobRepository
     _ "go-spring.org/starter-redigo"      // 贡献 *gredis.Client beans
 )
@@ -66,7 +65,6 @@ import (
     gredis "go-spring.org/cloud/redis"
     "go-spring.org/cloud/experimental/batch"
     "go-spring.org/spring/gs"
-    "go-spring.org/starter-batch"
 )
 
 // reconcileJob 需要活的 client，因此不能写成 batch.Provide(name, steps...)——
@@ -96,13 +94,13 @@ type Progress struct {
 func init() {
     gs.Provide(&reconcileJob{}).
         Name("reconcile").
-        As[StarterBatch.JobDefinition]()
+        As[batch.JobDefinition]()
     gs.Provide(&Progress{}) // 在需要状态查询处注入
 }
 ```
 
 （seqReader 与 writeChunk 属应用代码——完整带 checkpoint 的 reader 见
-`../starter-batch/examples/basic/conf/app.properties/main.go:117-145`。）
+`cloud/experimental/batch/examples/basic/main.go`。）
 
 **conf/app.properties** —— 全量配置面：
 
@@ -117,7 +115,7 @@ spring.batch-repository.main.client=cache
 spring.batch-repository.main.key-prefix=demo:batch:
 spring.batch-repository.main.ttl=24h
 
-# --- batch runner（starter-batch 命名空间）——按名引用 repository --------------
+# --- batch runner（batch 包）——按名引用 repository --------------
 spring.batch.repository=redis.main
 spring.batch.drain-timeout=30s
 spring.batch.jobs.reconcile.run-on-startup=true
@@ -143,7 +141,7 @@ redis-cli --scan --pattern 'demo:batch:*'     # job:<sha1>、steps:<id>、seq �
 ### 2.1 Bean 生命周期
 
 ```
-import starter-redigo + starter-batch + starter-batch-redis
+import starter-redigo + cloud/experimental/batch + starter-batch-redis
   ├─ redigo: gs.Module(OnProperty("spring.redis"), BindByBackend) → *gredis.Client bean "cache"
   ├─ batch-redis: gs.Module(OnProperty("spring.batch-repository"), BindByBackend)
   │     └─ 每个条目 <name>: Provide(newRedisRepository, ValueArg(c), TagArg(<client>))
@@ -156,11 +154,11 @@ gs.Run()
   │                （starter.go:57-60——绝不静默回退默认 client）
   ├─ 装配：TagArg(c.Client) 按名注入 *gredis.Client（repository 与 redis 实例的
   │         接缝；starter.go:62-64）
-  ├─ Launcher.Init：pickRepository 解析 spring.batch.repository（launcher.go:164-185）；
+  ├─ Launcher.Init：pickRepository 解析 spring.batch.repository（cloud/experimental/batch/launcher.go:163-184）；
   │         名字不存在 → fail-fast；0 个 repo → 回退内存（有日志）；
   │         >1 个且未命名 → fail-fast "name one explicitly"
   ├─ Server.Run：等就绪信号后，后台 goroutine 触发 run-on-startup job
-  │         （starter-batch/starter.go:123-161）
+  │         （cloud/experimental/batch/starter.go:124-171）
   └─ SIGTERM：Stop 在 spring.batch.drain-timeout 内排空在途 launch
 ```
 
@@ -213,14 +211,14 @@ gs.Run()
 | `<name>.key-prefix` | string | "" | 前置到 `job:`/`steps:`/`seq`。多个应用共用一个 Redis 时用不同前缀隔离。⚠ 改前缀会孤儿化旧历史——续跑变成全新开始。 | 前缀冲突 → 跨应用互相续跑、数据损坏。 |
 | `<name>.ttl` | duration | 0 | `>0` → 每次写入追加并**刷新** EXPIRE，长 step 靠刷新保活（`redisrepo.go:113-121`）。0 永久保留（重启窗口不设限）。 | 过小 → 记录中途过期：过期后重启从头重放。 |
 
-### 3.2 runner 侧的承重 key（`spring.batch.*`，属 starter-batch）
+### 3.2 runner 侧的承重 key（`spring.batch.*`，属 cloud/experimental/batch）
 
 | Key | 默认 | 行为 | 配错后果 |
 |-----|------|------|----------|
-| `spring.batch.repository` | "" | 按名指定本 repository。空且恰有一个 repo bean → 隐式选中；空且有多个 → fail-fast（launcher.go:164-185）。 | 拼错 → 启动失败 "no batch.JobRepository bean of that name"。 |
+| `spring.batch.repository` | "" | 按名指定本 repository。空且恰有一个 repo bean → 隐式选中；空且有多个 → fail-fast（cloud/experimental/batch/launcher.go:163-184）。 | 拼错 → 启动失败 "no batch.JobRepository bean of that name"。 |
 | `spring.batch.drain-timeout` | 30s | SIGTERM 时排空 startup launch 的上限。 | 0 无限等待；过小中途放弃 launch（续跑仍安全）。 |
 | `spring.batch.jobs.<job>.run-on-startup` | false | 就绪后启动一次 `<job>`。 | 配置了 job 但无 JobDefinition bean → 启动失败（launcher.go:97-103）。 |
-| `spring.batch.jobs.<job>.params.*` | — | 实例身份：改参数是**新建实例**，不是重启旧的（starter-batch/config.go:58-61）。 | 换日期重试 → 旧未完成实例永远未完成（ttl=0 时还泄漏 key）。 |
+| `spring.batch.jobs.<job>.params.*` | — | 实例身份：改参数是**新建实例**，不是重启旧的（cloud/experimental/batch/config.go:59-61）。 | 换日期重试 → 旧未完成实例永远未完成（ttl=0 时还泄漏 key）。 |
 
 ⚠ 命名空间拆分是设计使然：repository 绑定在 `spring.batch-repository.<name>` 下，因为
 runner 拥有 `spring.batch.*` 用于 job/step/chunk 配置（`config.go:27-31`）。
@@ -246,7 +244,7 @@ redis-cli get demo:batch:seq               # 单调递增
 
 ### 4.2 崩溃续跑演练（本 starter 的核心保证）
 
-这正是 `starter-batch/examples/basic/conf/app.properties/check.sh:53-86` 自动化的内容：
+这正是 `cloud/experimental/batch/examples/basic/check.sh` 自动化的内容：
 
 ```bash
 PHASE=1 go run .   # 示例的 writer 在约半数提交后 os.Exit(1)；预期非零退出
@@ -255,7 +253,7 @@ PHASE=2 go run .   # 新进程，同一 (name, params) → 续跑；打印
                   # "Completed: read=10000 write=10000 SCARD=10000 (no item reprocessed)"
 ```
 
-或直接 `cd ../starter-batch/examples/basic/conf/app.properties && ./check.sh`（docker 门控；无 docker 时优雅跳过）。
+或直接 `cd cloud/experimental/batch/examples/basic && ./check.sh`（docker 门控；无 docker 时优雅跳过）。
 
 ### 4.3 TTL 演练
 
@@ -272,7 +270,7 @@ PHASE=2 go run .   # 新进程，同一 (name, params) → 续跑；打印
 
 本 starter 在 `_app_def` tag 下以 Debug 级打印 repository 创建（starter.go:61）：
 `creating batch redis repository name=… client=… keyPrefix=…`。运行/提交日志（`batch:`，
-`_app_batch`）与 redis 健康检查/指标分别来自 starter-batch 与 starter-redigo——本 starter
+`_app_batch`）与 redis 健康检查/指标分别来自 cloud/experimental/batch 与 starter-redigo——本 starter
 不贡献 indicator 也不贡献 metrics。
 
 ---
@@ -301,7 +299,7 @@ PHASE=2 go run .   # 新进程，同一 (name, params) → 续跑；打印
 
 设计嫌疑清单（交设计裁决；第 1-2 条为上一轮审计保留项）：
 
-1. 没有自有 example —— 正确性经由 starter-batch 的示例覆盖，其 check.sh 对同一 Redis 跑
+1. 没有自有 example —— 正确性经由 cloud/experimental/batch 的示例覆盖，其 check.sh 对同一 Redis 跑
    两遍断言续跑。
 2. experimental 目录 = 未审核标记，非质量分级。
 3. 读操作无 pipelining：一次提交 3 次串行往返（SET、EXPIRE、HSET）——pipeline/Lua 脚本

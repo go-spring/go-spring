@@ -136,9 +136,10 @@ import starter-cassandra
   └─ gs.Module(OnProperty("spring.cassandra")) fires when any spring.cassandra key exists
         └─ conf.BindEach(p, "${spring.cassandra}", ...)
               → one Config per <name> entry
-              ├─ Provide(newClient, IndexArg(1, ValueArg(c)),
-              │            IndexArg(2, TagArg(c.Driver)),
-              │            IndexArg(3, *outbound.Runtime)).Name(<name>)
+              ├─ Provide(newClient, IndexArg(1, ValueArg(name)),
+              │            IndexArg(2, ValueArg(c)),
+              │            IndexArg(3, TagArg(c.Driver))).Name(<name>)
+              │       (*outbound.Runtime is the 4th param, injected by type)
               │       .Destroy((*Client).Close)
               └─ Provide health.Indicator named "cassandra:<name>",
                       injecting the client by name (TagArg) [starter.go:59-62]
@@ -151,9 +152,9 @@ gs.Run()
   │     registered; "single" holds only while it is the only one — once the app
   │     registers its own and neither key names one → "found 2 beans" boot error;
   │     a name that matches no bean fails startup)
-  │     → driver.CreateClient(ctx, name, c, center) returns the *Client
-  │       (session + identity + governance): NewClient sets exec = center.ExecutorFor("cassandra", service),
-  │       which builds center.FaultClient().WrapClientExecutor(center.ResilienceClient().ExecutorFor("cassandra", service))
+  │     → driver.CreateClient(ctx, name, c, runtime) returns the *Client
+  │       (session + identity + governance): NewClient sets exec = runtime.ExecutorFor("cassandra", service),
+  │       which builds runtime.FaultClient().WrapClientExecutor(runtime.ResilienceClient().ExecutorFor("cassandra", service))
   │       over the authorities the injected *outbound.Runtime hands out — exec chain complete at construction
   ├─ ping=true only: fail-fast probe — newClient calls HealthCheck [starter.go:100], one system.local scan to the raw session
   ├─ readiness: indicator delegates to HealthCheck, which queries system.local [health.go:34]
@@ -161,7 +162,7 @@ gs.Run()
 ```
 
 There is no `Init` hook: `NewClient` fixes the client's identity and applies the
-governance from `center` as part of driver assembly, so the bean is complete the moment `newClient`
+governance from `runtime` as part of driver assembly, so the bean is complete the moment `newClient`
 returns. Because governance is applied inside the constructor — before the probe — a probe
 failure tears down an already-governed client (`Close`) rather than leaking the executor.
 
@@ -249,9 +250,9 @@ rejections both flow through retry/breaker/timeout and are counted and logged.
 
 ### 2.4 Driver seam
 
-`Driver.CreateClient(ctx, name string, Config, center *outbound.Runtime) (*Client, error)` owns full session
+`Driver.CreateClient(ctx, name string, Config, runtime *outbound.Runtime) (*Client, error)` owns full session
 assembly — hosts, PasswordAuthenticator, consistency, timeouts, CQL version, TLS [driver.go:63-95] —
-and applies the governance from `center` while building, returning the exported `*Client` wrapper complete
+and applies the governance from `runtime` while building, returning the exported `*Client` wrapper complete
 (identity and governance both fixed via `NewClient` [driver.go:95]); only the startup probe stays in
 the starter's lifecycle (`newClient`). Session
 assembly is a **container bean**: the starter registers its bundled `DefaultDriver` (`driver.go:56`)

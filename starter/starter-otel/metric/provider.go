@@ -68,13 +68,13 @@ type RuntimeMetricsConfig struct {
 // PromServe carries the pull-based Prometheus artifacts produced by the
 // metrics exporter. Handler renders the registry (always set for the prometheus
 // exporter) and is contributed to the actuator as an endpoint.Endpoint so
-// /metrics is served on the shared management port. Server is the optional
-// dedicated scrape server, started only when a positive port is configured; set
+// /metrics is served on the shared management port. A dedicated scrape listener
+// on metrics.port is not owned here: the starter registers it as a gs.Server so
+// it follows the normal Run/Stop lifecycle; set
 // ${spring.observability.metrics.port}=0 to serve /metrics solely through the
 // actuator.
 type PromServe struct {
 	Handler http.Handler
-	Server  *http.Server
 }
 
 // NewMeterProvider builds a MeterProvider for the configured exporter. The
@@ -82,8 +82,7 @@ type PromServe struct {
 // names (otlp-grpc, otlp-http, prometheus, stdout) are registered by subpackages
 // the starter registers, and applications may add their own via
 // RegisterMeterExporter. A pull-based exporter returns a *PromServe carrying
-// the scrape handler (and optional dedicated server); a push-based exporter
-// returns a nil *PromServe.
+// the scrape handler; a push-based exporter returns a nil *PromServe.
 func NewMeterProvider(cfg MetricsConfig, res *resource.Resource) (*sdkmetric.MeterProvider, *PromServe, error) {
 	f, ok := lookupMeterExporter(cfg.Exporter)
 	if !ok {
@@ -111,11 +110,11 @@ func NewPeriodicReader(exp sdkmetric.Exporter, interval time.Duration) sdkmetric
 }
 
 // MeterExporterFactory builds a metric reader (and, for pull-based exporters,
-// the scrape artifacts) for one backend from the metrics config. A push-based
+// the scrape handler) for one backend from the metrics config. A push-based
 // exporter (otlp, stdout) returns only reader and a nil *PromServe; a pull-based
-// exporter (prometheus) returns the scrape handler (and optional dedicated
-// server) in pull. Register one under a name to add a metrics backend beyond
-// the built-ins; NewMeterProvider looks it up by cfg.Exporter.
+// exporter (prometheus) returns the scrape handler in pull. Register one under
+// a name to add a metrics backend beyond the built-ins; NewMeterProvider looks
+// it up by cfg.Exporter.
 type MeterExporterFactory func(cfg MetricsConfig) (reader sdkmetric.Reader, pull *PromServe, err error)
 
 var (

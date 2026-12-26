@@ -102,14 +102,14 @@ func newConsumer(ctx *gs.ContextProvider, name string, c ConsumerConfig, d Drive
 }
 
 // Run subscribes every topic after the application signals readiness and blocks
-// until ctx is cancelled or Stop is called. Both exits run the same
-// once-guarded cleanup. It implements [gs.Server].
+// until ctx is cancelled or Stop is called. Run only starts the loops and blocks; teardown belongs to
+// [Consumer.Stop]. It implements [gs.Server].
 func (c *Consumer) Run(ctx context.Context, sig gs.ReadySignal) error {
 	loopCtx, cancel := context.WithCancel(ctx)
 	c.mu.Lock()
 	c.cancel = cancel
 	c.mu.Unlock()
-	defer c.close()
+	defer cancel()
 
 	<-sig.TriggerAndWait()
 	if loopCtx.Err() != nil {
@@ -176,15 +176,15 @@ func (c *Consumer) Ping(ctx context.Context) error {
 }
 
 // Stop unsubscribes every topic and drains the connection. It is idempotent:
-// when ctx cancellation already cleaned up, Stop only returns. It implements
+// repeated calls after the first cleanup only return. It implements
 // [gs.Server].
 func (c *Consumer) Stop(context.Context) error {
 	c.close()
 	return c.stopErr
 }
 
-// close runs the one cleanup shared by Run's exit and Stop: cancel the wait,
-// unsubscribe every topic and drain the connection.
+// close runs the Stop cleanup: cancel the wait, unsubscribe every topic and
+// drain the connection. Run only starts and blocks; teardown belongs to Stop.
 func (c *Consumer) close() {
 	c.stopOnce.Do(func() {
 		c.mu.Lock()

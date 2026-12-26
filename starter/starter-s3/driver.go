@@ -24,6 +24,7 @@ package StarterS3
 
 import (
 	"context"
+	"net/http"
 
 	"github.com/minio/minio-go/v7"
 	"github.com/minio/minio-go/v7/pkg/credentials"
@@ -86,17 +87,25 @@ type DefaultDriver struct{}
 // after minio.New has already captured the transport.
 func (DefaultDriver) CreateClient(ctx context.Context, name string, config Config, runtime *outbound.Runtime) (*Client, error) {
 	dyn := NewDynamicTransport(NewTransport(config.Pool))
-	cl, err := minio.New(config.Endpoint, &minio.Options{
-		Creds:        credentials.NewStaticV4(config.AccessKeyID, config.SecretAccessKey, config.SessionToken),
-		Secure:       config.UseSSL,
-		Region:       config.Region,
-		BucketLookup: bucketLookup(config.BucketLookup),
-		Transport:    dyn,
-	})
+	cl, err := newMinioClient(config, dyn)
 	if err != nil {
 		return nil, errutil.Explain(err, "s3: create client failed for %s", config.Endpoint)
 	}
 	return NewClient(cl, dyn, config, runtime)
+}
+
+// newMinioClient builds a minio client over transport. The driver calls it
+// with the swappable [DynamicTransport]; [NewClient] calls it with the pool
+// under that indirection to retain a raw probe client sharing the same
+// connection pool.
+func newMinioClient(config Config, transport http.RoundTripper) (*minio.Client, error) {
+	return minio.New(config.Endpoint, &minio.Options{
+		Creds:        credentials.NewStaticV4(config.AccessKeyID, config.SecretAccessKey, config.SessionToken),
+		Secure:       config.UseSSL,
+		Region:       config.Region,
+		BucketLookup: bucketLookup(config.BucketLookup),
+		Transport:    transport,
+	})
 }
 
 // bucketLookup maps the config string onto minio's BucketLookupType. The

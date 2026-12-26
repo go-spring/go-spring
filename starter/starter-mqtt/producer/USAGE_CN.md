@@ -23,9 +23,9 @@ newPublisher
   1. 内置 DefaultDriver bean，无条件注册——条目的 `driver` key 按名选它或公司 bean
   2. d.CreatePublisher → common.Dial：broker URL、MQTT 5 选项（client id、
      凭据、clean start、keep-alive、connect timeout、TLS）、连接生命周期
-     日志/计数桥；ping=true 时按 ping-timeout 有界等待首次连接
-  3. 快速失败（可选）：broker 不可达、凭据错误或 TLS 不匹配会中止启动，
-     并断开半开的连接管理器
+     日志/计数桥
+  3. 快速失败（可选）：ping=true 时按 ping-timeout 有界等待首次连接；
+     broker 不可达、凭据错误或 TLS 不匹配会中止启动，并断开半开的连接管理器
   4. 在管理器之上构建治理链，再在其上构建发布链（EnsureID + 压测标记）
 
 Close（gs destroy）

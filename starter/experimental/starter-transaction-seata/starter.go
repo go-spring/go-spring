@@ -64,16 +64,16 @@ func init() {
 		starter.Claims("${spring.transaction.seata}", ""),
 		starter.Config[Config](),
 	)
-	// The process-wide client. Its construction is the seata-go init, so every
-	// bean that must merely ORDER itself after the init injects it and never
-	// calls it (the TCC Runner below does exactly that).
+	// The process-wide client. Its construction is the seata-go init; nothing
+	// injects it (business code uses seata-go directly), so export it as a
+	// gs.Rooter to have the container construct it at startup.
 	gs.Provide(newClient, gs.TagArg("${spring.transaction.seata}")).
 		Name("transaction-seata.client").
-		Condition(enabled)
+		Condition(enabled).
+		As[gs.Rooter]()
 
 	// The TCC registration Runner: collects every rm.TwoPhaseInterface bean and
-	// registers each with the TC, once wiring is complete (so the list is full)
-	// and after the client exists (it injects it).
+	// registers each with the TC, once wiring is complete (so the list is full).
 	gs.Provide(newTCCRunner).
 		Name("transaction-seata.tcc-runner").
 		Condition(enabled).
@@ -85,10 +85,8 @@ var enabled = gs.OnProperty("spring.transaction.seata.enabled").HavingValue("tru
 
 // tccRunner registers the application's TCC resources with the TC. As a
 // gs.Runner it executes once, synchronously, during startup — after wiring,
-// so every TwoPhaseInterface bean is already constructed, and after the
-// Client, which it injects for the ordering alone.
+// so every TwoPhaseInterface bean is already constructed.
 type tccRunner struct {
-	Client   *Client                `autowire:""`
 	Services []rm.TwoPhaseInterface `autowire:"?"`
 
 	// register is the registration seam: seata-go's NewTCCServiceProxy

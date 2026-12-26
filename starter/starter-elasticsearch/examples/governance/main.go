@@ -47,7 +47,7 @@ type Service struct {
 func main() {
 	gs.Provide(&Service{}).As[gs.Rooter]()
 
-	smoke.Run(runTest, "the governance smoke runs once on startup and exits.")
+	smoke.Run(runTest)
 }
 
 func runTest(ctx context.Context, ts *struct {

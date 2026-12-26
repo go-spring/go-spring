@@ -51,7 +51,7 @@ const (
 
 func main() {
 	gs.Provide(newResolveRunner).As[gs.Rooter]()
-	smoke.Run(runTest, "Follow the README commands in another terminal.")
+	smoke.Run(runTest)
 }
 
 // resolveRunner resolves the target Service once through the injected backend
@@ -76,10 +76,6 @@ func runTest(ctx context.Context, ts *struct {
 	Backend discovery.Discovery `autowire:"main"`
 }) {
 	d := ts.Backend
-	if d == nil {
-		log.Error(ctx, log.TagAppDef, fmt.Errorf("discovery backend %q not wired", backendName), "discovery backend", log.String("backend_name", backendName))
-		return
-	}
 	eps, err := d.Resolve(ctx, targetService)
 	if err != nil {
 		log.Warn(ctx, log.TagAppDef, "resolve", log.String("target_service", targetService), log.Any("err", err))

@@ -193,8 +193,8 @@ gs.Run()
   │     ├─ setupTrace: TracerProvider + propagator → otel.Set*Globals
   │     │     └─ gs.RegisterStopper("otel-trace", tp.Shutdown)      [starter.go:172]
   │     └─ setupMetrics: MeterProvider → otel.SetMeterProvider
-  │        ├─ runtime metrics (once per process)                     [starter.go:204-212]
-  │        ├─ prometheus: RegisterStopper("otel-metrics-scrape-server", ...)
+  │        ├─ runtime metrics on the new provider                   [starter.go:198-207]
+  │        ├─ prometheus: Provide(newScrapeServer).As[gs.Server]()  (port>0)
   │        └─ Provide(metric.NewEndpoint).As[endpoint.Endpoint]()
   ├─ bean construction (gorm client, echo engine, http transports, ...)
   │     — every component reading otel.GetTracerProvider()/GetMeterProvider()
@@ -242,8 +242,9 @@ path the built-ins use; duplicate/nil registration panics at init.
 
 On SIGTERM, after all servers have stopped and the IoC container has closed, `runStoppers` invokes
 every registered stopper (gs/stopper.go:26-30, 86-100). Registered here: `otel-trace`
-(tp.Shutdown), `otel-metrics` (mp.Shutdown), and — prometheus with port>0 only —
-`otel-metrics-scrape-server` (srv.Shutdown).
+(tp.Shutdown) and `otel-metrics` (mp.Shutdown). The dedicated Prometheus scrape
+server (port>0) is not a stopper: it is a `gs.Server` bean stopped with the other
+servers before stoppers run.
 
 - **There is no defined flush order.** Stoppers run in map-iteration order and are contractually
   independent (gs/stopper.go:51-55): "Stoppers must be independent: like servers, they run in no
@@ -256,7 +257,8 @@ every registered stopper (gs/stopper.go:26-30, 86-100). Registered here: `otel-t
   un-exported buffered spans exist between batch ticks; `tp.Shutdown` is precisely what flushes
   them. A `kill -9` (or skipping the stopper) drops every span still in the batch queue. The
   metrics PeriodicReader likewise flushes its last collection on `mp.Shutdown`. Prometheus is
-  pull-based — nothing to flush; its stopper only closes the scrape server.
+  pull-based — nothing to flush; its dedicated scrape server is a `gs.Server` stopped with the
+  other servers before stoppers run.
 - A failing stopper is logged and does not block the rest (gs/stopper.go:94-97); the registry is
   drained so a second run is a no-op.
 
@@ -339,10 +341,10 @@ All under `spring.observability.*`. 17 keys total (verified against `grep -rhoE 
 | `metrics.exporter` | string | otlp-grpc | otlp-grpc \| otlp-http \| prometheus \| stdout \| none (§2.2). | Unknown name → setup fails listing valid names. |
 | `metrics.endpoint` | string | "" | otlp only; same SDK-default fallback as trace. Dead key for prometheus/stdout. | Same lazy-failure mode as trace.endpoint, plus the same one-shot startup probe WARN (internal/probe). |
 | `metrics.insecure` | bool | true | otlp only. | Dead key for prometheus/stdout — set with no effect. |
-| `metrics.port` | int | **9464** | prometheus only: >0 starts a **dedicated second HTTP server** bound synchronously at setup (metric/prometheus/exporter.go `serveMetrics`); 0 = scrape handler served solely via the actuator mount. | ⚠ Default 9464 + actuator → `/metrics` on BOTH ports (the endpoint bean is contributed regardless). 0 + no actuator in the process → `/metrics` is silently nowhere (an uncollected endpoint bean is unwired, per gs semantics); port in use → boot fails loudly. |
+| `metrics.port` | int | **9464** | prometheus only: >0 registers a **dedicated scrape server bean** (`scrape.go` `scrapeServer`, a `gs.Server`): the listener binds in `Run` and drains in `Stop`; 0 = scrape handler served solely via the actuator mount. | ⚠ Default 9464 + actuator → `/metrics` on BOTH ports (the endpoint bean is contributed regardless). 0 + no actuator in the process → `/metrics` is silently nowhere (an uncollected endpoint bean is unwired, per gs semantics); port in use → `Run` fails and boot fails loudly. |
 | `metrics.path` | string | /metrics | prometheus only; used by BOTH the standalone server and the actuator mount (starter.go:220). | Custom path changes both surfaces — point your Prometheus scrape config at it. |
 | `metrics.interval` | duration | 10s | Push cadence for otlp/stdout PeriodicReader (metric/provider.go:101-107). Dead for prometheus/none. | 0/negative keeps the reader's own default (not "as fast as possible"). |
-| `metrics.runtime.enable` | bool | true | Feeds Go runtime metrics (GC, heap, goroutines, GOMAXPROCS) via OTel contrib, started exactly once per process (starter.go:204-212). | Disable loses `go_goroutine_count` etc. — the examples/basic/ smoke asserts on those. |
+| `metrics.runtime.enable` | bool | true | Feeds Go runtime metrics (GC, heap, goroutines, GOMAXPROCS) via OTel contrib, registered on each setup's new MeterProvider (starter.go:198-207). | Disable loses `go_goroutine_count` etc. — the examples/basic/ smoke asserts on those. |
 | `metrics.runtime.min-read-mem-stats-interval` | duration | 15s | Caps `runtime.ReadMemStats` (stop-the-world) frequency; 0 = instrumentation default (metric/provider.go:57-62). | Too low → measurable STW overhead at high cardinality of collection. |
 
 ⚠ **Per-exporter dead keys** (no warning at any phase): `endpoint`/`insecure` are dead for
@@ -420,7 +422,7 @@ curl -i :9370/health                                   # probes coexist on the s
 
 Flip to `metrics.port=9464` and restart: `/metrics` now answers on BOTH `:9464` (dedicated server,
 log line `prometheus scrape server listening`) and `:9370` (actuator mount) — the endpoint bean is
-contributed regardless of port (starter.go:215-223). Then remove the starter-actuator import with
+contributed regardless of port (starter.go:213-222). Then remove the starter-actuator import with
 `port=0`: `/metrics` is nowhere — but since 2026-08 this combo WARNs at startup with remediation.
 
 ### 4.4 Log↔trace correlation drill
@@ -451,7 +453,7 @@ curl -s :8002/hello/world >/dev/null
 | No spans, one startup WARN `OTLP endpoint ... is not reachable`, collector logs empty | OTLP exporters connect lazily; the startup probe (internal/probe) WARNs once per (signal, endpoint) when its 3s TCP dial fails — never fatal, since the collector may legitimately start later | Verify endpoint:port (4317 grpc vs 4318 http) and `insecure` vs TLS; the exporter keeps retrying in the background. |
 | Spans appear for other services but never for this one | a very low `sampler-ratio` | Raise the ratio; ≤0 was rejected at startup since 2026-08 (to drop tracing entirely use exporter=none/enable=false). |
 | Boot fails: `unknown exporter` / `unknown propagator` | Typo in `trace.exporter` / `metrics.exporter` / `trace.propagator` | The error lists registered exporters; use one of those names. |
-| Boot fails: prometheus scrape server bind error | `metrics.port` > 0 and the port is in use (bind is synchronous by design — metric/prometheus/exporter.go) | Free the port, change it, or set 0 and mount via actuator. |
+| Boot fails: prometheus scrape server bind error | `metrics.port` > 0 and the port is in use (the scrape server listens in its `Run`, so the error fails startup) | Free the port, change it, or set 0 and mount via actuator. |
 | `/metrics` answers on :9464 too, wanted actuator-only | Default `metrics.port=9464` starts the dedicated server even when the actuator mount exists | Set `spring.observability.metrics.port=0`. |
 | `/metrics` is nowhere, no log | `port=0` but starter-actuator is not linked into the process (or `spring.actuator.addr` unset) — the uncollected endpoint bean is simply unwired | Import starter-actuator (and set `spring.actuator.addr`) or use a positive `metrics.port`. |
 | Cross-service traces break at this hop, logs lose trace_id | trace pillar off (`trace.enable=false`/`none`) also skips propagator installation and you have no valid span context | Keep tracing enabled (propagator is cross-cutting — §6 suspect 5) and install the log.FieldsFromContext hook (§1). |

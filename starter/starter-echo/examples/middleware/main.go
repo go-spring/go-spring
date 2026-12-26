@@ -191,7 +191,7 @@ func newRequestID() string {
 }
 
 func main() {
-	smoke.Run(runTest, "curl -i http://127.0.0.1:8022/api/greet?name=world")
+	smoke.Run(runTest)
 }
 
 // runTest asserts the four behaviors of the chain; a wrong answer exits

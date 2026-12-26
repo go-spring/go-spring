@@ -210,8 +210,9 @@ everything) has no place on the cache's face:
 
 ## Boundaries
 
-- No in-process `Memory`, no `MultiLevel`, no aspect bridge. Use bigcache for
-  an in-process tier; other adapters belong to their callers.
+- `Memory` is a test and single-node helper, not a production backend; use
+  bigcache for an in-process tier. No `MultiLevel`, no aspect bridge; other
+  adapters belong to their callers.
 - No stampede protection, async refresh, or negative caching. Those are caller
   policies, not interface features.
 - The package imports no IoC concepts. The driver registry and the

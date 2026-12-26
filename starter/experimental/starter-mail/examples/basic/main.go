@@ -18,8 +18,6 @@ package main
 
 import (
 	"context"
-	"encoding/json"
-	"net/http"
 	"time"
 
 	"go-spring.org/cloud/smoke"
@@ -41,7 +39,7 @@ func main() {
 	// `s` is not referenced by any other bean, so register it as a root object.
 	gs.Provide(&Service{}).As[gs.Rooter]()
 
-	smoke.Run(runTest, "Follow the README commands in another terminal.")
+	smoke.Run(runTest)
 }
 
 func runTest(ctx context.Context, ts *struct {
@@ -69,32 +67,11 @@ func runTest(ctx context.Context, ts *struct {
 
 	// Verify delivery via MailHog's HTTP API: exactly one message should have
 	// arrived, carrying the three recipients and an attachment.
-	total, err := mailhogMessageCount()
-	if err != nil {
-		smoke.Fail("querying MailHog failed: %v", err)
-	}
-	if total < 1 {
-		smoke.Fail("expected at least one delivered message, got %d", total)
-	}
-}
-
-// mailhogMessageCount reads the MailHog inbox through its v2 API and returns the
-// number of captured messages.
-func mailhogMessageCount() (int, error) {
-	req, err := http.NewRequest(http.MethodGet, "http://127.0.0.1:8025/api/v2/messages", nil)
-	if err != nil {
-		return 0, err
-	}
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		return 0, err
-	}
-	defer resp.Body.Close()
-	var body struct {
+	var inbox struct {
 		Total int `json:"total"`
 	}
-	if err := json.NewDecoder(resp.Body).Decode(&body); err != nil {
-		return 0, err
+	smoke.Get("http://127.0.0.1:8025/api/v2/messages").JSON(&inbox)
+	if inbox.Total < 1 {
+		smoke.Fail("expected at least one delivered message, got %d", inbox.Total)
 	}
-	return body.Total, nil
 }

@@ -56,7 +56,7 @@ func main() {
 	installLogCorrelation()
 
 	smoke.Run(func(ctx context.Context) {
-		ctx, span := otel.Tracer("otel-stack-demo").Start(log.RootFields(), "otel-stack-demo-request")
+		ctx, span := otel.Tracer("otel-stack-demo").Start(ctx, "otel-stack-demo-request")
 
 		counter, err := otel.Meter("otel-stack-demo").Int64Counter("otel_stack_demo_operations")
 		if err != nil {
@@ -68,5 +68,5 @@ func main() {
 		span.End()
 
 		<-ctx.Done()
-	}, "curl http://127.0.0.1:9090/metrics")
+	})
 }

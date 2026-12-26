@@ -148,7 +148,7 @@ func newZkBackend(ctx *gs.ContextProvider, c ZookeeperConfig, name string, discF
 	if regFactory == nil {
 		return nil, errutil.Explain(nil, "registration: observer factory is required")
 	}
-	conn, err := connectZookeeper(ctx.Context, c)
+	conn, events, err := connectZookeeper(ctx.Context, c)
 	if err != nil {
 		return nil, err
 	}
@@ -162,7 +162,7 @@ func newZkBackend(ctx *gs.ContextProvider, c ZookeeperConfig, name string, discF
 		conn.Close()
 		return nil, err
 	}
-	reg, err := newZookeeperRegistry(ctx.Context, c, conn, regObs)
+	reg, err := newZookeeperRegistry(ctx.Context, c, conn, events, regObs)
 	if err != nil {
 		conn.Close()
 		return nil, err
@@ -234,20 +234,22 @@ func (b *zkBackend) probe(ctx context.Context) error {
 // connectZookeeper dials the ensemble for c, applies digest auth when set, and
 // when Ping is set probes it (an Exists call entries until the session connects)
 // so an unreachable ensemble fails startup rather than surfacing on the first
-// operation.
-func connectZookeeper(ctx context.Context, c ZookeeperConfig) (*zk.Conn, error) {
+// operation. The returned channel is the connection's event stream (session
+// state changes and watch events), which the registry's session monitor waits
+// on instead of polling Conn.State.
+func connectZookeeper(ctx context.Context, c ZookeeperConfig) (*zk.Conn, <-chan zk.Event, error) {
 	if len(c.Servers) == 0 {
-		return nil, errutil.Explain(nil, "discovery-zookeeper: servers is required")
+		return nil, nil, errutil.Explain(nil, "discovery-zookeeper: servers is required")
 	}
-	conn, _, err := zk.Connect(c.Servers, c.SessionTimeout)
+	conn, events, err := zk.Connect(c.Servers, c.SessionTimeout)
 	if err != nil {
 		log.Error(ctx, starterTag, err, "connect zookeeper failed", log.Strings("servers", c.Servers))
-		return nil, errutil.Explain(err, "discovery-zookeeper: connect to %v", c.Servers)
+		return nil, nil, errutil.Explain(err, "discovery-zookeeper: connect to %v", c.Servers)
 	}
 	if c.Username != "" || c.Password != "" {
 		if err := conn.AddAuth("digest", []byte(c.Username+":"+c.Password)); err != nil {
 			conn.Close()
-			return nil, errutil.Explain(err, "discovery-zookeeper: add digest auth")
+			return nil, nil, errutil.Explain(err, "discovery-zookeeper: add digest auth")
 		}
 	}
 	if c.Ping {
@@ -256,8 +258,8 @@ func connectZookeeper(ctx context.Context, c ZookeeperConfig) (*zk.Conn, error) 
 		// boot.
 		if _, _, err := conn.Exists("/"); err != nil {
 			conn.Close()
-			return nil, errutil.Explain(err, "discovery-zookeeper: startup probe failed for %v", c.Servers)
+			return nil, nil, errutil.Explain(err, "discovery-zookeeper: startup probe failed for %v", c.Servers)
 		}
 	}
-	return conn, nil
+	return conn, events, nil
 }

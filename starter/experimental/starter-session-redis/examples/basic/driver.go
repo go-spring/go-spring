@@ -22,7 +22,7 @@ import (
 
 	"go-spring.org/cloud/experimental/session"
 	"go-spring.org/cloud/governance/dataplane/inbound"
-	StarterHTTPServer "go-spring.org/starter-http-server"
+	StarterHTTPServer "go-spring.org/starter-http/server"
 )
 
 // newServer builds the net/http entry's Server bean: the two session managers

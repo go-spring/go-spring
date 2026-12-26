@@ -44,7 +44,7 @@ type Observer interface {
 	Active(ctx context.Context, route string, delta int64)
 	// Request records one finished request.
 	Request(ctx context.Context, route string, code int)
-	// ReloadError records one failed route-table reload.
+	// ReloadError records one failed route compile.
 	ReloadError(ctx context.Context)
 }
 
@@ -84,7 +84,7 @@ func NewOTelObserver() (Observer, error) {
 	}
 	o.reloadErrors, err = m.Int64Counter(
 		"gateway.route_reload_errors",
-		metric.WithDescription("Route table reloads that failed and kept the previous table"),
+		metric.WithDescription("Route compiles that failed (the route keeps its previous version, if any)"),
 		metric.WithUnit("{event}"),
 	)
 	if err != nil {
@@ -169,17 +169,18 @@ func (t *RouteTable) instrument(id string, next http.Handler) http.Handler {
 	})
 }
 
-// reloadError counts one failed route-table reload. The previous table stays in
-// service, so this is the only signal that a config edit did not take effect.
+// reloadError counts one failed route compile. The route's previous compiled
+// version, if any, stays in service, so this is the only signal that a config
+// edit did not take effect.
 
-// newGatewayHealth reports the gateway as a health.Indicator. It stays UP as
-// long as the route table is loaded; a route whose lb:// upstream currently
-// has zero live instances is a per-route concern surfaced via metrics/logs,
-// not a reason to fail the whole gateway's readiness (it may still serve
-// other routes).
+// newGatewayHealth reports the gateway as a health.Indicator. It stays UP once
+// warmup has validated the initial routes; a route whose compile failed after
+// startup, or whose lb:// upstream currently has zero live instances, is a
+// per-route concern surfaced via metrics/logs, not a reason to fail the whole
+// gateway's readiness (it may still serve other routes).
 func newGatewayHealth(tbl *RouteTable) *health.Indicator {
 	return &health.Indicator{Name: "gateway", Probe: func(ctx context.Context) error {
-		if tbl.compiled.Load() == nil {
+		if !tbl.ready.Load() {
 			return errutil.Explain(nil, "gateway: route table not loaded")
 		}
 		return nil

@@ -50,7 +50,7 @@ func (greeting) TableName() string { return "obs_greeting" }
 func main() {
 	gs.Provide(&Service{}).As[gs.Rooter]()
 
-	smoke.Run(runTest, "curl http://127.0.0.1:9370/metrics")
+	smoke.Run(runTest)
 }
 
 func runTest(ctx context.Context, ts *struct {

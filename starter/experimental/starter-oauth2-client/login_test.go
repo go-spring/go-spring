@@ -259,10 +259,6 @@ func TestLoginConstructionFailFast(t *testing.T) {
 	_, err = newLoginHandler(RegistrationConfig{LoginPath: "/login", RedirectURI: "https://app"}, cl, mgr)
 	assert.Error(t, err).Matches("redirect-uri with a path")
 
-	// No manager.
-	cl = newTestClient(t, as, RegistrationConfig{ClientID: "x", RedirectURI: "https://app/cb"})
-	_, err = newLoginHandler(RegistrationConfig{LoginPath: "/login", RedirectURI: "https://app/cb"}, cl, nil)
-	assert.Error(t, err).Matches("session.Manager")
 }
 
 var _ oauth2.TokenSource = (*Client)(nil)

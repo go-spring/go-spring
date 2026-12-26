@@ -17,7 +17,7 @@ spring.kratos-grpc.api.name=kratos-observability
 ## 手动验证
 
 ```bash
-grpcurl -plaintext -d '{"value":"x"}' 127.0.0.1:18131 obs.Echo/Echo
+grpcurl -plaintext -d '{"value":"x"}' 127.0.0.1:18131 example.v1.Greeter/Greet
 ```
 
 `smoke.Run` 支持 `-manual`，保持进程运行以便交互验证：

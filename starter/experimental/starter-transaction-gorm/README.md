@@ -51,16 +51,25 @@ spring.transaction.saga.store=gorm
 spring.transaction.tcc.store=gorm
 ```
 
-Either key registers this Store; one implementation serves both models.
-Construction calls `db.AutoMigrate(&transactionLogRow{})` and fails fast if that
-is not possible. The table name is pinned to `transaction_logs`.
+Either key registers this Store; one implementation serves all three models.
+Construction calls `Migrate(db)` (`db.AutoMigrate(&transactionLogRow{})`) and
+fails fast if that is not possible. The table name is pinned to
+`transaction_logs`.
+
+An application that chooses the database itself (e.g. AT, whose log database is
+picked per call site) can build the same store directly:
+
+```go
+if err := tgorm.Migrate(db); err != nil { ... }
+gs.Provide(func() transaction.Store { return tgorm.NewGormStore(db) })
+```
 
 ## Schema
 
 | Column         | Type   | Notes                                           |
 | -------------- | ------ | ----------------------------------------------- |
 | `id`           | PK     | instance id                                     |
-| `mode`         | PK     | `saga` / `tcc`; composite key with `id`         |
+| `mode`         | PK     | `saga` / `tcc` / `at`; composite key with `id`  |
 | `method`       | string | rebuild steps/participants via `Registry.Lookup`|
 | `status`       | int    | indexed; the model's own enum, not interpreted  |
 | `in_progress`  | string | step/participant currently running              |

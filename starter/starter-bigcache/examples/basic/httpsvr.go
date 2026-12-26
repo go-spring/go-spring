@@ -18,7 +18,7 @@ import (
 	"context"
 
 	"go-spring.org/cloud/governance/dataplane/inbound"
-	StarterHTTPServer "go-spring.org/starter-http-server"
+	StarterHTTPServer "go-spring.org/starter-http/server"
 )
 
 // apiServer is the net/http entry's Server bean: the standard assembly from

@@ -27,7 +27,7 @@ import (
 	"go-spring.org/cloud/security"
 	"go-spring.org/cloud/smoke"
 	"go-spring.org/spring/gs"
-	StarterHTTPServer "go-spring.org/starter-http-server"
+	StarterHTTPServer "go-spring.org/starter-http/server"
 
 	// Blank-importing the starter registers the validators configured under
 	// spring.security.oauth2.resourceserver.jwt — one per key source.
@@ -93,7 +93,7 @@ func main() {
 		smoke.Fail("start fake idp: %v", err)
 	}
 
-	smoke.Run(runTest, "Follow the README commands in another terminal.")
+	smoke.Run(runTest)
 }
 
 // runTest walks the three key sources. The first request to each remote entry

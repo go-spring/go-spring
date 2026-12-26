@@ -56,7 +56,7 @@ func main() {
 	})
 	gs.Provide(pool).As[gs.Rooter]()
 
-	smoke.Run(runTest, "Follow the README commands in another terminal.")
+	smoke.Run(runTest)
 }
 
 // runTest drives the pool through the hot-reload scenario in poolflow.go,

@@ -23,12 +23,37 @@ package StarterElasticsearch
 import (
 	"context"
 	"fmt"
+	"net/http"
 
 	"github.com/elastic/go-elasticsearch/v8"
 	"go-spring.org/cloud/governance/dataplane/outbound"
 	"go-spring.org/stdlib/errutil"
 	"go-spring.org/stdlib/netutil"
 )
+
+// newElasticsearchConfig maps the starter Config onto the library Config over
+// transport. enableMetrics is false for the raw probe client so probe traffic
+// does not feed the library's transport metrics.
+func newElasticsearchConfig(config Config, transport http.RoundTripper, enableMetrics bool) elasticsearch.Config {
+	return elasticsearch.Config{
+		Addresses:              config.Addresses,
+		Username:               config.Username,
+		Password:               config.Password,
+		APIKey:                 config.APIKey,
+		ServiceToken:           config.ServiceToken,
+		CloudID:                config.CloudID,
+		CertificateFingerprint: config.CertificateFingerprint,
+		// Pinned OFF, NOT the driver's default of 3 retries: a driver-side retry
+		// would multiply with the governance retry (which is the ONLY retry) and
+		// re-send non-idempotent requests.
+		MaxRetries:          0,
+		DisableRetry:        true,
+		CompressRequestBody: config.CompressRequestBody,
+		EnableMetrics:       enableMetrics && config.EnableMetrics,
+		EnableDebugLogger:   config.EnableDebugLogger,
+		Transport:           transport,
+	}
+}
 
 // Driver interface defines how to create an Elasticsearch client. It is a
 // CONTAINER BEAN: the starter registers the bundled [DefaultDriver]
@@ -43,12 +68,12 @@ import (
 // rest of the ecosystem sees. It returns the client COMPLETE: config fixes the
 // addresses/cloud-id/service-name the resilience service label is derived from,
 // the driver hands the wrapper the [dynamicTransport] it installed so the
-// declaration transport can be swapped in, and center is the container's
-// runtime (carrying the resilience/fault authorities and the discovery
-// directory), which [NewClient] applies while building. Nothing patches the
-// client afterwards.
+// declaration transport can be swapped in, and runtime carries the container's
+// facilities (the resilience/fault authorities and the discovery directory),
+// which [NewClient] applies while building. Nothing patches the client
+// afterwards.
 //
-// center is one object rather than a parameter per capability so this interface
+// runtime is one object rather than a parameter per capability so this interface
 // — which every company driver implements — stays stable as capabilities are
 // added. A driver that has no use for one of its facilities simply ignores it.
 //
@@ -58,7 +83,7 @@ import (
 //
 // The entry's ${discovery} label rides on the config (config.Discovery, cited by the
 // entry itself): the driver resolves the backend it names from
-// center.Directory itself, failing construction when an entry routes by
+// runtime.Directory itself, failing construction when an entry routes by
 // service-name and the label names no bean.
 //
 // name is the config entry's key (spring.elasticsearch.<name>), passed as an argument rather
@@ -94,7 +119,7 @@ type DefaultDriver struct{}
 //
 // When in-process discovery applies (a service name is set and the process is
 // not in mesh mode), the discovery backend the entry's ${discovery} label names
-// is resolved from center.Directory and its snapshot overrides config.Addresses —
+// is resolved from runtime.Directory and its snapshot overrides config.Addresses —
 // the boot-time seed the library needs to build a request and the fail-fast
 // gate. Following the naming service afterwards is NOT this driver's job: the
 // governed [loadbalance.Chain] armed by [NewClient] picks a peer on every
@@ -114,24 +139,7 @@ func (DefaultDriver) CreateClient(ctx context.Context, name string, config Confi
 		config.Addresses = addrs
 	}
 	dyn := newDynamicTransport()
-	cfg := elasticsearch.Config{
-		Addresses:              config.Addresses,
-		Username:               config.Username,
-		Password:               config.Password,
-		APIKey:                 config.APIKey,
-		ServiceToken:           config.ServiceToken,
-		CloudID:                config.CloudID,
-		CertificateFingerprint: config.CertificateFingerprint,
-		// Pinned OFF, NOT the driver's default of 3 retries: a driver-side retry
-		// would multiply with the governance retry (which is the ONLY retry) and
-		// re-send non-idempotent requests.
-		MaxRetries:          0,
-		DisableRetry:        true,
-		CompressRequestBody: config.CompressRequestBody,
-		EnableMetrics:       config.EnableMetrics,
-		EnableDebugLogger:   config.EnableDebugLogger,
-		Transport:           dyn,
-	}
+	cfg := newElasticsearchConfig(config, dyn, true)
 	// The library's own pool stands over the seeded addresses. It still hands
 	// each request a starting URL, but the governance stack rewrites it onto the
 	// peer the addressing stage picked for the round (see [routedTransport]), so

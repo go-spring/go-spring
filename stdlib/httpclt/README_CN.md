@@ -82,7 +82,7 @@ fmt.Println(out.Message)
 用来携带调用侧与替换方之间的额外约定。
 
 传输层、超时、Cookie jar、TLS 配置都不在 `httpclt` 内构造——全部由被替换的
-`DoRequest` 决定。这正是 client 侧集成（`starter-http-client`、测试、contract
+`DoRequest` 决定。这正是 client 侧集成（`starter-http/client`、测试、contract
 桩）可插拔而不改生成代码的原因。
 
 几条规则保证这个缝隙稳定：
@@ -97,10 +97,10 @@ fmt.Println(out.Message)
   发生在 `DoRequest` hook 里（`route(meta.Target)`），`dispatchTransport` 退化为
   纯路由表（`route()` + `Close()`），不实现 `http.RoundTripper`。
 
-实际接线参考 `starter-http-client`：它组装进程级 `dispatchTransport`，按
+实际接线参考 `starter-http/client`：它组装进程级 `dispatchTransport`，按
 `req.Host`（即 Target）分派到各自配置好的 transport，整体替换 `httpclt.DoRequest`
 ——生成代码对此完全无感。discovery、负载均衡、resilience、trace 透传等能力的
-组合实现见 `go-spring.org/starter-http-client/httpx`。
+组合实现见 `go-spring.org/starter-http/client/httpx`。
 
 ## 许可证
 

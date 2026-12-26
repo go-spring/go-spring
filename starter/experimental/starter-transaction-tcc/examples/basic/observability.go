@@ -30,9 +30,8 @@ import (
 // runtime metrics on the actuator's /metrics, stdout trace export and access logs. actuatorAddr is the
 // actuator's spring.actuator.addr.
 func verifyObservability(actuatorAddr string) {
-	for _, path := range []string{"/health", "/readyz"} {
-		smoke.Get("http://" + actuatorAddr + path).AssertStatus(http.StatusOK)
-	}
+	smoke.Get("http://" + actuatorAddr + "/health").AssertStatus(http.StatusOK)
+	smoke.Get("http://" + actuatorAddr + "/readyz").AssertStatus(http.StatusOK)
 	fmt.Println("health: actuator probes UP on", actuatorAddr)
 
 	if err := telemetry.Verify("http://"+actuatorAddr+"/metrics", "go_goroutine_count", "transaction-tcc-example"); err != nil {

@@ -103,7 +103,7 @@ func (s *greetingService) Greet(_ context.Context, req *wrapperspb.StringValue) 
 }
 
 func main() {
-	smoke.Run(runTest, "grpcurl -plaintext localhost:8081 grpc.health.v1.Health/Check")
+	smoke.Run(runTest)
 }
 
 // runTest drives the server; fail exits non-zero.
