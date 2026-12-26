@@ -1,0 +1,31 @@
+starter/starter-otel/USAGE.md
+  s_016ebcc99f713b::t_0413297ad01c7c 196-197,245-247,260-261,344,347,425,456
+starter/starter-otel/USAGE_CN.md
+  s_016ebcc99f713b::t_414d46b5632b2d 190-191,236-238,250-251,327,330,407,437
+starter/starter-otel/metric/prometheus/exporter.go
+  s_016ebcc99f713b::t_e250fd0fc7b0a0 19-23,41-45,51
+starter/starter-otel/metric/provider.go
+  s_016ebcc99f713b::t_d7b0933a084da1 71-73,85,113,115-117
+starter/starter-otel/scrape.go
+  s_016ebcc99f713b::t_856945ddeb9661 1-78
+starter/starter-otel/starter.go
+  s_016ebcc99f713b::t_3b6b516143b2bb 176-180,211-220
+starter/starter-otel/starter_test.go
+  s_016ebcc99f713b::t_7acdbcce9bb578 23,29,36-45,47-51,68-72,74,76-81,110-181
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "1952153b7a0877679c5afd33ba88350b408ad820",
+  "prompts": {},
+  "sessions": {
+    "s_016ebcc99f713b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "69d0367e-dd09-4a48-8241-e8437f9bf86a",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
