@@ -1,0 +1,25 @@
+ARCHITECTURE_CN.md
+  s_84ccfeec4c2811::t_29966d186dd3fa 35
+go.work
+  s_84ccfeec4c2811::t_fb0517d3a41bf7 5
+starter/experimental/starter-batch-redis/USAGE.md
+  s_84ccfeec4c2811::t_7a8a82943e22e4 161,165,225
+starter/experimental/starter-batch-redis/USAGE_CN.md
+  s_84ccfeec4c2811::t_c8f1424bad77b5 157,161,218,221
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "b2ecf3d43e401586ea20c388ca1b789df5cbb7c0",
+  "prompts": {},
+  "sessions": {
+    "s_84ccfeec4c2811": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7df52ab6-8c88-44f2-9fef-0a77dff1607f",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
