@@ -1,0 +1,25 @@
+starter/starter-gorm-clickhouse/examples/load/README.md
+  s_43660b94d5d431::t_cd782218315a7f 26
+starter/starter-gorm-mysql/examples/load/README.md
+  s_43660b94d5d431::t_da3701d1f7c2f3 21
+starter/starter-gorm-postgres/examples/load/README.md
+  s_43660b94d5d431::t_9775eff4830d03 21
+starter/starter-gorm-sqlserver/examples/load/README.md
+  s_43660b94d5d431::t_398321fc59b8f0 25
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "639e2a1fc695059acfefd06b22fb1715c0292ef3",
+  "prompts": {},
+  "sessions": {
+    "s_43660b94d5d431": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b0031069-3c66-49bf-9881-4d3bff59992a",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
