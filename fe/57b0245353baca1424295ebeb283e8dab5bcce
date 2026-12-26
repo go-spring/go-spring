@@ -1,0 +1,49 @@
+cloud/scheduling/scheduling.go
+  s_1b99ee458c701a::t_bfdccab4444bb1 566
+log/log_test.go
+  s_1b99ee458c701a::t_6e75652d92271c 102-104,126
+spring/gs/app.go
+  s_1b99ee458c701a::t_bf6b5dd21eb690 114
+spring/gs/internal/gs_app/app.go
+  s_1b99ee458c701a::t_7c0047c40be2c0 297
+spring/gs/internal/gs_conf/conf.go
+  s_1b99ee458c701a::t_c3574b27cedc19 78,125
+spring/gs/internal/gs_core/core.go
+  s_1b99ee458c701a::t_90dc5abd2d7bda 115
+spring/gs/internal/gs_core/resolving/resolving.go
+  s_1b99ee458c701a::t_e0be4d6a74a8b6 367
+spring/gs/internal/gs_dync/dync.go
+  s_1b99ee458c701a::t_fd75ded978c6b3 225
+starter/experimental/starter-casbin/starter.go
+  s_1b99ee458c701a::t_af29071e38436c 111
+starter/experimental/starter-gateway/server.go
+  s_1b99ee458c701a::t_1059758f4eacda 54
+starter/experimental/starter-transaction-at-gorm/starter.go
+  s_1b99ee458c701a::t_2e6ad69b15d383 138
+starter/starter-hertz/server.go
+  s_1b99ee458c701a::t_2f5413ea17f24d 102
+log/README.md
+  s_1b99ee458c701a::t_c69d02499ac4da 246-248
+log/README_CN.md
+  s_1b99ee458c701a::t_0e1583b2d70a4e 199-200
+log/doc.go
+  s_1b99ee458c701a::t_f3cd58dca4961a 35-37
+log/log.go
+  s_1b99ee458c701a::t_6c883758da9c76 129,132-135,138-139,145,148-151,154-155
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "fe57b0245353baca1424295ebeb283e8dab5bcce",
+  "prompts": {},
+  "sessions": {
+    "s_1b99ee458c701a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5e962a29-1676-48fc-aa29-13cd04415973",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
