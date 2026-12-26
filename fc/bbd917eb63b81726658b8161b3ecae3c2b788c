@@ -1,0 +1,61 @@
+starter/starter-iotdb/README.md
+  s_67c4db34728462::t_07074e53375eba 112,124-126,205-206
+starter/starter-iotdb/README_CN.md
+  s_67c4db34728462::t_d8651b03957d53 104,114-116,173
+starter/starter-iotdb/USAGE.md
+  s_67c4db34728462::t_2733af1b255fed 228-232,236-240,272,281-282,456-457,490
+starter/starter-iotdb/USAGE_CN.md
+  s_67c4db34728462::t_983fcf6be91167 211-213,216-218,244,250-251,399,429
+starter/starter-iotdb/client.go
+  s_67c4db34728462::t_bfa33f14c06c49 105,114,131,140,161,194-198
+starter/starter-iotdb/client_test.go
+  s_67c4db34728462::t_01c2aef55442d4 47,52
+starter/starter-iotdb/config.go
+  s_67c4db34728462::t_aea49c8f015036 160-164,204-206,210-212
+starter/starter-iotdb/config_test.go
+  s_67c4db34728462::t_8e1459b2648954 157-170
+starter/starter-iotdb/driver.go
+  s_67c4db34728462::t_0c0a97c61e2cd3 46-50,80-81
+starter/starter-iotdb/driver_test.go
+  s_67c4db34728462::t_370af1ccb4dd46 65-75
+starter/starter-iotdb/examples/basic/main.go
+  s_67c4db34728462::t_536ec54070b020 160-161,163,179-180
+starter/starter-iotdb/examples/discovery/main.go
+  s_67c4db34728462::t_cebb7c37289abb 84,90
+starter/starter-iotdb/examples/driver/main.go
+  s_67c4db34728462::t_6c04b2177d09b7 104,110
+starter/starter-iotdb/examples/observability/main.go
+  s_67c4db34728462::t_3cb58cfb566532 87,93
+starter/starter-iotdb/observe.go
+  s_67c4db34728462::t_4b328fd7a6e88b 42-44
+starter/starter-iotdb/observe_test.go
+  s_67c4db34728462::t_acc23d53f12df5 29
+starter/starter-iotdb/rows.go
+  s_67c4db34728462::t_16a901a8bdb338 31-34,37,54
+starter/starter-iotdb/session.go
+  s_67c4db34728462::t_cf04a2d1c81ec7 36-37,111-113
+starter/starter-iotdb/table.go
+  s_67c4db34728462::t_3d507dc183f07a 59,64
+starter/starter-iotdb/table_test.go
+  s_67c4db34728462::t_22d68e004d9ab7 81,92
+starter/starter-iotdb/tree.go
+  s_67c4db34728462::t_81e95ee4fa0fbc 73,78
+starter/starter-iotdb/tree_test.go
+  s_67c4db34728462::t_1d6d1445e9c651 90,104
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "fcbbd917eb63b81726658b8161b3ecae3c2b788c",
+  "prompts": {},
+  "sessions": {
+    "s_67c4db34728462": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c4178607-1ab7-4481-a671-3837a5ea118f",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
