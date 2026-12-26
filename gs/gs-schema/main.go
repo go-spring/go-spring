@@ -75,6 +75,7 @@ type Node struct {
 	Title       string           `json:"-"`
 	Description string           `json:"-"`
 	Const       string           `json:"-"`
+	Enum        []string         `json:"-"`
 	Default     any              `json:"-"`
 	HasDefault  bool             `json:"-"`
 	Properties  map[string]*Node `json:"-"`
@@ -108,6 +109,9 @@ func (n *Node) MarshalJSON() ([]byte, error) {
 	}
 	if n.Const != "" {
 		m["const"] = n.Const
+	}
+	if len(n.Enum) > 0 {
+		m["enum"] = n.Enum
 	}
 	if n.HasDefault {
 		m["default"] = n.Default
@@ -152,7 +156,7 @@ func (n *Node) UnmarshalJSON(b []byte) error {
 	}
 	for key, dst := range map[string]any{
 		"$schema": &n.SchemaURL, "type": &n.Type, "title": &n.Title, "description": &n.Description,
-		"const": &n.Const, "properties": &n.Properties, "required": &n.Required,
+		"const": &n.Const, "enum": &n.Enum, "properties": &n.Properties, "required": &n.Required,
 	} {
 		if v, ok := raw[key]; ok {
 			if err := json.Unmarshal(v, dst); err != nil {
@@ -1339,9 +1343,18 @@ func structNode(t types.Type, docs map[types.Object]string) *Node {
 				node.Default, node.HasDefault = d, true
 			}
 		}
-		if m := constExpr.FindStringSubmatch(expr); m != nil {
-			node.Const = m[1]
-			required = append(required, key)
+		consts := constValues(expr)
+		switch {
+		case len(consts) == 1:
+			node.Const = consts[0]
+			if !hasDef {
+				required = append(required, key)
+			}
+		case len(consts) > 1:
+			node.Enum = consts
+			if !hasDef {
+				required = append(required, key)
+			}
 		}
 		if notEmptyExpr.MatchString(expr) {
 			node.MinLength = intPtr(1)
@@ -1355,6 +1368,23 @@ func structNode(t types.Type, docs map[types.Object]string) *Node {
 		props[key] = node
 	}
 	return &Node{Type: "object", Properties: props, Required: dedup(required)}
+}
+
+// constValues returns every non-empty literal compared with equality in expr.
+// One value is a const; more than one (a chain of "|| $ == 'x'" checks) is an
+// enum. Duplicate occurrences keep their first position.
+func constValues(expr string) []string {
+	matches := constExpr.FindAllStringSubmatch(expr, -1)
+	values := make([]string, 0, len(matches))
+	seen := map[string]bool{}
+	for _, m := range matches {
+		if seen[m[1]] {
+			continue
+		}
+		seen[m[1]] = true
+		values = append(values, m[1])
+	}
+	return values
 }
 
 func typeNode(t types.Type, docs map[types.Object]string) *Node {
@@ -1555,6 +1585,7 @@ type report struct {
 	typeDiff       []string
 	defDiff        []string
 	constDiff      []string
+	enumDiff       []string
 	reqDiff        []string
 	constraintDiff []string
 	genDesc        int
@@ -1572,6 +1603,7 @@ func diff(path string, gen, hand *Node) {
 	fmt.Printf("type: %v\n", orNone(r.typeDiff))
 	fmt.Printf("default: %v\n", orNone(r.defDiff))
 	fmt.Printf("const: %v\n", orNone(r.constDiff))
+	fmt.Printf("enum: %v\n", orNone(r.enumDiff))
 	fmt.Printf("required: %v\n", orNone(r.reqDiff))
 	fmt.Printf("constraints: %v\n", orNone(r.constraintDiff))
 	fmt.Printf("descriptions: gen=%d hand=%d exact=%d\n", r.genDesc, r.handDesc, r.exactDesc)
@@ -1580,7 +1612,7 @@ func diff(path string, gen, hand *Node) {
 	}
 	if *checkFlag {
 		if r.fatal {
-			fmt.Println("check: FAILED (missing/type/const/default conflict)")
+			fmt.Println("check: FAILED (missing/type/const/enum/default conflict)")
 			os.Exit(1)
 		}
 		fmt.Println("check: ok (only warnings)")
@@ -1631,6 +1663,10 @@ func (r *report) compare(path string, gen, hand *Node) {
 		}
 		if g.Const != h.Const {
 			r.constDiff = append(r.constDiff, fmt.Sprintf("%s gen=%q hand=%q", full, g.Const, h.Const))
+			r.fatal = true
+		}
+		if strings.Join(g.Enum, ",") != strings.Join(h.Enum, ",") {
+			r.enumDiff = append(r.enumDiff, fmt.Sprintf("%s gen=%v hand=%v", full, g.Enum, h.Enum))
 			r.fatal = true
 		}
 		if diffConstraint(g, h) {

@@ -258,6 +258,8 @@ use (
 	./starter/starter-http-client/examples/observability
 	./starter/starter-http-server
 	./starter/starter-http-server/examples/basic
+	./starter/starter-iotdb
+	./starter/starter-iotdb/example
 	./starter/starter-k8s
 	./starter/starter-kafka
 	./starter/starter-kafka/examples/basic

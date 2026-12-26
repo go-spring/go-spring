@@ -1,0 +1,104 @@
+/*
+ * Copyright 2025 The Go-Spring Authors.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+package StarterIoTDB
+
+import (
+	"context"
+
+	"go-spring.org/cloud/actuator/health"
+	"go-spring.org/cloud/governance"
+	"go-spring.org/log"
+	"go-spring.org/spring/conf"
+	"go-spring.org/spring/gs"
+	"go-spring.org/spring/starter"
+	"go-spring.org/stdlib/errutil"
+	"go-spring.org/stdlib/flatten"
+)
+
+func init() {
+	// Component declares what this starter contributes.
+	starter.Component("iotdb",
+		starter.Kind("iotdb"),
+		starter.Claims("${spring.iotdb}", ""),
+		starter.Config[Config](),
+	)
+	// The bundled driver is registered unconditionally; an application may
+	// contribute another Driver bean and select it per entry through ${driver}.
+	gs.Provide(func() Driver { return DefaultDriver{} }).Name("iotdb.driver")
+
+	// Register one IoTDB client per entry under "${spring.iotdb}". Both models
+	// share the same config family and bean type; Config.Model selects the
+	// session pool inside the driver.
+	gs.Module(gs.OnProperty("spring.iotdb"), func(r gs.BeanProvider, p flatten.Storage) error {
+		return conf.BindEach(p, "${spring.iotdb}", func(name string, c Config) error {
+			r.Provide(newClient,
+				gs.IndexArg(1, gs.ValueArg(name)),
+				gs.IndexArg(2, gs.ValueArg(c)),
+				gs.IndexArg(3, gs.TagArg(c.Driver)),
+			).Name(name).Destroy((*Client).Destroy)
+
+			// Contribute a health indicator for this instance. Skipped when
+			// c.Health is false.
+			if c.Health {
+				r.Provide(func(w *Client) *health.Indicator {
+					return &health.Indicator{Name: "iotdb:" + name, Probe: func(ctx context.Context) error {
+						return HealthCheck(ctx, w)
+					}}
+				}, gs.TagArg(name)).Name("iotdb:" + name)
+			}
+			return nil
+		})
+	})
+}
+
+// newClient builds the client through the selected Driver and, when c.Ping is
+// set, probes it once so that misconfiguration or an unreachable server fails
+// startup. The probe is off by default so a server that is not up yet does not
+// block startup.
+func newClient(ctx *gs.ContextProvider, name string, c Config, d Driver, runtime *governance.Runtime) (*Client, error) {
+	address := serviceAddress(c)
+	log.Debug(ctx.Context, log.TagAppDef, "creating iotdb client", func() []log.Field {
+		return []log.Field{
+			log.String("instance", name),
+			log.String("model", c.Model),
+			log.String("address", address),
+		}
+	})
+
+	cl, err := d.CreateClient(ctx.Context, name, c, runtime)
+	if err != nil {
+		log.Error(ctx.Context, log.TagAppDef, err, "iotdb create client failed", log.String("address", address))
+		return nil, errutil.Explain(err, "failed to create iotdb client")
+	}
+	if cl == nil {
+		return nil, errutil.Explain(nil, "iotdb driver returned a nil client")
+	}
+	if c.Ping {
+		pctx, cancel := context.WithTimeout(ctx.Context, c.PingTimeout)
+		defer cancel()
+		if err := HealthCheck(pctx, cl); err != nil {
+			log.Error(ctx.Context, log.TagAppDef, err, "iotdb: startup probe failed", log.String("address", address))
+			_ = cl.Destroy()
+			return nil, errutil.Explain(err, "failed to reach iotdb at %s", address)
+		}
+	}
+	log.Info(ctx.Context, log.TagAppDef, "create iotdb client success",
+		log.String("instance", name),
+		log.String("model", c.Model),
+		log.String("address", address))
+	return cl, nil
+}
