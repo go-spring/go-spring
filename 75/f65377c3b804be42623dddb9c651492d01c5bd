@@ -1,0 +1,39 @@
+starter/experimental/starter-milvus/client.go
+  s_626aee7ea6d8ec::t_2aac5fbba3aef3 81,85-86,93
+starter/experimental/starter-milvus/starter.go
+  s_626aee7ea6d8ec::t_2eed5dbb3adc94 75-78
+starter/starter-cassandra/client.go
+  s_626aee7ea6d8ec::t_ac120b5eae7ce9 116
+starter/starter-elasticsearch/client.go
+  s_626aee7ea6d8ec::t_13ed1ccfb745e8 96-97,132,135-136,144
+starter/starter-elasticsearch/driver.go
+  s_626aee7ea6d8ec::t_0567ac8b36b878 71-74,76,86,122
+starter/starter-elasticsearch/starter.go
+  s_626aee7ea6d8ec::t_f0a68697a45648 68,116-120,127
+starter/starter-neo4j/driver.go
+  s_626aee7ea6d8ec::t_0d7a668a91a5d8 52-55,57,67,90
+starter/starter-neo4j/starter.go
+  s_626aee7ea6d8ec::t_5b6563fed342cc 60,64,110,125-129
+starter/starter-tdengine/client.go
+  s_626aee7ea6d8ec::t_b8c6d0781db022 95,101-102,104
+starter/starter-tdengine/driver.go
+  s_626aee7ea6d8ec::t_8e2e6c9e4417ce 51,55,84
+starter/starter-tdengine/starter.go
+  s_626aee7ea6d8ec::t_4429bbe0e8522e 95-98
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "75f65377c3b804be42623dddb9c651492d01c5bd",
+  "prompts": {},
+  "sessions": {
+    "s_626aee7ea6d8ec": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "86dc2065-f46b-41fa-96c5-aa9f208b507f",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
