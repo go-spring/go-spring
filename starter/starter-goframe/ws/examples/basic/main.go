@@ -21,7 +21,6 @@ package main
 import (
 	"context"
 	"fmt"
-	"time"
 
 	"github.com/gogf/gf/v2/net/ghttp"
 	"github.com/gorilla/websocket"
@@ -71,19 +70,18 @@ func register(s *ghttp.Server) {
 }
 
 func main() {
-	smoke.Main(func() {
-		time.Sleep(500 * time.Millisecond)
-		runTest()
-	}, "websocat ws://127.0.0.1:18002/echo   # type a message, get it echoed back")
+	smoke.Run(runTest, "websocat ws://127.0.0.1:18002/echo   # type a message, get it echoed back")
 
 	smoke.AssertPortClosed("127.0.0.1:18002")
 	fmt.Println("listener is closed after shutdown")
 }
 
+// appURL is where the self-test reaches the /echo route; the spring.goframe-ws.api
+// entry itself binds :18002, so the client dials the loopback address.
 const appURL = "ws://127.0.0.1:18002/echo"
 
 // runTest echoes frames through the example's route; fail exits non-zero.
-func runTest() {
+func runTest(ctx context.Context) {
 	conn, _, err := websocket.DefaultDialer.Dial(appURL, nil)
 	if err != nil {
 		smoke.Fail("dial failed: %v", err)

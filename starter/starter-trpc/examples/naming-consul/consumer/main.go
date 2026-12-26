@@ -40,10 +40,11 @@
 //
 // // EXPECT_INSTANCES lists the instances that must answer: "a,b" while all are
 // up, "a" once one has been stopped and deregistered. Failure exits non-zero;
-// success then lets smoke.Main stop the process the way it expects, by signal.
+// success then lets smoke.Run stop the process the way it expects, by signal.
 package main
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"sort"
@@ -53,39 +54,36 @@ import (
 	"go-spring.org/cloud/smoke"
 	_ "go-spring.org/starter-trpc"
 	greetpb "go-spring.org/starter-trpc/examples/naming-consul/idl"
-	trpc "trpc.group/trpc-go/trpc-go"
 	_ "trpc.group/trpc-go/trpc-naming-consul"
 )
 
 func main() {
-	smoke.Main(func() {
-		runTest()
-	}, "Follow the README commands in another terminal.")
+	smoke.Run(runTest, "Follow the README commands in another terminal.")
 }
 
 // runTest keeps calling until exactly the expected instances have answered:
 // a just-started instance needs a moment to register and pass its health
 // check, and a stopped one a moment to leave the registry.
-func runTest() {
+func runTest(ctx context.Context) {
 	want := strings.Split(strings.TrimPrefix(os.Getenv("EXPECT_INSTANCES"), ","), ",")
-	ctx := trpc.BackgroundContext()
+
 	proxy := greetpb.NewGreeterClientProxy()
 
 	seen := map[string]int{}
-	for start := time.Now(); ; {
+	var lastErr error
+	smoke.Retry(func() error {
 		rsp, err := proxy.SayHi(ctx, &greetpb.SayHiRequest{Name: "consumer"})
 		if err == nil {
 			seen[rsp.Instance]++
+			lastErr = nil
+		} else {
+			lastErr = err
 		}
 		if matches(seen, want) {
-			break
+			return nil
 		}
-		if time.Since(start) > 30*time.Second {
-			fmt.Println("instances that answered:", counts(seen))
-			smoke.Fail("want exactly %v to answer, got %v (last error: %v)", want, keys(seen), err)
-		}
-		time.Sleep(200 * time.Millisecond)
-	}
+		return fmt.Errorf("want exactly %v to answer, got %v (last error: %v)", want, keys(seen), lastErr)
+	}, 30*time.Second, "instances to answer")
 	fmt.Println("instances that answered:", counts(seen))
 }
 

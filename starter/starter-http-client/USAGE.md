@@ -3,7 +3,7 @@
 Detailed usage reference. Overview: [README.md](README.md). All behavior claims are verified against
 the starter source (`starter.go`, `config.go`, `driver.go`), the assembler
 `starter-http-client/httpx/httpx.go`, the runtime seam `stdlib/httpclt/httpclt.go`, and the runnable
-[examples/load/](examples/load/) (self-asserting smoke), [examples/load/main.go/](examples/load/main.go/),
+[examples/load/](examples/load/) (self-asserting smoke), [examples/basic/main.go](examples/basic/main.go),
 [example-otel/](example-otel/). **HTTP semantics are [net/http](https://pkg.go.dev/net/http)'s and
 trace semantics are [W3C Trace Context / OTel](https://opentelemetry.io/docs/specs/otel/trace/)** —
 everything below is go-spring's increment: dispatch, discovery/LB, resilience/governance,
@@ -133,7 +133,7 @@ spring.http-client.discovered.discovery=static
 # The bundled DefaultDriver trips the breaker after two consecutive failures and
 # keeps it open 30s.
 spring.http-client.guarded.addr=127.0.0.1:9473
-# NOTE: governance RULES go in conf/governance.properties, wired by the examples/load/'s source starter (source.go) (see cloud/governance/controlplane/source's USAGE).
+# NOTE: governance RULES go in conf/{timeoutretry,breaker,ratelimit}.properties, wired by the examples/governance/source.go (see cloud/governance/controlplane/source's USAGE).
 spring.governance.client.resilience.error-threshold=2
 spring.governance.client.resilience.open-duration=30s
 
@@ -350,7 +350,7 @@ curl -s '127.0.0.1:9471/greet?name=x'; curl -s '127.0.0.1:9472/greet?name=x'  # 
 kill %1
 ```
 
-Switch the rule's `balancer` from `round_robin` to `least_conn` in conf/governance.properties, or add a
+Switch the rule's `balancer` from `round_robin` to `least_conn` in conf/{timeoutretry,breaker,ratelimit}.properties, or add a
 third endpoint, to see the spread change — the chain is rebuilt from scratch, no restart;
 deregistering an instance (with a real discovery backend) drops it from rotation: the backend's snapshot
 loses it and the chain stops picking it (httpx.go:207-243).
@@ -374,11 +374,10 @@ The `guarded` route targets the always-500 backend on :9473 with
 
 ### 4.4 Fault injection (no restart)
 
-Fault rides the same governance source; `spring.fault.client.*` hot-reloads (see examples/load/main.go's
-conf comments). Flip in the config file:
+Fault rides the same governance source; `spring.fault.client.*` hot-reloads (see the sibling examples/governance example). Flip in the config file:
 
 ```properties
-# NOTE: governance RULES go in conf/governance.properties, wired by the examples/load/'s source starter (source.go) (see cloud/governance/controlplane/source's USAGE).
+# NOTE: governance RULES go in conf/{timeoutretry,breaker,ratelimit}.properties, wired by the examples/governance/source.go (see cloud/governance/controlplane/source's USAGE).
 spring.fault.client.rate=0.5
 spring.fault.client.error=timeout    # or generic / reset
 ```

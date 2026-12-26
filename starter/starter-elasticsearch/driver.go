@@ -27,6 +27,7 @@ import (
 	"github.com/elastic/go-elasticsearch/v8"
 	"go-spring.org/cloud/governance/dataplane/outbound"
 	"go-spring.org/stdlib/errutil"
+	"go-spring.org/stdlib/netutil"
 )
 
 // Driver interface defines how to create an Elasticsearch client. It is a
@@ -137,6 +138,9 @@ func (DefaultDriver) CreateClient(ctx context.Context, name string, config Confi
 	// its selection and dead-node bookkeeping no longer decide the destination.
 	client, err := elasticsearch.NewClient(cfg)
 	if err != nil {
+		for _, a := range config.Addresses {
+			err = netutil.RedactURLInError(err, a)
+		}
 		return nil, err
 	}
 	return NewClient(client, dyn, config, runtime)

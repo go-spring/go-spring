@@ -26,7 +26,7 @@ Go-Spring 的 IoC 容器会**按需实例化** Bean：
 
 ## 注册形式
 
-Starter 常见的注册形式有三种：`gs.Provide`、`gs.Module` 和 `gs.Group`。
+Starter 常见的注册形式有两种：`gs.Provide` 和 `gs.Module`。
 它们分别面向简单单实例、动态注册逻辑和多实例配置场景。
 
 ### Provide：注册单个 Bean
@@ -88,7 +88,7 @@ func init() {
 	gs.Module(
 		// 仅当 enable-mysql 为 true 时才注册
 		gs.OnProperty("enable-mysql").HavingValue("true"),
-		func(r gs.BeanProvider, p flatten.Storage) error {
+		func(ctx context.Context, r gs.BeanProvider, p flatten.Storage) error {
 			// 根据配置动态决定注册逻辑
 			if s, _ := p.Value("enable-readonly"); s == "true" {
 				r.Provide(NewReadOnlyDB)
@@ -103,22 +103,29 @@ func init() {
 当一个 starter 需要根据配置切换实现、注册一组相关 Bean，或者执行较复杂的条件判断时，
 `gs.Module` 比单纯的 `gs.Provide` 更合适。
 
-### Group：注册多个同类型实例
+### Module（续）：每个配置条目注册一个 Bean
 
-`gs.Group` 是面向多实例配置的注册形式，常用于多数据库、多 Redis、多客户端等场景。
-它会遍历配置字典，并为每一个配置创建独立的 Bean。
+多个同类型的实例——多数据库、多 Redis、多客户端——同样用 `gs.Module` 注册。
+Module 把组件前缀下的条目绑出来，为每个条目注册一个命名 Bean，条目的 key 就是 Bean 名称。
 
 ```go
 package starter
 
 import (
+	"go-spring.org/spring/conf"
 	"go-spring.org/spring/gs"
+	"go-spring.org/stdlib/flatten"
 )
 
 func init() {
-	// 根据 spring.gorm 配置字典创建多个 DB 实例
-	// 每个实例使用其中一项配置
-	gs.Group("${spring.gorm}", NewDB, CloseDB)
+	// 仅当 spring.gorm 下有配置时才注册
+	gs.Module(gs.OnProperty("spring.gorm"), func(ctx context.Context, r gs.BeanProvider, p flatten.Storage) error {
+		// 每个条目一个命名 DB：条目的 key 就是 Bean 名称
+		return conf.BindEach(p, "${spring.gorm}", func(name string, cfg DBConfig) error {
+			r.Provide(NewDB, gs.IndexArg(0, gs.ValueArg(cfg))).Name(name).Destroy((*DB).Close)
+			return nil
+		})
+	})
 }
 ```
 
@@ -133,20 +140,13 @@ spring:
       dsn: "root:123456@tcp(localhost:3306)/gorm?charset=utf8mb4&parseTime=True&loc=Local"
 ```
 
-通过 `gs.Group` 注册后，Starter 不需要手动解析数组，也不需要为每个实例单独编写注册代码。
+一个条目要注册多个 Bean、或者要把 Bean 以接口类型导出时，也只有在 Module 里做得到，所以官方 Starter 的多实例注册都写成这种形式。
 
 ## 自定义 Starter
 
 官方 Starter 在组件前缀下为每个条目注册一个命名客户端（仅多实例，无默认单实例）。
 自定义 Starter 也建议遵循这一约定，这样应用侧的配置和使用方式会更加统一。
-
-```go
-func init() {
-	// 注册多实例。
-	// spring.gorm 下的每个条目是一个命名实例，字典 key 即为 Bean 名称。
-	gs.Group("${spring.gorm}", newClient, nil)
-}
-```
+注册代码就是上一节那段 `gs.Module`。
 
 建议遵循以下命名与配置规范：
 

@@ -1,0 +1,11 @@
+services:
+  pulsar:
+    image: apachepulsar/pulsar:3.2.0
+    container_name: starter-pulsar-observability
+    command: bin/pulsar standalone
+    environment:
+      PULSAR_MEM: "-Xms256m -Xmx768m -XX:MaxDirectMemorySize=512m"
+    ports:
+      - "127.0.0.1:6650:6650"
+      - "127.0.0.1:8080:8080"
+

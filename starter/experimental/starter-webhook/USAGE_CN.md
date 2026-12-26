@@ -161,8 +161,8 @@ resilience 服务标签为 `webhook:<name>:<channel>`——按实例**且**按�
 1. **Payload 构建** —— `buildPayload(channel, n, secret, time.Now())`（payload.go:39）：
    - `generic`：`{"title":..., "text":...}` 的 JSON POST。
    - `dingtalk`：markdown 消息（`msgtype=markdown`，正文 = title + "\n\n" + text）；配置了
-     secret 时，加签对——`timestamp`（毫秒）+ HMAC-SHA256(ts+"\n"+secret)、base64、
-     URL 转义——作为**额外 query 参数**返回，由 `withQuery` 合并进 URL
+     secret 时，加签对——`timestamp`（毫秒）+ HMAC-SHA256(ts+"\n"+secret)、base64——
+     作为**额外 query 参数**返回，由 `withQuery` 合并进 URL 并对值转义一次
      （时间戳取 `time.Now()`，因此每次发送都是新签名）。
    - `feishu`：text 消息；配置 secret 时同一 HMAC 计算折叠进 **body**
      （`timestamp` + `sign` 字段）。

@@ -3,7 +3,7 @@
 Detailed usage reference. Overview: [README.md](README.md). All behavior claims are verified
 against the starter source (`starter.go`, `config.go`, `client.go`, `run.go`, `driver.go`) and the runnable examples ([examples/load/](examples/load/),
 [example-otel/](example-otel/), [example-cloudnative/](example-cloudnative/),
-[examples/load/source.go/](examples/load/source.go/) — file:line spot-checks in brackets below). **MongoDB semantics
+[examples/governance/source.go](examples/governance/source.go) — file:line spot-checks in brackets below). **MongoDB semantics
 and the mongo-driver v2 API are [the driver's own
 documentation](https://www.mongodb.com/docs/languages/go/go-driver/current/)** — everything
 below is go-spring's increment.
@@ -60,7 +60,7 @@ func main() { gs.Run() }
 ```
 
 **discovery.go** — a company adapter registers its naming service once; here a static backend
-keeps the demo self-contained (copied from [examples/load/discovery.go](examples/load/discovery.go)):
+keeps the demo self-contained (copied from [examples/discovery/discovery.go](examples/discovery/discovery.go)):
 
 ```go
 package main
@@ -135,7 +135,7 @@ spring.mongodb.disc.server-selection-timeout=10s
 #
 #   import _ "go-spring.org/cloud/governance/controlplane/ratelimit"
 #
-# and the source is wired like example-cloudnative/source.go. A rule keys on
+# and the source is wired like examples/governance/source.go. A rule keys on
 # the instance's label ("mongodb:<service-name or uri>") and the server
 # command name (db.operation: insert, find, update, getMore, ...):
 #
@@ -308,8 +308,8 @@ discriminator). There are no observability keys — observation is unconditional
 ### 3.2 Resilience / fault (governance rule files, not under the instance prefix)
 
 Policy keys live in the governance rule documents, one file per control-plane root, read by a
-file source and hot-reloaded (see [example-cloudnative/source.go] and
-[examples/load/source.go/source.go] for the wiring). **A root must be imported by the app** — nothing
+file source and hot-reloaded (see [examples/governance/source.go] and
+[examples/governance/source.go] for the wiring). **A root must be imported by the app** — nothing
 aggregates them; Go's import graph is the component scan:
 
 ```go
@@ -408,7 +408,7 @@ The rejections come straight back from `InsertOne` as `chain.ErrRateLimited`, wi
 sent — pool state irrelevant. Flip the rule file while the app runs — the policy hot-reloads
 without a restart.
 
-### 4.4 Breaker + timeout drill (examples/load/source.go)
+### 4.4 Breaker + timeout drill (examples/governance/source.go)
 
 `conf/timeoutretry.properties` (500ms budget, one retry) and `conf/breaker.properties`
 (20% error threshold, 5s open) apply to every `update`/`find` of the load loop; edit either

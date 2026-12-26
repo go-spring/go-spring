@@ -24,7 +24,6 @@ import (
 	"time"
 
 	"go-spring.org/cloud/actuator/refresh"
-	StarterK8s "go-spring.org/starter-k8s"
 	"go-spring.org/stdlib/testing/assert"
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -34,13 +33,6 @@ import (
 	"k8s.io/client-go/kubernetes/fake"
 	k8stesting "k8s.io/client-go/testing"
 )
-
-func TestMain(m *testing.M) {
-	// klog's logger is process-global; install it before any test informer
-	// goroutine can log, so a later first client build cannot race SetLogger.
-	StarterK8s.UseGoSpringLogging()
-	os.Exit(m.Run())
-}
 
 func configMap(name string, data map[string]string) *corev1.ConfigMap {
 	return &corev1.ConfigMap{

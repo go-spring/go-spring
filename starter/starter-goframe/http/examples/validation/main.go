@@ -28,7 +28,6 @@ import (
 	"net/http"
 	"strings"
 	"sync/atomic"
-	"time"
 
 	"github.com/gogf/gf/v2/errors/gcode"
 	"github.com/gogf/gf/v2/errors/gerror"
@@ -124,15 +123,16 @@ func respond(r *ghttp.Request) {
 	r.Response.WriteStatus(status, body)
 }
 
+// addr is the spring.goframe-http.api entry's address. It stays a constant
+// because it is also used after smoke.Run returns, where the test
+// parameter is no longer available.
 const (
 	addr = "127.0.0.1:18083"
 	url  = "http://" + addr + "/greet"
 )
 
 func main() {
-	smoke.Main(func() {
-		runTest()
-	}, "curl -s -X POST http://127.0.0.1:18083/greet -H 'Content-Type: application/json' -d '{\"name\":\"Go-Spring\",\"age\":\"10\"}'")
+	smoke.Run(runTest, "curl -s -X POST http://127.0.0.1:18083/greet -H 'Content-Type: application/json' -d '{\"name\":\"Go-Spring\",\"age\":\"10\"}'")
 
 	smoke.AssertPortClosed(addr)
 	fmt.Println("listener is closed after shutdown")
@@ -141,9 +141,7 @@ func main() {
 // runTest covers the three shapes: a valid request reaches the handler, a
 // request the rules reject never does, and the bound is inclusive; a wrong
 // answer exits non-zero.
-func runTest() {
-	smoke.WaitReady("http://"+addr+"/health", 8*time.Second)
-
+func runTest(ctx context.Context) {
 	// A valid request reaches the handler once and answers the envelope.
 	resp := post(`{"name":"Go-Spring","age":"10"}`).AssertStatus(http.StatusOK)
 	var env envelope

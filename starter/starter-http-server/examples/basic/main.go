@@ -24,18 +24,14 @@ import (
 	"context"
 	"fmt"
 	"net/http"
-	"time"
 
 	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/cloud/security"
 	"go-spring.org/cloud/smoke"
-	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	StarterHTTPServer "go-spring.org/starter-http-server"
 	"go-spring.org/stdlib/errutil"
 )
-
-const base = "http://127.0.0.1:9090"
 
 // staticValidator accepts exactly one bearer token holding the "admin"
 // authority. A real app injects the TokenValidator bean contributed by
@@ -55,10 +51,7 @@ func (staticValidator) Validate(_ context.Context, token string) (*security.Auth
 }
 
 func main() {
-	smoke.Main(func() {
-		time.Sleep(500 * time.Millisecond)
-		runTest()
-	}, "on "+base+".")
+	smoke.Run(runTest, "on http://127.0.0.1:9090.")
 }
 
 func init() {
@@ -103,19 +96,20 @@ func (apiServer) Build(ctx context.Context, name string, config StarterHTTPServe
 }
 
 // runTest asserts every gate and exits non-zero on the first failure.
-func runTest() {
-	if resp := do("/api/me", ""); resp.Status != http.StatusUnauthorized {
-		smoke.Fail("missing token: status = %d, want 401", resp.Status)
-	}
-	if resp := do("/api/me", "bad-token"); resp.Status != http.StatusUnauthorized {
-		smoke.Fail("invalid token: status = %d, want 401", resp.Status)
-	}
-	if resp := do("/api/me", "good-token"); resp.Status != http.StatusOK || resp.Body != "hello alice" {
-		smoke.Fail("valid token: status = %d body = %q, want 200 hello alice", resp.Status, resp.Body)
-	}
-	if resp := do("/api/admin", "good-token"); resp.Status != http.StatusOK || resp.Body != "admin ok" {
-		smoke.Fail("admin: status = %d body = %q, want 200 admin ok", resp.Status, resp.Body)
-	}
+//
+// The parameter is what the self-test is given: the address the http entry
+// (spring.http.api) listens on.
+func runTest(ctx context.Context, ts *struct {
+	Addr string `value:"${spring.http.api.addr}"`
+}) {
+	base := "http://" + ts.Addr
+
+	// A missing or bad token is rejected; a good one authenticates, and the
+	// "admin" authority it carries opens /api/admin.
+	do(base, "/api/me", "").AssertStatus(http.StatusUnauthorized)
+	do(base, "/api/me", "bad-token").AssertStatus(http.StatusUnauthorized)
+	do(base, "/api/me", "good-token").AssertStatus(http.StatusOK).AssertBody("hello alice")
+	do(base, "/api/admin", "good-token").AssertStatus(http.StatusOK).AssertBody("admin ok")
 
 	// CSRF: the safe GET issues the cookie, and an unsafe POST echoing the
 	// cookie token in the header is accepted while a bare POST is rejected.
@@ -139,13 +133,11 @@ func runTest() {
 	if resp, err = client.Do(req); err != nil || resp.StatusCode != http.StatusOK {
 		smoke.Fail("session POST with token: err = %v status = %v, want 200", err, respStatus(resp))
 	}
-
-	log.Info(log.RootFields(), log.TagAppDef, "smoke ok: all security gates verified")
 }
 
 // do sends GET base+path, carrying token as a bearer header unless it is
 // empty.
-func do(path, token string) smoke.Resp {
+func do(base, path, token string) smoke.Resp {
 	req, _ := http.NewRequest(http.MethodGet, base+path, nil)
 	if token != "" {
 		req.Header.Set("Authorization", "Bearer "+token)

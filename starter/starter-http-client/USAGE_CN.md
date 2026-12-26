@@ -3,7 +3,7 @@
 详细使用文档,概览见 [README_CN.md](README_CN.md)。所有行为声明均已对照 starter 源码
 (`starter.go`、`config.go`、`driver.go`)、装配器 `starter-http-client/httpx/httpx.go`、
 发送 seam `stdlib/httpclt/httpclt.go` 及可运行的 [examples/load/](examples/load/)(自断言冒烟)、
-[examples/load/main.go/](examples/load/main.go/)、[example-otel/](example-otel/) 核实。**HTTP 语义归
+[examples/basic/main.go](examples/basic/main.go)、[example-otel/](example-otel/) 核实。**HTTP 语义归
 [net/http](https://pkg.go.dev/net/http),trace 语义归
 [W3C Trace Context / OTel](https://opentelemetry.io/docs/specs/otel/trace/)**——本文只写
 go-spring 增量:分派、服务发现/负载均衡、韧性/治理、可观测。
@@ -127,7 +127,7 @@ spring.http-client.discovered.discovery=static
 # (3) 韧性守卫路由:策略在进程级 spring.governance.* 下。
 # 内置 DefaultDriver 连续失败 2 次后熔断,持续 30s。
 spring.http-client.guarded.addr=127.0.0.1:9473
-# NOTE: governance RULES go in conf/governance.properties, wired by the examples/load/'s source starter (source.go) (see cloud/governance/controlplane/source's USAGE).
+# NOTE: governance RULES go in conf/{timeoutretry,breaker,ratelimit}.properties, wired by the examples/governance/source.go (see cloud/governance/controlplane/source's USAGE).
 spring.governance.client.resilience.error-threshold=2
 spring.governance.client.resilience.open-duration=30s
 
@@ -329,7 +329,7 @@ curl -s '127.0.0.1:9471/greet?name=x'; curl -s '127.0.0.1:9472/greet?name=x'  # 
 kill %1
 ```
 
-把 conf/governance.properties 里规则的 `balancer` 从 `round_robin` 换成 `least_conn`,或加第三个
+把 conf/{timeoutretry,breaker,ratelimit}.properties 里规则的 `balancer` 从 `round_robin` 换成 `least_conn`,或加第三个
 endpoint,看打散变化——链路是整条重建的,不用重启;用真实发现
 中心注销实例后,后端快照会丢掉它,链路不再选它(httpx.go:207-243)。
 
@@ -350,11 +350,11 @@ endpoint,看打散变化——链路是整条重建的,不用重启;用真实发
 
 ### 4.4 故障注入(免重启)
 
-fault 挂在同一治理 source 上;`spring.fault.client.*` 热加载(见 examples/load/main.go 的 conf 注释)。
+fault 挂在同一治理 source 上;`spring.fault.client.*` 热加载(见同级 examples/governance 示例)。
 在配置文件里翻转:
 
 ```properties
-# NOTE: governance RULES go in conf/governance.properties, wired by the examples/load/'s source starter (source.go) (see cloud/governance/controlplane/source's USAGE).
+# NOTE: governance RULES go in conf/{timeoutretry,breaker,ratelimit}.properties, wired by the examples/governance/source.go (see cloud/governance/controlplane/source's USAGE).
 spring.fault.client.rate=0.5
 spring.fault.client.error=timeout    # 或 generic / reset
 ```

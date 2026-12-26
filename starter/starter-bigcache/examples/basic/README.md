@@ -17,8 +17,9 @@ order and exits non-zero on the first failure.
 - **Eviction under a hard cap**: overflowing the `evict` instance drops the oldest entries, and
   the assertion covers both sides — fewer entries resident than were written, **and** the
   eviction hook has fired.
-- **A custom Driver**: [driver.go](driver.go) registers one Driver bean, selected by
-  `spring.bigcache.<name>.driver=hook` on each entry. It owns the assembly so it can reach
+- **A custom Driver**: [driver.go](driver.go) registers one Driver bean.
+  `spring.bigcache.default-driver=hook` names it once for the family, so no entry repeats
+  `driver=`. It owns the assembly so it can reach
   `bigcache.Config.OnRemove` — the one thing the starter does not bind, and what makes the
   eviction assertion above possible.
 - **Self-contained entries**: every `spring.bigcache.<name>` entry carries its own values — there is no family-wide default bucket.

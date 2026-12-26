@@ -6,6 +6,7 @@
 
 - **反向代理**：将请求转发到后端 upstream 服务
 - **请求过滤器**：`addRequestHeader` 过滤器注入 `X-From` 头
+- **Lua 过滤器**：`admin` 路由先跑 `scripts/guard.lua`，请求不带 `X-Token: sesame` 就被拒绝
 - **端到端验证**：启动内嵌 backend，验证代理 + 过滤全链路
 
 ## 手动验证

@@ -97,8 +97,8 @@ func TestObserver_RegisterAndPreStop(t *testing.T) {
 	assert.That(t, got["connpool.conn.limit kind=active,pool=queue"]).Equal(int64(4))
 
 	// PreStop ends every registration; a second call is a no-op.
-	obs.(*otelObserver).PreStop(context.Background())
+	obs.PreStop(context.Background())
 	assert.That(t, len(h.collect(t))).Equal(0)
-	obs.(*otelObserver).PreStop(context.Background())
+	obs.PreStop(context.Background())
 	assert.That(t, len(h.collect(t))).Equal(0)
 }

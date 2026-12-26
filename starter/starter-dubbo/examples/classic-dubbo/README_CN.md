@@ -38,7 +38,7 @@ provider 的 `/metrics` 能输出 dubbo 指标、后端容器保持运行。它�
   │ → dubbo://<host>:20001                   │
 ┌─┴──────────┐                        ┌──────┴─────┐
 │  provider  │◀── Dubbo (Hessian2) ───│  consumer  │
-│ gs.Run()   │      Greet(name)       │  一次性调用 │
+│ smoke.Run │      Greet(name)       │  一次性调用 │
 │ :20001     │──────────────────────▶│  断言后退出 │
 └────────────┘       echo name        └────────────┘
 ```

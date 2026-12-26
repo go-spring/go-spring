@@ -45,5 +45,5 @@ grpcurl -cacert certs/ca.crt -d '{"value":"world"}' \
 ./check.sh
 ```
 
-示例自断言 TLS 调用与被拒的明文调用，打印 `SMOKE OK`；脚本检查该标记以及
+示例自断言 TLS 调用与被拒的明文调用，打印 `SMOKE OK`；脚本要求退出码为 0 以及
 SIGTERM 优雅停机。无需外部服务。

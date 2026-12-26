@@ -42,19 +42,18 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"path/filepath"
 	"time"
 
 	"go-spring.org/cloud/smoke"
-	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 
 	// Blank-import registers the "configtree" config provider, consumable via
 	// spring.config.import; it reloads when the mounted tree changes.
 	_ "go-spring.org/starter-config-file"
-	"go-spring.org/stdlib/errutil"
 )
 
 const mountDir = "./mount"
@@ -86,15 +85,13 @@ func main() {
 		"db.password": "s3cr3t",
 		"server.port": "8080",
 	}); err != nil {
-		fmt.Fprintln(os.Stderr, "setup mount failed:", err)
-		os.Exit(1)
+		smoke.Fail("setup mount failed: %v", err)
 	}
 
-	demoBean := gs.Provide(&Demo{}).As[gs.Rooter]()
-	demo := demoBean.Interface().(*Demo)
+	demo := &Demo{}
 	// Print on every change so a manual run (-manual) can watch the hot-reload
 	// happen; the self-test reads the fields directly.
-	demo.Config.OnChanged(func(newVal, oldVal Config) {
+	demo.Config.OnChanged(func(ctx context.Context, newVal, oldVal Config) {
 		if newVal.User != oldVal.User {
 			fmt.Printf("db.user: %q -> %q\n", oldVal.User, newVal.User)
 		}
@@ -105,27 +102,25 @@ func main() {
 			fmt.Printf("server.port: %q -> %q\n", oldVal.Port, newVal.Port)
 		}
 	})
-	smoke.Main(func() {
-		time.Sleep(500 * time.Millisecond)
-		runTest(demo)
-	}, "follow the README commands in another terminal.")
+	gs.Provide(demo).As[gs.Rooter]()
+
+	smoke.Run(runTest, "follow the README commands in another terminal.")
 }
 
-func runTest(d *Demo) {
-	ctx := log.RootFields()
+func runTest(ctx context.Context, ts *struct {
+	Demo *Demo `autowire:""`
+}) {
+	d := ts.Demo
 
 	// Every flat key file becomes one property; all three are visible at startup.
 	if got := d.Config.Value().User; got != "alice" {
-		log.Error(ctx, log.TagAppDef, errutil.Explain(nil, "got %q", got), "unexpected db.user")
-		os.Exit(1)
+		smoke.Fail("unexpected db.user: got %q", got)
 	}
 	if got := d.Config.Value().Password; got != "s3cr3t" {
-		log.Error(ctx, log.TagAppDef, errutil.Explain(nil, "got %q", got), "unexpected db.password")
-		os.Exit(1)
+		smoke.Fail("unexpected db.password: got %q", got)
 	}
 	if got := d.Config.Value().Port; got != "8080" {
-		log.Error(ctx, log.TagAppDef, errutil.Explain(nil, "got %q", got), "unexpected server.port")
-		os.Exit(1)
+		smoke.Fail("unexpected server.port: got %q", got)
 	}
 	fmt.Printf("initial: db.user=%s server.port=%s\n", d.Config.Value().User, d.Config.Value().Port)
 
@@ -136,25 +131,14 @@ func runTest(d *Demo) {
 		"db.password": "s3cr3t",
 		"server.port": "8080",
 	}); err != nil {
-		log.Error(ctx, log.TagAppDef, err, "update mount failed")
-		os.Exit(1)
+		smoke.Fail("update mount failed: %v", err)
 	}
 
 	// The directory watcher observes the swap and triggers a refresh, which
 	// re-reads the tree and updates the bound gs.Dync field.
-	deadline := time.Now().Add(15 * time.Second)
-	for time.Now().Before(deadline) {
-		if got := d.Config.Value().User; got == want {
-			fmt.Println("hot-reload observed: db.user=", got)
-			// Returning lets smoke.Main send the one SIGTERM that shuts the
-			// application down; a second one mid-shutdown turns exit 0 non-zero.
-			return
-		}
-		time.Sleep(200 * time.Millisecond)
-	}
-	err := errutil.Explain(nil, "db.user=%q want=%q", d.Config.Value().User, want)
-	log.Error(ctx, log.TagAppDef, err, "hot-reload timeout")
-	os.Exit(1)
+	smoke.Until(func() bool { return d.Config.Value().User == want }, 15*time.Second,
+		fmt.Sprintf("db.user hot-reload to %q", want))
+	fmt.Println("hot-reload observed: db.user=", d.Config.Value().User)
 }
 
 // writeSecret writes the key/value pairs into the mount using the same atomic

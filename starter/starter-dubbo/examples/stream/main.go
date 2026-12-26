@@ -34,34 +34,15 @@ import (
 	"dubbo.apache.org/dubbo-go/v3/client"
 	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/cloud/smoke"
-	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	StarterDubbo "go-spring.org/starter-dubbo"
 	streampb "go-spring.org/starter-dubbo/examples/stream/idl/proto"
 )
 
-// smokeClient is the starter's *client.Client, captured when the container
-// wires the bean below. smoke.Main starts the check before wiring completes, so
-// dialClient waits for it. Exporting the bean as a Rooter is what makes an
-// otherwise uninjected bean get built at all.
-var smokeClient *client.Client
-
-type clientRef struct{}
-
-func dialClient() *client.Client {
-	smoke.Until(func() bool { return smokeClient != nil }, 30*time.Second, "starter client bean to be wired")
-	return smokeClient
-}
-
 func init() {
 	// The starter registers no service: the Server bean named after the entry registers the
 	// generated streaming handler.
 	gs.Provide(func(asm *StarterDubbo.Assembly) StarterDubbo.Server { return &apiServer{asm: asm} }).Name("stream")
-
-	gs.Provide(func(cli *client.Client) *clientRef {
-		smokeClient = cli
-		return &clientRef{}
-	}).As[gs.Rooter]()
 }
 
 // apiServer registers this example's services on a server built by
@@ -128,21 +109,27 @@ func (p *NumbersProvider) Talk(_ context.Context, stream streampb.Numbers_TalkSe
 	}
 }
 
-const addr = "127.0.0.1:20000"
-
 func main() {
-	smoke.Main(func() {
-		runTest()
-	}, "Follow the README commands in another terminal.")
+	smoke.Run(runTest, "Follow the README commands in another terminal.")
 }
 
 // runTest drives the three streaming modes. Each stream is opened with a
-// bounded retry because the self-test starts with the process, before the
-// server has finished wiring.
-func runTest() {
-	ctx := log.RootFields()
-	smoke.WaitPort(addr, 5*time.Second)
-	svc := dial(addr)
+// bounded retry because the self-test can start before the server's port is
+// bound.
+//
+// It is given the starter's client bean and the address of the
+// spring.dubbo.server.stream entry.
+func runTest(ctx context.Context, ts *struct {
+	Client *client.Client `autowire:""`
+	Addr   string         `value:"${spring.dubbo.server.stream.addr}"`
+}) {
+	// A direct client for the entry's address and the Numbers service on it.
+	// No registry is involved: the client dials the address configured for the
+	// server.
+	svc, err := streampb.NewNumbers(ts.Client, client.WithURL(ts.Addr))
+	if err != nil {
+		smoke.Fail("create Numbers service for %s: %v", ts.Addr, err)
+	}
 
 	// Server streaming: Recv returns false once the server has closed the
 	// stream; Err then reports any non-EOF error.
@@ -223,19 +210,7 @@ func runTest() {
 	// that shut down before the assertions ran.
 }
 
-// dial creates a direct client for addr and the Numbers service on it. No
-// registry is involved: the client dials the address configured for the
-// server.
-func dial(addr string) streampb.Numbers {
-	svc, err := streampb.NewNumbers(dialClient(), client.WithURL(addr))
-	if err != nil {
-		smoke.Fail("create Numbers service for %s: %v", addr, err)
-	}
-	return svc
-}
-
-// openStream retries opening a stream until the server is up, bounded to 5s,
-// so the smoke test does not depend on a fixed startup sleep.
+// openStream retries opening a stream until the server is up, bounded to 5s.
 func openStream[T any](open func() (T, error)) T {
 	var stream T
 	smoke.Retry(func() error {

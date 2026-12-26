@@ -32,7 +32,6 @@ import (
 	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/cloud/smoke"
 	"go-spring.org/cloud/smoke/certs"
-	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	StarterGoFrameGRPC "go-spring.org/starter-goframe/grpc"
 	"go-spring.org/starter-goframe/grpc/helloworld"
@@ -102,10 +101,7 @@ func main() {
 	}
 	fmt.Println("certificates written to certs/")
 
-	smoke.Main(func() {
-		smoke.WaitPort(addr, 5*time.Second)
-		runTest()
-	}, "grpcurl -cacert certs/ca.crt -d '{\"value\":\"world\"}' 127.0.0.1:18444 example.v1.Greeter/Greet")
+	smoke.Run(runTest, "grpcurl -cacert certs/ca.crt -d '{\"value\":\"world\"}' 127.0.0.1:18444 example.v1.Greeter/Greet")
 
 	smoke.AssertPortClosed(addr)
 	fmt.Println("TLS listener is closed after shutdown")
@@ -113,7 +109,7 @@ func main() {
 
 // runTest asserts both sides of the TLS switch: a client trusting the example
 // CA succeeds, and a plaintext client cannot call the service.
-func runTest() {
+func runTest(ctx context.Context) {
 	pool := x509.NewCertPool()
 	caPEM, err := os.ReadFile("certs/ca.crt")
 	if err != nil {
@@ -133,7 +129,7 @@ func runTest() {
 	defer func() { _ = secure.Close() }()
 
 	// grpc dials lazily; retry the call until the listener is up.
-	resp := waitGreet(secure, "world")
+	resp := waitGreet(ctx, secure, "world")
 	if resp.GetValue() != "Hi, world" {
 		smoke.Fail("unexpected TLS greeting: got %q", resp.GetValue())
 	}
@@ -146,14 +142,14 @@ func runTest() {
 		smoke.Fail("dial plaintext: %v", err)
 	}
 	defer func() { _ = plain.Close() }()
-	if _, err := callGreet(plain, "world", 2*time.Second); err == nil {
+	if _, err := callGreet(ctx, plain, "world", 2*time.Second); err == nil {
 		smoke.Fail("plaintext call to the TLS listener succeeded")
 	} else {
 		fmt.Println("plaintext call rejected:", err)
 	}
 
 	// The rejected call did not affect the server.
-	if got := waitGreet(secure, "again").GetValue(); got != "Hi, again" {
+	if got := waitGreet(ctx, secure, "again").GetValue(); got != "Hi, again" {
 		smoke.Fail("TLS call after rejection: got %q", got)
 	}
 	fmt.Println("TLS still serving after the rejected plaintext call")
@@ -161,18 +157,18 @@ func runTest() {
 
 // waitGreet retries until the call succeeds, because the listener is bound
 // asynchronously by the starter's Run.
-func waitGreet(conn *grpc.ClientConn, name string) *wrapperspb.StringValue {
+func waitGreet(ctx context.Context, conn *grpc.ClientConn, name string) *wrapperspb.StringValue {
 	var resp *wrapperspb.StringValue
 	smoke.Retry(func() error {
 		var err error
-		resp, err = callGreet(conn, name, time.Second)
+		resp, err = callGreet(ctx, conn, name, time.Second)
 		return err
 	}, 5*time.Second, "Greet("+name+")")
 	return resp
 }
 
-func callGreet(conn *grpc.ClientConn, name string, timeout time.Duration) (*wrapperspb.StringValue, error) {
-	ctx, cancel := context.WithTimeout(log.RootFields(), timeout)
+func callGreet(ctx context.Context, conn *grpc.ClientConn, name string, timeout time.Duration) (*wrapperspb.StringValue, error) {
+	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	return helloworld.Greet(ctx, conn, name, nil)
 }

@@ -647,7 +647,7 @@ plugin architecture, feature toggles, and gray release.
 - **`gs.OnBean[Type]("name")`**: Activates when a bean of the specified type/name exists
 - **`gs.OnMissingBean[Type]("name")`**: Activates when a bean of the specified type/name does **not** exist
 - **`gs.OnSingleBean[Type]("name")`**: Activates when the specified type/name bean is the only instance
-- **`gs.OnFunc(desc string, fn func(ctx gs.ConditionContext) (bool, error))`**: Uses custom conditional logic to determine activation; `desc` says what the rule checks and is printed when it disables a bean
+- **`gs.OnFunc(desc string, fn func(ctx context.Context, cc gs.ConditionContext) (bool, error))`**: Uses custom conditional logic to determine activation; `ctx` is the startup context, `cc` queries the container, and `desc` says what the rule checks and is printed when it disables a bean
 
 Example:
 
@@ -719,7 +719,7 @@ This is ideal for:
 The core interface is very concise:
 
 ```go
-gs.Module(condition gs.Condition, fn func(r gs.BeanProvider, p flatten.Storage) error)
+gs.Module(condition gs.Condition, fn func(ctx context.Context, r gs.BeanProvider, p flatten.Storage) error)
 ```
 
 - `condition`: Property condition, only when the condition is met
@@ -752,7 +752,7 @@ func init() {
 	// If the condition is not met, beans inside the module won't be registered,
 	// doesn't affect application startup
 	gs.Module(gs.OnProperty("redis.host"),
-		func(r gs.BeanProvider, p flatten.Storage) error {
+		func(ctx context.Context, r gs.BeanProvider, p flatten.Storage) error {
 			// 1. Register Redis Client, specify name, initialization and destruction methods
 			r.Provide(NewRedisClient).
 				Name("redisClient").
@@ -785,24 +785,25 @@ and when the condition is met, automatically execute the module
 to register all related beans. Users **don't need to write any manual registration code**,
 truly out-of-the-box!
 
-### 3️⃣ ✨ Special Usage: Group Batch Registration
+### 3️⃣ ✨ One Bean per Configuration Entry
 
-Go-Spring also provides `gs.Group` convenient syntax for handling a common scenario:
-**batch creating multiple beans from a map in configuration**.
-Each map entry is automatically converted to a named bean,
+A common need is to create several beans of the same type from a map in configuration.
+A module binds the entries under a prefix and registers one named bean per entry,
 with the map key as the bean name. Usage example:
 
 ```go
 // Batch create multiple HTTP clients from configuration
-gs.Group(
-	"${http.clients}",           // Path to the map-type configuration
-	func(cp *gs.ContextProvider, name string, cfg HTTPClientConfig) (*HTTPClient, error) {
-		return NewHTTPClient(cfg) // Create a client instance for each configuration entry
-	},
-	func(c *HTTPClient) error {
-		return c.Close()          // Optional: destruction function for resource cleanup
-	},
-)
+gs.Module(gs.OnProperty("http.clients"), func(ctx context.Context, r gs.BeanProvider, p flatten.Storage) error {
+	return conf.BindEach(p, "${http.clients}", func(name string, cfg HTTPClientConfig) error {
+		// One bean per entry: the map key becomes the bean name
+		r.Provide(NewHTTPClient, gs.IndexArg(0, gs.ValueArg(cfg))).
+			Name(name).
+			Destroy(func(c *HTTPClient) error { // Optional: destruction function for resource cleanup
+				return c.Close()
+			})
+		return nil
+	})
+})
 ```
 
 Corresponding YAML configuration:
@@ -820,26 +821,26 @@ http:
 
 This approach is very suitable for scenarios that require batch creation of beans based on configuration,
 such as **multiple data sources**, **multi-tenancy**, **dynamic plugins**, etc.
+The module body is ordinary code, so a constructor may also take injected beans, and one entry may register
+more than one bean — a client plus its health indicator, say.
 
 ### Assembly & Injection Internals (contributor notes)
 
 - `gs.Provide(objOrCtor, args...)` takes a constructor `func(...)bean` or `func(...)(bean, error)`. **An interface is a legal bean type** (`typeutil.IsBeanType` is true for `chan` / `func` / `interface` / pointer-to-struct), even though the `gs.Provide` doc comment says "must be a reference type".
 - Constructor parameters are built with `Arg` helpers: `gs.TagArg("name")` by name, `gs.TagArg("")` by type, `gs.TagArg("?")` nullable, `gs.ValueArg(v)` a fixed value, `gs.IndexArg(n, arg)` by position (also how a variadic is injected), `gs.BindArg(fn)` dynamic.
-- **When a ctor's first parameter is `*gs.ContextProvider`, every parameter after it must be written as an explicit `gs.IndexArg(1, ...)`.** A bare `TagArg` / `ValueArg` binds to index 0 (the ctx) and blows up at startup (`cannot assign type string to type *gs_app.ContextProvider`, or `property "spring.xxx" is not a simple value`); a single bare `ValueArg` also blows up (`gs_arg.NewArgList` binds by position and does not skip the ctx). Anything like `newClient(cp, name, c)` inside a `gs.Module` / `gs.Group` loop is written this way.
+- **When a ctor's first parameter is `*gs.ContextProvider`, every parameter after it must be written as an explicit `gs.IndexArg(1, ...)`.** A bare `TagArg` / `ValueArg` binds to index 0 (the ctx) and blows up at startup (`cannot assign type string to type *gs_app.ContextProvider`, or `property "spring.xxx" is not a simple value`); a single bare `ValueArg` also blows up (`gs_arg.NewArgList` binds by position and does not skip the ctx). Anything like `newClient(cp, name, c)` inside a `gs.Module` loop is written this way.
 - `gs.Module(c gs.Condition, fn)` takes any condition — `gs.OnProperty`, `gs.And(...)`, `gs.Not(...)`, or `nil` for always — the same type `.Condition(...)` takes. The condition is evaluated before the module body runs, so a module never has to re-check a property by hand.
-- `gs.Group[T, R](tag string, fn func(cp *gs.ContextProvider, name string, c T) (R, error), d func(R) error)`: `fn` takes **three** parameters (ContextProvider, entry name, config value); `tag` must be `${...}` or it panics; the map key is the bean name, and the third parameter `d` is Destroy. To inject extra dependencies, hand-write `gs.Module` + `conf.BindEach`.
 - Func-type arg injection: `gs.TagArg("?")` → a single nullable bean (nil when absent, zero value kept, two beans = ambiguity); `[]SomeFuncType` → a collection (empty slice / name-sorted); a map collection `map[string]Iface` with `?` gets an **empty, non-nil map**, so the discriminant must tolerate both an empty map and nil. `gs.IndexArg(n, gs.TagArg("?"))` may appear alone and is not rejected as "indexed / non-indexed mixed".
 - A struct field with a tag on the ctor's **return** value is autowired by gs (not only a direct `gs.Provide(&Struct{})`); untagged ctor parameters bind by type, tagged fields are filled afterwards.
 - gs instantiates only **root-reachable** beans (the sole root = `*gs_app.App`, collecting `[]Rooter` / `[]Runner` / `[]Server` by type). A bean with no `.As[Rooter/Runner/Server]()` and no injector has its ctor / Init **never run** (dead in prod; unit tests pass because they construct manually). Init order is **Rooter before Runner**; order with `.DependsOn(gs.BeanIDFor[T]())`. Triage signal: no `.As[T]()` and no injector found by grep.
 - `gs.Provide` may only be called during init (before `gs.Run()` flips `inited`; also inside `main`, but a package-var initializer panics); `gs.Configure` (which sets `inited=true` internally) must come **after** `gs.Provide`.
 - `gs.Provide` returns `*gs_bean.BeanDefinition` (`spring/gs/internal/`): an external package can receive it and chain `.Condition()` / `.Name()` / `.As[T]()` / `.SetFileLine()`, but **cannot name that type in a signature** — so a helper cannot return it. `gs.Provide` records `Caller(2)` as the debug file:line, so a helper would point at itself; use `b.SetFileLine(file, line)` + `runtime.Caller(1)` to point back at the app.
 - The `autowire` tag may be a `${...}` config expression (resolved to a bean name at wiring, with `:=` defaults). `autowire:""` is by type; `autowire:"<name>"` by name.
-- `gs.Group` only does `r.Provide(fn, ...).Name(name).Destroy(d)` per entry and has no registry access, so it **cannot attach `Name` and `As` at once**. To get "each instance named and exported as an interface", hand-write `gs.Module` + `conf.BindEach` + `r.Provide(fn, ...).Name(name).As[Iface]().Caller(1)`.
 - Conditions (`OnMissingBean`) are evaluated **after all modules are registered**: cross-starter "default yields" is reliable and independent of init order — but a yielder that does **not export** that interface type cannot see the other, and its default silently takes over.
 - A struct-bean's **named struct field** (`Cfg Config`) does **not** get its value tags bound; to split a Config, use a constructor + `gs.TagArg("${prefix}")` (the Config's fields then use relative keys). Whether an embedded field binds is unverified — do not use embedding.
 - `gs.OnOnce` = `gs_cond.And` + evaluate-once-and-cache per process: a test that runs several configs in one process gets the first result on every later run (all misjudged). Combine conditions with **`gs.And`** (no cache).
-- gs has **no auto-close**: a bean's Destroy runs only if explicitly registered. Three registration forms — grep for more than a single-line `Destroy(`: `gs.Group(tag, ctor, destroyFn)` (3rd param), chained `.Destroy(fn)` (often across lines), `.DestroyMethod("name")`.
-- `gs.RunTest` forces `spring.force-autowire-is-nullable=true`: inside a container test, nullable and required **cannot be distinguished**, so a forgotten `?` still passes green; "a zero-bean injection does not error" can only be verified by reading code or a bare `gs.Run()`.
+- gs has **no auto-close**: a bean's Destroy runs only if explicitly registered. Two registration forms — grep for more than a single-line `Destroy(`: chained `.Destroy(fn)` (often across lines), `.DestroyMethod("name")`.
+- `gs.RunTest` forces `spring.force-autowire-is-nullable=true`: inside a container test, nullable and required **cannot be distinguished**, so a forgotten `?` still passes green; "a zero-bean injection does not error" can only be verified by reading code or a bare `gs.Run()`. This is deliberate — a struct that must require a dependency in production cannot be relaxed by its unit test in any other way — and a constructor failure is a warning there too. The "Lenient wiring" section of `gs.RunTest`'s doc lists the consequences and shows how to switch it off for one test.
 
 ## 8. 🔁 Dynamic Configuration
 
@@ -1069,7 +1070,7 @@ the `Stop()` method of all servers to achieve graceful shutdown.
 
 - **`Run` must never block.** A blocking Runner keeps the app from ever reaching "application started successfully" (the log stops at "application starting"), and the signal handler is never installed, so any SIGTERM kills the process outright (exit 143). Correct form: `go func(){ ... }()` then `return nil` immediately; a Runner that waits on a server side effect is the same.
 - **The ready signal fires only after all Runners return**, and a server's `TriggerAndWait()` waits on it. A "Runner that waits on a server side effect" deadlocks (registration waits for ready; ready waits for the Runner). Any code that synchronously waits on a server side effect goes in a background goroutine.
-- **`gs.Server`'s interface is now the single `Stop(ctx context.Context) error`**; the optional `Stopper` / `StopContext` are deleted (2026-09-07). The ctx the framework passes has no cancellation and no deadline (values only), so the drain deadline is each server's own responsibility (build a timeout inside `Stop`). The process-level `type Stopper func(context.Context) error` (with a return value) in `spring/gs/stopper.go` is a different concept. The optional `gs.PreStopper` (`PreStop(ctx)`) is a bean-level interface rather than a Server-only one: every wired bean that implements it, a server included, is told before any server stops (2026-12-22). Do not confuse it with the deleted `Stopper` / `StopContext`.
+- **`gs.Server`'s interface is now the single `Stop(ctx context.Context) error`**; the optional `Stopper` / `StopContext` are deleted (2026-09-07). The ctx the framework passes has no cancellation and no deadline (values only), so the drain deadline is each server's own responsibility (build a timeout inside `Stop`). The process-level `type Stopper func(context.Context) error` (with a return value) in `spring/gs/stopper.go` is a different concept. The optional `gs.PreStopper` (`PreStop(ctx)`) is a bean-level interface rather than a Server-only one: every bean exported as one (`.As[gs.PreStopper]()`, as with any other interface — a `PreStop` method alone is not enough), a server included, is told before any server stops (2026-12-22; the export has been required since 2026-12-25). Do not confuse it with the deleted `Stopper` / `StopContext`.
 
 ## 10. 🧪 Unit Testing
 

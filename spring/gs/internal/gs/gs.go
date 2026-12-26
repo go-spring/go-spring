@@ -19,6 +19,7 @@
 package gs
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"reflect"
@@ -98,13 +99,15 @@ type ConditionBean interface {
 }
 
 // ConditionContext provides access to the IoC container for conditions.
-// Conditions can query properties or find beans in the container.
+// Conditions can query properties or find beans in the container. Every
+// method takes ctx, the context of the refresh the condition is evaluated
+// in, so a method that logs has it at hand.
 type ConditionContext interface {
 	// Has checks if a property with the given key exists in the IoC container.
-	Has(key string) bool
+	Has(ctx context.Context, key string) bool
 
 	// Prop retrieves a property value from the IoC container with an optional default.
-	Prop(key string) (string, bool)
+	Prop(ctx context.Context, key string) (string, bool)
 
 	// Find searches for beans that match the given BeanSelector.
 	// Returns an error if the search itself fails (e.g., container not ready).
@@ -112,13 +115,14 @@ type ConditionContext interface {
 	// Error Constraint: the returned error must include detailed location
 	// information (e.g., the BeanID being searched) so the caller can identify
 	// which bean lookup caused the failure.
-	Find(beanID BeanID) ([]ConditionBean, error)
+	Find(ctx context.Context, beanID BeanID) ([]ConditionBean, error)
 }
 
 // Condition defines a contract for conditional bean registration.
 // A Condition can decide at runtime whether a particular bean should be registered.
 type Condition interface {
-	// Matches evaluates the condition against the given ConditionContext.
+	// Matches evaluates the condition against the given ConditionContext cc,
+	// under ctx, the context of the refresh being resolved.
 	// Returns true if the condition is satisfied.
 	// Returns an error if the condition evaluation itself fails
 	// (e.g., property not found, bean lookup error, expression parse failure).
@@ -126,7 +130,7 @@ type Condition interface {
 	// Error Constraint: the returned error must include the condition's identity
 	// (e.g., condition type, property name, bean selector) and the underlying
 	// cause so the caller can pinpoint which condition failed and why.
-	Matches(ctx ConditionContext) (bool, error)
+	Matches(ctx context.Context, cc ConditionContext) (bool, error)
 }
 
 /********************************* refresh ***********************************/
@@ -153,7 +157,7 @@ type ArgContext interface {
 	//
 	// Error Constraint: the returned error must include the condition's identity
 	// and the underlying cause so the caller can pinpoint which check failed.
-	Check(c Condition) (bool, error)
+	Check(ctx context.Context, c Condition) (bool, error)
 
 	// Bind binds configuration or property values into the provided [reflect.Value].
 	// Used for primitive types and structs with value tags.
@@ -163,7 +167,7 @@ type ArgContext interface {
 	// Error Constraint: the returned error must include the property key,
 	// target type, and tag expression so the caller can locate the exact
 	// binding that failed.
-	Bind(v reflect.Value, tag string) error
+	Bind(ctx context.Context, v reflect.Value, tag string) error
 
 	// Wire injects dependencies (beans) into the provided [reflect.Value].
 	// Used for struct and interface type bean references.
@@ -173,7 +177,7 @@ type ArgContext interface {
 	// Error Constraint: the returned error must include the target type, tag
 	// expression, and candidate bean details so the caller can identify which
 	// dependency injection failed.
-	Wire(v reflect.Value, tag string) error
+	Wire(ctx context.Context, v reflect.Value, tag string) error
 }
 
 // Arg defines an interface for resolving arguments used in dependency injection.
@@ -187,7 +191,7 @@ type Arg interface {
 	// Error Constraint: the returned error must include the argument identity
 	// (e.g., arg type, tag, index, or value) and the target type so the caller
 	// can pinpoint which argument resolution failed and why.
-	GetArgValue(ctx ArgContext, t reflect.Type) (reflect.Value, error)
+	GetArgValue(ctx context.Context, a ArgContext, t reflect.Type) (reflect.Value, error)
 }
 
 /********************************* error ************************************/

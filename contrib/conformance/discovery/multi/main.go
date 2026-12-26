@@ -41,13 +41,17 @@ type resolver struct {
 func newResolver() *resolver { return &resolver{} }
 
 func main() {
-	r := gs.Provide(newResolver).As[gs.Rooter]()
-	smoke.Main(func() {
-		time.Sleep(500 * time.Millisecond)
-		rr := r.Interface().(*resolver)
-		resolve("nacos", rr.Nacos)
-		resolve("consul", rr.Consul)
-	}, "Resolves the same service through two named backends.")
+	gs.Provide(newResolver).As[gs.Rooter]()
+	smoke.Run(runTest, "Resolves the same service through two named backends.")
+}
+
+// runTest resolves serviceName through each backend and prints each result.
+func runTest(ctx context.Context, ts *struct {
+	Nacos  discovery.Discovery `autowire:"nacos"`
+	Consul discovery.Discovery `autowire:"consul"`
+}) {
+	resolve("nacos", ts.Nacos)
+	resolve("consul", ts.Consul)
 }
 
 func resolve(name string, d discovery.Discovery) {

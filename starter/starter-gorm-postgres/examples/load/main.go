@@ -14,11 +14,10 @@
  * limitations under the License.
  */
 
-// Package main is the load-test binary for starter-gorm-postgres. It wires a
-// gorm PostgreSQL client (resilience + fault hot-reloadable) and drives SELECT 1
-// round trips through the shared [loadtest] harness, printing throughput /
-// latency / error breakdown. Toggle fault.* in conf/app.properties to "set fire"
-// and watch the closed loop.
+// Package main is the load-test binary for starter-gorm-postgres: it drives
+// SELECT 1 round trips through the shared [loadtest] harness and prints
+// throughput / latency / error breakdown. Governance hot reload lives in the
+// sibling governance example.
 package main
 
 import (
@@ -29,7 +28,6 @@ import (
 
 	"go-spring.org/cloud/experimental/loadtest"
 	"go-spring.org/cloud/smoke"
-	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	gormcore "go-spring.org/starter-gorm"
 	_ "go-spring.org/starter-gorm-postgres"
@@ -46,20 +44,27 @@ var (
 )
 
 func main() {
-	bean := gs.Provide(&Service{}).As[gs.Rooter]()
-	smoke.Main(func() {
-		time.Sleep(500 * time.Millisecond) // let gs wire + the client dial + ping
-		runLoad(bean.Interface().(*Service))
-	}, "the load runs once on startup; -concurrency and -duration set its shape.")
+	gs.Provide(&Service{}).As[gs.Rooter]()
+	smoke.Run(runTest, "the load runs once on startup; -concurrency and -duration set its shape.")
 }
 
-func runLoad(s *Service) {
-	ctx := log.RootFields()
+func runTest(ctx context.Context, ts *struct {
+	Svc *Service `autowire:""`
+}) {
+	s := ts.Svc
 	op := func(ctx context.Context) error {
 		var x int
 		// WithContext threads the harness deadline through gorm so the
 		// resilience timeout / breaker can interrupt in-flight queries.
 		return s.DB.WithContext(ctx).Raw("SELECT 1").Scan(&x).Error
 	}
-	loadtest.Run(ctx, loadtest.Config{Concurrency: *concurrency, Duration: *duration}, op).Print(os.Stdout)
+	res := loadtest.New().
+		Driver(loadtest.ClosedLoop{Concurrency: *concurrency}).
+		Duration(*duration).
+		Assert("zero-errors", loadtest.AssertErrorRateBelow(0.02)).
+		Run(ctx, op)
+	res.Print(os.Stdout)
+	if !res.Passed() {
+		smoke.Fail("load run failed its assertions")
+	}
 }

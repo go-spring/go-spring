@@ -15,9 +15,9 @@
  */
 
 // Package main is the load-test binary for starter-redigo. It wires a redigo
-// pool (resilience + fault hot-reloadable) and drives SET/GET through the shared
-// [loadtest] harness, printing throughput / latency / error breakdown. Toggle
-// fault.* in conf/app.properties to "set fire" and watch the closed loop.
+// pool and drives SET/GET through the shared [loadtest] harness, printing
+// throughput / latency percentiles / error breakdown and failing when the
+// error rate is not near zero.
 package main
 
 import (
@@ -30,7 +30,6 @@ import (
 	"go-spring.org/cloud/experimental/loadtest"
 	gredis "go-spring.org/cloud/redis"
 	"go-spring.org/cloud/smoke"
-	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	_ "go-spring.org/starter-redigo" // turns spring.redis.load into a *gredis.Client
 )
@@ -46,23 +45,29 @@ var (
 )
 
 func main() {
-	bean := gs.Provide(&Service{}).As[gs.Rooter]()
-	smoke.Main(func() {
-		time.Sleep(500 * time.Millisecond) // let gs wire + the pool dial
-		runLoad(bean.Interface().(*Service))
-	}, "the load runs once on startup; -concurrency and -duration set its shape.")
+	gs.Provide(&Service{}).As[gs.Rooter]()
+	smoke.Run(runTest, "the load runs once on startup; -concurrency and -duration set its shape.")
 }
 
-func runLoad(s *Service) {
-	ctx := log.RootFields()
+func runTest(ctx context.Context, ts *struct {
+	Svc *Service `autowire:""`
+}) {
+	s := ts.Svc
 	op := func(ctx context.Context) error {
 		c := s.Redis
-		defer func() { _ = c.Close() }()
-		if _, err := c.NewCommand("SET", "load", "v").Result(log.RootFields()); err != nil {
+		if _, err := c.NewCommand("SET", "load", "v").Result(ctx); err != nil {
 			return err
 		}
-		_, err := redis.String(c.NewCommand("GET", "load").Result(log.RootFields()))
+		_, err := redis.String(c.NewCommand("GET", "load").Result(ctx))
 		return err
 	}
-	loadtest.Run(ctx, loadtest.Config{Concurrency: *concurrency, Duration: *duration}, op).Print(os.Stdout)
+	res := loadtest.New().
+		Driver(loadtest.ClosedLoop{Concurrency: *concurrency}).
+		Duration(*duration).
+		Assert("zero-errors", loadtest.AssertErrorRateBelow(0.02)).
+		Run(ctx, op)
+	res.Print(os.Stdout)
+	if !res.Passed() {
+		smoke.Fail("load run failed its assertions")
+	}
 }

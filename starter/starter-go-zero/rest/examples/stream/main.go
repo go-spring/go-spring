@@ -40,8 +40,6 @@ import (
 	StarterGoZeroREST "go-spring.org/starter-go-zero/rest"
 )
 
-const addr = "127.0.0.1:8888"
-
 func init() {
 	gs.Provide(func() StarterGoZeroREST.Server { return apiServer{} }).Name("go-zero-rest")
 }
@@ -81,14 +79,15 @@ func events(w http.ResponseWriter, _ *http.Request) {
 }
 
 func main() {
-	smoke.Main(func() {
-		waitForServer()
-		runTest()
-	}, "curl -N -H 'Accept: text/event-stream' http://127.0.0.1:8888/events")
+	smoke.Run(runTest, "curl -N -H 'Accept: text/event-stream' http://127.0.0.1:8888/events")
 }
 
-func runTest() {
-	req, err := http.NewRequest(http.MethodGet, "http://"+addr+"/events", nil)
+// The parameter is what the self-test is given: the address the
+// spring.go-zero-rest entry listens on.
+func runTest(ctx context.Context, ts *struct {
+	Addr string `value:"${spring.go-zero-rest.addr}"`
+}) {
+	req, err := http.NewRequest(http.MethodGet, "http://"+ts.Addr+"/events", nil)
 	if err != nil {
 		smoke.Fail("build request: %v", err)
 	}
@@ -137,18 +136,4 @@ func runTest() {
 	} else {
 		fmt.Printf("events arrived in order over %s: %v\n", spread.Round(time.Millisecond), payloads)
 	}
-}
-
-func waitForServer() {
-	smoke.Retry(func() error {
-		resp, err := http.Get("http://" + addr + "/events") //nolint:gosec // the example dials its own server
-		if err != nil {
-			return err
-		}
-		_ = resp.Body.Close()
-		if resp.StatusCode != http.StatusOK {
-			return fmt.Errorf("status %d", resp.StatusCode)
-		}
-		return nil
-	}, 8*time.Second, "server to become ready")
 }

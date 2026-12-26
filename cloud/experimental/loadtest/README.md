@@ -14,14 +14,23 @@ A runnable, self-verifying standalone demo lives in
 
 ## Quick start
 
-The one-liner (closed-loop, N workers):
+A closed-loop load (N workers) with one assertion:
 
 ```go
-res := loadtest.Run(ctx, loadtest.Config{Concurrency: 50, Duration: 30 * time.Second}, op)
+res := loadtest.New().
+    Driver(loadtest.ClosedLoop{Concurrency: 50}).
+    Duration(30 * time.Second).
+    Assert("zero-errors", loadtest.AssertErrorRateBelow(0.02)).
+    Run(ctx, op)
 res.Print(os.Stdout)
+if !res.Passed() { /* verdict FAILED */ }
 ```
 
-The full-featured path is the `Runner` builder:
+Every run goes through the `Runner`: assertions are registered before the run,
+and a run with none has nothing to fail on, so `Passed` is always true. The
+harness never ends the process; what a failed verdict does is the caller's.
+
+An open-loop ramp with more of the knobs:
 
 ```go
 res := loadtest.New().

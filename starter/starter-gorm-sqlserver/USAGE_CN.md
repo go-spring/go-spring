@@ -2,12 +2,12 @@
 
 详细使用文档。概览见 [README_CN.md](README_CN.md)。所有行为声明均已对照源码
 （`starter.go`、`config.go`、`starter_test.go`）与可运行示例
-[examples/load/](examples/load/)、[examples/load/source.go/](examples/load/source.go/)、[example-otel/](example-otel/)
+[examples/load/](examples/load/)、[examples/governance/source.go](examples/governance/source.go)、[example-otel/](example-otel/)
 （docker 门控 `check.sh`）核实。**SQL Server 连接语义以驱动为准** ——
 [microsoft/go-mssqldb](https://github.com/microsoft/go-mssqldb)（经
 [gorm.io/driver/sqlserver](https://gorm.io/docs/connecting_to_the_database#SQL-Server)）；
 GORM 语义见 [gorm 文档](https://gorm.io/docs/)。共享的 wrapper 生命周期、连接池/
-observe/health 接线与 `UseDBCustomizer` 见 [gormcore](../starter-gorm/USAGE_CN.md)，
+observe/health 接线与实例级 Driver 装配见 [gormcore](../starter-gorm/USAGE_CN.md)，
 此处不再重复。
 
 **激活条件**：`backend=sqlserver` 的 `spring.gorm` 条目注册一个名为 `<条目名>`
@@ -41,7 +41,7 @@ require (
 )
 ```
 
-**main.go**（节选自 `examples/load/main.go`）：
+**main.go**（节选自 `examples/basic/main.go`）：
 
 ```go
 package main
@@ -186,7 +186,7 @@ gs.Run()
   │    │    → sqlserver.New(Config{Conn: sql.OpenDB(connector)})
   │    │    → OpenEndpoint(addr)：拷贝 msdsn.Config、替换 Host/Port，新建 connector + sql.OpenDB
   │    └─ 直连路径：sqlserver.Open(DSN)
-  ├─ gormcore.NewDB: gorm.Open → ApplyPool（连接池旋钮）→ DBCustomizers → observe
+  ├─ DefaultDriver.CreateClient（按 ${driver} 选择）: gorm.Open → ApplyPool（连接池旋钮）→ observe
   │      插件（db.system=microsoft.sql_server）+ resilience 回调（resource
   │      "gorm:sqlserver" + service-name/host）→ *DB bean，名为 <entry>
   ├─ ping 时启动探测：gormcore.HealthCheck（受 ping-timeout 约束）
@@ -204,7 +204,7 @@ gs.Run()
 离开端点的池被回收。Connector 的 `Dialer` 不再选点，只承载本轮 connect 预算。
 
 推论：设置 `service-name` 后配置的 `host`/`port` 永远不会被拨号 —— 发现臂先用种子端点
-填好 host/port 再交给 `msdsn.Parse`，所以 examples/load/ 的 discovery 实例不配 host/port；
+填好 host/port 再交给 `msdsn.Parse`，所以 examples/discovery/ 的 discovery 实例不配 host/port；
 配了也会被忽略并告警。
 mesh 模式下直接使用配置的 Host —— sidecar 负责 discovery+LB。
 
@@ -287,14 +287,14 @@ spring.gorm.primary.tls.insecure-skip-verify=true   # 仅开发环境
 
 ### 4.2 验证 discovery 寻址
 
-examples/load/ 的 `discovery` 实例不配 `host`/`port`（种子端点填充）；`Response from discovered server:` 打印
+examples/discovery/ 的 `discovery` 实例不配 `host`/`port`（种子端点填充）；`Response from discovered server:` 打印
 即证明实际拨号地址来自 backend。接入真实 backend 后扩容服务，后续治理轮会落在
 新端点（每轮 Pick 一次，并在该端点自己的池上执行）。
 
-### 4.3 Resilience / 放火演练（examples/load/source.go）
+### 4.3 Resilience / 放火演练（examples/governance/source.go）
 
 ```bash
-cd examples/load/source.go && docker compose up -d
+cd examples/governance/source.go && docker compose up -d
 go run . -duration=10s                       # SELECT 1 基线吞吐
 # 放火 —— 编辑 conf/app.properties（各策略根 热加载）：
 #   spring.fault.client.rate=0.5  spring.fault.client.error=generic

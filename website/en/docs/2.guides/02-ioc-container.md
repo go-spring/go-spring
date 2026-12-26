@@ -1230,16 +1230,19 @@ func init() {
 }
 ```
 
-### Registering Through `gs.Group()`
+### Registering Through `gs.Module()`: One Bean per Configuration Entry
 
-`gs.Group()` is a special wrapper around `gs.Module()` used to create Beans of the same type in batches.
-It uses configuration keys as Bean names and is very suitable for generating multiple instances from a configuration dictionary.
-
-When you need to create multiple Beans of the same type based on configuration,
-such as multiple HTTP clients, multiple data sources, or multiple cache clients where each instance has independent configuration parameters,
-using `gs.Group()` can significantly reduce boilerplate code.
+`gs.Module()` is also how several beans of the same type come from a configuration dictionary —
+several HTTP clients, data sources or cache clients, each with its own configuration.
+The module binds the entries under a prefix and registers one bean per entry; the entry key is the bean name.
 
 ```go
+import (
+	"go-spring.org/spring/conf"
+	"go-spring.org/spring/gs"
+	"go-spring.org/stdlib/flatten"
+)
+
 // Define the HTTP client configuration struct.
 type HTTPClientConfig struct {
 	BaseURL string        `value:"${baseURL}"`
@@ -1252,10 +1255,17 @@ func NewHTTPClient(c HTTPClientConfig) (*http.Client, error) {
 }
 
 func init() {
-	// Read a map from configuration "http.clients".
-	// The key is used as the Bean name, and the value is used as configuration parameters.
-	// Each entry corresponds to calling NewHTTPClient to create an independent Bean.
-	gs.Group("${http.clients}", NewHTTPClient, nil)
+	// Register only when something is configured under http.clients.
+	gs.Module(gs.OnProperty("http.clients"), func(ctx context.Context, r gs.BeanProvider, p flatten.Storage) error {
+		// The key of each entry is used as the bean name, the value as its configuration.
+		return conf.BindEach(p, "${http.clients}", func(name string, c HTTPClientConfig) error {
+			r.Provide(NewHTTPClient, gs.IndexArg(0, gs.ValueArg(c))).
+				Name(name).
+				// During the destruction phase, the container calls the destroy function for each instance separately.
+				Destroy(func(c *http.Client) error { return c.Close() })
+			return nil
+		})
+	})
 }
 ```
 
@@ -1272,25 +1282,13 @@ http:
       timeout: 60s
 ```
 
-In the example above, after `gs.Group()` is processed, the container generates two `*http.Client` Beans,
+In the example above, after the module has run, the container holds two `*http.Client` beans,
 named `serviceA` and `serviceB`, which can be injected by name in services.
 
 ```go
 type MyService struct {
 	ClientA *http.Client `autowire:"serviceA"`
 	ClientB *http.Client `autowire:"serviceB"`
-}
-```
-
-If resources need to be released, you can also provide a destruction function, which takes effect for each Bean instance separately.
-
-```go
-func init() {
-	gs.Group("${http.clients}",
-		NewHTTPClient,
-		// During the destruction phase, the container calls the destruction function for each instance separately.
-		func(c *http.Client) error { return c.Close() },
-	)
 }
 ```
 
@@ -1522,9 +1520,9 @@ In simple cases, you can use `OnFunc` to wrap a custom function to implement con
 The first argument describes the rule and is required: when the condition disables a bean, the wiring error prints that description.
 
 ```go
-gs.OnFunc("audit.mode is not off", func(ctx gs.ConditionContext) (bool, error) {
+gs.OnFunc("audit.mode is not off", func(ctx context.Context, cc gs.ConditionContext) (bool, error) {
 	// Custom arbitrary condition judgment logic.
-	return myCustomCheck(ctx)
+	return myCustomCheck(ctx, cc)
 })
 ```
 
@@ -1654,7 +1652,7 @@ The first step is to merge Beans from all sources together, including:
 
 * Beans registered through `app.Provide()`.
 * Beans registered through `gs.Provide()`.
-* Beans registered through `gs.Module()` or `gs.Group()`.
+* Beans registered through `gs.Module()`.
 * Beans exported through the `Configuration` pattern.
 
 After merging, the container obtains a complete list of Beans to be processed.

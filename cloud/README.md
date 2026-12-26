@@ -38,7 +38,7 @@ container required. Container wiring for each family lives in the
 | [scheduling](scheduling/) | Periodic and cron-scheduled background jobs: triggers (`FixedRate`, `FixedDelay`, `After`, `ParseCron`, `DailyWindow`), concurrency policies, distributed-lock de-duplication. |
 | [security](security/) | Framework-agnostic authentication and authorization — identity model plus per-family middleware shells. |
 | [traffic](traffic/) | "Is the request in flight load-test traffic?" — one process-wide marker carried across protocol hops via [propagate](propagate/). |
-| [experimental](experimental/) | Evolving additions, not yet committed to the stable surface: [batch](experimental/batch/), [contract](experimental/contract/) testing, [loadtest](experimental/loadtest/), [outbox](experimental/outbox/), [session](experimental/session/), [transaction](experimental/transaction/). |
+| [experimental](experimental/) | Evolving additions, not yet committed to the stable surface: [batch](experimental/batch/), [contract](experimental/contract/) testing, [loadtest](experimental/loadtest/), [session](experimental/session/), [transaction](experimental/transaction/). |
 
 Each package has its own `README.md` (and Chinese `README_CN.md`) covering usage
 and design rationale. Families with a larger design surface — `resilience`,

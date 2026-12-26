@@ -57,6 +57,10 @@ type endpointSliceDiscovery struct {
 	// callbacks are released by Close.
 	obs discovery.Observer
 
+	// bgCtx is the application's context, the one the informer loop logs
+	// against. Watchers are stopped by their own handles, not by it.
+	bgCtx context.Context
+
 	mu       sync.Mutex // guards entries and watchers
 	entries  map[string]*esEntry
 	watchers map[*watcherHandle]struct{}
@@ -98,8 +102,7 @@ func (h *watcherHandle) stop() {
 // empty, otherwise from the kubeconfig file) and returns an informer-backed
 // backend. The client is built eagerly so a missing ServiceAccount or bad
 // kubeconfig fails at startup.
-func newEndpointSliceDiscovery(cfg Config, obs discovery.Observer) (*endpointSliceDiscovery, error) {
-	StarterK8s.UseGoSpringLogging()
+func newEndpointSliceDiscovery(bgCtx context.Context, cfg Config, obs discovery.Observer) (*endpointSliceDiscovery, error) {
 	client, err := StarterK8s.NewClientset(cfg.Settings)
 	if err != nil {
 		return nil, err
@@ -107,6 +110,7 @@ func newEndpointSliceDiscovery(cfg Config, obs discovery.Observer) (*endpointSli
 	return &endpointSliceDiscovery{
 		cfg:      cfg,
 		client:   client,
+		bgCtx:    bgCtx,
 		entries:  map[string]*esEntry{},
 		watchers: map[*watcherHandle]struct{}{},
 	}, nil
@@ -191,7 +195,7 @@ func (d *endpointSliceDiscovery) watchInformer(name string, e *esEntry) {
 	}
 	if _, err := informer.AddEventHandler(handler); err != nil {
 		d.obs.Synced(name, err)
-		log.Warn(log.RootFields(), starterTag, "discovery-k8s: informer handler registration failed; serving seed/stale snapshots",
+		log.Warn(d.bgCtx, starterTag, "discovery-k8s: informer handler registration failed; serving seed/stale snapshots",
 			log.String("system", d.obs.System()),
 			log.String("center", d.obs.Center()),
 			log.String("service", name),
@@ -207,7 +211,7 @@ func (d *endpointSliceDiscovery) watchInformer(name string, e *esEntry) {
 		h.stop()
 		err := errutil.Explain(nil, "discovery-k8s: cache sync for %q failed", name)
 		d.obs.Synced(name, err)
-		log.Warn(log.RootFields(), starterTag, "discovery-k8s: cache sync failed; serving seed snapshots",
+		log.Warn(d.bgCtx, starterTag, "discovery-k8s: cache sync failed; serving seed snapshots",
 			log.String("system", d.obs.System()),
 			log.String("center", d.obs.Center()),
 			log.String("service", name),
@@ -231,7 +235,7 @@ func (d *endpointSliceDiscovery) watchInformer(name string, e *esEntry) {
 			slices, err := lister.List(labels.Everything())
 			if err != nil {
 				d.obs.Synced(name, err)
-				log.Warn(log.RootFields(), starterTag, "discovery-k8s: refresh from the informer cache failed (keeping stale snapshot)",
+				log.Warn(d.bgCtx, starterTag, "discovery-k8s: refresh from the informer cache failed (keeping stale snapshot)",
 					log.String("system", d.obs.System()),
 					log.String("center", d.obs.Center()),
 					log.String("service", name),

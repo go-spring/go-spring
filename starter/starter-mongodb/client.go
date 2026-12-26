@@ -40,6 +40,7 @@ import (
 	"go-spring.org/cloud/governance/dataplane/outbound"
 	"go-spring.org/cloud/governance/dataplane/outbound/resilience"
 	"go-spring.org/log"
+	"go-spring.org/stdlib/netutil"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
@@ -93,7 +94,7 @@ func NewClient(raw *mongo.Client, cfg Config, runtime *outbound.Runtime) *Client
 // serviceLabel derives the governance label a rule, a breaker and the metrics
 // all key on: the service name when the entry has one, else the URI.
 func serviceLabel(c Config) string {
-	return label.ServiceLabel("mongodb", c.ServiceName, c.URI)
+	return label.ServiceLabel("mongodb", c.ServiceName, netutil.RedactURL(c.URI))
 }
 
 // Raw returns the underlying driver client. Calls on it bypass governance and

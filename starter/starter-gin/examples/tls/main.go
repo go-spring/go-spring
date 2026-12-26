@@ -44,10 +44,6 @@ import (
 	StarterGin "go-spring.org/starter-gin"
 )
 
-// addr is the configured server entry's address; the smoke client dials it
-// directly.
-const addr = "127.0.0.1:18443"
-
 func init() {
 	// The starter mounts nothing: this Server mounts the example's one
 	// route; the bean carries the entry's name, spring.gin.tls. There is no TLS code here — the listener, and the TLS config it
@@ -68,24 +64,29 @@ func (tlsServer) Build(ctx context.Context, name string, config StarterGin.Confi
 }
 
 func main() {
-	// Before smoke.Main starts the application, so the server bean construction
+	// Before smoke.Run starts the application, so the server bean construction
 	// finds the files conf/app.properties names.
 	files, err := certs.Write("certs", certs.Options{})
 	if err != nil {
 		smoke.Fail("write certificates: %v", err)
 	}
-	smoke.Main(func() {
-		runTest(files)
-	}, "curl --cacert certs/ca.crt --cert certs/client.crt --key certs/client.key https://127.0.0.1:18443/ping")
+	// Registered so the self-test can be handed the generated files.
+	gs.Provide(func() *certs.Files { return &files }).Name("certFiles")
+	smoke.Run(runTest, "curl --cacert certs/ca.crt --cert certs/client.crt --key certs/client.key https://127.0.0.1:18443/ping")
 }
 
-func runTest(files certs.Files) {
-	pool := readPool(files)
+// runTest is given the address spring.gin.tls listens on and the generated
+// certificate files.
+func runTest(ctx context.Context, ts *struct {
+	Addr  string       `value:"${spring.gin.tls.addr}"`
+	Files *certs.Files `autowire:"certFiles"`
+}) {
+	pool := readPool(*ts.Files)
 
 	// (a) Mutual TLS: the client presents the client pair and verifies the
 	// server against the CA. The server serves once the container is ready,
 	// so retry until it answers, bounded to 5s.
-	pair, err := tls.LoadX509KeyPair(files.ClientCert, files.ClientKey)
+	pair, err := tls.LoadX509KeyPair(ts.Files.ClientCert, ts.Files.ClientKey)
 	if err != nil {
 		smoke.Fail("load client pair: %v", err)
 	}
@@ -98,7 +99,7 @@ func runTest(files certs.Files) {
 	var body string
 	smoke.Retry(func() error {
 		var err error
-		body, err = get(withCert, "https://"+addr+"/ping")
+		body, err = get(withCert, "https://"+ts.Addr+"/ping")
 		return err
 	}, 5*time.Second, "call over mutual TLS")
 	if want := "pong"; body != want {
@@ -113,7 +114,7 @@ func runTest(files certs.Files) {
 		Transport: &http.Transport{TLSClientConfig: &tls.Config{RootCAs: pool}},
 		Timeout:   5 * time.Second,
 	}
-	if _, err := get(noCert, "https://"+addr+"/ping"); err == nil {
+	if _, err := get(noCert, "https://"+ts.Addr+"/ping"); err == nil {
 		smoke.Fail("call without a client certificate succeeded; the server requires one")
 	} else {
 		fmt.Println("call without a client certificate rejected:", err)
@@ -122,12 +123,11 @@ func runTest(files certs.Files) {
 	// (c) The listener speaks TLS only: a plaintext HTTP request is answered
 	// by the TLS layer itself with 400 and never reaches a handler.
 	plain := &http.Client{Timeout: 5 * time.Second}
-	if _, err := get(plain, "http://"+addr+"/ping"); err == nil {
+	if _, err := get(plain, "http://"+ts.Addr+"/ping"); err == nil {
 		smoke.Fail("plaintext HTTP call succeeded; the server serves TLS only")
 	} else {
 		fmt.Println("plaintext HTTP call rejected:", err)
 	}
-
 }
 
 // readPool returns the CA the generated certificates chain to; the clients

@@ -134,7 +134,7 @@ func newTestDiscovery(t *testing.T, fake *fakeConsul, tag string) *consulDiscove
 	t.Cleanup(srv.Close)
 	client, err := StarterConsul.New(StarterConsul.Settings{Address: srv.URL})
 	assert.That(t, err).Nil()
-	d := newConsulDiscovery(client, tag, newTestObserver())
+	d := newConsulDiscovery(context.Background(), client, tag, newTestObserver())
 	t.Cleanup(d.Close)
 	return d
 }

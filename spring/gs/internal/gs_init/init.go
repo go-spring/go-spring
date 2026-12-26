@@ -44,6 +44,10 @@ var (
 // BeanProvider defines the API for registering beans in the IoC container.
 // It serves as the abstraction for bean registration, allowing different
 // container implementations to accept bean definitions uniformly.
+//
+// Provide takes no context on purpose. It registers a definition, and the
+// bean is constructed later: which context that bean uses is its own choice,
+// made by injecting a ContextProvider, not the module's to make for it.
 type BeanProvider interface {
 	Provide(objOrCtor any, args ...gs.Arg) *gs_bean.BeanDefinition
 }
@@ -56,7 +60,14 @@ type BeanProvider interface {
 // - A single ModuleFunc can register multiple related beans atomically
 // - This enables auto-configuration patterns similar to Java Spring Boot starters
 // - Modules can be conditionally activated based on configuration properties
-type ModuleFunc func(r BeanProvider, p flatten.Storage) error
+//
+// ctx is the application's startup context. A module runs once, while the
+// container refreshes, so ctx is never a request's or a trigger's context and
+// carries no trace of its own; a module logs against it. It stops at the
+// module: a bean picks its own context through a ContextProvider, and
+// something a module starts that outlives the refresh (a watch loop, a pool)
+// gets a context of its own instead of ctx.
+type ModuleFunc func(ctx context.Context, r BeanProvider, p flatten.Storage) error
 
 // Module represents a conditional module that can register beans
 // when its Condition is satisfied.
@@ -73,8 +84,9 @@ func Modules() []Module {
 
 // Beans returns all registered bean definitions.
 //
-// In test mode, it returns cloned BeanDefinitions
-// to avoid mutating shared bean definitions during test execution.
+// In test mode, it returns cloned BeanDefinitions: production registers and
+// uses a bean once, but tests may refresh an app several times in one process,
+// and one refresh must not mutate the shared definitions seen by the next.
 func Beans() []*gs_bean.BeanDefinition {
 	if !testing.Testing() {
 		return beans
@@ -91,7 +103,7 @@ func Beans() []*gs_bean.BeanDefinition {
 // available for all App/IOC containers that reference this global registry.
 func AddBean(bean *gs_bean.BeanDefinition) {
 	beans = append(beans, bean)
-	log.Debug(context.Background(), log.TagAppDef, "global bean registered", func() []log.Field {
+	log.Debug(log.RootFields(), log.TagAppDef, "global bean registered", func() []log.Field {
 		return []log.Field{log.String("bean", bean.String())}
 	})
 }
@@ -105,7 +117,7 @@ func AddModule(c gs.Condition, fn ModuleFunc, file string, line int) {
 		Condition:  c,
 		FileLine:   fmt.Sprintf("%s:%d", file, line),
 	})
-	log.Debug(context.Background(), log.TagAppDef, "global module registered", func() []log.Field {
+	log.Debug(log.RootFields(), log.TagAppDef, "global module registered", func() []log.Field {
 		return []log.Field{log.String("file", file), log.Int("line", line)}
 	})
 }
@@ -113,9 +125,10 @@ func AddModule(c gs.Condition, fn ModuleFunc, file string, line int) {
 // Clear resets all registered beans and modules, effectively emptying the
 // global registry. This function is called at the end of a non-test Refresh
 // (bean/module definitions are build artifacts no longer needed once the graph
-// is wired) and between tests for isolation.
-func Clear() {
-	log.Debug(context.Background(), log.TagAppDef, "clear global beans and modules", func() []log.Field {
+// is wired) and between tests for isolation. ctx is the context of that
+// refresh.
+func Clear(ctx context.Context) {
+	log.Debug(ctx, log.TagAppDef, "clear global beans and modules", func() []log.Field {
 		return []log.Field{log.Int("beans", len(beans)), log.Int("modules", len(modules))}
 	})
 	modules = nil

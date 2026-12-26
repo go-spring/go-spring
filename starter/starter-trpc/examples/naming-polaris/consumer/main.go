@@ -41,25 +41,27 @@ import (
 	"go-spring.org/cloud/smoke"
 	_ "go-spring.org/starter-trpc"
 	greetpb "go-spring.org/starter-trpc/examples/naming-polaris/idl"
-	trpc "trpc.group/trpc-go/trpc-go"
 	_ "trpc.group/trpc-go/trpc-naming-polarismesh"
 )
 
 func main() {
-	smoke.Main(func() {
-		ctx := trpc.BackgroundContext()
-		proxy := greetpb.NewGreeterClientProxy()
-		switch os.Getenv("SCENARIO") {
-		case "weights":
-			weights(ctx, proxy)
-		case "failover":
-			failover(ctx, proxy)
-		case "recover":
-			recover(ctx, proxy)
-		default:
-			smoke.Fail("unknown SCENARIO %q", os.Getenv("SCENARIO"))
-		}
-	}, "Follow the README commands in another terminal.")
+	smoke.Run(runTest, "Follow the README commands in another terminal.")
+}
+
+// runTest checks the scenario SCENARIO names.
+func runTest(ctx context.Context) {
+
+	proxy := greetpb.NewGreeterClientProxy()
+	switch os.Getenv("SCENARIO") {
+	case "weights":
+		weights(ctx, proxy)
+	case "failover":
+		failover(ctx, proxy)
+	case "recover":
+		recover(ctx, proxy)
+	default:
+		smoke.Fail("unknown SCENARIO %q", os.Getenv("SCENARIO"))
+	}
 }
 
 // weights calls a hundred times and checks the split: with weights 1 and 9,
@@ -105,19 +107,16 @@ func failover(ctx context.Context, proxy greetpb.GreeterClientProxy) {
 // through to b after its sleep window, and closes when the probe succeeds.
 func recover(ctx context.Context, proxy greetpb.GreeterClientProxy) {
 	seen := map[string]int{}
-	for start := time.Now(); ; {
+	smoke.Retry(func() error {
 		if rsp, err := proxy.SayHi(ctx, &greetpb.SayHiRequest{Name: "consumer"}); err == nil {
 			seen[rsp.Instance]++
 		}
 		if seen["a"] > 0 && seen["b"] > 0 {
-			fmt.Println("both instances answer again:", counts(seen))
-			return
+			return nil
 		}
-		if time.Since(start) > 60*time.Second {
-			smoke.Fail("recover: only %s answered, b never came back", counts(seen))
-		}
-		time.Sleep(300 * time.Millisecond)
-	}
+		return fmt.Errorf("only %s answered, b never came back", counts(seen))
+	}, 60*time.Second, "recover")
+	fmt.Println("both instances answer again:", counts(seen))
 }
 
 func counts(m map[string]int) string {

@@ -17,7 +17,7 @@ go get go-spring.org/starter-redigo
 
 ### 1. 引入 `starter-redigo` 包
 
-参见 [main.go](examples/load/main.go) 文件。
+参见 [main.go](examples/basic/main.go) 文件。
 
 ```go
 import _ "go-spring.org/starter-redigo"
@@ -34,7 +34,7 @@ spring.redis.main.addr=127.0.0.1:6379
 
 ### 3. 注入 Redis 实例
 
-参见 [main.go](examples/load/main.go) 文件。
+参见 [main.go](examples/basic/main.go) 文件。
 
 ```go
 import "github.com/gomodule/redigo/redis"
@@ -46,7 +46,7 @@ type Service struct {
 
 ### 4. 使用 Redis 实例
 
-参见 [main.go](examples/load/main.go) 文件。
+参见 [main.go](examples/basic/main.go) 文件。
 
 ```go
 c := s.Redis.Get() // 从池里借连接
@@ -57,7 +57,7 @@ _, err = c.Do("SET", "key", "value")
 
 ## 核心功能
 
-[main.go](examples/load/main.go) 文件演示了以下核心 Redis 功能：
+[main.go](examples/basic/main.go) 文件演示了以下核心 Redis 功能：
 
 * **字符串 SET/GET**：使用 `SET` 存储字符串值，使用 `GET` 读取。
 * **INCR 计数器**：使用 `INCR` 对整型计数器进行原子自增。
@@ -71,7 +71,7 @@ _, err = c.Do("SET", "key", "value")
 * **服务发现**：配置 `service-name`（并用 `discovery` 指定已注册的后端，无默认后端）替代 `addr`；`Resolver` 通过注册的
   `discovery.Discovery` 后端解析服务，并在连接池每次新建连接时拨向一个存活实例。配合 `conn-max-lifetime`，池内连接会平滑
   切换到更新后的地址而无需重建连接池。关闭时 starter 会停止后台 watch。后端示例参见
-  [discovery.go](examples/load/discovery.go)。
+  [discovery.go](examples/discovery/discovery.go)。
 * **健康检查 / readiness**：`HealthCheck(ctx, pool)` 拨一条裸连接执行 `PING`；自动装配的 `health.Indicator` 即委托于它。
 * **连接池运行时监控**：`pool.Stats()` 返回连接池实时计数（活跃/空闲连接）。
 * **TLS**：开启 `tls.enabled` 并提供 `ca-file`（双向 TLS 再加 `cert-file`/`key-file`）即可通过 TLS 连接 Redis。

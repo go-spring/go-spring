@@ -39,45 +39,16 @@ import (
 	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/cloud/smoke"
 	"go-spring.org/cloud/smoke/certs"
-	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	StarterDubbo "go-spring.org/starter-dubbo"
 	greet "go-spring.org/starter-dubbo/examples/tls/idl/proto"
 )
-
-// addr is the configured server entry's address; the smoke client dials it
-// directly, so no registry is needed.
-const addr = "127.0.0.1:20002"
-
-// The starter's process-level beans, captured when the container wires the
-// bean below. smoke.Main starts the check before wiring completes, so the
-// accessors wait. Exporting the bean as a Rooter is what makes an otherwise
-// uninjected bean get built at all.
-var smokeInstance *dubbo.Instance
-
-type clientRef struct{}
-
-func waitInstance() *dubbo.Instance {
-	start := time.Now()
-	for smokeInstance == nil {
-		if time.Since(start) > 30*time.Second {
-			smoke.Fail("starter instance bean was never constructed")
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
-	return smokeInstance
-}
 
 func init() {
 	// The starter registers no service: the Server bean named after the entry
 	// registers the example's. Mutual TLS comes from
 	// conf/dubbogo.yaml, so this file contains no instance option at all.
 	gs.Provide(func(asm *StarterDubbo.Assembly) StarterDubbo.Server { return &apiServer{asm: asm} }).Name("tls")
-
-	gs.Provide(func(ins *dubbo.Instance) *clientRef {
-		smokeInstance = ins
-		return &clientRef{}
-	}).As[gs.Rooter]()
 }
 
 // apiServer registers this example's services on a server built by
@@ -115,9 +86,9 @@ func main() {
 	if err != nil {
 		smoke.Fail("write certificates: %v", err)
 	}
-	smoke.Main(func() {
-		runTest(files)
-	}, "Follow the README commands in another terminal.")
+	// Registered so the self-test can be handed the generated files.
+	gs.Provide(func() *certs.Files { return &files }).Name("certFiles")
+	smoke.Run(runTest, "Follow the README commands in another terminal.")
 }
 
 // runTest asserts both directions of mutual TLS. The first client presents the
@@ -125,9 +96,36 @@ func main() {
 // but presents no client certificate, so the server rejects it in the
 // handshake. The two clients are separate, so the second never reuses the
 // first one's already-verified connection.
-func runTest(files certs.Files) {
-	ctx := log.RootFields()
-	svc := dial(files)
+//
+// It is given the starter's instance bean, the address of the
+// spring.dubbo.server.tls entry and the generated certificate files.
+func runTest(ctx context.Context, ts *struct {
+	Instance *dubbo.Instance `autowire:""`
+	Addr     string          `value:"${spring.dubbo.server.tls.addr}"`
+	Files    *certs.Files    `autowire:"certFiles"`
+}) {
+	files, addr := ts.Files, ts.Addr
+
+	// Client TLS is a client-level option, and the instance's tls_config holds
+	// the *server's* identity, so the starter's client cannot serve this case:
+	// both clients here are derived from the same process-level instance. The
+	// first presents the client pair and verifies the server against the CA.
+	cli, err := ts.Instance.NewClient(
+		client.WithClientURL(addr),
+		client.WithClientTLSOption(
+			tls.WithCACertFile(files.CA),
+			tls.WithCertFile(files.ClientCert),
+			tls.WithKeyFile(files.ClientKey),
+			tls.WithServerName("localhost"),
+		),
+	)
+	if err != nil {
+		smoke.Fail("create mutual TLS client: %v", err)
+	}
+	svc, err := greet.NewGreetService(cli)
+	if err != nil {
+		smoke.Fail("create greet service: %v", err)
+	}
 
 	// The server serves once the container is ready; retry until it answers,
 	// bounded to 5s.
@@ -146,9 +144,9 @@ func runTest(files certs.Files) {
 	// rejected in the handshake. One attempt, so the failure is the handshake
 	// and not a retry budget.
 	// TLS is a client-level option, and this case needs a *different* client
-	// TLS config (CA only, no certificate). The starter's client cannot express
-	// that, so this derives a second client from the same instance.
-	noCert, err := waitInstance().NewClient(
+	// TLS config (CA only, no certificate), so this derives a second client
+	// from the same instance.
+	noCert, err := ts.Instance.NewClient(
 		client.WithClientURL(addr),
 		client.WithClientTLSOption(
 			tls.WithCACertFile(files.CA),
@@ -170,30 +168,4 @@ func runTest(files certs.Files) {
 	} else {
 		fmt.Println("call without a client certificate rejected:", err)
 	}
-
-}
-
-// dial returns the greet reference on a client that presents the client pair
-// and verifies the server against the CA. Client TLS is a client-level option,
-// and the instance's tls_config holds the *server's* identity, so the starter's
-// client cannot serve this case; both clients here are derived from the same
-// process-level instance.
-func dial(files certs.Files) greet.GreetService {
-	cli, err := waitInstance().NewClient(
-		client.WithClientURL(addr),
-		client.WithClientTLSOption(
-			tls.WithCACertFile(files.CA),
-			tls.WithCertFile(files.ClientCert),
-			tls.WithKeyFile(files.ClientKey),
-			tls.WithServerName("localhost"),
-		),
-	)
-	if err != nil {
-		smoke.Fail("create mutual TLS client: %v", err)
-	}
-	svc, err := greet.NewGreetService(cli)
-	if err != nil {
-		smoke.Fail("create greet service: %v", err)
-	}
-	return svc
 }

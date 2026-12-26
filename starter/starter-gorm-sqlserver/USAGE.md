@@ -2,12 +2,12 @@
 
 Detailed usage reference. Overview: [README.md](README.md). All behavior claims are verified
 against the starter source (`starter.go`, `config.go`, `starter_test.go`) and the runnable
-examples: [examples/load/](examples/load/), [examples/load/source.go/](examples/load/source.go/), [example-otel/](example-otel/)
+examples: [examples/load/](examples/load/), [examples/governance/source.go](examples/governance/source.go), [example-otel/](example-otel/)
 (docker-gated `check.sh`). **SQL Server connection semantics are the driver's** —
 [microsoft/go-mssqldb](https://github.com/microsoft/go-mssqldb) (via
 [gorm.io/driver/sqlserver](https://gorm.io/docs/connecting_to_the_database#SQL-Server));
 GORM semantics are [gorm's](https://gorm.io/docs/). Shared wrapper lifecycle, pool/observe/
-health wiring and `UseDBCustomizer` live in [gormcore](../starter-gorm/USAGE.md) and are
+health wiring and per-instance Driver wiring live in [gormcore](../starter-gorm/USAGE.md) and are
 not repeated here.
 
 **Activation**: one `*gormcore.DB` bean named `<entry>` (plus a paired `health.Indicator`) per entry
@@ -43,7 +43,7 @@ require (
 )
 ```
 
-**main.go** (trimmed from `examples/load/main.go`):
+**main.go** (trimmed from `examples/basic/main.go`):
 
 ```go
 package main
@@ -190,7 +190,7 @@ gs.Run()
   │    │    → sqlserver.New(Config{Conn: sql.OpenDB(connector)})
   │    │    → OpenEndpoint(addr): msdsn.Config copy, Host/Port swapped, new connector + sql.OpenDB
   │    └─ plain path: sqlserver.Open(DSN)
-  ├─ gormcore.NewDB: gorm.Open → ApplyPool (pool knobs) → DBCustomizers → observe
+  ├─ DefaultDriver.CreateClient (selected by ${driver}): gorm.Open → ApplyPool (pool knobs) → observe
   │      plugin (db.system=microsoft.sql_server) + resilience callbacks (resource
   │      "gorm:sqlserver" + service-name/host) → *DB bean, named <entry>
   ├─ if ping: startup probe: gormcore.HealthCheck (bounded by ping-timeout)
@@ -211,7 +211,7 @@ republished endpoint set is followed, departed pools are reclaimed. The Connecto
 
 Consequence: with `service-name` set, the configured `host`/`port` are never dialed — but
 they are **not optional either**: the seed DSN must parse through `msdsn.Parse`. The
-examples/load/ sets deliberate dummies `0.0.0.0`/`0` to prove addressing comes from discovery. In
+examples/discovery/ sets deliberate dummies `0.0.0.0`/`0` to prove addressing comes from discovery. In
 mesh mode (`Runtime.UsesDiscovery` returns false) the configured Host is used as-is — the
 sidecar owns discovery+LB.
 
@@ -296,17 +296,17 @@ spring.gorm.primary.tls.insecure-skip-verify=true   # dev only
 
 ### 4.2 Verify discovery addressing
 
-The examples/load/'s `discovery` instance sets no `host`/`port` — the seed endpoint fills them; a successful
+The examples/discovery/'s `discovery` instance sets no `host`/`port` — the seed endpoint fills them; a successful
 `Response from discovered server:` line proves the dialed address came from the backend.
 With a live backend, scale the service and watch new pool connections land on the new
 endpoint — every governed round picks a peer and runs on that endpoint's pool.
 
-### 4.3 Resilience / fault drill (examples/load/source.go)
+### 4.3 Resilience / fault drill (examples/governance/source.go)
 
 ```bash
-cd examples/load/source.go && docker compose up -d
+cd examples/governance/source.go && docker compose up -d
 go run . -duration=10s                       # baseline SELECT 1 throughput
-# set fire — edit conf/governance.properties (hot-reload via the policy roots's file source):
+# set fire — edit conf/{timeoutretry,breaker,ratelimit}.properties (hot-reload via the policy roots's file source):
 #   spring.fault.client.rate=0.5  spring.fault.client.error=generic
 go run . -duration=10s                       # error breakdown shows ~50% injected
 ```

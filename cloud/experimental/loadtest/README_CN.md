@@ -12,14 +12,22 @@
 
 ## 快速开始
 
-一行式(闭环、N 个 worker):
+带一条断言的闭环压测(N 个 worker):
 
 ```go
-res := loadtest.Run(ctx, loadtest.Config{Concurrency: 50, Duration: 30 * time.Second}, op)
+res := loadtest.New().
+    Driver(loadtest.ClosedLoop{Concurrency: 50}).
+    Duration(30 * time.Second).
+    Assert("zero-errors", loadtest.AssertErrorRateBelow(0.02)).
+    Run(ctx, op)
 res.Print(os.Stdout)
+if !res.Passed() { /* 裁定 FAILED */ }
 ```
 
-完整形态是 `Runner` builder:
+每次压测都走 `Runner`:断言在开跑之前注册,一条都没注册就没有可判失败的条件,`Passed` 恒为 true。
+harness 自己不结束进程,裁定失败之后做什么由调用方决定。
+
+开环线性爬坡,多用几个开关:
 
 ```go
 res := loadtest.New().

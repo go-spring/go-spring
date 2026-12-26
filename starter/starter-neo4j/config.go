@@ -27,6 +27,7 @@ import (
 	"go-spring.org/cloud/governance/dataplane/outbound/resilience"
 	"go-spring.org/cloud/security"
 	"go-spring.org/stdlib/errutil"
+	"go-spring.org/stdlib/netutil"
 )
 
 // Config defines Neo4j connection configuration.
@@ -147,7 +148,7 @@ func (c Config) Validate() error {
 	}
 	u, err := url.Parse(c.URI)
 	if err != nil {
-		return errutil.Explain(err, "neo4j: parse uri %q", c.URI)
+		return errutil.Explain(netutil.RedactURLInError(err, c.URI), "neo4j: parse uri %q", netutil.RedactURL(c.URI))
 	}
 	switch u.Scheme {
 	case "neo4j", "neo4j+s", "neo4j+ssc":

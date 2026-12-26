@@ -12,7 +12,7 @@ echo 上。没有哪个处理器手工解析参数或检查规则。
 `check.sh` 先重新生成 `idl/greet` 和 `idl/openapi.json`，与已提交的文件不一致就失败，所以它运行的代码就是
 IDL 说的那样。然后在进程内运行示例，示例从外部断言生成的路由：路径和查询参数到达时已绑定；超出 IDL
 长度限制的 name 以 400 被拒，不需要任何处理器代码；合法的订单被回显；越界的 `count` 和缺失的 `count`
-都以 400 被拒；SSE rpc 默认流三个事件，按请求流五个。`check.sh` 要求 `SMOKE OK` marker，最后确认监听
+都以 400 被拒；SSE rpc 默认流三个事件，按请求流五个。`check.sh` 要求退出码为 0，最后确认监听
 端口已释放。
 
 ## 功能
@@ -93,6 +93,6 @@ curl -i 'http://127.0.0.1:8044/ticks'
 ./check.sh
 ```
 
-`check.sh` 通过 `scripts/smoke/lib.sh` 构建并运行示例。示例用 `smoke.Main` 自断言上面每个功能，
-最后打印 `SMOKE OK`；`check.sh` 要求这个 marker，然后确认优雅退出后 8044 端口不再接受连接。
+`check.sh` 通过 `scripts/smoke/lib.sh` 构建并运行示例。示例用 `smoke.Run` 自断言上面每个功能，
+最后打印 `SMOKE OK`；`check.sh` 要求退出码为 0，然后确认优雅退出后 8044 端口不再接受连接。
 退出码 0 表示通过。不需要任何外部服务。

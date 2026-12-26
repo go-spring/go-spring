@@ -14,15 +14,17 @@
  * limitations under the License.
  */
 // Command example is starter-trpc's tracing example. Every tRPC call is
-// traced by the opentelemetry filter and exported over OTLP to Jaeger, and
-// the handler opens a span of its own inside the framework's. The app
-// self-asserts the trace it finds in Jaeger and exits non-zero on failure.
+// traced by the opentelemetry filter and exported over OTLP to an in-process
+// receiver, and the handler opens a span of its own inside the framework's.
+// The app self-asserts the collected trace and exits non-zero on failure.
 package main
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/hex"
 	"fmt"
+	"net"
+	"sync"
 	"time"
 
 	"go-spring.org/cloud/governance/dataplane/inbound"
@@ -31,7 +33,9 @@ import (
 	StarterTRPC "go-spring.org/starter-trpc"
 	greetpb "go-spring.org/starter-trpc/examples/tracing/idl"
 	"go.opentelemetry.io/otel"
-	trpc "trpc.group/trpc-go/trpc-go"
+	coltracepb "go.opentelemetry.io/proto/otlp/collector/trace/v1"
+	tracepb "go.opentelemetry.io/proto/otlp/trace/v1"
+	"google.golang.org/grpc"
 	"trpc.group/trpc-go/trpc-go/errs"
 	_ "trpc.group/trpc-go/trpc-opentelemetry/oteltrpc"
 )
@@ -69,28 +73,84 @@ func (s *GreeterServiceImpl) SayHi(ctx context.Context, req *greetpb.SayHiReques
 	return &greetpb.SayHiReply{Greeting: "Hello, " + req.Name + "!"}, nil
 }
 
-// Endpoints is where the self-test finds Jaeger.
-type Endpoints struct {
-	JaegerAddr string `value:"${jaeger.addr:=http://127.0.0.1:16686}"`
+// otlpSink is the in-process OTLP/gRPC trace receiver. It keeps exported spans
+// grouped by trace id so the example stays self-contained (no Jaeger).
+type otlpSink struct {
+	coltracepb.UnimplementedTraceServiceServer
+	mu     sync.Mutex
+	traces map[string][]*tracepb.Span
+}
+
+func (s *otlpSink) Export(_ context.Context, req *coltracepb.ExportTraceServiceRequest) (*coltracepb.ExportTraceServiceResponse, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, rs := range req.ResourceSpans {
+		for _, ss := range rs.ScopeSpans {
+			for _, sp := range ss.Spans {
+				id := hex.EncodeToString(sp.TraceId)
+				s.traces[id] = append(s.traces[id], sp)
+			}
+		}
+	}
+	return &coltracepb.ExportTraceServiceResponse{}, nil
+}
+
+func (s *otlpSink) check() (bool, string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, spans := range s.traces {
+		var haveClient, haveServer, haveHandler, haveError bool
+		for _, sp := range spans {
+			switch {
+			case sp.Name == "trpc.helloworld.trace.Greeter/SayHi" && sp.Kind == tracepb.Span_SPAN_KIND_CLIENT:
+				haveClient = true
+			case sp.Name == "/trpc.helloworld.trace.Greeter/SayHi" && sp.Kind == tracepb.Span_SPAN_KIND_SERVER:
+				haveServer = true
+			case sp.Name == "greet.compose":
+				haveHandler = true
+			}
+			if sp.Status != nil && sp.Status.Code == tracepb.Status_STATUS_CODE_ERROR {
+				haveError = true
+			}
+		}
+		if haveClient && haveServer && haveHandler && haveError {
+			return true, ""
+		}
+	}
+	var desc []string
+	for _, spans := range s.traces {
+		for _, sp := range spans {
+			st := ""
+			if sp.Status != nil {
+				st = sp.Status.Code.String()
+			}
+			desc = append(desc, fmt.Sprintf("%s/%s/%s", sp.Name, sp.Kind.String(), st))
+		}
+	}
+	return false, fmt.Sprintf("received %d trace(s); no trace holds a client span, a server span, the handler span and an error; spans=%v", len(s.traces), desc)
 }
 
 func main() {
-	endpoints := gs.Provide(&Endpoints{}).As[gs.Rooter]()
+	sink := &otlpSink{traces: make(map[string][]*tracepb.Span)}
+	ln, err := net.Listen("tcp", "127.0.0.1:4317")
+	if err != nil {
+		panic(err)
+	}
+	srv := grpc.NewServer()
+	coltracepb.RegisterTraceServiceServer(srv, sink)
+	go func() { _ = srv.Serve(ln) }()
+	defer srv.Stop()
 
-	smoke.Main(func() {
-		time.Sleep(500 * time.Millisecond)
-		runTest(endpoints.Interface().(*Endpoints))
-	}, "Follow the README commands in another terminal.")
+	smoke.Run(func(ctx context.Context) { runTest(ctx, sink) }, "Follow the README commands in another terminal.")
 }
 
 // serviceName is what the tracing plugin names the resource: the app and
 // server keys of trpc_go.yaml, joined with a dot.
 const serviceName = "go-spring.starter-trpc-example-tracing"
 
-// runTest makes two calls — one succeeding, one failing — and reads each
-// observation backend back.
-func runTest(e *Endpoints) {
-	ctx := trpc.BackgroundContext()
+// runTest makes two calls — one succeeding, one failing — and asserts the
+// spans collected by the in-process OTLP receiver.
+func runTest(ctx context.Context, sink *otlpSink) {
 	proxy := greetpb.NewGreeterClientProxy()
 
 	if _, err := proxy.SayHi(ctx, &greetpb.SayHiRequest{Name: "Go-Spring"}); err != nil {
@@ -100,60 +160,12 @@ func runTest(e *Endpoints) {
 		smoke.Fail("call SayHi(fail): got %v, want code 12001", err)
 	}
 
-	// Jaeger: the trace of a call holds a client span, a server span and the
-	// handler's own, and the failed call is flagged as an error.
-	for start := time.Now(); ; {
-		traces := smoke.Get(e.JaegerAddr + "/api/traces?service=" + serviceName + "&limit=20").Body
-		if ok, why := checkTraces(traces); ok {
-			break
-		} else if time.Since(start) > 20*time.Second {
-			smoke.Fail("jaeger: %s: %s", e.JaegerAddr, why)
+	smoke.Retry(func() error {
+		ok, why := sink.check()
+		if ok {
+			return nil
 		}
-		time.Sleep(500 * time.Millisecond)
-	}
-	fmt.Println("jaeger: a trace holds the client, server and handler spans; the failed call is flagged")
-}
-
-// checkTraces reports whether the Jaeger response holds what the example
-// expects, and why not otherwise. The client span is named after the RPC
-// without the leading slash the server span has.
-func checkTraces(body string) (bool, string) {
-	var rsp struct {
-		Traces []struct {
-			Spans []struct {
-				Name string `json:"operationName"`
-				Tags []struct {
-					Key   string
-					Value any
-				} `json:"tags"`
-			} `json:"spans"`
-		} `json:"data"`
-	}
-	if err := json.Unmarshal([]byte(body), &rsp); err != nil {
-		return false, "cannot parse the response: " + err.Error()
-	}
-	for _, t := range rsp.Traces {
-		var haveClient, haveServer, haveHandler, haveError bool
-		for _, s := range t.Spans {
-			switch s.Name {
-			case "trpc.helloworld.trace.Greeter/SayHi", "/trpc.helloworld.trace.Greeter/SayHi":
-				for _, tag := range s.Tags {
-					switch {
-					case tag.Key == "span.kind" && tag.Value == "client":
-						haveClient = true
-					case tag.Key == "span.kind" && tag.Value == "server":
-						haveServer = true
-					case tag.Key == "error" && tag.Value == true:
-						haveError = true
-					}
-				}
-			case "greet.compose":
-				haveHandler = true
-			}
-		}
-		if haveClient && haveServer && haveHandler && haveError {
-			return true, ""
-		}
-	}
-	return false, "no trace holds a client span, a server span, the handler span and an error"
+		return fmt.Errorf("%s", why)
+	}, 20*time.Second, "otlp receiver to collect the trace")
+	fmt.Println("tracing: a trace holds the client, server and handler spans; the failed call is flagged")
 }

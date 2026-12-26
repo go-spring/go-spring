@@ -87,10 +87,10 @@ Every example is its own module and self-asserts with a real Kitex client.
 
 | Directory | What it shows |
 | --- | --- |
-| [`examples/basic`](examples/basic/) | one server, one generated Echo service, an injected `Greeter`, and a business error code read back by the client |
+| [`examples/basic`](examples/basic/) | one server and one generated Echo service: a `Server` bean takes the configured options, adds none, and registers the service |
 | [`examples/protobuf`](examples/protobuf/) | a protobuf-generated service serves both protobuf transports on one port — KitexProtobuf and gRPC — and the client picks per call with `client.WithTransportProtocol` |
 | [`examples/generic`](examples/generic/) | a generic client with no stubs: it parses the Thrift IDL at runtime and calls the plain thrift server by method name with a JSON body |
-| [`examples/middleware`](examples/middleware/) | native middleware on both sides of the call: server middleware and the TTHeader meta handler as native options in the `Server` bean, client middleware from the client options |
+| [`examples/middleware`](examples/middleware/) | native middleware on both sides of the call: three server middlewares in the `Server` bean show the nesting order, a value passed to the handler through the context, and a request answered without the handler; one client middleware |
 | [`examples/retry`](examples/retry/) | client-side failure retry with a per-call `callopt.WithRetryPolicy`: three attempts for a failing call and exactly one when no policy is given |
 | [`examples/stream`](examples/stream/) | server, client and bidirectional Thrift streams over TTHeaderStreaming, with stream middleware on both sides |
 | [`examples/tls`](examples/tls/) | TLS as native options: a `tls.NewListener` plus the gonet transport on the server, a TLS dialer plus gonet on the client; a plaintext client is rejected |

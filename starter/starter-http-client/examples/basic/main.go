@@ -14,186 +14,46 @@
  * limitations under the License.
  */
 
-// Command example is the smoke test for the declarative HTTP client (the
-// OpenFeign / @HttpExchange equivalent). It proves the full loop end to end
-// with no per-call wiring:
-//
-//	declare the interface (idl/greet.idl) -> generate the client (proto/) ->
-//	inject an assembled *http.Client and call another service.
-//
-// It exercises the four acceptance outcomes against real in-process backends:
-//
-//  1. Direct address — the "direct" client is pinned to one backend's addr.
-//  2. Service discovery + load balancing — the "discovered" client routes by
-//     service name through a static discovery backend and round-robins across
-//     two instances (observed via the servedBy field flipping between them).
-//  3. Resilience — the "guarded" client points at a backend that always fails;
-//     after the error threshold the breaker opens and calls fast-fail with
-//     chain.ErrCircuitOpen instead of hitting the network.
-//  4. Trace propagation — a client span injects a W3C traceparent header
-//     (httpx's built-in otelhttp transport + the global propagator);
-//     the backend echoes it back, so the same trace id is observable on both
-//     ends.
+// Package main is starter-http-client's basic example: one generated
+// declarative client calls a fixed direct address. Service discovery,
+// governance and observability each live in their own sibling example.
 package main
 
 import (
-	"errors"
+	"context"
 	"fmt"
 	"net/http"
-	"strings"
-	"time"
 
-	"go-spring.org/cloud/discovery"
-	"go-spring.org/cloud/governance/dataplane/outbound/chain"
 	"go-spring.org/cloud/smoke"
-	"go-spring.org/log"
-	"go-spring.org/spring/gs"
 	_ "go-spring.org/starter-http-client"
 	"go-spring.org/starter-http-client/examples/basic/proto"
-	"go.opentelemetry.io/otel"
-	"go.opentelemetry.io/otel/propagation"
-	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 )
 
-// Fixed loopback ports for the three in-process backends. Two healthy greet
-// instances prove load balancing; the third always fails, to trip the breaker.
-const (
-	addrBackendA = "127.0.0.1:9471"
-	addrBackendB = "127.0.0.1:9472"
-	addrFlaky    = "127.0.0.1:9473"
-
-	// serviceName is the logical name the "discovered" client resolves through
-	// the static discovery backend below. It doubles as the governance service
-	// key for the "guarded" client (the breaker keys on the request host, which
-	// is the generated client's Target).
-	serviceName = "greet-svc"
-)
-
-// greetHandler answers /greet with a small JSON body. servedBy identifies which
-// instance replied (so load balancing is observable) and traceParent echoes the
-// inbound W3C trace-context header (so trace propagation is observable).
-func greetHandler(servedBy string) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		name := r.URL.Query().Get("name")
-		traceParent := r.Header.Get("traceparent")
-		w.Header().Set("Content-Type", "application/json")
-		_, _ = fmt.Fprintf(w,
-			`{"message":"Hello, %s!","servedBy":%q,"traceParent":%q}`,
-			name, servedBy, traceParent)
-	}
-}
-
-// startBackend runs a greet server on addr that tags every reply with servedBy.
-func startBackend(addr, servedBy string) {
-	mux := http.NewServeMux()
-	mux.HandleFunc("/greet", greetHandler(servedBy))
-	_ = http.ListenAndServe(addr, mux)
-}
-
-// startFlakyBackend runs a greet server that always returns 500, so the
-// guarded client's breaker trips after the configured error threshold.
-func startFlakyBackend(addr string) {
-	mux := http.NewServeMux()
-	mux.HandleFunc("/greet", func(w http.ResponseWriter, r *http.Request) {
-		w.WriteHeader(http.StatusInternalServerError)
-	})
-	_ = http.ListenAndServe(addr, mux)
-}
+const addrBackend = "127.0.0.1:9471"
 
 func main() {
-	// Install a real tracer provider and the W3C propagator so the starter's
-	// httpx otelhttp layer produces a valid client span and injects a
-	// traceparent header. Without this the global tracer is a no-op and nothing
-	// is propagated.
-	otel.SetTracerProvider(sdktrace.NewTracerProvider(sdktrace.WithSampler(sdktrace.AlwaysSample())))
-	otel.SetTextMapPropagator(propagation.TraceContext{})
+	go func() {
+		mux := http.NewServeMux()
+		mux.HandleFunc("/greet", func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = fmt.Fprintf(w,
+				`{"message":"Hello, %s!","servedBy":"backend","traceParent":""}`,
+				r.URL.Query().Get("name"))
+		})
+		_ = http.ListenAndServe(addrBackend, mux)
+	}()
 
-	// A static discovery backend that resolves serviceName to the two healthy
-	// instances. Registering it as the bean named "static" matches
-	// discovery=static in the config; the starter injects that bean and the
-	// "discovered" client follows it through the Resolver.
-	gs.Provide(func() (discovery.Discovery, error) {
-		return discovery.NewStaticDiscovery(
-			discovery.Endpoint{Addr: addrBackendA, Healthy: true},
-			discovery.Endpoint{Addr: addrBackendB, Healthy: true},
-		), nil
-	}).Name("static")
-
-	go startBackend(addrBackendA, "backend-A")
-	go startBackend(addrBackendB, "backend-B")
-	go startFlakyBackend(addrFlaky)
-
-	smoke.Main(func() {
-		time.Sleep(500 * time.Millisecond)
-		runTest()
-	}, "Follow the README commands in another terminal.")
+	smoke.Run(runTest, "the direct-address smoke runs once on startup and exits.")
 }
 
-func runTest() {
-	ctx := log.RootFields()
-
-	// (1) Direct address: the "direct" client is pinned to backend-A.
-	directClient := &proto.Client{Target: addrBackendA}
-	_, out, err := directClient.Greet(ctx, &proto.GreetReq{Name: "Ada"})
+func runTest(ctx context.Context) {
+	client := &proto.Client{Target: addrBackend}
+	_, out, err := client.Greet(ctx, &proto.GreetReq{Name: "Ada"})
 	if err != nil {
 		smoke.Fail("direct call failed: %v", err)
 	}
-	if out.Message != "Hello, Ada!" || out.ServedBy != "backend-A" {
+	if out.Message != "Hello, Ada!" || out.ServedBy != "backend" {
 		smoke.Fail("unexpected direct response: %+v", out)
 	}
 	fmt.Printf("direct OK: message=%q servedBy=%s\n", out.Message, out.ServedBy)
-
-	// (2) Discovery + load balancing: the "discovered" client routes by service
-	// name and round-robins, so servedBy flips between the two instances.
-	lbClient := &proto.Client{Target: serviceName}
-	seen := map[string]int{}
-	for range 4 {
-		_, out, err := lbClient.Greet(ctx, &proto.GreetReq{Name: "Grace"})
-		if err != nil {
-			smoke.Fail("discovered call failed: %v", err)
-		}
-		seen[out.ServedBy]++
-	}
-	if seen["backend-A"] == 0 || seen["backend-B"] == 0 {
-		smoke.Fail("load balancing did not spread across instances: %v", seen)
-	}
-	fmt.Printf("discovery+LB OK: round-robin hit %v\n", seen)
-
-	// (3) Trace propagation: start a client span, call through the direct client,
-	// and confirm the backend echoed our traceparent carrying the same trace id.
-	spanCtx, span := otel.Tracer("example").Start(ctx, "greet-call")
-	traceID := span.SpanContext().TraceID().String()
-	_, traced, err := directClient.Greet(spanCtx, &proto.GreetReq{Name: "Alan"})
-	span.End()
-	if err != nil {
-		smoke.Fail("traced call failed: %v", err)
-	}
-	if traced.TraceParent == "" || !strings.Contains(traced.TraceParent, traceID) {
-		smoke.Fail("trace not propagated: traceparent=%q want trace_id=%s", traced.TraceParent, traceID)
-	}
-	fmt.Printf("trace propagation OK: trace_id=%s echoed as %q\n", traceID, traced.TraceParent)
-
-	// (4) Resilience: the "guarded" client hits a backend that always 500s. The
-	// first calls fail against the network; once the breaker opens, later calls
-	// fast-fail with ErrCircuitOpen without a round-trip.
-	guardedClient := &proto.Client{Target: addrFlaky}
-	var breakerOpened bool
-	for i := range 6 {
-		start := time.Now()
-		_, _, err := guardedClient.Greet(ctx, &proto.GreetReq{Name: "Edsger"})
-		if err == nil {
-			smoke.Fail("guarded call unexpectedly succeeded against a failing backend")
-		}
-		if errors.Is(err, chain.ErrCircuitOpen) {
-			breakerOpened = true
-			fmt.Printf("resilience OK: breaker open on attempt %d, fast-failed in %s\n", i+1, time.Since(start))
-			break
-		}
-	}
-	if !breakerOpened {
-		smoke.Fail("breaker never opened despite repeated failures")
-	}
-
-	fmt.Println("all declarative HTTP client checks passed")
-	verifyObservability()
 }

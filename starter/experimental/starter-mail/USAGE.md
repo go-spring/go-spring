@@ -153,7 +153,7 @@ gs.Run()
   └─ SIGTERM: destroy hook closes the resilience executor (the SMTP client owns no live resource)
 ```
 
-A `gs.Module` (not `gs.Group`) is used so the constructor can take the injected
+A `gs.Module` is used so the constructor can take the injected
 `*outbound.Runtime` (variable `center`) alongside its config. The SMTP client opens a fresh
 connection per Send and closes it when done, so there is no pooled socket to release — the
 only resource the `Destroy` hook releases is the resilience executor.

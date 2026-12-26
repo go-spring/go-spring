@@ -49,5 +49,5 @@ curl --cacert certs/rogue-ca.crt https://127.0.0.1:18443/hello   # handshake fai
 ```
 
 The example self-asserts the trusted, plaintext and wrong-CA cases, prints
-`SMOKE OK`, and the script checks the marker plus a graceful SIGTERM stop. No
+`SMOKE OK`, and the script requires a zero exit and a graceful SIGTERM stop. No
 external service is needed.

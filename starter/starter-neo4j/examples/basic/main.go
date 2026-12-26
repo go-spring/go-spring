@@ -14,50 +14,23 @@
  * limitations under the License.
  */
 
-// Command example is starter-neo4j's example: Cypher CRUD + custom Driver
-// bean, plus discovery, outbound rate-limit governance, actuator health
-// probes, and OTel always on with "otel" profile export to Jaeger.
+// Package main is starter-neo4j's basic example: HealthCheck plus Cypher CRUD
+// against Neo4j. Discovery, driver, governance and observability each live in
+// their own sibling example.
 package main
 
 import (
 	"context"
-	"errors"
 	"fmt"
-	"net/http"
-	"time"
 
 	"github.com/neo4j/neo4j-go-driver/v5/neo4j"
-	"go-spring.org/cloud/governance/dataplane/outbound"
-	"go-spring.org/cloud/governance/dataplane/outbound/chain"
 	"go-spring.org/cloud/smoke"
-	"go-spring.org/cloud/smoke/telemetry"
-	"go-spring.org/log"
 	"go-spring.org/spring/gs"
-	_ "go-spring.org/starter-actuator"
 	StarterNeo4j "go-spring.org/starter-neo4j"
-	_ "go-spring.org/starter-otel"
 )
 
-func init() {
-	// A custom Driver bean, named so each entry can cite it in its ${driver}
-	// key. It sits beside the bundled DefaultDriver rather than replacing it.
-	gs.Provide(func() StarterNeo4j.Driver {
-		return AnotherNeo4jDriver{}
-	}).Name("another")
-}
-
-type AnotherNeo4jDriver struct {
-	StarterNeo4j.DefaultDriver
-}
-
-func (d AnotherNeo4jDriver) CreateClient(ctx context.Context, name string, config StarterNeo4j.Config, runtime *outbound.Runtime) (*StarterNeo4j.Client, error) {
-	log.Info(ctx, log.TagAppDef, "AnotherNeo4jDriver::CreateClient")
-	return d.DefaultDriver.CreateClient(ctx, name, config, runtime)
-}
-
 type Service struct {
-	Neo4j     *StarterNeo4j.Client `autowire:"graph"`
-	DiscNeo4j *StarterNeo4j.Client `autowire:"disc"`
+	Neo4j *StarterNeo4j.Client `autowire:"graph"`
 }
 
 func (s *Service) query(ctx context.Context, cypher string, params map[string]any) (*neo4j.EagerResult, error) {
@@ -65,23 +38,18 @@ func (s *Service) query(ctx context.Context, cypher string, params map[string]an
 }
 
 func main() {
-	svrBean := gs.Provide(&Service{}).As[gs.Rooter]()
+	gs.Provide(&Service{}).As[gs.Rooter]()
 
-	smoke.Main(func() {
-		time.Sleep(500 * time.Millisecond)
-		runTest(svrBean.Interface().(*Service))
-	}, "curl http://127.0.0.1:9370/readyz")
+	smoke.Run(runTest, "the Cypher CRUD smoke runs once on startup and exits.")
 }
 
-func runTest(s *Service) {
-	neo4jCRUD(s)
-	discoveryAndGovernance(s.DiscNeo4j)
-	health()
-	observability()
+func runTest(ctx context.Context, ts *struct {
+	Service *Service `autowire:""`
+}) {
+	neo4jCRUD(ctx, ts.Service)
 }
 
-func neo4jCRUD(s *Service) {
-	ctx := log.RootFields()
+func neo4jCRUD(ctx context.Context, s *Service) {
 	if err := StarterNeo4j.HealthCheck(ctx, s.Neo4j); err != nil {
 		smoke.Fail("HealthCheck: %v", err)
 	}
@@ -125,47 +93,4 @@ func neo4jCRUD(s *Service) {
 		smoke.Fail("cleanup: %v", err)
 	}
 	fmt.Printf("neo4j: MERGE/MATCH/Relationship OK (age=%v knows=%v)\n", age, count)
-}
-
-func discoveryAndGovernance(c *StarterNeo4j.Client) {
-	ctx := log.RootFields()
-	discRes, err := StarterNeo4j.ExecuteQuery(ctx, c, "RETURN 1 AS ok", nil, neo4j.EagerResultTransformer)
-	if err != nil || len(discRes.Records) == 0 {
-		smoke.Fail("discovery query: %v", err)
-	}
-	ok, _ := discRes.Records[0].Get("ok")
-	if ok != int64(1) {
-		smoke.Fail("discovery query expected 1, got %v", ok)
-	}
-	fmt.Printf("discovery: neo4j resolved via backend -> ok=%v\n", ok)
-
-	var admitted, rejected int
-	for range 15 {
-		_, err := StarterNeo4j.ExecuteQuery(ctx, c, "RETURN 1", nil, neo4j.EagerResultTransformer)
-		switch {
-		case err == nil:
-			admitted++
-		case errors.Is(err, chain.ErrRateLimited):
-			rejected++
-		default:
-			smoke.Fail("governance RETURN 1: %v", err)
-		}
-	}
-	if rejected == 0 {
-		smoke.Fail("rate limit ineffective: admitted=%d rejected=%d", admitted, rejected)
-	}
-	fmt.Printf("governance: rate limit admitted=%d rejected=%d\n", admitted+1, rejected)
-}
-
-func health() {
-	const base = "http://127.0.0.1:9370"
-	smoke.Get(base + "/health").AssertStatus(http.StatusOK)
-	smoke.Get(base + "/readyz").AssertStatus(http.StatusOK)
-	fmt.Println("health: actuator probes UP (neo4j health.Indicator aggregated)")
-}
-
-func observability() {
-	if err := telemetry.Verify("http://127.0.0.1:9370/metrics", "go_goroutine_count", "neo4j-example"); err != nil {
-		smoke.Fail("%v", err)
-	}
 }

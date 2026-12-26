@@ -20,7 +20,7 @@ spring.kratos-grpc.api.name=kratos-basic
 grpcurl -plaintext -d '{"value":"world"}' 127.0.0.1:18101 basic.Greeter/Greet
 ```
 
-`smoke.Main` supports `-manual`, which keeps the app running for interactive checks:
+`smoke.Run` supports `-manual`, which keeps the app running for interactive checks:
 
 ```bash
 go run . -manual
@@ -32,4 +32,4 @@ go run . -manual
 ./check.sh
 ```
 
-Builds and runs the example on real ephemeral-free port 18101; the self-test calls the service, checks the greeting and the `InvalidArgument` status for an empty name, then requires `SMOKE OK` and that the port was released.
+Builds and runs the example on real ephemeral-free port 18101; the self-test calls the service, checks the greeting and the `InvalidArgument` status for an empty name, then requires a zero exit and that the port was released.

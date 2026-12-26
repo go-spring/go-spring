@@ -47,6 +47,10 @@ type nacosDiscovery struct {
 	group   string
 	cluster string
 
+	// bgCtx anchors the push callbacks for the backend's lifetime: they fire
+	// long after the Resolve that subscribed them has returned.
+	bgCtx context.Context
+
 	// obs is the entry's observability layer; it carries the identity (system,
 	// center) every reported sync and log line is labelled with.
 	obs discovery.Observer
@@ -66,11 +70,12 @@ type nacosEntry struct {
 // newNacosDiscovery returns the read side of one entry, backed by client. The
 // cache map is created here: a caller that builds the struct literally leaves
 // it nil and panics on the first Resolve.
-func newNacosDiscovery(client namingClient, group, cluster string, obs discovery.Observer) *nacosDiscovery {
+func newNacosDiscovery(bgCtx context.Context, client namingClient, group, cluster string, obs discovery.Observer) *nacosDiscovery {
 	return &nacosDiscovery{
 		client:  client,
 		group:   group,
 		cluster: cluster,
+		bgCtx:   bgCtx,
 		obs:     obs,
 		entries: map[string]*nacosEntry{},
 	}
@@ -149,7 +154,7 @@ func (d *nacosDiscovery) subscribe(ctx context.Context, name string, e *nacosEnt
 	cb := func(services []model.Instance, err error) {
 		if err != nil {
 			d.obs.Synced(name, err)
-			log.Warn(log.RootFields(), starterTag, "discovery-nacos: push failed (keeping last snapshot)", []log.Field{
+			log.Warn(d.bgCtx, starterTag, "discovery-nacos: push failed (keeping last snapshot)", []log.Field{
 				log.String("system", d.obs.System()),
 				log.String("center", d.obs.Center()),
 				log.String("service", name),

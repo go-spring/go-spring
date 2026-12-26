@@ -76,10 +76,10 @@ type Server interface {
 
 | 目录 | 展示内容 |
 | --- | --- |
-| [`examples/basic`](examples/basic/) | 一个 server、一个生成的 Echo 服务、注入的 `Greeter`，以及客户端能读回的业务错误码 |
+| [`examples/basic`](examples/basic/) | 一个 server 和一个生成的 Echo 服务：`Server` bean 拿到配置生成的 option，一个不加，注册服务 |
 | [`examples/protobuf`](examples/protobuf/) | protobuf 生成的服务在一个端口上同时服务两种 protobuf 传输——KitexProtobuf 与 gRPC——客户端用 `client.WithTransportProtocol` 逐次选择 |
 | [`examples/generic`](examples/generic/) | 零桩代码的泛化客户端：运行时解析 Thrift IDL，按方法名 + JSON 负载调用普通 thrift server |
-| [`examples/middleware`](examples/middleware/) | 调用两侧的原生中间件：`Server` bean 以原生选项提供 server 中间件和 TTHeader meta handler，客户端选项提供 client 中间件 |
+| [`examples/middleware`](examples/middleware/) | 调用两侧的原生中间件：`Server` bean 里的三个 server 中间件分别展示嵌套顺序、经 context 给 handler 传值、不经 handler 直接应答；外加一个 client 中间件 |
 | [`examples/retry`](examples/retry/) | 客户端失败重试：每次调用传 `callopt.WithRetryPolicy`，失败调用重试三次，无策略时只尝试一次 |
 | [`examples/stream`](examples/stream/) | 基于 TTHeaderStreaming 的 server/client/双向 Thrift 流，两侧都带 stream 中间件 |
 | [`examples/tls`](examples/tls/) | TLS 作为原生选项：server 端 `tls.NewListener` + gonet transport，客户端 TLS dialer + gonet；明文客户端被拒绝 |

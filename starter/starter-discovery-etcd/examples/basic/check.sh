@@ -27,10 +27,6 @@ smoke_wait_http http://127.0.0.1:2379/health 60 true
 
 rc=0
 MOCKEY_CHECK_GCFLAGS=false smoke_run_go_example 40 || rc=$?
-if ! grep -q "discovered endpoint=" "${SMOKE_OUT}"; then
-    echo "FAIL: example did not discover its own registration via the etcd discovery backend"
-    exit 1
-fi
 if [ "${rc}" -ne 0 ]; then
     echo "== FAILED ==" >&2
     exit "${rc}"

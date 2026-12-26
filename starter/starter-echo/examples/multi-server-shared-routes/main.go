@@ -29,7 +29,6 @@ package main
 import (
 	"context"
 	"net/http"
-	"time"
 
 	"github.com/labstack/echo/v4"
 	"go-spring.org/cloud/governance/dataplane/inbound"
@@ -71,23 +70,21 @@ func (appServer) Build(ctx context.Context, name string, config StarterEcho.Conf
 }
 
 func main() {
-	smoke.Main(func() {
-		smoke.WaitReady(apiBase, 5*time.Second)
-		runTest()
-	}, "curl http://127.0.0.1:8023/echo/echo ; curl http://127.0.0.1:8024/greet?name=world")
+	smoke.Run(runTest, "curl http://127.0.0.1:8023/echo/echo ; curl http://127.0.0.1:8024/greet?name=world")
 }
 
-const (
-	apiBase   = "http://127.0.0.1:8023"
-	adminBase = "http://127.0.0.1:8024"
-)
-
 // runTest walks both instances' routes; a wrong answer exits non-zero.
-func runTest() {
+//
+// It is given the addresses spring.echo.api and spring.echo.admin listen
+// on.
+func runTest(ctx context.Context, ts *struct {
+	APIAddr   string `value:"${spring.echo.api.addr}"`
+	AdminAddr string `value:"${spring.echo.admin.addr}"`
+}) {
 	// Both instances get the same checks: one Server built them, so the routes
 	// and the middleware are the same on either, and only the port (the one
 	// thing Config says differently) differs.
-	for _, base := range []string{apiBase, adminBase} {
+	for _, base := range []string{"http://" + ts.APIAddr, "http://" + ts.AdminAddr} {
 		smoke.Get(base+"/echo/echo").
 			AssertStatus(http.StatusOK).
 			AssertHeader("X-App", "go-spring").
@@ -97,5 +94,4 @@ func runTest() {
 			AssertHeader("X-App", "go-spring").
 			AssertBody(`{"message":"Hi, world"}`)
 	}
-
 }

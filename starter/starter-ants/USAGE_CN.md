@@ -176,7 +176,7 @@ gs.Run()
         仍在队列里的任务被丢弃
 ```
 
-设计说明：starter 用 `gs.Module` 而非 `gs.Group`，是为了把 pool 的 bean name 传给 Driver，
+设计说明：starter 用 `gs.Module`，是为了把 pool 的 bean name 传给 Driver，
 并挂上 `Caller(1)` 便于报错定位。
 
 Driver 契约：`Driver.CreatePool(ctx, name, Config, Observer) (*gopool.Pool, error)` 固定返回

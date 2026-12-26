@@ -45,34 +45,33 @@ import (
 	"github.com/cloudwego/kitex/transport"
 	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/cloud/smoke"
-	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	StarterKitex "go-spring.org/starter-kitex"
 	echo "go-spring.org/starter-kitex/examples/retry/kitex_gen/echo"
 	"go-spring.org/starter-kitex/examples/retry/kitex_gen/echo/echoservice"
 )
 
-// service is registered on the server and read by the self-test in the same
-// process: the attempt counter is the evidence that the client really
-// re-issued requests.
-var service = &EchoServiceImpl{}
-
 func init() {
-	gs.Provide(func() StarterKitex.Server { return apiServer{} }).Name("kitex")
+	// The EchoServiceImpl is a bean, injected into the Server constructor,
+	// so the self-test can read its attempt counter.
+	gs.Provide(func(svc *EchoServiceImpl) StarterKitex.Server { return &apiServer{svc: svc} }).Name("kitex")
+	gs.Provide(func() *EchoServiceImpl { return &EchoServiceImpl{} }).Name("echoService")
 }
 
 // apiServer registers this example's services on a server built by NewInstance.
-type apiServer struct{}
+type apiServer struct {
+	svc *EchoServiceImpl
+}
 
 // Build passes the TTHeader meta handler, which carries the server's error to
 // the client where the retry predicate can inspect it, then registers the
 // service.
-func (apiServer) Build(ctx context.Context, name string, config StarterKitex.Config, _ *inbound.Runtime) (*StarterKitex.Instance, error) {
+func (s *apiServer) Build(ctx context.Context, name string, config StarterKitex.Config, _ *inbound.Runtime) (*StarterKitex.Instance, error) {
 	instance, err := StarterKitex.NewInstance(config, server.WithMetaHandler(transmeta.ServerTTHeaderHandler))
 	if err != nil {
 		return nil, err
 	}
-	return instance, echoservice.RegisterService(instance.Server, service)
+	return instance, echoservice.RegisterService(instance.Server, s.svc)
 }
 
 // EchoServiceImpl implements the thrift-generated EchoService.
@@ -113,16 +112,20 @@ func retryPolicy() retry.Policy {
 }
 
 func main() {
-	smoke.Main(func() {
-		runTest()
-	}, "The retry server listens on 127.0.0.1:8890; follow the README commands in another terminal.")
+	smoke.Run(runTest, "The retry server listens on 127.0.0.1:8890; follow the README commands in another terminal.")
 }
 
 // runTest self-asserts the retried call and the same call without a policy.
-func runTest() {
-	ctx := log.RootFields()
+//
+// It is given the address spring.kitex listens on and the Echo service
+// bean, whose attempt counter shows that the client really re-issued
+// requests.
+func runTest(ctx context.Context, ts *struct {
+	Addr    string           `value:"${spring.kitex.addr}"`
+	Service *EchoServiceImpl `autowire:"echoService"`
+}) {
 	cli, err := echoservice.NewClient("echo-retry",
-		client.WithHostPorts("127.0.0.1:8890"),
+		client.WithHostPorts(ts.Addr),
 		// TTHeader on both sides is what carries the server's error; the client
 		// transport hands it to the retry predicate.
 		client.WithTransportProtocol(transport.TTHeader),
@@ -140,23 +143,23 @@ func runTest() {
 	}, 5*time.Second, "call before the retry case")
 
 	// ---- retry enabled: three attempts, the caller sees the success ----
-	service.flaky.Store(0)
+	ts.Service.flaky.Store(0)
 	rsp, err := cli.Echo(ctx, &echo.EchoRequest{Message: "flaky"}, callopt.WithRetryPolicy(retryPolicy()))
 	if err != nil {
-		smoke.Fail("retry: got %v after %d attempts, want a successful third attempt", err, service.flaky.Load())
+		smoke.Fail("retry: got %v after %d attempts, want a successful third attempt", err, ts.Service.flaky.Load())
 	}
-	if attempts := service.flaky.Load(); attempts != 3 {
+	if attempts := ts.Service.flaky.Load(); attempts != 3 {
 		smoke.Fail("retry: server saw %d attempts, want 3", attempts)
 	}
 	fmt.Println("retry enabled: third attempt returned:", rsp.Message)
 
 	// ---- no policy: one attempt, the server's error reaches the caller ----
-	service.flaky.Store(0)
+	ts.Service.flaky.Store(0)
 	_, err = cli.Echo(ctx, &echo.EchoRequest{Message: "flaky"})
 	if err == nil {
 		smoke.Fail("no-retry: call succeeded, want the server's error on the first attempt")
 	}
-	if attempts := service.flaky.Load(); attempts != 1 {
+	if attempts := ts.Service.flaky.Load(); attempts != 1 {
 		smoke.Fail("no-retry: server saw %d attempts, want 1", attempts)
 	}
 	fmt.Println("retry disabled: one attempt returned:", err)

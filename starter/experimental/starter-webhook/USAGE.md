@@ -166,9 +166,9 @@ so two notifiers on the same URL but different names get independent breaker/lim
 1. **Payload build** — `buildPayload(channel, n, secret, time.Now())` (payload.go:39):
    - `generic`: `{"title":..., "text":...}` JSON POST.
    - `dingtalk`: markdown message (`msgtype=markdown`, body = title + "\n\n" + text); when a
-     secret is set, the 加签 pair — `timestamp` (ms) + HMAC-SHA256(ts+"\n"+secret), base64,
-     URL-escaped — is returned as **extra query parameters**, merged onto the URL by
-     `withQuery` (a fresh signature per send, since the timestamp is `time.Now()`).
+     secret is set, the 加签 pair — `timestamp` (ms) + HMAC-SHA256(ts+"\n"+secret), base64 —
+     is returned as **extra query parameters** and merged onto the URL by `withQuery`, which
+     escapes the values once (a fresh signature per send, since the timestamp is `time.Now()`).
    - `feishu`: text message; when a secret is set the same HMAC computation is folded into
      the **body** (`timestamp` + `sign` fields).
    - `wecom` / `slack`: markdown / text messages, secret ignored.

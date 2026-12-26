@@ -2,12 +2,12 @@
 
 Detailed usage reference. Overview: [README.md](README.md). All behavior claims are verified
 against the starter source (`starter.go`, `config.go`, `starter_test.go`) and the runnable
-examples: [examples/load/](examples/load/), [examples/load/source.go/](examples/load/source.go/), [example-otel/](example-otel/)
+examples: [examples/load/](examples/load/), [examples/governance/source.go](examples/governance/source.go), [example-otel/](example-otel/)
 (docker-gated `check.sh`). **ClickHouse connection semantics are the driver's** —
 [ClickHouse/clickhouse-go/v2](https://github.com/ClickHouse/clickhouse-go/v2) via
 [gorm.io/driver/clickhouse](https://github.com/go-gorm/clickhouse); GORM semantics are
-[gorm's](https://gorm.io/docs/). Shared wrapper lifecycle, pool/observe/health wiring and
-`UseDBCustomizer` live in [gormcore](../starter-gorm/USAGE.md) and are not repeated here.
+[gorm's](https://gorm.io/docs/). Shared wrapper lifecycle, pool/observe/health wiring and per-instance
+Driver wiring live in [gormcore](../starter-gorm/USAGE.md) and are not repeated here.
 
 **Activation**: one `*gormcore.DB` bean named `<entry>` (plus a paired `health.Indicator`) per entry
 under `spring.gorm` whose `backend` is clickhouse. Entries naming another backend are left to their own
@@ -42,7 +42,7 @@ require (
 )
 ```
 
-**main.go** (trimmed from `examples/load/main.go`) — note the ClickHouse-specific modeling:
+**main.go** (trimmed from `examples/basic/main.go`) — note the ClickHouse-specific modeling:
 
 ```go
 package main
@@ -197,7 +197,7 @@ gs.Run()
   │    │      + OpenEndpoint(addr): Options copy with Addr=[addr] → ch.OpenDB
   │    │      → clickhouse.New(Config{Conn: ch.OpenDB(opts)})
   │    └─ plain path: clickhouse.Open(DSN)           (no TLS, no discovery)
-  ├─ gormcore.NewDB: gorm.Open → ApplyPool (pool knobs) → DBCustomizers → observe
+  ├─ DefaultDriver.CreateClient (selected by ${driver}): gorm.Open → ApplyPool (pool knobs) → observe
   │      plugin (db.system=clickhouse) + resilience callbacks (resource
   │      "gorm:clickhouse" + service-name/addr) → *DB bean, named <entry>
   ├─ if ping: startup probe: gormcore.HealthCheck (bounded by ping-timeout)
@@ -223,7 +223,7 @@ round's connect budget onto the dial.
 With `service-name` set, the configured `addr` is never dialed — `build` requires a
 non-empty `addr` **or** `service-name`, and an `addr` left alongside a routing
 `service-name` is ignored with a warning (the family-wide rule, `discovery.Addressing`), so
-the examples/load/'s discovery instance sets none. In mesh mode the configured Addr is used as-is
+the examples/discovery/'s discovery instance sets none. In mesh mode the configured Addr is used as-is
 (sidecar owns discovery+LB), though TLS may still force the native path.
 
 ### 2.3 One query, layer by layer
@@ -311,14 +311,14 @@ spring.gorm.primary.tls.enabled=true
 
 ### 4.2 Verify discovery addressing
 
-The examples/load/'s `discovery` instance sets no `addr` — the seed endpoint fills `opts.Addr`;
+The examples/discovery/'s `discovery` instance sets no `addr` — the seed endpoint fills `opts.Addr`;
 `Response from discovered server:` proves the address came from the backend. Scale the backend endpoint and watch new
 subsequent governed rounds land on it — every round picks a peer and runs on that endpoint's pool.
 
-### 4.3 Resilience / fault drill (examples/load/source.go)
+### 4.3 Resilience / fault drill (examples/governance/source.go)
 
 ```bash
-cd examples/load/source.go && docker compose up -d
+cd examples/governance/source.go && docker compose up -d
 go run . -duration=10s                        # baseline SELECT 1
 # set fire (hot-reload via the policy roots):
 #   spring.fault.client.rate=0.5  spring.fault.client.error=generic
@@ -326,7 +326,7 @@ go run . -duration=10s                        # ~50% injected in the breakdown
 ```
 
 The op stays a pure read round trip on purpose — ClickHouse's column-store schema model
-makes per-iteration inserts/migrations brittle (examples/load/source.go comment).
+makes per-iteration inserts/migrations brittle (examples/governance/source.go comment).
 
 ### 4.4 Observability (example-otel)
 
@@ -365,4 +365,4 @@ Design suspects: dual construction paths (DSN vs native) mean TLS/discovery beha
 diverges from the DSN-only dialects — invisible in config; `read-timeout` semantics differ per
 path (DSN string vs `ch.Options`) though both come from the same key. (Closed 2026-12-17:
 "dummy `addr` still populates `opts.Addr` on the discovery path" — the seed endpoint does,
-so the examples/load/'s discovery instance sets no `addr`.)
+so the examples/discovery/'s discovery instance sets no `addr`.)

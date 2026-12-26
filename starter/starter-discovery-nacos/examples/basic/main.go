@@ -47,11 +47,8 @@ import (
 const serviceName = "orders"
 
 func main() {
-	verifyBean := gs.Provide(NewVerifyRunner).As[gs.Rooter]()
-	smoke.Main(func() {
-		time.Sleep(500 * time.Millisecond)
-		verifyBean.Interface().(*VerifyRunner).verify(log.RootFields())
-	}, "Follow the README commands in another terminal.")
+	gs.Provide(NewVerifyRunner).As[gs.Rooter]()
+	smoke.Run(runTest, "Follow the README commands in another terminal.")
 }
 
 // VerifyRunner resolves this process's own registration back through the nacos
@@ -65,30 +62,28 @@ type VerifyRunner struct {
 // NewVerifyRunner builds the verify runner.
 func NewVerifyRunner() *VerifyRunner { return &VerifyRunner{} }
 
-// verify polls the discovery backend until the discovery server (which registers
-// on app readiness) has published this instance, prints what it found, then
-// stops the app so the example self-terminates.
-func (v *VerifyRunner) verify(ctx context.Context) {
-	d := v.backend
+// runTest polls the discovery backend until this instance (which registers
+// on app readiness) is published, and prints what it found; returning stops
+// the app so the example self-terminates.
+func runTest(ctx context.Context, ts *struct {
+	Backend discovery.Discovery `autowire:"main"`
+}) {
+	d := ts.Backend
 	if d == nil {
 		log.Error(ctx, log.TagAppDef, fmt.Errorf("discovery backend %q not wired", "main"), "discovery backend", log.String("value", "main"))
 		return
 	}
 	var eps []discovery.Endpoint
-	var err error
-	deadline := time.Now().Add(30 * time.Second)
-	for time.Now().Before(deadline) {
-		eps, err = d.Resolve(ctx, serviceName)
-		if err == nil && len(eps) > 0 {
-			break
+	smoke.Retry(func() error {
+		var err error
+		if eps, err = d.Resolve(ctx, serviceName); err != nil {
+			return err
 		}
-		time.Sleep(500 * time.Millisecond)
-	}
-	if err != nil {
-		log.Warn(ctx, log.TagAppDef, "resolve", log.String("service_name", serviceName), log.Any("err", err))
-	} else if len(eps) == 0 {
-		log.Warn(ctx, log.TagAppDef, "service", log.String("service_name", serviceName))
-	}
+		if len(eps) == 0 {
+			return fmt.Errorf("service %s has no instances yet", serviceName)
+		}
+		return nil
+	}, 30*time.Second, "resolve "+serviceName)
 	for _, e := range eps {
 		fmt.Printf("registered addr=%s weight=%d meta=%v\n", e.Addr, e.Weight, e.Metadata)
 	}

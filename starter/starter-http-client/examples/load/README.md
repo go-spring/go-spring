@@ -11,27 +11,10 @@ the shared `cloud/experimental/loadtest` harness.
 go run . -concurrency=8 -duration=5s         # or run directly
 ```
 
-## Set fire
-
-Edit `conf/governance.properties`:
-
-```properties
-spring.fault.client.rate=0.5
-spring.fault.client.error=generic       # or: timeout / reset
-```
-
-then re-run — the error breakdown's `injected` count climbs as a fraction of
-GETs are made to fail.
-
 ## Notes
 
 - For http-client, `resilience.*` / `fault.*` are **not** bound under the instance
-  prefix: they live in the governance rules document (`spring.governance.client.*`),
-  matched by the client's service label — the same place every other client starter
-  reads them from. The instance Config carries only transport knobs (addr, tls, …).
-- This example demonstrates fault in **fault-only mode** (resilience off): fault
-  wraps a zero-policy executor and injects into the RoundTripper directly. The
-  interaction between the resilience RoundTripper and the httpx declarative
-  transport is a separate, pre-existing issue (not related to fault wiring) and
-  is not exercised here.
-
+  prefix: they live in the governance rules document, matched by the client's
+  service label. The instance Config carries only transport knobs (addr, tls, …).
+  Governance rule hot reload is demonstrated by the sibling `../governance`
+  example.

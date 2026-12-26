@@ -18,37 +18,24 @@ package main
 
 import (
 	"fmt"
-	"io"
 	"net/http"
-	"os"
 
+	"go-spring.org/cloud/smoke"
 	"go-spring.org/cloud/smoke/telemetry"
 	_ "go-spring.org/starter-actuator"
 	_ "go-spring.org/starter-otel"
 )
 
 // verifyObservability checks the actuator health probes and OTel signals:
-// runtime metrics on :9370/metrics in every profile, plus Jaeger traces when
-// GS_SPRING_PROFILES_ACTIVE=otel is set.
-func verifyObservability() {
+// runtime metrics on the actuator's /metrics, stdout trace export and access logs. actuatorAddr is the
+// actuator's spring.actuator.addr.
+func verifyObservability(actuatorAddr string) {
 	for _, path := range []string{"/health", "/readyz"} {
-		url := "http://127.0.0.1:9370" + path
-		resp, err := http.Get(url)
-		if err != nil {
-			fmt.Fprintf(os.Stderr, "FAIL: request %s: %v\n", url, err)
-			os.Exit(1)
-		}
-		_, _ = io.Copy(io.Discard, resp.Body)
-		_ = resp.Body.Close()
-		if resp.StatusCode != http.StatusOK {
-			fmt.Fprintf(os.Stderr, "FAIL: unexpected status for %s: got %d want 200\n", url, resp.StatusCode)
-			os.Exit(1)
-		}
+		smoke.Get("http://" + actuatorAddr + path).AssertStatus(http.StatusOK)
 	}
-	fmt.Println("health: actuator probes UP on :9370")
+	fmt.Println("health: actuator probes UP on", actuatorAddr)
 
-	if err := telemetry.Verify("http://127.0.0.1:9370/metrics", "go_goroutine_count", "transaction-tcc-example"); err != nil {
-		fmt.Fprintln(os.Stderr, "FAIL:", err)
-		os.Exit(1)
+	if err := telemetry.Verify("http://"+actuatorAddr+"/metrics", "go_goroutine_count", "transaction-tcc-example"); err != nil {
+		smoke.Fail("%v", err)
 	}
 }

@@ -292,8 +292,6 @@ grep "round trip" app.log    # check.sh grep 的 marker（"Milvus round trip OK:
 
 设计嫌疑清单（审计台账——保留并扩充）：
 
-- `schema.json` 放在 examples/basic/ 而非模块根（家族不对称：其他
-  starter 放根目录）。
 - 健康指示器每实例默认注册（`health=false` 可关）；启动探活为 opt-in（`ping=true`）——即
   redigo 拆成 `health.enabled`/`startup-ping` 的那两个旋钮。
 - 无 TLS key——SDK 的 TLS 经地址表达；而且当前不给任何 dial option，用户想配 TLS

@@ -26,7 +26,6 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
-	"time"
 
 	"github.com/gogf/gf/v2/frame/g"
 	"github.com/gogf/gf/v2/net/ghttp"
@@ -107,24 +106,24 @@ func (c *greetController) Greet(_ context.Context, req *greetReq) (*greetRes, er
 	return &greetRes{Message: c.g.greet(req.Name)}, nil
 }
 
+// addr is the spring.goframe-http.api entry's address. It stays a constant
+// because it is also used after smoke.Run returns, where the test
+// parameter is no longer available.
 const (
 	addr = "127.0.0.1:18080"
 	base = "http://" + addr
 )
 
 func main() {
-	smoke.Main(func() {
-		smoke.WaitReady(base, 5*time.Second)
-		runTest()
-	}, "curl http://127.0.0.1:18080/hello && curl 'http://127.0.0.1:18080/greet?name=Go-Spring'")
+	smoke.Run(runTest, "curl http://127.0.0.1:18080/hello && curl 'http://127.0.0.1:18080/greet?name=Go-Spring'")
 
-	// smoke.Main returns after the container has shut down. The listener must be
+	// smoke.Run returns after the container has shut down. The listener must be
 	// gone by then, not just the goroutine.
 	smoke.AssertPortClosed(addr)
 	fmt.Println("listener is closed after shutdown")
 }
 
-func runTest() {
+func runTest(ctx context.Context) {
 	smoke.Get(base + "/hello").
 		AssertStatus(http.StatusOK).
 		AssertBody("Hello World!")

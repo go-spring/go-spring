@@ -29,21 +29,21 @@ import (
 	"go-spring.org/stdlib/testing/assert"
 )
 
-// TestRun_SuccessCountsOps: a fast no-op op run for a short duration reports
+// TestRunner_SuccessCountsOps: a fast no-op op run for a short duration reports
 // ops > 0 and zero errors.
-func TestRun_SuccessCountsOps(t *testing.T) {
-	r := Run(context.Background(), Config{Concurrency: 4, Duration: 30 * time.Millisecond},
-		func(context.Context) error { return nil })
+func TestRunner_SuccessCountsOps(t *testing.T) {
+	r := New().Driver(ClosedLoop{Concurrency: 4}).Duration(30*time.Millisecond).
+		Run(context.Background(), func(context.Context) error { return nil })
 	assert.That(t, r.Ops > 0).True()
 	assert.That(t, r.Errors()).Equal(int64(0))
 	assert.That(t, len(r.Latencies) == int(r.Ops)).True()
 }
 
-// TestRun_ClassifiesErrors buckets each error kind into its own class plus other.
-func TestRun_ClassifiesErrors(t *testing.T) {
+// TestRunner_ClassifiesErrors buckets each error kind into its own class plus other.
+func TestRunner_ClassifiesErrors(t *testing.T) {
 	var i int32
-	r := Run(context.Background(), Config{Concurrency: 1, Duration: 50 * time.Millisecond},
-		func(context.Context) error {
+	r := New().Driver(ClosedLoop{Concurrency: 1}).Duration(50*time.Millisecond).
+		Run(context.Background(), func(context.Context) error {
 			n := atomic.AddInt32(&i, 1) % 5
 			switch n {
 			case 0:
@@ -66,17 +66,17 @@ func TestRun_ClassifiesErrors(t *testing.T) {
 	assert.That(t, r.Errors()).Equal(r.Ops)
 }
 
-// TestRun_StopsOnContextCancel: cancelling the context stops the workers even
+// TestRunner_StopsOnContextCancel: cancelling the context stops the workers even
 // before the duration elapses.
-func TestRun_StopsOnContextCancel(t *testing.T) {
+func TestRunner_StopsOnContextCancel(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	go func() {
 		time.Sleep(20 * time.Millisecond)
 		cancel()
 	}()
 	start := time.Now()
-	r := Run(ctx, Config{Concurrency: 2, Duration: 10 * time.Second},
-		func(context.Context) error { return nil })
+	r := New().Driver(ClosedLoop{Concurrency: 2}).Duration(10*time.Second).
+		Run(ctx, func(context.Context) error { return nil })
 	// Must return well under the 10s duration — cancellation took effect.
 	assert.That(t, time.Since(start) < 2*time.Second).True()
 	assert.That(t, r.Ops > 0).True()
@@ -91,20 +91,20 @@ func TestPercentile_EmptyAndSorted(t *testing.T) {
 	assert.That(t, r.Percentile(0.99) == 10 || r.Percentile(0.99) == 9).True()
 }
 
-// TestRun_RespectsMinConcurrency guards the < 1 normalization.
-func TestRun_RespectsMinConcurrency(t *testing.T) {
-	r := Run(context.Background(), Config{Concurrency: 0, Duration: 20 * time.Millisecond},
-		func(context.Context) error { return nil })
+// TestRunner_RespectsMinConcurrency guards the < 1 normalization.
+func TestClosedLoop_RespectsMinConcurrency(t *testing.T) {
+	r := New().Driver(ClosedLoop{Concurrency: 0}).Duration(20*time.Millisecond).
+		Run(context.Background(), func(context.Context) error { return nil })
 	assert.That(t, r.Ops > 0).True() // ran with at least 1 worker
 }
 
-// TestRun_TagsOpContextLoadTest verifies the harness tags the ctx handed to op
+// TestRunner_TagsOpContextLoadTest verifies the harness tags the ctx handed to op
 // as load-test traffic, so downstream clients can recognise synthetic load.
-func TestRun_TagsOpContextLoadTest(t *testing.T) {
+func TestRunner_TagsOpContextLoadTest(t *testing.T) {
 	var seen atomic.Bool
 	prop := traffic.NewDefaultPropagator(traffic.DefaultBinding())
-	Run(context.Background(), Config{Concurrency: 2, Duration: 20 * time.Millisecond},
-		func(ctx context.Context) error {
+	New().Driver(ClosedLoop{Concurrency: 2}).Duration(20*time.Millisecond).
+		Run(context.Background(), func(ctx context.Context) error {
 			if traffic.IsLoadTest(ctx, prop) {
 				seen.Store(true)
 			}

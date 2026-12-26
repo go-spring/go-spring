@@ -17,13 +17,11 @@
 package main
 
 import (
+	"context"
 	"fmt"
-	"os"
-	"time"
 
 	"github.com/gocql/gocql"
 	"go-spring.org/cloud/smoke"
-	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	StarterCassandra "go-spring.org/starter-cassandra"
 )
@@ -35,19 +33,18 @@ type Service struct {
 func main() {
 	// Here `s` is not referenced by any other object,
 	// so we need to register it as a root object.
-	svrBean := gs.Provide(&Service{}).As[gs.Rooter]()
+	gs.Provide(&Service{}).As[gs.Rooter]()
 
-	smoke.Main(func() {
-		time.Sleep(time.Millisecond * 500)
-		runTest(svrBean.Interface().(*Service))
-	}, "Follow the README commands in another terminal.")
+	smoke.Run(runTest, "Follow the README commands in another terminal.")
 }
 
 // runTest exercises the Cassandra round trip: create keyspace and table,
 // insert through the resilience-guarded Exec helper, read back through the
 // embedded session's query path.
-func runTest(s *Service) {
-	ctx := log.RootFields()
+func runTest(ctx context.Context, ts *struct {
+	Service *Service `autowire:""`
+}) {
+	s := ts.Service
 
 	stmts := []string{
 		"CREATE KEYSPACE IF NOT EXISTS demo WITH replication = {'class':'SimpleStrategy','replication_factor':1}",
@@ -55,19 +52,16 @@ func runTest(s *Service) {
 	}
 	for _, q := range stmts {
 		if err := s.Client.Exec(ctx, q); err != nil {
-			log.Error(ctx, log.TagAppDef, err, "EXEC failed", log.String("q", q))
-			os.Exit(1)
+			smoke.Fail("EXEC failed: %v, q=%v", err, q)
 		}
 	}
 	if err := s.Client.Exec(ctx, "INSERT INTO demo.greetings (id, message) VALUES (1, 'hello') IF NOT EXISTS"); err != nil {
-		log.Error(ctx, log.TagAppDef, err, "EXEC failed (insert)")
-		os.Exit(1)
+		smoke.Fail("EXEC failed (insert): %v", err)
 	}
 
 	var msg string
 	if err := s.Client.Query("SELECT message FROM demo.greetings WHERE id = 1").Scan(ctx, &msg); err != nil || msg != "hello" {
-		log.Error(ctx, log.TagAppDef, err, "QUERY failed: msg", log.String("msg", msg))
-		os.Exit(1)
+		smoke.Fail("QUERY failed: err=%v, msg=%v", err, msg)
 	}
 
 	// The batch path is governed like a statement: NewBatch returns the curated
@@ -76,13 +70,11 @@ func runTest(s *Service) {
 	batch.Query("INSERT INTO demo.greetings (id, message) VALUES (?, ?)", 2, "hi")
 	batch.Query("INSERT INTO demo.greetings (id, message) VALUES (?, ?)", 3, "bye")
 	if err := batch.Exec(ctx); err != nil {
-		log.Error(ctx, log.TagAppDef, err, "EXEC failed (batch)")
-		os.Exit(1)
+		smoke.Fail("EXEC failed (batch): %v", err)
 	}
 	var batched string
 	if err := s.Client.Query("SELECT message FROM demo.greetings WHERE id = 3").Scan(ctx, &batched); err != nil || batched != "bye" {
-		log.Error(ctx, log.TagAppDef, err, "QUERY failed (batch): msg", log.String("msg", batched))
-		os.Exit(1)
+		smoke.Fail("QUERY failed (batch): err=%v, msg=%v", err, batched)
 	}
 
 	// Paged scan: every page is its own governed call. PageSize(2) over three
@@ -91,8 +83,7 @@ func runTest(s *Service) {
 	pageSize := 2
 	iter, err := s.Client.Query("SELECT id FROM demo.greetings WHERE id IN (1, 2, 3)").PageSize(pageSize).Iter(ctx)
 	if err != nil {
-		log.Error(ctx, log.TagAppDef, err, "ITER failed")
-		os.Exit(1)
+		smoke.Fail("ITER failed: %v", err)
 	}
 	rows := 0
 	var id int
@@ -100,12 +91,10 @@ func runTest(s *Service) {
 		rows++
 	}
 	if err := iter.Close(); err != nil {
-		log.Error(ctx, log.TagAppDef, err, "ITER failed (close)")
-		os.Exit(1)
+		smoke.Fail("ITER failed (close): %v", err)
 	}
 	if rows != 3 {
-		log.Error(ctx, log.TagAppDef, fmt.Errorf("want 3 rows, got %d", rows), "paged scan failed")
-		os.Exit(1)
+		smoke.Fail("paged scan failed: want 3 rows, got %d", rows)
 	}
 
 	fmt.Println("Cassandra round trip OK:", msg, batched, "rows:", rows)

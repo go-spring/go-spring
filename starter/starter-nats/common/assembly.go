@@ -31,6 +31,7 @@ import (
 	"go-spring.org/cloud/messaging/connstate"
 	"go-spring.org/log"
 	"go-spring.org/stdlib/errutil"
+	"go-spring.org/stdlib/netutil"
 )
 
 // Connection-state values the counter and the log lines share.
@@ -70,7 +71,7 @@ func Options(ctx context.Context, c ConnConfig, observe connstate.Observer) ([]n
 		}),
 		nats.ReconnectHandler(func(nc *nats.Conn) {
 			log.Info(ctx, log.TagAppDef, "nats reconnected", append(connState.Record(ctx, connReconnected),
-				log.String("url", nc.ConnectedUrl()))...)
+				log.String("url", nc.ConnectedUrlRedacted()))...)
 		}),
 		nats.ClosedHandler(func(_ *nats.Conn) {
 			log.Info(ctx, log.TagAppDef, "nats connection closed", connState.Record(ctx, connClosed)...)
@@ -114,20 +115,23 @@ func Options(ctx context.Context, c ConnConfig, observe connstate.Observer) ([]n
 //		return common.Dial(ctx, name, config.ConnConfig, d.Observe, nats.UserInfo(user, pass))
 //	}
 func Dial(ctx context.Context, name string, c ConnConfig, observe connstate.Observer, extra ...nats.Option) (*nats.Conn, error) {
+	displayURL := netutil.RedactURL(c.URL)
 	log.Debug(ctx, log.TagAppDef, "creating nats connection", func() []log.Field {
-		return []log.Field{log.String("url", c.URL), log.String("name", c.Name)}
+		return []log.Field{log.String("url", displayURL), log.String("name", c.Name)}
 	})
 	opts, err := Options(ctx, c, observe)
 	if err != nil {
-		log.Error(ctx, log.TagAppDef, err, "nats: create connection failed", log.String("url", c.URL), log.String("name", name))
-		return nil, errutil.Explain(err, "failed to create nats connection: %s", c.URL)
+		err = netutil.RedactURLInError(err, c.URL)
+		log.Error(ctx, log.TagAppDef, err, "nats: create connection failed", log.String("url", displayURL), log.String("name", name))
+		return nil, errutil.Explain(err, "failed to create nats connection: %s", displayURL)
 	}
 	nc, err := nats.Connect(c.URL, append(opts, extra...)...)
 	if err != nil {
-		log.Error(ctx, log.TagAppDef, err, "nats connect failed", log.String("url", c.URL), log.String("name", name))
-		return nil, errutil.Explain(err, "failed to connect nats: %s", c.URL)
+		err = netutil.RedactURLInError(err, c.URL)
+		log.Error(ctx, log.TagAppDef, err, "nats connect failed", log.String("url", displayURL), log.String("name", name))
+		return nil, errutil.Explain(err, "failed to connect nats: %s", displayURL)
 	}
-	log.Info(ctx, log.TagAppDef, "create nats connection success", log.String("url", c.URL), log.String("name", name))
+	log.Info(ctx, log.TagAppDef, "create nats connection success", log.String("url", displayURL), log.String("name", name))
 	return nc, nil
 }
 
@@ -143,9 +147,10 @@ func CheckStartupConnectivity(ctx context.Context, name string, nc *nats.Conn, c
 		return nil
 	}
 	if err := nc.FlushTimeout(c.PingTimeout); err != nil {
-		log.Error(ctx, log.TagAppDef, err, "nats: check connectivity at startup failed", log.String("url", c.URL), log.String("name", name))
+		err = netutil.RedactURLInError(err, c.URL)
+		log.Error(ctx, log.TagAppDef, err, "nats: check connectivity at startup failed", log.String("url", netutil.RedactURL(c.URL)), log.String("name", name))
 		_ = nc.Drain()
-		return errutil.Explain(err, "nats: startup connectivity check failed: %s", c.URL)
+		return errutil.Explain(err, "nats: startup connectivity check failed: %s", netutil.RedactURL(c.URL))
 	}
 	return nil
 }

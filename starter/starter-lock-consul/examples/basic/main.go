@@ -22,7 +22,6 @@ import (
 
 	"go-spring.org/cloud/lock"
 	"go-spring.org/cloud/smoke"
-	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	_ "go-spring.org/starter-lock-consul"
 )
@@ -38,16 +37,16 @@ type Service struct {
 func main() {
 	// Here `s` is not referenced by any other object, so we register it as a
 	// root bean to keep it in the container graph.
-	svrBean := gs.Provide(&Service{}).As[gs.Rooter]()
+	gs.Provide(&Service{}).As[gs.Rooter]()
 
-	smoke.Main(func() {
-		time.Sleep(500 * time.Millisecond)
-		runTest(svrBean.Interface().(*Service))
-	}, "Follow the README commands in another terminal.")
+	smoke.Run(runTest, "Follow the README commands in another terminal.")
 }
 
-func runTest(s *Service) {
-	ctx, cancel := context.WithTimeout(log.RootFields(), 30*time.Second)
+func runTest(ctx context.Context, ts *struct {
+	Service *Service `autowire:""`
+}) {
+	s := ts.Service
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 
 	// Feature 1: TryAcquire happy path — acquire, verify token/key surface,

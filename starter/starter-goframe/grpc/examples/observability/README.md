@@ -56,5 +56,5 @@ The span appears on stdout as JSON.
 ```
 
 The example self-asserts the exported server span, prints `SMOKE OK`, and the
-script checks the marker plus a graceful SIGTERM stop. Everything is local; no
+script requires a zero exit and a graceful SIGTERM stop. Everything is local; no
 collector is needed.

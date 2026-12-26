@@ -77,10 +77,6 @@ func newValidator(c Config) (*Validator, error) {
 			}
 		}
 		v.jwks = newJWKSCache(uri, c.JWKSRefresh, client)
-		v.keyfunc = func(t *jwt.Token) (any, error) {
-			kid, _ := t.Header["kid"].(string)
-			return v.jwks.key(kid)
-		}
 	}
 
 	opts := []jwt.ParserOption{
@@ -141,9 +137,18 @@ func parsePEMPublicKey(c Config) (any, error) {
 // it represents. It implements security.TokenValidator. Signature (RS256/HS256/
 // ES256/...), exp, nbf and — when configured — iss and aud are all checked by
 // the parser; any failure is an error, never an unauthenticated result.
-func (v *Validator) Validate(_ context.Context, token string) (*security.Authentication, error) {
+func (v *Validator) Validate(ctx context.Context, token string) (*security.Authentication, error) {
 	claims := jwt.MapClaims{}
-	tok, err := v.parser.ParseWithClaims(token, claims, v.keyfunc)
+	keyfunc := v.keyfunc
+	if v.jwks != nil {
+		// jwt.Keyfunc takes no context, so the request's own is bound here per
+		// call and reaches the key lookup, and its reload-failure log, with it.
+		keyfunc = func(t *jwt.Token) (any, error) {
+			kid, _ := t.Header["kid"].(string)
+			return v.jwks.key(ctx, kid)
+		}
+	}
+	tok, err := v.parser.ParseWithClaims(token, claims, keyfunc)
 	if err != nil {
 		return nil, err
 	}

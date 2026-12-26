@@ -158,6 +158,101 @@ func TestStopperFlushedOnStartFailure(t *testing.T) {
 	}
 }
 
+// failingAfterReadyServer is a gs.Server that reports readiness, then fails
+// once the test releases it — the shape of a server that reports ready before
+// it binds its port and then loses the bind. A test that never releases it
+// gets an ordinary server that stops when the application does.
+type failingAfterReadyServer struct {
+	ready chan struct{}
+	fail  chan struct{}
+}
+
+var errServerAfterReady = errors.New("server failed after readiness")
+
+func (s *failingAfterReadyServer) Run(ctx context.Context, sig ReadySignal) error {
+	<-sig.TriggerAndWait()
+	close(s.ready)
+	select {
+	case <-s.fail:
+		return errServerAfterReady
+	case <-ctx.Done():
+		return nil
+	}
+}
+
+func (s *failingAfterReadyServer) Stop(context.Context) error { return nil }
+
+// TestRunExitsOnServerFailureAfterReady proves that a server failing once the
+// application is ready ends the process with status 1. The failure goes
+// through the same shutdown as a termination signal, and a zero status there
+// reported a process that had stopped serving as a success.
+func TestRunExitsOnServerFailureAfterReady(t *testing.T) {
+	resetStoppersForTest()
+
+	svr := &failingAfterReadyServer{ready: make(chan struct{}), fail: make(chan struct{})}
+	var code int
+	swapExit(t, func(c int) { code = c })
+	go func() {
+		<-svr.ready
+		close(svr.fail)
+	}()
+
+	Configure(func(g App) {
+		g.Provide(func() Server { return svr })
+	}).Run()
+
+	if code != 1 {
+		t.Fatalf("Run exited with status %d after a server failure, want 1", code)
+	}
+}
+
+// TestRunTestReportsServerFailureAfterReady proves that RunTest reports a
+// server that failed while the test ran: the test's own assertions passing
+// says nothing about a server that has stopped serving. testError is swapped,
+// since the real one would fail this test.
+func TestRunTestReportsServerFailureAfterReady(t *testing.T) {
+	var reported error
+	swapTestError(t, func(_ *testing.T, err error) { reported = err })
+
+	t.Run("server failure", func(t *testing.T) {
+		svr := &failingAfterReadyServer{ready: make(chan struct{}), fail: make(chan struct{})}
+		Configure(func(g App) {
+			g.Provide(func() Server { return svr })
+		}).RunTest(t, func(ts *struct {
+			Ctx *ContextProvider `autowire:""`
+		}) {
+			close(svr.fail)
+			// The shutdown the failure starts cancels the root context only
+			// after the cause is recorded; returning before that would let
+			// RunTest's own shutdown be recorded as a clean stop.
+			<-ts.Ctx.Context.Done()
+		})
+		assert.That(t, errors.Is(reported, errServerAfterReady)).True()
+	})
+
+	t.Run("no failure", func(t *testing.T) {
+		reported = nil
+		svr := &failingAfterReadyServer{ready: make(chan struct{}), fail: make(chan struct{})}
+		Configure(func(g App) {
+			g.Provide(func() Server { return svr })
+		}).RunTest(t, func(ts *struct {
+			Ctx *ContextProvider `autowire:""`
+		}) {
+			assert.Error(t, ts.Ctx.Context.Err()).Nil()
+		})
+		assert.Error(t, reported).Nil()
+	})
+}
+
+// swapTestError replaces what RunTest reports an application failure to for
+// the duration of the test and restores it afterwards.
+func swapTestError(t *testing.T, fn func(*testing.T, error)) {
+	t.Helper()
+	old := testError
+	testError = fn
+	t.Cleanup(func() { testError = old })
+}
+
 // swapExit replaces the process exit for the duration of the test and restores
 // it afterwards.
 func swapExit(t *testing.T, fn func(int)) {

@@ -36,8 +36,7 @@ type Classify func(error) string
 
 // Runner is the full-featured load-test entry: pick a scheduling [Driver], a
 // [Duration], any number of [Assert]ions, and optionally a custom [Classify]
-// and GC capture, then call [Runner.Run]. The legacy [Run] is a thin wrapper
-// around a closed-loop Runner. Build one with [New]; methods chain.
+// and GC capture, then call [Runner.Run]. Build one with [New]; methods chain.
 type Runner struct {
 	driver   Driver
 	duration time.Duration

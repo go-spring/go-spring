@@ -29,7 +29,6 @@ import (
 	"net/http"
 	"strings"
 	"sync/atomic"
-	"time"
 
 	"github.com/zeromicro/go-zero/rest"
 	"github.com/zeromicro/go-zero/rest/httpx"
@@ -105,8 +104,8 @@ func (r greetReq) Validate() error {
 	return nil
 }
 
-// routes owns the route table. /health is checked by the readiness loop and
-// deliberately bypasses Parse, so it does not count as a business call.
+// routes owns the route table. /health is a plain 200 that deliberately
+// bypasses Parse, so a probe never counts as a business call.
 func routes(server *rest.Server) {
 	server.AddRoute(rest.Route{
 		Method: http.MethodGet,
@@ -136,15 +135,13 @@ func greet(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-const (
-	addr = "127.0.0.1:8888"
-	url  = "http://" + addr + "/greet"
-)
+// addr is the address the self-test dials and, after smoke.Run returns,
+// checks is closed; conf/app.properties binds the entry on 0.0.0.0, which is
+// not an address a client can dial.
+const addr = "127.0.0.1:8888"
 
 func main() {
-	smoke.Main(func() {
-		runTest()
-	}, "curl 'http://127.0.0.1:8888/greet?name=Go-Spring&age=10'")
+	smoke.Run(runTest, "curl 'http://127.0.0.1:8888/greet?name=Go-Spring&age=10'")
 	smoke.AssertPortClosed(addr)
 	fmt.Println("listener is closed after shutdown")
 }
@@ -152,9 +149,7 @@ func main() {
 // runTest covers both stages of validation: a missing required field and a
 // non-integer value fail during Parse, an out-of-range value fails in
 // Validate, and the handler-call counter proves none of them reached greet.
-func runTest() {
-	smoke.WaitReady(url, 8*time.Second)
-
+func runTest(ctx context.Context) {
 	body := getJSON("?name=Go-Spring&age=10", http.StatusOK)
 	if body["message"] != "Hello, Go-Spring (age 10)!" {
 		smoke.Fail("valid request: got message %v", body["message"])
@@ -207,7 +202,7 @@ func runTest() {
 // object shape.
 func getJSON(query string, wantStatus int) map[string]any {
 	var v map[string]any
-	smoke.Get(url + query).AssertStatus(wantStatus).JSON(&v)
+	smoke.Get("http://" + addr + "/greet" + query).AssertStatus(wantStatus).JSON(&v)
 	return v
 }
 

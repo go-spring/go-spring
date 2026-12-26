@@ -19,13 +19,10 @@ package main
 import (
 	"context"
 	"fmt"
-	"os"
 	"sync"
-	"time"
 
 	"go-spring.org/cloud/experimental/transaction/tcc"
 	"go-spring.org/cloud/smoke"
-	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	_ "go-spring.org/starter-transaction-tcc"
 	"go-spring.org/stdlib/errutil"
@@ -136,34 +133,31 @@ func (s *OrderService) place(ctx context.Context, txID string, qty, cost int) (t
 
 func main() {
 	svc := newOrderService()
-	svcBean := gs.Provide(svc).As[gs.Rooter]()
+	gs.Provide(svc).As[gs.Rooter]()
 
-	smoke.Main(func() {
-		time.Sleep(time.Millisecond * 500)
-		runTest(svcBean.Interface().(*OrderService))
-	}, "Follow the README commands in another terminal.")
+	smoke.Run(runTest, "Follow the README commands in another terminal.")
 }
 
 // runTest exercises the commit and rollback paths and asserts the ledgers end in
-// the states the TCC protocol guarantees, then signals shutdown. Any deviation
-// exits non-zero so check.sh fails.
-func runTest(s *OrderService) {
-	ctx := log.RootFields()
+// the states the TCC protocol guarantees; returning is what stops the app. Any
+// deviation exits non-zero so check.sh fails.
+func runTest(ctx context.Context, ts *struct {
+	Svc          *OrderService `autowire:""`
+	ActuatorAddr string        `value:"${spring.actuator.addr}"`
+}) {
+	s := ts.Svc
 
 	// Path 1 — commit: 3 stock + 60 balance both fit, so both confirm. The
 	// reserved amounts are finalized: available drops, nothing stays frozen.
 	res, err := s.place(ctx, "order-commit", 3, 60)
 	if err != nil || res.Status != tcc.StatusCommitted {
-		log.Error(ctx, log.TagAppDef, err, "commit path: status", log.Any("status", res.Status))
-		os.Exit(1)
+		smoke.Fail("commit path: err=%v, status=%v", err, res.Status)
 	}
 	if a, f := s.stock.snapshot(); a != 7 || f != 0 {
-		log.Error(ctx, log.TagAppDef, fmt.Errorf("commit path stock: available=%d frozen=%d, want 7/0", a, f), "commit path stock: available", log.Int("a", a), log.Int("f", f))
-		os.Exit(1)
+		smoke.Fail("commit path stock: available=%d frozen=%d, want 7/0", a, f)
 	}
 	if a, f := s.balance.snapshot(); a != 40 || f != 0 {
-		log.Error(ctx, log.TagAppDef, fmt.Errorf("commit path balance: available=%d frozen=%d, want 40/0", a, f), "commit path balance: available", log.Int("a", a), log.Int("f", f))
-		os.Exit(1)
+		smoke.Fail("commit path balance: available=%d frozen=%d, want 40/0", a, f)
 	}
 	fmt.Println("commit path OK:", res.Status)
 
@@ -172,18 +166,15 @@ func runTest(s *OrderService) {
 	// stock reservation. Both ledgers must be exactly as they were after path 1.
 	res, err = s.place(ctx, "order-rollback", 2, 999)
 	if err == nil || res.Status != tcc.StatusCancelled {
-		log.Error(ctx, log.TagAppDef, err, "rollback path: status", log.Any("status", res.Status), log.Any("err", err))
-		os.Exit(1)
+		smoke.Fail("rollback path: err=%v, status=%v", err, res.Status)
 	}
 	if a, f := s.stock.snapshot(); a != 7 || f != 0 {
-		log.Error(ctx, log.TagAppDef, fmt.Errorf("rollback path stock: available=%d frozen=%d, want 7/0 (reservation released)", a, f), "rollback path stock: available", log.Int("a", a), log.Int("f", f))
-		os.Exit(1)
+		smoke.Fail("rollback path stock: available=%d frozen=%d, want 7/0 (reservation released)", a, f)
 	}
 	if a, f := s.balance.snapshot(); a != 40 || f != 0 {
-		log.Error(ctx, log.TagAppDef, fmt.Errorf("rollback path balance: available=%d frozen=%d, want 40/0", a, f), "rollback path balance: available", log.Int("a", a), log.Int("f", f))
-		os.Exit(1)
+		smoke.Fail("rollback path balance: available=%d frozen=%d, want 40/0", a, f)
 	}
 	fmt.Println("rollback path OK:", res.Status, "-", res.Errors[0].Error())
-	verifyObservability()
+	verifyObservability(ts.ActuatorAddr)
 
 }

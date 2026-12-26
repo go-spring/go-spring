@@ -21,6 +21,8 @@
 package StarterXXLJob
 
 import (
+	"context"
+
 	"go-spring.org/cloud/actuator/health"
 	"go-spring.org/spring/conf"
 	"go-spring.org/spring/gs"
@@ -38,7 +40,7 @@ func init() {
 	// Register one executor per entry under "${spring.xxljob}". The prefix
 	// names the implementation, so there is no `backend` discriminator: every
 	// entry is an instance.
-	gs.Module(gs.OnProperty("spring.xxljob"), func(r gs.BeanProvider, p flatten.Storage) error {
+	gs.Module(gs.OnProperty("spring.xxljob"), func(ctx context.Context, r gs.BeanProvider, p flatten.Storage) error {
 		return conf.BindEach(p, "${spring.xxljob}", func(name string, c Config) error {
 			r.Provide(newExecutor,
 				gs.IndexArg(1, gs.ValueArg(name)),

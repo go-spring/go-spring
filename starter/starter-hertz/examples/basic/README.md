@@ -46,8 +46,8 @@ Press Ctrl+C to stop the service after verification.
 ```
 
 `check.sh` builds and runs the example through `scripts/smoke/lib.sh`. The example calls both
-routes with `smoke.Main` and prints `SMOKE OK` once the assertions pass; `check.sh` requires that
-marker, then checks that port 8003 no longer accepts connections. Exit code 0 means pass. No
+routes with `smoke.Run` and prints `SMOKE OK` once the assertions pass; `check.sh` requires a
+zero exit, then checks that port 8003 no longer accepts connections. Exit code 0 means pass. No
 external service is needed.
 
 ## Where to go next

@@ -28,7 +28,6 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
-	"time"
 
 	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/cloud/smoke"
@@ -108,17 +107,18 @@ func (apiServer) Build(ctx context.Context, name string, config StarterGin.Confi
 }
 
 func main() {
-	smoke.Main(func() {
-		smoke.WaitReady(appBase, 5*time.Second)
-		runTest()
-	}, "curl -i http://127.0.0.1:8035/greet/Ada ; curl -i -X POST -d '{\"item\":\"book\",\"count\":2}' http://127.0.0.1:8035/orders")
+	smoke.Run(runTest, "curl -i http://127.0.0.1:8035/greet/Ada ; curl -i -X POST -d '{\"item\":\"book\",\"count\":2}' http://127.0.0.1:8035/orders")
 }
-
-const appBase = "http://127.0.0.1:8035"
 
 // runTest asserts the routes the IDL declared, including the validation and
 // the stream the generator produced; a wrong answer exits non-zero.
-func runTest() {
+//
+// It is given the address spring.gin.api listens on.
+func runTest(ctx context.Context, ts *struct {
+	Addr string `value:"${spring.gin.api.addr}"`
+}) {
+	appBase := "http://" + ts.Addr
+
 	// Path parameter, bound by the generated code.
 	smoke.Get(appBase + "/greet/Ada").AssertStatus(http.StatusOK).AssertBody(`{"greeting":"Hello, Ada!"}`)
 
@@ -160,7 +160,6 @@ func runTest() {
 	}
 	_, events, _ = smoke.Stream(appBase + "/ticks?count=5")
 	assertEqual(fmt.Sprint(len(events)), "5", "requested tick count")
-
 }
 
 func assertEqual(got, want, what string) {

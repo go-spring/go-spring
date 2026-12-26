@@ -16,8 +16,8 @@
 
 // Package main is the load-test binary for starter-http-client. It spins up an
 // in-process HTTP backend (no docker), wires a declarative http-client against
-// it (resilience + fault hot-reloadable), and drives GETs through the shared
-// [loadtest] harness. Toggle fault.* in conf/app.properties to "set fire".
+// it, and drives GETs through the shared [loadtest] harness. Governance rule
+// hot reload lives in the sibling governance example.
 package main
 
 import (
@@ -30,7 +30,6 @@ import (
 
 	"go-spring.org/cloud/experimental/loadtest"
 	"go-spring.org/cloud/smoke"
-	"go-spring.org/log"
 	_ "go-spring.org/starter-http-client"
 	"go-spring.org/stdlib/httpclt"
 )
@@ -49,14 +48,10 @@ func main() {
 	mux.HandleFunc("/ping", func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write([]byte("pong")) })
 	srv := &http.Server{Addr: backendAddr, Handler: mux}
 	go func() { _ = srv.ListenAndServe() }()
-	smoke.Main(func() {
-		time.Sleep(500 * time.Millisecond) // let gs wire + the client build
-		runLoad()
-	}, "the load runs once on startup; -concurrency and -duration set its shape.")
+	smoke.Run(runLoad, "the load runs once on startup; -concurrency and -duration set its shape.")
 }
 
-func runLoad() {
-	ctx := log.RootFields()
+func runLoad(ctx context.Context) {
 	url := "http://" + backendAddr + "/ping"
 	op := func(ctx context.Context) error {
 		req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
@@ -71,5 +66,13 @@ func runLoad() {
 		})
 		return err
 	}
-	loadtest.Run(ctx, loadtest.Config{Concurrency: *concurrency, Duration: *duration}, op).Print(os.Stdout)
+	res := loadtest.New().
+		Driver(loadtest.ClosedLoop{Concurrency: *concurrency}).
+		Duration(*duration).
+		Assert("zero-errors", loadtest.AssertErrorRateBelow(0.02)).
+		Run(ctx, op)
+	res.Print(os.Stdout)
+	if !res.Passed() {
+		smoke.Fail("load run failed its assertions")
+	}
 }

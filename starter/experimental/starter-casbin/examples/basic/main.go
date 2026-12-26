@@ -17,10 +17,10 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"sync"
-	"time"
 
 	"github.com/casbin/casbin/v2/persist"
 	fileadapter "github.com/casbin/casbin/v2/persist/file-adapter"
@@ -41,8 +41,7 @@ type Service struct {
 func (s *Service) Allowed(sub, obj, act string) bool {
 	ok, err := s.Enforcer.Enforce(sub, obj, act)
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "enforce failed:", err)
-		os.Exit(1)
+		smoke.Fail("enforce failed: %v", err)
 	}
 	return ok
 }
@@ -99,38 +98,33 @@ func init() {
 }
 
 func main() {
-	svrBean := gs.Provide(&Service{}).As[gs.Rooter]()
+	gs.Provide(&Service{}).As[gs.Rooter]()
 
-	smoke.Main(func() {
-		time.Sleep(time.Millisecond * 500)
-		runTest(svrBean.Interface().(*Service))
-	}, "casbin runs in-process; there is no HTTP server to call")
+	smoke.Run(runTest, "casbin runs in-process; there is no HTTP server to call")
 }
 
-func runTest(s *Service) {
+func runTest(ctx context.Context, ts *struct {
+	Service *Service `autowire:""`
+}) {
+	s := ts.Service
 	// Policies loaded through the registered file adapter.
 	// alice is admin -> read+write allowed.
 	if !s.Allowed("alice", "/data", "read") {
-		fmt.Fprintln(os.Stderr, "expected alice read allowed")
-		os.Exit(1)
+		smoke.Fail("expected alice read allowed")
 	}
 	if !s.Allowed("alice", "/data", "write") {
-		fmt.Fprintln(os.Stderr, "expected alice write allowed")
-		os.Exit(1)
+		smoke.Fail("expected alice write allowed")
 	}
 	// bob is viewer -> read only.
 	if !s.Allowed("bob", "/data", "read") {
-		fmt.Fprintln(os.Stderr, "expected bob read allowed")
-		os.Exit(1)
+		smoke.Fail("expected bob read allowed")
 	}
 	if s.Allowed("bob", "/data", "write") {
-		fmt.Fprintln(os.Stderr, "expected bob write denied")
-		os.Exit(1)
+		smoke.Fail("expected bob write denied")
 	}
 	// carol is unknown -> denied for now.
 	if s.Allowed("carol", "/data", "read") {
-		fmt.Fprintln(os.Stderr, "expected carol read denied")
-		os.Exit(1)
+		smoke.Fail("expected carol read denied")
 	}
 
 	// Hot reload: grant carol the admin role in the backing store, then signal
@@ -138,12 +132,10 @@ func runTest(s *Service) {
 	// allowed — without restarting the app.
 	appendPolicy("g, carol, admin")
 	if err := watcher.Update(); err != nil {
-		fmt.Fprintln(os.Stderr, "watcher update failed:", err)
-		os.Exit(1)
+		smoke.Fail("watcher update failed: %v", err)
 	}
 	if !s.Allowed("carol", "/data", "read") {
-		fmt.Fprintln(os.Stderr, "expected carol read allowed after hot reload")
-		os.Exit(1)
+		smoke.Fail("expected carol read allowed after hot reload")
 	}
 }
 
@@ -169,12 +161,10 @@ func seedPolicy() {
 func appendPolicy(line string) {
 	f, err := os.OpenFile(policyPath, os.O_APPEND|os.O_WRONLY, 0o600)
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "append policy failed:", err)
-		os.Exit(1)
+		smoke.Fail("append policy failed: %v", err)
 	}
 	defer func() { _ = f.Close() }()
 	if _, err := fmt.Fprintln(f, line); err != nil {
-		fmt.Fprintln(os.Stderr, "append policy failed:", err)
-		os.Exit(1)
+		smoke.Fail("append policy failed: %v", err)
 	}
 }

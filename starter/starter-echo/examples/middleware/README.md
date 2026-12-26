@@ -73,6 +73,6 @@ Press Ctrl+C to stop the service after verification.
 ```
 
 `check.sh` builds and runs the example through `scripts/smoke/lib.sh`. The example self-asserts
-every feature above with `smoke.Main` and prints `SMOKE OK` at the end; `check.sh` requires that
-marker, then verifies that port 8022 no longer accepts connections after the graceful exit. Exit
+every feature above with `smoke.Run` and prints `SMOKE OK` at the end; `check.sh` requires a
+zero exit, then verifies that port 8022 no longer accepts connections after the graceful exit. Exit
 code 0 means pass. No external service is needed.

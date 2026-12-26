@@ -80,9 +80,9 @@ if err := count.Err(); err != nil {
 GOWORK=off ./check.sh
 ```
 
-`check.sh` 通过 `scripts/smoke/lib.sh` 构建并运行示例。示例用 `smoke.Main` 自断言三种模式
+`check.sh` 通过 `scripts/smoke/lib.sh` 构建并运行示例。示例用 `smoke.Run` 自断言三种模式
 （服务端流顺序、客户端流求和、双向流回显，以及流正常关闭），最后打印 `SMOKE OK`；`check.sh`
-要求这个 marker，然后确认优雅退出后 20000 端口不再接受连接。退出码 0 表示通过。不需要任何外部服务。
+要求退出码为 0，然后确认优雅退出后 20000 端口不再接受连接。退出码 0 表示通过。不需要任何外部服务。
 
 在该 module 被加入仓库 `go.work` 之前，需要 `GOWORK=off`。
 

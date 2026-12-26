@@ -1,5 +1,7 @@
 # starter-outbox-gorm
 
+> **已归档：这个模块不参与编译。** 它在 2026-11-29 的提交 `234f9d88c` 里从 `starter/experimental/starter-outbox-gorm/` 挪到这里。它不在 `go.work` 里，任何门禁都不会构建它；对着当前代码树它也编不过。它依赖 `go-spring.org/cloud/experimental/outbox`，那个包现在在 `temp/outbox`，本身也编不过。`starter.go` 里的模块函数还是 2026-12-25 之前的 `ModuleFunc` 签名（现在多了一个 `ctx`）。`go.mod` 里的 `replace` 指向 `../../../cloud`，这个路径只在挪动之前是对的。要恢复，先把 `temp/outbox` 恢复，再恢复这个模块，然后把两个都加进 `go.work`。
+
 Go-Spring 的 gorm 事务消息：业务写与消息发布在同一个数据库事务中原子提交，后台 relay 把 `outbox_message` 表搬运到一个 `messaging.Driver`（kafka、nats……）。中立内核在 `cloud/experimental/outbox`。
 
 ## 接线

@@ -113,6 +113,31 @@ func TestGovernanceAndRefreshListTheSameRoot(t *testing.T) {
 	})
 }
 
+// TestActuatorNeedsBothKeys pins the switch the server and every endpoint
+// share: an address is not enough once the actuator is opted out, and opting
+// in is not enough without an address.
+func TestActuatorNeedsBothKeys(t *testing.T) {
+	endpoints := func(props map[string]string) int {
+		n := 0
+		gs.Configure(func(app gs.App) {
+			for k, v := range props {
+				app.Property(k, v)
+			}
+		}).RunTest(t, func(s *struct {
+			Endpoints []*endpoint.Endpoint `autowire:"?"`
+		}) {
+			n = len(s.Endpoints)
+		})
+		return n
+	}
+	assert.Number(t, endpoints(map[string]string{"spring.actuator.addr": "127.0.0.1:0"})).Equal(3)
+	assert.Number(t, endpoints(map[string]string{
+		"spring.actuator.addr":    "127.0.0.1:0",
+		"spring.actuator.enabled": "false",
+	})).Equal(0)
+	assert.Number(t, endpoints(map[string]string{"spring.actuator.enabled": "true"})).Equal(0)
+}
+
 // TestEmptyGovernanceAndRefresh pins that both endpoints return empty lists
 // when the process links no control-plane root.
 func TestEmptyGovernanceAndRefresh(t *testing.T) {

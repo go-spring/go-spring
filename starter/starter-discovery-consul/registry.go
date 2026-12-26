@@ -170,7 +170,7 @@ func (r *consulRegistry) Register(ctx context.Context, reg discovery.Instance) e
 	r.regs[id] = reg
 	r.mu.Unlock()
 
-	go r.heartbeat(id, reg.ServiceName, stop)
+	go r.heartbeat(ctx, id, reg.ServiceName, stop)
 	return nil
 }
 
@@ -279,8 +279,8 @@ func (r *consulRegistry) UpdateWeight(ctx context.Context, reg discovery.Instanc
 // service is carried only to identify the log lines: the heartbeat's failures
 // are the per-instance signal an operator alerts on, and the service name is
 // what joins them to the registration metrics for the same instance.
-func (r *consulRegistry) heartbeat(id, service string, stop <-chan struct{}) {
-	ctx := log.RootFields()
+func (r *consulRegistry) heartbeat(ctx context.Context, id, service string, stop <-chan struct{}) {
+
 	checkID := "service:" + id
 	interval := r.ttl / 2
 	if interval <= 0 {

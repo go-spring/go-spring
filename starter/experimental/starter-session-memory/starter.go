@@ -28,6 +28,8 @@
 package StarterSessionMemory
 
 import (
+	"context"
+
 	"go-spring.org/cloud/experimental/session"
 	"go-spring.org/spring/conf"
 	"go-spring.org/spring/gs"
@@ -47,7 +49,7 @@ func init() {
 	// starter. conf.BindByBackend binds only the claimed entries, so another
 	// backend's entry is never validated against this schema. The bean is named
 	// by the instance alone, so application wiring never mentions the backend.
-	gs.Module(gs.OnProperty("spring.session"), func(r gs.BeanProvider, p flatten.Storage) error {
+	gs.Module(gs.OnProperty("spring.session"), func(ctx context.Context, r gs.BeanProvider, p flatten.Storage) error {
 		claimed, err := conf.BindByBackend[Config](p, "${spring.session}", "memory")
 		if err != nil {
 			return err

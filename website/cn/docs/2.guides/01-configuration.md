@@ -258,7 +258,7 @@ import (
 
 func init() {
 	// 注册一个模块
-	gs.Module(nil, func(r gs.BeanProvider, p flatten.Storage) error {
+	gs.Module(nil, func(ctx context.Context, r gs.BeanProvider, p flatten.Storage) error {
 		var config ServerConfig
 		// 将 `${server}` 前缀下的配置绑定到 ServerConfig 结构体
 		if err := conf.Bind(p, &config, "${server}"); err != nil {

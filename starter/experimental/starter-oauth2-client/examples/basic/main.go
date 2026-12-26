@@ -13,9 +13,16 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+// Package main is starter-oauth2-client's basic example: one provider (OIDC
+// discovery) and two registrations — a confidential machine-to-machine client
+// and a public client running authorization_code + PKCE. The example runs a
+// discoverable stand-in authorization server (:9401) and a protected resource
+// (:9402) inside its own process. Governance and observability each live in
+// their own sibling example.
 package main
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
@@ -26,18 +33,10 @@ import (
 	"net/url"
 	"strings"
 	"sync"
-	"sync/atomic"
-	"time"
 
 	"go-spring.org/cloud/smoke"
-	"go-spring.org/log"
 	"go-spring.org/spring/gs"
-	_ "go-spring.org/starter-http-client"
 	StarterOAuth2Client "go-spring.org/starter-oauth2-client"
-	"go-spring.org/stdlib/httpclt"
-
-	// Blank-importing the HTTP client starter installs the DoRequest hook that
-	// routes calls by Target and attaches the cited registration's token.
 	"golang.org/x/oauth2"
 )
 
@@ -127,13 +126,6 @@ func startAuthServer() error {
 // the bearer token minted above.
 func startResourceServer() error {
 	mux := http.NewServeMux()
-	mux.HandleFunc("/api/json", func(w http.ResponseWriter, r *http.Request) {
-		if r.Header.Get("Authorization") != "Bearer "+issuedToken {
-			w.WriteHeader(http.StatusUnauthorized)
-			return
-		}
-		_, _ = w.Write([]byte(`{"greeting":"hello from a declarative route"}`))
-	})
 	mux.HandleFunc("/api/hello", func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Authorization") != "Bearer "+issuedToken {
 			w.WriteHeader(http.StatusUnauthorized)
@@ -142,15 +134,6 @@ func startResourceServer() error {
 		}
 		_, _ = w.Write([]byte("hello from protected resource"))
 	})
-	// /api/flaky fails with 503 on its first two calls, then succeeds. It proves
-	// the resilience transport retries transient 5xx responses transparently.
-	mux.HandleFunc("/api/flaky", func(w http.ResponseWriter, r *http.Request) {
-		if atomic.AddInt32(&flakyHits, 1) <= 2 {
-			w.WriteHeader(http.StatusServiceUnavailable)
-			return
-		}
-		_, _ = w.Write([]byte("recovered after retries"))
-	})
 	ln, err := net.Listen("tcp", "127.0.0.1:9402")
 	if err != nil {
 		return err
@@ -158,10 +141,6 @@ func startResourceServer() error {
 	go func() { _ = http.Serve(ln, mux) }()
 	return nil
 }
-
-// flakyHits counts how many times /api/flaky has been hit, so the resilient
-// client's retries are observable.
-var flakyHits int32
 
 func main() {
 	if err := startAuthServer(); err != nil {
@@ -173,16 +152,15 @@ func main() {
 
 	// Register the service as a root object so the container instantiates it
 	// even though nothing else depends on it.
-	svrBean := gs.Provide(&Service{}).As[gs.Rooter]()
+	gs.Provide(&Service{}).As[gs.Rooter]()
 
-	smoke.Main(func() {
-		time.Sleep(time.Millisecond * 500)
-		runTest(svrBean.Interface().(*Service))
-	}, "Follow the README commands in another terminal.")
+	smoke.Run(runTest, "Follow the README commands in another terminal.")
 }
 
-func runTest(s *Service) {
-	ctx := log.RootFields()
+func runTest(ctx context.Context, ts *struct {
+	Service *Service `autowire:""`
+}) {
+	s := ts.Service
 
 	// Feature 1: confidential client_credentials via HTTPClient().
 	resp, err := s.Downstream.HTTPClient().Get("http://127.0.0.1:9402/api/hello")
@@ -205,15 +183,6 @@ func runTest(s *Service) {
 	}
 	if peek := s.Downstream.TokenSource().Peek(); peek == nil || peek.AccessToken != issuedToken {
 		smoke.Fail("unexpected peeked token: %+v", peek)
-	}
-
-	// Feature 2b: a starter-http-client route cites the registration by name and
-	// calls through the standard httpclt seam with the bearer token attached.
-	_, viaRoute, err := httpclt.JSONResponse[map[string]string](ctx, httpclt.Metadata{
-		Target: "127.0.0.1:9402", Schema: "http", Method: http.MethodGet, RawPath: "/api/json",
-	})
-	if err != nil || viaRoute["greeting"] != "hello from a declarative route" {
-		smoke.Fail("declarative route with oauth2: out=%v err=%v", viaRoute, err)
 	}
 
 	// Feature 3: composable Transport(next) wraps any custom transport.
@@ -258,25 +227,9 @@ func runTest(s *Service) {
 		smoke.Fail("refresh failed: tok=%+v err=%v", refreshed, err)
 	}
 
-	// Feature 5: resilience. The downstream client calls a flaky endpoint
-	// that returns 503 twice before succeeding; governance retries recover it.
-	flakyResp, err := s.Downstream.HTTPClient().Get("http://127.0.0.1:9402/api/flaky")
-	if err != nil {
-		smoke.Fail("flaky request failed: %v", err)
-	}
-	flakyBody, _ := io.ReadAll(flakyResp.Body)
-	_ = flakyResp.Body.Close()
-	if flakyResp.StatusCode != http.StatusOK || string(flakyBody) != "recovered after retries" {
-		smoke.Fail("resilience retry did not recover: status=%d body=%q", flakyResp.StatusCode, string(flakyBody))
-	}
-	if got := atomic.LoadInt32(&flakyHits); got != 3 {
-		smoke.Fail("expected 3 attempts (2 failures + 1 success), got %d", got)
-	}
-
 	fmt.Println("Response from protected resource:", string(body))
 	fmt.Println("Token from TokenSource:", tok.AccessToken)
 	fmt.Println("Token expiry (observed):", s.Downstream.TokenSource().Expiry())
 	fmt.Println("Authorization Code + PKCE + Refresh:", refreshed.AccessToken)
-	fmt.Printf("Resilience: recovered after %d attempts: %s\n", atomic.LoadInt32(&flakyHits), string(flakyBody))
-	verifyObservability()
+	fmt.Println("basic OK: client_credentials, TokenSource, Transport and authorization_code + PKCE work")
 }

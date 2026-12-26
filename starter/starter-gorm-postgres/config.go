@@ -31,6 +31,12 @@ import (
 type Config struct {
 	gormcore.Common
 
+	// Driver names the [Driver] bean that assembles this instance's *gorm.DB,
+	// selected by bean name. Empty means the single Driver bean in the
+	// container (the bundled [DefaultDriver] unless the application contributes
+	// its own); naming a bean that does not exist fails construction.
+	Driver string `value:"${driver:=}"`
+
 	Host           string        `value:"${host:=}"`              // Database host (required unless ServiceName is set)
 	Port           string        `value:"${port:=5432}"`          // Database port
 	User           string        `value:"${user}" expr:"$ != ''"` // Database username

@@ -24,7 +24,6 @@ import (
 	"context"
 	"fmt"
 	"net/http"
-	"time"
 
 	"github.com/go-kratos/kratos/v2/errors"
 	khttp "github.com/go-kratos/kratos/v2/transport/http"
@@ -33,8 +32,6 @@ import (
 	"go-spring.org/spring/gs"
 	StarterKratosHTTP "go-spring.org/starter-kratos/http"
 )
-
-const addr = "127.0.0.1:18201"
 
 func init() {
 	// One bean, one instance: the bean carries the entry's name (spring.kratos-http.api).
@@ -68,22 +65,24 @@ type Greeter struct{ prefix string }
 func (g *Greeter) greet(name string) string { return g.prefix + ", " + name }
 
 func main() {
-	smoke.Main(func() {
-		runTest()
-	}, "curl 'http://127.0.0.1:18201/greet?name=world'")
+	smoke.Run(runTest, "curl 'http://127.0.0.1:18201/greet?name=world'")
 }
 
-func runTest() {
-	smoke.WaitReady("http://"+addr, 8*time.Second)
+// The parameter is what the self-test is given: the address the
+// spring.kratos-http.api entry listens on.
+func runTest(ctx context.Context, ts *struct {
+	Addr string `value:"${spring.kratos-http.api.addr}"`
+}) {
+	base := "http://" + ts.Addr
 
-	resp := smoke.Get("http://" + addr + "/greet?name=world").
+	resp := smoke.Get(base + "/greet?name=world").
 		AssertStatus(http.StatusOK).
 		AssertBody("Hello, world")
 	fmt.Println("greeting:", resp.Body)
 
 	// A business error is a native kratos error: the server's default error
 	// encoder turns it into the documented JSON shape and status.
-	smoke.Get("http://" + addr + "/greet").AssertStatus(http.StatusBadRequest)
+	smoke.Get(base + "/greet").AssertStatus(http.StatusBadRequest)
 	fmt.Println("missing name arrived as 400")
 
 }

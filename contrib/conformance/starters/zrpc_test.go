@@ -21,7 +21,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -131,23 +130,6 @@ func TestGoZeroZRPCNativeConfigOwnsEndpoint(t *testing.T) {
 		}
 		assertNotListening(t, fileAddr)
 	})
-}
-
-// TestGoZeroZRPCServerBeanMustCarryTheFamilyName pins the single-instance
-// naming rule on the gRPC side: a Server bean under any other name serves
-// nothing, and the configured family fails validation naming the bean it
-// looked for.
-func TestGoZeroZRPCServerBeanMustCarryTheFamilyName(t *testing.T) {
-	err := gs.Configure(func(app gs.App) {
-		app.Property("spring.go-zero-zrpc.addr", "127.0.0.1:0")
-		app.Provide(func() StarterGoZeroZRPC.Server { return &zrpcServer{} }).Name("api")
-	}).Validate()
-	if err == nil {
-		t.Fatal("Validate() = nil, want an error for the missing Server bean named go-zero-zrpc")
-	}
-	if !strings.Contains(err.Error(), "go-zero-zrpc") {
-		t.Fatalf("Validate() = %v, want it to name the missing Server bean", err)
-	}
 }
 
 func dialGRPC(t *testing.T, addr string) *grpc.ClientConn {

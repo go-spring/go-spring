@@ -29,8 +29,8 @@
 package main
 
 import (
+	"context"
 	"fmt"
-	"time"
 
 	"go-spring.org/cloud/smoke"
 	"go-spring.org/spring/gs"
@@ -45,19 +45,24 @@ import (
 func main() {
 	mockConfigService()
 
-	poolBean := gs.Provide(&Pool{}).As[gs.Rooter]()
-	pool := poolBean.Interface().(*Pool)
+	pool := &Pool{}
 	// Print on every change so a manual run (-manual) can watch the hot-reload
 	// happen; the self-test reads the field directly.
-	pool.Cfg.OnChanged(func(newVal, oldVal PoolConfig) {
+	pool.Cfg.OnChanged(func(ctx context.Context, newVal, oldVal PoolConfig) {
 		fmt.Printf("pool config: %+v -> %+v\n", oldVal, newVal)
 	})
+	gs.Provide(pool).As[gs.Rooter]()
 
-	smoke.Main(func() {
-		time.Sleep(500 * time.Millisecond)
-		runPoolTest(pool, func(cfg PoolConfig) error {
-			store.set(cfg)
-			return nil
-		})
-	}, "Follow the README commands in another terminal.")
+	smoke.Run(runTest, "Follow the README commands in another terminal.")
+}
+
+// runTest drives the pool through the hot-reload scenario in poolflow.go,
+// publishing each config through the mock's store.
+func runTest(ctx context.Context, ts *struct {
+	Pool *Pool `autowire:""`
+}) {
+	runPoolTest(ts.Pool, func(cfg PoolConfig) error {
+		store.set(cfg)
+		return nil
+	})
 }

@@ -14,31 +14,23 @@
  * limitations under the License.
  */
 
-// Command example is starter-mongodb's example: CRUD operations, plus
-// discovery, outbound rate-limit governance, actuator health probes, and OTel
-// always on with "otel" profile export to Jaeger.
+// Package main is starter-mongodb's basic example: HealthCheck plus
+// InsertOne/FindOne/UpdateOne against MongoDB. Discovery, governance and
+// observability each live in their own sibling example.
 package main
 
 import (
-	"errors"
+	"context"
 	"fmt"
-	"net/http"
-	"time"
 
-	"go-spring.org/cloud/governance/dataplane/outbound/chain"
 	"go-spring.org/cloud/smoke"
-	"go-spring.org/cloud/smoke/telemetry"
-	"go-spring.org/log"
 	"go-spring.org/spring/gs"
-	_ "go-spring.org/starter-actuator"
 	StarterMongoDB "go-spring.org/starter-mongodb"
-	_ "go-spring.org/starter-otel"
 	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
 type Service struct {
-	Mongo     *StarterMongoDB.Client `autowire:"a"`
-	DiscMongo *StarterMongoDB.Client `autowire:"disc"`
+	Mongo *StarterMongoDB.Client `autowire:"a"`
 }
 
 func (s *Service) coll() *StarterMongoDB.Collection {
@@ -46,23 +38,18 @@ func (s *Service) coll() *StarterMongoDB.Collection {
 }
 
 func main() {
-	svrBean := gs.Provide(&Service{}).As[gs.Rooter]()
+	gs.Provide(&Service{}).As[gs.Rooter]()
 
-	smoke.Main(func() {
-		time.Sleep(500 * time.Millisecond)
-		runTest(svrBean.Interface().(*Service))
-	}, "curl http://127.0.0.1:9370/readyz")
+	smoke.Run(runTest, "the CRUD smoke runs once on startup and exits.")
 }
 
-func runTest(s *Service) {
-	mongoCRUD(s)
-	discoveryAndGovernance(s.DiscMongo)
-	health()
-	observability()
+func runTest(ctx context.Context, ts *struct {
+	Service *Service `autowire:""`
+}) {
+	mongoCRUD(ctx, ts.Service)
 }
 
-func mongoCRUD(s *Service) {
-	ctx := log.RootFields()
+func mongoCRUD(ctx context.Context, s *Service) {
 	if err := StarterMongoDB.HealthCheck(ctx, s.Mongo); err != nil {
 		smoke.Fail("HealthCheck: %v", err)
 	}
@@ -98,56 +85,4 @@ func mongoCRUD(s *Service) {
 		smoke.Fail("FindOne after update: val=%v err=%v", res2["value"], err)
 	}
 	fmt.Printf("mongodb: InsertOne/FindOne/UpdateOne %v -> %v OK\n", res["value"], res2["value"])
-}
-
-func discoveryAndGovernance(c *StarterMongoDB.Client) {
-	ctx := log.RootFields()
-	discColl := c.Database("test").Collection("disc")
-	if err := discColl.Drop(ctx); err != nil {
-		smoke.Fail("discovery DROP: %v", err)
-	}
-	if _, err := discColl.InsertOne(ctx, bson.M{"key": "key", "value": "disc-value"}); err != nil {
-		smoke.Fail("discovery InsertOne: %v", err)
-	}
-
-	var discRes bson.M
-	sr, err := discColl.FindOne(ctx, bson.M{"key": "key"})
-	if err == nil {
-		err = sr.Decode(&discRes)
-	}
-	if err != nil || fmt.Sprint(discRes["value"]) != "disc-value" {
-		smoke.Fail("discovery FindOne: val=%v err=%v", discRes["value"], err)
-	}
-	fmt.Printf("discovery: mongodb resolved via backend -> value=%v OK\n", discRes["value"])
-
-	// Burst of FindOne trips the rate limit on mongodb:mongo-cluster (action=find).
-	var admitted, rejected int
-	for range 15 {
-		_, err := discColl.FindOne(ctx, bson.M{"key": "key"})
-		switch {
-		case err == nil:
-			admitted++
-		case errors.Is(err, chain.ErrRateLimited):
-			rejected++
-		default:
-			smoke.Fail("governance FindOne: %v", err)
-		}
-	}
-	if rejected == 0 {
-		smoke.Fail("rate limit ineffective: admitted=%d rejected=%d", admitted, rejected)
-	}
-	fmt.Printf("governance: find rate limit admitted=%d rejected=%d\n", admitted+1, rejected)
-}
-
-func health() {
-	const base = "http://127.0.0.1:9370"
-	smoke.Get(base + "/health").AssertStatus(http.StatusOK)
-	smoke.Get(base + "/readyz").AssertStatus(http.StatusOK)
-	fmt.Println("health: actuator probes UP (mongodb health.Indicator aggregated)")
-}
-
-func observability() {
-	if err := telemetry.Verify("http://127.0.0.1:9370/metrics", "go_goroutine_count", "mongodb-example"); err != nil {
-		smoke.Fail("%v", err)
-	}
 }

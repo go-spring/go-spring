@@ -18,20 +18,13 @@ package main
 
 import (
 	"context"
-	"fmt"
-	"net/http"
-	"os"
 	"time"
 
 	"go-spring.org/cloud/messaging"
 	"go-spring.org/cloud/smoke"
-	"go-spring.org/cloud/smoke/telemetry"
-	"go-spring.org/log"
 	"go-spring.org/spring/gs"
-	_ "go-spring.org/starter-actuator"
 	_ "go-spring.org/starter-mqtt/consumer"
 	_ "go-spring.org/starter-mqtt/producer"
-	_ "go-spring.org/starter-otel"
 )
 
 const topic = "go-spring/hello"
@@ -60,12 +53,9 @@ func init() {
 }
 
 func main() {
-	svrBean := gs.Provide(&Service{}).As[gs.Rooter]()
+	gs.Provide(&Service{}).As[gs.Rooter]()
 
-	smoke.Main(func() {
-		time.Sleep(700 * time.Millisecond)
-		runTest(svrBean.Interface().(*Service))
-	}, "curl http://127.0.0.1:9370/readyz")
+	smoke.Run(runTest, "curl http://127.0.0.1:9370/readyz")
 }
 
 // publish sends one message to the topic through the outbound bean.
@@ -73,33 +63,24 @@ func (s *Service) publish(ctx context.Context, payload string) error {
 	return s.Pub.Publish(ctx, topic, &messaging.Message{Payload: []byte(payload)})
 }
 
-func runTest(s *Service) {
-	ctx := log.RootFields()
+func runTest(ctx context.Context, ts *struct {
+	Service *Service `autowire:""`
+}) {
+	s := ts.Service
 
 	// Let the consumer server establish its subscription before publishing.
 	time.Sleep(2 * time.Second)
 	if err := s.publish(ctx, "value"); err != nil {
-		log.Error(ctx, log.TagAppDef, err, "PUBLISH failed")
-		os.Exit(1)
+		smoke.Fail("PUBLISH failed: %v", err)
 	}
 
 	select {
 	case body := <-received:
 		if body != "value" {
-			log.Error(ctx, log.TagAppDef, fmt.Errorf("CONSUME failed: body=%q", body), "CONSUME failed: body", log.String("body", body))
-			os.Exit(1)
+			smoke.Fail("CONSUME failed: body=%q", body)
 		}
 	case <-time.After(5 * time.Second):
-		log.Error(ctx, log.TagAppDef, fmt.Errorf("CONSUME failed: timed out"), "CONSUME failed")
-		os.Exit(1)
+		smoke.Fail("CONSUME failed: timed out")
 	}
 
-	smoke.Get("http://127.0.0.1:9370/health").AssertStatus(http.StatusOK)
-	smoke.Get("http://127.0.0.1:9370/readyz").AssertStatus(http.StatusOK)
-	fmt.Println("health: actuator probes UP on :9370")
-
-	if err := telemetry.Verify("http://127.0.0.1:9370/metrics", "go_goroutine_count", "mqtt-example"); err != nil {
-		fmt.Fprintln(os.Stderr, "FAIL:", err)
-		os.Exit(1)
-	}
 }

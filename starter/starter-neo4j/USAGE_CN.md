@@ -3,7 +3,7 @@
 详细使用参考。概述见 [README_CN.md](README_CN.md)。所有行为声明均已对照 starter 源码
 （`starter.go`、`config.go`、`client.go`、`run.go`、`result.go`、`driver.go`、`health.go`）与
 可运行示例（[examples/load/](examples/load/)、[example-otel/](example-otel/)、
-[example-cloudnative/](example-cloudnative/)、[examples/load/source.go/](examples/load/source.go/)）核对——文中方括号
+[example-cloudnative/](example-cloudnative/)、[examples/governance/source.go](examples/governance/source.go)）核对——文中方括号
 为 file:line 抽查点。**Cypher 语义与 neo4j-go-driver API 属于
 [驱动官方文档](https://neo4j.com/docs/go-manual/current/)**——以下只写 go-spring 的增量。
 
@@ -141,7 +141,7 @@ spring.observability.metrics.exporter=prometheus
 spring.actuator.addr=:9370
 
 # --- governance：wrapper 上每个调用的保护 -----------------------------------
-# NOTE: governance RULES go in conf/governance.properties, wired by the examples/load/'s source starter (source.go) (see cloud/governance/controlplane/source's USAGE).
+# NOTE: governance RULES go in conf/{timeoutretry,breaker,ratelimit}.properties, wired by the examples/governance/source.go (see cloud/governance/controlplane/source's USAGE).
 spring.resilience.driver=default
 spring.governance.client.resilience.rate-limit=100
 spring.governance.client.resilience.max-retries=1
@@ -399,10 +399,10 @@ curl -s :9464/metrics | grep -E 'db.client.(operation|attempt).duration|db.clien
 反向演练：`neo4j.ExecuteQuery(ctx, c.Raw(), ...)`——无 span、无指标、无访问日志。这份
 静默是 `Raw()` 路径，不是管线坏了（§2.2）。
 
-### 4.3 韧性演练（example-cloudnative / examples/load/source.go 形态）
+### 4.3 韧性演练（example-cloudnative / examples/governance/source.go 形态）
 
 ```properties
-# NOTE: governance RULES go in conf/governance.properties, wired by the examples/load/'s source starter (source.go) (see cloud/governance/controlplane/source's USAGE).
+# NOTE: governance RULES go in conf/{timeoutretry,breaker,ratelimit}.properties, wired by the examples/governance/source.go (see cloud/governance/controlplane/source's USAGE).
 spring.resilience.driver=default
 spring.governance.client.resilience.rate-limit=5
 ```
@@ -412,13 +412,13 @@ go run ./example-cloudnative -manual   # 自校验：15 连发 → 部分放行�
                                        # 部分以 resilience.ErrRateLimited 拒绝
 ```
 
-故障注入（热切换，examples/load/source.go）：压测进程运行中把 `conf/governance.properties` 的
+故障注入（热切换，examples/governance/source.go）：压测进程运行中把 `conf/{timeoutretry,breaker,ratelimit}.properties` 的
 `spring.fault.client.rules[0].service=neo4j:<service-name|uri>` 加上 `.rate=0.5`、`.error=timeout`
 配上——错误分布即时变化，无需重启。
 
 ### 4.4 发现演练
 
-注册后端 bean（见 examples/load/discovery.go），设
+注册后端 bean（见 examples/discovery/discovery.go），设
 `spring.neo4j.graph.service-name=neo4j-cluster` 与哑 `uri=neo4j://0.0.0.0:0`。启动日志
 `neo4j client initialized, uri=neo4j://127.0.0.1:7687`——拼接后的种子，不是哑值。
 示例用的静态后端永远返回同一地址，杀掉实例后无处可恢复；换成会重新发布集群的真实后端时，
@@ -431,7 +431,7 @@ go run ./example-cloudnative -manual   # 自校验：15 连发 → 部分放行�
 | 症状 | 可能原因 | 处置 |
 |---------|--------------|-----|
 | 启动报 "failed to verify neo4j connectivity" | 服务器不可达 / 凭证错误 / TLS 不匹配 | fail-fast 探测仅在 `ping=true` 时执行（默认关闭）[newClient]；修连通性或认证，或去掉 `ping` 把失败推迟到首次查询。 |
-| 启动报 "neo4j: resolve service X" | 设了 `service-name` 但 `discovery` 名下无后端 | 注册后端（examples/load/discovery.go）或去掉 service-name。 |
+| 启动报 "neo4j: resolve service X" | 设了 `service-name` 但 `discovery` 名下无后端 | 注册后端（examples/discovery/discovery.go）或去掉 service-name。 |
 | 查询正常但无 span/指标/访问日志 | 代码经 `Raw()`（或自己建的驱动）到达驱动 | 走 wrapper：`StarterNeo4j.ExecuteQuery`，或 `Client.NewSession` 及其交出的句柄（§2.2）；真实导出需 import starter-otel。 |
 | 治理已开却没有保护 | 同上：调用没经过 wrapper | 同上。另：managed transaction 治理层绝不重跑（§2.2）。 |
 | TLS 配置似乎不起作用 | URI scheme 是明文 `bolt://`/`neo4j://` | 把 scheme 换成 `neo4j+s://`/`bolt+s://`；tls.* 只定制加密 scheme 的信任 [applyTLS]。 |

@@ -189,6 +189,12 @@ func provideBean(ctor any, args ...gs.Arg) *gs_bean.BeanDefinition {
 	return gs_bean.NewBean(ctor, args...)
 }
 
+// refresh runs the injecting phase over beans under a background context,
+// beans serving as both the roots and the full set, as extractBeans does.
+func refresh(r *Injecting, beans []*gs_bean.BeanDefinition) error {
+	return r.Refresh(context.Background(), beans, beans)
+}
+
 func extractBeans(beans []*gs_bean.BeanDefinition) (_, _ []*gs_bean.BeanDefinition) {
 	return beans, beans
 }
@@ -265,7 +271,7 @@ func TestInjecting(t *testing.T) {
 			beans = append(beans, p, c)
 		}
 
-		err := r.Refresh(extractBeans(beans))
+		err := refresh(r, beans)
 		assert.That(t, err).Nil()
 
 		time.Sleep(time.Millisecond * 50)
@@ -306,7 +312,7 @@ func TestInjecting(t *testing.T) {
 
 		assert.That(t, s.Service.Repository.Addr.Value()).Equal("0.0.0.0:5050")
 
-		r.Close()
+		r.Close(context.Background())
 
 		assert.That(t, s.Service.Status).Equal(0)
 	})
@@ -318,7 +324,7 @@ func TestInjecting(t *testing.T) {
 				A int `autowire:""`
 			})),
 		}
-		err := r.Refresh(extractBeans(beans))
+		err := refresh(r, beans)
 		assert.Error(t, err).Matches("int is not a valid injection target type")
 	})
 
@@ -331,7 +337,7 @@ func TestInjecting(t *testing.T) {
 			objectBean(&SimpleLogger{}).Name("a").As[Logger](),
 			objectBean(&SimpleLogger{}).Name("b").As[Logger](),
 		}
-		err := r.Refresh(extractBeans(beans))
+		err := refresh(r, beans)
 		assert.Error(t, err).Matches("found 2 beans")
 	})
 
@@ -343,7 +349,7 @@ func TestInjecting(t *testing.T) {
 			})),
 			objectBean(&SimpleLogger{}).As[Logger](),
 		}
-		err := r.Refresh(extractBeans(beans))
+		err := refresh(r, beans)
 		assert.Error(t, err).Matches("the \\* wildcard is not allowed for single bean injection")
 	})
 
@@ -355,7 +361,7 @@ func TestInjecting(t *testing.T) {
 			})),
 			objectBean(&SimpleLogger{}).As[Logger](),
 		}
-		err := r.Refresh(extractBeans(beans))
+		err := refresh(r, beans)
 		assert.Error(t, err).Matches("the \\* wildcard is not allowed for single bean injection")
 	})
 
@@ -366,7 +372,7 @@ func TestInjecting(t *testing.T) {
 				A []int `autowire:""`
 			})),
 		}
-		err := r.Refresh(extractBeans(beans))
+		err := refresh(r, beans)
 		assert.Error(t, err).Matches("\\[]int is not a valid injection target type")
 	})
 
@@ -377,7 +383,7 @@ func TestInjecting(t *testing.T) {
 				Loggers []Logger `autowire:"*,*"`
 			})),
 		}
-		err := r.Refresh(extractBeans(beans))
+		err := refresh(r, beans)
 		assert.Error(t, err).Matches("more than one \\* in collection")
 	})
 
@@ -390,7 +396,7 @@ func TestInjecting(t *testing.T) {
 			objectBean(&ZeroLogger{}).Name("biz").As[Logger](),
 			objectBean(&SimpleLogger{}).Name("biz").As[Logger](),
 		}
-		err := r.Refresh(extractBeans(beans))
+		err := refresh(r, beans)
 		assert.Error(t, err).Matches("found 2 beans")
 	})
 
@@ -402,7 +408,7 @@ func TestInjecting(t *testing.T) {
 			})),
 			objectBean(&ZeroLogger{}).Name("biz").As[Logger](),
 		}
-		err := r.Refresh(extractBeans(beans))
+		err := refresh(r, beans)
 		assert.Error(t, err).Matches("duplicate bean")
 	})
 
@@ -413,7 +419,7 @@ func TestInjecting(t *testing.T) {
 				Loggers []Logger `autowire:""`
 			})),
 		}
-		err := r.Refresh(extractBeans(beans))
+		err := refresh(r, beans)
 		assert.Error(t, err).Matches("no bean of type injecting.Logger is registered")
 	})
 
@@ -424,7 +430,7 @@ func TestInjecting(t *testing.T) {
 				Loggers []Logger `autowire:"sys"`
 			})),
 		}
-		err := r.Refresh(extractBeans(beans))
+		err := refresh(r, beans)
 		assert.Error(t, err).Matches("no bean")
 	})
 
@@ -438,7 +444,7 @@ func TestInjecting(t *testing.T) {
 				return errutil.Explain(nil, "init error")
 			}).As[Logger]().Name("sys"),
 		}
-		err := r.Refresh(extractBeans(beans))
+		err := refresh(r, beans)
 		assert.Error(t, err).Matches("init error")
 	})
 
@@ -449,7 +455,7 @@ func TestInjecting(t *testing.T) {
 				Loggers []Logger `autowire:"${"`
 			})),
 		}
-		err := r.Refresh(extractBeans(beans))
+		err := refresh(r, beans)
 		assert.Error(t, err).Matches("invalid syntax: unmatched braces in .*")
 	})
 
@@ -460,7 +466,7 @@ func TestInjecting(t *testing.T) {
 				Loggers []Logger `autowire:"*?,${"`
 			})),
 		}
-		err := r.Refresh(extractBeans(beans))
+		err := refresh(r, beans)
 		assert.Error(t, err).Matches("invalid syntax: unmatched braces in .*")
 	})
 
@@ -473,7 +479,7 @@ func TestInjecting(t *testing.T) {
 			objectBean(s),
 			objectBean(&SimpleLogger{}).As[Logger](),
 		}
-		err := r.Refresh(extractBeans(beans))
+		err := refresh(r, beans)
 		assert.That(t, err).Nil()
 		assert.That(t, s.Loggers).Equal([3]Logger{nil, nil, nil})
 	})
@@ -486,7 +492,7 @@ func TestInjecting(t *testing.T) {
 			),
 			provideBean(NewZeroLogger),
 		}
-		err := r.Refresh(extractBeans(beans))
+		err := refresh(r, beans)
 		assert.Error(t, err).Matches(`property "" is not set`)
 	})
 
@@ -503,7 +509,7 @@ func TestInjecting(t *testing.T) {
 			objectBean(&s),
 			provideBean(NewZeroLogger),
 		}
-		err := r.Refresh(extractBeans(beans))
+		err := refresh(r, beans)
 		assert.That(t, err).Nil()
 		assert.That(t, s.Logger).Equal((*ZeroLogger)(nil))
 	})
@@ -519,7 +525,7 @@ func TestInjecting(t *testing.T) {
 				return nil, errutil.Explain(nil, "init error")
 			}),
 		}
-		err := r.Refresh(extractBeans(beans))
+		err := refresh(r, beans)
 		assert.Error(t, err).Matches("init error")
 	})
 
@@ -538,7 +544,7 @@ func TestInjecting(t *testing.T) {
 				return nil, errutil.Explain(nil, "init error")
 			}),
 		}
-		err := r.Refresh(extractBeans(beans))
+		err := refresh(r, beans)
 		assert.That(t, err).Nil()
 		assert.That(t, s.Logger).Equal((*ZeroLogger)(nil))
 	})
@@ -550,13 +556,13 @@ func TestInjecting(t *testing.T) {
 				return nil, nil
 			}),
 		}
-		err := r.Refresh(extractBeans(beans))
+		err := refresh(r, beans)
 		assert.Error(t, err).Matches("wire .* returned nil")
 	})
 
 	t.Run("no beans", func(t *testing.T) {
 		r := New(flatten.NewProperties(nil))
-		err := r.Refresh(extractBeans(nil))
+		err := refresh(r, nil)
 		assert.That(t, err).Nil()
 	})
 
@@ -567,7 +573,7 @@ func TestInjecting(t *testing.T) {
 				Int int `value:"int"`
 			})),
 		}
-		err := r.Refresh(extractBeans(beans))
+		err := refresh(r, beans)
 		assert.Error(t, err).Matches("invalid syntax tag 'int'")
 	})
 
@@ -578,7 +584,7 @@ func TestInjecting(t *testing.T) {
 				ServiceConfig
 			})),
 		}
-		err := r.Refresh(extractBeans(beans))
+		err := refresh(r, beans)
 		assert.Error(t, err).Matches("property \"config.int\" is not set")
 	})
 
@@ -589,7 +595,7 @@ func TestInjecting(t *testing.T) {
 				ServiceConfig `value:"${svr}"`
 			})),
 		}
-		err := r.Refresh(extractBeans(beans))
+		err := refresh(r, beans)
 		assert.Error(t, err).Matches("property \"svr.config.int\" is not set")
 	})
 
@@ -603,7 +609,7 @@ func TestInjecting(t *testing.T) {
 				*Config `value:"${config}"`
 			}{}),
 		}
-		err := r.Refresh(extractBeans(beans))
+		err := refresh(r, beans)
 		assert.Error(t, err).Matches("target should be a value type")
 	})
 
@@ -614,9 +620,9 @@ func TestInjecting(t *testing.T) {
 				return errutil.Explain(nil, "destroy error")
 			}),
 		}
-		err := r.Refresh(extractBeans(beans))
+		err := refresh(r, beans)
 		assert.That(t, err).Nil()
-		r.Close()
+		r.Close(context.Background())
 	})
 
 	t.Run("map injection", func(t *testing.T) {
@@ -628,7 +634,7 @@ func TestInjecting(t *testing.T) {
 				Loggers map[string]CtxLogger `inject:"*"`
 			})),
 		}
-		err := r.Refresh(extractBeans(beans))
+		err := refresh(r, beans)
 		assert.That(t, err).Nil()
 	})
 
@@ -640,7 +646,7 @@ func TestInjecting(t *testing.T) {
 				Loggers map[int]CtxLogger `inject:"*"`
 			})),
 		}
-		err := r.Refresh(extractBeans(beans))
+		err := refresh(r, beans)
 		assert.Error(t, err).Matches("map key should be string")
 	})
 
@@ -656,7 +662,7 @@ func TestInjecting(t *testing.T) {
 			objectBean(z).Name("z").As[Logger](),
 			objectBean(s),
 		}
-		err := r.Refresh(extractBeans(beans))
+		err := refresh(r, beans)
 		assert.That(t, err).Nil()
 		assert.That(t, len(s.Loggers)).Equal(2)
 		assert.That(t, s.Loggers[0]).Equal(z)
@@ -788,7 +794,7 @@ func TestCircularBean(t *testing.T) {
 			objectBean(&B{}),
 			objectBean(&C{}),
 		}
-		err := r.Refresh(extractBeans(beans))
+		err := refresh(r, beans)
 		assert.That(t, err).Nil()
 		assert.That(t, s.A.B).Equal(s.B)
 		assert.That(t, s.B.C).Equal(s.C)
@@ -808,7 +814,7 @@ func TestCircularBean(t *testing.T) {
 			objectBean(&D{}),
 			provideBean(NewE, gs_arg.Index(1, gs_arg.Tag("?"))),
 		}
-		err := r.Refresh(extractBeans(beans))
+		err := refresh(r, beans)
 		assert.That(t, err).Nil()
 		assert.That(t, s.C.D).Equal(s.D)
 		assert.That(t, s.D.E).Equal(s.E)
@@ -822,7 +828,7 @@ func TestCircularBean(t *testing.T) {
 			objectBean(&F{}),
 			provideBean(NewG),
 		}
-		err := r.Refresh(extractBeans(beans))
+		err := refresh(r, beans)
 		assert.Error(t, err).Matches("circular autowire dependency detected")
 	})
 
@@ -833,7 +839,7 @@ func TestCircularBean(t *testing.T) {
 			objectBean(&I{}),
 			provideBean(NewJ),
 		}
-		err := r.Refresh(extractBeans(beans))
+		err := refresh(r, beans)
 		assert.Error(t, err).Nil()
 	})
 
@@ -850,7 +856,7 @@ func TestCircularBean(t *testing.T) {
 			objectBean(&I{}),
 			provideBean(NewJ),
 		}
-		err := r.Refresh(extractBeans(beans))
+		err := refresh(r, beans)
 		assert.That(t, err).Nil()
 		assert.That(t, s.H.i).Equal(s.I)
 		assert.That(t, s.I.J).Equal(s.J)
@@ -917,9 +923,9 @@ func TestDestroy(t *testing.T) {
 			}),
 			objectBean(&DestroyB{}).DestroyMethod("Destroy"),
 		}
-		err := r.Refresh(extractBeans(beans))
+		err := refresh(r, beans)
 		assert.That(t, err).Nil()
-		r.Close()
+		r.Close(context.Background())
 		assert.That(t, s.DestroyA.value == 1 || s.DestroyA.value == 2).True()
 		assert.That(t, s.DestroyB.value == 1 || s.DestroyB.value == 2).True()
 	})
@@ -939,9 +945,9 @@ func TestDestroy(t *testing.T) {
 			objectBean(&DestroyD{}),
 			objectBean(&DestroyE{}).DestroyMethod("Destroy"),
 		}
-		err := r.Refresh(extractBeans(beans))
+		err := refresh(r, beans)
 		assert.That(t, err).Nil()
-		r.Close()
+		r.Close(context.Background())
 		assert.That(t, s.DestroyC.value).Equal(1)
 		assert.That(t, s.DestroyE.value).Equal(2)
 	})
@@ -969,7 +975,7 @@ func TestDyncValue(t *testing.T) {
 		}, "sys")
 
 		beans := []*gs_bean.BeanDefinition{b1, b2}
-		err := r.Refresh(extractBeans(beans))
+		err := refresh(r, beans)
 		assert.That(t, err).Nil()
 		assert.That(t, r.props).Nil()
 
@@ -996,7 +1002,7 @@ func TestDyncValue(t *testing.T) {
 			objectBean(&DyncValue{}).Name("biz"),
 			objectBean(&SimpleLogger{}).Name("sys"),
 		}
-		err := r.Refresh(extractBeans(beans))
+		err := refresh(r, beans)
 		assert.That(t, err).Nil()
 		assert.That(t, r.props).NotNil()
 	})
@@ -1019,7 +1025,7 @@ func TestInjectionErrorFormat(t *testing.T) {
 	beans := []*gs_bean.BeanDefinition{cfg, svc}
 	roots, _ := extractBeans(beans)
 	r := New(flatten.NewProperties(nil))
-	err := r.Refresh(roots, beans)
+	err := r.Refresh(context.Background(), roots, beans)
 	assert.That(t, err).NotNil()
 
 	// The failure is reported as an InjectionError carrying the bean whose
@@ -1072,7 +1078,7 @@ func TestLazyType(t *testing.T) {
 			objectBean(target).Name("lazy_target"),
 		}
 		r := New(flatten.NewProperties(nil))
-		assert.Error(t, r.Refresh(extractBeans(beans))).Nil()
+		assert.Error(t, refresh(r, beans)).Nil()
 		assert.That(t, holder.Target.Get()).Equal(target)
 	})
 
@@ -1084,7 +1090,7 @@ func TestLazyType(t *testing.T) {
 			objectBean(target).Name("lazy_target"),
 		}
 		r := New(flatten.NewProperties(nil))
-		assert.Error(t, r.Refresh(extractBeans(beans))).Nil()
+		assert.Error(t, refresh(r, beans)).Nil()
 		got := holder.GetValue().Interface().(*lazyCtorHolder)
 		assert.That(t, got.Target.Get()).Equal(target)
 	})
@@ -1098,7 +1104,7 @@ func TestLazyType(t *testing.T) {
 			objectBean(target).Name("lazy_target"),
 		}
 		r := New(flatten.NewProperties(nil))
-		assert.Error(t, r.Refresh(roots, beans)).Nil()
+		assert.Error(t, r.Refresh(context.Background(), roots, beans)).Nil()
 		assert.That(t, target.N).Equal(7) // constructed (value tag applied) by resolution
 		assert.That(t, holder.Target.Get()).Equal(target)
 	})
@@ -1111,7 +1117,7 @@ func TestLazyType(t *testing.T) {
 			objectBean(b).Name("lazy_b"),
 		}
 		r := New(flatten.NewProperties(nil))
-		assert.Error(t, r.Refresh(extractBeans(beans))).Nil()
+		assert.Error(t, refresh(r, beans)).Nil()
 		assert.That(t, a.B.Get()).Equal(b)
 		assert.That(t, b.A.Get()).Equal(a)
 	})
@@ -1119,7 +1125,7 @@ func TestLazyType(t *testing.T) {
 	t.Run("missing target fails wiring", func(t *testing.T) {
 		beans := []*gs_bean.BeanDefinition{objectBean(&lazyFieldHolder{})}
 		r := New(flatten.NewProperties(nil))
-		err := r.Refresh(extractBeans(beans))
+		err := refresh(r, beans)
 		assert.That(t, err).NotNil()
 		assert.String(t, err.Error()).Contains("lazy dependency in field Target cannot be resolved")
 		assert.String(t, err.Error()).Contains("no bean")
@@ -1129,7 +1135,7 @@ func TestLazyType(t *testing.T) {
 		holder := &lazyNullableHolder{}
 		beans := []*gs_bean.BeanDefinition{objectBean(holder)}
 		r := New(flatten.NewProperties(nil))
-		assert.Error(t, r.Refresh(extractBeans(beans))).Nil()
+		assert.Error(t, refresh(r, beans)).Nil()
 		assert.That(t, holder.Target.Get()).Equal((*lazyTarget)(nil))
 	})
 }
@@ -1186,7 +1192,7 @@ func TestLazyTypeEdges(t *testing.T) {
 			objectBean(holder),
 			objectBean(target).Name("lazy_edge_target"),
 		}
-		assert.Error(t, newInjector().Refresh(extractBeans(beans))).Nil()
+		assert.Error(t, newInjector().Refresh(context.Background(), beans, beans)).Nil()
 		assert.That(t, holder.get()).Equal(target)
 	})
 
@@ -1197,14 +1203,14 @@ func TestLazyTypeEdges(t *testing.T) {
 			objectBean(holder),
 			objectBean(impl).Name("lazy_edge_svc").As[lazyEdgeSvc](),
 		}
-		assert.Error(t, newInjector().Refresh(extractBeans(beans))).Nil()
+		assert.Error(t, newInjector().Refresh(context.Background(), beans, beans)).Nil()
 		assert.That(t, holder.Target.Get()).Equal(lazyEdgeSvc(impl))
 	})
 
 	t.Run("self reference", func(t *testing.T) {
 		self := &lazyEdgeSelf{}
 		beans := []*gs_bean.BeanDefinition{objectBean(self).Name("lazy_edge_self")}
-		assert.Error(t, newInjector().Refresh(extractBeans(beans))).Nil()
+		assert.Error(t, newInjector().Refresh(context.Background(), beans, beans)).Nil()
 		assert.That(t, self.Me.Get()).Equal(self)
 	})
 
@@ -1215,13 +1221,13 @@ func TestLazyTypeEdges(t *testing.T) {
 			objectBean(holder),
 			objectBean(&lazyTarget{}).Name("lazy_target"),
 		}
-		assert.Error(t, newInjector().Refresh(extractBeans(beans))).Nil()
+		assert.Error(t, newInjector().Refresh(context.Background(), beans, beans)).Nil()
 		assert.That(t, holder.Target.IsSet()).True()
 	})
 
 	t.Run("non-bean target rejected", func(t *testing.T) {
 		beans := []*gs_bean.BeanDefinition{objectBean(&lazyEdgeBadTarget{})}
-		err := newInjector().Refresh(extractBeans(beans))
+		err := newInjector().Refresh(context.Background(), beans, beans)
 		assert.That(t, err).NotNil()
 		assert.String(t, err.Error()).Contains("is not a bean type")
 	})
@@ -1232,7 +1238,7 @@ func TestLazyTypeEdges(t *testing.T) {
 			objectBean(&lazyTarget{}).Name("lazy_target_a"),
 			objectBean(&lazyTarget{}).Name("lazy_target_b"),
 		}
-		err := newInjector().Refresh(extractBeans(beans))
+		err := newInjector().Refresh(context.Background(), beans, beans)
 		assert.That(t, err).NotNil()
 		assert.String(t, err.Error()).Contains("found 2 beans")
 	})
@@ -1242,7 +1248,7 @@ func TestLazyTypeEdges(t *testing.T) {
 			objectBean(&lazyStaleTag{}),
 			objectBean(&lazyTarget{}).Name("lazy_target"),
 		}
-		err := newInjector().Refresh(extractBeans(beans))
+		err := newInjector().Refresh(context.Background(), beans, beans)
 		assert.That(t, err).NotNil()
 		assert.String(t, err.Error()).Contains("lazy_target,lazy")
 		assert.String(t, err.Error()).Contains("no bean")
@@ -1251,7 +1257,7 @@ func TestLazyTypeEdges(t *testing.T) {
 	t.Run("constructor nullable", func(t *testing.T) {
 		holder := provideBean(NewLazyCtorHolder, gs_arg.Tag("?"))
 		beans := []*gs_bean.BeanDefinition{holder}
-		assert.Error(t, newInjector().Refresh(extractBeans(beans))).Nil()
+		assert.Error(t, newInjector().Refresh(context.Background(), beans, beans)).Nil()
 		got := holder.GetValue().Interface().(*lazyCtorHolder)
 		assert.That(t, got.Target.Get()).Equal((*lazyTarget)(nil))
 	})
@@ -1305,7 +1311,7 @@ func TestWiringDecisionLog(t *testing.T) {
 			objectBean(&FilterImpl{}).Name("my_filter").As[Filter](),
 			objectBean(&ReqFilter{}).Name("my_filter"),
 		}
-		assert.Error(t, r.Refresh(extractBeans(beans))).Nil()
+		assert.Error(t, refresh(r, beans)).Nil()
 		out := buf.String()
 
 		assert.String(t, out).Contains("wiring beans")
@@ -1343,7 +1349,7 @@ func TestWiringDecisionLog(t *testing.T) {
 			objectBean(&FilterImpl{}).Name("my_filter").As[Filter](),
 			objectBean(&FilterImpl{}).Name("my_filter").As[Filter](),
 		}
-		err := r.Refresh(extractBeans(beans))
+		err := refresh(r, beans)
 		assert.Error(t, err).Matches("found 2 beans")
 		out := buf.String()
 
@@ -1365,7 +1371,7 @@ func TestWiringDecisionLogLazyAndDependsOn(t *testing.T) {
 			holder,
 			objectBean(&lazyTarget{}).Name("lazy_target"),
 		}
-		assert.Error(t, New(flatten.NewProperties(nil)).Refresh(extractBeans(beans))).Nil()
+		assert.Error(t, New(flatten.NewProperties(nil)).Refresh(context.Background(), beans, beans)).Nil()
 
 		// The slot is resolved after the holder finished wiring, so the
 		// stack is empty by then; the owner must still point at the holder.
@@ -1381,7 +1387,7 @@ func TestWiringDecisionLogLazyAndDependsOn(t *testing.T) {
 			holder,
 			objectBean(&FilterImpl{}).Name("my_filter").As[Filter](),
 		}
-		assert.Error(t, New(flatten.NewProperties(nil)).Refresh(extractBeans(beans))).Nil()
+		assert.Error(t, New(flatten.NewProperties(nil)).Refresh(context.Background(), beans, beans)).Nil()
 
 		line := findLine(t, buf.String(), "depends on resolved", "owner=holder()", "bean_id=no_such_bean")
 		assert.String(t, line).Contains("beans=[]")
@@ -1422,7 +1428,7 @@ func TestInjectionErrorExplainMissing(t *testing.T) {
 		beans := []*gs_bean.BeanDefinition{newSvc(), db}
 		err := New(flatten.MapProperties(map[string]any{
 			"db": map[string]any{"enabled": "false"},
-		})).Refresh(extractBeans(beans))
+		})).Refresh(context.Background(), beans, beans)
 		assert.Error(t, err).Matches(`field DB: the bean mysql\(\) of type injecting\.explainDb is registered but disabled by condition OnProperty\(name=db\.enabled,havingValue=true\), property "db\.enabled" is "false"; satisfy the condition, or make this injection optional with the "\?" tag`)
 	})
 
@@ -1431,19 +1437,19 @@ func TestInjectionErrorExplainMissing(t *testing.T) {
 		db.SetStatus(gs_bean.StatusDeleted)
 		db.SetRejectedBy(gs_cond.OnProperty("db.enabled"))
 		beans := []*gs_bean.BeanDefinition{newSvc(), db}
-		err := New(flatten.NewProperties(nil)).Refresh(extractBeans(beans))
+		err := New(flatten.NewProperties(nil)).Refresh(context.Background(), beans, beans)
 		assert.Error(t, err).Matches(`the bean mysql\(\) of type injecting\.explainDb is registered but disabled by condition OnProperty\(name=db\.enabled\), property "db\.enabled" is unset`)
 	})
 
 	t.Run("wrong name", func(t *testing.T) {
 		beans := []*gs_bean.BeanDefinition{newSvc(), mysql(), postgres()}
-		err := New(flatten.NewProperties(nil)).Refresh(extractBeans(beans))
+		err := New(flatten.NewProperties(nil)).Refresh(context.Background(), beans, beans)
 		assert.Error(t, err).Matches(`no bean named "db" of type injecting\.explainDb is registered, the beans of this type are named \[mysql, postgres\]; use one of those names in the tag`)
 	})
 
 	t.Run("name exists but the type is not exported", func(t *testing.T) {
 		beans := []*gs_bean.BeanDefinition{newSvc(), objectBean(&explainMySQL{}).Name("db")}
-		err := New(flatten.NewProperties(nil)).Refresh(extractBeans(beans))
+		err := New(flatten.NewProperties(nil)).Refresh(context.Background(), beans, beans)
 		assert.Error(t, err).Matches(`the bean "db" \(\*injecting\.explainMySQL\) is registered but does not export injecting\.explainDb; add \.As\[injecting\.explainDb\]\(\) to its definition`)
 	})
 
@@ -1454,7 +1460,7 @@ func TestInjectionErrorExplainMissing(t *testing.T) {
 		beans := []*gs_bean.BeanDefinition{newSvc(), db}
 		err := New(flatten.MapProperties(map[string]any{
 			"db": map[string]any{"enabled": "true"},
-		})).Refresh(extractBeans(beans))
+		})).Refresh(context.Background(), beans, beans)
 		assert.Error(t, err).Matches(`disabled by condition Not\(OnProperty\(name=db\.enabled\)\), property "db\.enabled" is "true"`)
 	})
 
@@ -1464,7 +1470,7 @@ func TestInjectionErrorExplainMissing(t *testing.T) {
 		server.SetRejectedBy(gs_cond.OnBeanID(gs.BeanID{Type: reflect.TypeFor[*explainPostgres]()}))
 		beans := []*gs_bean.BeanDefinition{newSvc(), server}
 		err := New(flatten.NewProperties(nil)).
-			Refresh(extractBeans(beans))
+			Refresh(context.Background(), beans, beans)
 		assert.Error(t, err).Matches(`the bean server\(\) of type injecting\.explainDb is registered but disabled by condition OnBean\(selector=\{Type:\*injecting\.explainPostgres\}\), and no bean of type \*injecting\.explainPostgres is registered; satisfy the condition`)
 	})
 
@@ -1473,7 +1479,7 @@ func TestInjectionErrorExplainMissing(t *testing.T) {
 			DB explainDb `autowire:""`
 		}{}).Name("svc")
 		beans := []*gs_bean.BeanDefinition{svc, mysql(), postgres()}
-		err := New(flatten.NewProperties(nil)).Refresh(extractBeans(beans))
+		err := New(flatten.NewProperties(nil)).Refresh(context.Background(), beans, beans)
 		assert.Error(t, err).Matches(`cannot wire bean svc\(\): field DB: found 2 beans of type injecting\.explainDb: \[mysql\(\), postgres\(\)\]; register them under conditions so that only one is active, or name the one you want in the tag`)
 	})
 }

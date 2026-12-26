@@ -43,33 +43,15 @@ import (
 	"dubbo.apache.org/dubbo-go/v3/server"
 	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/cloud/smoke"
-	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	StarterDubbo "go-spring.org/starter-dubbo"
 	greet "go-spring.org/starter-dubbo/examples/multi-server-different-routes/idl/proto"
 )
 
-const (
-	triAddr   = "127.0.0.1:20000"
-	dubboAddr = "127.0.0.1:20001"
-	// echoInterface is the classic-Dubbo interface name. In non-IDL mode the
-	// provider publishes under this name and the consumer dials it by the same
-	// string, which is what a Java consumer would use.
-	echoInterface = "com.example.EchoService"
-)
-
-// smokeClient is the starter's *client.Client, captured when the container
-// wires the bean below. smoke.Main starts the check before wiring completes, so
-// dialClient waits for it. Exporting the bean as a Rooter is what makes an
-// otherwise uninjected bean get built at all.
-var smokeClient *client.Client
-
-type clientRef struct{}
-
-func dialClient() *client.Client {
-	smoke.Until(func() bool { return smokeClient != nil }, 30*time.Second, "starter client bean to be wired")
-	return smokeClient
-}
+// echoInterface is the classic-Dubbo interface name. In non-IDL mode the
+// provider publishes under this name and the consumer dials it by the same
+// string, which is what a Java consumer would use.
+const echoInterface = "com.example.EchoService"
 
 func init() {
 	// Two Server beans, each owning one server's services. A bean only serves
@@ -77,11 +59,6 @@ func init() {
 	// registration.
 	gs.Provide(func(asm *StarterDubbo.Assembly) StarterDubbo.Server { return &triServer{asm: asm} }).Name("tri")
 	gs.Provide(func(asm *StarterDubbo.Assembly) StarterDubbo.Server { return &dubboServer{asm: asm} }).Name("dubbo")
-
-	gs.Provide(func(cli *client.Client) *clientRef {
-		smokeClient = cli
-		return &clientRef{}
-	}).As[gs.Rooter]()
 }
 
 // triServer registers the triple service on a server built by
@@ -140,18 +117,22 @@ func (p *EchoProvider) Echo(_ context.Context, name string) (string, error) {
 func (p *EchoProvider) Reference() string { return echoInterface }
 
 func main() {
-	smoke.Main(func() {
-		runTest()
-	}, "Follow the README commands in another terminal.")
+	smoke.Run(runTest, "Follow the README commands in another terminal.")
 }
 
 // runTest calls both servers through their own protocol and asserts the
 // replies, proving the two beans were built on one instance and both serve.
-func runTest() {
-	ctx := log.RootFields()
+//
+// It is given the starter's client bean and the addresses of the
+// spring.dubbo.server.tri and spring.dubbo.server.dubbo entries.
+func runTest(ctx context.Context, ts *struct {
+	Client    *client.Client `autowire:""`
+	TriAddr   string         `value:"${spring.dubbo.server.tri.addr}"`
+	DubboAddr string         `value:"${spring.dubbo.server.dubbo.addr}"`
+}) {
 
 	// Triple server: the generated stub, dialing the address directly.
-	triSvc, err := greet.NewGreetService(dialClient(), client.WithURL(triAddr))
+	triSvc, err := greet.NewGreetService(ts.Client, client.WithURL(ts.TriAddr))
 	if err != nil {
 		smoke.Fail("create greet service: %v", err)
 	}
@@ -181,8 +162,8 @@ func runTest() {
 
 	// Classic dubbo server: the URL names the protocol, the consumer dials the
 	// interface by its Java-style name and calls the reflected method.
-	conn, err := dialClient().Dial(echoInterface,
-		client.WithURL("dubbo://"+dubboAddr),
+	conn, err := ts.Client.Dial(echoInterface,
+		client.WithURL("dubbo://"+ts.DubboAddr),
 		client.WithProtocolDubbo(),
 	)
 	if err != nil {
@@ -196,5 +177,4 @@ func runTest() {
 		smoke.Fail("dubbo reply: got %q want %q", reply, want)
 	}
 	fmt.Println("dubbo:", reply)
-
 }

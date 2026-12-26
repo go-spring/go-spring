@@ -114,3 +114,8 @@ func mustLbManager(t *testing.T) *loadbalance.Manager {
 	}
 	return loadbalance.NewManager(loadbalance.NewFactory([]loadbalance.Provider{loadbalance.NewBuiltinProvider()}), obs, loadbalance.ManagerConfig{})
 }
+
+func TestServiceLabelRedactsURI(t *testing.T) {
+	c := Config{URI: "mongodb://u:secret@127.0.0.1:27017/db"}
+	assert.String(t, serviceLabel(c)).Equal("mongodb:mongodb://u:xxxxx@127.0.0.1:27017/db")
+}

@@ -20,12 +20,13 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"net"
 	"net/http"
 	"os"
 
-	"go-spring.org/spring/gs"
+	"go-spring.org/cloud/smoke"
 	_ "go-spring.org/starter-discovery-nacos"
 )
 
@@ -48,7 +49,7 @@ func main() {
 	}()
 	fmt.Println("HTTP_LISTENING", addr)
 
-	// The discovery starter's registration server publishes this instance once
-	// the application is ready and deregisters it on SIGTERM.
-	gs.Run()
+	// Nothing to assert here, the consumer calls this provider. Block until
+	// the application stops, so that Main keeps it running.
+	smoke.Run(func(ctx context.Context) { <-ctx.Done() }, "Resolves, picks, and calls a real HTTP backend.")
 }

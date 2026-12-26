@@ -21,7 +21,6 @@ import (
 	"errors"
 	"sync"
 
-	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	"go-spring.org/stdlib/errutil"
 	"go.opentelemetry.io/otel"
@@ -50,8 +49,9 @@ const (
 // instead.
 type Observer interface {
 	// Submit records one Pool.Submit outcome. instance names the pool and
-	// status is ok|overload|closed|error.
-	Submit(instance, status string)
+	// status is ok|overload|closed|error. ctx is the submitting call's
+	// context, the one the record is attributed to.
+	Submit(ctx context.Context, instance, status string)
 
 	// ObserveStats registers read as the source of one pool's state gauges,
 	// labelled with instance. The pool releases nothing: a registration is
@@ -90,8 +90,9 @@ var statInstruments = []statInstrument{
 }
 
 // NewOTelObserver resolves the package's OTel instruments and returns the
-// default OTel-backed [Observer].
-func NewOTelObserver() (Observer, error) {
+// default OTel-backed observer. The concrete type is returned so that the
+// bean can be exported as [Observer] and as gs.PreStopper.
+func NewOTelObserver() (*otelObserver, error) {
 	m := otel.Meter(componentName)
 	o := &otelObserver{
 		meter:  m,
@@ -132,8 +133,8 @@ type otelObserver struct {
 
 var _ gs.PreStopper = (*otelObserver)(nil)
 
-func (o *otelObserver) Submit(instance, status string) {
-	o.submits.Add(log.RootFields(), 1, metric.WithAttributes(
+func (o *otelObserver) Submit(ctx context.Context, instance, status string) {
+	o.submits.Add(ctx, 1, metric.WithAttributes(
 		attribute.String("instance", instance),
 		attribute.String("status", status),
 	))

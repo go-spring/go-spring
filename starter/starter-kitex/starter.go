@@ -17,6 +17,8 @@
 package StarterKitex
 
 import (
+	"context"
+
 	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/log"
 	"go-spring.org/spring/conf"
@@ -41,7 +43,7 @@ func init() {
 	// named "kitex" and exported so the application never wires the server
 	// lifecycle itself. A process with no kitex configuration registers no
 	// beans.
-	gs.Module(gs.OnProperty("spring.kitex"), func(r gs.BeanProvider, p flatten.Storage) error {
+	gs.Module(gs.OnProperty("spring.kitex"), func(ctx context.Context, r gs.BeanProvider, p flatten.Storage) error {
 		var c Config
 		if err := conf.Bind(p, &c, "${spring.kitex}"); err != nil {
 			return err

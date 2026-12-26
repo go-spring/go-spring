@@ -10,7 +10,7 @@ second instance, no middleware beyond one header, no TLS.
 
 `check.sh` runs the example in-process: one server bean (`api`) built from `spring.echo.api` and a
 `Server` bean that mounts `/echo/:name` and `/greet` on `Instance.Echo`. The assertions cover
-both routes; the script then requires the `SMOKE OK` marker and confirms the listener was released.
+both routes; the script then requires a zero exit and confirms the listener was released.
 
 ## Features
 
@@ -57,6 +57,6 @@ Press Ctrl+C to stop the service after verification.
 ```
 
 `check.sh` builds and runs the example through `scripts/smoke/lib.sh`. The example self-asserts
-every feature above with `smoke.Main` and prints `SMOKE OK` at the end; `check.sh` requires that
-marker, then verifies that port 8002 no longer accepts connections after the graceful exit. Exit
+every feature above with `smoke.Run` and prints `SMOKE OK` at the end; `check.sh` requires a
+zero exit, then verifies that port 8002 no longer accepts connections after the graceful exit. Exit
 code 0 means pass. No external service is needed.

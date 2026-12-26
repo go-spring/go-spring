@@ -119,7 +119,8 @@ func (e *Executor) Run(ctx context.Context, sig gs.ReadySignal) error {
 	}
 	go func() {
 		<-ctx.Done()
-		_ = e.srv.Shutdown(log.RootFields())
+		// ctx is already done here; the shutdown itself needs one that is not.
+		_ = e.srv.Shutdown(context.WithoutCancel(ctx))
 	}()
 	err = e.srv.Serve(ln)
 	if errutil.IsServerClosed(err) {

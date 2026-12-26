@@ -31,9 +31,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
-	"net/http"
-	"strings"
 	"time"
 
 	"dubbo.apache.org/dubbo-go/v3/client"
@@ -41,35 +38,18 @@ import (
 	"dubbo.apache.org/dubbo-go/v3/protocol/triple/triple_protocol"
 	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/cloud/smoke"
-	"go-spring.org/log"
+	"go-spring.org/cloud/smoke/metrics"
+	"go-spring.org/cloud/smoke/telemetry"
 	"go-spring.org/spring/gs"
 	StarterDubbo "go-spring.org/starter-dubbo"
 	greet "go-spring.org/starter-dubbo/examples/observability-config/idl/proto"
 )
-
-// smokeClient is the starter's *client.Client, captured when the container
-// wires the bean below. smoke.Main starts the check before wiring completes, so
-// dialClient waits for it. Exporting the bean as a Rooter is what makes an
-// otherwise uninjected bean get built at all.
-var smokeClient *client.Client
-
-type clientRef struct{}
-
-func dialClient() *client.Client {
-	smoke.Until(func() bool { return smokeClient != nil }, 30*time.Second, "starter client bean to be wired")
-	return smokeClient
-}
 
 func init() {
 	// The starter registers no service: the Server bean named after the entry
 	// registers the example's. Metrics and tracing come from conf/dubbogo.yaml, so this file
 	// contains no instance option at all.
 	gs.Provide(func(asm *StarterDubbo.Assembly) StarterDubbo.Server { return &apiServer{asm: asm} }).Name("observe")
-
-	gs.Provide(func(cli *client.Client) *clientRef {
-		smokeClient = cli
-		return &clientRef{}
-	}).As[gs.Rooter]()
 }
 
 // apiServer registers this example's services on a server built by
@@ -103,24 +83,30 @@ func (p *GreetProvider) Greet(_ context.Context, req *greet.GreetRequest) (*gree
 	return &greet.GreetResponse{Greeting: "Hello, " + req.Name + "!"}, nil
 }
 
-const (
-	serverAddr = "127.0.0.1:20010"
-	// metricsURL matches metrics.port in conf/dubbogo.yaml.
-	metricsURL = "http://127.0.0.1:9091/metrics"
-)
+// metricsURL matches metrics.port in conf/dubbogo.yaml.
+const metricsURL = "http://127.0.0.1:9091/metrics"
 
 func main() {
-	smoke.Main(func() {
-		runTest()
-	}, "Follow the README commands in another terminal.")
+	smoke.Run(runTest, "Follow the README commands in another terminal.")
 }
 
 // runTest makes four calls — three succeeding, one refused — then asserts the
 // RPC metrics the filters recorded, and flushes the trace exporter so
 // check.sh can assert the span output after the process exits.
-func runTest() {
-	ctx := log.RootFields()
-	svc := dial()
+//
+// It is given the starter's client bean and the address of the
+// spring.dubbo.server.observe entry.
+func runTest(ctx context.Context, ts *struct {
+	Client     *client.Client `autowire:""`
+	ServerAddr string         `value:"${spring.dubbo.server.observe.addr}"`
+}) {
+	// A direct reference for the entry's address on the starter's client. The
+	// client is built on the instance, so it inherits the file's metrics and
+	// tracing switches; the reference needs no observability options.
+	svc, err := greet.NewGreetService(ts.Client, client.WithURL(ts.ServerAddr))
+	if err != nil {
+		smoke.Fail("create greet service for %s: %v", ts.ServerAddr, err)
+	}
 
 	// The first call retries until the server answers, so the smoke test does
 	// not depend on a fixed startup sleep.
@@ -136,22 +122,24 @@ func runTest() {
 	}
 	fmt.Println("calls: three succeeded, one was refused")
 
-	// The metrics collector consumes a channel asynchronously, so scrape until
-	// the counters appear.
-	body := waitMetrics(5 * time.Second)
-	if strings.TrimSpace(body) == "" {
-		smoke.Fail("metrics: %s returned an empty body", metricsURL)
+	// The metrics collector consumes a channel asynchronously, so wait until
+	// a counter shows up, then read the page and assert on it.
+	if err := telemetry.AssertMetrics(metricsURL, "dubbo_provider_requests_total"); err != nil {
+		smoke.Fail("metrics: %v", err)
 	}
-	for _, want := range []string{
+	body := smoke.Get(metricsURL).Body
+	for _, name := range []string{
 		"dubbo_provider_requests_total",
 		"dubbo_provider_requests_succeed_total",
 		"dubbo_provider_requests_failed_total",
 		"dubbo_consumer_requests_total",
-		`interface="greet.GreetService"`,
 	} {
-		if !strings.Contains(body, want) {
-			smoke.Fail("metrics: %s does not contain %s\n%s", metricsURL, want, body)
+		if !metrics.Has(body, name, nil) {
+			smoke.Fail("metrics: %s does not expose %s\n%s", metricsURL, name, body)
 		}
+	}
+	if !metrics.Has(body, "dubbo_provider_requests_total", map[string]string{"interface": "greet.GreetService"}) {
+		smoke.Fail("metrics: provider requests carry no interface=\"greet.GreetService\" label\n%s", body)
 	}
 	fmt.Println("metrics: provider and consumer counters carry the Greet calls and the refused call")
 
@@ -160,18 +148,6 @@ func runTest() {
 	// name in this process's output.
 	extension.GetTraceShutdownCallback()()
 	fmt.Println("tracing: stdout exporter flushed the client and server spans")
-
-}
-
-// dial creates a direct reference for serverAddr on the starter's client. The
-// client is built on the instance, so it inherits the file's metrics and
-// tracing switches; the reference needs no observability options.
-func dial() greet.GreetService {
-	svc, err := greet.NewGreetService(dialClient(), client.WithURL(serverAddr))
-	if err != nil {
-		smoke.Fail("create greet service for %s: %v", serverAddr, err)
-	}
-	return svc
 }
 
 // call retries until the server answers, bounded to 5s.
@@ -183,40 +159,4 @@ func call(svc greet.GreetService, ctx context.Context, req *greet.GreetRequest) 
 		return err
 	}, 5*time.Second, "call "+req.Name)
 	return rsp
-}
-
-// waitMetrics scrapes metricsURL until its body holds the RPC counters or the
-// deadline passes; the last body is returned either way for the caller to
-// assert against.
-func waitMetrics(timeout time.Duration) string {
-	start := time.Now()
-	var body string
-	var err error
-	for {
-		body, err = getBody(metricsURL)
-		if err == nil && strings.Contains(body, "dubbo_provider_requests_total") {
-			return body
-		}
-		if time.Since(start) > timeout {
-			if err != nil {
-				smoke.Fail("GET %s: %v", metricsURL, err)
-			}
-			return body
-		}
-		time.Sleep(100 * time.Millisecond)
-	}
-}
-
-// getBody does GET on url and returns the response body.
-func getBody(url string) (string, error) {
-	resp, err := http.Get(url) //nolint:gosec // the example dials its own endpoint
-	if err != nil {
-		return "", err
-	}
-	defer func() { _ = resp.Body.Close() }()
-	body, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return "", err
-	}
-	return string(body), nil
 }

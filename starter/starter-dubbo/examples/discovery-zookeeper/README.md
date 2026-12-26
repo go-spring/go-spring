@@ -88,7 +88,7 @@ already defined`.
 - `conf/app.properties`: the one server entry
 - `conf/dubbogo.yaml`: the native dubbo-go config (application name and ZooKeeper registry)
 - `docker-compose.yml`: ZooKeeper only, with an `ruok` health check
-- `check.sh`: starts ZooKeeper through `scripts/smoke/lib.sh`, runs the example, requires `SMOKE OK`
+- `check.sh`: starts ZooKeeper through `scripts/smoke/lib.sh`, runs the example, requires a zero exit
 
 ## Configuration
 
@@ -126,5 +126,5 @@ GOWORK=off ./check.sh
 ```
 
 `check.sh` requires docker, starts ZooKeeper, waits for its health check, runs the example, and
-requires the `SMOKE OK` marker. The compose project is torn down on exit. Exit code 0 means pass;
+requires a zero exit. The compose project is torn down on exit. Exit code 0 means pass;
 without docker the script skips gracefully.

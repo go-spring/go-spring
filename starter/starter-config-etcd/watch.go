@@ -169,9 +169,7 @@ func watchLoop(wctx context.Context, cli etcdClient, cs configSource, optional b
 			log.Int("mod_revision", rev))...)
 		log.Info(ctx, starterTag, "etcd key changed, triggering refresh")
 
-		err := conf.Refresh(ctx, func(ctx context.Context) error {
-			return gs.RefreshProperties(ctx)
-		})
+		err := conf.Refresh(ctx, gs.RefreshProperties)
 		tracker.Triggered(cs.display, err)
 	}
 

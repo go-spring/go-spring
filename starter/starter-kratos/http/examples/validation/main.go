@@ -27,7 +27,6 @@ import (
 	"net/http"
 	"strings"
 	"sync/atomic"
-	"time"
 
 	"github.com/go-kratos/kratos/v2/errors"
 	khttp "github.com/go-kratos/kratos/v2/transport/http"
@@ -36,8 +35,6 @@ import (
 	"go-spring.org/spring/gs"
 	StarterKratosHTTP "go-spring.org/starter-kratos/http"
 )
-
-const addr = "127.0.0.1:18221"
 
 // Request is the validated payload.
 type Request struct {
@@ -94,28 +91,30 @@ func (d *apiServer) Build(ctx context.Context, _ string, config StarterKratosHTT
 }
 
 func main() {
-	smoke.Main(func() {
-		runTest()
-	}, "curl -i -X POST -d '{\"name\":\"world\",\"age\":30}' http://127.0.0.1:18221/greet")
+	smoke.Run(runTest, "curl -i -X POST -d '{\"name\":\"world\",\"age\":30}' http://127.0.0.1:18221/greet")
 }
 
-func runTest() {
-	smoke.WaitReady("http://"+addr, 8*time.Second)
+// The parameter is what the self-test is given: the address the
+// spring.kratos-http.api entry listens on.
+func runTest(ctx context.Context, ts *struct {
+	Addr string `value:"${spring.kratos-http.api.addr}"`
+}) {
+	base := "http://" + ts.Addr
 
 	// One valid request reaches the business path.
-	resp := smoke.Post("http://"+addr+"/greet", "application/json", `{"name":"world","age":30}`).
+	resp := smoke.Post(base+"/greet", "application/json", `{"name":"world","age":30}`).
 		AssertStatus(http.StatusOK).
 		AssertBody("Hello, world (age 30)")
 	fmt.Println("valid request:", resp.Body)
 
 	// Three invalid requests are rejected before the business counter.
 	for _, body := range []string{`{}`, `{"name":"world","age":0}`, `{"name":`} {
-		smoke.Post("http://"+addr+"/greet", "application/json", body).AssertStatus(http.StatusBadRequest)
+		smoke.Post(base+"/greet", "application/json", body).AssertStatus(http.StatusBadRequest)
 	}
 	fmt.Println("three invalid requests arrived as 400")
 
 	// Only the valid request incremented the business counter.
-	stats := smoke.Get("http://" + addr + "/stats").AssertStatus(http.StatusOK).AssertBody("handled=1")
+	stats := smoke.Get(base + "/stats").AssertStatus(http.StatusOK).AssertBody("handled=1")
 	fmt.Println("stats:", stats.Body)
 
 }

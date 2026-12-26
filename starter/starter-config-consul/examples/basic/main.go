@@ -28,8 +28,8 @@
 package main
 
 import (
+	"context"
 	"fmt"
-	"time"
 
 	"github.com/hashicorp/consul/api"
 	"go-spring.org/cloud/smoke"
@@ -48,18 +48,23 @@ const (
 // Pool is the bean under test. It is registered as a root object so the
 // container creates it eagerly and binds its gs.Dync[PoolConfig] field.
 func main() {
-	poolBean := gs.Provide(&Pool{}).As[gs.Rooter]()
-	pool := poolBean.Interface().(*Pool)
+	pool := &Pool{}
 	// Print on every change so a manual run (-manual) can watch the hot-reload
 	// happen; the self-test reads the field directly.
-	pool.Cfg.OnChanged(func(newVal, oldVal PoolConfig) {
+	pool.Cfg.OnChanged(func(ctx context.Context, newVal, oldVal PoolConfig) {
 		fmt.Printf("pool config: %+v -> %+v\n", oldVal, newVal)
 	})
+	gs.Provide(pool).As[gs.Rooter]()
 
-	smoke.Main(func() {
-		time.Sleep(500 * time.Millisecond)
-		runPoolTest(pool, publish)
-	}, "Follow the README commands in another terminal.")
+	smoke.Run(runTest, "Follow the README commands in another terminal.")
+}
+
+// runTest drives the pool through the hot-reload scenario in poolflow.go,
+// publishing each config to the Consul KV path.
+func runTest(ctx context.Context, ts *struct {
+	Pool *Pool `autowire:""`
+}) {
+	runPoolTest(ts.Pool, publish)
 }
 
 // publish writes the pool.* properties to the Consul KV path.

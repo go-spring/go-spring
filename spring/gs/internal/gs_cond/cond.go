@@ -29,6 +29,7 @@
 package gs_cond
 
 import (
+	"context"
 	"fmt"
 	"strings"
 
@@ -42,7 +43,7 @@ import (
 // This allows defining a custom condition that is evaluated at runtime
 // based on the provided function.
 type onFunc struct {
-	fn    func(ctx gs.ConditionContext) (bool, error)
+	fn    func(ctx context.Context, cc gs.ConditionContext) (bool, error)
 	desc  string       // What the condition checks, printed by a diagnosis
 	inner gs.Condition // The condition fn stands for, when there is one
 }
@@ -50,13 +51,13 @@ type onFunc struct {
 // OnFunc creates a condition that evaluates using the provided custom function.
 // desc says what the function checks; a wiring error prints it when the
 // condition disables a bean, so it must name the rule, not the implementation.
-func OnFunc(desc string, fn func(ctx gs.ConditionContext) (bool, error)) gs.Condition {
+func OnFunc(desc string, fn func(ctx context.Context, cc gs.ConditionContext) (bool, error)) gs.Condition {
 	return OnFuncFor(desc, nil, fn)
 }
 
 // OnFuncFor is [OnFunc] for a function that stands in for another condition:
 // inner is what fn evaluates, read for the properties it depends on.
-func OnFuncFor(desc string, inner gs.Condition, fn func(ctx gs.ConditionContext) (bool, error)) gs.Condition {
+func OnFuncFor(desc string, inner gs.Condition, fn func(ctx context.Context, cc gs.ConditionContext) (bool, error)) gs.Condition {
 	if desc == "" {
 		panic("condition description cannot be empty")
 	}
@@ -67,8 +68,8 @@ func OnFuncFor(desc string, inner gs.Condition, fn func(ctx gs.ConditionContext)
 }
 
 // Matches executes the wrapped function to determine if the condition is satisfied.
-func (c *onFunc) Matches(ctx gs.ConditionContext) (bool, error) {
-	ok, err := c.fn(ctx)
+func (c *onFunc) Matches(ctx context.Context, cc gs.ConditionContext) (bool, error) {
+	ok, err := c.fn(ctx, cc)
 	if err != nil {
 		return false, MatchErr(err, c)
 	}
@@ -117,18 +118,18 @@ func (c *onProperty) HavingValue(s string) PropertyCondition {
 }
 
 // Matches evaluates the condition based on the property's existence and value.
-func (c *onProperty) Matches(ctx gs.ConditionContext) (bool, error) {
+func (c *onProperty) Matches(ctx context.Context, cc gs.ConditionContext) (bool, error) {
 
 	if c.havingValue == nil {
-		if ctx.Has(c.name) {
+		if cc.Has(ctx, c.name) {
 			return true, nil
 		}
 		return c.matchIfMissing, nil
 	}
 
-	val, ok := ctx.Prop(c.name)
+	val, ok := cc.Prop(ctx, c.name)
 	if !ok {
-		if ctx.Has(c.name) {
+		if cc.Has(ctx, c.name) {
 			err := errutil.Explain(nil, "property %s is not a leaf node", c.name)
 			return false, MatchErr(err, c)
 		}
@@ -184,8 +185,8 @@ func OnBeanID(beanID gs.BeanID) gs.Condition {
 }
 
 // Matches checks if there is at least one matching bean in the context.
-func (c *onBean) Matches(ctx gs.ConditionContext) (bool, error) {
-	beans, err := ctx.Find(c.beanID)
+func (c *onBean) Matches(ctx context.Context, cc gs.ConditionContext) (bool, error) {
+	beans, err := cc.Find(ctx, c.beanID)
 	if err != nil {
 		return false, MatchErr(err, c)
 	}
@@ -217,8 +218,8 @@ func OnMissingBeanID(beanID gs.BeanID) gs.Condition {
 }
 
 // Matches returns true if no beans matching the selector are found.
-func (c *onMissingBean) Matches(ctx gs.ConditionContext) (bool, error) {
-	beans, err := ctx.Find(c.beanID)
+func (c *onMissingBean) Matches(ctx context.Context, cc gs.ConditionContext) (bool, error) {
+	beans, err := cc.Find(ctx, c.beanID)
 	if err != nil {
 		return false, MatchErr(err, c)
 	}
@@ -250,8 +251,8 @@ func OnSingleBeanID(beanID gs.BeanID) gs.Condition {
 }
 
 // Matches returns true if exactly one bean matching the selector is found.
-func (c *onSingleBean) Matches(ctx gs.ConditionContext) (bool, error) {
-	beans, err := ctx.Find(c.beanID)
+func (c *onSingleBean) Matches(ctx context.Context, cc gs.ConditionContext) (bool, error) {
+	beans, err := cc.Find(ctx, c.beanID)
 	if err != nil {
 		return false, MatchErr(err, c)
 	}
@@ -277,8 +278,8 @@ func OnExpression(expression string) gs.Condition {
 }
 
 // Matches resolves and evaluates the expression against the condition context.
-func (c *onExpression) Matches(ctx gs.ConditionContext) (bool, error) {
-	input, values, err := resolveExpression(c.expression, ctx)
+func (c *onExpression) Matches(ctx context.Context, cc gs.ConditionContext) (bool, error) {
+	input, values, err := resolveExpression(ctx, c.expression, cc)
 	if err != nil {
 		return false, MatchErr(err, c)
 	}
@@ -295,7 +296,7 @@ func (c *onExpression) String() string {
 
 // resolveExpression replaces ${name} references outside string literals with
 // generated variables and returns the values to bind for them.
-func resolveExpression(expression string, ctx gs.ConditionContext) (string, map[string]any, error) {
+func resolveExpression(ctx context.Context, expression string, cc gs.ConditionContext) (string, map[string]any, error) {
 	var b strings.Builder
 	values := map[string]any{}
 	names := map[string]string{}
@@ -340,9 +341,9 @@ func resolveExpression(expression string, ctx gs.ConditionContext) (string, map[
 		}
 		varName, ok := names[name]
 		if !ok {
-			val, ok := ctx.Prop(name)
+			val, ok := cc.Prop(ctx, name)
 			if !ok {
-				if ctx.Has(name) {
+				if cc.Has(ctx, name) {
 					return "", nil, errutil.Explain(nil, "property %s is not a leaf node", name)
 				}
 				return "", nil, errutil.Explain(nil, "property %q referenced by expression is missing", name)
@@ -373,8 +374,8 @@ func Not(c gs.Condition) gs.Condition {
 }
 
 // Matches evaluates the wrapped condition and returns its negation.
-func (c *onNot) Matches(ctx gs.ConditionContext) (bool, error) {
-	ok, err := c.c.Matches(ctx)
+func (c *onNot) Matches(ctx context.Context, cc gs.ConditionContext) (bool, error) {
+	ok, err := c.c.Matches(ctx, cc)
 	if err != nil {
 		return false, MatchErr(err, c)
 	}
@@ -408,9 +409,9 @@ func Or(conditions ...gs.Condition) gs.Condition {
 }
 
 // Matches evaluates all conditions and returns true if at least one is satisfied.
-func (g *onOr) Matches(ctx gs.ConditionContext) (bool, error) {
+func (g *onOr) Matches(ctx context.Context, cc gs.ConditionContext) (bool, error) {
 	for _, c := range g.conditions {
-		if ok, err := c.Matches(ctx); err != nil {
+		if ok, err := c.Matches(ctx, cc); err != nil {
 			return false, MatchErr(err, g)
 		} else if ok {
 			return true, nil
@@ -438,9 +439,9 @@ func And(conditions ...gs.Condition) gs.Condition {
 }
 
 // Matches evaluates all conditions and returns true only if all are satisfied.
-func (g *onAnd) Matches(ctx gs.ConditionContext) (bool, error) {
+func (g *onAnd) Matches(ctx context.Context, cc gs.ConditionContext) (bool, error) {
 	for _, c := range g.conditions {
-		ok, err := c.Matches(ctx)
+		ok, err := c.Matches(ctx, cc)
 		if err != nil {
 			return false, MatchErr(err, g)
 		} else if !ok {
@@ -470,9 +471,9 @@ func None(conditions ...gs.Condition) gs.Condition {
 }
 
 // Matches evaluates all conditions and returns true only if all are false.
-func (g *onNone) Matches(ctx gs.ConditionContext) (bool, error) {
+func (g *onNone) Matches(ctx context.Context, cc gs.ConditionContext) (bool, error) {
 	for _, c := range g.conditions {
-		if ok, err := c.Matches(ctx); err != nil {
+		if ok, err := c.Matches(ctx, cc); err != nil {
 			return false, MatchErr(err, g)
 		} else if ok {
 			return false, nil
@@ -497,13 +498,13 @@ func MatchErr(err error, c gs.Condition) error {
 // c, c itself included, in the form `property "k" is "v"` or `property "k" is
 // unset`. A compound condition (Not/Or/And/None) lists one entry per property
 // condition it holds.
-func PropertyValues(c gs.Condition, ctx gs.ConditionContext) []string {
+func PropertyValues(ctx context.Context, c gs.Condition, cc gs.ConditionContext) []string {
 	var values []string
 	var walk func(gs.Condition)
 	walk = func(c gs.Condition) {
 		switch x := c.(type) {
 		case *onProperty:
-			if v, ok := ctx.Prop(x.name); ok {
+			if v, ok := cc.Prop(ctx, x.name); ok {
 				values = append(values, fmt.Sprintf("property %q is %q", x.name, v))
 			} else {
 				values = append(values, fmt.Sprintf("property %q is unset", x.name))

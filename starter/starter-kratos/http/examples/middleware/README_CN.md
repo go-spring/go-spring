@@ -23,7 +23,7 @@ spring.kratos-http.admin.name=kratos-http-middleware-admin
 curl -i http://127.0.0.1:18211/whoami ; curl -i http://127.0.0.1:18212/whoami
 ```
 
-`smoke.Main` 支持 `-manual`，保持进程运行以便交互验证：
+`smoke.Run` 支持 `-manual`，保持进程运行以便交互验证：
 
 ```bash
 go run . -manual
@@ -35,4 +35,4 @@ go run . -manual
 ./check.sh
 ```
 
-在 18211/18212 跑两个实例。自测检查各自 body 与 `X-Instance` 头（每个条目一个 `Server` bean，加原生 middleware），并确认 registrar 记录两个实例。要求 `SMOKE OK` 且端口释放。
+在 18211/18212 跑两个实例。自测检查各自 body 与 `X-Instance` 头（每个条目一个 `Server` bean，加原生 middleware），并确认 registrar 记录两个实例。要求退出码为 0 且端口释放。

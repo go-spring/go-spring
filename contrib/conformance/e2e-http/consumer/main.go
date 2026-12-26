@@ -24,7 +24,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"os"
 	"time"
 
 	"go-spring.org/cloud/discovery"
@@ -43,44 +42,41 @@ type resolver struct {
 func newResolver() *resolver { return &resolver{} }
 
 func main() {
-	r := gs.Provide(newResolver).As[gs.Rooter]()
-	smoke.Main(func() {
-		time.Sleep(500 * time.Millisecond)
-		d := r.Interface().(*resolver).Backend
-		if d == nil {
-			fmt.Fprintln(os.Stderr, "MISSING_BACKEND")
-			os.Exit(1)
-		}
+	gs.Provide(newResolver).As[gs.Rooter]()
+	smoke.Run(runTest, "Resolves, picks, and calls a real HTTP backend.")
+}
 
-		balancer := loadbalance.NewRoundRobin()
-		deadline := time.Now().Add(30 * time.Second)
-		var lastErr error
-		for time.Now().Before(deadline) {
-			eps, err := d.Resolve(context.Background(), serviceName)
-			if err != nil || len(eps) == 0 {
-				lastErr = err
-				time.Sleep(500 * time.Millisecond)
-				continue
-			}
-			ep, err := balancer.Pick(eps, loadbalance.PickInfo{})
-			if err != nil {
-				lastErr = err
-				time.Sleep(500 * time.Millisecond)
-				continue
-			}
-			body, err := get(ep.Addr)
-			balancer.Complete(context.Background(), ep, err)
-			if err != nil {
-				lastErr = err
-				time.Sleep(500 * time.Millisecond)
-				continue
-			}
-			fmt.Printf("CALLED addr=%s body=%s\n", ep.Addr, body)
-			return
+// runTest resolves serviceName, picks one of its endpoints with a round-robin
+// balancer and calls it, retrying until a call succeeds or 30s pass.
+func runTest(ctx context.Context, ts *struct {
+	Backend discovery.Discovery `autowire:"main"`
+}) {
+	d := ts.Backend
+	if d == nil {
+		smoke.Fail("MISSING_BACKEND")
+	}
+
+	balancer := loadbalance.NewRoundRobin()
+	smoke.Retry(func() error {
+		eps, err := d.Resolve(context.Background(), serviceName)
+		if err != nil {
+			return err
 		}
-		fmt.Fprintf(os.Stderr, "E2E FAILED: %v\n", lastErr)
-		os.Exit(1)
-	}, "Resolves, picks, and calls a real HTTP backend.")
+		if len(eps) == 0 {
+			return fmt.Errorf("no endpoints for %s", serviceName)
+		}
+		ep, err := balancer.Pick(eps, loadbalance.PickInfo{})
+		if err != nil {
+			return err
+		}
+		body, err := get(ep.Addr)
+		balancer.Complete(context.Background(), ep, err)
+		if err != nil {
+			return err
+		}
+		fmt.Printf("CALLED addr=%s body=%s\n", ep.Addr, body)
+		return nil
+	}, 30*time.Second, "resolve and call "+serviceName)
 }
 
 func get(addr string) (string, error) {

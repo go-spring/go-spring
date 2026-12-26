@@ -28,8 +28,8 @@
 package main
 
 import (
+	"context"
 	"fmt"
-	"os"
 	"time"
 
 	"github.com/nacos-group/nacos-sdk-go/v2/vo"
@@ -53,30 +53,34 @@ const (
 // Pool is the bean under test. It is registered as a root object so the
 // container creates it eagerly and binds its gs.Dync[PoolConfig] field.
 func main() {
-	// Publish through the SDK's gRPC path so the example works on Nacos 2.x
-	// and 3.x alike; 3.2+ removed the v1 HTTP config API.
+	pool := &Pool{}
+	// Print on every change so a manual run (-manual) can watch the hot-reload
+	// happen; the self-test reads the field directly.
+	pool.Cfg.OnChanged(func(ctx context.Context, newVal, oldVal PoolConfig) {
+		fmt.Printf("pool config: %+v -> %+v\n", oldVal, newVal)
+	})
+	gs.Provide(pool).As[gs.Rooter]()
+
+	smoke.Run(runTest, "Follow the README commands in another terminal.")
+}
+
+// runTest drives the pool through the hot-reload scenario in poolflow.go,
+// publishing each config to the Nacos data id through the SDK's gRPC path so
+// the example works on Nacos 2.x and 3.x alike; 3.2+ removed the v1 HTTP
+// config API.
+func runTest(ctx context.Context, ts *struct {
+	Pool *Pool `autowire:""`
+}) {
 	cli, err := StarterNacos.NewConfigClient(StarterNacos.Settings{
 		Servers: []string{nacosAddr},
 		Timeout: 5 * time.Second,
 	})
 	if err != nil {
-		log.Error(log.RootFields(), log.TagAppDef, err, "create nacos config client failed")
-		os.Exit(1)
+		smoke.Fail("create nacos config client failed: %v", err)
 	}
 	defer func() { _ = cli.Close() }()
 
-	poolBean := gs.Provide(&Pool{}).As[gs.Rooter]()
-	pool := poolBean.Interface().(*Pool)
-	// Print on every change so a manual run (-manual) can watch the hot-reload
-	// happen; the self-test reads the field directly.
-	pool.Cfg.OnChanged(func(newVal, oldVal PoolConfig) {
-		fmt.Printf("pool config: %+v -> %+v\n", oldVal, newVal)
-	})
-
-	smoke.Main(func() {
-		time.Sleep(500 * time.Millisecond)
-		runPoolTest(pool, func(cfg PoolConfig) error { return publish(cli, cfg) })
-	}, "Follow the README commands in another terminal.")
+	runPoolTest(ts.Pool, func(cfg PoolConfig) error { return publish(cli, cfg) })
 }
 
 // publish writes the pool.* properties to the Nacos data id through the SDK's

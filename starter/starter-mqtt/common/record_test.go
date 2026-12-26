@@ -45,3 +45,8 @@ func TestUserCarrierNilProperties(t *testing.T) {
 	assert.Number(t, len(c.Keys())).Equal(0)
 	assert.Number(t, len(c.Values("traceparent"))).Equal(0)
 }
+
+func TestServiceLabelRedactsBroker(t *testing.T) {
+	got := ServiceLabel("tcp://u:secret@h:1883")
+	assert.String(t, got).Equal("mqtt:tcp://u:xxxxx@h:1883")
+}

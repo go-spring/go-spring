@@ -17,10 +17,10 @@
 package session
 
 import (
+	"context"
 	"net/http"
 	"time"
 
-	"go-spring.org/log"
 	"go-spring.org/stdlib/randutil"
 )
 
@@ -99,7 +99,7 @@ func (m *Manager) Middleware(next http.Handler) http.Handler {
 		var sess *Session
 		if id := m.readCookie(r); id != "" {
 			s, ok, err := m.store.Load(r.Context(), id)
-			m.countStoreOp("load", err, ok)
+			m.countStoreOp(r.Context(), "load", err, ok)
 			if err == nil && ok {
 				sess = s
 			}
@@ -120,7 +120,7 @@ func (m *Manager) Middleware(next http.Handler) http.Handler {
 // axis (ok | missed | error): load distinguishes a miss, save/delete are ok or
 // error. Total only, no duration — the latency is the store backend's, not the
 // session layer's (the cache family's rule).
-func (m *Manager) countStoreOp(op string, err error, ok bool) {
+func (m *Manager) countStoreOp(ctx context.Context, op string, err error, ok bool) {
 	if m.obs == nil {
 		return
 	}
@@ -130,7 +130,7 @@ func (m *Manager) countStoreOp(op string, err error, ok bool) {
 	} else if !ok {
 		status = "missed"
 	}
-	m.obs.Operation(log.RootFields(), op, status)
+	m.obs.Operation(ctx, op, status)
 }
 
 // readCookie returns the session id carried by the request, or "".
@@ -217,7 +217,7 @@ func (sw *sessionWriter) commit() {
 	if s.invalid {
 		if s.id != "" {
 			err := m.store.Delete(ctx, s.id)
-			m.countStoreOp("delete", err, err == nil)
+			m.countStoreOp(ctx, "delete", err, err == nil)
 		}
 		m.clearCookie(sw.ResponseWriter)
 		return
@@ -233,7 +233,7 @@ func (sw *sessionWriter) commit() {
 
 	if s.renew && hadID {
 		err := m.store.Delete(ctx, s.id)
-		m.countStoreOp("delete", err, err == nil)
+		m.countStoreOp(ctx, "delete", err, err == nil)
 		s.id = ""
 		hadID = false
 	}
@@ -241,7 +241,7 @@ func (sw *sessionWriter) commit() {
 		s.id = generateID()
 	}
 	err := m.store.Save(ctx, s, m.opt.IdleTimeout)
-	m.countStoreOp("save", err, err == nil)
+	m.countStoreOp(ctx, "save", err, err == nil)
 	if err != nil {
 		// Mid-response: the headers are about to be written, so there is no way
 		// to surface the error to the handler. Drop the cookie so we do not hand

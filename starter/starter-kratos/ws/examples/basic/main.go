@@ -37,7 +37,6 @@ import (
 )
 
 const (
-	url       = "ws://127.0.0.1:18301/ws"
 	msgType   = kws.NetMessageType(1)
 	serverTag = "ws-basic"
 )
@@ -69,12 +68,16 @@ func (apiServer) Build(ctx context.Context, _ string, config StarterKratosWS.Con
 }
 
 func main() {
-	smoke.Main(func() {
-		runTest()
-	}, "websocat ws://127.0.0.1:18301/ws   # send a framed tag message")
+	smoke.Run(runTest, "websocat ws://127.0.0.1:18301/ws   # send a framed tag message")
 }
 
-func runTest() {
+// The parameter is what the self-test is given: the address and path of the
+// spring.kratos-ws.api entry.
+func runTest(ctx context.Context, ts *struct {
+	Addr string `value:"${spring.kratos-ws.api.addr}"`
+	Path string `value:"${spring.kratos-ws.api.path}"`
+}) {
+	url := "ws://" + ts.Addr + ts.Path
 	var conn *websocket.Conn
 	smoke.Retry(func() error {
 		var err error

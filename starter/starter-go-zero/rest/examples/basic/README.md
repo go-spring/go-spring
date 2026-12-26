@@ -96,6 +96,6 @@ Press `Ctrl+C` to stop.
 ./check.sh
 ```
 
-`check.sh` builds the example, runs the self-assertions, requires the `SMOKE OK`
-marker, then repeats the process in manual mode to assert a graceful `SIGTERM`
+`check.sh` builds the example, runs the self-assertions, requires a zero exit,
+then repeats the process in manual mode to assert a graceful `SIGTERM`
 stop. Exit code 0 means pass; no external service is needed.

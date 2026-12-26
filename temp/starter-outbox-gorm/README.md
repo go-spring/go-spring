@@ -1,5 +1,16 @@
 # starter-outbox-gorm
 
+> **Archived: this module is not built.** It was moved here from
+> `starter/experimental/starter-outbox-gorm/` on 2026-11-29 (commit
+> `234f9d88c`). It is not listed in `go.work`, so no gate builds it, and it
+> does not build against the current tree. It depends on
+> `go-spring.org/cloud/experimental/outbox`, which now lives in `temp/outbox`
+> and does not build itself. Its module function in `starter.go` still has the
+> signature `ModuleFunc` had before 2026-12-25 (it takes a `ctx` now). The
+> `replace` in `go.mod` points at `../../../cloud`, a path that was right only
+> before the move. To revive it, bring `temp/outbox` back first, then this
+> module, and add both to `go.work`.
+
 A gorm-backed transactional outbox for Go-Spring: business writes and message
 publishes commit atomically in one database transaction, then a background
 relay drains the `outbox_message` table to a `messaging.Driver` (kafka, nats,

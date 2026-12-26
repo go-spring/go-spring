@@ -20,17 +20,27 @@
 //
 // bigcache emits its own signals rather than declaring an operation for the
 // framework's emitter: this is an in-process cache with no external dependency,
-// so neither the protection stages nor the access log an executor chain would
-// produce have anything to act on. There is no span either: trace topology is
-// made of edges, and a microsecond in-process call adds none.
+// so it has no protection stages to run. It still emits the same three M/T/L
+// signals as the outbound clients: one span per call, the operation counter and
+// one access-log line.
 
 package StarterBigCache
 
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/allegro/bigcache/v3"
+	"go-spring.org/log"
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/trace"
+)
+
+var (
+	accessTag = log.RegisterAppTag("bigcache", "access")
+	opTracer  = otel.Tracer(componentName)
 )
 
 // The operation names and the status axis the per-call metric carries.
@@ -90,9 +100,30 @@ func statusOf(err error) string {
 // distinguishable. The key never enters the metric — cache keys are drawn from
 // an open set, and one as a label would multiply the series without bound.
 func (o *statObserver) observe(ctx context.Context, op string, fn func(context.Context) error) error {
+	start := time.Now()
+	ctx, span := opTracer.Start(ctx, op, trace.WithAttributes(
+		attribute.String("bigcache.instance", o.name),
+		attribute.String("bigcache.operation", op),
+	))
 	err := fn(ctx)
+	status := statusOf(err)
+	span.SetAttributes(attribute.String("status", status))
+	span.End()
 	if o.obs != nil {
-		o.obs.Operation(ctx, o.name, op, statusOf(err))
+		o.obs.Operation(ctx, o.name, op, status)
+	}
+	fields := func() []log.Field {
+		return []log.Field{
+			log.String("instance", o.name),
+			log.String("operation", op),
+			log.String("status", status),
+			log.Float("duration_ms", float64(time.Since(start).Nanoseconds())/1e6),
+		}
+	}
+	if err != nil {
+		log.Warn(ctx, accessTag, "client call failed", append(fields(), log.Err(err))...)
+	} else {
+		log.Info(ctx, accessTag, "client call finished", fields()...)
 	}
 	return err
 }

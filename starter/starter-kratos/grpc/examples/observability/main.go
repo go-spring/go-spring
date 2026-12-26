@@ -50,7 +50,6 @@ import (
 )
 
 const (
-	addr     = "127.0.0.1:18131"
 	method   = "/obs.Echo/Echo"
 	reqCount = "obs_server_requests_total"
 )
@@ -129,9 +128,7 @@ var echoDesc = grpc.ServiceDesc{
 
 func main() {
 	setup()
-	smoke.Main(func() {
-		runTest()
-	}, "grpcurl -plaintext -d '{\"value\":\"x\"}' 127.0.0.1:18131 obs.Echo/Echo")
+	smoke.Run(runTest, "grpcurl -plaintext -d '{\"value\":\"x\"}' 127.0.0.1:18131 obs.Echo/Echo")
 }
 
 // setup installs the OTel globals the kratos middleware reads: a tracer
@@ -158,19 +155,23 @@ func setup() {
 	}
 }
 
-func runTest() {
+// The parameter is what the self-test is given: the address the
+// spring.kratos-grpc.api entry listens on.
+func runTest(ctx context.Context, ts *struct {
+	Addr string `value:"${spring.kratos-grpc.api.addr}"`
+}) {
 	const traceHex = "4bf92f3577b34da6a3ce929d0e0e4736"
 	const spanHex = "00f067aa0ba902b7"
 
-	conn, err := grpc.NewClient(addr, grpc.WithTransportCredentials(insecure.NewCredentials()))
+	conn, err := grpc.NewClient(ts.Addr, grpc.WithTransportCredentials(insecure.NewCredentials()))
 	if err != nil {
-		smoke.Fail("dial %s: %v", addr, err)
+		smoke.Fail("dial %s: %v", ts.Addr, err)
 	}
 	defer conn.Close()
 
 	resp := new(wrapperspb.StringValue)
 	smoke.Retry(func() error {
-		ctx, cancel := context.WithTimeout(log.RootFields(), 2*time.Second)
+		ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
 		ctx = metadata.AppendToOutgoingContext(ctx, "traceparent", "00-"+traceHex+"-"+spanHex+"-01")
 		err := conn.Invoke(ctx, method, wrapperspb.String("x"), resp)
 		cancel()

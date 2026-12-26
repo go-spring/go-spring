@@ -17,21 +17,17 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"net/http"
-	"os"
-	"time"
 
 	"go-spring.org/cloud/smoke"
 	_ "go-spring.org/starter-pprof"
 )
 
 func main() {
-	smoke.Main(func() {
-		time.Sleep(time.Millisecond * 500)
-		runTest()
-	}, "Follow the README commands in another terminal.")
+	smoke.Run(runTest, "Follow the README commands in another terminal.")
 
 	// Example usage (the pprof starter serves its endpoints on 127.0.0.1:9981
 	// by default and requires the configured token):
@@ -44,9 +40,14 @@ func main() {
 // runTest verifies the pprof endpoints are protected by the configured token:
 // unauthenticated requests are rejected, and requests carrying the token
 // succeed. It then triggers a graceful shutdown. Exits non-zero on any failure.
-func runTest() {
-	const base = "http://127.0.0.1:9981"
-	const token = "s3cr3t"
+//
+// The parameter is what the self-test is given: the pprof server's address and
+// the bearer token guarding it.
+func runTest(ctx context.Context, ts *struct {
+	Addr  string `value:"${spring.pprof.addr}"`
+	Token string `value:"${spring.pprof.token}"`
+}) {
+	base := "http://" + ts.Addr
 
 	endpoints := []string{
 		"/debug/pprof/",
@@ -58,14 +59,12 @@ func runTest() {
 	for _, path := range endpoints {
 		resp, err := http.Get(base + path)
 		if err != nil {
-			fmt.Fprintln(os.Stderr, "request failed:", path, err)
-			os.Exit(1)
+			smoke.Fail("request failed: %s: %v", path, err)
 		}
 		_, _ = io.Copy(io.Discard, resp.Body)
 		_ = resp.Body.Close()
 		if resp.StatusCode != http.StatusUnauthorized {
-			fmt.Fprintln(os.Stderr, "expected 401 without token:", path, resp.StatusCode)
-			os.Exit(1)
+			smoke.Fail("expected 401 without token: %s: got %d", path, resp.StatusCode)
 		}
 		fmt.Println("Rejected without token:", path, resp.Status)
 	}
@@ -74,21 +73,18 @@ func runTest() {
 	for _, path := range endpoints {
 		req, err := http.NewRequest(http.MethodGet, base+path, nil)
 		if err != nil {
-			fmt.Fprintln(os.Stderr, "build request failed:", path, err)
-			os.Exit(1)
+			smoke.Fail("build request %s: %v", path, err)
 		}
-		req.Header.Set("Authorization", "Bearer "+token)
+		req.Header.Set("Authorization", "Bearer "+ts.Token)
 		resp, err := http.DefaultClient.Do(req)
 		if err != nil {
-			fmt.Fprintln(os.Stderr, "request failed:", path, err)
-			os.Exit(1)
+			smoke.Fail("request failed: %s: %v", path, err)
 		}
 		// Drain the body so the connection can be reused / closed cleanly.
 		_, _ = io.Copy(io.Discard, resp.Body)
 		_ = resp.Body.Close()
 		if resp.StatusCode != http.StatusOK {
-			fmt.Fprintln(os.Stderr, "unexpected status:", path, resp.StatusCode)
-			os.Exit(1)
+			smoke.Fail("unexpected status: %s: got %d", path, resp.StatusCode)
 		}
 	}
 }

@@ -112,51 +112,20 @@ func init() {
 			gs.Not(gs.OnProperty(sourcePrefix+".backend")),
 			gs.OnProperty(sourcePrefix+".backend").HavingValue(""),
 		),
-	), func(gs.BeanProvider, flatten.Storage) error {
+	), func(context.Context, gs.BeanProvider, flatten.Storage) error {
 		return errutil.Explain(nil, "governance etcd source: %q is required", sourcePrefix+".backend")
 	})
-	gs.Module(gs.OnProperty(sourcePrefix+".backend").HavingValue("etcd"), func(r gs.BeanProvider, p flatten.Storage) error {
+	gs.Module(gs.OnProperty(sourcePrefix+".backend").HavingValue("etcd"), func(ctx context.Context, r gs.BeanProvider, p flatten.Storage) error {
 		var c transportConfig
 		if err := conf.Bind(p, &c, "${spring.governance.source}"); err != nil {
 			return err
 		}
-		// Reject a typo instead of silently skipping the root: the struct binding
-		// ignores unknown keys, but the table is closed vocabulary.
-		children := map[string]struct{}{}
-		p.MapKeys(keyPrefix, children)
-		for root := range children {
-			if _, ok := governanceRoots[root]; !ok {
-				return errutil.Explain(nil,
-					"governance etcd source: unknown root %q (want loadbalance, timeoutretry, ratelimit, circuitbreaker, admission or fault)", root)
-			}
-			if v, _ := p.Value(keyPrefix + "." + root); v == "" {
-				return errutil.Explain(nil, "governance etcd source: root %q has an empty key", root)
-			}
+		plans, err := planRoots(c, p)
+		if err != nil {
+			return err
 		}
-
-		configured := 0
-		for _, e := range []struct{ root, key string }{
-			{"loadbalance", c.Key.Loadbalance},
-			{"timeoutretry", c.Key.TimeoutRetry},
-			{"ratelimit", c.Key.RateLimit},
-			{"circuitbreaker", c.Key.CircuitBreaker},
-			{"admission", c.Key.Admission},
-			{"fault", c.Key.Fault},
-		} {
-			key, defaulted := e.key, false
-			if key == "" {
-				if c.AppName == "" {
-					continue
-				}
-				key, defaulted = defaultKey(c.AppName, e.root), true
-			}
-			configured++
-			governanceRoots[e.root](r, e.root, key, defaulted)
-		}
-		if configured == 0 {
-			return errutil.Explain(nil,
-				"governance etcd source: backend is etcd but neither %q nor %q has entries",
-				keyPrefix, sourcePrefix+".app-name")
+		for _, pl := range plans {
+			governanceRoots[pl.root](r, pl.root, pl.key, pl.optional)
 		}
 		// One client per process, shared by every root's source; the sources
 		// only own their watch. gs destroys the sources before the hub, so no
@@ -164,6 +133,54 @@ func init() {
 		r.Provide(newEtcdHub, gs.IndexArg(0, gs.ValueArg(c))).Name("governance-etcd.hub").Destroy((*etcdHub).Close)
 		return nil
 	})
+}
+
+// rootPlan is one configured governance root and its resolved key.
+type rootPlan struct {
+	root     string
+	key      string
+	optional bool
+}
+
+// planRoots validates the explicit key table and resolves every root's key,
+// deriving it from app-name when the root has no explicit entry.
+func planRoots(c transportConfig, p flatten.Storage) ([]rootPlan, error) {
+	children := map[string]struct{}{}
+	p.MapKeys(keyPrefix, children)
+	for root := range children {
+		if _, ok := governanceRoots[root]; !ok {
+			return nil, errutil.Explain(nil,
+				"governance etcd source: unknown root %q (want loadbalance, timeoutretry, ratelimit, circuitbreaker, admission or fault)", root)
+		}
+		if v, _ := p.Value(keyPrefix + "." + root); v == "" {
+			return nil, errutil.Explain(nil, "governance etcd source: root %q has an empty key", root)
+		}
+	}
+
+	var plans []rootPlan
+	for _, e := range []struct{ root, key string }{
+		{"loadbalance", c.Key.Loadbalance},
+		{"timeoutretry", c.Key.TimeoutRetry},
+		{"ratelimit", c.Key.RateLimit},
+		{"circuitbreaker", c.Key.CircuitBreaker},
+		{"admission", c.Key.Admission},
+		{"fault", c.Key.Fault},
+	} {
+		key, optional := e.key, false
+		if key == "" {
+			if c.AppName == "" {
+				continue
+			}
+			key, optional = defaultKey(c.AppName, e.root), true
+		}
+		plans = append(plans, rootPlan{root: e.root, key: key, optional: optional})
+	}
+	if len(plans) == 0 {
+		return nil, errutil.Explain(nil,
+			"governance etcd source: backend is etcd but neither %q nor %q has entries",
+			keyPrefix, sourcePrefix+".app-name")
+	}
+	return plans, nil
 }
 
 // provideEtcdSource registers one root's Source[T]. The constructor captures the

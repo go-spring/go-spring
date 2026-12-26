@@ -38,6 +38,7 @@ import (
 	StarterEtcd "go-spring.org/starter-etcd"
 	"go-spring.org/stdlib/errutil"
 	"go-spring.org/stdlib/flatten"
+	"go-spring.org/stdlib/netutil"
 	clientv3 "go.etcd.io/etcd/client/v3"
 )
 
@@ -117,31 +118,17 @@ type configSource struct {
 	display string
 }
 
-// redactSource masks the password query parameter of a source string so
+// redactSource masks credentials in a source string so
 // the remainder is safe to print. Everything user-visible — parse errors, log
 // fields — must carry the redacted form; the raw form never reaches output.
-func redactSource(source string) string {
-	i := strings.Index(source, "?")
-	if i < 0 {
-		return source
-	}
-	q := strings.Split(source[i+1:], "&")
-	kept := q[:0]
-	for _, kv := range q {
-		if strings.HasPrefix(kv, "password=") {
-			kv = "password=***"
-		}
-		kept = append(kept, kv)
-	}
-	return source[:i+1] + strings.Join(kept, "&")
-}
+func redactSource(source string) string { return netutil.RedactURL(source) }
 
 // parseSource parses a provider source of the form
 // <host>:<port>/<key>?format=..&username=..&password=..&dialTimeout=..&retryMs=..
 func parseSource(source string) (configSource, error) {
 	u, err := url.Parse("etcd://" + source)
 	if err != nil {
-		return configSource{}, errutil.Explain(err, "invalid etcd source %q", redactSource(source))
+		return configSource{}, errutil.Explain(netutil.RedactURLInError(err, "etcd://"+source), "invalid etcd source %q", redactSource(source))
 	}
 	if u.Host == "" {
 		return configSource{}, errutil.Explain(nil, "missing etcd server address in %q", redactSource(source))

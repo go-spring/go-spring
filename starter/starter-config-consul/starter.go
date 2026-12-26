@@ -38,6 +38,7 @@ import (
 	StarterConsul "go-spring.org/starter-consul"
 	"go-spring.org/stdlib/errutil"
 	"go-spring.org/stdlib/flatten"
+	"go-spring.org/stdlib/netutil"
 )
 
 var starterTag = log.RegisterAppTag("config", "consul")
@@ -103,31 +104,17 @@ type configSource struct {
 	display string
 }
 
-// redactSource masks the token query parameter of a source string so the
+// redactSource masks credentials in a source string so the
 // remainder is safe to print. Everything user-visible — parse errors, log
 // fields — must carry the redacted form; the raw form never reaches output.
-func redactSource(source string) string {
-	i := strings.Index(source, "?")
-	if i < 0 {
-		return source
-	}
-	q := strings.Split(source[i+1:], "&")
-	kept := q[:0]
-	for _, kv := range q {
-		if strings.HasPrefix(kv, "token=") {
-			kv = "token=***"
-		}
-		kept = append(kept, kv)
-	}
-	return source[:i+1] + strings.Join(kept, "&")
-}
+func redactSource(source string) string { return netutil.RedactURL(source) }
 
 // parseSource parses a provider source of the form
 // <host>:<port>/<kv-path>?format=..&token=..&datacenter=..&scheme=..&retryMs=..
 func parseSource(source string) (configSource, error) {
 	u, err := url.Parse("consul://" + source)
 	if err != nil {
-		return configSource{}, errutil.Explain(err, "invalid consul source %q", redactSource(source))
+		return configSource{}, errutil.Explain(netutil.RedactURLInError(err, "consul://"+source), "invalid consul source %q", redactSource(source))
 	}
 	if u.Host == "" {
 		return configSource{}, errutil.Explain(nil, "missing consul server address in %q", redactSource(source))

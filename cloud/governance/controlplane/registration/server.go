@@ -18,6 +18,7 @@ package registration
 
 import (
 	"context"
+	"time"
 
 	"go-spring.org/cloud/discovery"
 	"go-spring.org/log"
@@ -148,8 +149,18 @@ func (s *Server) UpdateWeight(ctx context.Context, weight int) error {
 	return nil
 }
 
+// deregisterTimeout bounds the whole deregistration. Bounding its own shutdown
+// is each server's job, and a center that cannot be reached - an etcd ensemble
+// that is already gone, say - must not hold the shutdown open.
+const deregisterTimeout = 5 * time.Second
+
+// deregister removes the instance from every center. The drain is a path of
+// its own: it roots itself, so it carries its own trace_id rather than
+// inheriting the shutdown context's, and every center shares its one deadline.
 func (s *Server) deregister() {
-	ctx := log.RootFields(append(instanceFields(s.inst), log.String("trace_id", randutil.Hex(16)))...)
+	ctx, cancel := context.WithTimeout(log.RootFields(append(instanceFields(s.inst),
+		log.String("trace_id", randutil.Hex(16)))...), deregisterTimeout)
+	defer cancel()
 	for _, r := range s.Registries {
 		if err := r.Deregister(ctx, s.inst); err != nil {
 			log.Warn(ctx, starterTag, "deregister failed",

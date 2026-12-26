@@ -78,6 +78,9 @@ type ReadySignal interface {
 //   - Signal readiness via ReadySignal before accepting requests
 //   - Handle errors appropriately and trigger application shutdown if needed
 //
+// An error returned once the application is ready is the reason it shuts
+// down, and the process then exits with status 1.
+//
 // Typical use cases include:
 //   - HTTP servers
 //   - gRPC servers
@@ -86,6 +89,35 @@ type ReadySignal interface {
 type Server interface {
 	Run(ctx context.Context, sig ReadySignal) error
 	Stop(ctx context.Context) error
+}
+
+// PreStopper is an optional interface a bean implements to be told first when
+// shutdown begins: PreStop is invoked on every PreStopper — servers included,
+// a server being a bean — before any server is stopped, so the bean can stop
+// advertising itself or stop producing new work (flip a readiness probe to
+// OUT_OF_SERVICE, deregister from discovery, stop a scheduler from firing)
+// while in-flight requests keep being served. This is what lets a Kubernetes
+// rolling update be lossless: on SIGTERM the readiness probe goes false, the
+// endpoint controller removes the pod from Service endpoints, and — after
+// whatever drain wait the server itself decides on inside Stop — the servers
+// are then actually stopped.
+//
+// A bean is a PreStopper only by being exported as one (As[PreStopper]()),
+// like any other interface it is injected by; having a PreStop method is not
+// enough. The application collects them as it collects Runners and Servers,
+// so an exported PreStopper is wired even when no other bean depends on it.
+//
+// PreStop is a flag flip, not a release: it must return promptly and must not
+// close anything. Resources go to the bean's destroy hook, which runs after
+// the servers have stopped. PreStoppers are independent and run in no defined
+// order relative to one another; one must not wait for another.
+//
+// The three shutdown hooks, in the order they run: PreStopper (per bean,
+// before the servers stop) -> destroy hook (per bean, reverse dependency
+// order, after the servers stopped) -> RegisterStopper (process-global, after
+// the container closed, so a global can flush what the drain produced).
+type PreStopper interface {
+	PreStop(ctx context.Context)
 }
 
 // ContextProvider is a wrapper that provides explicit access to the
@@ -143,9 +175,10 @@ type App struct {
 	cancel context.CancelFunc // Function to cancel the root context
 	wg     sync.WaitGroup     // WaitGroup to track running servers
 
-	Rooters []Rooter `autowire:"?"`
-	Runners []Runner `autowire:"?"`
-	Servers []Server `autowire:"?"`
+	Rooters     []Rooter     `autowire:"?"`
+	Runners     []Runner     `autowire:"?"`
+	Servers     []Server     `autowire:"?"`
+	PreStoppers []PreStopper `autowire:"?"`
 
 	// started is set to true after the IoC container has been fully wired
 	// (app.c.Refresh returned successfully). RefreshProperties refuses to
@@ -157,6 +190,13 @@ type App struct {
 	// sources only after acquiring the lock, so a slower older refresh can
 	// never overwrite a newer snapshot.
 	refreshMu sync.Mutex
+
+	// stopped and stopErr record why the application is shutting down.
+	// A termination signal and a failing server end it the same way, through
+	// the cancelled root context; whichever arrived first is the cause.
+	stopMu  sync.Mutex
+	stopped bool
+	stopErr error
 }
 
 // NewApp creates a new App instance with an initialized root context.
@@ -182,16 +222,6 @@ func (app *App) Context() context.Context {
 // before Started becomes true.
 func (app *App) Started() bool {
 	return app.started.Load()
-}
-
-// Validate loads the application configuration and checks the bean graph
-// without constructing any bean or starting any server.
-func (app *App) Validate() error {
-	p, err := app.p.Refresh(app.ctx)
-	if err != nil {
-		return err
-	}
-	return app.c.Validate(p, []*gs_bean.BeanDefinition{gs_bean.NewBean(app)})
 }
 
 // Property sets an app-level property in the application's configuration.
@@ -296,7 +326,7 @@ func (app *App) Start() error {
 	// Refresh IoC container to wire all beans
 	var roots []*gs_bean.BeanDefinition
 	roots = append(roots, gs_bean.NewBean(app))
-	if err = app.c.Refresh(p, roots); err != nil {
+	if err = app.c.Refresh(app.ctx, p, roots); err != nil {
 		return err
 	}
 
@@ -322,14 +352,14 @@ func (app *App) Start() error {
 					// Recover from server panics and trigger shutdown
 					if r := recover(); r != nil {
 						svrSig.Intercept()
-						app.ShutDown()
+						app.ShutDown(errutil.Explain(nil, "server panicked: %v", r))
 						panic(r) // re-panic so goutil.Go can handle it
 					}
 				}()
 				if err := svr.Run(ctx, svrSig); err != nil {
 					log.Error(ctx, log.TagAppDef, err, "server serve error")
 					svrSig.Intercept()
-					app.ShutDown()
+					app.ShutDown(err)
 				} else {
 					log.Info(ctx, log.TagAppDef, "server closed")
 				}
@@ -350,7 +380,7 @@ func (app *App) Start() error {
 
 // WaitForShutdown blocks until the application is signaled to shut down.
 // After shutdown is triggered:
-//  1. Every bean implementing gs.PreStopper — servers included — is told first
+//  1. Every bean exported as a PreStopper — servers included — is told first
 //  2. All servers are stopped concurrently
 //  3. Waits for all server goroutines to complete
 //  4. Closes the IoC container
@@ -364,15 +394,15 @@ func (app *App) WaitForShutdown() {
 	// Block until the root context is cancelled
 	<-app.ctx.Done()
 
-	// Graceful drain: every bean implementing PreStopper flips to "stopping"
-	// before we stop serving, so drain-aware servers stop advertising
-	// readiness (e.g. actuator /readiness -> OUT_OF_SERVICE) while in-flight
-	// requests keep being served. The app imposes no delay and no timeout
-	// here: how long to wait for load balancers to de-route, and how long
-	// shutdown may take, are decided by each server itself (inside its Stop).
+	// Graceful drain: every PreStopper flips to "stopping" before we stop
+	// serving, so drain-aware servers stop advertising readiness (e.g.
+	// actuator /readiness -> OUT_OF_SERVICE) while in-flight requests keep
+	// being served. The app imposes no delay and no timeout here: how long to
+	// wait for load balancers to de-route, and how long shutdown may take,
+	// are decided by each server itself (inside its Stop).
 	drainCtx := context.WithoutCancel(app.ctx)
-	for _, preStop := range app.c.PreStoppers() {
-		preStop(drainCtx)
+	for _, preStop := range app.PreStoppers {
+		preStop.PreStop(drainCtx)
 	}
 
 	// Stop all servers concurrently. The context passed to Stop is the root
@@ -406,7 +436,9 @@ func (app *App) WaitForShutdown() {
 	// the shutdown.
 	conf.CloseProviders()
 
-	app.c.Close()
+	// The container is closed under the same context the servers were stopped
+	// with: the application's values without its cancellation.
+	app.c.Close(stopCtx)
 	// Detach from the package-level RefreshProperties facade so a shut-down
 	// app never receives refreshes (e.g. between two gs.RunTest runs in the
 	// same test binary). CompareAndSwap: a newer app may already have taken
@@ -415,8 +447,33 @@ func (app *App) WaitForShutdown() {
 	log.Info(app.ctx, log.TagAppDef, "shutdown complete")
 }
 
-// ShutDown initiates a graceful shutdown of the application.
-func (app *App) ShutDown() {
-	log.Info(app.ctx, log.TagAppDef, "shutting down")
+// ShutDown initiates a graceful shutdown of the application and cancels the
+// root context. cause is nil when a termination signal ends it, and the
+// failure of the server that brought it down otherwise.
+//
+// Whichever shutdown starts first is the reason the application stopped; a
+// later call changes nothing. A signal that arrives while a failed server is
+// already bringing the application down is not why it stopped, and a server
+// that returns an error because the shutdown cancelled it has not failed.
+func (app *App) ShutDown(cause error) {
+	app.stopMu.Lock()
+	defer app.stopMu.Unlock()
+	if app.stopped {
+		return
+	}
+	app.stopped, app.stopErr = true, cause
+	if cause == nil {
+		log.Info(app.ctx, log.TagAppDef, "shutting down")
+	} else {
+		log.Error(app.ctx, log.TagAppDef, cause, "shutting down on server failure")
+	}
 	app.cancel()
+}
+
+// Err reports why the application stopped: nil when a termination signal
+// ended it, otherwise the failure of the server that brought it down.
+func (app *App) Err() error {
+	app.stopMu.Lock()
+	defer app.stopMu.Unlock()
+	return app.stopErr
 }

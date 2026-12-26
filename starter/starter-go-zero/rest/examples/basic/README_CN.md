@@ -90,5 +90,5 @@ curl -i 'http://127.0.0.1:8888/slow'
 ./check.sh
 ```
 
-`check.sh` 构建并运行示例、执行自断言、要求 `SMOKE OK` 标记，然后以 manual
+`check.sh` 构建并运行示例、执行自断言、要求退出码为 0，然后以 manual
 模式再跑一次验证 `SIGTERM` 优雅停止。退出码 0 表示通过，无需外部服务。

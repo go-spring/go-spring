@@ -101,11 +101,10 @@ type Inbound struct {
 // Run is the PREFERRED form for a protocol whose handler can be wrapped in one
 // closure. It opens the span, admits inside it, and runs fn — the handler, with
 // fault innermost — last, then settles. It returns fn's error, or a [Refusal]
-// when the request never reached fn.
-//
-// A handler that must record the late half of its operation (the response status
+// when the request never reached fn. fn does not get the observation; a
+// handler that must record the late half of its operation (the response status
 // code) uses the [Inbound.Before]/[Inbound.After] form instead, whose [Hooks]
-// exposes the observation.
+// exposes it.
 func (in *Inbound) Run(ctx context.Context, op observe.ServerOperation, fn func(context.Context) error) error {
 	return in.observe.Run(ctx, op, func(ctx context.Context, ob *observe.Observation) error {
 		return in.run(ctx, op, ob, fn)
@@ -140,10 +139,12 @@ func (in *Inbound) run(ctx context.Context, op observe.ServerOperation, ob *obse
 	return err
 }
 
-// Before is the SPLIT form, for a protocol whose request cannot be wrapped in one
-// closure. It opens the span FIRST, then admits — so a rejection is still
-// observed — and on rejection closes the span and returns the [Refusal]. On
-// admission it returns the [Hooks] to settle with [Inbound.After].
+// Before is the SPLIT form, for a handler that records the late half of its
+// operation itself: [Inbound.Run] never hands fn the observation, and the
+// [Hooks] returned here does. It opens the span FIRST, then admits — so a
+// rejection is still observed — and on rejection closes the span and returns
+// the [Refusal]. On admission it returns the [Hooks] to settle with
+// [Inbound.After].
 func (in *Inbound) Before(ctx context.Context, op observe.ServerOperation) (*Hooks, error) {
 	ctx, ob := in.observe.Begin(ctx, op)
 	r, done := in.govern.Admit(ctx, chain.Request{

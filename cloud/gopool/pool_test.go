@@ -68,7 +68,7 @@ type recordingObserver struct {
 	stats      []Stats
 }
 
-func (o *recordingObserver) Submit(instance, status string) {
+func (o *recordingObserver) Submit(_ context.Context, instance, status string) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	o.submits = append(o.submits, instance+":"+status)
@@ -126,7 +126,7 @@ func TestOTelObserverEmitsSubmitCounterAndPoolGauges(t *testing.T) {
 	if err := obs.ObserveStats("cpu", (&fakeTerminal{cap: 8}).Stats); err != nil {
 		t.Fatalf("ObserveStats(cpu) again: %v", err)
 	}
-	if n := len(obs.(*otelObserver).regs); n != 2 {
+	if n := len(obs.regs); n != 2 {
 		t.Fatalf("registrations after re-registering cpu = %d, want 2", n)
 	}
 
@@ -137,14 +137,14 @@ func TestOTelObserverEmitsSubmitCounterAndPoolGauges(t *testing.T) {
 
 	// One ok, one overload, then closed after release on io.
 	for _, err := range []error{nil, ErrPoolOverload, ErrPoolClosed} {
-		obs.Submit("io", SubmitStatus(err))
+		obs.Submit(context.Background(), "io", SubmitStatus(err))
 	}
 	// PreStop ends every series at once; a second call is a no-op.
-	obs.(*otelObserver).PreStop(context.Background())
+	obs.PreStop(context.Background())
 	if got := gaugeInstances(t, reader, "ants.pool.cap"); len(got) != 0 {
 		t.Fatalf("after PreStop, ants.pool.cap instances = %v, want none", got)
 	}
-	obs.(*otelObserver).PreStop(context.Background())
+	obs.PreStop(context.Background())
 	if got := gaugeInstances(t, reader, "ants.pool.cap"); len(got) != 0 {
 		t.Fatalf("after a second PreStop, ants.pool.cap instances = %v, want none", got)
 	}
@@ -299,7 +299,7 @@ func TestPoolWithoutObserver(t *testing.T) {
 
 type failingObserver struct{ err error }
 
-func (o failingObserver) Submit(string, string) {}
+func (o failingObserver) Submit(context.Context, string, string) {}
 
 func (o failingObserver) ObserveStats(string, func() Stats) error { return o.err }
 

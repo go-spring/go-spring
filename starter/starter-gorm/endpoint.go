@@ -27,7 +27,6 @@ import (
 	"go-spring.org/cloud/governance/dataplane/outbound/chain"
 	"go-spring.org/cloud/governance/dataplane/outbound/loadbalance"
 	balancer "go-spring.org/cloud/loadbalance"
-	"go-spring.org/log"
 	"go-spring.org/stdlib/errutil"
 	"gorm.io/gorm"
 )
@@ -120,7 +119,7 @@ func (p *endpointPool) route(ctx context.Context) (*sql.DB, error) {
 		addr = rd.Peer.Addr
 	}
 	if addr == "" || addr == p.seedAddr {
-		p.sweep("")
+		p.sweep(ctx, "")
 		return p.seed, nil
 	}
 	db, err := p.poolFor(addr)
@@ -129,7 +128,7 @@ func (p *endpointPool) route(ctx context.Context) (*sql.DB, error) {
 	}
 	// keep the pool this call is about to use: a snapshot taken between Pick and
 	// sweep could otherwise reclaim it.
-	p.sweep(addr)
+	p.sweep(ctx, addr)
 	return db, nil
 }
 
@@ -177,7 +176,7 @@ func (p *endpointPool) poolFor(addr string) (*sql.DB, error) {
 // it), keeps keep — the pool the current call is about to use — and keeps every
 // pool when the snapshot is unreadable: a registry hiccup must not tear down
 // working pools.
-func (p *endpointPool) sweep(keep string) {
+func (p *endpointPool) sweep(ctx context.Context, keep string) {
 	if p.resolver == nil {
 		return
 	}
@@ -189,7 +188,7 @@ func (p *endpointPool) sweep(keep string) {
 	p.lastSweep = time.Now()
 	p.mu.Unlock()
 
-	eps, err := p.resolver(log.RootFields())
+	eps, err := p.resolver(ctx)
 	if err != nil || len(eps) == 0 {
 		return
 	}

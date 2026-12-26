@@ -54,16 +54,14 @@ info, err := s.Client.Enqueue(ctx, asynq.NewTask("examples/basic/:greet", payloa
 
 ## Core Features
 
-- **Two roles, one instance** — a `Client` (always wired, observed enqueue) and
+- **Two roles, one instance** — a `Client` (always wired, governed enqueue) and
   a `Server` (only when `server.enabled=true`; a long-running worker is an
   opt-in). Both share the same Redis connection settings.
-- **One injected center** — the constructor takes the governance family's sole
-  injection point, the required `*outbound.Runtime` (the `center` parameter),
-  the one object a client reads its resilience/fault authorities from
-  (`center.ResilienceClient()`, `center.FaultClient()`). An asynq producer client exposes no
-  seam for a resilience executor, so nothing from the center governs the enqueue
-  path: `Client.Enqueue` runs under the observer, which emits the span, the
-  metrics and the access log, and nothing throttles or retries.
+- **Governance on enqueue** — the constructor takes the required
+  `*outbound.Runtime` and builds an executor for the `asynq:<addr>` service
+  label. `Client.Enqueue` runs under that executor: rate limiting, circuit
+  breaking, timeout and retry follow the pushed governance rules, while the
+  observe wrapper emits the span, the metrics and the access log.
 - **Graceful shutdown** — `Server` drains in-flight tasks up to
   `shutdown-timeout` on destroy.
 - **Health indicator** — an `asynq:<name>` probe pings Redis through a fresh
@@ -86,10 +84,10 @@ everything it needs.
 
 ## Observability
 
-The starter **declares** what each observed enqueue is (`client.go`): the span name `enqueue`, the
+The starter **declares** what each enqueue is (`client.go`): the span name `enqueue`, the
 `messaging.system`/`messaging.operation` labels, and the task type as `messaging.destination.name`
-span/log detail. The signals themselves are emitted by the observer — the one point on the call
-path that sees a whole call — so beside the call-level
+span/log detail. The signals themselves are emitted by the executor's observe wrapper — the one
+point on the call path that sees a whole call, retries included — so beside the call-level
 `messaging.client.operation.duration` histogram every call also reports an attempt-level
 `messaging.client.attempt.duration` one, plus the `messaging.client.active_requests` gauge, the
 `resilience.client.calls` counter and an access log tagged `_app_asynq_access`. All of it is a no-op

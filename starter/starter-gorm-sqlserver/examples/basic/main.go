@@ -14,25 +14,19 @@
  * limitations under the License.
  */
 
-// Command example is starter-gorm-sqlserver's example: GORM CRUD + transactions,
-// plus discovery, outbound rate-limit governance, actuator health probes, and
-// OTel always on with "otel" profile export to Jaeger.
+// Package main is starter-gorm-sqlserver's basic example: GORM AutoMigrate + CRUD
+// and a transaction against SQL Server. Discovery, governance and observability
+// each live in their own sibling example.
 package main
 
 import (
-	"errors"
+	"context"
 	"fmt"
-	"net/http"
-	"time"
 
-	"go-spring.org/cloud/governance/dataplane/outbound/chain"
 	"go-spring.org/cloud/smoke"
-	"go-spring.org/cloud/smoke/telemetry"
 	"go-spring.org/spring/gs"
-	_ "go-spring.org/starter-actuator"
 	gormcore "go-spring.org/starter-gorm"
 	_ "go-spring.org/starter-gorm-sqlserver"
-	_ "go-spring.org/starter-otel"
 	"gorm.io/gorm"
 )
 
@@ -43,24 +37,19 @@ type KV struct {
 }
 
 type Service struct {
-	DB          *gormcore.DB `autowire:"primary"`
-	DiscoveryDB *gormcore.DB `autowire:"discovery"`
+	DB *gormcore.DB `autowire:"primary"`
 }
 
 func main() {
-	svrBean := gs.Provide(&Service{}).As[gs.Rooter]()
+	gs.Provide(&Service{}).As[gs.Rooter]()
 
-	smoke.Main(func() {
-		time.Sleep(500 * time.Millisecond)
-		runTest(svrBean.Interface().(*Service))
-	}, "curl http://127.0.0.1:9370/readyz")
+	smoke.Run(runTest, "the CRUD smoke runs once on startup and exits.")
 }
 
-func runTest(s *Service) {
-	sqlserverCRUD(s.DB)
-	discoveryAndGovernance(s.DiscoveryDB)
-	health()
-	observability()
+func runTest(ctx context.Context, ts *struct {
+	Service *Service `autowire:""`
+}) {
+	sqlserverCRUD(ts.Service.DB)
 }
 
 func sqlserverCRUD(db *gormcore.DB) {
@@ -107,47 +96,4 @@ func sqlserverCRUD(db *gormcore.DB) {
 		smoke.Fail("unexpected value after tx: %q", updated.Value)
 	}
 	fmt.Printf("gorm-sqlserver: kv=%s (AutoMigrate/CRUD/Transaction OK)\n", updated.Value)
-}
-
-func discoveryAndGovernance(db *gormcore.DB) {
-	var discVersion string
-	if err := db.Raw("SELECT @@VERSION").Scan(&discVersion).Error; err != nil {
-		smoke.Fail("discovery query: %v", err)
-	}
-	if discVersion == "" {
-		smoke.Fail("discovery empty version")
-	}
-	fmt.Println("discovery: sqlserver resolved via backend -> version OK")
-
-	var admitted, rejected int
-	for range 15 {
-		var one int
-		err := db.Raw("SELECT 1").Scan(&one).Error
-		switch {
-		case err == nil:
-			admitted++
-		case errors.Is(err, chain.ErrRateLimited):
-			rejected++
-		default:
-			smoke.Fail("governance SELECT 1: %v", err)
-		}
-	}
-	if rejected == 0 {
-		smoke.Fail("rate limit ineffective: admitted=%d rejected=%d", admitted, rejected)
-	}
-	fmt.Printf("governance: rate limit admitted=%d rejected=%d\n", admitted+1, rejected)
-}
-
-func health() {
-	const base = "http://127.0.0.1:9370"
-	smoke.Get(base + "/health").AssertStatus(http.StatusOK)
-	smoke.Get(base + "/readyz").AssertStatus(http.StatusOK)
-	smoke.Get(base + "/startupz").AssertStatus(http.StatusOK)
-	fmt.Println("health: actuator probes UP (gorm health.Indicator aggregated)")
-}
-
-func observability() {
-	if err := telemetry.Verify("http://127.0.0.1:9370/metrics", "go_goroutine_count", "gorm-sqlserver-example"); err != nil {
-		smoke.Fail("%v", err)
-	}
 }

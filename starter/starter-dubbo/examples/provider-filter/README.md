@@ -78,6 +78,6 @@ dubbo:
 
 `check.sh` builds and runs the example through `scripts/smoke/lib.sh`. The
 example calls `Echo`, asserts both the reply and the filter's record, and prints
-`SMOKE OK`; `check.sh` requires that marker, then verifies that port 20002 no
+`SMOKE OK`; `check.sh` requires a zero exit, then verifies that port 20002 no
 longer accepts connections after the graceful exit. Exit code 0 means pass. No
 external service is needed.

@@ -14,14 +14,14 @@
  * limitations under the License.
  */
 
-// Tests for gs.go: argument binding, condition combinators, Group, OnOnce,
-// and the init-time panic guards on Module/Group.
+// Tests for gs.go: argument binding, condition combinators, OnOnce,
+// and the init-time panic guard on Module.
 
 package gs
 
 import (
+	"context"
 	"strings"
-	"sync/atomic"
 	"testing"
 
 	"go-spring.org/stdlib/errutil"
@@ -42,7 +42,7 @@ func TestBindArgFileLine(t *testing.T) {
 
 // condOf builds a condition that always reports ok, independent of context.
 func condOf(ok bool) Condition {
-	return OnFunc("test", func(ctx ConditionContext) (bool, error) {
+	return OnFunc("test", func(_ context.Context, ctx ConditionContext) (bool, error) {
 		return ok, nil
 	})
 }
@@ -73,7 +73,7 @@ func TestConditionCombinators(t *testing.T) {
 
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			ok, err := c.cond.Matches(nil)
+			ok, err := c.cond.Matches(context.Background(), nil)
 			assert.That(t, err).Nil()
 			assert.That(t, ok).Equal(c.want)
 		})
@@ -81,55 +81,6 @@ func TestConditionCombinators(t *testing.T) {
 }
 
 // groupItemConfig is the per-entry configuration bound from a map value.
-type groupItemConfig struct {
-	URL string `value:"${url}"`
-}
-
-// groupItem is the bean materialized for each map entry.
-type groupItem struct {
-	Name string
-	URL  string
-}
-
-// groupDestroyed counts destructor invocations across the app lifecycle.
-var groupDestroyed atomic.Int32
-
-func init() {
-	Group("${group.items}",
-		func(cp *ContextProvider, name string, cfg groupItemConfig) (*groupItem, error) {
-			return &groupItem{Name: name, URL: cfg.URL}, nil
-		},
-		func(c *groupItem) error {
-			groupDestroyed.Add(1)
-			return nil
-		},
-	)
-}
-
-// TestGroup proves Group materializes one named bean per configuration-map
-// entry (the map key becoming the bean name and reaching the constructor's
-// name argument) and that the destructor runs for each bean on shutdown.
-func TestGroup(t *testing.T) {
-	Configure(func(app App) {
-		app.Property("group.items.a.url", "http://a.example.com")
-		app.Property("group.items.b.url", "http://b.example.com")
-	}).RunTest(t, func(s *struct {
-		Items []*groupItem `autowire:""`
-	}) {
-		urls := make(map[string]string, len(s.Items))
-		for _, it := range s.Items {
-			urls[it.Name] = it.URL
-		}
-		assert.Number(t, len(urls)).Equal(2)
-		assert.That(t, urls["a"]).Equal("http://a.example.com")
-		assert.That(t, urls["b"]).Equal("http://b.example.com")
-	})
-
-	// RunTest has shut the app down before returning, so both destructors
-	// must have run by now.
-	assert.Number(t, groupDestroyed.Load()).Equal(2)
-}
-
 // valueEmbedPod is a configuration struct meant to be embedded anonymously
 // in a bean rather than registered as a bean of its own.
 type valueEmbedPod struct {
@@ -164,16 +115,16 @@ func TestOnOnce(t *testing.T) {
 
 	t.Run("evaluated once", func(t *testing.T) {
 		count := 0
-		cond := OnOnce(OnFunc("test", func(ctx ConditionContext) (bool, error) {
+		cond := OnOnce(OnFunc("test", func(_ context.Context, ctx ConditionContext) (bool, error) {
 			count++
 			return true, nil
 		}))
 
-		ok, err := cond.Matches(nil)
+		ok, err := cond.Matches(context.Background(), nil)
 		assert.That(t, err).Nil()
 		assert.That(t, ok).True()
 
-		ok, err = cond.Matches(nil)
+		ok, err = cond.Matches(context.Background(), nil)
 		assert.That(t, err).Nil()
 		assert.That(t, ok).True()
 		assert.That(t, count).Equal(1)
@@ -181,16 +132,16 @@ func TestOnOnce(t *testing.T) {
 
 	t.Run("caches error", func(t *testing.T) {
 		count := 0
-		cond := OnOnce(OnFunc("test", func(ctx ConditionContext) (bool, error) {
+		cond := OnOnce(OnFunc("test", func(_ context.Context, ctx ConditionContext) (bool, error) {
 			count++
 			return false, errutil.Explain(nil, "condition error")
 		}))
 
-		ok, err := cond.Matches(nil)
+		ok, err := cond.Matches(context.Background(), nil)
 		assert.Error(t, err).Matches("condition error")
 		assert.That(t, ok).False()
 
-		ok, err = cond.Matches(nil)
+		ok, err = cond.Matches(context.Background(), nil)
 		assert.Error(t, err).Matches("condition error")
 		assert.That(t, ok).False()
 		assert.That(t, count).Equal(1)
@@ -207,16 +158,4 @@ func TestModuleNilFunction(t *testing.T) {
 	assert.Panic(t, func() {
 		Module(nil, nil)
 	}, "gs.Module function cannot be nil")
-}
-
-func TestGroupNilFunction(t *testing.T) {
-	oldInited := inited
-	inited = false
-	defer func() {
-		inited = oldInited
-	}()
-
-	assert.Panic(t, func() {
-		Group[runTestTarget, *runTestTarget]("${items}", nil, nil)
-	}, "gs.Group function cannot be nil")
 }

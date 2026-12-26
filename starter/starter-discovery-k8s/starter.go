@@ -43,7 +43,7 @@ func init() {
 	// backend (the container is the discovery directory — a backend is
 	// constructed at injection time, only when something cites it, and its
 	// background resources are released by the bean destructor on shutdown).
-	gs.Module(gs.OnProperty("spring.discovery"), func(r gs.BeanProvider, p flatten.Storage) error {
+	gs.Module(gs.OnProperty("spring.discovery"), func(ctx context.Context, r gs.BeanProvider, p flatten.Storage) error {
 		claimed, err := conf.BindByBackend[Config](p, "${spring.discovery}", "k8s")
 		if err != nil {
 			return err
@@ -56,7 +56,7 @@ func init() {
 				gs.IndexArg(1, gs.ValueArg(c)),
 				gs.IndexArg(2, gs.ValueArg(name)),
 			).Name(name).
-				As[discovery.Discovery]().
+				As[discovery.Discovery]().As[gs.PreStopper]().
 				Destroy((*Backend).Close)
 		}
 		return nil

@@ -73,8 +73,11 @@ func dingtalkBody(n *Notification) []byte {
 	})
 }
 
-// dingtalkSign appends the 加签 (HMAC) query pair DingTalk requires when the
-// robot is configured with a secret.
+// dingtalkSign builds the 加签 (HMAC) query pair DingTalk requires when the
+// robot is configured with a secret. The sign is the bare base64: the values
+// go through url.Values.Encode when they are merged into the URL, and that
+// escapes them once. Escaping here too sent "%3D" where DingTalk expects "=",
+// and every signed notification came back "sign not match".
 func dingtalkSign(secret string, now time.Time) (url.Values, error) {
 	if secret == "" {
 		return nil, nil
@@ -82,7 +85,7 @@ func dingtalkSign(secret string, now time.Time) (url.Values, error) {
 	ts := strconv.FormatInt(now.UnixMilli(), 10)
 	mac := hmac.New(sha256.New, []byte(secret))
 	mac.Write([]byte(ts + "\n" + secret))
-	sign := url.QueryEscape(base64.StdEncoding.EncodeToString(mac.Sum(nil)))
+	sign := base64.StdEncoding.EncodeToString(mac.Sum(nil))
 	return url.Values{"timestamp": {ts}, "sign": {sign}}, nil
 }
 

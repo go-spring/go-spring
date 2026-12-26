@@ -22,6 +22,7 @@ import (
 	"database/sql/driver"
 	"errors"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -36,14 +37,18 @@ import (
 // The lifecycle tests below open a real gorm.DB through a hand-rolled fake
 // dialector backed by a minimal database/sql driver (a Pinger-only Conn). That
 // keeps this module dependency-free while exercising the full shared chain:
-// gorm.Open → ApplyPool → DBCustomizers → wrapper (+ observe plugin) →
+// gorm.Open → ApplyPool → wrapper (+ observe plugin) →
 // governance (resilience callbacks) → Destroy.
 
 // fakeConnector adapts the fake driver to database/sql.
-type fakeConnector struct{ failPing bool }
+type fakeConnector struct {
+	failPing   bool
+	pings      *atomic.Int32
+	failPingAt int
+}
 
 func (c fakeConnector) Connect(context.Context) (driver.Conn, error) {
-	return fakeConn{failPing: c.failPing}, nil
+	return fakeConn{failPing: c.failPing, pings: c.pings, failPingAt: c.failPingAt}, nil
 }
 func (c fakeConnector) Driver() driver.Driver { return fakeDriver{} }
 
@@ -51,9 +56,14 @@ type fakeDriver struct{}
 
 func (fakeDriver) Open(string) (driver.Conn, error) { return fakeConn{}, nil }
 
-// fakeConn is a minimal Conn whose Ping answers from the failPing flag; no
-// statement work is ever routed through it in these tests.
-type fakeConn struct{ failPing bool }
+// fakeConn is a minimal Conn whose Ping answers from the failPing flag (or
+// fails from the failPingAt-th ping on); no statement work is ever routed
+// through it in these tests.
+type fakeConn struct {
+	failPing   bool
+	pings      *atomic.Int32
+	failPingAt int
+}
 
 func (c fakeConn) Prepare(string) (driver.Stmt, error) {
 	return nil, errors.New("fake: prepare unsupported")
@@ -64,6 +74,9 @@ func (c fakeConn) Ping(context.Context) error {
 	if c.failPing {
 		return errors.New("fake: ping refused")
 	}
+	if c.pings != nil && c.failPingAt > 0 && int(c.pings.Add(1)) >= c.failPingAt {
+		return errors.New("fake: ping refused")
+	}
 	return nil
 }
 
@@ -71,9 +84,10 @@ func (c fakeConn) Ping(context.Context) error {
 // default callbacks so Init's observe/resilience plugin registration finds its
 // gorm:create/query/update/delete anchors.
 type fakeDialector struct {
-	failInit  bool
-	failPing  bool
-	closeSeen *bool
+	failInit   bool
+	failPing   bool
+	failPingAt int
+	closeSeen  *bool
 }
 
 func (d fakeDialector) Name() string { return "fake" }
@@ -82,7 +96,8 @@ func (d fakeDialector) Initialize(db *gorm.DB) error {
 	if d.failInit {
 		return errors.New("fake: initialize refused")
 	}
-	db.ConnPool = sql.OpenDB(fakeConnector{failPing: d.failPing})
+	var pings atomic.Int32
+	db.ConnPool = sql.OpenDB(fakeConnector{failPing: d.failPing, pings: &pings, failPingAt: d.failPingAt})
 	callbacks.RegisterDefaultCallbacks(db, &callbacks.Config{})
 	return nil
 }
@@ -97,16 +112,6 @@ func (d fakeDialector) BindVarTo(w clause.Writer, _ *gorm.Statement, _ any) {
 }
 func (d fakeDialector) QuoteTo(clause.Writer, string)     {}
 func (d fakeDialector) Explain(s string, _ ...any) string { return s }
-
-// withCustomizers swaps the package-global customizer chain for the duration of
-// one test, so a failing customizer registered here cannot leak into the other
-// Open-based tests in this package.
-func withCustomizers(t *testing.T, fs ...DBCustomizer) {
-	t.Helper()
-	old := customizers
-	customizers = fs
-	t.Cleanup(func() { customizers = old })
-}
 
 func TestCommonPool(t *testing.T) {
 	c := Common{
@@ -155,9 +160,6 @@ func TestOpenLifecycle(t *testing.T) {
 	closed := false
 	closerRan := false
 
-	var seen *gorm.DB
-	withCustomizers(t, func(db *gorm.DB) error { seen = db; return nil })
-
 	db, err := Open(Spec{
 		Engine:    "fake",
 		Service:   "gorm:fake:life",
@@ -167,10 +169,6 @@ func TestOpenLifecycle(t *testing.T) {
 	}, testCenter(t))
 	assert.Error(t, err).Nil("open")
 	defer func() { _ = db.Destroy() }()
-
-	if seen == nil || seen != db.DB {
-		t.Fatal("customizer should run after open with the freshly-opened *gorm.DB")
-	}
 
 	// Open installs both the observe plugin and the resilience callbacks, so the
 	// DB is complete on return — nothing patches it here. The executor comes from
@@ -204,46 +202,11 @@ func TestOpenDialectorFailure(t *testing.T) {
 }
 
 func TestOpenPingFailure(t *testing.T) {
-	withCustomizers(t) // none
 	// gorm.Open auto-pings on Initialize, so a failing backend surfaces as the
 	// open error here; the starter must fail fast instead of returning an
 	// unusable DB.
 	_, err := Open(Spec{Engine: "fake", Dialector: fakeDialector{failPing: true}, Pool: PoolConfig{PingTimeout: 500 * time.Millisecond}}, testCenter(t))
 	if err == nil || !strings.Contains(err.Error(), "ping refused") {
 		t.Fatalf("want ping failure to fail the open, got %v", err)
-	}
-}
-
-func TestOpenCustomizerFailureClosesPool(t *testing.T) {
-	withCustomizers(t, func(*gorm.DB) error { return errors.New("boom") })
-	db, err := Open(Spec{Engine: "fake", Dialector: fakeDialector{}, Pool: PoolConfig{PingTimeout: time.Second}}, testCenter(t))
-	if err == nil || !strings.Contains(err.Error(), "gorm customizer") {
-		t.Fatalf("want gorm customizer error, got %v", err)
-	}
-	if db != nil {
-		t.Fatal("expected nil DB on customizer failure")
-	}
-}
-
-func TestDBCustomizerChain(t *testing.T) {
-	withCustomizers(t)
-
-	// nil customizers are ignored by registration.
-	UseDBCustomizer(nil)
-	if len(customizers) != 0 {
-		t.Fatalf("nil customizer must not register, have %d", len(customizers))
-	}
-
-	// The chain runs in registration order; the first error stops it.
-	var order []string
-	UseDBCustomizer(func(*gorm.DB) error { order = append(order, "a"); return nil })
-	UseDBCustomizer(func(*gorm.DB) error { order = append(order, "b"); return errors.New("stop") })
-	UseDBCustomizer(func(*gorm.DB) error { order = append(order, "c"); return nil })
-
-	if err := ApplyDBCustomizers(nil); err == nil {
-		t.Fatal("expected the chain to propagate the customizer error")
-	}
-	if strings.Join(order, ",") != "a,b" {
-		t.Fatalf("chain must stop at first error, got %v", order)
 	}
 }

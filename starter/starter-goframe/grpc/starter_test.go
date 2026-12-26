@@ -26,26 +26,6 @@ import (
 	"go-spring.org/stdlib/testing/assert"
 )
 
-// TestServerBeanNamed checks that an entry is served by the Server bean that
-// carries the entry's own name.
-func TestServerBeanNamed(t *testing.T) {
-	err := gs.Configure(func(app gs.App) {
-		app.Property("spring.goframe-grpc.api.addr", "127.0.0.1:0")
-		app.Provide(func() Server { return serverFunc(newEmptyInstance) }).Name("api")
-	}).Validate()
-	assert.That(t, err).Nil()
-}
-
-// TestServerBeanMissing checks that an entry with no Server bean of its own
-// fails validation; a bean named after some other entry does not count.
-func TestServerBeanMissing(t *testing.T) {
-	err := gs.Configure(func(app gs.App) {
-		app.Property("spring.goframe-grpc.api.addr", "127.0.0.1:0")
-		app.Provide(func() Server { return serverFunc(newEmptyInstance) }).Name("other")
-	}).Validate()
-	assert.Error(t, err).Matches("api")
-}
-
 // TestNewServer checks that the Server bean receives the entry's name and
 // config, that the result is a ServerStarter carrying both, and that a nil
 // instance or an error from the bean is reported.
@@ -82,9 +62,4 @@ type serverFunc func(ctx context.Context, name string, config Config, runtime *i
 
 func (f serverFunc) Build(ctx context.Context, name string, config Config, runtime *inbound.Runtime) (*Instance, error) {
 	return f(ctx, name, config, runtime)
-}
-
-// newEmptyInstance is a serverFunc body that builds the standard assembly.
-func newEmptyInstance(_ context.Context, _ string, config Config, _ *inbound.Runtime) (*Instance, error) {
-	return NewInstance(config)
 }

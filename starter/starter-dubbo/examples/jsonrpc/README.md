@@ -43,7 +43,7 @@ and that the backends stay up (endpoint + liveness). The script runs with
   │ → jsonrpc://<host>:20002                 │
 ┌─┴──────────┐                        ┌──────┴─────┐
 │  provider  │◀── JSON-RPC (HTTP/1) ──│  consumer  │
-│ gs.Run()   │      Greet(name)       │ one-shot   │
+│ smoke.Run │      Greet(name)       │ one-shot   │
 │ :20002     │──────────────────────▶│ assert+exit│
 └────────────┘       echo name        └────────────┘
 ```

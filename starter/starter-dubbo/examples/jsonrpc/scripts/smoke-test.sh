@@ -29,10 +29,12 @@ smoke_require_docker
 
 provider_pid=""
 provider_bin=""
+consumer_bin=""
 smoke_cleanup() {
     rm -f "${SMOKE_OUT:-}"
     [ -n "${provider_pid}" ] && kill "${provider_pid}" 2>/dev/null || true
     [ -n "${provider_bin}" ] && rm -rf "$(dirname "${provider_bin}")" 2>/dev/null || true
+    [ -n "${consumer_bin}" ] && rm -rf "$(dirname "${consumer_bin}")" 2>/dev/null || true
     rm -rf ./logs 2>/dev/null || true
     [ -z "${SMOKE_COMPOSE_DOWN:-}" ] || compose down -v >/dev/null 2>&1 || true
 }
@@ -46,7 +48,6 @@ compose up -d
 # Wait for etcd (registry) and Jaeger's OTLP endpoint (trace export target).
 # Loki is best-effort: Promtail buffers, and log delivery is not asserted here.
 smoke_wait_tcp 127.0.0.1 2379
-smoke_wait_tcp 127.0.0.1 4317
 
 # Start the provider; it registers into etcd, serves JSON-RPC on :20002 and
 # exposes Prometheus metrics on :9090. Build to a temp binary and run it
@@ -54,7 +55,7 @@ smoke_wait_tcp 127.0.0.1 4317
 # killed.
 provider_bin="$(mktemp -d)/provider"
 go build -o "${provider_bin}" ./provider
-"${provider_bin}" &
+"${provider_bin}" >./logs/provider.out 2>&1 &
 provider_pid=$!
 
 smoke_wait_tcp 127.0.0.1 20002
@@ -76,11 +77,19 @@ fi
 # needs no env-var overrides. The consumer makes one canonical call plus a batch
 # of further calls, so the observability backends receive real volume (many
 # spans, climbing counters, several log lines) rather than a single sample.
-# Capture stdout to assert on the echoed value — the consumer runs via gs.Run,
-# which exits 0 even if wiring fails, so the exit code alone is not a reliable
-# smoke signal.
+# Capture stdout# to assert on the echoed value. Built to a temp binary like the provider —
+# "go run" now and then reports the SIGTERM the consumer sends itself as a
+# failure. Its exit code is checked too.
 consumer_out="$(mktemp)"
-go run ./consumer 2>&1 | tee "${consumer_out}" || true
+consumer_bin="$(mktemp -d)/consumer"
+go build -o "${consumer_bin}" ./consumer
+rc=0
+"${consumer_bin}" 2>&1 | tee "${consumer_out}" || rc=$?
+if [ "${rc}" -ne 0 ]; then
+    echo "FAIL: consumer exited with code ${rc}"
+    rm -f "${consumer_out}"
+    exit 1
+fi
 
 # Assertion 2: the RPC round-tripped.
 if ! grep -q "Response from discovered provider: Hello, Dubbo-Go!" "${consumer_out}"; then
@@ -109,12 +118,10 @@ else
     echo "WARNING: curl not found — skipping request-volume assertion"
 fi
 
-# Assertion 4: the observability backends are still up (none crashed).
-if compose ps --status exited -q 2>/dev/null | grep -q .; then
-    echo "FAIL: an observability backend container exited"
-    compose ps
-    exit 1
-fi
-echo "OK: observability backends (prometheus/jaeger/loki/promtail) are up"
+# Assertion: logs are written and spans are exported to stdout.
+sleep 6
+ls ./logs/*.log >/dev/null 2>&1 || { echo "FAIL: logs dir holds no log file"; exit 1; }
+grep -q 'Greet' ./logs/provider.out || { echo "FAIL: provider stdout holds no trace span"; exit 1; }
+echo "OK: logs written to ./logs and traces exported to stdout"
 
 echo "smoke test passed"

@@ -18,6 +18,7 @@
 package gs_bean
 
 import (
+	"context"
 	"fmt"
 	"reflect"
 	"runtime"
@@ -97,6 +98,14 @@ type BeanDefinition struct {
 // For pointer beans, a new instance of the underlying type is created.
 // For function beans, the value is shared (functions are immutable in Go).
 // This ensures the cloned BeanDefinition has a separate reflect.Value when necessary.
+//
+// Production registers and uses a bean once, while tests may refresh an app
+// more than once in one process, so test runs work on clones. Giving an
+// instance bean a fresh zero value is deliberate: it keeps one test from
+// mutating the instance the caller handed to gs.Provide. The trade-off is
+// that any state preset on an instance bean is lost in tests, so instance
+// beans should stay stateless; a constructor bean (gs.Provide(func() T))
+// runs again on every refresh and is the way to hold state.
 func (d *BeanDefinition) Clone() *BeanDefinition {
 	r := *d
 	r.rejectedBy = nil
@@ -188,7 +197,7 @@ func (d *BeanDefinition) GetExports() []reflect.Type {
 }
 
 // GetArgValue returns the bean’s value for argument injection.
-func (d *BeanDefinition) GetArgValue(_ gs.ArgContext, t reflect.Type) (reflect.Value, error) {
+func (d *BeanDefinition) GetArgValue(_ context.Context, _ gs.ArgContext, t reflect.Type) (reflect.Value, error) {
 	v := d.GetValue()
 	if !v.Type().AssignableTo(t) {
 		err := errutil.Explain(nil, "cannot assign type %s to type %s", v.Type().String(), t.String())
@@ -331,8 +340,8 @@ func (d *BeanDefinition) OnProfiles(profiles ...string) *BeanDefinition {
 		profiles[i] = p
 	}
 	d.Condition(gs_cond.OnFuncFor("OnProfiles("+strings.Join(profiles, ", ")+")", gs_cond.OnProperty("spring.profiles.active"),
-		func(ctx gs.ConditionContext) (bool, error) {
-			val, ok := ctx.Prop("spring.profiles.active")
+		func(ctx context.Context, cc gs.ConditionContext) (bool, error) {
+			val, ok := cc.Prop(ctx, "spring.profiles.active")
 			if val = strings.TrimSpace(val); !ok || val == "" {
 				return false, nil
 			}

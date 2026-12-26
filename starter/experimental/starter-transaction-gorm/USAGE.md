@@ -41,7 +41,7 @@ demo/
 ```
 require (
     go-spring.org/spring                       v1.3.x
-    go-spring.org/starter-gorm-mysql            latest   // provides the *gorm.DB
+    go-spring.org/starter-gorm-mysql            latest   // provides the *gormcore.DB
     go-spring.org/starter-transaction-saga      latest   // coordinator + registry + recovery Runner
     go-spring.org/starter-transaction-gorm latest
     go-spring.org/starter-otel                  latest   // optional: real trace export
@@ -121,12 +121,12 @@ func (o *OrderSaga) Run(ctx context.Context) error {
 ```
 
 (`reserve`/`charge`/etc. are your ordinary business calls — SQL via the autowired
-`*gorm.DB` or RPC clients; Saga semantics are the linked literature.)
+`*gormcore.DB` or RPC clients; Saga semantics are the linked literature.)
 
 **conf/app.properties** — the complete, commented surface:
 
 ```properties
-# --- datasource (starter-gorm-mysql; provides the autowired *gorm.DB) --------
+# --- datasource (starter-gorm-mysql; provides the autowired *gormcore.DB) --------
 spring.gorm.main.backend=mysql
 spring.gorm.main.addr=127.0.0.1:3306
 spring.gorm.main.user=app
@@ -177,7 +177,7 @@ import starter-gorm-mysql + starter-transaction-saga + starter-transaction-gorm
         │
 gs.Run()
   ├─ config bind: ${spring.transaction.gorm} → gormConfig (1 value tag)
-  ├─ *gorm.DB autowired into newGormStore's second ctor arg
+  ├─ *gormcore.DB autowired into newGormStore's second ctor arg
   ├─ store construction: db.AutoMigrate(&transactionLogRow{}) — creates
   │  transaction_logs, FAILS FAST (bean error) if it cannot        (starter.go:57-60)
   ├─ ordering: the durable Store wins the saga starter's OnMissingBean slot, so
@@ -233,7 +233,8 @@ log write would be worse than a gap in the log (coordinator.go:218-224).
 the activation key below is a bean *condition* property (grep-invisible) and is included
 because it is the only way to switch this Store on. This module now owns **no value-tag
 keys at all** — the dead `spring.transaction.gorm.db` key (bound but never read) was
-removed; the `*gorm.DB` is always the container's default instance.
+removed; the `*gormcore.DB` is autowired by type and has to be the application's only
+gorm database.
 
 | Key | Type | Default | Behavior / interactions | Misconfiguration consequence |
 |-----|------|---------|-------------------------|------------------------------|
@@ -304,11 +305,11 @@ misconfiguration surfaces at boot, not on the first saga.
 | Symptom | Likely cause | Fix |
 |---------|--------------|-----|
 | No `transaction_logs` table, nothing persists | `spring.transaction.saga.store` missing or not `gorm` — in-memory default Store active | Set it to exactly `gorm`; verify the `gorm saga store created` log line at boot. |
-| Startup fails: `auto-migrate transaction_logs failed` | The autowired `*gorm.DB` lacks DDL rights or the server is unreachable | Grant DDL / fix the driver starter's DSN (starter.go:57-60). |
+| Startup fails: `auto-migrate transaction_logs failed` | The autowired `*gormcore.DB` lacks DDL rights or the server is unreachable | Grant DDL / fix the driver starter's DSN (starter.go:57-60). |
 | Crashed saga never recovers, log says `no steps registered for method` | Steps not registered at wiring time (registered from a Runner, or method name changed) | Register in bean construction under the *same* method name `GlobalTransactional` recorded (recovery.go:56-63). |
 | Compensate gets `float64` instead of `int`, or `map[string]any` instead of a struct | JSON round-trip on recovery: results come back in their JSON form (store.go:52-57) | Keep Action results JSON-friendly (ids, tokens, scalars); the in-progress step always recovers with nil result. |
 | Recovered saga compensates steps that never ran | — cannot happen: recovery is bounded by the log's `done` + `in_progress` (verified by unit test) | If observed, it is a real bug — report it. |
-| Multiple `*gorm.DB` instances, saga log lands in the wrong one | No instance-selection key exists (the former dead `db` key was removed); the container's default instance is always autowired | Restructure beans so the saga database is the default, or wrap it behind its own starter. |
+| Several `*gormcore.DB` instances: startup fails with a bean ambiguity | No instance-selection key exists (the former dead `db` key was removed); the store autowires `*gormcore.DB` by type | Keep one gorm database, or wrap the store behind its own starter that names the one to use. |
 | Table grows with terminal rows | By design: compensated/failed rows are kept for inspection; only committed sagas are deleted | Purge audited terminal rows on your own schedule; treat them as an audit trail. |
 | Recovery swallows DB errors | `List()` failure only logs and returns nil (recovery.go:51-54); `persistRunning` errors are swallowed by design | Monitor the DB and the `AppDef` logs; do not treat silence as success. |
 

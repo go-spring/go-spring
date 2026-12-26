@@ -56,7 +56,7 @@ Two things differ from the raw driver on purpose: methods that return a result h
 
 ## Core Features
 
-The [main.go](examples/load/main.go) exercises three core MongoDB operations end-to-end:
+The [main.go](examples/basic/main.go) exercises three core MongoDB operations end-to-end:
 
 * **InsertOne** — insert a document and verify `InsertedID` is returned.
 * **FindOne** — read the document back and assert the field value.

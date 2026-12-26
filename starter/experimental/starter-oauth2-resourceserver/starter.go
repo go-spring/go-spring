@@ -17,6 +17,8 @@
 package StarterOAuth2ResourceServer
 
 import (
+	"context"
+
 	"go-spring.org/cloud/security"
 	"go-spring.org/log"
 	"go-spring.org/spring/conf"
@@ -49,12 +51,12 @@ func init() {
 	// needed: every entry under the prefix is an instance. A validator holds no
 	// goroutine and no closable connection (remote keys are fetched on demand
 	// through a pooled http.Client), so there is no destroy hook.
-	gs.Module(gs.OnProperty("spring.security.oauth2.resourceserver.jwt"), func(r gs.BeanProvider, p flatten.Storage) error {
+	gs.Module(gs.OnProperty("spring.security.oauth2.resourceserver.jwt"), func(ctx context.Context, r gs.BeanProvider, p flatten.Storage) error {
 		return conf.BindEach(p, "${spring.security.oauth2.resourceserver.jwt}", func(name string, c Config) error {
 			if _, err := c.source(); err != nil {
 				return errutil.Explain(err, "oauth2-resourceserver: instance %q", name)
 			}
-			log.Debug(log.RootFields(), log.TagAppDef, "creating jwt validator", func() []log.Field {
+			log.Debug(ctx, log.TagAppDef, "creating jwt validator", func() []log.Field {
 				return []log.Field{
 					log.String("name", name),
 					log.String("issuer_uri", c.IssuerURI),
@@ -79,9 +81,9 @@ func init() {
 	// The introspection endpoint is not contacted at binding or construction
 	// (see newOpaqueValidator), so the only fail-fast here is the required
 	// introspection-uri and client-id, enforced by their expr tags.
-	gs.Module(gs.OnProperty("spring.security.oauth2.resourceserver.opaque-token"), func(r gs.BeanProvider, p flatten.Storage) error {
+	gs.Module(gs.OnProperty("spring.security.oauth2.resourceserver.opaque-token"), func(ctx context.Context, r gs.BeanProvider, p flatten.Storage) error {
 		return conf.BindEach(p, "${spring.security.oauth2.resourceserver.opaque-token}", func(name string, c OpaqueConfig) error {
-			log.Debug(log.RootFields(), log.TagAppDef, "creating opaque-token validator", func() []log.Field {
+			log.Debug(ctx, log.TagAppDef, "creating opaque-token validator", func() []log.Field {
 				return []log.Field{
 					log.String("name", name),
 					log.String("introspection_uri", c.IntrospectionURI),

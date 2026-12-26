@@ -72,7 +72,7 @@ func init() {
 	// lifecycle. conf.BindByBackend binds only the entries whose `backend` is
 	// nacos, so another backend's entry is never validated against this schema;
 	// one name is one entry, so names cannot collide across backends.
-	gs.Module(gs.OnProperty("spring.discovery"), func(r gs.BeanProvider, p flatten.Storage) error {
+	gs.Module(gs.OnProperty("spring.discovery"), func(ctx context.Context, r gs.BeanProvider, p flatten.Storage) error {
 		claimed, err := conf.BindByBackend[NacosConfig](p, "${spring.discovery}", "nacos")
 		if err != nil {
 			return err
@@ -82,10 +82,10 @@ func init() {
 				continue
 			}
 			r.Provide(newNacosBackend,
-				gs.IndexArg(0, gs.ValueArg(c)),
-				gs.IndexArg(1, gs.ValueArg(name)),
+				gs.IndexArg(1, gs.ValueArg(c)),
+				gs.IndexArg(2, gs.ValueArg(name)),
 			).Name(name).
-				As[discovery.Discovery]().As[discovery.Registry]().
+				As[discovery.Discovery]().As[discovery.Registry]().As[gs.PreStopper]().
 				Destroy((*nacosBackend).Close)
 
 			// Contribute a health indicator for this server unless the user
@@ -135,42 +135,41 @@ type nacosBackend struct {
 	group     string
 }
 
-// newNacosBackend builds the naming client (probing the server when Ping is
-// set) and both halves. The probe is the fail-fast: a misconfigured or
+// newNacosBackend builds both observer halves, then the naming client
+// (probing the server when Ping is set). The probe is the fail-fast: a misconfigured or
 // unreachable Nacos fails startup here, once per entry; with Ping off (the
 // default) construction skips it.
-func newNacosBackend(c NacosConfig, name string, discFactory discovery.ObserverFactory, regFactory registration.ObserverFactory) (*nacosBackend, error) {
+//
+// ctx is the application's context: the entry's logs, its startup probe and
+// the lifetime context of its push callbacks all derive from it.
+func newNacosBackend(ctx *gs.ContextProvider, c NacosConfig, name string, discFactory discovery.ObserverFactory, regFactory registration.ObserverFactory) (*nacosBackend, error) {
 	if discFactory == nil {
 		return nil, errutil.Explain(nil, "discovery: observer factory is required")
 	}
 	if regFactory == nil {
 		return nil, errutil.Explain(nil, "registration: observer factory is required")
 	}
-	client, err := newNamingClient(c)
-	if err != nil {
-		return nil, err
-	}
 	obs, err := discFactory.New(obsSystem, name)
 	if err != nil {
-		_ = client.Close()
 		return nil, err
 	}
 	regObs, err := regFactory.New(obsSystem, name)
 	if err != nil {
-		_ = client.Close()
 		return nil, err
 	}
-	reg, err := newNacosRegistry(c, client, regObs)
+	// The client is built last. It is the only thing here that has to be
+	// closed again, and nothing after it can fail.
+	client, err := newNamingClient(ctx.Context, c)
 	if err != nil {
-		_ = client.Close()
 		return nil, err
 	}
-	log.Debug(log.RootFields(), starterTag, "nacos backend ready", func() []log.Field {
+	reg := newNacosRegistry(c, client, regObs)
+	log.Debug(ctx.Context, starterTag, "nacos backend ready", func() []log.Field {
 		return []log.Field{log.String("servers", strings.Join(c.Servers, ",")), log.String("group", c.Group)}
 	})
 	return &nacosBackend{
 		reg:       reg,
-		disc:      newNacosDiscovery(client, c.Group, c.Cluster, obs),
+		disc:      newNacosDiscovery(ctx.Context, client, c.Group, c.Cluster, obs),
 		obs:       obs,
 		regObs:    regObs,
 		namespace: c.Namespace,
@@ -228,14 +227,14 @@ func (b *nacosBackend) Resolve(ctx context.Context, name string) ([]discovery.En
 // construction path behind the backend. The shared tls.* entry maps onto the
 // SDK's TLS option only when enabled, so an untouched config behaves exactly
 // as before.
-func newNamingClient(c NacosConfig) (*StarterNacos.NamingClient, error) {
+func newNamingClient(ctx context.Context, c NacosConfig) (*StarterNacos.NamingClient, error) {
 	client, err := StarterNacos.NewNamingClient(c.Settings)
 	if err != nil {
-		log.Error(log.RootFields(), starterTag, err, "create nacos naming client failed", log.String("servers", strings.Join(c.Servers, ",")))
+		log.Error(ctx, starterTag, err, "create nacos naming client failed", log.String("servers", strings.Join(c.Servers, ",")))
 		return nil, errutil.Explain(err, "discovery-nacos: create naming client for %s", strings.Join(c.Servers, ","))
 	}
 	if c.Ping {
-		if err := client.Probe(log.RootFields(), c.Namespace, c.Group); err != nil {
+		if err := client.Probe(ctx, c.Namespace, c.Group); err != nil {
 			return nil, err
 		}
 	}

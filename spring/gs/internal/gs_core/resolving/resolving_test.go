@@ -96,7 +96,7 @@ func TestResolving(t *testing.T) {
 				Includes: []string{"*"},
 			},
 		)
-		err := r.Refresh(flatten.NewProperties(nil))
+		err := r.Refresh(context.Background(), flatten.NewProperties(nil))
 		assert.Error(t, err).Matches("error parsing regexp: missing argument to repetition operator: `*`")
 	})
 
@@ -107,31 +107,31 @@ func TestResolving(t *testing.T) {
 				Excludes: []string{"*"},
 			},
 		)
-		err := r.Refresh(flatten.NewProperties(nil))
+		err := r.Refresh(context.Background(), flatten.NewProperties(nil))
 		assert.Error(t, err).Matches("error parsing regexp: missing argument to repetition operator: `*`")
 	})
 
 	t.Run("module error", func(t *testing.T) {
-		defer func() { gs_init.Clear() }()
-		gs_init.AddModule(nil, func(r gs_init.BeanProvider, p flatten.Storage) error {
+		defer func() { gs_init.Clear(context.Background()) }()
+		gs_init.AddModule(nil, func(ctx context.Context, r gs_init.BeanProvider, p flatten.Storage) error {
 			return errutil.Explain(nil, "module error")
 		}, "", 0)
 
 		r := New()
-		err := r.Refresh(flatten.NewProperties(nil))
+		err := r.Refresh(context.Background(), flatten.NewProperties(nil))
 		assert.That(t, err).NotNil()
 		assert.Error(t, err).Matches("module error")
 	})
 
 	t.Run("module condition not met - skipped", func(t *testing.T) {
-		defer func() { gs_init.Clear() }()
-		gs_init.AddModule(gs_cond.OnProperty("module.enabled").HavingValue("true"), func(r gs_init.BeanProvider, p flatten.Storage) error {
+		defer func() { gs_init.Clear(context.Background()) }()
+		gs_init.AddModule(gs_cond.OnProperty("module.enabled").HavingValue("true"), func(ctx context.Context, r gs_init.BeanProvider, p flatten.Storage) error {
 			r.Provide(&TestBean{Value: 1}).Name("from-module")
 			return nil
 		}, "skip_test.go", 1)
 
 		r := New()
-		err := r.Refresh(flatten.NewProperties(nil))
+		err := r.Refresh(context.Background(), flatten.NewProperties(nil))
 		assert.That(t, err).Nil()
 
 		var names []string
@@ -142,15 +142,15 @@ func TestResolving(t *testing.T) {
 	})
 
 	t.Run("module condition error", func(t *testing.T) {
-		defer func() { gs_init.Clear() }()
+		defer func() { gs_init.Clear(context.Background()) }()
 		// HavingValue on a non-leaf property makes the condition evaluation
 		// itself fail, which must abort Refresh with the module's location.
-		gs_init.AddModule(gs_cond.OnProperty("a.b").HavingValue("x"), func(r gs_init.BeanProvider, p flatten.Storage) error {
+		gs_init.AddModule(gs_cond.OnProperty("a.b").HavingValue("x"), func(ctx context.Context, r gs_init.BeanProvider, p flatten.Storage) error {
 			return nil
 		}, "error_test.go", 2)
 
 		r := New()
-		err := r.Refresh(flatten.MapProperties(map[string]any{
+		err := r.Refresh(context.Background(), flatten.MapProperties(map[string]any{
 			"a": map[string]any{
 				"b": map[string]any{
 					"c": "1",
@@ -163,11 +163,11 @@ func TestResolving(t *testing.T) {
 	t.Run("resolve error in bean condition", func(t *testing.T) {
 		r := New()
 		r.Provide(&TestBean{Value: 1}).Condition(
-			gs_cond.OnFunc("test", func(ctx gs.ConditionContext) (bool, error) {
+			gs_cond.OnFunc("test", func(_ context.Context, ctx gs.ConditionContext) (bool, error) {
 				return false, errutil.Explain(nil, "condition error")
 			}),
 		)
-		err := r.Refresh(flatten.NewProperties(nil))
+		err := r.Refresh(context.Background(), flatten.NewProperties(nil))
 		assert.Error(t, err).Matches("failed to resolve bean .*: condition test matches error: condition error")
 	})
 
@@ -177,11 +177,11 @@ func TestResolving(t *testing.T) {
 			gs_cond.OnBean[*TestBean](),
 		)
 		r.Provide(&TestBean{Value: 1}).Condition(
-			gs_cond.OnFunc("test", func(ctx gs.ConditionContext) (bool, error) {
+			gs_cond.OnFunc("test", func(_ context.Context, ctx gs.ConditionContext) (bool, error) {
 				return false, errutil.Explain(nil, "condition error")
 			}),
 		)
-		err := r.Refresh(flatten.NewProperties(nil))
+		err := r.Refresh(context.Background(), flatten.NewProperties(nil))
 		assert.Error(t, err).Matches("failed to resolve bean .*: condition OnBean(.*) matches error")
 		assert.Error(t, err).Matches("condition test matches error: condition error")
 	})
@@ -191,7 +191,7 @@ func TestResolving(t *testing.T) {
 		r.Provide(&TestBean{Value: 1}).Condition(
 			gs_cond.OnProperty("test.property").HavingValue("true"),
 		)
-		err := r.Refresh(flatten.NewProperties(nil))
+		err := r.Refresh(context.Background(), flatten.NewProperties(nil))
 		assert.That(t, err).Nil()
 		assert.That(t, len(r.Beans())).Equal(0)
 	})
@@ -206,7 +206,7 @@ func TestResolving(t *testing.T) {
 		r.Provide(&TestBean{Value: 1}).Condition(
 			gs_cond.OnProperty("test.property").HavingValue("true"),
 		)
-		err := r.Refresh(flatten.NewProperties(nil))
+		err := r.Refresh(context.Background(), flatten.NewProperties(nil))
 		assert.That(t, err).Nil()
 
 		// A bean dropped by a condition never shows up as a candidate in the
@@ -219,7 +219,7 @@ func TestResolving(t *testing.T) {
 		r := New()
 		r.Provide(&TestBean{Value: 1})
 		r.Provide(&TestBean{Value: 2})
-		err := r.Refresh(flatten.NewProperties(nil))
+		err := r.Refresh(context.Background(), flatten.NewProperties(nil))
 		assert.Error(t, err).Matches("found duplicate beans")
 	})
 
@@ -227,7 +227,7 @@ func TestResolving(t *testing.T) {
 		r := New()
 		r.Provide(&ZeroLogger{}).Name("a").As[Logger]()
 		r.Provide(&SimpleLogger{}).Name("a").As[Logger]()
-		err := r.Refresh(flatten.NewProperties(nil))
+		err := r.Refresh(context.Background(), flatten.NewProperties(nil))
 		assert.Error(t, err).Matches("found duplicate beans")
 	})
 
@@ -236,7 +236,7 @@ func TestResolving(t *testing.T) {
 		r.Provide(func() Logger {
 			return &SimpleLogger{}
 		}).Name("logger").As[Logger]()
-		err := r.Refresh(flatten.NewProperties(nil))
+		err := r.Refresh(context.Background(), flatten.NewProperties(nil))
 		assert.That(t, err).Nil()
 	})
 
@@ -249,7 +249,7 @@ func TestResolving(t *testing.T) {
 		).Name("TestBean")
 
 		p := flatten.MapProperties(map[string]any{})
-		err := r.Refresh(p)
+		err := r.Refresh(context.Background(), p)
 		assert.That(t, err).Nil()
 
 		var names []string
@@ -260,8 +260,8 @@ func TestResolving(t *testing.T) {
 	})
 
 	t.Run("success", func(t *testing.T) {
-		defer func() { gs_init.Clear() }()
-		gs_init.AddModule(nil, func(r gs_init.BeanProvider, p flatten.Storage) error {
+		defer func() { gs_init.Clear(context.Background()) }()
+		gs_init.AddModule(nil, func(ctx context.Context, r gs_init.BeanProvider, p flatten.Storage) error {
 			keys := make(map[string]struct{})
 			if !p.MapKeys("logger", keys) {
 				return nil
@@ -316,7 +316,7 @@ func TestResolving(t *testing.T) {
 				"ServeMux-2": true,
 			},
 		})
-		err := r.Refresh(p)
+		err := r.Refresh(context.Background(), p)
 		assert.That(t, err).Nil()
 
 		var names []string

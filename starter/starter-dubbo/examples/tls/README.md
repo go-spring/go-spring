@@ -38,7 +38,7 @@ the client presents none.
 
 **4. The certificates are generated, not committed.** `smoke/certs` builds a CA, a server pair for
 `localhost` / `127.0.0.1` and a client pair, and writes them under `certs/` (gitignored) before
-`smoke.Main` starts the application. Nothing in the example is a fixed secret.
+`smoke.Run` starts the application. Nothing in the example is a fixed secret.
 
 ## What the self-test asserts
 
@@ -115,6 +115,6 @@ Press Ctrl+C to stop the service after verification.
 ```
 
 `check.sh` builds and runs the example through `scripts/smoke/lib.sh`. The example self-asserts
-both directions above with `smoke.Main` and prints `SMOKE OK` at the end; `check.sh` requires that
-marker, then verifies that port 20002 no longer accepts connections after the graceful exit. Exit
+both directions above with `smoke.Run` and prints `SMOKE OK` at the end; `check.sh` requires a
+zero exit, then verifies that port 20002 no longer accepts connections after the graceful exit. Exit
 code 0 means pass. No external service is needed.

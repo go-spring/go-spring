@@ -149,8 +149,8 @@ func setupTelemetry() (*telemetry, error) {
 	return &telemetry{metrics: metricsProvider, traces: traces, spans: spans}, nil
 }
 
-func (t *telemetry) shutdown() {
-	ctx, cancel := context.WithTimeout(log.RootFields(), 5*time.Second)
+func (t *telemetry) shutdown(ctx context.Context) {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	if t.traces != nil {
 		_ = t.traces.Shutdown(ctx)
@@ -160,6 +160,9 @@ func (t *telemetry) shutdown() {
 	}
 }
 
+// addr is the spring.goframe-http.obs entry's address. It stays a constant
+// because it is also used after smoke.Run returns, where the test
+// parameter is no longer available.
 const (
 	addr = "127.0.0.1:18084"
 	base = "http://" + addr
@@ -177,15 +180,14 @@ func main() {
 	if err != nil {
 		smoke.Fail("setup telemetry: %v", err)
 	}
+	// The self-test reads the span buffer through runTest's parameter.
+	gs.Provide(func() *telemetry { return tel }).Name("telemetry")
 
-	smoke.Main(func() {
-		smoke.WaitReady(base, 5*time.Second)
-		runTest(tel)
-	}, "curl http://127.0.0.1:18084/hello && curl http://127.0.0.1:18084/metrics")
+	smoke.Run(runTest, "curl http://127.0.0.1:18084/hello && curl http://127.0.0.1:18084/metrics")
 
-	tel.shutdown()
+	tel.shutdown(log.RootFields())
 
-	// smoke.Main returns after the container has shut down. The listener must be
+	// smoke.Run returns after the container has shut down. The listener must be
 	// gone by then, not just the goroutine.
 	smoke.AssertPortClosed(addr)
 	fmt.Println("listener is closed after shutdown")
@@ -193,7 +195,12 @@ func main() {
 
 // runTest sends traffic, scrapes /metrics, and asserts both the framework
 // metric and the trace span produced for the same request.
-func runTest(tel *telemetry) {
+//
+// The parameter is what the self-test is given: the telemetry providers
+// installed before the application starts, whose span buffer the test reads.
+func runTest(ctx context.Context, ts *struct {
+	Telemetry *telemetry `autowire:"telemetry"`
+}) {
 	if !gmetric.IsEnabled() {
 		smoke.Fail("gmetric is disabled: ghttp would record no request metrics")
 	}
@@ -216,7 +223,7 @@ func runTest(tel *telemetry) {
 
 	// The stdout exporter wrote the same span to os.Stdout and to this buffer
 	// synchronously at request end, so it is already complete here.
-	span := tel.spans.String()
+	span := ts.Telemetry.spans.String()
 	if !strings.Contains(span, `"Name": "/hello"`) {
 		smoke.Fail("no /hello span in stdout exporter output: %q", span)
 	}

@@ -46,7 +46,7 @@ Feature 11 OK: concurrent TryAcquire has exactly one winner
 starter-lock-redis smoke test passed
 ```
 
-With `-manual`, `smoke.Main` skips the self-test and keeps the application running; press Ctrl+C to stop.
+With `-manual`, `smoke.Run` skips the self-test and keeps the application running; press Ctrl+C to stop.
 
 ## Smoke Test
 

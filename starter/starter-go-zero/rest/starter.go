@@ -17,6 +17,8 @@
 package StarterGoZeroREST
 
 import (
+	"context"
+
 	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/log"
 	"go-spring.org/spring/conf"
@@ -38,7 +40,7 @@ func init() {
 	// One gs.Server bean under "${spring.go-zero-rest}", built by the [Server]
 	// bean named "go-zero-rest". A process with no go-zero-rest configuration
 	// registers no beans.
-	gs.Module(gs.OnProperty("spring.go-zero-rest"), func(r gs.BeanProvider, p flatten.Storage) error {
+	gs.Module(gs.OnProperty("spring.go-zero-rest"), func(ctx context.Context, r gs.BeanProvider, p flatten.Storage) error {
 		var c Config
 		if err := conf.Bind(p, &c, "${spring.go-zero-rest}"); err != nil {
 			return err

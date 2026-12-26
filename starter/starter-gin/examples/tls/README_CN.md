@@ -11,7 +11,7 @@
 
 `check.sh` 在进程内运行示例，示例用三个客户端断言 server：带客户端证书的 HTTPS 调用得到 200；不带证书时
 server 拒绝握手（`certificate required`）；明文 HTTP 请求被 TLS 层直接以 400 应答，到不了 handler。脚本随后
-要求 `SMOKE OK` marker，并确认监听端口已释放。
+要求退出码为 0，并确认监听端口已释放。
 
 ## 功能
 
@@ -65,6 +65,6 @@ curl http://127.0.0.1:18443/ping
 ./check.sh
 ```
 
-`check.sh` 通过 `scripts/smoke/lib.sh` 构建并运行示例。示例用 `smoke.Main` 自断言三个客户端场景，最后打印
-`SMOKE OK`；`check.sh` 要求这个 marker，然后确认优雅退出后 18443 端口不再接受连接。退出码 0 表示通过。
+`check.sh` 通过 `scripts/smoke/lib.sh` 构建并运行示例。示例用 `smoke.Run` 自断言三个客户端场景，最后打印
+`SMOKE OK`；`check.sh` 要求退出码为 0，然后确认优雅退出后 18443 端口不再接受连接。退出码 0 表示通过。
 不需要任何外部服务。

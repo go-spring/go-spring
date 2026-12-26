@@ -20,7 +20,7 @@ spring.kratos-http.api.name=kratos-http-validation
 curl -i -X POST -d '{"name":"world","age":30}' http://127.0.0.1:18221/greet ; curl -s http://127.0.0.1:18221/stats
 ```
 
-`smoke.Main` 支持 `-manual`，保持进程运行以便交互验证：
+`smoke.Run` 支持 `-manual`，保持进程运行以便交互验证：
 
 ```bash
 go run . -manual
@@ -32,4 +32,4 @@ go run . -manual
 ./check.sh
 ```
 
-在 18221 构建并运行；自测发送一个合法和三个非法 payload，再断言 `/stats` 恰好显示一次已处理请求。要求 `SMOKE OK` 且端口释放。
+在 18221 构建并运行；自测发送一个合法和三个非法 payload，再断言 `/stats` 恰好显示一次已处理请求。要求退出码为 0 且端口释放。

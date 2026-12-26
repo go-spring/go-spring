@@ -31,7 +31,6 @@ import (
 	"net/http"
 	"regexp"
 	"strings"
-	"time"
 
 	"github.com/gin-gonic/gin"
 	"go-spring.org/cloud/governance/dataplane/inbound"
@@ -80,23 +79,22 @@ func greet(w http.ResponseWriter, r *http.Request) {
 }
 
 func main() {
-	smoke.Main(func() {
-		smoke.WaitReady(appBase, 5*time.Second)
-		runTest()
-	}, "curl -i http://127.0.0.1:8033/api/greet ; curl -s http://127.0.0.1:9983/metrics | grep http_server")
+	smoke.Run(runTest, "curl -i http://127.0.0.1:8033/api/greet ; curl -s http://127.0.0.1:9983/metrics | grep http_server")
 }
-
-const (
-	appBase = "http://127.0.0.1:8033"
-	opsBase = "http://127.0.0.1:9983"
-)
 
 // traceparentRe matches the W3C header: version-traceid-spanid-flags.
 var traceparentRe = regexp.MustCompile(`^00-([0-9a-f]{32})-([0-9a-f]{16})-0[01]$`)
 
 // runTest asserts the trace and the metrics from the outside; fail exits
 // non-zero.
-func runTest() {
+//
+// It is given the addresses spring.gin.api and the actuator listen on.
+func runTest(ctx context.Context, ts *struct {
+	Addr         string `value:"${spring.gin.api.addr}"`
+	ActuatorAddr string `value:"${spring.actuator.addr}"`
+}) {
+	appBase, opsBase := "http://"+ts.Addr, "http://"+ts.ActuatorAddr
+
 	// Trace propagation: send a traceparent; the response carries one with
 	// the same trace id and a different span id — the server continued the
 	// caller's trace with a child span.
@@ -129,7 +127,6 @@ func runTest() {
 			greetRoute, n, requests+1, excerpt(metricsBody))
 	}
 	fmt.Printf("metrics: http_server_request_duration_seconds_count{http_route=%q} = %d\n", greetRoute, n)
-
 }
 
 func excerpt(b string) string {

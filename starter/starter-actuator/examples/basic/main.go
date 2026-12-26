@@ -86,16 +86,7 @@ func init() {
 }
 
 func main() {
-	// Unset env vars that leak from the developer shell so runs are reproducible
-	// and consistent with sibling examples.
-	_ = os.Unsetenv("_")
-	_ = os.Unsetenv("TERM")
-	_ = os.Unsetenv("TERM_SESSION_ID")
-
-	smoke.Main(func() {
-		time.Sleep(500 * time.Millisecond)
-		runTest()
-	}, "the actuator serves on :9370 by default: curl http://127.0.0.1:9370/health")
+	smoke.Run(runTest, "the actuator serves on :9370 by default: curl http://127.0.0.1:9370/health")
 }
 
 // runTest asserts the endpoints behave as documented: /health is always UP,
@@ -104,62 +95,69 @@ func main() {
 // and /info returns build metadata. It then triggers a graceful shutdown and
 // asserts the drain sequence flips /readiness and /healthz to OUT_OF_SERVICE
 // stays up. It exits non-zero on any failure.
-func runTest() {
-	const base = "http://127.0.0.1:9370"
+//
+// The parameter is what the self-test is given: the actuator's address and the
+// bearer token guarding its management port.
+func runTest(ctx context.Context, ts *struct {
+	Addr  string `value:"${spring.actuator.addr}"`
+	Token string `value:"${spring.actuator.token}"`
+}) {
+	base := "http://" + ts.Addr
+	token := ts.Token
 
 	// The management port is guarded by a bearer token: without the header
 	// every endpoint answers 401, including the probes.
-	mustStatusNoAuth(base+"/health", http.StatusUnauthorized)
+	smoke.Get(base + "/health").AssertStatus(http.StatusUnauthorized)
 	fmt.Println("auth 401 without token OK")
 
 	// Liveness is up as soon as the process serves.
-	mustStatus(base+"/health", http.StatusOK)
+	mustStatus(token, base+"/health", http.StatusOK)
 	fmt.Println("health OK")
 
 	// The app has reported readiness and the dependency is healthy -> 200.
-	mustStatus(base+"/readiness", http.StatusOK)
+	mustStatus(token, base+"/readiness", http.StatusOK)
 	fmt.Println("readiness UP")
 
 	// Startup has completed (readiness barrier crossed) -> 200.
-	mustStatus(base+"/startup", http.StatusOK)
+	mustStatus(token, base+"/startup", http.StatusOK)
 	fmt.Println("startup OK")
 
 	// Build info is served.
-	mustStatus(base+"/info", http.StatusOK)
+	mustStatus(token, base+"/info", http.StatusOK)
 	fmt.Println("info OK")
 
 	// The component catalog lists the starters' Component declarations.
-	mustStatus(base+"/components", http.StatusOK)
-	mustBodyContains(base+"/components", `"name":"demo-dependency"`)
+	mustStatus(token, base+"/components", http.StatusOK)
+	mustBodyContains(token, base+"/components", `"name":"demo-dependency"`)
 	fmt.Println("components OK")
 
 	// The governance report is served even when no governance root is linked.
-	mustStatus(base+"/governance", http.StatusOK)
-	mustBodyContains(base+"/governance", `"roots"`)
+	mustStatus(token, base+"/governance", http.StatusOK)
+	mustBodyContains(token, base+"/governance", `"roots"`)
 	fmt.Println("governance OK")
 
 	// The refresh report lists every contributed refresh.Reporter item.
-	mustStatus(base+"/refresh", http.StatusOK)
-	mustBodyContains(base+"/refresh", `"item":"demo"`)
+	mustStatus(token, base+"/refresh", http.StatusOK)
+	mustBodyContains(token, base+"/refresh", `"item":"demo"`)
 	fmt.Println("refresh OK")
 
 	// The z-suffixed canonical probe paths behave like their legacy aliases.
-	mustStatus(base+"/healthz", http.StatusOK)
-	mustStatus(base+"/readyz", http.StatusOK)
-	mustStatus(base+"/startupz", http.StatusOK)
+	mustStatus(token, base+"/healthz", http.StatusOK)
+	mustStatus(token, base+"/readyz", http.StatusOK)
+	mustStatus(token, base+"/startupz", http.StatusOK)
 	fmt.Println("healthz/readyz/startupz OK")
 
 	// Toggle the dependency down; readiness must now fail with 503 while
 	// liveness stays up (a degraded dependency must not trip liveness).
 	depDown.Store(true)
-	mustStatus(base+"/readiness", http.StatusServiceUnavailable)
-	mustStatus(base+"/health", http.StatusOK)
+	mustStatus(token, base+"/readiness", http.StatusServiceUnavailable)
+	mustStatus(token, base+"/health", http.StatusOK)
 	fmt.Println("readiness DOWN when dependency down, health still UP")
 
 	// Restore the dependency so the subsequent 503 is attributable to draining,
 	// not to the indicator.
 	depDown.Store(false)
-	mustStatus(base+"/readiness", http.StatusOK)
+	mustStatus(token, base+"/readiness", http.StatusOK)
 
 	// Trigger graceful shutdown. The server flips readiness (and liveness) to
 	// OUT_OF_SERVICE and finishes its own drain before stopping. Poll until
@@ -167,41 +165,31 @@ func runTest() {
 	// this instance is going away before it stops serving.
 	syscall.Kill(os.Getpid(), syscall.SIGTERM)
 
-	deadline := time.Now().Add(1500 * time.Millisecond)
-	for time.Now().Before(deadline) {
-		if statusOf(base+"/readiness") == http.StatusServiceUnavailable {
-			mustStatus(base+"/health", http.StatusServiceUnavailable)
-			fmt.Println("readiness and health OUT_OF_SERVICE during drain")
-			return
-		}
-		time.Sleep(50 * time.Millisecond)
-	}
-	fmt.Fprintln(os.Stderr, "readiness did not flip to OUT_OF_SERVICE during drain")
-	os.Exit(1)
+	smoke.Until(func() bool {
+		return statusOf(token, base+"/readiness") == http.StatusServiceUnavailable
+	}, 1500*time.Millisecond, "readiness to report OUT_OF_SERVICE during drain")
+	mustStatus(token, base+"/health", http.StatusServiceUnavailable)
+	fmt.Println("readiness and health OUT_OF_SERVICE during drain")
 }
 
-// actuatorToken mirrors spring.actuator.token in conf/app.properties: every
-// request the smoke test makes must present it as a bearer token.
-const actuatorToken = "dev-actuator-token"
-
-// authedGet issues a GET against url, presenting the actuator bearer token
-// unless auth is false.
-func authedGet(url string, auth bool) (*http.Response, error) {
-	req, err := http.NewRequest(http.MethodGet, url, nil)
-	if err != nil {
-		return nil, err
-	}
-	if auth {
-		req.Header.Set("Authorization", "Bearer "+actuatorToken)
-	}
-	return http.DefaultClient.Do(req)
+// authedGet issues a GET against url with the actuator bearer token; see
+// smoke.Get for the failure behavior.
+func authedGet(token, url string) smoke.Resp {
+	req, _ := http.NewRequest(http.MethodGet, url, nil)
+	req.Header.Set("Authorization", "Bearer "+token)
+	return smoke.Do(req)
 }
 
 // statusOf returns the HTTP status code for an authenticated GET of url, or -1
 // on error (for example once the server has stopped serving at the end of the
 // drain window).
-func statusOf(url string) int {
-	resp, err := authedGet(url, true)
+func statusOf(token, url string) int {
+	req, err := http.NewRequest(http.MethodGet, url, nil)
+	if err != nil {
+		return -1
+	}
+	req.Header.Set("Authorization", "Bearer "+token)
+	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		return -1
 	}
@@ -210,50 +198,17 @@ func statusOf(url string) int {
 	return resp.StatusCode
 }
 
-// mustStatusNoAuth fetches url WITHOUT credentials and exits non-zero unless
-// the response status matches want (used to assert the guard rejects).
-func mustStatusNoAuth(url string, want int) {
-	resp, err := authedGet(url, false)
-	if err != nil {
-		fmt.Fprintln(os.Stderr, "request failed:", url, err)
-		os.Exit(1)
-	}
-	_, _ = io.Copy(io.Discard, resp.Body)
-	_ = resp.Body.Close()
-	if resp.StatusCode != want {
-		fmt.Fprintf(os.Stderr, "unexpected status for %s: got %d want %d\n", url, resp.StatusCode, want)
-		os.Exit(1)
+// mustBodyContains fetches url with the bearer token and ends the process
+// unless the response is 200 and its body contains want.
+func mustBodyContains(token, url, want string) {
+	r := authedGet(token, url).AssertStatus(http.StatusOK)
+	if !strings.Contains(r.Body, want) {
+		smoke.Fail("unexpected body for %s: body %s", url, r.Body)
 	}
 }
 
-// mustBodyContains fetches url with the bearer token and exits non-zero unless
-// the response is 200 and its body contains want.
-func mustBodyContains(url, want string) {
-	resp, err := authedGet(url, true)
-	if err != nil {
-		fmt.Fprintln(os.Stderr, "request failed:", url, err)
-		os.Exit(1)
-	}
-	body, _ := io.ReadAll(resp.Body)
-	_ = resp.Body.Close()
-	if resp.StatusCode != http.StatusOK || !strings.Contains(string(body), want) {
-		fmt.Fprintf(os.Stderr, "unexpected body for %s: status %d body %s\n", url, resp.StatusCode, body)
-		os.Exit(1)
-	}
-}
-
-// mustStatus fetches url with the bearer token and exits the process non-zero
-// unless the response status matches want.
-func mustStatus(url string, want int) {
-	resp, err := authedGet(url, true)
-	if err != nil {
-		fmt.Fprintln(os.Stderr, "request failed:", url, err)
-		os.Exit(1)
-	}
-	_, _ = io.Copy(io.Discard, resp.Body)
-	_ = resp.Body.Close()
-	if resp.StatusCode != want {
-		fmt.Fprintf(os.Stderr, "unexpected status for %s: got %d want %d\n", url, resp.StatusCode, want)
-		os.Exit(1)
-	}
+// mustStatus fetches url with the bearer token and ends the process unless the
+// response status matches want.
+func mustStatus(token, url string, want int) {
+	authedGet(token, url).AssertStatus(want)
 }

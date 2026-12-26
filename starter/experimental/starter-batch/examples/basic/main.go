@@ -36,12 +36,10 @@ import (
 	"fmt"
 	"os"
 	"strconv"
-	"time"
 
 	"go-spring.org/cloud/experimental/batch"
 	gredis "go-spring.org/cloud/redis"
 	"go-spring.org/cloud/smoke"
-	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	StarterBatch "go-spring.org/starter-batch"
 
@@ -152,22 +150,21 @@ func main() {
 		Name(jobName).
 		As[StarterBatch.JobDefinition]()
 
-	runnerBean := gs.Provide(&Runner{}).As[gs.Rooter]()
+	gs.Provide(&Runner{}).As[gs.Rooter]()
 
-	smoke.Main(func() {
-		time.Sleep(500 * time.Millisecond)
-		runTest(runnerBean.Interface().(*Runner))
-	}, "Follow the README commands in another terminal.")
+	smoke.Run(runTest, "Follow the README commands in another terminal.")
 }
 
-func runTest(r *Runner) {
-	ctx := log.RootFields()
+func runTest(ctx context.Context, ts *struct {
+	Runner *Runner `autowire:""`
+}) {
+	r := ts.Runner
 
 	if phase != "1" {
 		// PHASE 2: show the durable checkpoint left behind by the crashed run.
 		n, err := r.Client.SCard(ctx, doneKey).Result()
 		if err != nil {
-			fail(ctx, "SCARD before resume failed: %v", err)
+			smoke.Fail("SCARD before resume failed: %v", err)
 		}
 		fmt.Printf("PHASE 2: found %d items already committed from the crashed run; resuming\n", n)
 	}
@@ -177,10 +174,10 @@ func runTest(r *Runner) {
 	// the same (name, params) instance is resumed to completion.
 	je, err := r.Launcher.Launch(ctx, jobName, nil)
 	if err != nil {
-		fail(ctx, "launch failed: %v", err)
+		smoke.Fail("launch failed: %v", err)
 	}
 	if je.Status != batch.StatusCompleted {
-		fail(ctx, "expected job status Completed, got %s (%s)", je.Status, je.FailureMsg)
+		smoke.Fail("expected job status Completed, got %s (%s)", je.Status, je.FailureMsg)
 	}
 
 	// Verify the step processed every item exactly once. ReadCount/WriteCount
@@ -188,26 +185,21 @@ func runTest(r *Runner) {
 	// exact equality with total proves no committed chunk was reprocessed.
 	se, ok, err := r.Launcher.Repository().FindStepExecution(ctx, je.ID, stepName)
 	if err != nil || !ok {
-		fail(ctx, "step execution not found: ok=%v err=%v", ok, err)
+		smoke.Fail("step execution not found: ok=%v err=%v", ok, err)
 	}
 	if se.ReadCount != total || se.WriteCount != total {
-		fail(ctx, "expected read=write=%d, got read=%d write=%d", total, se.ReadCount, se.WriteCount)
+		smoke.Fail("expected read=write=%d, got read=%d write=%d", total, se.ReadCount, se.WriteCount)
 	}
 
 	// Verify the observable side effect: every id landed in the set exactly once.
 	card, err := r.Client.SCard(ctx, doneKey).Result()
 	if err != nil {
-		fail(ctx, "SCARD after completion failed: %v", err)
+		smoke.Fail("SCARD after completion failed: %v", err)
 	}
 	if card != total {
-		fail(ctx, "expected SCARD(done)=%d, got %d", total, card)
+		smoke.Fail("expected SCARD(done)=%d, got %d", total, card)
 	}
 
 	fmt.Printf("Completed: read=%d write=%d SCARD=%d (no item reprocessed)\n", se.ReadCount, se.WriteCount, card)
 	fmt.Println("starter-batch smoke test passed")
-}
-
-func fail(ctx context.Context, format string, args ...any) {
-	log.Record(ctx, log.ErrorLevel, log.TagAppDef, 2, log.Msgf(format, args...))
-	os.Exit(1)
 }

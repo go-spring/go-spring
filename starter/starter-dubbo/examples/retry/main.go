@@ -39,49 +39,25 @@ import (
 	"dubbo.apache.org/dubbo-go/v3/protocol/triple/triple_protocol"
 	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/cloud/smoke"
-	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	StarterDubbo "go-spring.org/starter-dubbo"
 	greet "go-spring.org/starter-dubbo/examples/retry/idl/proto"
 )
 
-// service is registered on the server and read by the self-test in the same
-// process: its attempt counter is the evidence that the client really
-// re-issued requests.
-var service = &GreetProvider{}
-
-// addr is the configured server entry's address; the smoke client dials it
-// directly, so no registry is needed.
-const addr = "127.0.0.1:20003"
-
-// smokeClient is the starter's *client.Client, captured when the container
-// wires the bean below. smoke.Main starts the check before wiring completes, so
-// dialClient waits for it. Exporting the bean as a Rooter is what makes an
-// otherwise uninjected bean get built at all.
-var smokeClient *client.Client
-
-type clientRef struct{}
-
-func dialClient() *client.Client {
-	smoke.Until(func() bool { return smokeClient != nil }, 30*time.Second, "starter client bean to be wired")
-	return smokeClient
-}
-
 func init() {
 	// The starter registers no service: the Server bean named after the entry
 	// registers the example's.
-	gs.Provide(func(asm *StarterDubbo.Assembly) StarterDubbo.Server { return &apiServer{asm: asm} }).Name("retry")
-
-	gs.Provide(func(cli *client.Client) *clientRef {
-		smokeClient = cli
-		return &clientRef{}
-	}).As[gs.Rooter]()
+	gs.Provide(func(asm *StarterDubbo.Assembly, p *GreetProvider) StarterDubbo.Server {
+		return &apiServer{asm: asm, p: p}
+	}).Name("retry")
+	gs.Provide(func() *GreetProvider { return &GreetProvider{} }).Name("greetProvider")
 }
 
 // apiServer registers this example's services on a server built by
 // Assembly.NewServer.
 type apiServer struct {
 	asm *StarterDubbo.Assembly
+	p   *GreetProvider
 }
 
 func (s *apiServer) Build(ctx context.Context, name string, config StarterDubbo.ServerConfig, _ *inbound.Runtime) (*StarterDubbo.Instance, error) {
@@ -90,7 +66,7 @@ func (s *apiServer) Build(ctx context.Context, name string, config StarterDubbo.
 		return nil, err
 	}
 	n := instance.Native
-	if err := greet.RegisterGreetServiceHandler(n, service); err != nil {
+	if err := greet.RegisterGreetServiceHandler(n, s.p); err != nil {
 		return nil, err
 	}
 	return instance, nil
@@ -114,18 +90,24 @@ func (p *GreetProvider) Greet(_ context.Context, req *greet.GreetRequest) (*gree
 }
 
 func main() {
-	smoke.Main(func() {
-		runTest()
-	}, "Follow the README commands in another terminal.")
+	smoke.Run(runTest, "Follow the README commands in another terminal.")
 }
 
-func runTest() {
-	ctx := log.RootFields()
+// runTest self-asserts the retried call and the same call without a retry
+// budget. It is given the starter's client bean, the address of the
+// spring.dubbo.server.retry entry and the Greet provider bean, whose
+// attempt counter is the evidence that the client really re-issued
+// requests.
+func runTest(ctx context.Context, ts *struct {
+	Client   *client.Client `autowire:""`
+	Addr     string         `value:"${spring.dubbo.server.retry.addr}"`
+	Provider *GreetProvider `autowire:"greetProvider"`
+}) {
 
 	// The server serves once the container is ready; retry until it answers,
 	// bounded to 5s. "ready" is not "flaky", so this does not touch the
 	// counter.
-	readySvc, err := greet.NewGreetService(dialClient(), client.WithURL(addr))
+	readySvc, err := greet.NewGreetService(ts.Client, client.WithURL(ts.Addr))
 	if err != nil {
 		smoke.Fail("create readiness greet service: %v", err)
 	}
@@ -136,25 +118,25 @@ func runTest() {
 
 	// retries=2: three attempts. The first two answer CodeUnavailable, which
 	// failover retries, so the application only sees the third result.
-	service.attempts.Store(0)
-	retrying := dial(2)
+	ts.Provider.attempts.Store(0)
+	retrying := dial(ts.Client, ts.Addr, 2)
 	rsp, err := retrying.Greet(ctx, &greet.GreetRequest{Name: "flaky"})
 	if err != nil {
 		smoke.Fail("retry: got %v, want a successful third attempt", err)
 	}
-	if attempts := service.attempts.Load(); attempts != 3 {
+	if attempts := ts.Provider.attempts.Load(); attempts != 3 {
 		smoke.Fail("retry: server saw %d attempts, want 3", attempts)
 	}
 	if want := "Hello, flaky!"; rsp.Greeting != want {
 		smoke.Fail("retry: got %q want %q", rsp.Greeting, want)
 	}
 	fmt.Printf("retry: server saw %d attempts, third returned: %s\n",
-		service.attempts.Load(), rsp.Greeting)
+		ts.Provider.attempts.Load(), rsp.Greeting)
 
 	// retries=0: one attempt. The same handler still fails its first attempt,
 	// and with no re-issue the error reaches the caller.
-	service.attempts.Store(0)
-	once := dial(0)
+	ts.Provider.attempts.Store(0)
+	once := dial(ts.Client, ts.Addr, 0)
 	_, err = once.Greet(ctx, &greet.GreetRequest{Name: "flaky"})
 	if err == nil {
 		smoke.Fail("retries=0: got nil error, want the first attempt's failure")
@@ -162,17 +144,16 @@ func runTest() {
 	if code := triple_protocol.CodeOf(err); code != triple_protocol.CodeUnavailable {
 		smoke.Fail("retries=0: got code %d, want %d (Unavailable): %v", code, triple_protocol.CodeUnavailable, err)
 	}
-	if attempts := service.attempts.Load(); attempts != 1 {
+	if attempts := ts.Provider.attempts.Load(); attempts != 1 {
 		smoke.Fail("retries=0: server saw %d attempts, want 1", attempts)
 	}
-	fmt.Printf("retries=0: server saw %d attempt, error: %v\n", service.attempts.Load(), err)
-
+	fmt.Printf("retries=0: server saw %d attempt, error: %v\n", ts.Provider.attempts.Load(), err)
 }
 
-// dial creates a direct client for addr with the given retry budget and
-// returns the greet service on it.
-func dial(retries int) greet.GreetService {
-	svc, err := greet.NewGreetService(dialClient(),
+// dial creates a direct client for addr on cli with the given retry budget
+// and returns the greet service on it.
+func dial(cli *client.Client, addr string, retries int) greet.GreetService {
+	svc, err := greet.NewGreetService(cli,
 		client.WithURL(addr),
 		client.WithRetries(retries),
 	)

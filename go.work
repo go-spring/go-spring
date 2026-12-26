@@ -32,6 +32,7 @@ use (
 	./spring
 	./starter/experimental/starter-asynq
 	./starter/experimental/starter-asynq/examples/basic
+	./starter/experimental/starter-asynq/examples/governance
 	./starter/experimental/starter-batch
 	./starter/experimental/starter-batch-redis
 	./starter/experimental/starter-batch/examples/basic
@@ -41,18 +42,23 @@ use (
 	./starter/experimental/starter-gateway/examples/basic
 	./starter/experimental/starter-grpc-client
 	./starter/experimental/starter-grpc-client/examples/basic
-	./starter/experimental/starter-lua-filter
-	./starter/experimental/starter-lua-filter/examples/basic
+	./starter/experimental/starter-grpc-client/examples/discovery
+	./starter/experimental/starter-grpc-client/examples/governance
 	./starter/experimental/starter-mail
 	./starter/experimental/starter-mail/examples/basic
+	./starter/experimental/starter-mail/examples/governance
+	./starter/experimental/starter-mail/examples/observability
 	./starter/experimental/starter-migration-goose
 	./starter/experimental/starter-migration-goose/examples/basic
 	./starter/experimental/starter-milvus
 	./starter/experimental/starter-milvus/examples/basic
+	./starter/experimental/starter-milvus/examples/governance
 	./starter/experimental/starter-oauth2-authorization-server
 	./starter/experimental/starter-oauth2-authorization-server/examples/basic
 	./starter/experimental/starter-oauth2-client
 	./starter/experimental/starter-oauth2-client/examples/basic
+	./starter/experimental/starter-oauth2-client/examples/governance
+	./starter/experimental/starter-oauth2-client/examples/observability
 	./starter/experimental/starter-oauth2-resourceserver
 	./starter/experimental/starter-oauth2-resourceserver/examples/basic
 	./starter/experimental/starter-session-memory
@@ -83,6 +89,7 @@ use (
 	./starter/starter-bigcache/examples/basic
 	./starter/starter-cassandra
 	./starter/starter-cassandra/examples/basic
+	./starter/starter-cassandra/examples/governance
 	./starter/starter-config-apollo
 	./starter/starter-config-apollo/examples/basic
 	./starter/starter-config-consul
@@ -141,7 +148,11 @@ use (
 	./starter/starter-echo/examples/validation
 	./starter/starter-elasticsearch
 	./starter/starter-elasticsearch/examples/basic
+	./starter/starter-elasticsearch/examples/discovery
+	./starter/starter-elasticsearch/examples/driver
+	./starter/starter-elasticsearch/examples/governance
 	./starter/starter-elasticsearch/examples/load
+	./starter/starter-elasticsearch/examples/observability
 	./starter/starter-etcd
 	./starter/starter-gin
 	./starter/starter-gin/examples/basic
@@ -186,18 +197,37 @@ use (
 	./starter/starter-gorm
 	./starter/starter-gorm-clickhouse
 	./starter/starter-gorm-clickhouse/examples/basic
+	./starter/starter-gorm-clickhouse/examples/discovery
+	./starter/starter-gorm-clickhouse/examples/driver
+	./starter/starter-gorm-clickhouse/examples/governance
 	./starter/starter-gorm-clickhouse/examples/load
+	./starter/starter-gorm-clickhouse/examples/observability
 	./starter/starter-gorm-mysql
 	./starter/starter-gorm-mysql/examples/basic
+	./starter/starter-gorm-mysql/examples/discovery
+	./starter/starter-gorm-mysql/examples/driver
+	./starter/starter-gorm-mysql/examples/governance
 	./starter/starter-gorm-mysql/examples/load
+	./starter/starter-gorm-mysql/examples/observability
 	./starter/starter-gorm-postgres
 	./starter/starter-gorm-postgres/examples/basic
+	./starter/starter-gorm-postgres/examples/discovery
+	./starter/starter-gorm-postgres/examples/driver
+	./starter/starter-gorm-postgres/examples/governance
 	./starter/starter-gorm-postgres/examples/load
+	./starter/starter-gorm-postgres/examples/observability
 	./starter/starter-gorm-sqlite
 	./starter/starter-gorm-sqlite/examples/basic
+	./starter/starter-gorm-sqlite/examples/driver
+	./starter/starter-gorm-sqlite/examples/governance
+	./starter/starter-gorm-sqlite/examples/observability
 	./starter/starter-gorm-sqlserver
 	./starter/starter-gorm-sqlserver/examples/basic
+	./starter/starter-gorm-sqlserver/examples/discovery
+	./starter/starter-gorm-sqlserver/examples/driver
+	./starter/starter-gorm-sqlserver/examples/governance
 	./starter/starter-gorm-sqlserver/examples/load
+	./starter/starter-gorm-sqlserver/examples/observability
 	./starter/starter-governance-consul
 	./starter/starter-governance-consul/examples/basic
 	./starter/starter-governance-etcd
@@ -222,12 +252,17 @@ use (
 	./starter/starter-hertz/examples/validation
 	./starter/starter-http-client
 	./starter/starter-http-client/examples/basic
+	./starter/starter-http-client/examples/discovery
+	./starter/starter-http-client/examples/governance
 	./starter/starter-http-client/examples/load
+	./starter/starter-http-client/examples/observability
 	./starter/starter-http-server
 	./starter/starter-http-server/examples/basic
 	./starter/starter-k8s
 	./starter/starter-kafka
 	./starter/starter-kafka/examples/basic
+	./starter/starter-kafka/examples/governance
+	./starter/starter-kafka/examples/observability
 	./starter/starter-kitex
 	./starter/starter-kitex/examples/basic
 	./starter/starter-kitex/examples/generic
@@ -263,34 +298,58 @@ use (
 	./starter/starter-luohua/examples/basic
 	./starter/starter-mongodb
 	./starter/starter-mongodb/examples/basic
+	./starter/starter-mongodb/examples/discovery
+	./starter/starter-mongodb/examples/governance
 	./starter/starter-mongodb/examples/load
+	./starter/starter-mongodb/examples/observability
 	./starter/starter-mqtt
 	./starter/starter-mqtt/examples/basic
+	./starter/starter-mqtt/examples/governance
+	./starter/starter-mqtt/examples/observability
 	./starter/starter-nacos
 	./starter/starter-nats
 	./starter/starter-nats/examples/basic
+	./starter/starter-nats/examples/governance
+	./starter/starter-nats/examples/observability
 	./starter/starter-neo4j
 	./starter/starter-neo4j/examples/basic
+	./starter/starter-neo4j/examples/discovery
+	./starter/starter-neo4j/examples/driver
+	./starter/starter-neo4j/examples/governance
 	./starter/starter-neo4j/examples/load
+	./starter/starter-neo4j/examples/observability
 	./starter/starter-otel
 	./starter/starter-otel/examples/basic
+	./starter/starter-otel/examples/observability-stack
 	./starter/starter-pprof
 	./starter/starter-pprof/examples/basic
 	./starter/starter-pulsar
 	./starter/starter-pulsar/examples/basic
+	./starter/starter-pulsar/examples/governance
+	./starter/starter-pulsar/examples/observability
 	./starter/starter-rabbitmq
 	./starter/starter-rabbitmq/examples/basic
+	./starter/starter-rabbitmq/examples/governance
+	./starter/starter-rabbitmq/examples/observability
 	./starter/starter-ratelimit-redis
 	./starter/starter-ratelimit-redis/examples/basic
 	./starter/starter-redigo
 	./starter/starter-redigo/examples/basic
+	./starter/starter-redigo/examples/discovery
+	./starter/starter-redigo/examples/driver
+	./starter/starter-redigo/examples/governance
 	./starter/starter-redigo/examples/load
+	./starter/starter-redigo/examples/observability
 	./starter/starter-rocketmq
 	./starter/starter-rocketmq/examples/basic
+	./starter/starter-rocketmq/examples/governance
+	./starter/starter-rocketmq/examples/observability
 	./starter/starter-s3
 	./starter/starter-s3/examples/basic
+	./starter/starter-s3/examples/governance
 	./starter/starter-tdengine
 	./starter/starter-tdengine/examples/basic
+	./starter/starter-tdengine/examples/governance
 	./starter/starter-thrift
 	./starter/starter-thrift/examples/basic
 	./starter/starter-trpc

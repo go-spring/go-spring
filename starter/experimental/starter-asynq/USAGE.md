@@ -171,10 +171,8 @@ import starter-asynq
 gs.Run()
   ├─ bean wiring: app beans autowire *Client / *Server by instance name
   ├─ ctor newClient (starter.go): resolves RedisConnOpt, then NewClient fixes
-  │    the service label (label.ServiceLabel("asynq", addr)) and attaches
-  │    the observer; the ctor injects the required *outbound.Runtime (center),
-  │    but the asynq client has no resilience seam, so nothing from it applies
-  │    — no Init hook
+  │    the service label (label.ServiceLabel("asynq", addr)) and builds the
+  │    governance executor from the injected *outbound.Runtime — no Init hook
   ├─ ctor NewServer (starter.go): builds asynq.NewServer(connOpt, Config{...})
   │    — no Init hook
   ├─ Rooter Init phase: app Service.Init registers handlers (mux created lazily,
@@ -184,7 +182,7 @@ gs.Run()
   │    then blocks on <-ctx.Done()
   └─ on SIGTERM: Server.Stop → srv.Shutdown() drains in-flight tasks bounded by
        shutdown-timeout; Destroy also calls Stop; Client.Destroy closes the
-       producer (no resilience executor is held)
+       producer and releases the governance executor
 ```
 
 ### 2.2 Design rationale cited from source
@@ -202,18 +200,16 @@ gs.Run()
 
 ### 2.3 One task, layer by layer (enqueue → run)
 
-1. App calls the **wrapper's** `Client.Enqueue(ctx, task, opts...)` (client.go:77-91). Do not
-   call the promoted `*asynq.Client.Enqueue` — only the wrapper runs the call under the observer.
+1. App calls the **wrapper's** `Client.Enqueue(ctx, task, opts...)` (client.go:83-90). Do not
+   call the promoted `*asynq.Client.Enqueue` — only the wrapper runs the call under the executor.
 2. The starter **declares** the operation's identity (`operation("enqueue", task.Type())`,
    client.go: span name `enqueue`, the `messaging.system`/`messaging.operation` labels, the
-   task type as `messaging.destination.name` detail) and puts it on the ctx. It emits nothing.
-3. The enqueue runs under the **observer**, not an executor. `newClient` injects the required
-   `*outbound.Runtime` (`center`) — the governance family's sole injection point, the one object
-   a client reads its resilience/fault authorities from (`center.ResilienceClient()`, `center.FaultClient()`) —
-   but an asynq producer client exposes no seam for a resilience executor (client.go:57-59), so no
-   authority from the center governs this path: nothing throttles or retries, and a rate-limit /
-   open-circuit / fault rule on `asynq:<addr>` is never consulted.
-   The observer **emits**: the span, the call-level `messaging.client.operation.duration`,
+   task type as `messaging.destination.name` detail) and names the service label
+   `asynq:<addr>` on it.
+3. The enqueue runs under the **executor** built in `NewClient` from the injected
+   `*outbound.Runtime` (`center`): rate limit, breaker, timeout/retry and fault rules on
+   `asynq:<addr>` apply to every call.
+   The observe wrapper **emits**: the span, the call-level `messaging.client.operation.duration`,
    the attempt-level `messaging.client.attempt.duration` histograms, the `messaging.client.active_requests`
    gauge, the `resilience.client.calls` counter and the `_app_asynq_access` access log.
 4. `Client.EnqueueContext` writes the task to Redis (asynq semantics: queue/priority from opts).
@@ -234,7 +230,7 @@ every entry is an instance and is bound directly by `conf.BindEach`. There is no
 
 | Key | Type | Default | Behavior / interactions | Misconfiguration consequence |
 |-----|------|---------|-------------------------|------------------------------|
-| `spring.asynq.<n>.addr` | string | — | Redis `host:port`; also forms the observer's service label `asynq:<addr>`. Required (`expr:"$ != ''"`). | Missing → bind-time startup error. |
+| `spring.asynq.<n>.addr` | string | — | Redis `host:port`; also forms the governance service label `asynq:<addr>`. Required (`expr:"$ != ''"`). | Missing → bind-time startup error. |
 | `..username` / `..password` | string | empty | Redis ACL auth. | Wrong → enqueue/handler failures at runtime, not at boot (health probe catches it). |
 | `..db` | int | 0 | Redis database index. | Mismatched db between producer/worker instances → tasks enqueued but never consumed. |
 | `..tls.*` | block | off | Shared security (`enabled`, `cert-file`, `key-file`, `ca-file`, `server-name`, `insecure-skip-verify`); when on, DefaultDriver builds a TLS RedisClientOpt (driver.go:58-77). | Half-configured TLS → driver build error at bean construction. |
@@ -288,13 +284,12 @@ Start a slow handler (sleep 3s), send a task, then `kill -TERM` the process duri
 the worker drains up to `shutdown-timeout` (8s default) before exiting; a timeout shorter
 than the run abandons it (asynq then retries it on the next delivery — asynq semantics).
 
-### 4.5 Governance (not wired on this path)
+### 4.5 Governance
 
-The enqueue path carries no resilience executor (§2.3 step 3): a governance rule on service
-`asynq:<addr>` — a rate limit, an open circuit, an injected fault — is never consulted, so
-`Client.Enqueue` always reaches Redis. `newClient` still injects the required
-`*outbound.Runtime` (`center`, the governance family's sole injection point), but an asynq
-producer client has no seam to apply it.
+The enqueue path runs under the executor built in `NewClient` for service `asynq:<addr>`
+(§2.3 step 3), so pushed rules — timeout/retry, breaker, rate limit, injected fault —
+apply to `Client.Enqueue` without a restart. `examples/governance` wires FileSources and
+proves timeout/breaker/rate-limit hot reload against Redis.
 
 ---
 
@@ -304,7 +299,7 @@ producer client has no seam to apply it.
 |---------|--------------|-----|
 | Container fails: bean `a:server` not found | `server.enabled` not set (worker opt-in) | Set `spring.asynq.<n>.server.enabled=true` or drop the autowire. |
 | Tasks enqueued but never run | Worker not enabled; enqueue to a queue not in `queues`; producer and worker on different `db` | Align config; enqueue with `asynq.Queue("<listed>")`. |
-| No governance on the enqueue path | The asynq producer client has no seam for a resilience executor, so the injected `*outbound.Runtime` cannot be applied (client.go:57-59) | By design: calls are observed only (span/metrics/access log), never throttled; use the wrapper's `Enqueue` (client.go:71) for the observed path. |
+| Promoted `EnqueueContext` bypasses governance | Callers invoked the embedded `*asynq.Client` directly | Call the wrapper's `Enqueue` (client.go:83) so the executor runs. |
 | Health DOWN though enqueue works | `default` queue never created / ACL limits Inspector | Health checks the `default` queue specifically; ensure Redis reachable and permissions. |
 | Tasks lost on deploy | `shutdown-timeout` shorter than in-flight run | Raise it above the longest expected task. |
 | Boot error `found 2 beans for tag "" and type "...asynq.Driver"` | The application registered its own `Driver` but an entry left `driver` empty; the bundled `DefaultDriver` is always registered too, and the container never picks one on the user's behalf | Give the bean a name (`.Name("corp")`) and select it: `spring.asynq.default-driver = corp` once, or `spring.asynq.<name>.driver = corp` on the instances to build through it (empty = the single Driver bean; naming a missing bean fails startup). |
@@ -323,7 +318,5 @@ Design suspects (kept from the prior edition, plus new findings; the former
 
 - Producer and worker share one Config although only addr/auth/tls are truly common;
   `concurrency`/`queues`/`shutdown-timeout` are worker-only keys at top level.
-- The promoted `*asynq.Client` methods (`EnqueueContext`, etc.) bypass the observation
-  seam — easy to call by accident; and the constructor injects the required
-  `*outbound.Runtime` that an asynq producer client has no seam to apply, so the parameter is
-  currently unused on this path.
+- The promoted `*asynq.Client` methods (`EnqueueContext`, etc.) bypass the governance
+  seam — easy to call by accident; use the wrapper's `Enqueue`.

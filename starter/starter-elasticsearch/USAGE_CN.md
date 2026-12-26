@@ -4,7 +4,7 @@
 （`starter.go`、`config.go`、`client.go`、`driver.go`、`health.go`、
 `resilience_test.go`）与可运行示例核对（[examples/basic/](examples/basic/) 自校验冒烟；
 [example-otel/](example-otel/)、[example-cloudnative/](example-cloudnative/)、
-[examples/load/source.go/](examples/load/source.go/)）。Elasticsearch 语义与 go-elasticsearch v8 API 属于
+[examples/governance/source.go](examples/governance/source.go)）。Elasticsearch 语义与 go-elasticsearch v8 API 属于
 [客户端官方文档](https://www.elastic.co/guide/en/elasticsearch/client/go-api/current/index.html)
 ——本文只写 go-spring 增量。
 
@@ -359,10 +359,10 @@ curl -s :9464/metrics | grep -E 'db.client.operation.duration|active_requests'
 grep _app_elasticsearch_access app.log | tail -1
 ```
 
-### 4.3 resilience / fault 演练（examples/load/source.go 风格）
+### 4.3 resilience / fault 演练（examples/governance/source.go 风格）
 
 ```properties
-# NOTE: governance RULES go in conf/governance.properties, wired by the examples/basic/'s source starter (source.go) (see cloud/governance/controlplane/source's USAGE).
+# NOTE: governance RULES go in conf/{timeoutretry,breaker,ratelimit}.properties, wired by the examples/governance/source.go (see cloud/governance/controlplane/source's USAGE).
 spring.resilience.driver=default
 spring.governance.client.resilience.rate-limit=5          # 并发 > 5 → ErrRateLimited 拒绝
 spring.governance.client.resilience.error-threshold=20
@@ -371,7 +371,7 @@ spring.governance.client.resilience.open-duration=5s
 # spring.fault.client.rules[0].rate=0.5      # 规则里配上 rate(+ error=timeout)即"放火";没有这样的规则即惰性
 ```
 
-运行 [examples/load/source.go/](examples/load/source.go/)（`go run . -concurrency=16 -duration=5s`）：打印的
+运行 [examples/governance/source.go](examples/governance/source.go)（`go run . -concurrency=16 -duration=5s`）：打印的
 错误分解会显示限流/熔断 outcome；resilience outcome 计数与熔断状态变更日志随之出现，
 无需重启。策略可热更（Dync）——改 spring.governance.* 后 executor 自动生效。
 

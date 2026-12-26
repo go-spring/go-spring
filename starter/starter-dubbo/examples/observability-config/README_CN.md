@@ -71,7 +71,7 @@ exporter。不需要任何 client 级 `SetClientMetrics` / `SetClientOtel`。
 
 ## 边界
 
-- **trace exporter 必须显式刷出。** `stdouttrace` 使用批量 span processor。`smoke.Main` 和 dubbo-go 各装了
+- **trace exporter 必须显式刷出。** `stdouttrace` 使用批量 span processor。`smoke.Run` 和 dubbo-go 各装了
   一个 SIGTERM 处理器，哪个先结束并不保证，所以示例在测试末尾、打印成功标记之前调用
   `extension.GetTraceShutdownCallback()`。没有这一步，span 输出可能和进程退出竞争。
 - **stdout 不是追踪后端。** 它只是让离线冒烟可以断言。要接 Jaeger、Zipkin 或 OTLP，换成对应 exporter
@@ -139,5 +139,5 @@ stdout exporter 在 provider 关闭时才写 span，所以 Ctrl+C 后回终端 1
 ```
 
 示例发起三次成功调用和一次被拒调用，在 `127.0.0.1:9091/metrics` 上断言 provider 与 consumer 的指标名和
-interface 标签，刷出 trace exporter，然后打印 `SMOKE OK`。`check.sh` 要求这个 marker，grep stdout 里的
+interface 标签，刷出 trace exporter，然后打印 `SMOKE OK`。`check.sh` 要求退出码为 0，grep stdout 里的
 span 名，并确认优雅退出后 20010 与 9091 端口都已释放。不需要任何外部服务，退出码 0 表示通过。

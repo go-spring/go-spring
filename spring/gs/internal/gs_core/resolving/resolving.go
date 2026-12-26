@@ -66,11 +66,13 @@ func (c *Resolving) All() []*gs_bean.BeanDefinition {
 // Provide registers a new bean definition in the container.
 // objOrCtor may be an existing instance or a constructor function.
 // The returned BeanDefinition has caller information populated.
+// It is the registrar handed to modules, which take no context yet; until
+// they do, a registration logs against a root of its own.
 func (c *Resolving) Provide(objOrCtor any, args ...gs.Arg) *gs_bean.BeanDefinition {
 	b := gs_bean.NewBean(objOrCtor, args...)
 	c.beans = append(c.beans, b)
 	b = b.Caller(2)
-	log.Debug(context.Background(), log.TagAppDef, "container bean provided", func() []log.Field {
+	log.Debug(log.RootFields(), log.TagAppDef, "container bean provided", func() []log.Field {
 		return []log.Field{log.String("bean", b.String())}
 	})
 	return b
@@ -78,11 +80,12 @@ func (c *Resolving) Provide(objOrCtor any, args ...gs.Arg) *gs_bean.BeanDefiniti
 
 // Refresh performs the resolving phase of the container lifecycle.
 // It merges beans, applies modules, scans configurations, resolves conditions,
-// and checks for duplicates.
-func (c *Resolving) Refresh(p flatten.Storage) error {
+// and checks for duplicates. ctx is the application's startup context: this
+// phase logs against it and evaluates conditions under it.
+func (c *Resolving) Refresh(ctx context.Context, p flatten.Storage) error {
 	globalBeans := gs_init.Beans()
 	globalModules := gs_init.Modules()
-	log.Debug(context.Background(), log.TagAppDef, "resolving phase: merging container beans, global beans and modules", func() []log.Field {
+	log.Debug(ctx, log.TagAppDef, "resolving phase: merging container beans, global beans and modules", func() []log.Field {
 		return []log.Field{
 			log.Int("container_beans", len(c.beans)),
 			log.Int("global_beans", len(globalBeans)),
@@ -91,31 +94,31 @@ func (c *Resolving) Refresh(p flatten.Storage) error {
 	})
 
 	c.beans = append(globalBeans, c.beans...)
-	if err := c.applyModules(p); err != nil {
+	if err := c.applyModules(ctx, p); err != nil {
 		return errutil.Explain(err, "apply modules failed")
 	}
 
-	log.Debug(context.Background(), log.TagAppDef, "resolving phase: beans after module application", func() []log.Field {
+	log.Debug(ctx, log.TagAppDef, "resolving phase: beans after module application", func() []log.Field {
 		return []log.Field{log.Int("beans", len(c.beans))}
 	})
 
-	if err := c.scanConfigurations(); err != nil {
+	if err := c.scanConfigurations(ctx); err != nil {
 		return errutil.Explain(err, "scan configurations failed")
 	}
-	log.Debug(context.Background(), log.TagAppDef, "resolving phase: beans after config scanning", func() []log.Field {
+	log.Debug(ctx, log.TagAppDef, "resolving phase: beans after config scanning", func() []log.Field {
 		return []log.Field{log.Int("beans", len(c.beans))}
 	})
 
-	if err := c.resolveBeans(p); err != nil {
+	if err := c.resolveBeans(ctx, p); err != nil {
 		return errutil.Explain(err, "resolve beans failed")
 	}
 
-	if err := c.checkDuplicateBeans(); err != nil {
+	if err := c.checkDuplicateBeans(ctx); err != nil {
 		return errutil.Explain(err, "check duplicate beans failed")
 	}
 
 	active := len(c.Beans())
-	log.Debug(context.Background(), log.TagAppDef, "resolving phase complete", func() []log.Field {
+	log.Debug(ctx, log.TagAppDef, "resolving phase complete", func() []log.Field {
 		return []log.Field{log.Int("active_beans", active)}
 	})
 	return nil
@@ -123,22 +126,23 @@ func (c *Resolving) Refresh(p flatten.Storage) error {
 
 // applyModules iterates over all globally registered modules and executes
 // those without a condition or whose conditions match the given context.
-func (c *Resolving) applyModules(p flatten.Storage) error {
-	ctx := &ConditionContext{props: p, r: c}
+// ctx is handed to every module that runs.
+func (c *Resolving) applyModules(ctx context.Context, p flatten.Storage) error {
+	cc := &ConditionContext{props: p, r: c}
 	for _, m := range gs_init.Modules() {
 		if m.Condition != nil {
-			if ok, err := m.Condition.Matches(ctx); err != nil {
+			if ok, err := m.Condition.Matches(ctx, cc); err != nil {
 				return errutil.Explain(err, "failed to apply module at %s", m.FileLine)
 			} else if !ok {
-				log.Info(context.Background(), gs.BeanWireTag, "module skipped",
+				log.Info(ctx, gs.BeanWireTag, "module skipped",
 					log.String("module", m.FileLine), log.String("condition", fmt.Sprintf("%s", m.Condition)))
 				continue
 			}
 		}
-		if err := m.ModuleFunc(c, p); err != nil {
+		if err := m.ModuleFunc(ctx, c, p); err != nil {
 			return errutil.Explain(err, "failed to apply module at %s", m.FileLine)
 		}
-		log.Debug(context.Background(), log.TagAppDef, "module applied", func() []log.Field {
+		log.Debug(ctx, log.TagAppDef, "module applied", func() []log.Field {
 			return []log.Field{log.String("module", m.FileLine)}
 		})
 	}
@@ -148,18 +152,18 @@ func (c *Resolving) applyModules(p flatten.Storage) error {
 // scanConfigurations iterates over all beans with a non-nil configuration.
 // For each configuration bean, its methods are scanned to register new beans.
 // Newly discovered beans are appended to the container's bean list.
-func (c *Resolving) scanConfigurations() error {
+func (c *Resolving) scanConfigurations(ctx context.Context) error {
 	tempBeans := c.beans
 	for _, b := range tempBeans {
 		if b.GetConfiguration() == nil {
 			continue
 		}
-		beans, err := c.scanConfiguration(b)
+		beans, err := c.scanConfiguration(ctx, b)
 		if err != nil {
 			return errutil.Explain(err, "failed to scan configuration bean %s", b)
 		}
 		c.beans = append(c.beans, beans...)
-		log.Debug(context.Background(), log.TagAppDef, "config bean scanned", func() []log.Field {
+		log.Debug(ctx, log.TagAppDef, "config bean scanned", func() []log.Field {
 			return []log.Field{log.String("bean", b.String()), log.Int("children", len(beans))}
 		})
 	}
@@ -172,7 +176,7 @@ func (c *Resolving) scanConfigurations() error {
 //   - Methods matching any Exclude pattern are skipped.
 //   - Each registered bean gets a name "<ConfigBeanName>_<MethodName>"
 //     and a condition OnBeanID of the configuration bean.
-func (c *Resolving) scanConfiguration(bd *gs_bean.BeanDefinition) ([]*gs_bean.BeanDefinition, error) {
+func (c *Resolving) scanConfiguration(ctx context.Context, bd *gs_bean.BeanDefinition) ([]*gs_bean.BeanDefinition, error) {
 	var (
 		includes []*regexp.Regexp
 		excludes []*regexp.Regexp
@@ -229,7 +233,7 @@ func (c *Resolving) scanConfiguration(bd *gs_bean.BeanDefinition) ([]*gs_bean.Be
 			file, line, _ := funcutil.FileLine(m.Func.Interface())
 			b.SetFileLine(file, line)
 			children = append(children, b)
-			log.Trace(context.Background(), log.TagAppDef, "config method registered", func() []log.Field {
+			log.Trace(ctx, log.TagAppDef, "config method registered", func() []log.Field {
 				return []log.Field{log.String("method", m.Name), log.String("bean", b.String())}
 			})
 			break
@@ -254,10 +258,10 @@ func isBeanMatched(beanType reflect.Type, name string, b *gs_bean.BeanDefinition
 // resolveBeans evaluates all beans in the container against their conditions.
 // Each bean's status is updated: StatusResolved if all conditions pass,
 // or StatusDeleted if any condition fails.
-func (c *Resolving) resolveBeans(p flatten.Storage) error {
-	ctx := &ConditionContext{props: p, r: c}
+func (c *Resolving) resolveBeans(ctx context.Context, p flatten.Storage) error {
+	cc := &ConditionContext{props: p, r: c}
 	for _, b := range c.beans {
-		if err := ctx.resolveBean(b); err != nil {
+		if err := cc.resolveBean(ctx, b); err != nil {
 			return errutil.Explain(err, "failed to resolve bean %s", b)
 		}
 	}
@@ -274,17 +278,17 @@ type ConditionContext struct {
 // - If the bean is already resolving or resolved, it is skipped.
 // - If any condition fails, the bean's status is set to StatusDeleted.
 // - If all conditions pass, the status is set to StatusResolved.
-func (c *ConditionContext) resolveBean(b *gs_bean.BeanDefinition) error {
+func (c *ConditionContext) resolveBean(ctx context.Context, b *gs_bean.BeanDefinition) error {
 	if b.GetStatus() >= gs_bean.StatusResolving {
 		return nil
 	}
 	b.SetStatus(gs_bean.StatusResolving)
 	for _, cond := range b.Conditions() {
-		ok, err := cond.Matches(c)
+		ok, err := cond.Matches(ctx, c)
 		if err != nil {
 			return errutil.Explain(err, "condition matches failed for bean %s", b)
 		}
-		log.Trace(context.Background(), log.TagAppDef, "condition check", func() []log.Field {
+		log.Trace(ctx, log.TagAppDef, "condition check", func() []log.Field {
 			return []log.Field{log.String("bean", b.String()), log.Any("condition", cond), log.Bool("matched", ok)}
 		})
 		if !ok {
@@ -292,26 +296,26 @@ func (c *ConditionContext) resolveBean(b *gs_bean.BeanDefinition) error {
 			b.SetRejectedBy(cond)
 			// The bean drops out of every candidate set below; without this
 			// line a missing candidate cannot be explained from the log.
-			log.Info(context.Background(), gs.BeanWireTag, "bean deleted",
+			log.Info(ctx, gs.BeanWireTag, "bean deleted",
 				log.String("bean", b.String()), log.String("type", b.GetType().String()), log.String("condition", fmt.Sprintf("%s", cond)))
 			return nil
 		}
 	}
 	b.SetStatus(gs_bean.StatusResolved)
-	log.Debug(context.Background(), log.TagAppDef, "bean resolved (active)", func() []log.Field {
+	log.Debug(ctx, log.TagAppDef, "bean resolved (active)", func() []log.Field {
 		return []log.Field{log.String("bean", b.String())}
 	})
 	return nil
 }
 
 // Has returns true if the given configuration key exists in the storage.
-func (c *ConditionContext) Has(key string) bool {
+func (c *ConditionContext) Has(_ context.Context, key string) bool {
 	return c.props.Exists(key)
 }
 
 // Prop returns the string value of the given configuration key.
 // Returns (value, true) if the key exists, ("", false) otherwise.
-func (c *ConditionContext) Prop(key string) (string, bool) {
+func (c *ConditionContext) Prop(_ context.Context, key string) (string, bool) {
 	return c.props.Value(key)
 }
 
@@ -319,7 +323,7 @@ func (c *ConditionContext) Prop(key string) (string, bool) {
 // - Skips beans that are resolving or deleted.
 // - Calls resolveBean to ensure each matching bean still satisfies its conditions.
 // Returns a slice of ConditionBean and an error if any resolution fails.
-func (c *ConditionContext) Find(beanID gs.BeanID) ([]gs.ConditionBean, error) {
+func (c *ConditionContext) Find(ctx context.Context, beanID gs.BeanID) ([]gs.ConditionBean, error) {
 	var found []gs.ConditionBean
 	for _, b := range c.r.beans {
 		if b.GetStatus() == gs_bean.StatusResolving || b.GetStatus() == gs_bean.StatusDeleted {
@@ -328,7 +332,7 @@ func (c *ConditionContext) Find(beanID gs.BeanID) ([]gs.ConditionBean, error) {
 		if !isBeanMatched(beanID.Type, beanID.Name, b) {
 			continue
 		}
-		if err := c.resolveBean(b); err != nil {
+		if err := c.resolveBean(ctx, b); err != nil {
 			return nil, errutil.Explain(err, "find bean by BeanID=%s failed", beanID)
 		}
 		if b.GetStatus() == gs_bean.StatusDeleted {
@@ -336,14 +340,14 @@ func (c *ConditionContext) Find(beanID gs.BeanID) ([]gs.ConditionBean, error) {
 		}
 		found = append(found, b)
 	}
-	log.Trace(context.Background(), log.TagAppDef, "find beans", func() []log.Field {
+	log.Trace(ctx, log.TagAppDef, "find beans", func() []log.Field {
 		return []log.Field{log.Any("bean_id", beanID), log.Int("found", len(found))}
 	})
 	return found, nil
 }
 
 // checkDuplicateBeans ensures that no two beans share the same type and name.
-func (c *Resolving) checkDuplicateBeans() error {
+func (c *Resolving) checkDuplicateBeans(ctx context.Context) error {
 	beansByID := make(map[gs.BeanID]*gs_bean.BeanDefinition)
 	for _, b := range c.beans {
 		if b.GetStatus() == gs_bean.StatusDeleted {
@@ -352,7 +356,7 @@ func (c *Resolving) checkDuplicateBeans() error {
 		for _, t := range append(b.GetExports(), b.GetType()) {
 			beanID := gs.BeanID{Name: b.GetName(), Type: t}
 			if d, ok := beansByID[beanID]; ok {
-				log.Debug(context.Background(), log.TagAppDef, "duplicate bean detected", func() []log.Field {
+				log.Debug(ctx, log.TagAppDef, "duplicate bean detected", func() []log.Field {
 					return []log.Field{log.String("bean", b.String()), log.String("conflict", d.String()), log.Any("type", t)}
 				})
 				return errutil.Explain(nil, "found duplicate beans %s and %s", b, d)
@@ -360,6 +364,6 @@ func (c *Resolving) checkDuplicateBeans() error {
 			beansByID[beanID] = b
 		}
 	}
-	log.Debug(context.Background(), log.TagAppDef, "no duplicate beans detected", nil)
+	log.Debug(ctx, log.TagAppDef, "no duplicate beans detected", nil)
 	return nil
 }

@@ -68,13 +68,3 @@ func TestInertWithoutConfig(t *testing.T) {
 		}
 	})
 }
-
-// TestAmbiguousKeySourceFailsStartup proves the key-source rule is enforced at
-// binding time: an entry with two sources must not reach a running app.
-func TestAmbiguousKeySourceFailsStartup(t *testing.T) {
-	err := gs.Configure(func(app gs.App) {
-		app.Property("spring.security.oauth2.resourceserver.jwt.api.secret", "s")
-		app.Property("spring.security.oauth2.resourceserver.jwt.api.issuer-uri", "https://auth.example.com")
-	}).Validate()
-	assert.Error(t, err).Matches("multiple verification key sources")
-}

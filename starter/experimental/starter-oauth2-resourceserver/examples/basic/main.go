@@ -79,48 +79,53 @@ func init() {
 	).Name("api")
 }
 
+// idp is the stand-in identity provider, started in main before the
+// application and read by runTest, which issues tokens through it.
+var idp *fakeIdP
+
 func main() {
 	// The stand-in identity provider comes up first: the "oidc" entry resolves
 	// its discovery document when the validator is constructed, and both remote
 	// entries fetch their keys from it — lazily, on the first validation.
-	idp, err := newFakeIdP()
+	var err error
+	idp, err = newFakeIdP()
 	if err != nil {
 		smoke.Fail("start fake idp: %v", err)
 	}
 
-	smoke.Main(func() {
-		time.Sleep(500 * time.Millisecond)
-		runTest(idp)
-	}, "Follow the README commands in another terminal.")
+	smoke.Run(runTest, "Follow the README commands in another terminal.")
 }
 
 // runTest walks the three key sources. The first request to each remote entry
 // loads its key set; everything after is served from the cache unless a
 // rotation forces a reload.
-func runTest(idp *fakeIdP) {
+func runTest(ctx context.Context, ts *struct {
+	Addr string `value:"${spring.http.api.addr}"`
+}) {
 	const api = "example-api"
+	base := "http://" + ts.Addr
 
 	// --- hmac: a shared secret -------------------------------------------
-	if resp := do("/hmac/me", ""); resp.Status != http.StatusUnauthorized {
+	if resp := do(base, "/hmac/me", ""); resp.Status != http.StatusUnauthorized {
 		smoke.Fail("hmac no token: expected 401, got %d", resp.Status)
 	}
 	user := mintHS(secret, jwt.MapClaims{"sub": "alice", "aud": api, "exp": time.Now().Add(time.Hour).Unix()})
-	if resp := do("/hmac/me", user); resp.Status != 200 || resp.Body != "hello alice" {
+	if resp := do(base, "/hmac/me", user); resp.Status != 200 || resp.Body != "hello alice" {
 		smoke.Fail("hmac /me: status=%d body=%q", resp.Status, resp.Body)
 	}
-	if resp := do("/hmac/me", mintHS(secret, jwt.MapClaims{"sub": "x", "aud": "other-api", "exp": time.Now().Add(time.Hour).Unix()})); resp.Status != http.StatusUnauthorized {
+	if resp := do(base, "/hmac/me", mintHS(secret, jwt.MapClaims{"sub": "x", "aud": "other-api", "exp": time.Now().Add(time.Hour).Unix()})); resp.Status != http.StatusUnauthorized {
 		smoke.Fail("hmac wrong audience: expected 401, got %d", resp.Status)
 	}
-	if resp := do("/hmac/me", mintHS("wrong", jwt.MapClaims{"sub": "x", "aud": api, "exp": time.Now().Add(time.Hour).Unix()})); resp.Status != http.StatusUnauthorized {
+	if resp := do(base, "/hmac/me", mintHS("wrong", jwt.MapClaims{"sub": "x", "aud": api, "exp": time.Now().Add(time.Hour).Unix()})); resp.Status != http.StatusUnauthorized {
 		smoke.Fail("hmac wrong secret: expected 401, got %d", resp.Status)
 	}
 
 	// --- remote: a JWKS endpoint without discovery ------------------------
-	if resp := do("/remote/me", idp.issue("bob", "", api)); resp.Status != 200 || resp.Body != "hello bob" {
+	if resp := do(base, "/remote/me", idp.issue("bob", "", api)); resp.Status != 200 || resp.Body != "hello bob" {
 		smoke.Fail("remote /me: status=%d body=%q", resp.Status, resp.Body)
 	}
 	// Algorithm confusion: the public key pasted as an HMAC secret is refused.
-	if resp := do("/remote/me", mintHS(idp.publicKeyPEM(), jwt.MapClaims{"sub": "mallory", "aud": api, "exp": time.Now().Add(time.Hour).Unix()})); resp.Status != http.StatusUnauthorized {
+	if resp := do(base, "/remote/me", mintHS(idp.publicKeyPEM(), jwt.MapClaims{"sub": "mallory", "aud": api, "exp": time.Now().Add(time.Hour).Unix()})); resp.Status != http.StatusUnauthorized {
 		smoke.Fail("remote alg-confusion: expected 401, got %d", resp.Status)
 	}
 	// Rotation: the issuer swaps its key. The cache reloads at most once a
@@ -130,25 +135,25 @@ func runTest(idp *fakeIdP) {
 		smoke.Fail("rotate key: %v", err)
 	}
 	time.Sleep(1100 * time.Millisecond)
-	if resp := do("/remote/me", idp.issue("carol", "", api)); resp.Status != 200 || resp.Body != "hello carol" {
+	if resp := do(base, "/remote/me", idp.issue("carol", "", api)); resp.Status != 200 || resp.Body != "hello carol" {
 		smoke.Fail("remote after rotation: status=%d body=%q", resp.Status, resp.Body)
 	}
 
 	// --- oidc: issuer-uri resolved through discovery ----------------------
-	if resp := do("/oidc/me", idp.issue("dave", "http://"+idpAddr, api)); resp.Status != 200 || resp.Body != "hello dave" {
+	if resp := do(base, "/oidc/me", idp.issue("dave", "http://"+idpAddr, api)); resp.Status != 200 || resp.Body != "hello dave" {
 		smoke.Fail("oidc /me: status=%d body=%q", resp.Status, resp.Body)
 	}
-	if resp := do("/oidc/me", idp.issue("eve", "https://evil.example.com", api)); resp.Status != http.StatusUnauthorized {
+	if resp := do(base, "/oidc/me", idp.issue("eve", "https://evil.example.com", api)); resp.Status != http.StatusUnauthorized {
 		smoke.Fail("oidc foreign issuer: expected 401, got %d", resp.Status)
 	}
 
 	// --- opaque: RFC 7662 introspection -------------------------------------
 	// The issuer vouches for this token; the identity comes from its answer.
-	if resp := do("/opaque/me", "opaque-alice"); resp.Status != 200 || resp.Body != "hello alice" {
+	if resp := do(base, "/opaque/me", "opaque-alice"); resp.Status != 200 || resp.Body != "hello alice" {
 		smoke.Fail("opaque /me: status=%d body=%q", resp.Status, resp.Body)
 	}
 	// A token the issuer does not vouch for is refused.
-	if resp := do("/opaque/me", "opaque-revoked"); resp.Status != http.StatusUnauthorized {
+	if resp := do(base, "/opaque/me", "opaque-revoked"); resp.Status != http.StatusUnauthorized {
 		smoke.Fail("opaque revoked: expected 401, got %d", resp.Status)
 	}
 
@@ -157,8 +162,8 @@ func runTest(idp *fakeIdP) {
 
 // do sends GET to the server's path. token, when non-empty, is sent as an
 // Authorization: Bearer header.
-func do(path, token string) smoke.Resp {
-	req, _ := http.NewRequest(http.MethodGet, "http://127.0.0.1:9090"+path, nil)
+func do(base, path, token string) smoke.Resp {
+	req, _ := http.NewRequest(http.MethodGet, base+path, nil)
 	if token != "" {
 		req.Header.Set("Authorization", "Bearer "+token)
 	}

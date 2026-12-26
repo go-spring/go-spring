@@ -41,16 +41,11 @@ import (
 	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/cloud/smoke"
 	"go-spring.org/cloud/smoke/certs"
-	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	StarterKitex "go-spring.org/starter-kitex"
 	echo "go-spring.org/starter-kitex/examples/tls/kitex_gen/echo"
 	"go-spring.org/starter-kitex/examples/tls/kitex_gen/echo/echoservice"
 )
-
-// addr is the fixed listen address; the self-test runs in the same process
-// and connects to it.
-const addr = "127.0.0.1:8891"
 
 func init() {
 	gs.Provide(func() StarterKitex.Server { return apiServer{} }).Name("kitex")
@@ -64,7 +59,7 @@ type apiServer struct{}
 // the gonet transport, which accepts from a tls.Listener directly. Then it
 // registers the service.
 func (apiServer) Build(ctx context.Context, name string, config StarterKitex.Config, _ *inbound.Runtime) (*StarterKitex.Instance, error) {
-	// The pair main wrote to certs/ before smoke.Main started the application.
+	// The pair main wrote to certs/ before smoke.Run started the application.
 	cert, err := tls.LoadX509KeyPair("certs/server.crt", "certs/server.key")
 	if err != nil {
 		return nil, fmt.Errorf("load server certificate: %w", err)
@@ -122,18 +117,23 @@ func main() {
 	if err != nil {
 		smoke.Fail("write certificates: %v", err)
 	}
-	smoke.Main(func() {
-		runTest(files)
-	}, "The TLS server listens on "+addr+"; follow the README commands in another terminal.")
+	// Registered so the self-test can be handed the generated files.
+	gs.Provide(func() *certs.Files { return &files }).Name("certFiles")
+	smoke.Run(runTest, "The TLS server listens on 127.0.0.1:8891; follow the README commands in another terminal.")
 }
 
 // runTest asserts the TLS round trip and the plaintext client's rejection.
-func runTest(files certs.Files) {
-	ctx := log.RootFields()
+//
+// It is given the address spring.kitex listens on and the generated
+// certificate files.
+func runTest(ctx context.Context, ts *struct {
+	Addr  string       `value:"${spring.kitex.addr}"`
+	Files *certs.Files `autowire:"certFiles"`
+}) {
 
 	// The client trusts the generated CA and verifies the server certificate
 	// against "localhost", which is one of its SANs.
-	caPEM, err := os.ReadFile(files.CA)
+	caPEM, err := os.ReadFile(ts.Files.CA)
 	if err != nil {
 		smoke.Fail("read CA: %v", err)
 	}
@@ -142,7 +142,7 @@ func runTest(files certs.Files) {
 		smoke.Fail("append CA: no certificate parsed")
 	}
 	cli, err := echoservice.NewClient("echo-tls",
-		client.WithHostPorts(addr),
+		client.WithHostPorts(ts.Addr),
 		client.WithTransHandlerFactory(gonet.NewCliTransHandlerFactory()),
 		client.WithDialer(remote.SynthesizedDialer{
 			DialFunc: func(network, address string, timeout time.Duration) (net.Conn, error) {
@@ -177,7 +177,7 @@ func runTest(files certs.Files) {
 	// handshake cannot parse the request, so the call must fail. The timeouts
 	// bound the case where the connection stalls instead of being reset.
 	plain, err := echoservice.NewClient("echo-plain",
-		client.WithHostPorts(addr),
+		client.WithHostPorts(ts.Addr),
 		client.WithConnectTimeout(500*time.Millisecond),
 		client.WithRPCTimeout(time.Second),
 	)

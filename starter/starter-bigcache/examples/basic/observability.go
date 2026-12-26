@@ -20,8 +20,8 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"os"
 
+	"go-spring.org/cloud/smoke"
 	"go-spring.org/cloud/smoke/telemetry"
 	_ "go-spring.org/starter-actuator"
 	_ "go-spring.org/starter-otel"
@@ -29,27 +29,25 @@ import (
 
 // verifyObservability checks the actuator probes and Prometheus metrics.
 // BigCache is an in-process nanosecond cache: its OTel observer emits metrics
-// (bigcache_operation_total, etc.) rather than per-op spans.
-func verifyObservability() {
+// (bigcache_operation_total, etc.) rather than per-op spans. actuatorAddr is
+// the actuator's spring.actuator.addr.
+func verifyObservability(actuatorAddr string) {
 	for _, path := range []string{"/health", "/readyz"} {
-		url := "http://127.0.0.1:9370" + path
+		url := "http://" + actuatorAddr + path
 		resp, err := http.Get(url)
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "FAIL: request %s: %v\n", url, err)
-			os.Exit(1)
+			smoke.Fail("request %s: %v", url, err)
 		}
 		_, _ = io.Copy(io.Discard, resp.Body)
 		_ = resp.Body.Close()
 		if resp.StatusCode != http.StatusOK {
-			fmt.Fprintf(os.Stderr, "FAIL: unexpected status for %s: got %d want 200\n", url, resp.StatusCode)
-			os.Exit(1)
+			smoke.Fail("unexpected status for %s: got %d want 200", url, resp.StatusCode)
 		}
 	}
-	fmt.Println("health: actuator probes UP on :9370")
+	fmt.Println("health: actuator probes UP on", actuatorAddr)
 
-	if err := telemetry.AssertMetrics("http://127.0.0.1:9370/metrics", "bigcache_operation_total"); err != nil {
-		fmt.Fprintln(os.Stderr, "FAIL:", err)
-		os.Exit(1)
+	if err := telemetry.AssertMetrics("http://"+actuatorAddr+"/metrics", "bigcache_operation_total"); err != nil {
+		smoke.Fail("%v", err)
 	}
-	fmt.Println("observability: bigcache_operation_total exposed on http://127.0.0.1:9370/metrics")
+	fmt.Println("observability: bigcache_operation_total exposed on http://" + actuatorAddr + "/metrics")
 }

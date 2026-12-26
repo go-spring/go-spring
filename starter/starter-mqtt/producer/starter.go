@@ -21,6 +21,8 @@
 package StarterMQTTProducer
 
 import (
+	"context"
+
 	"go-spring.org/cloud/actuator/health"
 	"go-spring.org/cloud/messaging"
 	"go-spring.org/spring/conf"
@@ -43,7 +45,7 @@ func init() {
 	gs.Provide(func() Driver { return DefaultDriver{} }).Name("DefaultDriver")
 
 	// Outbound: one messaging.Publisher per publisher entry.
-	gs.Module(gs.OnProperty("spring.messaging.publisher"), func(r gs.BeanProvider, p flatten.Storage) error {
+	gs.Module(gs.OnProperty("spring.messaging.publisher"), func(ctx context.Context, r gs.BeanProvider, p flatten.Storage) error {
 		claimed, err := conf.BindByBackend[PublisherConfig](p, "${spring.messaging.publisher}", "mqtt")
 		if err != nil {
 			return err

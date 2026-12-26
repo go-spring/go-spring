@@ -22,15 +22,13 @@ import (
 
 	"go-spring.org/cloud/experimental/session"
 	"go-spring.org/cloud/governance/dataplane/inbound"
-	gredis "go-spring.org/cloud/redis"
 	StarterHTTPServer "go-spring.org/starter-http-server"
 )
 
 // newServer builds the net/http entry's Server bean: the two session managers
 // the routes use, modeled as two replicas over ONE Redis-backed store. No
 // in-process state is shared between them, only Redis: what A writes, B reads.
-func newServer(store session.SessionStore, alt session.SessionStore, client *gredis.Client) (*apiServer, error) {
-	webStore, altStore, redisClient = store, alt, client
+func newServer(store session.SessionStore) (*apiServer, error) {
 	opt := session.Options{IdleTimeout: idleTimeout}
 	mgrA, err := session.NewManager(store, opt, nil)
 	if err != nil {

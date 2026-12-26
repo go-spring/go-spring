@@ -159,12 +159,6 @@ already runs.
 | `starter-oauth2-resourceserver` | [golang-jwt/jwt/v5](https://pkg.go.dev/github.com/golang-jwt/jwt/v5) | OAuth2 resource server; JWT bearer-token verification as a `security.TokenValidator` |
 | `starter-oauth2-authorization-server` | [golang-jwt/jwt/v5](https://pkg.go.dev/github.com/golang-jwt/jwt/v5) | OAuth2 authorization server (Contributor); PKCE, client_credentials, refresh, introspect, revoke and RFC 8414 metadata |
 
-## HTTP Middleware
-
-| Starter | Underlying library | Notes |
-| --- | --- | --- |
-| `starter-lua-filter` | [gopher-lua](https://github.com/yuin/gopher-lua) | Programmable HTTP request filters in Lua at the `net/http` layer |
-
 ## Concurrency
 
 | Starter | Underlying library | Notes |

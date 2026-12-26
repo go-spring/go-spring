@@ -202,7 +202,7 @@ go-spring 是一个完整的、开箱即用的生态，不接任何公司扩展�
 - 配置源这一族，也就是在 init 里调 `conf.RegisterProvider` 的那些，不是待治理的逃逸，而是结构性的 seam。原因是 `spring.config.import` 要在容器建立之前解析，而容器又是由这份配置构建的，是个鸡生蛋的问题，所以跨阶段的缝合点只能是进程级的。别再提议 per-container 化。包级可变的 `xxxController` 变量**已经全部删除**，改成了 init 闭包内的 `(&xxxCtrl{}).Load`，由方法值闭包来持有状态。
 - `dubbo` mapconfig 的 `singleton` 保留，因为它是 dubbo-go 进程级全局世界的适配器，gs 的写入和 dubbo extension factory 的读取必须是同一个实例。
 - 按名注入可选 bean 的手法是这样：`TagArg(name)` 是按名注入。配置键为空、要传 nil 的时候，用 `ValueArg((persist.Adapter)(nil))`，它是一个类型化的 nil 接口。这里**不要**退回 `TagArg("?")`，因为按类型的 nullable 会误抓同类型的无关 bean。反过来，扩展点本身可选、不靠配置键指名的时候（比如 `scheduling.Server` 收集 `Jobs` 用的 `autowire:"?"`），就用 `TagArg("?")` 可空注入并判空，不要为此注册一个 no-op 默认 bean 加 `OnMissingBean`；`OnMissingBean` 只留给有真实默认实现的能力。
-- `ModuleFunc` 的参数固定是 `(r,p)`，`BeanProvider` 只有 `Provide`，没有命令式的按名查 bean，所以一切按名注入只能走构造函数里的 `TagArg`。
+- `ModuleFunc` 的参数固定是 `(ctx, r, p)`，`BeanProvider` 只有 `Provide`，而 `Provide` 不收 context（bean 用哪个 context 由它自己注入 `ContextProvider` 决定），也没有命令式的按名查 bean，所以一切按名注入只能走构造函数里的 `TagArg`。
 
 ### 6.9 `experimental/` 目录
 

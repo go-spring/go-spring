@@ -46,9 +46,8 @@ import (
 // It handles bean creation, dependency injection, lifecycle management,
 // dynamic property updates, and destroy callbacks.
 type Injecting struct {
-	props       *gs_dync.Properties     // dynamic property provider
-	destroyers  []func()                // destroy callbacks, in reverse dependency order
-	preStoppers []func(context.Context) // PreStop callbacks, in reverse dependency order
+	props      *gs_dync.Properties // dynamic property provider
+	destroyers []func()            // destroy callbacks, in reverse dependency order
 }
 
 // New creates a new Injecting instance.
@@ -85,31 +84,27 @@ func (c *Injecting) RefreshProperties(ctx context.Context, p flatten.Storage) er
 //  1. Builds indexes for bean lookup by name and type.
 //  2. Wires all root beans (entry points of the dependency graph), recursively wiring dependencies.
 //  3. Resolves Lazy-typed slots (deferred dependencies) recorded during wiring.
-//  4. Collects the shutdown callbacks for beans in dependency-safe order:
-//     the PreStops the app runs before any server stops, the destroyers the
-//     container runs after.
+//  4. Collects the destroy callbacks in dependency-safe order, the reverse of
+//     creation: a bean is destroyed before the beans it depends on.
 //  5. Cleans up metadata.
 //
 // beans holds every registered definition; the ones a condition dropped are
-// indexed apart, only to explain a missing dependency.
-//
-// Behavior is influenced by properties:
-// - spring.force-autowire-is-nullable: whether missing dependencies are treated as nullable.
-func (c *Injecting) Refresh(roots, beans []*gs_bean.BeanDefinition) (err error) {
-	return c.run(roots, beans, false)
+// indexed apart, only to explain a missing dependency. ctx is the
+// application's startup context: every log line of the wiring and every Init
+// callback run under it.
+func (c *Injecting) Refresh(ctx context.Context, roots, beans []*gs_bean.BeanDefinition) (err error) {
+	return c.run(ctx, roots, beans)
 }
 
-// Validate checks the wiring graph the same way [Refresh] does — indexes,
-// dependencies, constructor arguments, field tags and configuration binding —
-// without invoking a constructor, an Init callback, or any destroyer.
-func (c *Injecting) Validate(roots, beans []*gs_bean.BeanDefinition) error {
-	return c.run(roots, beans, true)
-}
+func (c *Injecting) run(ctx context.Context, roots, beans []*gs_bean.BeanDefinition) (err error) {
+	log.Info(ctx, gs.BeanWireTag, "wiring beans",
+		log.Int("root_beans", len(roots)), log.Int("total_beans", len(beans)))
 
-func (c *Injecting) run(roots, beans []*gs_bean.BeanDefinition, validate bool) (err error) {
-	log.Info(context.Background(), gs.BeanWireTag, "wiring beans",
-		log.Bool("validate", validate), log.Int("root_beans", len(roots)), log.Int("total_beans", len(beans)))
-
+	// Lenient wiring, switched on by spring.force-autowire-is-nullable. Every
+	// injection site becomes optional and a constructor failure becomes a
+	// warning. Only gs.RunTest sets it: a unit test cannot relax the tags of
+	// the structs it wires, and some of their dependencies cannot be built
+	// outside production. Production leaves it unset. See gs.RunTest.
 	var forceAutowireIsNullable bool
 	{
 		s, _ := c.props.Data().Value("spring.force-autowire-is-nullable")
@@ -134,7 +129,7 @@ func (c *Injecting) run(roots, beans []*gs_bean.BeanDefinition, validate bool) (
 			beansByType[t] = append(beansByType[t], b)
 		}
 	}
-	log.Trace(context.Background(), gs.BeanWireTag, "built bean indexes", func() []log.Field {
+	log.Trace(ctx, gs.BeanWireTag, "built bean indexes", func() []log.Field {
 		return []log.Field{log.Int("by_name", len(beansByName)), log.Int("by_type", len(beansByType))}
 	})
 
@@ -157,25 +152,12 @@ func (c *Injecting) run(roots, beans []*gs_bean.BeanDefinition, validate bool) (
 		beansByType:             beansByType,
 		deletedByType:           deletedByType,
 		forceAutowireIsNullable: forceAutowireIsNullable,
-		validate:                validate,
 	}
 
-	// Step 2: Wire all root beans. Validation additionally walks every active
-	// bean, because a registered bean is a declared part of the graph even when
-	// nothing reachable from a root pulls it.
+	// Step 2: Wire all root beans.
 	for _, b := range roots {
-		if err = r.wireBean(b, stack); err != nil {
+		if err = r.wireBean(ctx, b, stack); err != nil {
 			return err
-		}
-	}
-	if validate {
-		for _, b := range beans {
-			if b.GetStatus() == gs_bean.StatusDeleted {
-				continue
-			}
-			if err = r.wireBean(b, stack); err != nil {
-				return err
-			}
 		}
 	}
 
@@ -188,7 +170,7 @@ func (c *Injecting) run(roots, beans []*gs_bean.BeanDefinition, validate bool) (
 	var b *gs_bean.BeanDefinition
 	for i := 0; i < len(stack.lazyRefs); i++ {
 		ref := stack.lazyRefs[i]
-		if b, err = r.getBean(ref.value.Type(), ref.tag, ref.owner, stack); err != nil {
+		if b, err = r.getBean(ctx, ref.value.Type(), ref.tag, ref.owner, stack); err != nil {
 			return gs.WrapInjectErr(ref.owner, err, "lazy dependency in %s cannot be resolved", ref.at)
 		}
 		if b == nil {
@@ -198,39 +180,30 @@ func (c *Injecting) run(roots, beans []*gs_bean.BeanDefinition, validate bool) (
 		ref.value.Set(b.GetValue())
 	}
 
-	// Step 4: Collect the shutdown callbacks in dependency-safe order.
-	// Validation never runs them, so it does not need the lists.
-	if !validate {
-		c.destroyers, c.preStoppers, err = stack.getSortedShutdownCallbacks()
-		if err != nil {
-			return err
-		}
+	// Step 4: Collect the destroy callbacks in dependency-safe order.
+	c.destroyers, err = stack.getSortedDestroyers(ctx)
+	if err != nil {
+		return err
 	}
 
 	// Step 5: Clean up metadata.
 	if c.props.ObjectsCount() == 0 {
 		c.props = nil
 	}
-	log.Info(context.Background(), gs.BeanWireTag, "wiring beans complete",
+	log.Info(ctx, gs.BeanWireTag, "wiring beans complete",
 		log.Int("beans_wired", len(stack.beanDepMap)),
 		log.Int("destroyers", len(c.destroyers)),
-		log.Int("pre_stoppers", len(c.preStoppers)),
 	)
 	return nil
-}
-
-// PreStoppers returns the PreStop callbacks collected at wiring time, in
-// reverse dependency order over the wired beans.
-func (c *Injecting) PreStoppers() []func(context.Context) {
-	return c.preStoppers
 }
 
 // Close shuts down the container by invoking all registered destroyer callbacks.
 // The destroyers are executed in reverse order respecting dependency relationships,
 // ensuring that beans are destroyed after the beans they depend on.
 // Any errors returned from destroy methods are logged but do not stop the shutdown process.
-func (c *Injecting) Close() {
-	log.Debug(context.Background(), log.TagAppDef, "container closing", func() []log.Field {
+// ctx is the shutdown context the closing is logged under.
+func (c *Injecting) Close(ctx context.Context) {
+	log.Debug(ctx, log.TagAppDef, "container closing", func() []log.Field {
 		return []log.Field{log.Int("destroyers", len(c.destroyers))}
 	})
 	for _, f := range c.destroyers {
@@ -251,14 +224,13 @@ type Injector struct {
 	beansByName             map[string][]*gs_bean.BeanDefinition       // Beans indexed by name
 	beansByType             map[reflect.Type][]*gs_bean.BeanDefinition // Beans indexed by type
 	deletedByType           map[reflect.Type][]*gs_bean.BeanDefinition // Beans dropped by a condition, indexed by type
-	forceAutowireIsNullable bool                                       // Treat missing references as nullable
-	validate                bool                                       // Resolve the graph without constructing beans
+	forceAutowireIsNullable bool                                       // Lenient wiring; see where run reads the property
 }
 
 // findBeans retrieves all beans matching the specified BeanID.
 // Matching is done first by type (if Type is not nil), then filtered by Name (if Name is not empty).
 // Returns a slice of BeanDefinition; may be empty if no match is found.
-func (c *Injector) findBeans(beanID gs.BeanID) []*gs_bean.BeanDefinition {
+func (c *Injector) findBeans(ctx context.Context, beanID gs.BeanID) []*gs_bean.BeanDefinition {
 	var beans []*gs_bean.BeanDefinition
 	if beanID.Type != nil {
 		beans = c.beansByType[beanID.Type]
@@ -272,7 +244,7 @@ func (c *Injector) findBeans(beanID gs.BeanID) []*gs_bean.BeanDefinition {
 		}
 		beans = ret
 	}
-	log.Trace(context.Background(), gs.BeanWireTag, "find beans", func() []log.Field {
+	log.Trace(ctx, gs.BeanWireTag, "find beans", func() []log.Field {
 		return []log.Field{log.Any("bean_id", beanID), log.Int("found", len(beans))}
 	})
 	return beans
@@ -341,7 +313,7 @@ func toWireString(tags []WireTag) string {
 // states each cause, then what to do about it. The causes are the bean was
 // never registered, a condition disabled it, the name is not one of the
 // registered names, or the bean with that name does not export the type.
-func (c *Injector) explainMissing(t reflect.Type, name string, stack *Stack) string {
+func (c *Injector) explainMissing(ctx context.Context, t reflect.Type, name string, stack *Stack) string {
 	var causes, fixes []string
 
 	named := c.beansByName[name]
@@ -381,12 +353,12 @@ func (c *Injector) explainMissing(t reflect.Type, name string, stack *Stack) str
 
 	for _, b := range deleted {
 		s := fmt.Sprintf("the bean %s of type %s is registered but disabled by condition %s", b.String(), t, b.GetRejectedBy())
-		if values := gs_cond.PropertyValues(b.GetRejectedBy(), NewArgContext(c, stack)); len(values) > 0 {
+		if values := gs_cond.PropertyValues(ctx, b.GetRejectedBy(), NewArgContext(c, stack)); len(values) > 0 {
 			s += ", " + strings.Join(values, ", ")
 		}
 		// An OnBean condition fails because its selector finds nothing: say so,
 		// which is the next link in the chain of "why is this bean missing".
-		if id, ok := gs_cond.BeanSelector(b.GetRejectedBy()); ok && len(c.findBeans(id)) == 0 {
+		if id, ok := gs_cond.BeanSelector(b.GetRejectedBy()); ok && len(c.findBeans(ctx, id)) == 0 {
 			s += fmt.Sprintf(", and no bean of type %s is registered", id.Type)
 		}
 		causes = append(causes, s)
@@ -422,7 +394,7 @@ func explainAmbiguous(found []*gs_bean.BeanDefinition, t reflect.Type, tag WireT
 // - Respects WireTag.nullable; returns nil if no matching bean and nullable.
 // - Returns an error if multiple matching beans are found.
 // - The bean is wired before returning.
-func (c *Injector) getBean(t reflect.Type, tag WireTag, owner string, stack *Stack) (*gs_bean.BeanDefinition, error) {
+func (c *Injector) getBean(ctx context.Context, t reflect.Type, tag WireTag, owner string, stack *Stack) (*gs_bean.BeanDefinition, error) {
 	// Ensure the target type is valid for injection.
 	if !typeutil.IsBeanInjectionTarget(t) {
 		return nil, errutil.Explain(nil, "%s is not a valid injection target type", t.String())
@@ -446,15 +418,15 @@ func (c *Injector) getBean(t reflect.Type, tag WireTag, owner string, stack *Sta
 	}
 	if len(foundBeans) == 0 {
 		if tag.nullable {
-			log.Info(context.Background(), gs.BeanWireTag, "bean not found (nullable)",
+			log.Info(ctx, gs.BeanWireTag, "bean not found (nullable)",
 				log.String("owner", owner), log.String("type", t.String()), log.String("tag", tag.String()),
 				log.Strings("candidates", beanNames(c.beansByType[t])))
 			return nil, nil
 		}
-		log.Info(context.Background(), gs.BeanWireTag, "bean not found",
+		log.Info(ctx, gs.BeanWireTag, "bean not found",
 			log.String("owner", owner), log.String("type", t.String()), log.String("tag", tag.String()),
 			log.Strings("candidates", beanNames(c.beansByType[t])))
-		return nil, errutil.Explain(nil, "%s", c.explainMissing(t, tag.beanName, stack))
+		return nil, errutil.Explain(nil, "%s", c.explainMissing(ctx, t, tag.beanName, stack))
 	}
 
 	// Multiple candidates are an error, not a "pick the best one" situation.
@@ -466,17 +438,17 @@ func (c *Injector) getBean(t reflect.Type, tag WireTag, owner string, stack *Sta
 	//      only one of them exists at runtime.
 	if len(foundBeans) > 1 {
 		names := beanNames(foundBeans)
-		log.Info(context.Background(), gs.BeanWireTag, "bean ambiguity",
+		log.Info(ctx, gs.BeanWireTag, "bean ambiguity",
 			log.String("owner", owner), log.String("type", t.String()), log.String("tag", tag.String()),
 			log.Strings("candidates", names))
 		return nil, explainAmbiguous(foundBeans, t, tag)
 	}
 
 	b := foundBeans[0]
-	log.Info(context.Background(), gs.BeanWireTag, "bean matched",
+	log.Info(ctx, gs.BeanWireTag, "bean matched",
 		log.String("owner", owner), log.String("type", t.String()), log.String("tag", tag.String()),
 		log.Strings("candidates", beanNames(c.beansByType[t])), log.String("bean", b.String()))
-	if err := c.wireBean(b, stack); err != nil {
+	if err := c.wireBean(ctx, b, stack); err != nil {
 		return nil, err
 	}
 	return b, nil
@@ -489,7 +461,7 @@ func (c *Injector) getBean(t reflect.Type, tag WireTag, owner string, stack *Sta
 // - Ensures deterministic order: before '*' -> '*' -> after '*'.
 // - Returns an error if required beans are missing or duplicates are detected.
 // - Each returned bean is wired before inclusion.
-func (c *Injector) getBeans(t reflect.Type, tags []WireTag, nullable bool,
+func (c *Injector) getBeans(ctx context.Context, t reflect.Type, tags []WireTag, nullable bool,
 	stack *Stack) ([]*gs_bean.BeanDefinition, error) {
 
 	et := t.Elem()
@@ -537,7 +509,7 @@ func (c *Injector) getBeans(t reflect.Type, tags []WireTag, nullable bool,
 				for _, i := range matched {
 					names = append(names, beans[i].String())
 				}
-				log.Info(context.Background(), gs.BeanWireTag, "bean ambiguity",
+				log.Info(ctx, gs.BeanWireTag, "bean ambiguity",
 					log.String("owner", stack.owner()), log.String("type", t.String()), log.String("tag", item.String()),
 					log.Strings("candidates", names))
 				var found []*gs_bean.BeanDefinition
@@ -552,7 +524,7 @@ func (c *Injector) getBeans(t reflect.Type, tags []WireTag, nullable bool,
 				if item.nullable {
 					continue
 				}
-				return nil, errutil.Explain(nil, "%s", c.explainMissing(t.Elem(), item.beanName, stack))
+				return nil, errutil.Explain(nil, "%s", c.explainMissing(ctx, t.Elem(), item.beanName, stack))
 			}
 
 			// Classify beans as before or after the '*'
@@ -605,18 +577,18 @@ func (c *Injector) getBeans(t reflect.Type, tags []WireTag, nullable bool,
 	// Handle the case where no beans were found
 	if len(beans) == 0 {
 		if nullable {
-			log.Info(context.Background(), gs.BeanWireTag, "beans collected",
+			log.Info(ctx, gs.BeanWireTag, "beans collected",
 				log.String("owner", stack.owner()), log.String("type", t.String()), log.String("tag", toWireString(tags)),
 				log.Bool("nullable", true), log.Strings("candidates", candidates))
 			return nil, nil
 		}
-		log.Info(context.Background(), gs.BeanWireTag, "beans not found",
+		log.Info(ctx, gs.BeanWireTag, "beans not found",
 			log.String("owner", stack.owner()), log.String("type", t.String()), log.String("tag", toWireString(tags)),
 			log.Strings("candidates", candidates))
 		if len(tags) > 0 {
-			return nil, errutil.Explain(nil, "%s, collection tags %q", c.explainMissing(t.Elem(), "", stack), toWireString(tags))
+			return nil, errutil.Explain(nil, "%s, collection tags %q", c.explainMissing(ctx, t.Elem(), "", stack), toWireString(tags))
 		}
-		return nil, errutil.Explain(nil, "%s", c.explainMissing(t.Elem(), "", stack))
+		return nil, errutil.Explain(nil, "%s", c.explainMissing(ctx, t.Elem(), "", stack))
 	}
 
 	seen := make(map[*gs_bean.BeanDefinition]struct{}, len(beans))
@@ -628,11 +600,11 @@ func (c *Injector) getBeans(t reflect.Type, tags []WireTag, nullable bool,
 	}
 
 	for _, b := range beans {
-		if err := c.wireBean(b, stack); err != nil {
+		if err := c.wireBean(ctx, b, stack); err != nil {
 			return nil, err
 		}
 	}
-	log.Info(context.Background(), gs.BeanWireTag, "beans collected",
+	log.Info(ctx, gs.BeanWireTag, "beans collected",
 		log.String("owner", stack.owner()), log.String("type", t.String()), log.String("tag", toWireString(tags)),
 		log.Strings("candidates", candidates), log.Strings("beans", beanNames(beans)))
 	return beans, nil
@@ -644,7 +616,7 @@ func (c *Injector) getBeans(t reflect.Type, tags []WireTag, nullable bool,
 // - Honors nullable tags, including the forceAutowireIsNullable setting.
 // - Populates slices/maps with wired bean values, sorting slices by bean name.
 // - Records Lazy-typed slots for the resolution pass instead of resolving them here.
-func (c *Injector) autowire(v reflect.Value, str string, stack *Stack, at string) error {
+func (c *Injector) autowire(ctx context.Context, v reflect.Value, str string, stack *Stack, at string) error {
 	// Resolve placeholder expressions (e.g., ${...}) from configuration
 	str, err := conf.Resolve(c.props.Data(), str)
 	if err != nil {
@@ -693,7 +665,7 @@ func (c *Injector) autowire(v reflect.Value, str string, stack *Stack, at string
 				}
 			}
 
-			// If forced nullable mode is enabled, override all tags
+			// Under lenient wiring every collection is optional.
 			if c.forceAutowireIsNullable {
 				for i := range len(tags) {
 					tags[i].nullable = true
@@ -702,7 +674,7 @@ func (c *Injector) autowire(v reflect.Value, str string, stack *Stack, at string
 			}
 
 			// Retrieve the beans matching the tag and type
-			beans, err := c.getBeans(v.Type(), tags, nullable, stack)
+			beans, err := c.getBeans(ctx, v.Type(), tags, nullable, stack)
 			if err != nil {
 				return err
 			}
@@ -736,7 +708,7 @@ func (c *Injector) autowire(v reflect.Value, str string, stack *Stack, at string
 		if c.forceAutowireIsNullable {
 			g.nullable = true
 		}
-		b, err := c.getBean(v.Type(), g, stack.owner(), stack)
+		b, err := c.getBean(ctx, v.Type(), g, stack.owner(), stack)
 		if err != nil {
 			return err
 		}
@@ -759,7 +731,7 @@ func (c *Injector) autowire(v reflect.Value, str string, stack *Stack, at string
 //  6. Calls the bean's Init callback if defined.
 //
 // After completion, bean status is set to StatusWired and popped from the stack.
-func (c *Injector) wireBean(b *gs_bean.BeanDefinition, stack *Stack) (err error) {
+func (c *Injector) wireBean(ctx context.Context, b *gs_bean.BeanDefinition, stack *Stack) (err error) {
 
 	// If the bean is already being created (StatusCreating), we have a circular dependency
 	// because it's already in the current call stack and being re-entered recursively.
@@ -802,7 +774,7 @@ func (c *Injector) wireBean(b *gs_bean.BeanDefinition, stack *Stack) (err error)
 	for _, s := range b.GetDependsOn() {
 		dependsOn = append(dependsOn, beanIDString(s))
 	}
-	log.Info(context.Background(), gs.BeanWireTag, "wire bean",
+	log.Info(ctx, gs.BeanWireTag, "wire bean",
 		log.String("bean", b.String()), log.Int("depth", len(stack.beanStack)),
 		log.Strings("path", stack.path()), log.Strings("depends_on", dependsOn))
 
@@ -811,35 +783,21 @@ func (c *Injector) wireBean(b *gs_bean.BeanDefinition, stack *Stack) (err error)
 
 	// Wire all dependent beans before creating the current bean
 	for _, s := range b.GetDependsOn() {
-		found := c.findBeans(s)
+		found := c.findBeans(ctx, s)
 		// An unmet DependsOn is not an error today, so it is logged: a typo
 		// in the bean id would otherwise drop the dependency silently.
-		log.Info(context.Background(), gs.BeanWireTag, "depends on resolved",
+		log.Info(ctx, gs.BeanWireTag, "depends on resolved",
 			log.String("owner", b.String()), log.String("bean_id", beanIDString(s)),
 			log.Strings("beans", beanNames(found)))
 		for _, d := range found {
-			if err := c.wireBean(d, stack); err != nil {
+			if err := c.wireBean(ctx, d, stack); err != nil {
 				return err
 			}
 		}
 	}
 
-	if c.validate {
-		if b.Callable() != nil {
-			if err := b.Callable().Validate(NewArgContext(c, stack)); err != nil {
-				return gs.WrapInjectErr(b.String(), err, "validate constructor arguments failed")
-			}
-		}
-		b.SetStatus(gs_bean.StatusCreated)
-		if err := c.validateBeanValue(b, stack); err != nil {
-			return err
-		}
-		b.SetStatus(gs_bean.StatusWired)
-		return nil
-	}
-
 	// Retrieve the actual value for the bean (e.g., via its factory method)
-	v, err := c.getBeanValue(b, stack)
+	v, err := c.getBeanValue(ctx, b, stack)
 	if err != nil {
 		return err
 	}
@@ -850,7 +808,7 @@ func (c *Injector) wireBean(b *gs_bean.BeanDefinition, stack *Stack) (err error)
 	if v.IsValid() {
 
 		// Perform field-level wiring on the bean value
-		if err = c.wireBeanValue(b, stack); err != nil {
+		if err = c.wireBeanValue(ctx, b, stack); err != nil {
 			return err
 		}
 
@@ -871,7 +829,7 @@ func (c *Injector) wireBean(b *gs_bean.BeanDefinition, stack *Stack) (err error)
 }
 
 // getBeanValue invokes the constructor (if present) of a bean and handles return values and errors.
-func (c *Injector) getBeanValue(b *gs_bean.BeanDefinition, stack *Stack) (reflect.Value, error) {
+func (c *Injector) getBeanValue(ctx context.Context, b *gs_bean.BeanDefinition, stack *Stack) (reflect.Value, error) {
 
 	// If there is no constructor, return the pre-existing value
 	if b.Callable() == nil {
@@ -879,10 +837,13 @@ func (c *Injector) getBeanValue(b *gs_bean.BeanDefinition, stack *Stack) (reflec
 	}
 
 	// Invoke the constructor
-	out, err := b.Callable().Call(NewArgContext(c, stack))
+	out, err := b.Callable().Call(ctx, NewArgContext(c, stack))
 	if err != nil {
+		// Under lenient wiring the bean keeps its zero value and whoever
+		// asked for it gets that, so a test can wire a struct whose
+		// dependency cannot be built outside production.
 		if c.forceAutowireIsNullable {
-			log.Warn(context.Background(), gs.BeanWireTag, "construct bean failed", log.String("bean", b.String()), log.Err(err))
+			log.Warn(ctx, gs.BeanWireTag, "construct bean failed", log.String("bean", b.String()), log.Err(err))
 			return reflect.Value{}, nil
 		}
 		return reflect.Value{}, gs.WrapInjectErr(b.String(), err, "call constructor failed")
@@ -892,7 +853,7 @@ func (c *Injector) getBeanValue(b *gs_bean.BeanDefinition, stack *Stack) (reflec
 	if o := out[len(out)-1]; typeutil.IsErrorType(o.Type()) {
 		if err, ok := o.Interface().(error); ok && err != nil {
 			if c.forceAutowireIsNullable {
-				log.Warn(context.Background(), gs.BeanWireTag, "construct bean failed", log.String("bean", b.String()), log.Err(err))
+				log.Warn(ctx, gs.BeanWireTag, "construct bean failed", log.String("bean", b.String()), log.Err(err))
 				return reflect.Value{}, nil
 			}
 			return reflect.Value{}, gs.WrapInjectErr(b.String(), err, "constructor returned error")
@@ -927,27 +888,8 @@ func (c *Injector) getBeanValue(b *gs_bean.BeanDefinition, stack *Stack) (reflec
 	return v, nil
 }
 
-// validateBeanValue checks a bean's struct fields against a fresh zero value of
-// its type: no constructor ran, so there is no instance to inspect, but the
-// field tags, dependency lookups and configuration bindings are the same.
-func (c *Injector) validateBeanValue(b *gs_bean.BeanDefinition, stack *Stack) error {
-	t := b.GetType()
-	if t.Kind() == reflect.Pointer {
-		t = t.Elem()
-	}
-	if t.Kind() != reflect.Struct {
-		return nil
-	}
-	v := reflect.New(t).Elem()
-	typeName := t.Name()
-	if typeName == "" {
-		typeName = t.String()
-	}
-	return c.wireStruct(b, v, t, conf.BindParam{Path: typeName}, stack)
-}
-
 // wireBeanValue injects dependencies into all struct fields of the given bean value.
-func (c *Injector) wireBeanValue(b *gs_bean.BeanDefinition, stack *Stack) error {
+func (c *Injector) wireBeanValue(ctx context.Context, b *gs_bean.BeanDefinition, stack *Stack) error {
 	v := b.GetValue()
 	if v.Kind() == reflect.Interface {
 		v = v.Elem()
@@ -972,14 +914,14 @@ func (c *Injector) wireBeanValue(b *gs_bean.BeanDefinition, stack *Stack) error 
 	}
 
 	param := conf.BindParam{Path: typeName}
-	return c.wireStruct(b, v, t, param, stack)
+	return c.wireStruct(ctx, b, v, t, param, stack)
 }
 
 // wireStruct inspects each field of a struct and performs wiring as needed.
 // - Handles 'autowire' and 'inject' tags for dependency injection.
 // - Handles 'value' tags for configuration binding.
 // - Supports anonymous/embedded structs recursively.
-func (c *Injector) wireStruct(b *gs_bean.BeanDefinition, v reflect.Value, t reflect.Type, opt conf.BindParam, stack *Stack) error {
+func (c *Injector) wireStruct(ctx context.Context, b *gs_bean.BeanDefinition, v reflect.Value, t reflect.Type, opt conf.BindParam, stack *Stack) error {
 	for i := range t.NumField() {
 		ft := t.Field(i)
 		fv := v.Field(i)
@@ -997,7 +939,7 @@ func (c *Injector) wireStruct(b *gs_bean.BeanDefinition, v reflect.Value, t refl
 			tag, ok = ft.Tag.Lookup("inject")
 		}
 		if ok {
-			if err := c.autowire(fv, tag, stack, "field "+ft.Name); err != nil {
+			if err := c.autowire(ctx, fv, tag, stack, "field "+ft.Name); err != nil {
 				return gs.WrapInjectErr(b.String(), err, "field %s", ft.Name)
 			}
 			continue
@@ -1015,7 +957,7 @@ func (c *Injector) wireStruct(b *gs_bean.BeanDefinition, v reflect.Value, t refl
 			}
 			if ft.Anonymous && ft.Type.Kind() == reflect.Struct {
 				// Recursively process embedded structs
-				if err := c.wireStruct(b, fv, ft.Type, subParam, stack); err != nil {
+				if err := c.wireStruct(ctx, b, fv, ft.Type, subParam, stack); err != nil {
 					return err
 				}
 			} else {
@@ -1029,7 +971,7 @@ func (c *Injector) wireStruct(b *gs_bean.BeanDefinition, v reflect.Value, t refl
 
 		// Recursively process anonymous struct fields
 		if ft.Anonymous && ft.Type.Kind() == reflect.Struct {
-			if err := c.wireStruct(b, fv, ft.Type, subParam, stack); err != nil {
+			if err := c.wireStruct(ctx, b, fv, ft.Type, subParam, stack); err != nil {
 				return err
 			}
 		}
@@ -1154,31 +1096,23 @@ func getBeforeDeps(beanDeps *list.List, elem any) *list.List {
 	return result
 }
 
-// preStopper mirrors gs.PreStopper structurally. The container sits below
-// the package that names the type, so it asserts the method set directly and
-// hands the callbacks up; the app runs them before any server stops.
-type preStopper interface {
-	PreStop(ctx context.Context)
-}
-
-// getSortedShutdownCallbacks returns the destroyers and the PreStoppers in
-// safe execution order.
+// getSortedDestroyers returns the destroy callbacks in safe execution order.
 //
 // Dependency: A depends on B (A → B)
 // Topo sort result (creation order): B A  (B must be created before A)
 // Destroy order (reverse iteration): A B  (A must be destroyed before B)
 //
-// We iterate from Back() because destruction is the inverse of creation; the
-// PreStoppers ride the same walk so both lists cover exactly the wired beans.
-func (s *Stack) getSortedShutdownCallbacks() ([]func(), []func(context.Context), error) {
+// We iterate from Back() because destruction is the inverse of creation.
+func (s *Stack) getSortedDestroyers(ctx context.Context) ([]func(), error) {
 
-	// Helper to wrap a bean's destroy method as a no-argument function
+	// Helper to wrap a bean's destroy method as a no-argument function. An
+	// error it returns is logged against ctx, the context of the shutdown.
 	destroy := func(v reflect.Value, fn any) func() {
 		return func() {
 			fnValue := reflect.ValueOf(fn)
 			out := fnValue.Call([]reflect.Value{v})
 			if len(out) > 0 && !out[0].IsNil() {
-				log.Record(context.Background(), log.ErrorLevel, log.TagAppDef, 2,
+				log.Record(ctx, log.ErrorLevel, log.TagAppDef, 2,
 					log.Err(fmt.Errorf("%v", out[0].Interface())), log.Msgf("%v", out[0].Interface()))
 			}
 		}
@@ -1197,24 +1131,17 @@ func (s *Stack) getSortedShutdownCallbacks() ([]func(), []func(context.Context),
 	// branch is kept only as a safety net.
 	beanDeps, err := gs_util.TopologicalSort(beanDeps, getBeforeDeps)
 	if err != nil {
-		return nil, nil, errutil.Explain(err, "sort destroy callbacks failed")
+		return nil, errutil.Explain(err, "sort destroy callbacks failed")
 	}
 
 	var ret []func()
-	var preStoppers []func(context.Context)
 	for e := beanDeps.Back(); e != nil; e = e.Prev() {
 		d := e.Value.(*beanDep).current
 		if d.GetDestroy() != nil {
 			ret = append(ret, destroy(d.GetValue(), d.GetDestroy()))
 		}
-		// Interface() hands back the concrete value behind an interface-typed
-		// bean (a Server, an Observer), so the method set checked is the one
-		// the bean actually has.
-		if ps, ok := d.Interface().(preStopper); ok {
-			preStoppers = append(preStoppers, ps.PreStop)
-		}
 	}
-	return ret, preStoppers, nil
+	return ret, nil
 }
 
 // ArgContext provides runtime context when calling bean factory functions.
@@ -1231,18 +1158,18 @@ func NewArgContext(c *Injector, stack *Stack) *ArgContext {
 }
 
 // Has checks whether a configuration key is present.
-func (a *ArgContext) Has(key string) bool {
+func (a *ArgContext) Has(_ context.Context, key string) bool {
 	return a.c.props.Data().Exists(key)
 }
 
 // Prop retrieves a property value, with optional default.
-func (a *ArgContext) Prop(key string) (string, bool) {
+func (a *ArgContext) Prop(_ context.Context, key string) (string, bool) {
 	return a.c.props.Data().Value(key)
 }
 
 // Find retrieves beans matching the given selector.
-func (a *ArgContext) Find(beanID gs.BeanID) ([]gs.ConditionBean, error) {
-	beans := a.c.findBeans(beanID)
+func (a *ArgContext) Find(ctx context.Context, beanID gs.BeanID) ([]gs.ConditionBean, error) {
+	beans := a.c.findBeans(ctx, beanID)
 	var ret []gs.ConditionBean
 	for _, bean := range beans {
 		ret = append(ret, bean)
@@ -1251,18 +1178,18 @@ func (a *ArgContext) Find(beanID gs.BeanID) ([]gs.ConditionBean, error) {
 }
 
 // Check evaluates a condition against the current ArgContext.
-func (a *ArgContext) Check(c gs.Condition) (bool, error) {
-	return c.Matches(a)
+func (a *ArgContext) Check(ctx context.Context, c gs.Condition) (bool, error) {
+	return c.Matches(ctx, a)
 }
 
 // Bind binds configuration data into the provided reflect.Value
 // based on the given struct tag.
-func (a *ArgContext) Bind(v reflect.Value, tag string) error {
+func (a *ArgContext) Bind(_ context.Context, v reflect.Value, tag string) error {
 	return conf.Bind(a.c.props.Data(), v, tag)
 }
 
 // Wire performs dependency injection on the given reflect.Value
 // using the specified tag, leveraging the current wiring stack.
-func (a *ArgContext) Wire(v reflect.Value, tag string) error {
-	return a.c.autowire(v, tag, a.stack, "a constructor argument")
+func (a *ArgContext) Wire(ctx context.Context, v reflect.Value, tag string) error {
+	return a.c.autowire(ctx, v, tag, a.stack, "a constructor argument")
 }

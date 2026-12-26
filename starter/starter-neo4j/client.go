@@ -32,6 +32,7 @@ import (
 	"go-spring.org/cloud/governance/capability/label"
 	"go-spring.org/cloud/governance/dataplane/outbound"
 	"go-spring.org/log"
+	"go-spring.org/stdlib/netutil"
 )
 
 // Client is the wrapper bean Neo4j drivers are injected as: the governed entry
@@ -67,7 +68,7 @@ func (c *Client) SetCallWrapper(wrap func(InnerCall) InnerCall) {
 // client can never silently exist unprotected. The picker is left nil on
 // purpose (see the type note).
 func NewClient(raw neo4j.DriverWithContext, cfg Config, runtime *outbound.Runtime) *Client {
-	service := label.ServiceLabel(neo4jSystem, cfg.ServiceName, cfg.URI)
+	service := label.ServiceLabel(neo4jSystem, cfg.ServiceName, netutil.RedactURL(cfg.URI))
 	return &Client{
 		raw: raw,
 		chain: NewGuardCall(NewRawCall(),

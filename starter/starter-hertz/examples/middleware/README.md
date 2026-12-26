@@ -13,7 +13,7 @@ access log on the engine, CORS on the `/api` group only.
 `check.sh` runs the example in-process and the example asserts each middleware from the outside:
 the request ID the caller sent comes back and a missing one is generated, a panicking handler
 answers 500 and leaves the server serving, the CORS headers are on `/api` responses, and the
-preflight is answered with 204. `check.sh` requires the `SMOKE OK` marker, then requires the
+preflight is answered with 204. `check.sh` requires a zero exit, then requires the
 access-log line for the recovered panic and confirms the listener was released.
 
 ## Features
@@ -95,6 +95,6 @@ Press Ctrl+C to stop the service after verification.
 ```
 
 `check.sh` builds and runs the example through `scripts/smoke/lib.sh`. The example self-asserts
-every feature above with `smoke.Main` and prints `SMOKE OK` at the end; `check.sh` requires that
-marker and the access-log line, then verifies that port 8051 no longer accepts connections after
+every feature above with `smoke.Run` and prints `SMOKE OK` at the end; `check.sh` requires a
+zero exit and the access-log line, then verifies that port 8051 no longer accepts connections after
 the graceful exit. Exit code 0 means pass. No external service is needed.

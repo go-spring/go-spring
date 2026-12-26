@@ -30,6 +30,8 @@ require (
 	github.com/spf13/cast v1.10.0 // indirect
 	github.com/stretchr/testify v1.11.1 // indirect
 	go-spring.org/gs-mock v0.0.9 // indirect
+	go-spring.org/starter-gorm v0.0.0
+	go-spring.org/starter-gorm-sqlite v0.0.0
 	go.uber.org/multierr v1.11.0 // indirect
 	golang.org/x/arch v0.26.0 // indirect
 	golang.org/x/exp v0.0.0-20260410095643-746e56fc9e2f // indirect
@@ -38,3 +40,9 @@ require (
 	golang.org/x/text v0.41.0 // indirect
 	gopkg.in/yaml.v2 v2.4.0 // indirect
 )
+
+replace go-spring.org/starter-gorm => ../../starter-gorm
+
+replace go-spring.org/starter-gorm-sqlite => ../../starter-gorm-sqlite
+
+replace go-spring.org/cloud => ../../../cloud

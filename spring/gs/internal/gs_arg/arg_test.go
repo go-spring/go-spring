@@ -18,6 +18,7 @@ package gs_arg
 
 import (
 	"bytes"
+	"context"
 	"fmt"
 	"net/http"
 	"reflect"
@@ -36,13 +37,13 @@ func TestTagArg(t *testing.T) {
 	t.Run("empty tag", func(t *testing.T) {
 		m := gsmock.NewManager()
 		c := gs.NewArgContextMockImpl(m)
-		c.MockBind().Handle(func(v reflect.Value, s string) error {
+		c.MockBind().Handle(func(_ context.Context, v reflect.Value, s string) error {
 			v.SetString("default")
 			return nil
 		})
 
 		tag := Tag("")
-		v, err := tag.GetArgValue(c, reflect.TypeFor[string]())
+		v, err := tag.GetArgValue(context.Background(), c, reflect.TypeFor[string]())
 		assert.That(t, err).Nil()
 		assert.That(t, v.String()).Equal("default")
 	})
@@ -50,13 +51,13 @@ func TestTagArg(t *testing.T) {
 	t.Run("bind success", func(t *testing.T) {
 		m := gsmock.NewManager()
 		c := gs.NewArgContextMockImpl(m)
-		c.MockBind().Handle(func(v reflect.Value, s string) error {
+		c.MockBind().Handle(func(_ context.Context, v reflect.Value, s string) error {
 			v.SetString("3")
 			return nil
 		})
 
 		tag := Tag("${int:=3}")
-		v, err := tag.GetArgValue(c, reflect.TypeFor[string]())
+		v, err := tag.GetArgValue(context.Background(), c, reflect.TypeFor[string]())
 		assert.That(t, err).Nil()
 		assert.That(t, v.String()).Equal("3")
 	})
@@ -64,25 +65,25 @@ func TestTagArg(t *testing.T) {
 	t.Run("bind error", func(t *testing.T) {
 		m := gsmock.NewManager()
 		c := gs.NewArgContextMockImpl(m)
-		c.MockBind().Handle(func(v reflect.Value, s string) error {
+		c.MockBind().Handle(func(_ context.Context, v reflect.Value, s string) error {
 			return errutil.Explain(nil, "bind error")
 		})
 
 		tag := Tag("${int:=3}")
-		_, err := tag.GetArgValue(c, reflect.TypeFor[string]())
+		_, err := tag.GetArgValue(context.Background(), c, reflect.TypeFor[string]())
 		assert.Error(t, err).Matches("bind error")
 	})
 
 	t.Run("wire success", func(t *testing.T) {
 		m := gsmock.NewManager()
 		c := gs.NewArgContextMockImpl(m)
-		c.MockWire().Handle(func(v reflect.Value, s string) error {
+		c.MockWire().Handle(func(_ context.Context, v reflect.Value, s string) error {
 			v.Set(reflect.ValueOf(&http.Server{Addr: ":9090"}))
 			return nil
 		})
 
 		tag := Tag("http-server")
-		v, err := tag.GetArgValue(c, reflect.TypeFor[*http.Server]())
+		v, err := tag.GetArgValue(context.Background(), c, reflect.TypeFor[*http.Server]())
 		assert.That(t, err).Nil()
 		assert.That(t, v.Interface().(*http.Server).Addr).Equal(":9090")
 	})
@@ -90,18 +91,18 @@ func TestTagArg(t *testing.T) {
 	t.Run("wire error", func(t *testing.T) {
 		m := gsmock.NewManager()
 		c := gs.NewArgContextMockImpl(m)
-		c.MockWire().Handle(func(v reflect.Value, s string) error {
+		c.MockWire().Handle(func(_ context.Context, v reflect.Value, s string) error {
 			return errutil.Explain(nil, "wire error")
 		})
 
 		tag := Tag("server")
-		_, err := tag.GetArgValue(c, reflect.TypeFor[*bytes.Buffer]())
+		_, err := tag.GetArgValue(context.Background(), c, reflect.TypeFor[*bytes.Buffer]())
 		assert.Error(t, err).Matches("wire error")
 	})
 
 	t.Run("unsupported type", func(t *testing.T) {
 		tag := Tag("server")
-		_, err := tag.GetArgValue(nil, reflect.TypeFor[*string]())
+		_, err := tag.GetArgValue(context.Background(), nil, reflect.TypeFor[*string]())
 		assert.Error(t, err).Matches("unsupported argument type \\*string")
 	})
 }
@@ -110,17 +111,17 @@ func TestValueArg(t *testing.T) {
 
 	t.Run("different types", func(t *testing.T) {
 		tag := Value(42)
-		v, err := tag.GetArgValue(nil, reflect.TypeFor[int]())
+		v, err := tag.GetArgValue(context.Background(), nil, reflect.TypeFor[int]())
 		assert.That(t, err).Nil()
 		assert.That(t, v.Int()).Equal(int64(42))
 
 		tag = Value(true)
-		v, err = tag.GetArgValue(nil, reflect.TypeFor[bool]())
+		v, err = tag.GetArgValue(context.Background(), nil, reflect.TypeFor[bool]())
 		assert.That(t, err).Nil()
 		assert.That(t, v.Bool()).True()
 
 		tag = Value(3.14)
-		v, err = tag.GetArgValue(nil, reflect.TypeFor[float64]())
+		v, err = tag.GetArgValue(context.Background(), nil, reflect.TypeFor[float64]())
 		assert.That(t, err).Nil()
 		assert.That(t, v.Float()).Equal(3.14)
 	})
@@ -128,7 +129,7 @@ func TestValueArg(t *testing.T) {
 	t.Run("slice value", func(t *testing.T) {
 		slice := []string{"a", "b", "c"}
 		tag := Value(slice)
-		v, err := tag.GetArgValue(nil, reflect.TypeFor[[]string]())
+		v, err := tag.GetArgValue(context.Background(), nil, reflect.TypeFor[[]string]())
 		assert.That(t, err).Nil()
 		result := v.Interface().([]string)
 		assert.That(t, result).Equal(slice)
@@ -138,27 +139,27 @@ func TestValueArg(t *testing.T) {
 		arg := Index(0, Value(1))
 		assert.That(t, arg.(IndexArg).Idx).Equal(0)
 		assert.Panic(t, func() {
-			_, _ = arg.GetArgValue(nil, reflect.TypeFor[int]())
+			_, _ = arg.GetArgValue(context.Background(), nil, reflect.TypeFor[int]())
 		}, "unimplemented method")
 	})
 
 	t.Run("zero value", func(t *testing.T) {
 		tag := Value(nil)
-		v, err := tag.GetArgValue(nil, reflect.TypeFor[*http.Server]())
+		v, err := tag.GetArgValue(context.Background(), nil, reflect.TypeFor[*http.Server]())
 		assert.That(t, err).Nil()
 		assert.That(t, v.Interface())
 	})
 
 	t.Run("assignable value", func(t *testing.T) {
 		tag := Value(&http.Server{Addr: ":9090"})
-		v, err := tag.GetArgValue(nil, reflect.TypeFor[*http.Server]())
+		v, err := tag.GetArgValue(context.Background(), nil, reflect.TypeFor[*http.Server]())
 		assert.That(t, err).Nil()
 		assert.That(t, v.Interface().(*http.Server).Addr).Equal(":9090")
 	})
 
 	t.Run("incompatible types", func(t *testing.T) {
 		tag := Value(new(int))
-		_, err := tag.GetArgValue(nil, reflect.TypeFor[*http.Server]())
+		_, err := tag.GetArgValue(context.Background(), nil, reflect.TypeFor[*http.Server]())
 		assert.Error(t, err).Matches("cannot assign type \\*int to type \\*http.Server")
 	})
 }
@@ -332,7 +333,7 @@ func TestArgList_Get(t *testing.T) {
 		assert.That(t, err).Nil()
 
 		ctx := gs.NewArgContextMockImpl(nil)
-		values, err := argList.get(ctx)
+		values, err := argList.get(context.Background(), ctx)
 		assert.That(t, err).Nil()
 		assert.That(t, 2).Equal(len(values))
 		assert.That(t, 1).Equal(values[0].Interface().(int))
@@ -350,7 +351,7 @@ func TestArgList_Get(t *testing.T) {
 		assert.That(t, err).Nil()
 
 		ctx := gs.NewArgContextMockImpl(nil)
-		values, err := argList.get(ctx)
+		values, err := argList.get(context.Background(), ctx)
 		assert.That(t, err).Nil()
 		assert.That(t, 3).Equal(len(values))
 		assert.That(t, 1).Equal(values[0].Interface().(int))
@@ -368,7 +369,7 @@ func TestArgList_Get(t *testing.T) {
 		assert.That(t, err).Nil()
 
 		ctx := gs.NewArgContextMockImpl(nil)
-		_, err = argList.get(ctx)
+		_, err = argList.get(context.Background(), ctx)
 		assert.Error(t, err).Matches("cannot assign type int to type string")
 	})
 
@@ -382,7 +383,7 @@ func TestArgList_Get(t *testing.T) {
 		assert.That(t, err).Nil()
 
 		ctx := gs.NewArgContextMockImpl(nil)
-		values, err := argList.get(ctx)
+		values, err := argList.get(context.Background(), ctx)
 		assert.That(t, err).Nil()
 		assert.That(t, 1).Equal(len(values))
 		assert.That(t, 1).Equal(values[0].Interface().(int))
@@ -397,7 +398,7 @@ func TestArgList_Get(t *testing.T) {
 		assert.That(t, err).Nil()
 
 		ctx := gs.NewArgContextMockImpl(nil)
-		values, err := argList.get(ctx)
+		values, err := argList.get(context.Background(), ctx)
 		assert.That(t, err).Nil()
 		assert.That(t, 1).Equal(len(values))
 		assert.That(t, "test").Equal(values[0].Interface())
@@ -437,7 +438,7 @@ func TestCallable_New(t *testing.T) {
 		assert.That(t, err).Nil()
 
 		ctx := gs.NewArgContextMockImpl(nil)
-		_, err = callable.Call(ctx)
+		_, err = callable.Call(context.Background(), ctx)
 		assert.Error(t, err).Matches("cannot assign type int to type string")
 	})
 }
@@ -456,7 +457,7 @@ func TestCallable_Call(t *testing.T) {
 		assert.That(t, err).Nil()
 
 		ctx := gs.NewArgContextMockImpl(nil)
-		_, err = callable.Call(ctx)
+		_, err = callable.Call(context.Background(), ctx)
 		assert.Error(t, err).Matches("cannot assign type int to type string")
 	})
 
@@ -470,7 +471,7 @@ func TestCallable_Call(t *testing.T) {
 		assert.That(t, err).Nil()
 
 		ctx := gs.NewArgContextMockImpl(nil)
-		v, err := callable.Call(ctx)
+		v, err := callable.Call(context.Background(), ctx)
 		assert.That(t, err).Nil()
 		assert.That(t, len(v)).Equal(0)
 	})
@@ -487,7 +488,7 @@ func TestCallable_Call(t *testing.T) {
 		assert.That(t, err).Nil()
 
 		ctx := gs.NewArgContextMockImpl(nil)
-		v, err := callable.Call(ctx)
+		v, err := callable.Call(context.Background(), ctx)
 		assert.That(t, err).Nil()
 		assert.That(t, 2).Equal(len(v))
 		assert.That(t, "").Equal(v[0].Interface().(string))
@@ -506,7 +507,7 @@ func TestCallable_Call(t *testing.T) {
 		assert.That(t, err).Nil()
 
 		ctx := gs.NewArgContextMockImpl(nil)
-		v, err := callable.Call(ctx)
+		v, err := callable.Call(context.Background(), ctx)
 		assert.That(t, err).Nil()
 		assert.That(t, len(v)).Equal(2)
 		assert.That(t, "1-test").Equal(v[0].Interface().(string))
@@ -524,7 +525,7 @@ func TestCallable_Call(t *testing.T) {
 		assert.That(t, err).Nil()
 
 		ctx := gs.NewArgContextMockImpl(nil)
-		v, err := callable.Call(ctx)
+		v, err := callable.Call(context.Background(), ctx)
 		assert.That(t, err).Nil()
 		assert.That(t, len(v)).Equal(1)
 		assert.That(t, "1-test").Equal(v[0].Interface().(string))
@@ -543,7 +544,7 @@ func TestCallable_Call(t *testing.T) {
 		assert.That(t, err).Nil()
 
 		ctx := gs.NewArgContextMockImpl(nil)
-		v, err := callable.Call(ctx)
+		v, err := callable.Call(context.Background(), ctx)
 		assert.That(t, err).Nil()
 		assert.That(t, len(v)).Equal(1)
 		assert.That(t, "1-test1,test2").Equal(v[0].Interface().(string))
@@ -567,7 +568,7 @@ func TestCallable_Call(t *testing.T) {
 		assert.That(t, err).Nil()
 
 		ctx := gs.NewArgContextMockImpl(nil)
-		v, err := callable.Call(ctx)
+		v, err := callable.Call(context.Background(), ctx)
 		assert.That(t, err).Nil()
 		assert.That(t, len(v)).Equal(1)
 		assert.That(t, "test-suffix").Equal(v[0].Interface().(string))
@@ -587,7 +588,7 @@ func TestCallable_Call(t *testing.T) {
 		assert.That(t, err).Nil()
 
 		ctx := gs.NewArgContextMockImpl(nil)
-		v, err := callable.Call(ctx)
+		v, err := callable.Call(context.Background(), ctx)
 		assert.That(t, err).Nil()
 		assert.That(t, len(v)).Equal(1)
 		result := v[0].Interface().([]string)
@@ -708,7 +709,7 @@ func TestBindArg_GetArgValue(t *testing.T) {
 		}
 		arg := Bind(fn, args...)
 		ctx := gs.NewArgContextMockImpl(nil)
-		_, err := arg.GetArgValue(ctx, reflect.TypeFor[string]())
+		_, err := arg.GetArgValue(context.Background(), ctx, reflect.TypeFor[string]())
 		assert.Error(t, err).Matches("cannot assign type int to type string")
 	})
 
@@ -729,7 +730,7 @@ func TestBindArg_GetArgValue(t *testing.T) {
 		arg := Bind(fn, args...)
 		ctx := gs.NewArgContextMockImpl(nil)
 
-		v, err := arg.GetArgValue(ctx, reflect.TypeFor[[]string]())
+		v, err := arg.GetArgValue(context.Background(), ctx, reflect.TypeFor[[]string]())
 		assert.That(t, err).Nil()
 		result := v.Interface().([]string)
 		expected := []string{"item1", "item2", "item3"}
@@ -746,7 +747,7 @@ func TestBindArg_GetArgValue(t *testing.T) {
 		}
 		arg := Bind(fn, args...)
 		ctx := gs.NewArgContextMockImpl(nil)
-		v, err := arg.GetArgValue(ctx, reflect.TypeFor[string]())
+		v, err := arg.GetArgValue(context.Background(), ctx, reflect.TypeFor[string]())
 		assert.That(t, err).Nil()
 		assert.That(t, "1-test").Equal(v.Interface().(string))
 	})
@@ -757,7 +758,7 @@ func TestBindArg_GetArgValue(t *testing.T) {
 		}
 		arg := Bind(fn)
 		ctx := gs.NewArgContextMockImpl(nil)
-		_, err := arg.GetArgValue(ctx, reflect.TypeFor[int]())
+		_, err := arg.GetArgValue(context.Background(), ctx, reflect.TypeFor[int]())
 		assert.Error(t, err).Matches("cannot assign type string to type int")
 	})
 
@@ -771,7 +772,7 @@ func TestBindArg_GetArgValue(t *testing.T) {
 		}
 		arg := Bind(fn, args...)
 		ctx := gs.NewArgContextMockImpl(nil)
-		_, err := arg.GetArgValue(ctx, reflect.TypeFor[string]())
+		_, err := arg.GetArgValue(context.Background(), ctx, reflect.TypeFor[string]())
 		assert.Error(t, err).Matches("execution error")
 	})
 
@@ -785,7 +786,7 @@ func TestBindArg_GetArgValue(t *testing.T) {
 		}
 		arg := Bind(fn, args...)
 		ctx := gs.NewArgContextMockImpl(nil)
-		v, err := arg.GetArgValue(ctx, reflect.TypeFor[string]())
+		v, err := arg.GetArgValue(context.Background(), ctx, reflect.TypeFor[string]())
 		assert.That(t, err).Nil()
 		assert.That(t, "1-test").Equal(v.Interface().(string))
 	})
@@ -801,7 +802,7 @@ func TestBindArg_GetArgValue(t *testing.T) {
 		}
 		arg := Bind(fn, args...)
 		ctx := gs.NewArgContextMockImpl(nil)
-		v, err := arg.GetArgValue(ctx, reflect.TypeFor[string]())
+		v, err := arg.GetArgValue(context.Background(), ctx, reflect.TypeFor[string]())
 		assert.That(t, err).Nil()
 		assert.That(t, "1-test1,test2").Equal(v.Interface().(string))
 	})
@@ -815,18 +816,18 @@ func TestBindArg_GetArgValue(t *testing.T) {
 			Value("test"),
 		}
 		arg := Bind(fn, args...)
-		arg.Condition(gs_cond.OnFunc("test", func(ctx gs.ConditionContext) (bool, error) {
+		arg.Condition(gs_cond.OnFunc("test", func(_ context.Context, ctx gs.ConditionContext) (bool, error) {
 			return false, errutil.Explain(nil, "condition error")
 		}))
 
 		m := gsmock.NewManager()
 		c := gs.NewArgContextMockImpl(m)
-		c.MockCheck().Handle(func(c gs.Condition) (bool, error) {
-			ok, err := c.Matches(nil)
+		c.MockCheck().Handle(func(_ context.Context, c gs.Condition) (bool, error) {
+			ok, err := c.Matches(context.Background(), nil)
 			return ok, err
 		})
 
-		_, err := arg.GetArgValue(c, reflect.TypeFor[string]())
+		_, err := arg.GetArgValue(context.Background(), c, reflect.TypeFor[string]())
 		assert.Error(t, err).Matches("condition error")
 	})
 
@@ -839,18 +840,18 @@ func TestBindArg_GetArgValue(t *testing.T) {
 			Value("test"),
 		}
 		arg := Bind(fn, args...)
-		arg.Condition(gs_cond.OnFunc("test", func(ctx gs.ConditionContext) (bool, error) {
+		arg.Condition(gs_cond.OnFunc("test", func(_ context.Context, ctx gs.ConditionContext) (bool, error) {
 			return false, nil
 		}))
 
 		m := gsmock.NewManager()
 		c := gs.NewArgContextMockImpl(m)
-		c.MockCheck().Handle(func(c gs.Condition) (bool, error) {
-			ok, err := c.Matches(nil)
+		c.MockCheck().Handle(func(_ context.Context, c gs.Condition) (bool, error) {
+			ok, err := c.Matches(context.Background(), nil)
 			return ok, err
 		})
 
-		v, err := arg.GetArgValue(c, reflect.TypeFor[string]())
+		v, err := arg.GetArgValue(context.Background(), c, reflect.TypeFor[string]())
 		assert.That(t, err).Nil()
 		assert.That(t, v.IsValid()).False()
 	})
@@ -864,18 +865,18 @@ func TestBindArg_GetArgValue(t *testing.T) {
 			Value("test"),
 		}
 		arg := Bind(fn, args...)
-		arg.Condition(gs_cond.OnFunc("test", func(ctx gs.ConditionContext) (bool, error) {
+		arg.Condition(gs_cond.OnFunc("test", func(_ context.Context, ctx gs.ConditionContext) (bool, error) {
 			return true, nil
 		}))
 
 		m := gsmock.NewManager()
 		c := gs.NewArgContextMockImpl(m)
-		c.MockCheck().Handle(func(c gs.Condition) (bool, error) {
-			ok, err := c.Matches(nil)
+		c.MockCheck().Handle(func(_ context.Context, c gs.Condition) (bool, error) {
+			ok, err := c.Matches(context.Background(), nil)
 			return ok, err
 		})
 
-		v, err := arg.GetArgValue(c, reflect.TypeFor[string]())
+		v, err := arg.GetArgValue(context.Background(), c, reflect.TypeFor[string]())
 		assert.That(t, err).Nil()
 		assert.That(t, "1-test").Equal(v.Interface().(string))
 	})
@@ -902,21 +903,21 @@ func TestBindArg_Condition(t *testing.T) {
 		}
 		arg := Bind(fn, args...)
 
-		arg.Condition(gs_cond.OnFunc("test", func(ctx gs.ConditionContext) (bool, error) {
+		arg.Condition(gs_cond.OnFunc("test", func(_ context.Context, ctx gs.ConditionContext) (bool, error) {
 			return true, nil
 		}))
-		arg.Condition(gs_cond.OnFunc("test", func(ctx gs.ConditionContext) (bool, error) {
+		arg.Condition(gs_cond.OnFunc("test", func(_ context.Context, ctx gs.ConditionContext) (bool, error) {
 			return true, nil
 		}))
 
 		m := gsmock.NewManager()
 		c := gs.NewArgContextMockImpl(m)
-		c.MockCheck().Handle(func(c gs.Condition) (bool, error) {
-			ok, err := c.Matches(nil)
+		c.MockCheck().Handle(func(_ context.Context, c gs.Condition) (bool, error) {
+			ok, err := c.Matches(context.Background(), nil)
 			return ok, err
 		})
 
-		v, err := arg.GetArgValue(c, reflect.TypeFor[string]())
+		v, err := arg.GetArgValue(context.Background(), c, reflect.TypeFor[string]())
 		assert.That(t, err).Nil()
 		assert.That(t, "1-test").Equal(v.Interface().(string))
 	})
@@ -931,21 +932,21 @@ func TestBindArg_Condition(t *testing.T) {
 		}
 		arg := Bind(fn, args...)
 
-		arg.Condition(gs_cond.OnFunc("test", func(ctx gs.ConditionContext) (bool, error) {
+		arg.Condition(gs_cond.OnFunc("test", func(_ context.Context, ctx gs.ConditionContext) (bool, error) {
 			return false, nil
 		}))
-		arg.Condition(gs_cond.OnFunc("test", func(ctx gs.ConditionContext) (bool, error) {
+		arg.Condition(gs_cond.OnFunc("test", func(_ context.Context, ctx gs.ConditionContext) (bool, error) {
 			return true, nil
 		}))
 
 		m := gsmock.NewManager()
 		c := gs.NewArgContextMockImpl(m)
-		c.MockCheck().Handle(func(c gs.Condition) (bool, error) {
-			ok, err := c.Matches(nil)
+		c.MockCheck().Handle(func(_ context.Context, c gs.Condition) (bool, error) {
+			ok, err := c.Matches(context.Background(), nil)
 			return ok, err
 		})
 
-		v, err := arg.GetArgValue(c, reflect.TypeFor[string]())
+		v, err := arg.GetArgValue(context.Background(), c, reflect.TypeFor[string]())
 		assert.That(t, err).Nil()
 		assert.That(t, v.IsValid()).False()
 	})

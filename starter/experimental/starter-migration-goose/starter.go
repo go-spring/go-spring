@@ -15,7 +15,7 @@
  */
 
 // Package StarterMigrationGoose runs [goose] schema migrations at startup over
-// any gorm *gorm.DB. Goose owns the algorithm (versioning, checksums,
+// any gorm *gormcore.DB. Goose owns the algorithm (versioning, checksums,
 // transactions, dialect quirks); this starter only owns the wiring: config keys,
 // the IoC lifecycle and the gorm-been -> *sql.DB bridge.
 //
@@ -23,7 +23,7 @@
 //
 //	import _ "go-spring.org/starter-migration-goose"
 //
-//	spring.migration.app.db-ref=app        # name of the *gorm.DB bean
+//	spring.migration.app.db-ref=app        # name of the *gormcore.DB bean
 //	spring.migration.app.dir=./sql         # V<version>__<name>.sql files
 //
 // A [gs.Runner] executes after every bean is wired but before any server
@@ -40,7 +40,7 @@ import (
 
 func init() {
 	// Activated only when spring.migration.* is configured. The Runner binds
-	// the per-database entries, collects every *gorm.DB bean by name, and
+	// the per-database entries, collects every *gormcore.DB bean by name, and
 	// applies the pending goose migrations in Run. Exported as gs.Runner so
 	// the container makes it a startup root and invokes it before servers.
 	gs.Provide(&Runner{}).

@@ -21,11 +21,11 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
-	"os"
 	"time"
 
 	"go-spring.org/cloud/smoke"
@@ -40,9 +40,12 @@ type Service struct {
 	Notifier *StarterWebhook.Notifier `autowire:"local"`
 }
 
+// received holds the webhook body the receiver in main captured, for runTest
+// to inspect.
+var received = make(chan map[string]any, 1)
+
 func main() {
 	// Stand in for the chat platform: capture the POSTed webhook body.
-	received := make(chan map[string]any, 1)
 	mux := http.NewServeMux()
 	mux.HandleFunc("/hook", func(w http.ResponseWriter, r *http.Request) {
 		b, _ := io.ReadAll(r.Body)
@@ -59,31 +62,28 @@ func main() {
 
 	// Here `s` is not referenced by any other object,
 	// so we need to register it as a root object.
-	svrBean := gs.Provide(&Service{}).As[gs.Rooter]()
+	gs.Provide(&Service{}).As[gs.Rooter]()
 
-	smoke.Main(func() {
-		time.Sleep(time.Millisecond * 500)
-		runTest(svrBean.Interface().(*Service), received)
-	}, "Receiver listening on http://"+receiverAddr+"/hook.")
+	smoke.Run(runTest, "Receiver listening on http://"+receiverAddr+"/hook.")
 	_ = srv.Close()
 }
 
-func runTest(s *Service, received chan map[string]any) {
+func runTest(ctx context.Context, ts *struct {
+	Svc *Service `autowire:""`
+}) {
+	s := ts.Svc
 	if err := s.Notifier.Send(log.RootFields(), &StarterWebhook.Notification{Title: "deploy", Text: "example finished"}); err != nil {
-		fmt.Fprintln(os.Stderr, "SEND failed:", err)
-		os.Exit(1)
+		smoke.Fail("SEND failed: %v", err)
 	}
 
 	select {
 	case m := <-received:
 		if m["title"] != "deploy" || m["text"] != "example finished" {
-			fmt.Fprintf(os.Stderr, "RECEIVE mismatch: %v\n", m)
-			os.Exit(1)
+			smoke.Fail("RECEIVE mismatch: %v", m)
 		}
 		fmt.Println("Webhook delivered:", m)
 	case <-time.After(10 * time.Second):
-		fmt.Fprintln(os.Stderr, "RECEIVE failed: timed out waiting for webhook")
-		os.Exit(1)
+		smoke.Fail("RECEIVE failed: timed out waiting for webhook")
 	}
 
 }

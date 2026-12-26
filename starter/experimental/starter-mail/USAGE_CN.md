@@ -152,7 +152,7 @@ gs.Run()
   └─ SIGTERM：destroy hook 关闭 resilience 执行器（SMTP 客户端不持有存活资源）
 ```
 
-此处用 `gs.Module`（而非 `gs.Group`）是为了让构造函数在配置之外还能接住注入的
+此处用 `gs.Module` 是为了让构造函数在配置之外还能接住注入的
 `*outbound.Runtime`（变量 `center`）。SMTP 客户端每次 Send 自行拨号并关闭，没有连接池
 要释放——`Destroy` hook 唯一释放的是 resilience 执行器。
 

@@ -156,6 +156,11 @@ The [main.go](examples/basic/main.go) program demonstrates and asserts:
   wins when present. `lua(<bean>)` resolves a bean exported as
   `gateway.FilterWrapper` (a one-method `Wrap(next) handler` seam). Both stay
   decoupled from the modules they admit.
+* **Lua filter** — `starter-gateway/luafilter` is a plain library that runs a
+  Lua script as an HTTP middleware. The application builds one with
+  `luafilter.New(script)`, exports it as the `FilterWrapper` bean a route's
+  `lua(<bean>)` names, and closes it through the bean's `Destroy`; the
+  [example](examples/basic/main.go) guards its `admin` route this way.
 
 ## Design Notes
 

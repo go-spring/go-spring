@@ -38,7 +38,7 @@ func refreshValue[T any](v *Value[T], prop flatten.Storage, param conf.BindParam
 		return err
 	}
 	oldVal := v.onCommit(newVal)
-	v.onFinish(newVal, oldVal)
+	v.onFinish(context.Background(), newVal, oldVal)
 	return nil
 }
 
@@ -86,7 +86,7 @@ func TestValue_OnChanged(t *testing.T) {
 	assert.That(t, v.Value()).Equal(42)
 
 	var news, olds []int
-	v.OnChanged(func(newVal, oldVal int) {
+	v.OnChanged(func(ctx context.Context, newVal, oldVal int) {
 		news = append(news, newVal)
 		olds = append(olds, oldVal)
 	})

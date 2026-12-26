@@ -16,14 +16,17 @@
 
 // Package netutil provides small network helpers. [LocalIPv4] returns the
 // first non-loopback IPv4 address of the local machine, cached after the
-// first call.
+// first call; [RedactURL] masks credentials in connection URLs for safe
+// logging.
 package netutil
 
 import (
 	"errors"
 	"fmt"
 	"net"
+	"net/url"
 	"strconv"
+	"strings"
 	"sync"
 )
 
@@ -92,4 +95,105 @@ func IsLoopback(addr string) bool {
 		return ip.IsLoopback()
 	}
 	return host == "localhost"
+}
+
+// RedactURL masks credentials in a connection URL so the value can appear in
+// logs, error text and governance labels. A password in the URL's userinfo is
+// replaced with "xxxxx" (the [url.URL.Redacted] form), and the values of
+// credential-bearing query parameters are masked. A comma-separated URL list,
+// such as NATS server URLs, is redacted entry by entry. A malformed value
+// becomes "(invalid url)" rather than being echoed.
+func RedactURL(raw string) string {
+	if raw == "" {
+		return raw
+	}
+	parts := strings.Split(raw, ",")
+	for i, part := range parts {
+		parts[i] = redactURLPart(strings.TrimSpace(part))
+	}
+	return strings.Join(parts, ",")
+}
+
+func redactURLPart(raw string) string {
+	if raw == "" {
+		return raw
+	}
+	u, err := url.Parse(raw)
+	prefixed := false
+	if err != nil {
+		if strings.Contains(raw, "://") {
+			return "(invalid url)"
+		}
+	} else if u.Scheme != "" && (u.Host != "" || strings.Contains(raw, "://")) {
+		// A normal absolute URL.
+	} else {
+		u = nil
+	}
+	if u == nil {
+		// Parse plainly "host:port" and scheme-less "user:pass@host" values
+		// under a placeholder scheme.
+		pu, perr := url.Parse("x://" + raw)
+		if perr != nil || pu.Host == "" {
+			return "(invalid url)"
+		}
+		u, prefixed = pu, true
+	}
+	u.RawQuery = redactQuery(u.RawQuery)
+	out := u.Redacted()
+	if prefixed {
+		out = strings.TrimPrefix(out, "x://")
+	}
+	return out
+}
+
+func redactQuery(raw string) string {
+	if raw == "" {
+		return raw
+	}
+	parts := strings.Split(raw, "&")
+	changed := false
+	for i, kv := range parts {
+		k, _, ok := strings.Cut(kv, "=")
+		if !ok || !isSecretQueryKey(k) {
+			continue
+		}
+		parts[i] = k + "=xxxxx"
+		changed = true
+	}
+	if !changed {
+		return raw
+	}
+	return strings.Join(parts, "&")
+}
+
+func isSecretQueryKey(key string) bool {
+	switch strings.ToLower(key) {
+	case "password", "passwd", "pwd", "secret", "token", "access_token",
+		"api_key", "apikey", "access_key", "secret_key", "client_secret":
+		return true
+	}
+	return false
+}
+
+// RedactURLInError replaces occurrences of raw in err's message with its
+// redacted form. A comma-separated URL list is also replaced part by part, so
+// an error that echoes a single server URL is covered. Errors that do not
+// mention raw are returned unchanged; when a replacement happens the returned
+// error is a plain message without the original chain.
+func RedactURLInError(err error, raw string) error {
+	if err == nil || raw == "" {
+		return err
+	}
+	msg := err.Error()
+	out := strings.ReplaceAll(msg, raw, RedactURL(raw))
+	for part := range strings.SplitSeq(raw, ",") {
+		part = strings.TrimSpace(part)
+		if part != "" {
+			out = strings.ReplaceAll(out, part, RedactURL(part))
+		}
+	}
+	if out == msg {
+		return err
+	}
+	return errors.New(out)
 }

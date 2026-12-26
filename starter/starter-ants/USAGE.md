@@ -182,7 +182,7 @@ gs.Run()
         callback, stops the purge goroutine; queued tasks are dropped
 ```
 
-Design note: the starter uses `gs.Module` instead of `gs.Group` so the pool's bean name
+Design note: the starter uses `gs.Module` so the pool's bean name
 is available to pass to the Driver, and to attach `Caller(1)`.
 
 Driver contract: `Driver.CreatePool(ctx, name, Config, Observer) (*gopool.Pool, error)`

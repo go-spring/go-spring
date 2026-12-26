@@ -76,7 +76,7 @@ provider，并把消费方放在同一进程、同一应用名（`greeter-naming
 - `conf/app.properties`：一个 server 条目
 - `conf/dubbogo.yaml`：原生 dubbo-go 配置（应用名与 ZooKeeper 注册中心）
 - `docker-compose.yml`：只有 ZooKeeper，带 `ruok` 健康检查
-- `check.sh`：经 `scripts/smoke/lib.sh` 启动 ZooKeeper、运行示例、要求 `SMOKE OK`
+- `check.sh`：经 `scripts/smoke/lib.sh` 启动 ZooKeeper、运行示例、要求退出码为 0
 
 ## 配置
 
@@ -112,5 +112,5 @@ go run .
 GOWORK=off ./check.sh
 ```
 
-`check.sh` 需要 docker：启动 ZooKeeper、等待健康检查、运行示例、要求 `SMOKE OK` 标记；退出时 lib 会
+`check.sh` 需要 docker：启动 ZooKeeper、等待健康检查、运行示例、要求退出码为 0；退出时 lib 会
 tear down compose 项目。退出码 0 表示通过；没有 docker 时脚本优雅跳过。

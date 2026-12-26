@@ -556,9 +556,10 @@ Every component in the ecosystem must meet a stability baseline of five:
   `TagArg("?")` and nil-check; do not register a no-op default bean with
   `OnMissingBean` for it — `OnMissingBean` is reserved for capabilities with a
   real default implementation.
-- `ModuleFunc`'s parameter is fixed as `(r,p)`; `BeanProvider` only has
-  `Provide` — there is no imperative by-name bean lookup; every by-name
-  injection goes through the ctor's `TagArg`.
+- `ModuleFunc`'s parameter is fixed as `(ctx, r, p)`; `BeanProvider` only has
+  `Provide`, which takes no context — a bean picks its own through a
+  `ContextProvider` — and there is no imperative by-name bean lookup; every
+  by-name injection goes through the ctor's `TagArg`.
 
 ### 6.9 The `experimental/` directory
 

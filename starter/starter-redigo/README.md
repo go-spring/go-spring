@@ -49,7 +49,7 @@ _, err = c.Do("SET", "key", "value")
 
 ## Core Features
 
-The [main.go](examples/load/main.go) file demonstrates the following core Redis features:
+The [main.go](examples/basic/main.go) file demonstrates the following core Redis features:
 
 * **String SET/GET**: store a string value with `SET` and retrieve it with `GET`.
 * **INCR counter**: atomically increment an integer counter with `INCR`.
@@ -59,7 +59,7 @@ The [main.go](examples/load/main.go) file demonstrates the following core Redis 
 
 * **Supports multiple Redis instances**: you can define multiple Redis instances in the configuration file and reference them by name.
 * **Support Redis extensions**: implement the `Driver` interface to extend Redis functionality — see the
-  examples/load/ implementation `AnotherRedisDriver`.
+  `examples/driver/driver.go` implementation `AnotherRedisDriver`.
 * **Startup connection validation (opt-in)**: set `ping=true` to run one `PING` (through a
   bare connection and `PING`) at boot; with the default `false`, a misconfigured address surfaces on the first command
   (redigo pools are lazy).
@@ -67,7 +67,7 @@ The [main.go](examples/load/main.go) file demonstrates the following core Redis 
   instead of `addr`; a `Resolver` resolves the service through the registered `discovery.Discovery` backend and dials a
   live endpoint for every new pool connection. Combined with `conn-max-lifetime`, pooled connections recycle onto updated
   addresses without rebuilding the pool. On shutdown the starter stops the background watch. See
-  [discovery.go](examples/load/discovery.go) for a backend examples/load/.
+  [discovery.go](examples/discovery/discovery.go) for a backend example.
 * **Health check / readiness**: the autowired client PINGs through its full chain — the
   `health.Indicator` delegates to it.
 * **Connection-pool monitoring**: `pool.Stats()` returns live pool counters (active/idle connections) for runtime

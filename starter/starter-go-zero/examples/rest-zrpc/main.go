@@ -31,7 +31,6 @@ import (
 	"github.com/zeromicro/go-zero/rest/httpx"
 	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/cloud/smoke"
-	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	StarterGoZeroREST "go-spring.org/starter-go-zero/rest"
 	StarterGoZeroZRPC "go-spring.org/starter-go-zero/zrpc"
@@ -133,28 +132,30 @@ func (s *greetingService) Greet(_ context.Context, req *wrapperspb.StringValue) 
 }
 
 func main() {
-	smoke.Main(func() {
-		smoke.WaitReady("http://127.0.0.1:8888", 5*time.Second)
-		runTest()
-	}, "curl 'http://127.0.0.1:8888/greet?name=world' && grpcurl -plaintext localhost:8081 grpc.health.v1.Health/Check")
+	smoke.Run(runTest, "curl 'http://127.0.0.1:8888/greet?name=world' && grpcurl -plaintext localhost:8081 grpc.health.v1.Health/Check")
 }
 
-func runTest() {
+// The parameter is what the self-test is given: the addresses the
+// spring.go-zero-rest and spring.go-zero-zrpc entries listen on.
+func runTest(ctx context.Context, ts *struct {
+	RESTAddr string `value:"${spring.go-zero-rest.addr}"`
+	ZRPCAddr string `value:"${spring.go-zero-zrpc.addr}"`
+}) {
 	// 1. Call REST endpoint.
-	restBody := getJSON("http://127.0.0.1:8888/greet?name=rest", http.StatusOK)
+	restBody := getJSON("http://"+ts.RESTAddr+"/greet?name=rest", http.StatusOK)
 	fmt.Println("REST /greet:", restBody)
 	if restBody["message"] != "Hi, rest" {
 		smoke.Fail("unexpected REST greeting: got %q", restBody["message"])
 	}
 
 	// 2. Call zRPC endpoint + health check.
-	conn, err := grpc.NewClient("127.0.0.1:8081", grpc.WithTransportCredentials(insecure.NewCredentials()))
+	conn, err := grpc.NewClient(ts.ZRPCAddr, grpc.WithTransportCredentials(insecure.NewCredentials()))
 	if err != nil {
 		smoke.Fail("dial zrpc: %v", err)
 	}
 	defer func() { _ = conn.Close() }()
 
-	ctx, cancel := context.WithTimeout(log.RootFields(), 3*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
 
 	resp, err := helloworld.Greet(ctx, conn, "zrpc", nil)
@@ -175,7 +176,7 @@ func runTest() {
 	}
 
 	// 3. Verify both protocols hit the same Greeter singleton (count == 2).
-	statsBody := getJSON("http://127.0.0.1:8888/stats", http.StatusOK)
+	statsBody := getJSON("http://"+ts.RESTAddr+"/stats", http.StatusOK)
 	fmt.Println("REST /stats:", statsBody)
 	if statsBody["count"] != float64(2) {
 		smoke.Fail("expected shared count 2, got %v", statsBody["count"])

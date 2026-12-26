@@ -26,7 +26,7 @@ kratos.naming.etcd=127.0.0.1:2379
 docker compose up -d etcd ; go run .   # 然后 etcdctl get --prefix /microservices/kratos-naming
 ```
 
-`smoke.Main` 支持 `-manual`，保持进程运行以便交互验证：
+`smoke.Run` 支持 `-manual`，保持进程运行以便交互验证：
 
 ```bash
 go run . -manual
@@ -38,4 +38,4 @@ go run . -manual
 ./check.sh
 ```
 
-需要真实 etcd。`check.sh` 启动 `docker-compose.yml`，运行示例，要求 `SMOKE OK`，并断言关闭后 etcd key `/microservices/kratos-naming` 已被撤销；docker 不可用时优雅跳过。
+需要真实 etcd。`check.sh` 启动 `docker-compose.yml`，运行示例，要求退出码为 0，并断言关闭后 etcd key `/microservices/kratos-naming` 已被撤销；docker 不可用时优雅跳过。

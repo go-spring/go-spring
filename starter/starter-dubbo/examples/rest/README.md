@@ -45,7 +45,7 @@ asserts the REST round-trip and that `/metrics` serves dubbo metrics.
   │ → rest://<host>:20003                    │
 ┌─┴──────────┐                        ┌──────┴─────┐
 │  provider  │◀──── REST (HTTP/1) ────│  consumer  │
-│ gs.Run()   │  GET /greet?name=...   │ one-shot   │
+│ smoke.Run │  GET /greet?name=...   │ one-shot   │
 │ :20003     │──────────────────────▶│ assert+exit│
 └────────────┘   echo name (JSON)     └────────────┘
 ```

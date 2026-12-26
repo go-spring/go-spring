@@ -64,7 +64,7 @@ func TestKvsToEndpoints(t *testing.T) {
 		// A malformed payload is skipped, not fatal to the snapshot.
 		{Key: []byte("/services/orders/bad"), Value: []byte("not-json")},
 	}
-	eps := kvsToEndpoints(newTestObserver(), kvs)
+	eps := kvsToEndpoints(context.Background(), newTestObserver(), kvs)
 
 	// Sorted by address, malformed entry dropped.
 	assert.That(t, len(eps)).Equal(2)
@@ -90,7 +90,7 @@ func TestKvsToEndpointsScheme(t *testing.T) {
 	}
 	// The adapter restores the scheme onto each endpoint; narrowing is the
 	// consumer's job (Schema at construction, FilterByMetadata per read).
-	eps := kvsToEndpoints(newTestObserver(), kvs)
+	eps := kvsToEndpoints(context.Background(), newTestObserver(), kvs)
 	assert.That(t, len(eps)).Equal(2)
 	schemes := map[string]string{}
 	for _, e := range eps {

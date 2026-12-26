@@ -17,12 +17,11 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
-	"net"
 	"net/http"
-	"os"
 	"runtime"
 	"strings"
 	"time"
@@ -97,31 +96,34 @@ func main() {
 	// synchronous seed poll runs; unbound targets would show as DOWN.
 	time.Sleep(200 * time.Millisecond)
 
-	smoke.Main(func() {
-		// The verification runs alongside gs.Run() (which blocks serving the
-		// dashboard): wait for the Admin UI to bind (:9280), then let one
-		// full poll interval elapse so a second sweep runs after the seed
-		// poll, and assert on the rendered dashboard and JSON API.
-		waitForPort("127.0.0.1:9280", 5*time.Second)
-		time.Sleep(1500 * time.Millisecond)
-		runTest()
-	}, "Follow the README commands in another terminal.")
+	smoke.Run(runTest, "Follow the README commands in another terminal.")
 }
 
 // runTest fetches the dashboard, asserts that both configured instances
 // appear as UP, and that the JSON status endpoint reflects the same data.
 // It exits non-zero on any mismatch, then triggers graceful shutdown.
-func runTest() {
+//
+// The parameter is what the self-test is given: the Admin UI's address and the
+// bearer token its guard admits.
+func runTest(ctx context.Context, ts *struct {
+	Addr  string `value:"${spring.admin-ui.addr}"`
+	Token string `value:"${spring.admin-ui.token}"`
+}) {
+	base := "http://" + ts.Addr
+
+	// Let one full poll interval elapse so a second sweep runs after the seed
+	// poll, and assert on the rendered dashboard and JSON API.
+	time.Sleep(1500 * time.Millisecond)
+
 	// Unauthenticated requests must be rejected: the example configures
 	// spring.admin-ui.token, so the httpauth guard returns 401 without it.
-	if code := statusOf("GET", "http://127.0.0.1:9280/api/status", ""); code != http.StatusUnauthorized {
-		fmt.Fprintf(os.Stderr, "expected 401 without token, got %d\n", code)
-		os.Exit(1)
+	if code := statusOf("GET", base+"/api/status", ""); code != http.StatusUnauthorized {
+		smoke.Fail("expected 401 without token, got %d", code)
 	}
 	fmt.Println("unauthenticated request rejected with 401")
 
 	// HTML dashboard: must contain both instance URLs and at least one UP pill.
-	body := mustGet("http://127.0.0.1:9280/")
+	body := mustGet(ts.Token, base+"/")
 	for _, want := range []string{
 		"Go-Spring Admin",
 		"2 instances",
@@ -135,14 +137,13 @@ func runTest() {
 		"rev: deadbeef",
 	} {
 		if !strings.Contains(body, want) {
-			fmt.Fprintf(os.Stderr, "dashboard missing %q\ngot:\n%s\n", want, body)
-			os.Exit(1)
+			smoke.Fail("dashboard missing %q\ngot:\n%s", want, body)
 		}
 	}
 	fmt.Println("dashboard renders both instances with UP status and component breakdown")
 
 	// JSON status: same snapshot, machine-readable.
-	jsonBody := mustGet("http://127.0.0.1:9280/api/status")
+	jsonBody := mustGet(ts.Token, base+"/api/status")
 	var payload struct {
 		PolledAt  string `json:"polled_at"`
 		Instances []struct {
@@ -158,25 +159,20 @@ func runTest() {
 		} `json:"instances"`
 	}
 	if err := json.Unmarshal([]byte(jsonBody), &payload); err != nil {
-		fmt.Fprintln(os.Stderr, "status JSON decode failed:", err)
-		os.Exit(1)
+		smoke.Fail("status JSON decode failed: %v", err)
 	}
 	if len(payload.Instances) != 2 {
-		fmt.Fprintf(os.Stderr, "expected 2 instances, got %d: %s\n", len(payload.Instances), jsonBody)
-		os.Exit(1)
+		smoke.Fail("expected 2 instances, got %d: %s", len(payload.Instances), jsonBody)
 	}
 	for _, inst := range payload.Instances {
 		if inst.Health != "UP" || inst.Readiness != "UP" {
-			fmt.Fprintf(os.Stderr, "instance %s not UP: %+v\n", inst.Base, inst)
-			os.Exit(1)
+			smoke.Fail("instance %s not UP: %+v", inst.Base, inst)
 		}
 		if inst.Revision != "deadbeef1234567890abcdef" || inst.BuildTime != "2026-07-19T00:00:00Z" {
-			fmt.Fprintf(os.Stderr, "instance %s missing vcs build metadata: %+v\n", inst.Base, inst)
-			os.Exit(1)
+			smoke.Fail("instance %s missing vcs build metadata: %+v", inst.Base, inst)
 		}
 		if len(inst.Catalog) != 1 || inst.Catalog[0].Name != "lock-redis" {
-			fmt.Fprintf(os.Stderr, "instance %s missing declared catalog: %+v\n", inst.Base, inst)
-			os.Exit(1)
+			smoke.Fail("instance %s missing declared catalog: %+v", inst.Base, inst)
 		}
 	}
 	fmt.Println("json api reports both instances UP with build metadata and declared catalog")
@@ -187,57 +183,29 @@ func runTest() {
 	// alive after a normal run and shut down gracefully.
 }
 
-// token mirrors conf/app.properties' spring.admin-ui.token; mustGet attaches
-// it as a bearer header so the guard admits the smoke-test requests.
-const token = "example-token"
-
 // statusOf performs a request with an optional bearer token and returns the
 // HTTP status code.
 func statusOf(method, url, tok string) int {
 	req, err := http.NewRequest(method, url, nil)
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "request build failed:", url, err)
-		os.Exit(1)
+		smoke.Fail("request build failed: %s: %v", url, err)
 	}
 	if tok != "" {
 		req.Header.Set("Authorization", "Bearer "+tok)
 	}
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "request failed:", url, err)
-		os.Exit(1)
+		smoke.Fail("request failed: %s: %v", url, err)
 	}
 	defer resp.Body.Close()
 	_, _ = io.Copy(io.Discard, resp.Body)
 	return resp.StatusCode
 }
 
-func mustGet(url string) string {
-	body, code := get(url)
-	if code != http.StatusOK {
-		fmt.Fprintf(os.Stderr, "unexpected status for %s: %d\n", url, code)
-		os.Exit(1)
-	}
-	return body
-}
-
-// get fetches url with the configured bearer token, returning the body and
-// status code.
-func get(url string) (string, int) {
+// mustGet fetches url with the configured bearer token and exits non-zero
+// unless it answers 200; it returns the body.
+func mustGet(token, url string) string {
 	req, _ := http.NewRequest(http.MethodGet, url, nil)
 	req.Header.Set("Authorization", "Bearer "+token)
-	resp := smoke.Do(req)
-	return resp.Body, resp.Status
-}
-
-func waitForPort(addr string, budget time.Duration) {
-	deadline := time.Now().Add(budget)
-	for time.Now().Before(deadline) {
-		c, err := net.DialTimeout("tcp", addr, 200*time.Millisecond)
-		if err == nil {
-			_ = c.Close()
-			return
-		}
-		time.Sleep(50 * time.Millisecond)
-	}
+	return smoke.Do(req).AssertStatus(http.StatusOK).Body
 }

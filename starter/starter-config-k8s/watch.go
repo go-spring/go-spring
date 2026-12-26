@@ -90,9 +90,7 @@ func (c *k8sCtrl) trigger(id, source string, obj any, event string) {
 		c.onTrigger()
 		return
 	}
-	err := conf.Refresh(ctx, func(ctx context.Context) error {
-		return gs.RefreshProperties(ctx)
-	})
+	err := conf.Refresh(ctx, gs.RefreshProperties)
 	c.tracker.Triggered(source, err)
 }
 

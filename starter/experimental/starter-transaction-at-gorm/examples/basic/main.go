@@ -20,8 +20,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
-	"time"
 
 	"go-spring.org/cloud/experimental/transaction/at"
 	"go-spring.org/cloud/smoke"
@@ -145,12 +143,12 @@ func (s *BankService) purchase(ctx context.Context, cost, qty int, failStock boo
 	}
 
 	if err != nil {
-		if rbErr := s.coord.Rollback(log.RootFields(), xid); rbErr != nil {
+		if rbErr := s.coord.Rollback(ctx, xid); rbErr != nil {
 			return fmt.Errorf("business error %w; rollback error %v", err, rbErr)
 		}
 		return err
 	}
-	return s.coord.Commit(log.RootFields(), xid)
+	return s.coord.Commit(ctx, xid)
 }
 
 func (s *BankService) balance() int {
@@ -175,29 +173,27 @@ func (s *BankService) undoRows() int64 {
 }
 
 func main() {
-	svcBean := gs.Provide(newBankService).As[gs.Rooter]()
+	gs.Provide(newBankService).As[gs.Rooter]()
 
-	smoke.Main(func() {
-		time.Sleep(time.Millisecond * 500)
-		runTest(svcBean.Interface().(*BankService))
-	}, "Follow the README commands in another terminal.")
+	smoke.Run(runTest, "Follow the README commands in another terminal.")
 }
 
 // runTest exercises the commit path, the rollback path and the write-write
 // isolation guarantee, asserting the databases end where the AT protocol
 // requires. Any deviation exits non-zero so check.sh fails.
-func runTest(s *BankService) {
-	ctx := log.RootFields()
+func runTest(ctx context.Context, ts *struct {
+	Svc          *BankService `autowire:""`
+	ActuatorAddr string       `value:"${spring.actuator.addr}"`
+}) {
+	s := ts.Svc
 
 	// Path 1 — commit: debit 30 and decrement 2. Both writes succeed, the global
 	// transaction commits, both changes stick and every undo log is dropped.
 	if err := s.purchase(ctx, 30, 2, false); err != nil {
-		log.Error(ctx, log.TagAppDef, err, "commit path: unexpected error")
-		os.Exit(1)
+		smoke.Fail("commit path: unexpected error: %v", err)
 	}
 	if b, c, u := s.balance(), s.stockCount(), s.undoRows(); b != 70 || c != 8 || u != 0 {
-		log.Error(ctx, log.TagAppDef, fmt.Errorf("commit path: balance=%d stock=%d undo=%d, want 70/8/0", b, c, u), "commit path: balance", log.Int("b", b), log.Int("c", c), log.Int("u", u))
-		os.Exit(1)
+		smoke.Fail("commit path: balance=%d stock=%d undo=%d, want 70/8/0", b, c, u)
 	}
 	fmt.Println("commit path OK: balance=70 stock=8 undo=0")
 
@@ -206,12 +202,10 @@ func runTest(s *BankService) {
 	// exactly as they were after path 1 and no undo log is left behind.
 	err := s.purchase(ctx, 50, 5, true)
 	if err == nil {
-		log.Error(ctx, log.TagAppDef, fmt.Errorf("rollback path: expected an error, got nil"), "rollback path: expected an error, got nil")
-		os.Exit(1)
+		smoke.Fail("rollback path: expected an error, got nil")
 	}
 	if b, c, u := s.balance(), s.stockCount(), s.undoRows(); b != 70 || c != 8 || u != 0 {
-		log.Error(ctx, log.TagAppDef, fmt.Errorf("rollback path: balance=%d stock=%d undo=%d, want 70/8/0 (restored)", b, c, u), "rollback path: balance", log.Int("b", b), log.Int("c", c), log.Int("u", u))
-		os.Exit(1)
+		smoke.Fail("rollback path: balance=%d stock=%d undo=%d, want 70/8/0 (restored)", b, c, u)
 	}
 	fmt.Println("rollback path OK: balance=70 stock=8 undo=0 -", err.Error())
 
@@ -223,8 +217,7 @@ func runTest(s *BankService) {
 		return tx.Model(&account{}).Where("id = ?", 1).
 			Update("balance", gorm.Expr("balance - ?", 1)).Error
 	}); err != nil {
-		log.Error(ctx, log.TagAppDef, err, "isolation path: first tx failed")
-		os.Exit(1)
+		smoke.Fail("isolation path: first tx failed: %v", err)
 	}
 	gctx2, xid2 := s.coord.Begin(ctx)
 	err = s.accountDB.WithContext(gctx2).Transaction(func(tx *gorm.DB) error {
@@ -232,12 +225,11 @@ func runTest(s *BankService) {
 			Update("balance", gorm.Expr("balance - ?", 1)).Error
 	})
 	if !errors.Is(err, at.ErrLockConflict) {
-		log.Error(ctx, log.TagAppDef, err, "isolation path: want ErrLockConflict, got")
-		os.Exit(1)
+		smoke.Fail("isolation path: want ErrLockConflict, got: %v", err)
 	}
 	_ = s.coord.Rollback(log.RootFields(), xid2)
 	_ = s.coord.Rollback(log.RootFields(), xid)
 	fmt.Println("isolation path OK: second global transaction rejected with ErrLockConflict")
-	verifyObservability()
+	verifyObservability(ts.ActuatorAddr)
 
 }

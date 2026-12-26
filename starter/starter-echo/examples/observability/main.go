@@ -27,7 +27,6 @@ import (
 	"context"
 	"encoding/hex"
 	"fmt"
-	"io"
 	"net/http"
 	"strings"
 	"time"
@@ -36,6 +35,7 @@ import (
 	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/cloud/smoke"
 	"go-spring.org/cloud/smoke/metrics"
+	"go-spring.org/cloud/smoke/telemetry"
 	"go-spring.org/spring/gs"
 	_ "go-spring.org/starter-actuator"
 	StarterEcho "go-spring.org/starter-echo"
@@ -54,11 +54,6 @@ const (
 	// requestCount is how many requests the smoke test makes before scraping;
 	// check.sh expects one exported server span per request.
 	requestCount = 4
-
-	appBase    = "http://127.0.0.1:8042"
-	opsBase    = "http://127.0.0.1:9984"
-	greetURL   = appBase + route
-	metricsURL = opsBase + "/metrics"
 )
 
 func init() {
@@ -123,15 +118,20 @@ func traceparentResponse(next echo.HandlerFunc) echo.HandlerFunc {
 }
 
 func main() {
-	smoke.Main(func() {
-		smoke.WaitReady(appBase, 5*time.Second)
-		runTest()
-	}, "curl -i -H 'traceparent: 00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01' http://127.0.0.1:8042/api/greet")
+	smoke.Run(runTest, "curl -i -H 'traceparent: 00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01' http://127.0.0.1:8042/api/greet")
 }
 
 // runTest asserts trace propagation and the per-route request metric; fail
 // exits non-zero.
-func runTest() {
+//
+// It is given the addresses spring.echo.api and the actuator listen on.
+func runTest(ctx context.Context, ts *struct {
+	Addr         string `value:"${spring.echo.api.addr}"`
+	ActuatorAddr string `value:"${spring.actuator.addr}"`
+}) {
+	greetURL := "http://" + ts.Addr + route
+	metricsURL := "http://" + ts.ActuatorAddr + "/metrics"
+
 	// Propagation: a caller's traceparent is joined, so the response carries
 	// the same trace id, with the server span's own span id.
 	inTraceID, inSpanID := smoke.HexID(16), smoke.HexID(8)
@@ -160,7 +160,10 @@ func runTest() {
 
 	// Metric: the request counter is aggregated per route and has counted at
 	// least the requestCount requests made so far.
-	scrape := getMetrics()
+	if err := telemetry.AssertMetrics(metricsURL, ""); err != nil {
+		smoke.Fail("metrics: %v", err)
+	}
+	scrape := smoke.Get(metricsURL).Body
 	if !metrics.Has(scrape, "http_server_request_duration_seconds_count", map[string]string{"http_route": route}) {
 		smoke.Fail("metrics: no http_server_request_duration_seconds_count sample carrying http_route=%q in the scrape:\n%s", route, scrape)
 	}
@@ -168,7 +171,6 @@ func runTest() {
 		smoke.Fail("metrics: http_server_request_duration_seconds_count counted %v requests on %s, want at least %d", total, route, requestCount)
 	}
 	fmt.Printf("metric OK: http_server_request_duration_seconds_count{http_route=%q} = %v\n", route, metrics.Sum(scrape, "http_server_request_duration_seconds_count", map[string]string{"http_route": route}))
-
 }
 
 // get fetches url, sending traceparent as the header unless it is empty.
@@ -178,27 +180,6 @@ func get(url, traceparent string) smoke.Resp {
 		req.Header.Set("traceparent", traceparent)
 	}
 	return smoke.Do(req)
-}
-
-// getMetrics scrapes the actuator's /metrics, waiting for the management port
-// to answer.
-func getMetrics() string {
-	deadline := time.Now().Add(10 * time.Second)
-	for {
-		resp, err := client.Get(metricsURL) //nolint:gosec // the example dials its own server
-		if err == nil {
-			b, _ := io.ReadAll(resp.Body)
-			_ = resp.Body.Close()
-			if resp.StatusCode != http.StatusOK {
-				smoke.Fail("metrics: got status %d, want 200", resp.StatusCode)
-			}
-			return string(b)
-		}
-		if time.Now().After(deadline) {
-			smoke.Fail("metrics: %s never answered: %v", metricsURL, err)
-		}
-		time.Sleep(100 * time.Millisecond)
-	}
 }
 
 // validTraceparent checks the W3C shape: version-traceid-spanid-flags, all

@@ -30,7 +30,6 @@ package main
 import (
 	"context"
 	"fmt"
-	"time"
 
 	"go-spring.org/cloud/discovery"
 	"go-spring.org/cloud/smoke"
@@ -51,11 +50,8 @@ const (
 )
 
 func main() {
-	resolveBean := gs.Provide(newResolveRunner).As[gs.Rooter]()
-	smoke.Main(func() {
-		time.Sleep(500 * time.Millisecond)
-		resolveBean.Interface().(*resolveRunner).resolve(log.RootFields())
-	}, "Follow the README commands in another terminal.")
+	gs.Provide(newResolveRunner).As[gs.Rooter]()
+	smoke.Run(runTest, "Follow the README commands in another terminal.")
 }
 
 // resolveRunner resolves the target Service once through the injected backend
@@ -71,10 +67,15 @@ type resolveRunner struct {
 // newResolveRunner builds the one-shot resolve runner.
 func newResolveRunner() *resolveRunner { return &resolveRunner{} }
 
-// resolve resolves the target Service through the injected backend and logs
-// the outcome; the caller stops the app afterwards (one-shot mode).
-func (r *resolveRunner) resolve(ctx context.Context) {
-	d := r.backend
+// runTest resolves the target Service once through the injected backend and
+// logs the outcome, then returns (one-shot mode). It never os.Exit(1)s on a
+// resolve error: outside a cluster the lookup is expected to fail, and the
+// example's job is to show the call, not to assert on a cluster that may be
+// absent.
+func runTest(ctx context.Context, ts *struct {
+	Backend discovery.Discovery `autowire:"main"`
+}) {
+	d := ts.Backend
 	if d == nil {
 		log.Error(ctx, log.TagAppDef, fmt.Errorf("discovery backend %q not wired", backendName), "discovery backend", log.String("backend_name", backendName))
 		return

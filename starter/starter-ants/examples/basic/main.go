@@ -20,9 +20,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
 	"sync/atomic"
-	"time"
 
 	"go-spring.org/cloud/gopool"
 	"go-spring.org/cloud/smoke"
@@ -56,16 +54,15 @@ type Service struct {
 func main() {
 	// Here `s` is not referenced by any other object,
 	// so we need to register it as a root object.
-	svrBean := gs.Provide(&Service{}).As[gs.Rooter]()
+	gs.Provide(&Service{}).As[gs.Rooter]()
 
-	smoke.Main(func() {
-		time.Sleep(time.Millisecond * 500)
-		runTest(svrBean.Interface().(*Service))
-	}, "Follow the README commands in another terminal.")
+	smoke.Run(runTest, "Follow the README commands in another terminal.")
 }
 
-func runTest(s *Service) {
-	ctx := log.RootFields()
+func runTest(ctx context.Context, ts *struct {
+	Service *Service `autowire:""`
+}) {
+	s := ts.Service
 
 	// Feature 1: Submit mirrors goutil.Go — the task receives ctx and the
 	// returned handle's Wait replaces a caller-side WaitGroup. Submit 100 tasks
@@ -78,8 +75,7 @@ func runTest(s *Service) {
 			counter.Add(1)
 		}, goutil.DetachCancel)
 		if err != nil {
-			log.Error(ctx, log.TagAppDef, err, "CPU submit failed")
-			os.Exit(1)
+			smoke.Fail("CPU submit failed: %v", err)
 		}
 		handles = append(handles, h)
 	}
@@ -87,8 +83,7 @@ func runTest(s *Service) {
 		h.Wait()
 	}
 	if got := counter.Load(); got != 100 {
-		log.Error(ctx, log.TagAppDef, fmt.Errorf("expected 100 tasks to run, got %d", got), "expected 100 tasks to run", log.Int("counter", got))
-		os.Exit(1)
+		smoke.Fail("expected 100 tasks to run, got %d", got)
 	}
 
 	// A task that returns a value uses SubmitValue, mirroring goutil.GoValue.
@@ -96,20 +91,17 @@ func runTest(s *Service) {
 		return counter.Load(), nil
 	}, goutil.DetachCancel)
 	if err != nil {
-		log.Error(ctx, log.TagAppDef, err, "SubmitValue failed")
-		os.Exit(1)
+		smoke.Fail("SubmitValue failed: %v", err)
 	}
 	if got, err := sum.Wait(); got != 100 || err != nil {
-		log.Error(ctx, log.TagAppDef, fmt.Errorf("expected SubmitValue to return 100, got %d, %v", got, err), "unexpected SubmitValue result")
-		os.Exit(1)
+		smoke.Fail("SubmitValue: want 100, got %d, err=%v", got, err)
 	}
 
 	// Feature 2: instance isolation — the two named pools are fully independent,
 	// which is proven by their distinct capacities coming from configuration.
 	io, cpu := s.IO.Stats(), s.CPU.Stats()
 	if io.Cap != 2 || cpu.Cap != 8 {
-		log.Error(ctx, log.TagAppDef, fmt.Errorf("unexpected caps: io=%d cpu=%d", io.Cap, cpu.Cap), "unexpected caps", log.Int("io_cap", io.Cap), log.Int("cpu_cap", cpu.Cap))
-		os.Exit(1)
+		smoke.Fail("unexpected caps: io=%d cpu=%d", io.Cap, cpu.Cap)
 	}
 
 	// Feature 3: nonblocking overload — the `io` pool has capacity 2 and is
@@ -124,16 +116,14 @@ func runTest(s *Service) {
 			<-block
 		}, goutil.DetachCancel)
 		if err != nil {
-			log.Error(ctx, log.TagAppDef, err, "IO submit to fill pool failed")
-			os.Exit(1)
+			smoke.Fail("IO submit to fill pool failed: %v", err)
 		}
 		blockers = append(blockers, h)
 	}
 	<-started
 	<-started
 	if h, err := s.IO.Submit(ctx, func(context.Context) {}, goutil.DetachCancel); !errors.Is(err, gopool.ErrPoolOverload) || h != nil {
-		log.Error(ctx, log.TagAppDef, fmt.Errorf("expected nil handle and ErrPoolOverload on full nonblocking pool, got %v, %v", h, err), "unexpected submit result")
-		os.Exit(1)
+		smoke.Fail("submit on a full nonblocking pool: want nil handle and ErrPoolOverload, got handle=%v, err=%v", h, err)
 	}
 	fmt.Println("Nonblocking pool correctly rejected submit")
 	close(block)
@@ -154,13 +144,11 @@ func runTest(s *Service) {
 		panic("boom")
 	}, goutil.DetachCancel)
 	if err != nil {
-		log.Error(ctx, log.TagAppDef, err, "submit panicking task failed")
-		os.Exit(1)
+		smoke.Fail("submit panicking task failed: %v", err)
 	}
 	h.Wait()
 	if panics.Load() == 0 {
-		log.Error(ctx, log.TagAppDef, fmt.Errorf("expected panic handler to fire, got 0"), "expected panic handler to fire, got 0")
-		os.Exit(1)
+		smoke.Fail("expected panic handler to fire, got 0")
 	}
 	fmt.Println("Panic handler fired:", panics.Load(), "times")
 }

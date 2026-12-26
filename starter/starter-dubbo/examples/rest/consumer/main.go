@@ -19,15 +19,11 @@ package main
 import (
 	"context"
 	"fmt"
-	"os"
-	"path/filepath"
-	"runtime"
-	"syscall"
 	"time"
 
 	"dubbo.apache.org/dubbo-go/v3/client"
 	"dubbo.apache.org/dubbo-go/v3/protocol/rest/config"
-	"go-spring.org/log"
+	"go-spring.org/cloud/smoke"
 	"go-spring.org/spring/gs"
 
 	// The starter owns dubbo-go's plugins and provides the process-level
@@ -102,35 +98,6 @@ func NewGreetService(cli *client.Client, opts ...client.ReferenceOption) (*Greet
 	return &GreetService{conn: conn}, nil
 }
 
-// ── Business bean ────────────────────────────────────────────────────────────
-
-// Consumer calls the GreetService discovered through the registry. It depends
-// on the typed stub, not on the raw client: the starter supplied the client
-// from conf/dubbogo.yaml, the hand-written constructor dialed the reference
-// once.
-type Consumer struct {
-	Svc *GreetService
-}
-
-// NewConsumer receives the reference bean. The application name, etcd
-// registry, metrics (:9091), OTel tracing and the rest protocol all come from
-// the native file.
-func NewConsumer(svc *GreetService) *Consumer {
-	return &Consumer{Svc: svc}
-}
-
-// Run runs once after all beans are wired, which is when the dubbo-go client
-// and the typed stub exist. The check itself still runs in the background: on
-// success it stops the process with SIGTERM, and that needs the signal handler
-// gs installs only after startup completes.
-func (c *Consumer) Run(ctx context.Context) error {
-	go func() {
-		time.Sleep(time.Millisecond * 500)
-		runTest(c)
-	}()
-	return nil
-}
-
 func main() {
 	// The starter's *client.Client is autowired; the wrapper adds the reference
 	// timeout. The rest protocol comes from consumer.protocol in the native
@@ -139,54 +106,28 @@ func main() {
 		return NewGreetService(cli, client.WithRequestTimeout(3*time.Second))
 	})
 
-	// Exporting Consumer as a gs.Runner makes its Run the one-shot check's
-	// entry point: gs calls it after every bean is wired, so the client
-	// exists when the check starts.
-	gs.Provide(NewConsumer).As[gs.Runner]()
-
-	// The consumer has no Dubbo server (no spring.dubbo.server.* entry),
-	// so gs.Run() simply blocks until runTest sends SIGTERM.
-	gs.Run()
+	smoke.Run(runTest, "Follow the README commands in another terminal.")
 }
 
-// runTest exercises the Greet RPC end-to-end via the typed stub
-// and asserts on the echoed value.
-func runTest(c *Consumer) {
-	ctx := log.RootFields()
-
+// runTest exercises the Greet RPC end-to-end and asserts on the echoed value.
+// scripts/smoke-test.sh greps the printed line, so keep its wording stable.
+// A failed assertion ends the process with a non-zero status; returning is what
+// stops the application.
+func runTest(ctx context.Context, ts *struct {
+	Svc *GreetService `autowire:""`
+}) {
 	want := "Hello, Dubbo-Go!"
-	resp, err := c.Svc.Greet(ctx, want)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "error calling %s: %v\n", greet.MethodGreet, err)
-		os.Exit(1)
-	}
 
+	// The registry hands the provider's address over asynchronously, so the
+	// call is retried instead of raced.
+	var resp string
+	smoke.Retry(func() error {
+		var err error
+		resp, err = ts.Svc.Greet(ctx, want)
+		return err
+	}, 30*time.Second, "greet "+want)
 	fmt.Println("Response from discovered provider:", resp)
 	if resp != want {
-		fmt.Fprintf(os.Stderr, "unexpected greet body: %q\n", resp)
-		os.Exit(1)
+		smoke.Fail("greet: got %q want %q", resp, want)
 	}
-
-	syscall.Kill(os.Getpid(), syscall.SIGTERM)
-}
-
-// init sets the working directory of the application to the directory
-// where this source file resides.
-// This ensures that any relative file operations are based on the source file location,
-// not the process launch path.
-func init() {
-	var execDir string
-	_, filename, _, ok := runtime.Caller(0)
-	if ok {
-		execDir = filepath.Dir(filename)
-	}
-	err := os.Chdir(execDir)
-	if err != nil {
-		panic(err)
-	}
-	workDir, err := os.Getwd()
-	if err != nil {
-		panic(err)
-	}
-	fmt.Println(workDir)
 }

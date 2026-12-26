@@ -29,6 +29,7 @@ import (
 	"go-spring.org/cloud/governance/capability/label"
 	"go-spring.org/cloud/messaging"
 	"go-spring.org/log"
+	"go-spring.org/stdlib/netutil"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/propagation"
 )
@@ -40,8 +41,10 @@ const System = "pulsar"
 var AccessTag = log.RegisterAppTag("pulsar", "access")
 
 // ServiceLabel fixes the governance label a server URL scopes limiter/breaker
-// state by.
-func ServiceLabel(url string) string { return label.ServiceLabel("pulsar", url) }
+// state by, falling back to the redacted URL.
+func ServiceLabel(url string) string {
+	return label.ServiceLabel("pulsar", netutil.RedactURL(url))
+}
 
 // FromPulsarMsg builds a messaging.Message from a received pulsar.Message.
 func FromPulsarMsg(msg pulsar.Message) *messaging.Message {

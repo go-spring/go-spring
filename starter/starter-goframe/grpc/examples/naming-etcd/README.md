@@ -58,6 +58,6 @@ Press `Ctrl+C`, then stop etcd with `docker compose down -v`.
 ```
 
 The script starts etcd with docker compose (and skips gracefully when docker is
-missing), runs the example's real registration/resolution assertions, requires
-`SMOKE OK`, and checks both ports are released on SIGTERM. This is the only
+missing), runs the example's real registration/resolution assertions, requires a zero
+exit, and checks both ports are released on SIGTERM. This is the only
 example in the starter that needs an external service.

@@ -39,6 +39,7 @@ import (
 	StarterNacos "go-spring.org/starter-nacos"
 	"go-spring.org/stdlib/errutil"
 	"go-spring.org/stdlib/flatten"
+	"go-spring.org/stdlib/netutil"
 )
 
 var starterTag = log.RegisterAppTag("config", "nacos")
@@ -113,24 +114,10 @@ type configSource struct {
 	display string
 }
 
-// redactSource masks the password query parameter of a source string so
+// redactSource masks credentials in a source string so
 // the remainder is safe to print. Everything user-visible — parse errors, log
 // fields — must carry the redacted form; the raw form never reaches output.
-func redactSource(source string) string {
-	i := strings.Index(source, "?")
-	if i < 0 {
-		return source
-	}
-	q := strings.Split(source[i+1:], "&")
-	kept := q[:0]
-	for _, kv := range q {
-		if strings.HasPrefix(kv, "password=") {
-			kv = "password=***"
-		}
-		kept = append(kept, kv)
-	}
-	return source[:i+1] + strings.Join(kept, "&")
-}
+func redactSource(source string) string { return netutil.RedactURL(source) }
 
 // parseSource parses a provider source of the form
 // <host>:<port>[,<host>:<port>...]/<dataId>?group=..&namespace=..&format=..&username=..&password=..&timeoutMs=..&retryMs=..
@@ -149,7 +136,7 @@ func parseSource(source string) (configSource, error) {
 	}
 	u, err := url.Parse("nacos://x/" + rest) // only the dataId + query are parsed
 	if err != nil {
-		return configSource{}, errutil.Explain(err, "invalid nacos source %q", redactSource(source))
+		return configSource{}, errutil.Explain(netutil.RedactURLInError(err, "nacos://x/"+rest), "invalid nacos source %q", redactSource(source))
 	}
 	dataID := strings.TrimPrefix(u.Path, "/")
 	if dataID == "" {

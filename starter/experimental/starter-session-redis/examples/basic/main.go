@@ -17,16 +17,15 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"net/http"
-	"os"
 	"time"
 
 	"go-spring.org/cloud/experimental/session"
 	gredis "go-spring.org/cloud/redis"
 	"go-spring.org/cloud/smoke"
-	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	StarterHTTPServer "go-spring.org/starter-http-server"
 
@@ -47,54 +46,41 @@ const idleTimeout = 2 * time.Second
 // the same client to prove that key-prefix isolation is real.
 var runPrefix = fmt.Sprintf("starter-session-redis:example:%d:", time.Now().UnixNano())
 
-// Captured when the beans are constructed so runTest can assert against the
-// same store and client the HTTP handlers use.
-var (
-	webStore    session.SessionStore
-	altStore    session.SessionStore
-	redisClient *gredis.Client
-)
-
 func init() {
 	// mgrA and mgrB share ONE Redis-backed store. They model two replicas: no
 	// in-process state is shared between them, only Redis. What A writes, B reads.
-	gs.Provide(newServer,
-		gs.IndexArg(0, gs.TagArg("web")), gs.IndexArg(1, gs.TagArg("alt")), gs.IndexArg(2, gs.TagArg("cache")),
-	).Name("api").As[StarterHTTPServer.Server]()
+	gs.Provide(newServer, gs.IndexArg(0, gs.TagArg("web"))).Name("api").As[StarterHTTPServer.Server]()
 }
 
 func main() {
-	// Command-line properties outrank the bundled app.properties, so override
-	// both prefixes with this run's timestamps. -D is go-spring's highest
-	// priority config layer.
-	os.Args = append(os.Args,
-		"-D", "spring.session.web.key-prefix="+runPrefix+"web:",
-		"-D", "spring.session.alt.key-prefix="+runPrefix+"alt:",
-	)
-
-	smoke.Main(func() {
-		time.Sleep(500 * time.Millisecond)
-		runTest()
-	}, "Follow the README commands in another terminal.")
+	// Properties set here outrank the bundled app.properties, so override both
+	// prefixes with this run's timestamps.
+	smoke.Configure(func(app gs.App) {
+		app.Property("spring.session.web.key-prefix", runPrefix+"web:")
+		app.Property("spring.session.alt.key-prefix", runPrefix+"alt:")
+	}).Run(runTest, "Follow the README commands in another terminal.")
 }
 
-const base = "http://127.0.0.1:9090"
-
-func runTest() {
-	ctx := log.RootFields()
-	if webStore == nil || altStore == nil || redisClient == nil {
-		smoke.Fail("session store/client beans were not wired")
-	}
+// runTest gets the same stores and client the HTTP handlers use, and the
+// address the http entry listens on.
+func runTest(ctx context.Context, ts *struct {
+	WebStore    session.SessionStore `autowire:"web"`
+	AltStore    session.SessionStore `autowire:"alt"`
+	RedisClient *gredis.Client       `autowire:"cache"`
+	Addr        string               `value:"${spring.http.api.addr}"`
+}) {
+	webStore, altStore, redisClient := ts.WebStore, ts.AltStore, ts.RedisClient
+	base := "http://" + ts.Addr
 
 	// Feature 1: cross-replica sharing. A writes user=alice and hands back a
 	// cookie; B, sharing only Redis, reads it back.
-	cookie := doExpect("/a/set?user=alice", "", "ok")
+	cookie := doExpect(base, "/a/set?user=alice", "", "ok")
 	if cookie == "" {
 		smoke.Fail("no session cookie issued by /a/set")
 	}
 	fmt.Println("A wrote session, cookie=", cookie)
 
-	if body := getWith("/b/get", cookie); body != "alice" {
+	if body := getWith(base, "/b/get", cookie); body != "alice" {
 		smoke.Fail("cross-replica read: expected \"alice\", got %q", body)
 	}
 	fmt.Println("B read \"alice\" from the shared store: OK")
@@ -123,14 +109,14 @@ func runTest() {
 
 	// Feature 3: session-fixation defense. Login rotates the id; the new cookie
 	// differs, the attributes survive, and the OLD id is gone from the store.
-	newCookie := doExpect("/a/login", cookie, "ok")
+	newCookie := doExpect(base, "/a/login", cookie, "ok")
 	if newCookie == "" || newCookie == cookie {
 		smoke.Fail("login did not rotate the session id (old=%q new=%q)", cookie, newCookie)
 	}
-	if body := getWith("/b/get", newCookie); body != "alice" {
+	if body := getWith(base, "/b/get", newCookie); body != "alice" {
 		smoke.Fail("after renew: expected \"alice\", got %q", body)
 	}
-	if body := getWith("/b/get", cookie); body != "" {
+	if body := getWith(base, "/b/get", cookie); body != "" {
 		smoke.Fail("old session id should be dead after renew, got %q", body)
 	}
 	if n, err := redisClient.Exists(ctx, webKey).Result(); err != nil || n != 0 {
@@ -141,7 +127,7 @@ func runTest() {
 	// Feature 4: idle expiry. Let the session sit idle past the timeout, then a
 	// read finds nothing.
 	time.Sleep(idleTimeout + time.Second)
-	if body := getWith("/b/get", newCookie); body != "" {
+	if body := getWith(base, "/b/get", newCookie); body != "" {
 		smoke.Fail("session should have expired after idle timeout, got %q", body)
 	}
 	fmt.Println("Session expired after idle timeout: OK")
@@ -172,8 +158,8 @@ func runTest() {
 
 // doExpect sends GET path (optionally carrying cookie), asserts the body equals
 // want, and returns the session cookie value from the response (or "" if none).
-func doExpect(path, cookie, want string) string {
-	body, setCookie := get(path, cookie)
+func doExpect(base, path, cookie, want string) string {
+	body, setCookie := get(base, path, cookie)
 	if body != want {
 		smoke.Fail("%s: expected body %q, got %q", path, want, body)
 	}
@@ -181,14 +167,14 @@ func doExpect(path, cookie, want string) string {
 }
 
 // getWith sends GET path carrying cookie and returns the body.
-func getWith(path, cookie string) string {
-	body, _ := get(path, cookie)
+func getWith(base, path, cookie string) string {
+	body, _ := get(base, path, cookie)
 	return body
 }
 
 // get performs one GET, returning the response body and the SESSION cookie value
 // set by the response (empty when none or when it was cleared).
-func get(path, cookie string) (body, sessionCookie string) {
+func get(base, path, cookie string) (body, sessionCookie string) {
 	req, err := http.NewRequest(http.MethodGet, base+path, nil)
 	if err != nil {
 		smoke.Fail("build request %s: %v", path, err)

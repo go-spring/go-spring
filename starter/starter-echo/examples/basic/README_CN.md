@@ -6,7 +6,7 @@
 
 ## 验证
 
-`check.sh` 在进程内运行示例：一个 server bean（`api`）由 `spring.echo.api` 构建，`Server` bean 在 `Instance.Echo` 上挂 `/echo/:name` 与 `/greet`。断言覆盖两条路由；脚本随后要求 `SMOKE OK` marker，并确认监听端口已释放。
+`check.sh` 在进程内运行示例：一个 server bean（`api`）由 `spring.echo.api` 构建，`Server` bean 在 `Instance.Echo` 上挂 `/echo/:name` 与 `/greet`。断言覆盖两条路由；脚本随后要求退出码为 0，并确认监听端口已释放。
 
 ## 功能
 
@@ -50,6 +50,6 @@ curl 'http://localhost:8002/greet?name=world'
 ./check.sh
 ```
 
-`check.sh` 通过 `scripts/smoke/lib.sh` 构建并运行示例。示例用 `smoke.Main` 自断言上面每个功能，
-最后打印 `SMOKE OK`；`check.sh` 要求这个 marker，然后确认优雅退出后 8002 端口不再接受连接。
+`check.sh` 通过 `scripts/smoke/lib.sh` 构建并运行示例。示例用 `smoke.Run` 自断言上面每个功能，
+最后打印 `SMOKE OK`；`check.sh` 要求退出码为 0，然后确认优雅退出后 8002 端口不再接受连接。
 退出码 0 表示通过。不需要任何外部服务。

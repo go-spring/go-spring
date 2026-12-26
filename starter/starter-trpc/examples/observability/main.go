@@ -36,7 +36,6 @@ import (
 	StarterTRPC "go-spring.org/starter-trpc"
 	greetpb "go-spring.org/starter-trpc/examples/observability/idl"
 	_ "trpc.group/trpc-go/trpc-filter/debuglog"
-	trpc "trpc.group/trpc-go/trpc-go"
 	"trpc.group/trpc-go/trpc-go/errs"
 	"trpc.group/trpc-go/trpc-go/metrics"
 	_ "trpc.group/trpc-go/trpc-metrics-prometheus"
@@ -74,9 +73,7 @@ func (s *GreeterServiceImpl) SayHi(ctx context.Context, req *greetpb.SayHiReques
 }
 
 func main() {
-	smoke.Main(func() {
-		runTest()
-	}, "Follow the README commands in another terminal.")
+	smoke.Run(runTest, "Follow the README commands in another terminal.")
 }
 
 const (
@@ -86,8 +83,8 @@ const (
 
 // runTest makes two calls — one succeeding, one failing — and reads each
 // observation backend back.
-func runTest() {
-	ctx := trpc.BackgroundContext()
+func runTest(ctx context.Context) {
+
 	proxy := greetpb.NewGreeterClientProxy()
 
 	smoke.Retry(func() error {

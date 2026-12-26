@@ -1,27 +1,19 @@
-# starter-http-client Example
+# starter-http-client basic example
 
-Run this example to test the HTTP client for `starter-http-client`, including service discovery and distributed tracing.
+The smallest declarative HTTP client walk-through: declare the interface in
+`idl/greet.idl`, generate the client into `proto/`, and call one fixed backend
+through the `direct` instance configured in `conf/app.properties`.
 
-## Features
+Sibling examples cover the other topics: `../discovery` (service discovery and
+load balancing), `../governance` (timeout/retry, breaker and rate-limit hot
+reload), `../observability` (trace propagation and actuator metrics) and
+`../load` (load test).
 
-- **Direct mode**: Call backend via fixed address
-- **Service discovery**: Discover service instances via discovery
-- **Distributed tracing**: Integrated OpenTelemetry, automatic traceparent propagation
-- **Request/Response**: Verify Echo round-trip
-
-## Manual Testing
-
-```bash
-cd starter/starter-http-client/examples/basic
-go run . -manual
-```
-
-The program keeps running, press Ctrl+C to exit. Without `-manual`, `runTest()` executes automatically and exits.
-
-## Smoke Test
+## Run
 
 ```bash
 ./check.sh
 ```
 
-`check.sh` runs the example and waits for self-test to complete, exit code 0 means pass.
+`check.sh` starts an in-process backend on `127.0.0.1:9471`, runs the example
+and asserts the direct call round-trips.

@@ -29,7 +29,6 @@ import (
 	"context"
 	"fmt"
 	"net/http"
-	"time"
 
 	"github.com/gin-gonic/gin"
 	"go-spring.org/cloud/governance/dataplane/inbound"
@@ -68,24 +67,20 @@ func (adminServer) Build(ctx context.Context, name string, config StarterGin.Con
 	return s, nil
 }
 
-const (
-	apiAddr   = "127.0.0.1:18001"
-	adminAddr = "127.0.0.1:18002"
-)
-
 func main() {
-	smoke.Main(func() {
-		smoke.WaitReady("http://"+apiAddr, 5*time.Second)
-		runTest()
-	}, "curl http://127.0.0.1:18001/whoami ; curl http://127.0.0.1:18002/whoami")
+	smoke.Run(runTest, "curl http://127.0.0.1:18001/whoami ; curl http://127.0.0.1:18002/whoami")
 }
 
 // runTest proves each instance was built by its OWN Server bean; fail exits
 // non-zero.
-func runTest() {
-	assertWhoami("http://"+apiAddr+"/whoami", "api")
-	assertWhoami("http://"+adminAddr+"/whoami", "admin")
-
+//
+// It is given the addresses spring.gin.api and spring.gin.admin listen on.
+func runTest(ctx context.Context, ts *struct {
+	APIAddr   string `value:"${spring.gin.api.addr}"`
+	AdminAddr string `value:"${spring.gin.admin.addr}"`
+}) {
+	assertWhoami("http://"+ts.APIAddr+"/whoami", "api")
+	assertWhoami("http://"+ts.AdminAddr+"/whoami", "admin")
 }
 
 // assertWhoami fails unless url answers want: the Server bean named after the

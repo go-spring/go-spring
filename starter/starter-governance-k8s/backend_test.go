@@ -17,62 +17,71 @@
 package StarterGovernanceK8s
 
 import (
+	"strings"
 	"testing"
 
-	"go-spring.org/spring/gs"
-	"go-spring.org/stdlib/testing/assert"
+	"go-spring.org/stdlib/flatten"
 )
 
-type backendProbe struct{}
-
-func TestBackendSelection(t *testing.T) {
-	const prefix = "spring.governance.source"
-
-	t.Run("matching backend assembles the source", func(t *testing.T) {
-		err := gs.Configure(func(app gs.App) {
-			app.Property(prefix+".backend", "k8s")
-			app.Property(prefix+".key.loadbalance", "config/rules.yaml")
-			app.Provide(func(*k8sHub) *backendProbe { return &backendProbe{} })
-		}).Validate()
-		assert.Error(t, err).Nil()
+func TestPlanRoots(t *testing.T) {
+	t.Run("explicit locator is split", func(t *testing.T) {
+		plans, err := planRoots(transportConfig{Key: locators{Loadbalance: "config/rules.yaml"}}, flatten.NewProperties(nil))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(plans) != 1 {
+			t.Fatalf("plans = %+v, want one", plans)
+		}
+		want := rootPlan{root: "loadbalance", name: "config", dataKey: "rules.yaml"}
+		if plans[0] != want {
+			t.Fatalf("plan = %+v, want %+v", plans[0], want)
+		}
 	})
 
-	t.Run("matching backend validates the rest of its config", func(t *testing.T) {
-		err := gs.Configure(func(app gs.App) {
-			app.Property(prefix+".backend", "k8s")
-			app.Property(prefix+".key.loadbalance", "missing-data-key")
-		}).Validate()
-		assert.Error(t, err).Matches(`must be <configmap>/<dataKey>`)
+	t.Run("app-name derives every root locator", func(t *testing.T) {
+		plans, err := planRoots(transportConfig{AppName: "order"}, flatten.NewProperties(nil))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(plans) != len(governanceRoots) {
+			t.Fatalf("plans = %d, want %d", len(plans), len(governanceRoots))
+		}
+		for _, pl := range plans {
+			wantName, wantKey, err := parseLocator(defaultKey("order", pl.root))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !pl.optional || pl.name != wantName || pl.dataKey != wantKey {
+				t.Fatalf("derived plan = %+v, want optional %s/%s", pl, wantName, wantKey)
+			}
+		}
 	})
 
-	t.Run("other backend skips without validating this config", func(t *testing.T) {
-		err := gs.Configure(func(app gs.App) {
-			app.Property(prefix+".backend", "other")
-			app.Property(prefix+".key.loadbalance", "missing-data-key")
-		}).Validate()
-		assert.Error(t, err).Nil()
+	t.Run("invalid locator is rejected", func(t *testing.T) {
+		_, err := planRoots(transportConfig{Key: locators{Loadbalance: "missing-data-key"}}, flatten.NewProperties(nil))
+		if err == nil || !strings.Contains(err.Error(), "must be <configmap>/<dataKey>") {
+			t.Fatalf("err = %v, want locator format error", err)
+		}
 	})
 
-	t.Run("other backend does not assemble", func(t *testing.T) {
-		err := gs.Configure(func(app gs.App) {
-			app.Property(prefix+".backend", "other")
-			app.Provide(func(*k8sHub) *backendProbe { return &backendProbe{} })
-		}).Validate()
-		assert.Error(t, err).Matches("no bean")
+	t.Run("unknown root is rejected", func(t *testing.T) {
+		_, err := planRoots(transportConfig{}, flatten.NewProperties(map[string]string{keyPrefix + ".bogus": "config/x"}))
+		if err == nil || !strings.Contains(err.Error(), "unknown root") {
+			t.Fatalf("err = %v, want unknown root", err)
+		}
 	})
 
-	t.Run("missing backend fails", func(t *testing.T) {
-		err := gs.Configure(func(app gs.App) {
-			app.Property(prefix+".key.loadbalance", "config/rules.yaml")
-		}).Validate()
-		assert.Error(t, err).Matches(`"spring.governance.source.backend" is required`)
+	t.Run("empty key is rejected", func(t *testing.T) {
+		_, err := planRoots(transportConfig{}, flatten.NewProperties(map[string]string{keyPrefix + ".loadbalance": ""}))
+		if err == nil || !strings.Contains(err.Error(), "empty key") {
+			t.Fatalf("err = %v, want empty key", err)
+		}
 	})
 
-	t.Run("empty backend fails", func(t *testing.T) {
-		err := gs.Configure(func(app gs.App) {
-			app.Property(prefix+".backend", "")
-			app.Property(prefix+".key.loadbalance", "config/rules.yaml")
-		}).Validate()
-		assert.Error(t, err).Matches(`"spring.governance.source.backend" is required`)
+	t.Run("no entry and no app-name fails", func(t *testing.T) {
+		_, err := planRoots(transportConfig{}, flatten.NewProperties(nil))
+		if err == nil || !strings.Contains(err.Error(), "neither") {
+			t.Fatalf("err = %v, want neither-entries error", err)
+		}
 	})
 }

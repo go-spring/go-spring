@@ -22,7 +22,10 @@ import (
 
 // The package's default [Observer] bean: an application that reports
 // pools through another system contributes its own Observer and takes
-// precedence.
+// precedence. It is named explicitly: admission registers its own default
+// observer, and both export as gs.PreStopper, so two beans called
+// NewOTelObserver would collide in a process that links the two.
 func init() {
-	gs.Provide(NewOTelObserver).Condition(gs.OnMissingBean[Observer]()).Caller(1)
+	gs.Provide(NewOTelObserver).As[Observer]().As[gs.PreStopper]().Name("connpool.observer").
+		Condition(gs.OnMissingBean[Observer]()).Caller(1)
 }

@@ -39,7 +39,7 @@ smoke 脚本拉起 etcd 与 Prometheus/Jaeger/Loki/Promtail，启动 provider �
   │ → tri://<host>:20000                     │
 ┌─┴──────────┐                        ┌──────┴─────┐
 │  provider  │◀───────── RPC ─────────│  consumer  │
-│ gs.Run()   │      Greet(name)       │  一次性调用 │
+│ smoke.Run │      Greet(name)       │  一次性调用 │
 │ :20000     │──────────────────────▶│  断言后退出 │
 └────────────┘       echo name        └────────────┘
 ```
@@ -60,8 +60,7 @@ starter/starter-dubbo/examples/observability-stack/
 ├── consumer/conf/dubbogo.yaml    # 应用名 + etcd 注册中心 + consumer metrics/tracing
 ├── docker/                  # 默认后端栈的 Prometheus 与 Promtail 配置
 ├── docker-compose.yml       # 默认栈:etcd + Prometheus + Jaeger + Loki + Promtail
-├── stacks/                  # 备选后端栈(collector 扇出、LGTM、Elastic)
-└── scripts/smoke-test.sh    # 冒烟脚本 [栈名]:起后端+provider,跑 consumer,断言后自动清理
+└── scripts/smoke-test.sh    # 冒烟脚本:起后端+provider,跑 consumer,断言后自动清理
 ```
 
 ## 如何生成
@@ -183,42 +182,10 @@ bash scripts/smoke-test.sh
 
 ## 后端栈
 
-应用只向 `127.0.0.1:4317` 说 OTLP、在 `:9090` 暴露 Prometheus、把 JSON 日志写到 `logs/`,
-所以后端管道可以随意替换而代码零改动。顶层 `docker-compose.yml` 是 classic 栈;另外三套
-在 `stacks/` 下,每套都是独立的 compose 工程:
-
-| # | 栈 | 管道 | Metrics | Traces | Logs | 看点 |
-|---|-------|----------|---------|--------|------|-----------|
-| **1** | 默认(`docker-compose.yml`) | 应用 → 后端**直连**(无 collector) | Prometheus(抓取) | Jaeger(OTLP) | Loki(Promtail) | 最常见的起点;每种信号一个后端 |
-| **2** | [`stacks/2-collector`](stacks/2-collector/) | 应用 → **OTel Collector** → 扇出 | Prometheus | Jaeger | Loki | 厂家中立的单一管道;埋点与后端解耦 |
-| **3** | [`stacks/3-lgtm`](stacks/3-lgtm/) | 应用 → OTel Collector → **LGTM** | Prometheus(exemplar) | **Tempo** | Loki | **关联**:Grafana 里 trace↔日志↔指标 exemplar 互相跳转 |
-| **5** | [`stacks/5-elastic`](stacks/5-elastic/) | 应用 → OTel Collector → **Elasticsearch** | Elasticsearch | Elasticsearch | Elasticsearch | 三种信号进同一个存储,在 Kibana 里看(OTel 原生,不用 Beats) |
-
-用别的栈代替默认栈——冒烟脚本接受栈名,跑同一套断言:
-
-```bash
-docker compose -f stacks/3-lgtm/docker-compose.yml -p triple-demo-lgtm up -d   # 手动
-bash scripts/smoke-test.sh 3-lgtm                                              # 一键
-```
-
-栈 5 镜像最重、预热要一分钟(冒烟脚本会等 Elasticsearch 就绪)。编号沿用当初调研时的编号:
-单 ClickHouse 存储(SigNoz/Uptrace 一类)与 VictoriaMetrics 是刻意没做的。
-
-### 各栈去哪儿看
-
-所有 UI 都在 `127.0.0.1`;服务名统一是应用的 `triple-demo`。
-
-- **2-collector** —— Prometheus http://127.0.0.1:9099(查
-  `dubbo_provider_requests_total`);Jaeger http://127.0.0.1:16686(服务
-  `triple-demo`);Grafana http://127.0.0.1:3000 → Explore → Loki →
-  `{service_name="triple-demo"}`(这里的日志由 collector 而不是 Promtail 送)。
-- **3-lgtm** —— Grafana http://127.0.0.1:3000 → Explore:Tempo 的 trace 链到
-  Loki(按 `trace_id` 过滤)和 Prometheus;Prometheus 面板开启 *Exemplars* 后点一个点
-  跳到 Tempo trace;Loki `{service_name="triple-demo"} | json` 把 `trace_id` 作为
-  派生字段链到 Tempo。
-- **5-elastic** —— Kibana http://127.0.0.1:5601 → *Discover* / *Observability*。
-  三种信号经 collector 的 `elasticsearch` exporter 进 Elasticsearch
-  (`logs-triple-demo`、`traces-triple-demo`、`metrics-triple-demo`)。
+本示例只带一套直连后端栈（`docker-compose.yml`）：Prometheus 抓取 provider 的
+`:9090`，Jaeger 直接接收 `:4317` 的 OTLP trace，Promtail 把 JSON 日志送到 Loki。
+其余真实后端栈（OTel Collector 扇出、LGTM、Elasticsearch）统一维护在
+[starter-otel/examples/observability-stack](../../../starter-otel/examples/observability-stack/)。
 
 ## 可观测
 

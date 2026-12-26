@@ -60,7 +60,12 @@ func init() {
 		starter.Claims("${spring.gorm}", "mysql"),
 		starter.Config[Config](),
 	)
-	gs.Module(gs.OnProperty("spring.gorm"), func(r gs.BeanProvider, p flatten.Storage) error {
+	// The bundled driver is a DEFAULT bean, not a nil fallback: it is
+	// registered unconditionally, and an entry picks another Driver by naming
+	// its bean in the ${driver} key.
+	gs.Provide(func() Driver { return DefaultDriver{} }).Name("DefaultDriver")
+
+	gs.Module(gs.OnProperty("spring.gorm"), func(ctx context.Context, r gs.BeanProvider, p flatten.Storage) error {
 		// Register one client per entry whose backend names mysql. The family
 		// prefix names the capability, so the implementation is a value of the
 		// entry and the bean is named by the instance alone.
@@ -69,13 +74,11 @@ func init() {
 			return err
 		}
 		for name, c := range claimed {
-			r.Provide(func(ctx *gs.ContextProvider, runtime *outbound.Runtime) (*gormcore.DB, error) {
-				spec, err := build(ctx.Context, c, runtime)
-				if err != nil {
-					return nil, err
-				}
-				return gormcore.NewDB(ctx.Context, spec, runtime, c.Ping)
-			}).Name(name).Destroy((*gormcore.DB).Destroy)
+			r.Provide(newClient,
+				gs.IndexArg(1, gs.ValueArg(name)),
+				gs.IndexArg(2, gs.ValueArg(c)),
+				gs.IndexArg(3, gs.TagArg(c.Driver)),
+			).Name(name).Destroy((*gormcore.DB).Destroy)
 
 			// Contribute a health indicator for this instance unless the user
 			// disabled it (health=false), injecting the bean just registered above
@@ -92,6 +95,26 @@ func init() {
 
 // tlsSeq makes each registered custom TLS config name unique.
 var tlsSeq atomic.Uint64
+
+// newClient is the gs entry for one configured instance: it dispatches to the
+// Driver bean the entry's ${driver} key selects (the bundled DefaultDriver
+// when unset), then runs the opt-in startup ping on the assembled DB.
+func newClient(ctx *gs.ContextProvider, name string, c Config, d Driver, runtime *outbound.Runtime) (*gormcore.DB, error) {
+	db, err := d.CreateClient(ctx.Context, name, c, runtime)
+	if err != nil {
+		return nil, err
+	}
+	if db == nil {
+		return nil, errutil.Explain(nil, "gorm: driver %s returned a nil db", name)
+	}
+	if c.Ping {
+		if err := gormcore.StartupPing(ctx.Context, db, c.PingTimeout); err != nil {
+			_ = db.Destroy()
+			return nil, errutil.Explain(err, "failed to create gorm client")
+		}
+	}
+	return db, nil
+}
 
 // build constructs the driver-specific dialector for a Config, handling TLS and
 // service-discovery routing, and returns the Spec [gormcore.NewDB] assembles.
@@ -122,25 +145,20 @@ func build(ctx context.Context, c Config, runtime *outbound.Runtime) (gormcore.S
 		return []log.Field{log.String("addr", c.Addr), log.String("db", c.DB)}
 	})
 
-	var tlsCloser func()
-
 	// Resolve the TLS DSN parameter. The shared TLS builder returns a fully
 	// materialized *tls.Config when TLS is enabled (empty CAFile falls back to
 	// the host's system root set; ServerName/InsecureSkipVerify honored), or
-	// (nil, nil) when disabled. Register the config with the driver under a
-	// unique name and reference it in the DSN as tls=<name>.
+	// (nil, nil) when disabled. The config is registered with the driver under
+	// a unique name, further down; the DSN refers to it as tls=<name>.
 	tlsCfg, err := c.TLS.BuildClient()
 	if err != nil {
 		log.Error(ctx, log.TagAppDef, err, "gorm mysql build TLS failed")
 		return gormcore.Spec{}, errutil.Explain(err, "gorm-mysql: build TLS")
 	}
+	var tlsName string
 	if tlsCfg != nil {
-		tlsName := fmt.Sprintf("gstls_%d", tlsSeq.Add(1))
-		if err := mysql.RegisterTLSConfig(tlsName, tlsCfg); err != nil {
-			return gormcore.Spec{}, err
-		}
+		tlsName = fmt.Sprintf("gstls_%d", tlsSeq.Add(1))
 		c.tlsParam = tlsName
-		tlsCloser = func() { mysql.DeregisterTLSConfig(tlsName) }
 	}
 
 	dsn := c.DSN()
@@ -159,16 +177,10 @@ func build(ctx context.Context, c Config, runtime *outbound.Runtime) (gormcore.S
 		picker, resolver, err = c.NewPickPool(ctx, runtime, service)
 		if err != nil {
 			log.Error(ctx, log.TagAppDef, err, "gorm mysql build discovery chain failed")
-			if tlsCloser != nil {
-				tlsCloser()
-			}
 			return gormcore.Spec{}, err
 		}
 		seedAddr, err = gormcore.SeedEndpoint(ctx, resolver, "gorm mysql", c.ServiceName)
 		if err != nil {
-			if tlsCloser != nil {
-				tlsCloser()
-			}
 			return gormcore.Spec{}, err
 		}
 
@@ -179,11 +191,25 @@ func build(ctx context.Context, c Config, runtime *outbound.Runtime) (gormcore.S
 		dc.Network = "tcp"
 		dc.Addr = seedAddr
 		dsn = dc.DSN()
-		parsed, perr := mysql.ParseDSN(dsn)
+	}
+
+	// Register the TLS config now that the steps above have succeeded. The
+	// driver's registry is process-wide, so a build that fails after this
+	// point has to undo it. Parsing the seed DSN is the one such step, and it
+	// does need the registration: it resolves the name in the DSN.
+	if tlsCfg != nil {
+		if err := mysql.RegisterTLSConfig(tlsName, tlsCfg); err != nil {
+			return gormcore.Spec{}, err
+		}
+	}
+
+	var parsed *mysql.Config
+	if useDiscovery {
+		var perr error
+		parsed, perr = mysql.ParseDSN(dsn)
 		if perr != nil {
-			if tlsCloser != nil {
-				tlsCloser()
-			}
+			// Deregistering a name that was never registered does nothing.
+			mysql.DeregisterTLSConfig(tlsName)
 			return gormcore.Spec{}, errutil.Explain(perr, "gorm mysql: parse seed DSN")
 		}
 		nd := &net.Dialer{}
@@ -205,8 +231,11 @@ func build(ctx context.Context, c Config, runtime *outbound.Runtime) (gormcore.S
 	}
 
 	closers := []func(){}
-	if tlsCloser != nil {
-		closers = append(closers, tlsCloser)
+	if tlsCfg != nil {
+		if err := mysql.RegisterTLSConfig(tlsName, tlsCfg); err != nil {
+			return gormcore.Spec{}, err
+		}
+		closers = append(closers, func() { mysql.DeregisterTLSConfig(tlsName) })
 	}
 	return gormcore.Spec{
 		Engine:       "mysql",

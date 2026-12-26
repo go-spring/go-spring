@@ -17,6 +17,8 @@
 package StarterDubbo
 
 import (
+	"context"
+
 	dubbo "dubbo.apache.org/dubbo-go/v3"
 	"dubbo.apache.org/dubbo-go/v3/client"
 	"go-spring.org/cloud/governance/dataplane/inbound"
@@ -51,7 +53,7 @@ func init() {
 	// process that only consumes has no server entry, and it still needs the
 	// instance and the client. A process with no dubbo configuration at all
 	// registers no beans.
-	gs.Module(gs.OnProperty("spring.dubbo"), func(r gs.BeanProvider, p flatten.Storage) error {
+	gs.Module(gs.OnProperty("spring.dubbo"), func(ctx context.Context, r gs.BeanProvider, p flatten.Storage) error {
 
 		r.Provide(newInstanceBundle, gs.TagArg("${spring.dubbo.global}")).Name("dubbo.bundle")
 
@@ -71,11 +73,11 @@ func init() {
 		// that never dials a typed stub never builds this bean either.
 		r.Provide(newClient).Name("dubbo.client")
 
-		// The `:=` default makes an absent table legal: a consumer-only process
-		// has no server entries and registers no server beans, instead of
-		// failing the bind. The gs.Server bean carries the family prefix so it
-		// cannot collide with another family's entry of the same name.
-		return conf.BindEach(p, "${spring.dubbo.server:=}", func(name string, c ServerConfig) error {
+		// A consumer-only process has no server entries and so registers no
+		// server beans: an absent table is no entries. The gs.Server bean
+		// carries the family prefix so it cannot collide with another family's
+		// entry of the same name.
+		return conf.BindEach(p, "${spring.dubbo.server}", func(name string, c ServerConfig) error {
 			r.Provide(newServer,
 				gs.IndexArg(1, gs.ValueArg(name)),
 				gs.IndexArg(2, gs.ValueArg(c)),

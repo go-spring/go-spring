@@ -168,33 +168,6 @@ func TestServiceRegistrarError(t *testing.T) {
 	waitTCP(t, instance.Addr)
 }
 
-// TestServerBeanNamed checks that the server is built by the Server bean that
-// carries the family's own name.
-func TestServerBeanNamed(t *testing.T) {
-	err := gs.Configure(func(app gs.App) {
-		app.Property("spring.go-zero-zrpc.addr", "127.0.0.1:0")
-		app.Provide(func() Server { return serverFunc(newEmptyInstance) }).Name("go-zero-zrpc")
-	}).Validate()
-	assert.That(t, err).Nil()
-}
-
-// TestServerBeanMissing checks that a process with no Server bean of the
-// family's name fails validation; a bean named something else does not count.
-func TestServerBeanMissing(t *testing.T) {
-	err := gs.Configure(func(app gs.App) {
-		app.Property("spring.go-zero-zrpc.addr", "127.0.0.1:0")
-		app.Provide(func() Server { return serverFunc(newEmptyInstance) }).Name("other")
-	}).Validate()
-	assert.Error(t, err).Matches("go-zero-zrpc")
-}
-
-// TestNoConfigNoBeans checks that a process with no go-zero-zrpc configuration
-// gets no server bean, so nothing is bound and nothing fails.
-func TestNoConfigNoBeans(t *testing.T) {
-	err := gs.Configure(func(app gs.App) {}).Validate()
-	assert.That(t, err).Nil()
-}
-
 // TestNewServer checks that the Server bean receives the family's name and
 // config, that the result is a ServerStarter carrying both, and that a nil
 // instance or an error from the bean is reported.
@@ -231,11 +204,6 @@ type serverFunc func(ctx context.Context, name string, config Config, runtime *i
 
 func (f serverFunc) Build(ctx context.Context, name string, config Config, runtime *inbound.Runtime) (*Instance, error) {
 	return f(ctx, name, config, runtime)
-}
-
-// newEmptyInstance is a serverFunc body that builds the standard assembly.
-func newEmptyInstance(_ context.Context, _ string, config Config, _ *inbound.Runtime) (*Instance, error) {
-	return NewInstance(config, nil, nil)
 }
 
 // TestServerAssembledFromServerBean checks that the application's Server bean

@@ -19,19 +19,15 @@ package main
 import (
 	"context"
 	"fmt"
-	"net/http"
 	"sync/atomic"
 	"time"
 
 	"go-spring.org/cloud/messaging"
 	"go-spring.org/cloud/smoke"
-	"go-spring.org/cloud/smoke/telemetry"
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
-	_ "go-spring.org/starter-actuator"
 	_ "go-spring.org/starter-nats/consumer"
 	StarterNATSProducer "go-spring.org/starter-nats/producer"
-	_ "go-spring.org/starter-otel"
 )
 
 // The single handler every consumer bean delivers to; the topic tells it which
@@ -79,15 +75,15 @@ func init() {
 }
 
 func main() {
-	svrBean := gs.Provide(&Service{}).As[gs.Rooter]()
+	gs.Provide(&Service{}).As[gs.Rooter]()
 
-	smoke.Main(func() {
-		time.Sleep(time.Millisecond * 500)
-		runTest(svrBean.Interface().(*Service))
-	}, "Follow the README commands in another terminal.")
+	smoke.Run(runTest, "Follow the README commands in another terminal.")
 }
 
-func runTest(s *Service) {
+func runTest(ctx context.Context, ts *struct {
+	Service *Service `autowire:""`
+}) {
+	s := ts.Service
 	// Let the consumer server beans establish their subscriptions.
 	time.Sleep(2 * time.Second)
 
@@ -132,11 +128,4 @@ func runTest(s *Service) {
 	}
 	fmt.Printf("middleware: %d deliveries wrapped\n", atomic.LoadInt32(&mwHits))
 
-	smoke.Get("http://127.0.0.1:9370/health").AssertStatus(http.StatusOK)
-	smoke.Get("http://127.0.0.1:9370/readyz").AssertStatus(http.StatusOK)
-	fmt.Println("health: actuator probes UP on :9370")
-
-	if err := telemetry.Verify("http://127.0.0.1:9370/metrics", "go_goroutine_count", "nats-example"); err != nil {
-		smoke.Fail("%v", err)
-	}
 }

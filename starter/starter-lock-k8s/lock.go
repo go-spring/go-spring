@@ -60,7 +60,6 @@ func newK8sLocker(ctx *gs.ContextProvider, c Config) (*k8sLocker, error) {
 		}
 	})
 
-	StarterK8s.UseGoSpringLogging()
 	client, err := StarterK8s.NewClientset(c.Settings)
 	if err != nil {
 		log.Error(ctx.Context, log.TagAppDef, err, "lock-k8s: build client failed")

@@ -14,28 +14,21 @@
  * limitations under the License.
  */
 
-// Command example is starter-kafka's example: publish/consume round-trip,
-// plus outbound rate-limit governance, actuator health probes, and OTel
-// always on with "otel" profile export to Jaeger.
+// Package main is starter-kafka's basic example: publish a message through the
+// messaging Publisher bean and consume it back through the consumer server.
+// Governance and observability each live in their own sibling example.
 package main
 
 import (
 	"context"
-	"errors"
 	"fmt"
-	"net/http"
 	"time"
 
-	"go-spring.org/cloud/governance/dataplane/outbound/chain"
 	"go-spring.org/cloud/messaging"
 	"go-spring.org/cloud/smoke"
-	"go-spring.org/cloud/smoke/telemetry"
-	"go-spring.org/log"
 	"go-spring.org/spring/gs"
-	_ "go-spring.org/starter-actuator"
 	_ "go-spring.org/starter-kafka/consumer"
 	_ "go-spring.org/starter-kafka/producer"
-	_ "go-spring.org/starter-otel"
 )
 
 const topic = "hello"
@@ -61,16 +54,16 @@ func init() {
 }
 
 func main() {
-	svrBean := gs.Provide(&Service{}).As[gs.Rooter]()
+	gs.Provide(&Service{}).As[gs.Rooter]()
 
-	smoke.Main(func() {
-		time.Sleep(500 * time.Millisecond)
-		runTest(svrBean.Interface().(*Service))
-	}, "curl http://127.0.0.1:9370/readyz")
+	smoke.Run(runTest, "the publish/consume smoke runs once on startup and exits.")
 }
 
-func runTest(s *Service) {
-	ctx, cancel := context.WithTimeout(log.RootFields(), 20*time.Second)
+func runTest(ctx context.Context, ts *struct {
+	Service *Service `autowire:""`
+}) {
+	s := ts.Service
+	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
 
 	// Let consumer group assignment settle before publishing.
@@ -87,39 +80,5 @@ func runTest(s *Service) {
 		fmt.Printf("kafka: publish/consume %q OK\n", body)
 	case <-ctx.Done():
 		smoke.Fail("consume timed out: %v", ctx.Err())
-	}
-
-	// Burst trips the rate limit on kafka:127.0.0.1:9092 in conf/ratelimit.properties.
-	var admitted, rejected int
-	for range 15 {
-		err := s.Pub.Publish(ctx, topic, &messaging.Message{Payload: []byte("burst")})
-		switch {
-		case err == nil:
-			admitted++
-		case errors.Is(err, chain.ErrRateLimited):
-			rejected++
-		default:
-			smoke.Fail("governance publish: %v", err)
-		}
-	}
-	if rejected == 0 {
-		smoke.Fail("rate limit ineffective: admitted=%d rejected=%d", admitted, rejected)
-	}
-	fmt.Printf("governance: rate limit admitted=%d rejected=%d\n", admitted+1, rejected)
-
-	health()
-	observability()
-}
-
-func health() {
-	const base = "http://127.0.0.1:9370"
-	smoke.Get(base + "/health").AssertStatus(http.StatusOK)
-	smoke.Get(base + "/readyz").AssertStatus(http.StatusOK)
-	fmt.Println("health: actuator probes UP (kafka health.Indicator aggregated)")
-}
-
-func observability() {
-	if err := telemetry.Verify("http://127.0.0.1:9370/metrics", "go_goroutine_count", "kafka-example"); err != nil {
-		smoke.Fail("%v", err)
 	}
 }

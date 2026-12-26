@@ -35,6 +35,8 @@
 package StarterLuohua
 
 import (
+	"context"
+
 	"go-spring.org/cloud/cache"
 	"go-spring.org/cloud/governance/dataplane/outbound/loadbalance"
 	"go-spring.org/cloud/lock"
@@ -52,7 +54,7 @@ import (
 func init() {
 	// Armed by any spring.luohua.* key (OnProperty is a prefix check); Enabled
 	// (default true) is the master switch inside.
-	gs.Module(gs.OnProperty("spring.luohua"), func(r gs.BeanProvider, p flatten.Storage) error {
+	gs.Module(gs.OnProperty("spring.luohua"), func(ctx context.Context, r gs.BeanProvider, p flatten.Storage) error {
 		var c Config
 		if err := conf.Bind(p, &c, "${spring.luohua:=}"); err != nil {
 			return err
@@ -60,7 +62,7 @@ func init() {
 		if !c.Enabled {
 			return nil
 		}
-		log.Info(log.RootFields(), tagAppLuohua, "luohua baseline armed")
+		log.Info(ctx, tagAppLuohua, "luohua baseline armed")
 		return apply(r, c)
 	})
 }
@@ -120,7 +122,7 @@ func init() {
 	// Armed by any spring.luohua.identity.* key; the secret is required, so a
 	// half-configured identity fails startup loudly instead of silently issuing
 	// nothing.
-	gs.Module(gs.OnProperty("spring.luohua.identity"), func(r gs.BeanProvider, p flatten.Storage) error {
+	gs.Module(gs.OnProperty("spring.luohua.identity"), func(ctx context.Context, r gs.BeanProvider, p flatten.Storage) error {
 		if off, err := disabled(p); err != nil {
 			return err
 		} else if off {
@@ -149,7 +151,7 @@ func init() {
 	// Armed by any spring.luohua.i18n.* key. The catalog is a default: if the
 	// application registers its own i18n.MessageSource, OnMissingBean steps
 	// luohua's aside rather than competing.
-	gs.Module(gs.OnProperty("spring.luohua.i18n"), func(r gs.BeanProvider, p flatten.Storage) error {
+	gs.Module(gs.OnProperty("spring.luohua.i18n"), func(ctx context.Context, r gs.BeanProvider, p flatten.Storage) error {
 		if off, err := disabled(p); err != nil {
 			return err
 		} else if off {
@@ -183,7 +185,7 @@ func init() {
 	// the master Enabled. The default rides the same OnMissingBean step-aside as
 	// identity/i18n: consumers autowire lock.Locker and get luohua's baseline
 	// only while no backend starter provides its own bean.
-	gs.Module(gs.OnProperty("spring.luohua.lock"), func(r gs.BeanProvider, p flatten.Storage) error {
+	gs.Module(gs.OnProperty("spring.luohua.lock"), func(ctx context.Context, r gs.BeanProvider, p flatten.Storage) error {
 		if off, err := disabled(p); err != nil {
 			return err
 		} else if off {

@@ -19,6 +19,7 @@ package StarterNeo4j
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 
 	"go-spring.org/cloud/discovery"
@@ -108,4 +109,13 @@ func TestResolveSeedEligibility(t *testing.T) {
 		return nil, errors.New("registry down")
 	}, "graph")
 	assert.Error(t, err).NotNil()
+}
+
+func TestValidateErrorRedactsURI(t *testing.T) {
+	err := (Config{
+		URI:        "neo4j://u:secret@host:bad",
+		Addressing: discovery.Addressing{ServiceName: "graph"},
+	}).Validate()
+	assert.Error(t, err).NotNil()
+	assert.That(t, strings.Contains(err.Error(), "secret")).False()
 }

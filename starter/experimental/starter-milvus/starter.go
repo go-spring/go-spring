@@ -23,18 +23,26 @@ import (
 	"go-spring.org/cloud/governance/dataplane/outbound"
 	"go-spring.org/spring/conf"
 	"go-spring.org/spring/gs"
+	"go-spring.org/spring/starter"
 	"go-spring.org/stdlib/errutil"
 	"go-spring.org/stdlib/flatten"
 )
 
 func init() {
+	// Component declares what this starter contributes.
+	starter.Component("milvus",
+		starter.Kind("milvus"),
+		starter.Claims("${spring.milvus}", ""),
+		starter.Config[Config](),
+	)
+
 	// Register one Milvus client per entry under "${spring.milvus}". The prefix
 	// names the implementation, so no `backend` discriminator is needed: every
-	// entry is an instance. A gs.Module (rather than gs.Group) is used so each
+	// entry is an instance. A gs.Module is used so each
 	// instance's *Client bean can be paired with a health.Indicator registered
 	// under the same name — and to attach the file:line of this registration to
 	// the bean for diagnostics.
-	gs.Module(gs.OnProperty("spring.milvus"), func(r gs.BeanProvider, p flatten.Storage) error {
+	gs.Module(gs.OnProperty("spring.milvus"), func(ctx context.Context, r gs.BeanProvider, p flatten.Storage) error {
 		return conf.BindEach(p, "${spring.milvus}", func(name string, c Config) error {
 			r.Provide(newClient,
 				gs.IndexArg(1, gs.ValueArg(c)),

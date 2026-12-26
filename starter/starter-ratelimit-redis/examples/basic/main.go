@@ -20,7 +20,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"time"
 
@@ -84,15 +83,16 @@ func serve(exec chain.Executor) http.HandlerFunc {
 }
 
 func main() {
-	smoke.Main(func() {
-		time.Sleep(500 * time.Millisecond)
-		runTest()
-	}, "Try: curl http://127.0.0.1:9090/a/ && curl http://127.0.0.1:9090/b/")
+	smoke.Run(runTest, "Try: curl http://127.0.0.1:9090/a/ && curl http://127.0.0.1:9090/b/")
 }
 
-const base = "http://127.0.0.1:9090"
+// The parameter is what the self-test is given: the address the http entry
+// (spring.http.api) listens on.
+func runTest(ctx context.Context, ts *struct {
+	Addr string `value:"${spring.http.api.addr}"`
+}) {
+	base := "http://" + ts.Addr
 
-func runTest() {
 	// Feature 1: shared budget across "replicas". Ten alternating requests
 	// against A and B: exactly `burst` pass in total, the rest get 429 — the
 	// counter state lives in Redis, not behind either handler.
@@ -102,7 +102,7 @@ func runTest() {
 		if i%2 == 1 {
 			path = "/b/"
 		}
-		if status(path) == http.StatusOK {
+		if smoke.Get(base+path).Status == http.StatusOK {
 			pass++
 		} else {
 			limited++
@@ -122,7 +122,7 @@ func runTest() {
 		if i%2 == 1 {
 			path = "/b/"
 		}
-		if status(path) == http.StatusOK {
+		if smoke.Get(base+path).Status == http.StatusOK {
 			pass++
 		}
 	}
@@ -132,15 +132,4 @@ func runTest() {
 	fmt.Printf("Continuous refill at rate=%v/s: %d of %d re-allowed: OK\n", rate, pass, burst)
 
 	fmt.Println("starter-ratelimit-redis smoke test passed")
-}
-
-// status sends one GET to path and returns the HTTP status code.
-func status(path string) int {
-	resp, err := http.Get(base + path)
-	if err != nil {
-		smoke.Fail("GET %s: %v", path, err)
-	}
-	defer func() { _ = resp.Body.Close() }()
-	_, _ = io.Copy(io.Discard, resp.Body)
-	return resp.StatusCode
 }

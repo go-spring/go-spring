@@ -505,7 +505,7 @@ func (t *task) dispatch(ctx context.Context, scheduled time.Time) {
 		if t.running {
 			if t.queued {
 				t.mu.Unlock()
-				recordSkip(scheduled, t.job.name, "policy", nil, t.obs)
+				recordSkip(ctx, scheduled, t.job.name, "policy", nil, t.obs)
 				return
 			}
 			t.queued, t.queuedAt = true, scheduled
@@ -532,7 +532,7 @@ func (t *task) dispatch(ctx context.Context, scheduled time.Time) {
 		t.mu.Lock()
 		if t.running {
 			t.mu.Unlock()
-			recordSkip(scheduled, t.job.name, "policy", nil, t.obs)
+			recordSkip(ctx, scheduled, t.job.name, "policy", nil, t.obs)
 			return
 		}
 		t.running = true
@@ -602,12 +602,12 @@ func (t *task) runOnce(parent context.Context, scheduled time.Time) {
 		}
 		l, ok, err := t.opts.Locker.TryAcquire(ctx, key, opts...)
 		if err != nil {
-			recordSkip(scheduled, t.job.name, "lock", err, t.obs)
+			recordSkip(ctx, scheduled, t.job.name, "lock", err, t.obs)
 			return
 		}
 		if !ok {
 			// Another replica holds the lock; this replica skips this fire.
-			recordSkip(scheduled, t.job.name, "lock", nil, t.obs)
+			recordSkip(ctx, scheduled, t.job.name, "lock", nil, t.obs)
 			return
 		}
 		// An unlock failure is not the run's outcome (the run already finished
@@ -629,7 +629,9 @@ func (t *task) runOnce(parent context.Context, scheduled time.Time) {
 	finish := time.Now()
 	endRun(span, err)
 	if t.obs != nil {
-		t.obs.Run(log.RootFields(), t.job.name, statusOfRun(err),
+		// The run's context, without its cancellation: a run cut short by its
+		// own timeout still reports, under the trace_id it ran with.
+		t.obs.Run(context.WithoutCancel(ctx), t.job.name, statusOfRun(err),
 			finish.Sub(start), start.Sub(scheduled))
 	}
 
@@ -637,7 +639,7 @@ func (t *task) runOnce(parent context.Context, scheduled time.Time) {
 	t.lastCompletion = finish
 	t.mu.Unlock()
 
-	recordLog(event{
+	recordLog(context.WithoutCancel(ctx), event{
 		Name:      t.job.name,
 		Scheduled: scheduled,
 		Start:     start,

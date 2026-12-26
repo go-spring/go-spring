@@ -39,6 +39,7 @@ import (
 	"go-spring.org/spring/gs"
 	"go-spring.org/stdlib/errutil"
 	"go-spring.org/stdlib/flatten"
+	"go-spring.org/stdlib/netutil"
 	"go-spring.org/stdlib/randutil"
 )
 
@@ -135,31 +136,17 @@ type configSource struct {
 	format    string
 }
 
-// redactSource masks the secret query parameter of a source string so the
+// redactSource masks credentials in a source string so the
 // remainder is safe to print. Everything user-visible — parse errors, log
 // fields — must carry the redacted form; the raw form never reaches output.
-func redactSource(source string) string {
-	i := strings.Index(source, "?")
-	if i < 0 {
-		return source
-	}
-	q := strings.Split(source[i+1:], "&")
-	kept := q[:0]
-	for _, kv := range q {
-		if strings.HasPrefix(kv, "secret=") {
-			kv = "secret=***"
-		}
-		kept = append(kept, kv)
-	}
-	return source[:i+1] + strings.Join(kept, "&")
-}
+func redactSource(source string) string { return netutil.RedactURL(source) }
 
 // parseSource parses a source of the form
 // <host>:<port>/<namespace>?appId=..&cluster=..&secret=..&format=..
 func parseSource(source string) (configSource, error) {
 	u, err := url.Parse("apollo://" + source)
 	if err != nil {
-		return configSource{}, errutil.Explain(err, "invalid apollo source %q", redactSource(source))
+		return configSource{}, errutil.Explain(netutil.RedactURLInError(err, "apollo://"+source), "invalid apollo source %q", redactSource(source))
 	}
 	if u.Host == "" {
 		return configSource{}, errutil.Explain(nil, "missing apollo server address in %q", redactSource(source))
@@ -375,9 +362,7 @@ func (l *apolloListener) OnChange(ev *agstorage.ChangeEvent) {
 		log.String("trace_id", randutil.Hex(16)),
 		log.String("namespace", ev.Namespace))
 	log.Info(ctx, starterTag, "apollo namespace changed, triggering refresh")
-	err := obsconf.Refresh(ctx, func(ctx context.Context) error {
-		return gs.RefreshProperties(ctx)
-	})
+	err := obsconf.Refresh(ctx, gs.RefreshProperties)
 	l.tracker.Triggered(l.source, err)
 }
 

@@ -127,7 +127,7 @@ smoke_wait_healthy() {
 # (a crash-restart test) can catch the status with "|| rc=$?".
 #
 # The example is built and run as a binary rather than through "go run": the
-# examples exit by sending themselves SIGTERM (smoke.Main), which gs turns
+# examples exit by sending themselves SIGTERM (smoke.Run), which gs turns
 # into a graceful exit 0 — but "go run" intermittently reports that as
 # "signal: terminated" and exits 1, failing the smoke test on a passing run.
 smoke_run_go_example() {

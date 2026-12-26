@@ -33,33 +33,34 @@ func init() {
 		starter.Claims("${spring.actuator}", ""),
 		starter.Config[Config](),
 	)
+
+	// The actuator and every endpoint it serves hang on the same two keys.
+	// spring.actuator.enabled defaults to on (the switch opts OUT), while
+	// spring.actuator.addr must still be set (the address opts IN). Both must
+	// hold.
+	actuatorOn := gs.And(
+		gs.OnProperty("spring.actuator.enabled").HavingValue("true").MatchIfMissing(),
+		gs.OnProperty("spring.actuator.addr"),
+	)
+
 	// Serve the component catalog on the management port. It reads the
 	// process-wide starter registry, so every starter that declares a
 	// starter.Component declaration is listed with no per-component wiring.
 	gs.Provide(func() *endpoint.Endpoint {
 		return &endpoint.Endpoint{Pattern: "GET /components", Handler: components.NewHandler()}
-	}).Name("actuator.components").Condition(gs.And(
-		gs.OnProperty("spring.actuator.enabled").HavingValue("true").MatchIfMissing(),
-		gs.OnProperty("spring.actuator.addr"),
-	))
+	}).Name("actuator.components").Condition(actuatorOn)
 
 	// Serve every linked control-plane root's convergence state. Each root
 	// exports its center as source.Reporter; a process with no governance root
 	// answers an empty list.
 	gs.Provide(func(reporters []source.Reporter) *endpoint.Endpoint {
 		return &endpoint.Endpoint{Pattern: "GET /governance", Handler: governance.NewHandler(reporters)}
-	}, gs.TagArg("?")).Name("actuator.governance").Condition(gs.And(
-		gs.OnProperty("spring.actuator.enabled").HavingValue("true").MatchIfMissing(),
-		gs.OnProperty("spring.actuator.addr"),
-	))
+	}, gs.TagArg("?")).Name("actuator.governance").Condition(actuatorOn)
 
 	// The governance roots report through source.Reporter. Adapt all of them
 	// once here, so a root starter does not need a second projection bean and
 	// /refresh lists the same roots as /governance.
-	gs.Provide(governanceRefreshReporter, gs.TagArg("?")).Name("actuator.governanceRefreshReporter").Condition(gs.And(
-		gs.OnProperty("spring.actuator.enabled").HavingValue("true").MatchIfMissing(),
-		gs.OnProperty("spring.actuator.addr"),
-	))
+	gs.Provide(governanceRefreshReporter, gs.TagArg("?")).Name("actuator.governanceRefreshReporter").Condition(actuatorOn)
 
 	// Serve every dynamically refreshed item's effective version — the config
 	// sources and the governance roots side by side — plus the last refresh
@@ -68,27 +69,18 @@ func init() {
 	// source.Reporter above. A process with none answers an empty list.
 	gs.Provide(func(reporters []refresh.Reporter) *endpoint.Endpoint {
 		return &endpoint.Endpoint{Pattern: "GET /refresh", Handler: refresh.NewHandler(reporters)}
-	}, gs.TagArg("?")).Name("actuator.refresh").Condition(gs.And(
-		gs.OnProperty("spring.actuator.enabled").HavingValue("true").MatchIfMissing(),
-		gs.OnProperty("spring.actuator.addr"),
-	))
+	}, gs.TagArg("?")).Name("actuator.refresh").Condition(actuatorOn)
 
 	// Register the actuator as a gs.Server under a distinct name so it coexists
 	// with the application's main HTTP server (which also exports gs.Server).
-	// The starter convention: spring.actuator.enabled defaults to on (the
-	// switch opts OUT), while spring.actuator.addr must still be set — the
-	// address opts IN. Both must hold.
 	gs.Provide(NewServer,
 		gs.IndexArg(0, gs.TagArg("${spring.actuator}")),
 		gs.IndexArg(1, gs.TagArg("?")),
 		gs.IndexArg(2, gs.TagArg("?")),
 	).
 		Name("actuator").
-		Condition(gs.And(
-			gs.OnProperty("spring.actuator.enabled").HavingValue("true").MatchIfMissing(),
-			gs.OnProperty("spring.actuator.addr"),
-		)).
-		As[gs.Server]()
+		Condition(actuatorOn).
+		As[gs.Server]().As[gs.PreStopper]()
 }
 
 // governanceRefreshReporter projects every control-plane root's source report

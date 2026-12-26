@@ -16,7 +16,7 @@ No collector or docker is needed: traces go to stdout and metrics are scraped in
 It sends a W3C `traceparent` and requires the response to carry one with the same trace id and a
 new span id (the server continued the caller's trace with a child span); it then makes more
 requests and requires the `/metrics` text on the ops port to count them under the route label.
-`check.sh` requires the `SMOKE OK` marker, then requires the exported server spans in the
+`check.sh` requires a zero exit, then requires the exported server spans in the
 output — four, the first with the caller's trace as its parent — and confirms both ports were
 released.
 
@@ -95,6 +95,6 @@ Press Ctrl+C to stop the service after verification.
 ```
 
 `check.sh` builds and runs the example through `scripts/smoke/lib.sh`. The example self-asserts
-every feature above with `smoke.Main` and prints `SMOKE OK` at the end; `check.sh` requires that
-marker and the exported spans, then verifies that ports 8055 and 9985 no longer accept
+every feature above with `smoke.Run` and prints `SMOKE OK` at the end; `check.sh` requires a
+zero exit and the exported spans, then verifies that ports 8055 and 9985 no longer accept
 connections after the graceful exit. Exit code 0 means pass. No collector or docker is needed.

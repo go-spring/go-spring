@@ -186,9 +186,10 @@ func statusOf(ev event) string {
 // recordLog writes the per-fire access line. The status drives the level: a
 // panic or a failed run at Error, an ordinary fire — and a swallowed one, which
 // is routine under multi-replica de-duplication — at Debug.
-func recordLog(ev event) {
+// ctx is the fire's context; it carries the trace_id startRun gave the run,
+// so the access line and the run's own logs can be read together.
+func recordLog(ctx context.Context, ev event) {
 	status := statusOf(ev)
-	ctx := log.RootFields()
 	fields := []log.Field{
 		log.String("job", ev.Name),
 		log.String("status", status),
@@ -216,11 +217,11 @@ func recordLog(ev event) {
 // recordSkip reports a fire that did not run, with reason "policy" or "lock".
 // err is the failure that prevented the run (a lock acquisition error), nil
 // when the fire was simply dropped.
-func recordSkip(scheduled time.Time, name, reason string, err error, obs Observer) {
+func recordSkip(ctx context.Context, scheduled time.Time, name, reason string, err error, obs Observer) {
 	if obs != nil {
-		obs.Skipped(log.RootFields(), name, reason)
+		obs.Skipped(ctx, name, reason)
 	}
-	recordLog(event{Name: name, Scheduled: scheduled, Skipped: true, Reason: reason, Err: err})
+	recordLog(ctx, event{Name: name, Scheduled: scheduled, Skipped: true, Reason: reason, Err: err})
 }
 
 // ms renders a duration the way the other domain packages' access logs do, so

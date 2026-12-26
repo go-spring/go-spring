@@ -44,8 +44,8 @@ curl http://127.0.0.1:8003/echo/hertz
 ./check.sh
 ```
 
-`check.sh` 通过 `scripts/smoke/lib.sh` 构建并运行示例。示例用 `smoke.Main` 请求两条路由，断言全部通过后打印
-`SMOKE OK`；`check.sh` 要求这个标记，然后确认 8003 端口不再接受连接。退出码 0 表示通过。不需要任何外部服务。
+`check.sh` 通过 `scripts/smoke/lib.sh` 构建并运行示例。示例用 `smoke.Run` 请求两条路由，断言全部通过后打印
+`SMOKE OK`；`check.sh` 要求退出码为 0，然后确认 8003 端口不再接受连接。退出码 0 表示通过。不需要任何外部服务。
 
 ## 接下来看什么
 

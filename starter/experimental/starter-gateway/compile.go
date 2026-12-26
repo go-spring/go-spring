@@ -36,14 +36,15 @@ import (
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	"go-spring.org/stdlib/errutil"
+	"go-spring.org/stdlib/netutil"
 )
 
 // FilterWrapper is the seam a bean-backed filter (lua, and jwt-auth's escape
-// hatch) satisfies: any Wrap(next) middleware — e.g. starter-lua-filter's
-// Filter. An application exports such a bean as gateway.FilterWrapper with a
-// name and references it by that name in a route's filter list (e.g.
-// filters=lua(myFilter)). The gateway stays fully decoupled from those
-// modules — it only depends on this one-method interface.
+// hatch) satisfies: any Wrap(next) middleware — e.g. this module's
+// luafilter.Filter. An application exports such a bean as gateway.FilterWrapper
+// with a name and references it by that name in a route's filter list (e.g.
+// filters=lua(myFilter)). The gateway core depends on this one-method
+// interface only, never on the filter behind it.
 //
 // jwt-auth(<name>) additionally accepts a security.TokenValidator bean under
 // that name (what starter-oauth2-resourceserver or starter-luohua contribute),
@@ -566,7 +567,7 @@ func parseUpstream(target, disc string) (*Upstream, error) {
 	}
 	u, err := url.Parse(target)
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
-		return nil, &parseError{what: "upstream target (want lb://name or http(s)://host)", token: target}
+		return nil, &parseError{what: "upstream target (want lb://name or http(s)://host)", token: netutil.RedactURL(target)}
 	}
 	return &Upstream{URL: u}, nil
 }

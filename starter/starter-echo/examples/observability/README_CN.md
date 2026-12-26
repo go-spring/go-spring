@@ -12,7 +12,7 @@
 
 `check.sh` 在进程内运行示例，示例从外部断言两种信号。它发送一个 W3C `traceparent`，要求响应带上
 trace id 相同、span id 全新的 `traceparent`（server 用子 span 延续了调用方的链路）；然后再发几个请求，
-要求运维端口上的 `/metrics` 文本在路由标签下计数。`check.sh` 要求 `SMOKE OK` marker，接着要求输出里
+要求运维端口上的 `/metrics` 文本在路由标签下计数。`check.sh` 要求退出码为 0，接着要求输出里
 有导出的 server span——四条，第一条以调用方的 trace 为父——最后确认两个端口都已释放。
 
 ## 功能
@@ -102,7 +102,7 @@ curl -s http://127.0.0.1:9984/metrics | grep http_server_request_duration_second
 ./check.sh
 ```
 
-`check.sh` 通过 `scripts/smoke/lib.sh` 构建并运行示例。示例用 `smoke.Main` 自断言链路传播和指标，
-最后打印 `SMOKE OK`；`check.sh` 要求这个 marker，接着要求输出里有导出的 server span——应用读不到
+`check.sh` 通过 `scripts/smoke/lib.sh` 构建并运行示例。示例用 `smoke.Run` 自断言链路传播和指标，
+最后打印 `SMOKE OK`；`check.sh` 要求退出码为 0，接着要求输出里有导出的 server span——应用读不到
 自己的 stdout——并确认优雅退出后 8042 和 9984 端口不再接受连接。退出码 0 表示通过。不需要任何外部
 服务。

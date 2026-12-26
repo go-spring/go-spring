@@ -123,35 +123,6 @@ func (s *AppStarter) startApp() error {
 	return nil
 }
 
-// Validate creates a new application and verifies its wiring graph without
-// constructing beans or starting servers. It is the package-level counterpart
-// of [Configure]...Validate(), used from a test to check the package's global
-// wiring in milliseconds.
-//
-// Validate is one-shot: it is a preflight for [Run], not a step in front of it.
-// Do not call Run on the same process/AppStarter afterwards — the validation
-// pass already claimed the graph.
-func Validate() error {
-	return newApp().Validate()
-}
-
-// Validate applies the configured properties/beans and verifies the wiring
-// graph without constructing beans or starting servers. Config files are loaded
-// exactly as [AppStarter.Run] would load them, so conditions and bindings see
-// the same values; no constructor, Init callback, Runner or Server runs.
-//
-// A Validate error covers the graph only: missing or ambiguous beans, cycles,
-// unknown configuration keys and unmet conditions. A constructor that fails at
-// runtime (connection refused, invalid credential) is outside its boundary.
-func (s *AppStarter) Validate() error {
-	if s.cfg != nil {
-		s.cfg(s.app)
-	}
-	s.app.Provide(&ContextProvider{Context: s.app.Context()})
-	defer conf.CloseProviders()
-	return s.app.Validate()
-}
-
 // Run creates and starts a new application using default settings.
 // Blocks until termination signal is received (SIGINT/SIGTERM).
 func Run() {
@@ -201,14 +172,30 @@ func (s *AppStarter) teardown() {
 // failed start can be observed from a test instead of ending it.
 var exit = os.Exit
 
+// testError reports to the test that the application failed. It is a variable
+// for the same reason as exit: what RunTest does with a server failure can be
+// observed from a test instead of failing it.
+var testError = func(t *testing.T, err error) { t.Error(err) }
+
 // Run starts the application, applies configuration, and waits for
 // termination signals (e.g., SIGTERM, Ctrl+C) to trigger a graceful shutdown.
 //
-// It does not return: a start failure exits the process with status 1, after
-// the teardown a graceful shutdown would run. Logging the error alone is not
-// enough — the exit status is what a shell, a smoke script and an orchestrator
-// read, and returning normally would report a process that never served as a
-// success.
+// Run has no callback for "the application is up, take over from here", and
+// that is deliberate: the entry points stay few. Such a callback would not
+// save the wait either. Servers start in goroutines of their own and some
+// report readiness before they bind their port, so code that has to act on a
+// running server waits on its own terms either way. A program that needs to
+// do something after startup waits by itself and then asks for the shutdown —
+// cloud/smoke.Run does this with a fixed delay, the example's test, and a
+// SIGTERM to its own process. A gs.Runner is not the place for it: runners
+// finish before the servers start.
+//
+// It does not return: a failed start, or a server that fails once the
+// application is ready, exits the process with status 1, after the teardown a
+// graceful shutdown would run. Logging the error alone is not enough — the
+// exit status is what a shell, a smoke script and an orchestrator read, and a
+// zero status would report a process that never served, or stopped serving,
+// as a success.
 func (s *AppStarter) Run() {
 	code := 0
 	defer func() {
@@ -233,25 +220,26 @@ func (s *AppStarter) Run() {
 		signal.Stop(ch)
 		close(ch)
 		log.Info(ctx, log.TagAppDef, "received signal", log.Any("sig", sig))
-		s.app.ShutDown()
+		s.app.ShutDown(nil)
 	}, goutil.InheritCancel)
 
 	// Wait for shutdown to complete
 	// Blocks until all servers have stopped and cleanup is done
 	s.app.WaitForShutdown()
+
+	// A server failure after readiness ends the application through the same
+	// shutdown as a signal; the cause is what tells the two apart.
+	if err := s.app.Err(); err != nil {
+		code = 1
+	}
 }
 
-// RunTest runs a test function using a new application instance.
-// Convenience wrapper that creates a fresh AppStarter for testing.
-//
-// Parameters:
-//   - t: Testing.T instance for test reporting and failure handling
-//   - f: Test function accepting exactly one pointer-to-struct argument
-//
-// Requirements:
-//   - Test function signature: func(*TestStruct)
-//   - TestStruct fields can use autowire/value tags for injection
-//   - Struct is registered as root bean with full dependency injection
+// RunTest runs a test function against a new application, wiring it leniently.
+// It creates the object the test function takes — one pointer to a struct —
+// registers it as a root bean so the container injects its fields, starts the
+// application, calls the test function with the object, and shuts the
+// application down. The test fails when the application fails to start or a
+// server fails while the test runs.
 //
 // Example:
 //
@@ -264,14 +252,49 @@ func (s *AppStarter) Run() {
 //	        assert.NotNil(t, result)
 //	    })
 //	}
+//
+// # Lenient wiring
+//
+// RunTest sets spring.force-autowire-is-nullable, which loosens the wiring of
+// the whole assembly in two ways. Run never sets it, so production is not
+// affected.
+//
+//   - A required dependency that has no bean keeps its zero value instead of
+//     failing the wiring. What is not registered, or was dropped by a
+//     condition, arrives as nil.
+//   - A bean whose constructor fails is kept as its zero value and counted as
+//     wired. The error is a "construct bean failed" warning in the log.
+//
+// This is deliberate. A struct often has to require a dependency, because in
+// production a missing one must stop the application from starting, so it
+// cannot tag the field "?". In a unit test that dependency may be missing or
+// impossible to build — a client that needs real infrastructure — while the
+// code under test never touches it. The test cannot edit the struct's tags, so
+// RunTest relaxes the assembly for it.
+//
+// What a test has to keep in mind:
+//
+//   - nil means "not registered" or "failed to build". The log tells which.
+//   - A test asserting that a bean is absent passes for either reason. To
+//     prove that its construction was rejected, check for the warning or
+//     switch leniency off.
+//   - A forgotten "?" cannot be noticed here.
+//   - The application collects every Runner, Server and PreStopper bean
+//     regardless of what the test asks for, and their construction failures
+//     are swallowed the same way.
+//
+// To wire a test the way production does, set the property back before
+// RunTest:
+//
+//	gs.Configure(func(app gs.App) {
+//		app.Property("spring.force-autowire-is-nullable", "false")
+//	}).RunTest(t, func(ts *struct { ... }) { ... })
 func RunTest(t *testing.T, f any) {
 	newApp().RunTest(t, f)
 }
 
-// RunTest runs a user-defined test function with an auto-created test object.
-// It extracts the test object type from the test function parameter, creates
-// the test object, registers it as a root bean, initializes the application,
-// starts the application, executes the test, and ensures graceful shutdown.
+// RunTest is [RunTest] on a configured application. See that function for the
+// lenient wiring it turns on and for how to switch it off.
 func (s *AppStarter) RunTest(t *testing.T, f any) {
 	defer s.teardown()
 
@@ -285,7 +308,7 @@ func (s *AppStarter) RunTest(t *testing.T, f any) {
 	// Register the root bean
 	s.app.Provide(obj.Interface()).As[Rooter]()
 
-	// Force autowire to be nullable
+	// Lenient wiring, for the reasons given on [RunTest].
 	s.app.Property("spring.force-autowire-is-nullable", "true")
 
 	if err := s.startApp(); err != nil {
@@ -293,9 +316,15 @@ func (s *AppStarter) RunTest(t *testing.T, f any) {
 		return
 	}
 
+	// A server that failed while the test ran fails the test too, whatever the
+	// test's own assertions found: they ran against a server that had stopped
+	// serving, or was about to.
 	defer func() {
-		s.app.ShutDown()
+		s.app.ShutDown(nil)
 		s.app.WaitForShutdown()
+		if err := s.app.Err(); err != nil {
+			testError(t, err)
+		}
 	}()
 
 	// Execute the test function

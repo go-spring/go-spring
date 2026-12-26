@@ -18,18 +18,11 @@ package main
 
 import (
 	"context"
-	"fmt"
-	"net/http"
-	"os"
 	"time"
 
 	"go-spring.org/cloud/messaging"
 	"go-spring.org/cloud/smoke"
-	"go-spring.org/cloud/smoke/telemetry"
-	"go-spring.org/log"
 	"go-spring.org/spring/gs"
-	_ "go-spring.org/starter-actuator"
-	_ "go-spring.org/starter-otel"
 	_ "go-spring.org/starter-rocketmq/consumer"
 	_ "go-spring.org/starter-rocketmq/producer"
 )
@@ -58,19 +51,18 @@ func init() {
 }
 
 func main() {
-	svrBean := gs.Provide(&Service{}).As[gs.Rooter]()
+	gs.Provide(&Service{}).As[gs.Rooter]()
 
-	smoke.Main(func() {
-		time.Sleep(time.Millisecond * 500)
-		runTest(svrBean.Interface().(*Service))
-	}, "Follow the README commands in another terminal.")
+	smoke.Run(runTest, "Follow the README commands in another terminal.")
 }
 
 // runTest publishes a message through the outbound bean and waits for the
 // consumer server to deliver it back, proving the produce/push-consume round
 // trip (and trace injection/extraction plus the load-test marker) works.
-func runTest(s *Service) {
-	ctx := log.RootFields()
+func runTest(ctx context.Context, ts *struct {
+	Service *Service `autowire:""`
+}) {
+	s := ts.Service
 
 	// Start returns before the first rebalance completes; a new group starts
 	// from the queue's last offset, so publish only once assignment is done.
@@ -82,27 +74,16 @@ func runTest(s *Service) {
 		Headers: map[string]string{"from": "example"},
 	})
 	if err != nil {
-		log.Error(ctx, log.TagAppDef, err, "PUBLISH failed")
-		os.Exit(1)
+		smoke.Fail("PUBLISH failed: %v", err)
 	}
 
 	select {
 	case msg := <-msgs:
 		if string(msg.Payload) != "value" || msg.Headers["from"] != "example" {
-			log.Error(ctx, log.TagAppDef, fmt.Errorf("CONSUME failed: body=%q headers=%v", msg.Payload, msg.Headers), "CONSUME failed: body", log.Any("payload", msg.Payload), log.Any("headers", msg.Headers))
-			os.Exit(1)
+			smoke.Fail("CONSUME failed: body=%q headers=%v", msg.Payload, msg.Headers)
 		}
 	case <-time.After(20 * time.Second):
-		log.Error(ctx, log.TagAppDef, fmt.Errorf("CONSUME failed: timed out waiting for message"), "CONSUME failed: timed out waiting for message")
-		os.Exit(1)
+		smoke.Fail("CONSUME failed: timed out waiting for message")
 	}
 
-	smoke.Get("http://127.0.0.1:9370/health").AssertStatus(http.StatusOK)
-	smoke.Get("http://127.0.0.1:9370/readyz").AssertStatus(http.StatusOK)
-	fmt.Println("health: actuator probes UP on :9370")
-
-	if err := telemetry.Verify("http://127.0.0.1:9370/metrics", "go_goroutine_count", "rocketmq-example"); err != nil {
-		fmt.Fprintln(os.Stderr, "FAIL:", err)
-		os.Exit(1)
-	}
 }

@@ -47,17 +47,16 @@ func init() {
 
 	// Register one TDengine client per entry under "${spring.tdengine}". The
 	// prefix names the implementation, so no `backend` discriminator is needed:
-	// every entry is an instance. A gs.Module (rather than gs.Group) is used so
+	// every entry is an instance. A gs.Module is used so
 	// each instance's *Client bean can be paired with a health.Indicator
 	// registered under the same name — and to attach the file:line of this
 	// registration to the bean for diagnostics.
-	gs.Module(gs.OnProperty("spring.tdengine"), func(r gs.BeanProvider, p flatten.Storage) error {
+	gs.Module(gs.OnProperty("spring.tdengine"), func(ctx context.Context, r gs.BeanProvider, p flatten.Storage) error {
 		// `default-driver` is the one family-level key beside the entries: hidden
 		// from the binder through this Storage view, it reaches the entries as
-		// the `driver` tag's default. `${spring.tdengine:=}`: a baseline that sets it
-		// for every app must not fail the apps that have no entry at all.
+		// the `driver` tag's default.
 		p = flatten.WithoutMapKeys(p, "spring.tdengine", []string{"default-driver"})
-		return conf.BindEach(p, "${spring.tdengine:=}", func(name string, c Config) error {
+		return conf.BindEach(p, "${spring.tdengine}", func(name string, c Config) error {
 			// The wrapper bean owns the resilience executor, so the ctor applies it while
 			// building the client (with the injected governance beans) and Destroy tears
 			// it down. The Driver param (index 3) is selected by the entry's ${driver}

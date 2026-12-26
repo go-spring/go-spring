@@ -90,7 +90,7 @@ client 只是声明一下这次操作是什么，指标和日志不是它自己�
 
 ### 三层机器跑的证据
 
-证据有两层，每一层都是机器跑的。第一层是自断言冒烟，181 个 example 各带一个 `check.sh`，不打印 `SMOKE OK` 就算失败；入口只有 `scripts/check-examples.sh` 一个，每天晚上 CI 按示例一个 job 跑，需要容器而没有 docker 的环境里是失败不是跳过。第二层是真后端探针，每天晚上 8 个 CI job 会打真的 Nacos、Polaris、Consul 和 etcd，验证的是跨平台互操作，还有 SIGTERM 和 kill -9 之后实例会不会摘除。这四个平台是 Tier 1，坏了会阻塞发布，完整的分级表可以看 [starter/SUPPORT_CN.md](starter/SUPPORT_CN.md)，探针的清单可以看 [contrib/conformance](contrib/conformance/README_CN.md)。
+证据有两层，每一层都是机器跑的。第一层是自断言冒烟，181 个 example 各带一个 `check.sh`，退出码非零就算失败：断言不过、启动失败、就绪之后 server 出错，都会让进程以非零退出；入口只有 `scripts/check-examples.sh` 一个，每天晚上 CI 按示例一个 job 跑，需要容器而没有 docker 的环境里是失败不是跳过。第二层是真后端探针，每天晚上 8 个 CI job 会打真的 Nacos、Polaris、Consul 和 etcd，验证的是跨平台互操作，还有 SIGTERM 和 kill -9 之后实例会不会摘除。这四个平台是 Tier 1，坏了会阻塞发布，完整的分级表可以看 [starter/SUPPORT_CN.md](starter/SUPPORT_CN.md)，探针的清单可以看 [contrib/conformance](contrib/conformance/README_CN.md)。
 
 ### 约定写在代码旁边
 

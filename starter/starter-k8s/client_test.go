@@ -99,11 +99,3 @@ func TestNewClientsetDoesNotDial(t *testing.T) {
 	assert.That(t, err).Nil()
 	assert.That(t, cli != nil).True()
 }
-
-// TestUseGoSpringLoggingIsIdempotent pins the sync.Once contract every
-// capability starter relies on: each constructor calls it unconditionally, so
-// a second call must be a no-op — not a panic, and not a re-installed logger.
-func TestUseGoSpringLoggingIsIdempotent(t *testing.T) {
-	UseGoSpringLogging()
-	UseGoSpringLogging()
-}

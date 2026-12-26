@@ -28,7 +28,6 @@ import (
 
 	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/cloud/smoke"
-	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	StarterKratosGRPC "go-spring.org/starter-kratos/grpc"
 	"google.golang.org/grpc"
@@ -37,8 +36,6 @@ import (
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/wrapperspb"
 )
-
-const addr = "127.0.0.1:18101"
 
 func init() {
 	// One bean, one instance: the bean carries the entry's name (spring.kratos-grpc.api).
@@ -108,21 +105,23 @@ var greeterServiceDesc = grpc.ServiceDesc{
 }
 
 func main() {
-	smoke.Main(func() {
-		runTest()
-	}, "grpcurl -plaintext -d '{\"value\":\"world\"}' 127.0.0.1:18101 basic.Greeter/Greet")
+	smoke.Run(runTest, "grpcurl -plaintext -d '{\"value\":\"world\"}' 127.0.0.1:18101 basic.Greeter/Greet")
 }
 
-func runTest() {
-	conn, err := grpc.NewClient(addr, grpc.WithTransportCredentials(insecure.NewCredentials()))
+// The parameter is what the self-test is given: the address the
+// spring.kratos-grpc.api entry listens on.
+func runTest(ctx context.Context, ts *struct {
+	Addr string `value:"${spring.kratos-grpc.api.addr}"`
+}) {
+	conn, err := grpc.NewClient(ts.Addr, grpc.WithTransportCredentials(insecure.NewCredentials()))
 	if err != nil {
-		smoke.Fail("dial %s: %v", addr, err)
+		smoke.Fail("dial %s: %v", ts.Addr, err)
 	}
 	defer conn.Close()
 
 	resp := new(wrapperspb.StringValue)
 	smoke.Retry(func() error {
-		ctx, cancel := context.WithTimeout(log.RootFields(), 2*time.Second)
+		ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
 		err := conn.Invoke(ctx, method, wrapperspb.String("world"), resp)
 		cancel()
 		return err
@@ -133,7 +132,7 @@ func runTest() {
 	fmt.Println("greeting:", resp.GetValue())
 
 	// Business failures travel as native gRPC status codes.
-	ctx, cancel := context.WithTimeout(log.RootFields(), 3*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
 	err = conn.Invoke(ctx, method, wrapperspb.String(""), new(wrapperspb.StringValue))
 	if status.Code(err) != codes.InvalidArgument {

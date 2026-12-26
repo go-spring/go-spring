@@ -113,5 +113,5 @@ _ = conn.CallUnary(ctx, []any{"multi"}, &reply, "Echo")
 ./check.sh
 ```
 
-示例用 `smoke.Main` 自断言两次调用并打印 `SMOKE OK`；`check.sh` 要求该标记，并在优雅退出后确认
+示例用 `smoke.Run` 自断言两次调用并打印 `SMOKE OK`；`check.sh` 要求退出码为 0，并在优雅退出后确认
 20000 与 20001 端口都不再接受连接。无需外部服务。

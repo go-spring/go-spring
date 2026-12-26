@@ -24,6 +24,7 @@ package common
 import (
 	"go-spring.org/cloud/governance/capability/label"
 	"go-spring.org/log"
+	"go-spring.org/stdlib/netutil"
 )
 
 // System is the messaging.system value every operation declares.
@@ -33,8 +34,10 @@ const System = "rabbitmq"
 var AccessTag = log.RegisterAppTag("rabbitmq", "access")
 
 // ServiceLabel fixes the governance label limiter/breaker state is scoped by:
-// the virtual host (falling back to the URL when none is configured).
-func ServiceLabel(vhost, url string) string { return label.ServiceLabel("rabbitmq", vhost, url) }
+// the virtual host (falling back to the redacted URL when none is configured).
+func ServiceLabel(vhost, rawURL string) string {
+	return label.ServiceLabel("rabbitmq", vhost, netutil.RedactURL(rawURL))
+}
 
 // HeaderMsgKey carries the envelope's ordering key across AMQP: AMQP has no
 // per-message key concept, so the driver round-trips msg.Key through this

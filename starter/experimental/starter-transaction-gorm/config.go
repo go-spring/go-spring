@@ -18,7 +18,7 @@ package StarterTransactionGorm
 
 // gormConfig binds ${spring.transaction.gorm}. It configures the durable,
 // gorm-backed transaction-log Store contributed by this starter. The prefix
-// currently carries no keys of its own — the *gorm.DB is autowired from the
+// currently carries no keys of its own — the *gormcore.DB is autowired from the
 // container — but it is kept so future store options land under it without a
 // breaking move.
 type gormConfig struct{}

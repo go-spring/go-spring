@@ -36,47 +36,14 @@ import (
 	"dubbo.apache.org/dubbo-go/v3/server"
 	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/cloud/smoke"
-	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	StarterDubbo "go-spring.org/starter-dubbo"
 	greet "go-spring.org/starter-dubbo/examples/basic/idl/proto"
 )
 
-// smokeClient is the starter's *client.Client, captured when the container
-// wires the bean below. smoke.Main starts the check before wiring completes, so
-// dialClient waits for it. Exporting the bean as a Rooter is what makes an
-// otherwise uninjected bean get built at all.
-var (
-	smokeClient   *client.Client
-	smokeInstance *dubbo.Instance
-)
-
-type clientRef struct{}
-
-func dialClient() *client.Client {
-	smoke.Until(func() bool { return smokeClient != nil }, 30*time.Second, "starter client bean to be wired")
-	return smokeClient
-}
-
-func wiringInstance() *dubbo.Instance {
-	start := time.Now()
-	for smokeInstance == nil {
-		if time.Since(start) > 30*time.Second {
-			smoke.Fail("starter instance bean was never constructed")
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
-	return smokeInstance
-}
-
 func init() {
 	// A bean the Server bean injects at wiring time: the greeting word.
 	gs.Provide(func() *GreetingWord { return &GreetingWord{Word: "Hello"} }).Name("greetingWord")
-
-	gs.Provide(func(cli *client.Client, ins *dubbo.Instance) *clientRef {
-		smokeClient, smokeInstance = cli, ins
-		return &clientRef{}
-	}).As[gs.Rooter]()
 
 	// The service registration extension point: the Server bean named after
 	// the entry spring.dubbo.server.alpha.
@@ -146,21 +113,20 @@ func (p *GreetProvider) Greet(ctx context.Context, req *greet.GreetRequest) (*gr
 	return &greet.GreetResponse{Greeting: greeting}, nil
 }
 
-// alphaAddr is the configured server entry.
-const alphaAddr = "127.0.0.1:20000"
-
 func main() {
-	smoke.Main(func() {
-		runTest()
-	}, "Follow the README commands in another terminal.")
+	smoke.Run(runTest, "Follow the README commands in another terminal.")
 }
 
 // runTest dials the served server directly (no registry) and asserts the
 // injected-bean, business-error, timeout and metadata paths; fail exits
-// non-zero.
-func runTest() {
-	ctx := log.RootFields()
-	alpha := dial(alphaAddr, "alpha")
+// non-zero. It is given the starter's client and instance beans and the
+// address of the spring.dubbo.server.alpha entry.
+func runTest(ctx context.Context, ts *struct {
+	Client    *client.Client  `autowire:""`
+	Instance  *dubbo.Instance `autowire:""`
+	AlphaAddr string          `value:"${spring.dubbo.server.alpha.addr}"`
+}) {
+	alpha := service(ts.Client, ts.AlphaAddr)
 
 	// The Server bean had the GreetingWord bean injected, and the reply
 	// names the spring.dubbo.server entry.
@@ -189,7 +155,7 @@ func runTest() {
 	// timeout. (client.WithCallRequestTimeout does not survive: triple's
 	// parseAttachments overwrites the invocation attachment with the URL
 	// timeout.)
-	slow := dialWithTimeout(alphaAddr, "alpha", 100*time.Millisecond)
+	slow := service(timeoutClient(ts.Instance, 100*time.Millisecond), ts.AlphaAddr)
 	begin := time.Now()
 	_, err = slow.Greet(ctx, &greet.GreetRequest{Name: "slow"})
 	if err == nil {
@@ -211,41 +177,35 @@ func runTest() {
 
 }
 
-// dial creates a direct client for addr and the greet service on it, in the
-// group the matching server exports.
-func dial(addr, group string) greet.GreetService {
-	return dialWithTimeout(addr, group, 0)
+// timeoutClient derives a client from the instance with the consumer-level
+// request timeout set.
+func timeoutClient(ins *dubbo.Instance, timeout time.Duration) *client.Client {
+	// A reference-level timeout loses to the consumer-level one when the
+	// URL is built (dubbo-go writes consumer.request-timeout last), so the
+	// timeout case needs a client-level override. The starter's client
+	// cannot carry it; this derives a client from the same instance.
+	cli, err := ins.NewClient(
+		client.WithClientRequestTimeout(timeout),
+		// One attempt, so the measured duration is the timeout itself.
+		client.WithClientRetries(0),
+	)
+	if err != nil {
+		smoke.Fail("create timeout client: %v", err)
+	}
+	return cli
 }
 
-// dialWithTimeout is dial with the consumer-level request timeout set; a zero
-// timeout leaves dubbo-go's default.
-func dialWithTimeout(addr, group string, timeout time.Duration) greet.GreetService {
-	cli := dialClient()
-	opts := []client.ReferenceOption{client.WithURL(addr), client.WithGroup(group)}
-	if timeout > 0 {
-		// A reference-level timeout loses to the consumer-level one when the
-		// URL is built (dubbo-go writes consumer.request-timeout last), so the
-		// timeout case needs a client-level override. The starter's client
-		// cannot carry it; this derives a client from the same instance.
-		var err error
-		cli, err = wiringInstance().NewClient(
-			client.WithClientRequestTimeout(timeout),
-			// One attempt, so the measured duration is the timeout itself.
-			client.WithClientRetries(0),
-		)
-		if err != nil {
-			smoke.Fail("create timeout client for %s: %v", addr, err)
-		}
-	}
-	svc, err := greet.NewGreetService(cli, opts...)
+// service creates a direct client for addr and the greet service on it, in
+// the group the matching server exports.
+func service(cli *client.Client, addr string) greet.GreetService {
+	svc, err := greet.NewGreetService(cli, client.WithURL(addr), client.WithGroup("alpha"))
 	if err != nil {
 		smoke.Fail("create greet service for %s: %v", addr, err)
 	}
 	return svc
 }
 
-// call retries until the server answers, bounded to 5s, so the smoke test does
-// not depend on a fixed startup sleep.
+// call retries until the server answers, bounded to 5s.
 func call(svc greet.GreetService, ctx context.Context, req *greet.GreetRequest) *greet.GreetResponse {
 	var rsp *greet.GreetResponse
 	smoke.Retry(func() error {

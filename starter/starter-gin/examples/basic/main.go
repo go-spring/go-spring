@@ -23,7 +23,6 @@ package main
 import (
 	"context"
 	"net/http"
-	"time"
 
 	"github.com/gin-gonic/gin"
 	"go-spring.org/cloud/governance/dataplane/inbound"
@@ -54,22 +53,22 @@ func (apiServer) Build(ctx context.Context, name string, config StarterGin.Confi
 }
 
 func main() {
-	smoke.Main(func() {
-		smoke.WaitReady(appBase, 5*time.Second)
-		runTest()
-	}, "curl http://127.0.0.1:8020/ping")
+	smoke.Run(runTest, "curl http://127.0.0.1:8020/ping")
 }
 
-const appBase = "http://127.0.0.1:8020"
-
 // runTest walks the example's routes; a wrong answer exits non-zero.
-func runTest() {
-	smoke.Get(appBase + "/ping").
+//
+// It is given the address spring.gin.api listens on.
+func runTest(ctx context.Context, ts *struct {
+	Addr string `value:"${spring.gin.api.addr}"`
+}) {
+	base := "http://" + ts.Addr
+
+	smoke.Get(base + "/ping").
 		AssertStatus(http.StatusOK).
 		AssertBody("pong")
 
-	smoke.Get(appBase + "/echo/gin").
+	smoke.Get(base + "/echo/gin").
 		AssertStatus(http.StatusOK).
 		AssertBody(`{"message":"Hello, gin"}`)
-
 }

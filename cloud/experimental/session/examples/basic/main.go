@@ -107,56 +107,57 @@ func (d *apiServer) Build(ctx context.Context, name string, config StarterHTTPSe
 }
 
 func main() {
-	smoke.Main(func() {
-		time.Sleep(500 * time.Millisecond)
-		runTest()
-	}, "Follow the README commands in another terminal.")
+	smoke.Run(runTest, "Follow the README commands in another terminal.")
 }
 
-const base = "http://127.0.0.1:9092"
+// The parameter is what the self-test is given: the address the http entry
+// (spring.http.api) listens on.
+func runTest(ctx context.Context, ts *struct {
+	Addr string `value:"${spring.http.api.addr}"`
+}) {
+	base := "http://" + ts.Addr
 
-func runTest() {
 	// 1. Lazy allocation: a request that never touches the session gets no
 	// cookie and creates no store entry.
-	body, cookie := get("/public", "")
+	body, cookie := get(base, "/public", "")
 	if body != "public" || cookie != "" {
 		smoke.Fail("anonymous request: body=%q cookie=%q, want no cookie", body, cookie)
 	}
 	fmt.Println("untouched request issued no cookie: OK")
 
 	// 2. Before login there is no session to read.
-	if body, _ = get("/profile", ""); body != "anonymous" {
+	if body, _ = get(base, "/profile", ""); body != "anonymous" {
 		smoke.Fail("pre-login profile: got %q, want %q", body, "anonymous")
 	}
 
 	// 3. Login rotates the id and stores a typed attribute; the old cookie the
 	// client may have held is no longer valid.
-	body, cookie = get("/login?name=alice", "stale-pre-auth-id")
+	body, cookie = get(base, "/login?name=alice", "stale-pre-auth-id")
 	if body != "ok" || cookie == "" || cookie == "stale-pre-auth-id" {
 		smoke.Fail("login: body=%q cookie=%q, want a rotated id", body, cookie)
 	}
 	fmt.Println("login rotated the session id: OK")
 
 	// 4. The next request reads the attribute back through the typed getter.
-	if body, _ = get("/profile", cookie); body != "alice" {
+	if body, _ = get(base, "/profile", cookie); body != "alice" {
 		smoke.Fail("profile: got %q, want %q", body, "alice")
 	}
 	fmt.Println("typed attribute survived the round trip: OK")
 
 	// 5. Logout destroys the session; the cookie is expired and the id is dead.
-	if body, _ = get("/logout", cookie); body != "bye" {
+	if body, _ = get(base, "/logout", cookie); body != "bye" {
 		smoke.Fail("logout: got %q, want %q", body, "bye")
 	}
-	if body, _ = get("/profile", cookie); body != "anonymous" {
+	if body, _ = get(base, "/profile", cookie); body != "anonymous" {
 		smoke.Fail("post-logout profile: got %q, want %q", body, "anonymous")
 	}
 	fmt.Println("logout invalidated the session: OK")
 
 	// 6. Idle expiry: after the timeout with no intervening request, the
 	// session is gone even though logout never ran.
-	_, cookie = get("/login?name=bob", "")
+	_, cookie = get(base, "/login?name=bob", "")
 	time.Sleep(idleTimeout + 500*time.Millisecond)
-	if body, _ = get("/profile", cookie); body != "anonymous" {
+	if body, _ = get(base, "/profile", cookie); body != "anonymous" {
 		smoke.Fail("expired profile: got %q, want %q", body, "anonymous")
 	}
 	fmt.Println("session expired after idle timeout: OK")
@@ -167,7 +168,7 @@ func runTest() {
 // get performs one GET, optionally carrying a session cookie, and returns the
 // response body plus the session cookie set by the response (empty when none
 // or when it was cleared).
-func get(path, cookie string) (body, sessionCookie string) {
+func get(base, path, cookie string) (body, sessionCookie string) {
 	req, err := http.NewRequest(http.MethodGet, base+path, nil)
 	if err != nil {
 		smoke.Fail("build request %s: %v", path, err)

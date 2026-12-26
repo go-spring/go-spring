@@ -14,14 +14,12 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"time"
 
 	"github.com/cloudwego/kitex/client"
 	"github.com/cloudwego/kitex/client/genericclient"
 	"github.com/cloudwego/kitex/pkg/generic"
 	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/cloud/smoke"
-	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	StarterKitex "go-spring.org/starter-kitex"
 	echo "go-spring.org/starter-kitex/examples/generic/kitex_gen/echo"
@@ -29,7 +27,6 @@ import (
 )
 
 const (
-	addr     = "127.0.0.1:8895"
 	name     = "echo-generic"
 	idlPath  = "idl/echo.thrift"
 	wantBody = "Hello, generic Kitex!"
@@ -64,13 +61,15 @@ func (s *EchoServiceImpl) Echo(ctx context.Context, req *echo.EchoRequest) (*ech
 }
 
 func main() {
-	smoke.Main(func() {
-		runTest()
-	}, "The server listens on :8895; follow the README commands in another terminal.")
+	smoke.Run(runTest, "The server listens on :8895; follow the README commands in another terminal.")
 }
 
 // runTest builds a generic client from the IDL file and calls Echo by name.
-func runTest() {
+//
+// It is given the address spring.kitex listens on.
+func runTest(ctx context.Context, ts *struct {
+	Addr string `value:"${spring.kitex.addr}"`
+}) {
 	// Parse the IDL from disk. This replaces the code-generation step: no Go
 	// structs are produced, but the codec learns the shape of every method and
 	// struct in the file.
@@ -83,16 +82,20 @@ func runTest() {
 	if err != nil {
 		smoke.Fail("build json-thrift generic codec: %v", err)
 	}
-	cli, err := genericclient.NewClient(name, g, client.WithHostPorts(addr))
+	cli, err := genericclient.NewClient(name, g, client.WithHostPorts(ts.Addr))
 	if err != nil {
 		smoke.Fail("create generic client: %v", err)
 	}
 
 	// Invoke by method name with a JSON body — the flat request struct as JSON.
 	reqJSON := fmt.Sprintf(`{"message":%q}`, wantBody)
-	respJSON, err := call(log.RootFields(), cli, "Echo", reqJSON)
+	resp, err := cli.GenericCall(ctx, "Echo", reqJSON)
 	if err != nil {
 		smoke.Fail("generic call Echo: %v", err)
+	}
+	respJSON, ok := resp.(string)
+	if !ok {
+		smoke.Fail("generic call Echo: got %T, want a string: %v", resp, resp)
 	}
 	var parsed struct {
 		Message string `json:"message"`
@@ -104,24 +107,4 @@ func runTest() {
 		smoke.Fail("generic echo: got %q want %q", parsed.Message, wantBody)
 	}
 	fmt.Printf("generic call returned JSON: %s\n", respJSON)
-}
-
-// call retries until the server is listening; Kitex binds inside Run, so the
-// first call can race the readiness signal.
-func call(ctx context.Context, cli genericclient.Client, method, reqJSON string) (string, error) {
-	deadline := time.Now().Add(5 * time.Second)
-	for {
-		resp, err := cli.GenericCall(ctx, method, reqJSON)
-		if err == nil {
-			s, ok := resp.(string)
-			if !ok {
-				return "", fmt.Errorf("unexpected response type %T: %v", resp, resp)
-			}
-			return s, nil
-		}
-		if time.Now().After(deadline) {
-			return "", err
-		}
-		time.Sleep(20 * time.Millisecond)
-	}
 }

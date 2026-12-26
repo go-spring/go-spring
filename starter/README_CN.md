@@ -139,12 +139,6 @@ starter 只贡献各自的 `Registry`。
 | `starter-oauth2-resourceserver` | [golang-jwt/jwt/v5](https://pkg.go.dev/github.com/golang-jwt/jwt/v5) | OAuth2 资源服务器，JWT Bearer Token 校验为 `security.TokenValidator` |
 | `starter-oauth2-authorization-server` | [golang-jwt/jwt/v5](https://pkg.go.dev/github.com/golang-jwt/jwt/v5) | OAuth2 授权服务器（Contributor），支持 PKCE/client_credentials/refresh/introspect/revoke 与 RFC 8414 元数据 |
 
-## HTTP 中间件
-
-| Starter | 底层库 | 说明 |
-| --- | --- | --- |
-| `starter-lua-filter` | [gopher-lua](https://github.com/yuin/gopher-lua) | 在 `net/http` 层用 Lua 编写可编程的 HTTP 请求过滤器 |
-
 ## 并发
 
 | Starter | 底层库 | 说明 |

@@ -92,26 +92,31 @@ func NewDB(ctx context.Context, spec Spec, runtime *outbound.Runtime, ping bool)
 	if err != nil {
 		return nil, err
 	}
-	// Fail fast (opt-in, e.g. ping=true): probe the assembled DB with a ping at
-	// startup so an unreachable database surfaces during boot rather than on the
-	// first query. HealthCheck goes straight to the raw pool on purpose: it is a
-	// connectivity check, not business traffic, so it must not open a span or
-	// spend limiter/breaker budget. A failure abandons the DB, so release what
-	// was just applied. With ping unset the probe is skipped and a database that
-	// is not up yet only surfaces on first use.
 	if ping {
-		timeout := spec.Pool.PingTimeout
-		if timeout <= 0 {
-			timeout = 1500 * time.Millisecond
-		}
-		pctx, cancel := context.WithTimeout(ctx, timeout)
-		defer cancel()
-		if err := HealthCheck(pctx, db); err != nil {
+		if err := StartupPing(ctx, db, spec.Pool.PingTimeout); err != nil {
 			_ = db.Destroy()
-			return nil, errutil.Explain(err, "gorm: startup ping failed")
+			return nil, err
 		}
 	}
 	return db, nil
+}
+
+// StartupPing is the opt-in startup connectivity probe: it pings the assembled
+// DB within timeout (0 = 1500ms) so an unreachable database surfaces during boot
+// rather than on the first query. HealthCheck goes straight to the raw pool on
+// purpose: it is a connectivity check, not business traffic, so it must not open
+// a span or spend limiter/breaker budget. A caller that gets an error abandons
+// the DB and destroys it.
+func StartupPing(ctx context.Context, db *DB, timeout time.Duration) error {
+	if timeout <= 0 {
+		timeout = 1500 * time.Millisecond
+	}
+	pctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	if err := HealthCheck(pctx, db); err != nil {
+		return errutil.Explain(err, "gorm: startup ping failed")
+	}
+	return nil
 }
 
 // runClosers runs the driver-registered teardown hooks, tolerating nils, so an

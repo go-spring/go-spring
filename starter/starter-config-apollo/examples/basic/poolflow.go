@@ -30,11 +30,9 @@ package main
 
 import (
 	"fmt"
-	"os"
 	"time"
 
-	"go-spring.org/log"
-	"go-spring.org/stdlib/errutil"
+	"go-spring.org/cloud/smoke"
 )
 
 // poolProperties renders a PoolConfig as the properties document every backend
@@ -47,36 +45,15 @@ func poolProperties(c PoolConfig) string {
 // the backend the pool imports its config from, and returns once it is visible
 // to the provider's watcher.
 func runPoolTest(p *Pool, publish func(PoolConfig) error) {
-	ctx := log.RootFields()
-	fail := func(format string, args ...any) {
-		log.Error(ctx, log.TagAppDef, errutil.Explain(nil, format, args...), "self-test failed")
-		os.Exit(1)
-	}
 	// publishAndWait writes cfg and polls the bound gs.Dync field until the
 	// provider has pulled the change in and the framework has committed it.
 	// A backend that has just been started may refuse the first publish, so
-	// it is retried until the same deadline.
+	// it is retried until it succeeds.
 	publishAndWait := func(cfg PoolConfig) {
-		deadline := time.Now().Add(20 * time.Second)
-		for {
-			err := publish(cfg)
-			if err == nil {
-				break
-			}
-			if !time.Now().Before(deadline) {
-				log.Error(ctx, log.TagAppDef, err, "publish config failed")
-				os.Exit(1)
-			}
-			time.Sleep(200 * time.Millisecond)
-		}
-		for time.Now().Before(deadline) {
-			if p.Cfg.Value() == cfg {
-				fmt.Printf("config observed: %+v\n", cfg)
-				return
-			}
-			time.Sleep(200 * time.Millisecond)
-		}
-		fail("config not refreshed: got %+v want %+v", p.Cfg.Value(), cfg)
+		smoke.Retry(func() error { return publish(cfg) }, 20*time.Second, "publish config")
+		smoke.Until(func() bool { return p.Cfg.Value() == cfg }, 20*time.Second,
+			fmt.Sprintf("config refresh to %+v", cfg))
+		fmt.Printf("config observed: %+v\n", cfg)
 	}
 
 	// 1. Initial config. max-conn-age is short so step 2 needs no long sleep.
@@ -91,7 +68,7 @@ func runPoolTest(p *Pool, publish func(PoolConfig) error) {
 	time.Sleep(2500 * time.Millisecond)
 	c2 := p.Get()
 	if c2 == c1 || !c1.closed {
-		fail("expired conn #%d should be closed and replaced, got #%d (old closed=%v)", c1.ID, c2.ID, c1.closed)
+		smoke.Fail("expired conn #%d should be closed and replaced, got #%d (old closed=%v)", c1.ID, c2.ID, c1.closed)
 	}
 	fmt.Printf("conn #%d expired after %s, dialed conn #%d\n", c1.ID, 2500*time.Millisecond, c2.ID)
 	p.Put(c2)
@@ -104,10 +81,10 @@ func runPoolTest(p *Pool, publish func(PoolConfig) error) {
 	// Get closes it and dials a new one that carries the new config.
 	c3 := p.Get()
 	if c3 == c2 || !c2.closed {
-		fail("stale conn #%d should be closed and replaced, got #%d (old closed=%v)", c2.ID, c3.ID, c2.closed)
+		smoke.Fail("stale conn #%d should be closed and replaced, got #%d (old closed=%v)", c2.ID, c3.ID, c2.closed)
 	}
 	if c3.Cfg != p.Cfg.Value() {
-		fail("conn #%d should carry config %+v, got %+v", c3.ID, p.Cfg.Value(), c3.Cfg)
+		smoke.Fail("conn #%d should carry config %+v, got %+v", c3.ID, p.Cfg.Value(), c3.Cfg)
 	}
 	fmt.Printf("conn #%d stale by config, dialed conn #%d with %+v\n", c2.ID, c3.ID, c3.Cfg)
 
@@ -115,7 +92,7 @@ func runPoolTest(p *Pool, publish func(PoolConfig) error) {
 	p.Put(c3)
 	c4 := p.Get()
 	if c4 != c3 {
-		fail("conn #%d should be reused, got #%d", c3.ID, c4.ID)
+		smoke.Fail("conn #%d should be reused, got #%d", c3.ID, c4.ID)
 	}
 	fmt.Printf("conn #%d reused\n", c3.ID)
 	p.Put(c4)

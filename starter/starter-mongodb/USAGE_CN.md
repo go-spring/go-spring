@@ -3,7 +3,7 @@
 详细使用参考。概述见 [README_CN.md](README_CN.md)。所有行为声明均已对照 starter 源码
 （`starter.go`、`config.go`、`client.go`、`run.go`、`driver.go`）与
 可运行示例（[examples/load/](examples/load/)、[example-otel/](example-otel/)、
-[example-cloudnative/](example-cloudnative/)、[examples/load/source.go/](examples/load/source.go/)）核实——文中方括号
+[example-cloudnative/](example-cloudnative/)、[examples/governance/source.go](examples/governance/source.go)）核实——文中方括号
 为 file:line 抽查点。**MongoDB 语义与 mongo-driver v2 API 属于
 [驱动官方文档](https://www.mongodb.com/docs/languages/go/go-driver/current/)**——本文只写
 go-spring 的增量。
@@ -59,7 +59,7 @@ func main() { gs.Run() }
 ```
 
 **discovery.go** —— 公司适配器只注册一次命名服务；此处用静态后端让示例自包含
-（取自 [examples/load/discovery.go](examples/load/discovery.go)）：
+（取自 [examples/discovery/discovery.go](examples/discovery/discovery.go)）：
 
 ```go
 package main
@@ -131,7 +131,7 @@ spring.mongodb.disc.server-selection-timeout=10s
 #
 #   import _ "go-spring.org/cloud/governance/controlplane/ratelimit"
 #
-# source 的接法见 example-cloudnative/source.go。规则按实例标签
+# source 的接法见 examples/governance/source.go。规则按实例标签
 # （"mongodb:<service-name 或 uri>"）和服务端命令名（db.operation：insert、find、
 # update、getMore……）匹配：
 #
@@ -289,7 +289,7 @@ change stream、`Watch`、带 session 参数的变体）；凡走 `Raw()` 的调
 ### 3.2 resilience / fault（治理规则文件，不在实例前缀下）
 
 策略 key 放在治理规则文档里——每个控制面根一个文件，由 file source 读取并热更新（接线见
-[example-cloudnative/source.go] 与 [examples/load/source.go/source.go]）。**根必须由应用 import**——
+[examples/governance/source.go] 与 [examples/governance/source.go]）。**根必须由应用 import**——
 没有任何包聚合它们；Go 的 import 图就是组件扫描：
 
 ```go
@@ -376,7 +376,7 @@ resilience: 5 inserts admitted, 35 rejected with ErrRateLimited (other=0)
 拒绝直接从 `InsertOne` 以 `chain.ErrRateLimited` 返回，命令根本没发——与池状态无关。
 应用运行中改规则文件——策略不重启即热更新。
 
-### 4.4 熔断 + 超时演练（examples/load/source.go）
+### 4.4 熔断 + 超时演练（examples/governance/source.go）
 
 `conf/timeoutretry.properties`（500ms 预算、重试一次）与 `conf/breaker.properties`
 （20% 错误阈值、打开 5s）作用于压测循环的每个 `update`/`find`；循环运行中改任一文件，

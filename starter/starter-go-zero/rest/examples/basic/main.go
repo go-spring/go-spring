@@ -119,22 +119,26 @@ func routes(server *rest.Server, g *Greeter) {
 }
 
 func main() {
-	smoke.Main(func() {
-		smoke.WaitReady("http://127.0.0.1:8888", 5*time.Second)
-		runTest()
-	}, "curl 'http://127.0.0.1:8888/greet?name=world'")
+	smoke.Run(runTest, "curl 'http://127.0.0.1:8888/greet?name=world'")
 }
 
-// runTest drives the server on 8888. fail exits non-zero.
-func runTest() {
-	greetBody := getJSON("http://127.0.0.1:8888/greet?name=world", http.StatusOK)
+// runTest drives the server; fail exits non-zero.
+//
+// The parameter is what the self-test is given: the address the
+// spring.go-zero-rest entry listens on.
+func runTest(ctx context.Context, ts *struct {
+	Addr string `value:"${spring.go-zero-rest.addr}"`
+}) {
+	base := "http://" + ts.Addr
+
+	greetBody := getJSON(base+"/greet?name=world", http.StatusOK)
 	fmt.Println("Response:", greetBody)
 	if greetBody["message"] != "Hi, world" {
 		smoke.Fail("unexpected greeting: got %q", greetBody["message"])
 	}
 
 	// The error renderer chose the status and the body.
-	failBody := getJSON("http://127.0.0.1:8888/fail", http.StatusTeapot)
+	failBody := getJSON(base+"/fail", http.StatusTeapot)
 	fmt.Println("Response from /fail:", failBody)
 	if failBody["message"] != "greeting refused" {
 		smoke.Fail("unexpected /fail message: got %q", failBody["message"])
@@ -142,7 +146,7 @@ func runTest() {
 
 	// The native timeout middleware, configured by the file, cuts the call and
 	// renders the deadline as 500.
-	slowBody := getJSON("http://127.0.0.1:8888/slow", http.StatusInternalServerError)
+	slowBody := getJSON(base+"/slow", http.StatusInternalServerError)
 	fmt.Println("Response from /slow:", slowBody)
 }
 

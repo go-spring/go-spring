@@ -17,6 +17,8 @@
 package StarterHTTPServer
 
 import (
+	"context"
+
 	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/log"
 	"go-spring.org/spring/conf"
@@ -37,8 +39,8 @@ func init() {
 	// the same name. The gs.Server bean carries the family prefix, since a
 	// process runs many server families and the bare entry name would
 	// collide across them.
-	gs.Module(gs.OnProperty("spring.http"), func(provider gs.BeanProvider, storage flatten.Storage) error {
-		return conf.BindEach(storage, "${spring.http:=}", func(name string, config Config) error {
+	gs.Module(gs.OnProperty("spring.http"), func(ctx context.Context, provider gs.BeanProvider, storage flatten.Storage) error {
+		return conf.BindEach(storage, "${spring.http}", func(name string, config Config) error {
 			provider.Provide(newServer,
 				gs.IndexArg(1, gs.ValueArg(name)),
 				gs.IndexArg(2, gs.ValueArg(config)),

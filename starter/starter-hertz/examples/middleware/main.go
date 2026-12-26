@@ -156,39 +156,40 @@ func newID() string {
 }
 
 func main() {
-	smoke.Main(func() {
-		smoke.WaitReady(appBase, 5*time.Second)
-		runTest()
-	}, "curl -i http://127.0.0.1:8051/api/greet ; curl -i http://127.0.0.1:8051/api/panic ; curl -i -X OPTIONS http://127.0.0.1:8051/api/greet")
+	smoke.Run(runTest, "curl -i http://127.0.0.1:8051/api/greet ; curl -i http://127.0.0.1:8051/api/panic ; curl -i -X OPTIONS http://127.0.0.1:8051/api/greet")
 }
-
-const appBase = "http://127.0.0.1:8051"
 
 // runTest asserts each middleware from the outside: the request ID the caller
 // sent comes back, a missing one is generated, a panicking handler answers
 // 500 and leaves the server alive, the CORS headers are on /api responses,
 // and the preflight is answered; a wrong answer exits non-zero.
-func runTest() {
+//
+// It is given the address spring.hertz.api listens on.
+func runTest(ctx context.Context, ts *struct {
+	Addr string `value:"${spring.hertz.api.addr}"`
+}) {
+	appBase := "http://" + ts.Addr
+
 	// requestID keeps the caller's ID and echoes it back; CORS headers ride
 	// along because the route is under /api.
-	get("/greet?name=world", "req-123").AssertStatus(http.StatusOK).
+	get(appBase, "/greet?name=world", "req-123").AssertStatus(http.StatusOK).
 		AssertBody(`{"message":"Hi, world"}`).
 		AssertHeader("X-Request-ID", "req-123").
 		AssertHeader("Access-Control-Allow-Origin", "*")
 
 	// requestID generates an ID when the caller sends none.
-	if resp := get("/greet?name=world", ""); resp.Header.Get("X-Request-ID") == "" {
+	if resp := get(appBase, "/greet?name=world", ""); resp.Header.Get("X-Request-ID") == "" {
 		smoke.Fail("no X-Request-ID generated for a request without one")
 	}
 
 	// recovery: the handler panics, the caller gets a 500 JSON body...
-	resp := get("/panic", "req-panic").AssertStatus(http.StatusInternalServerError).
+	resp := get(appBase, "/panic", "req-panic").AssertStatus(http.StatusInternalServerError).
 		AssertBody(`{"error":"internal server error"}`)
 	// ...and the request ID still comes back, so the failure is correlatable.
 	resp.AssertHeader("X-Request-ID", "req-panic")
 
 	// ...and the process is still serving afterwards.
-	get("/greet?name=world", "").AssertStatus(http.StatusOK)
+	get(appBase, "/greet?name=world", "").AssertStatus(http.StatusOK)
 
 	// cors: the preflight is answered with 204 and names what is allowed.
 	req, _ := http.NewRequest(http.MethodOptions, appBase+"/api/greet", nil)
@@ -203,13 +204,12 @@ func runTest() {
 	if h := resp.Header.Get("Access-Control-Allow-Headers"); !strings.Contains(h, "X-Request-ID") {
 		smoke.Fail("preflight: Access-Control-Allow-Headers %q does not allow X-Request-ID", h)
 	}
-
 }
 
-// get fetches the /api route at path, sending requestID as X-Request-ID unless
-// it is empty.
-func get(path, requestID string) smoke.Resp {
-	req, _ := http.NewRequest(http.MethodGet, appBase+"/api"+path, nil)
+// get fetches the /api route at path on base, sending requestID as
+// X-Request-ID unless it is empty.
+func get(base, path, requestID string) smoke.Resp {
+	req, _ := http.NewRequest(http.MethodGet, base+"/api"+path, nil)
 	if requestID != "" {
 		req.Header.Set("X-Request-ID", requestID)
 	}

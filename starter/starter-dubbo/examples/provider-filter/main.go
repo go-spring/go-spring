@@ -36,7 +36,6 @@ import (
 	"context"
 	"fmt"
 	"sync"
-	"time"
 
 	"dubbo.apache.org/dubbo-go/v3/client"
 	"dubbo.apache.org/dubbo-go/v3/common/extension"
@@ -46,13 +45,11 @@ import (
 	"dubbo.apache.org/dubbo-go/v3/server"
 	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/cloud/smoke"
-	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	StarterDubbo "go-spring.org/starter-dubbo"
 )
 
 const (
-	addr = "127.0.0.1:20002"
 	// echoInterface is the classic-Dubbo interface name. In non-IDL mode the
 	// provider publishes under this name and the consumer dials it by the same
 	// string, which is what a Java consumer would use.
@@ -101,30 +98,10 @@ func (f *gateFilter) OnResponse(ctx context.Context, res result.Result, invoker 
 	return res
 }
 
-var gateBean = &gate{}
-
-// smokeClient is the starter's *client.Client, captured when the container
-// wires the bean below. smoke.Main starts the check before wiring completes, so
-// dialClient waits for it. Exporting the bean as a Rooter is what makes an
-// otherwise uninjected bean get built at all.
-var smokeClient *client.Client
-
-type clientRef struct{}
-
-func dialClient() *client.Client {
-	smoke.Until(func() bool { return smokeClient != nil }, 30*time.Second, "starter client bean to be wired")
-	return smokeClient
-}
-
 func init() {
-	// The bean exists before the Server bean is built; the filter factory
-	// closes over the same instance, so the smoke test can observe it.
-	gs.Provide(func() *gate { return gateBean }).Name("gate")
-
-	gs.Provide(func(cli *client.Client) *clientRef {
-		smokeClient = cli
-		return &clientRef{}
-	}).As[gs.Rooter]()
+	// The gate bean is injected into the Server bean, whose filter factory
+	// hands it to every filter, and into the self-test: both see one object.
+	gs.Provide(func() *gate { return &gate{} }).Name("gate")
 
 	gs.Provide(func(asm *StarterDubbo.Assembly, g *gate) StarterDubbo.Server { return &apiServer{asm: asm, g: g} }).Name("api")
 }
@@ -170,18 +147,22 @@ func (p *EchoProvider) Echo(_ context.Context, name string) (string, error) {
 func (p *EchoProvider) Reference() string { return echoInterface }
 
 func main() {
-	smoke.Main(func() {
-		runTest()
-	}, "Follow the README commands in another terminal.")
+	smoke.Run(runTest, "Follow the README commands in another terminal.")
 }
 
 // runTest calls the served method and asserts both what the handler returned
 // and what the filter recorded: the filter was built from the injected bean and
 // was selected by the native config, with no code in between.
-func runTest() {
-	ctx := log.RootFields()
-	conn, err := dialClient().Dial(echoInterface,
-		client.WithURL("dubbo://"+addr),
+//
+// It is given the starter's client bean, the gate bean the filter records
+// into and the address of the spring.dubbo.server.api entry.
+func runTest(ctx context.Context, ts *struct {
+	Client *client.Client `autowire:""`
+	Gate   *gate          `autowire:"gate"`
+	Addr   string         `value:"${spring.dubbo.server.api.addr}"`
+}) {
+	conn, err := ts.Client.Dial(echoInterface,
+		client.WithURL("dubbo://"+ts.Addr),
 		client.WithProtocolDubbo(),
 	)
 	if err != nil {
@@ -196,7 +177,7 @@ func runTest() {
 	}
 	fmt.Println("reply:", reply)
 
-	calls, methods := gateBean.snapshot()
+	calls, methods := ts.Gate.snapshot()
 	if calls != 1 {
 		smoke.Fail("filter calls: got %d want 1 (provider.filter did not select %q)", calls, filterName)
 	}
@@ -204,5 +185,4 @@ func runTest() {
 		smoke.Fail("filter methods: got %v want [Echo]", methods)
 	}
 	fmt.Println("filter:", filterName, "calls:", calls, "methods:", methods)
-
 }

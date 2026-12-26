@@ -29,7 +29,6 @@ package main
 import (
 	"context"
 	"net/http"
-	"time"
 
 	"github.com/cloudwego/hertz/pkg/app"
 	"go-spring.org/cloud/governance/dataplane/inbound"
@@ -69,23 +68,21 @@ func (appServer) Build(ctx context.Context, name string, config StarterHertz.Con
 }
 
 func main() {
-	smoke.Main(func() {
-		smoke.WaitReady(apiBase, 5*time.Second)
-		runTest()
-	}, "curl http://127.0.0.1:8052/echo/hertz ; curl http://127.0.0.1:8053/greet?name=world")
+	smoke.Run(runTest, "curl http://127.0.0.1:8052/echo/hertz ; curl http://127.0.0.1:8053/greet?name=world")
 }
 
-const (
-	apiBase   = "http://127.0.0.1:8052"
-	adminBase = "http://127.0.0.1:8053"
-)
-
 // runTest walks both instances' routes; fail exits non-zero.
-func runTest() {
+//
+// It is given the addresses spring.hertz.api and spring.hertz.admin listen
+// on.
+func runTest(ctx context.Context, ts *struct {
+	APIAddr   string `value:"${spring.hertz.api.addr}"`
+	AdminAddr string `value:"${spring.hertz.admin.addr}"`
+}) {
 	// Both instances get the same checks: one Server built them, so the routes
 	// and the middleware are the same on either, and only the port (the one
 	// thing Config says differently) differs.
-	for _, base := range []string{apiBase, adminBase} {
+	for _, base := range []string{"http://" + ts.APIAddr, "http://" + ts.AdminAddr} {
 		smoke.Get(base+"/echo/hertz").AssertStatus(http.StatusOK).
 			AssertHeader("X-App", "go-spring").
 			AssertBody(`{"message":"Hello, hertz"}`)
@@ -93,5 +90,4 @@ func runTest() {
 			AssertHeader("X-App", "go-spring").
 			AssertBody(`{"message":"Hi, world"}`)
 	}
-
 }

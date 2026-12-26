@@ -42,5 +42,5 @@ Terminal 2: use `grpcurl` against `stream.Numbers/Count` and
 ```
 
 The example drives both streaming modes with a real gRPC client, prints
-`SMOKE OK`, and the script checks the marker plus a graceful SIGTERM stop. No
+`SMOKE OK`, and the script requires a zero exit and a graceful SIGTERM stop. No
 external service is needed.

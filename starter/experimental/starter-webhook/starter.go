@@ -51,6 +51,7 @@ import (
 	"go-spring.org/spring/starter"
 	"go-spring.org/stdlib/errutil"
 	"go-spring.org/stdlib/flatten"
+	"go-spring.org/stdlib/netutil"
 	"go-spring.org/stdlib/strutil"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/trace"
@@ -65,7 +66,7 @@ func init() {
 	)
 	// Register one webhook notifier per entry under "${spring.webhook}". The
 	// prefix names the implementation, so there is no `backend` discriminator:
-	// every entry is an instance. A gs.Module (rather than gs.Group) is used
+	// every entry is an instance. A gs.Module is used
 	// because the constructor takes the injected runtime alongside the config
 	// entry — its authorities arm each notifier's executor. Adding a second
 	// endpoint is a pure-config change. There is no default singleton — select
@@ -73,7 +74,7 @@ func init() {
 	//
 	// No destroy callback: each Send is a stateless HTTP request, so there is
 	// nothing to release at shutdown.
-	gs.Module(gs.OnProperty("spring.webhook"), func(r gs.BeanProvider, p flatten.Storage) error {
+	gs.Module(gs.OnProperty("spring.webhook"), func(ctx context.Context, r gs.BeanProvider, p flatten.Storage) error {
 		return conf.BindEach(p, "${spring.webhook}", func(name string, c Config) error {
 			r.Provide(newNotifier,
 				gs.IndexArg(1, gs.ValueArg(name)),
@@ -118,7 +119,7 @@ func newNotifier(ctx *gs.ContextProvider, name string, c Config, prop traffic.Pr
 	}
 	log.Debug(ctx.Context, log.TagAppDef, "creating webhook notifier", func() []log.Field {
 		return []log.Field{
-			log.String("url", c.URL),
+			log.String("url", netutil.RedactURL(c.URL)),
 			log.String("channel", c.Channel),
 		}
 	})
@@ -151,7 +152,7 @@ func (n *Notifier) Send(ctx context.Context, notification *Notification) error {
 
 	endpoint, err := withQuery(n.cfg.URL, extra)
 	if err != nil {
-		return errutil.Explain(err, "webhook: invalid url %q", n.cfg.URL)
+		return errutil.Explain(netutil.RedactURLInError(err, n.cfg.URL), "webhook: invalid url %q", netutil.RedactURL(n.cfg.URL))
 	}
 
 	// The delivery's span, duration metrics and access log are emitted here, by
@@ -169,12 +170,12 @@ func (n *Notifier) Send(ctx context.Context, notification *Notification) error {
 func (n *Notifier) post(ctx context.Context, endpoint string, body []byte) error {
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(body))
 	if err != nil {
-		return errutil.Explain(err, "webhook: build request failed")
+		return errutil.Explain(netutil.RedactURLInError(err, endpoint), "webhook: build request failed")
 	}
 	req.Header.Set("Content-Type", "application/json")
 	resp, err := n.client.Do(req)
 	if err != nil {
-		return errutil.Explain(err, "webhook: post failed")
+		return errutil.Explain(netutil.RedactURLInError(err, endpoint), "webhook: post failed")
 	}
 	defer func() { _ = resp.Body.Close() }()
 	respBody, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
@@ -220,6 +221,7 @@ func businessError(channel string, body []byte) string {
 }
 
 // withQuery appends extra query parameters (DingTalk's signed pair) to a URL.
+// extra holds bare values: Encode escapes them once on the way out.
 func withQuery(raw string, extra url.Values) (string, error) {
 	u, err := url.Parse(raw)
 	if err != nil {

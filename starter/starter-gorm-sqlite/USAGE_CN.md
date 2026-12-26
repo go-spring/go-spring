@@ -5,7 +5,7 @@
 `examples/basic/check.sh`，无需 docker）核实。**SQLite 与 GORM 语义以官方文档为准** —
 驱动：[glebarez/sqlite](https://github.com/glebarez/sqlite)（纯 Go，基于
 [modernc.org/sqlite](https://gitlab.com/cznic/sqlite)，无 cgo）；ORM：[gorm.io](https://gorm.io/docs/)。
-共享的 wrapper 生命周期、连接池/observe/health 接线与 `UseDBCustomizer` 见
+共享的 wrapper 生命周期、连接池/observe/health 接线与实例级 Driver 装配见
 [gormcore](../starter-gorm/USAGE_CN.md)，此处不再重复。
 
 **激活条件**：`backend=sqlite` 的 `spring.gorm` 条目注册一个名为 `<条目名>` 的
@@ -136,8 +136,8 @@ gs.Run()
   ├─ conf.BindByBackend 绑定 backend 指向本方言的条目，每个 → Config（value tag；file 过 expr "$ != ''" 校验）
   ├─ build(): Config → Spec{Dialector: glebarez/sqlite.Open(DSN), Pool,
   │          Service: "gorm:sqlite"+file}
-  ├─ gormcore.NewDB → gormcore.Open: gorm.Open → ApplyPool（连接池旋钮）
-  │                 → DBCustomizers（用户 seam）→ observe 插件
+  ├─ DefaultDriver.CreateClient（按 ${driver} 选择）: gormcore.Open: gorm.Open → ApplyPool（连接池旋钮）
+  │                 → observe 插件
   │                 → 治理：resilience 回调替换六个 gorm processor → *DB wrapper
   ├─ ping 时启动探测：gormcore.HealthCheck（内部调用 Ping，受 ping-timeout 约束）—— 在装配完成之后
   ├─ 运行；就绪检查折叠进 gorm:sqlite:<name> PING 指示器
@@ -219,8 +219,8 @@ go run .   # 间歇性失败 "no such table: greetings"
 go run .   # 打印 "SQLite round trip OK:"
 ```
 
-内存态又需要并发的替代方案：**文件库**（`file=/tmp/x.db`，可放 tmpfs），或经
-`UseDBCustomizer` 手写 `file=file::memory:?cache=shared`（DSN 构造器不会替你加
+内存态又需要并发的替代方案：**文件库**（`file=/tmp/x.db`，可放 tmpfs），或实现一个自定义
+Driver，自己用 `file:file::memory:?cache=shared` DSN 打开 gorm（DSN 构造器不会替你加
 `cache=shared`）。
 
 ### 4.2 验证接线

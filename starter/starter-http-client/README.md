@@ -51,9 +51,9 @@ abstractions, all behind the single `http.RoundTripper` seam:
 
 ### 1. Declare the interface and generate the client
 
-Describe the remote call in an IDL (see [examples/load/idl/greet.idl](examples/load/idl/greet.idl))
+Describe the remote call in an IDL (see [examples/basic/idl/greet.idl](examples/basic/idl/greet.idl))
 and generate the Go client with `gs-http-gen --client`. The generated package
-([examples/load/proto](examples/load/proto)) exposes a `Client` struct with a `Target` and
+([examples/basic/proto](examples/basic/proto)) exposes a `Client` struct with a `Target` and
 an `HTTPClient` field.
 
 ### 2. Import the starter and configure client instances
@@ -81,7 +81,7 @@ spring.http-client.guarded.addr=127.0.0.1:9473
 
 # Resilience and endpoint selection are NOT configured here: policy lives under
 # spring.governance.* in the governance rules document (the policy roots;
-# conf/governance.properties is wired by the examples/load/'s source starter, source.go). Breaker trips
+# conf/{timeoutretry,breaker,ratelimit}.properties are wired by examples/governance/source.go. Breaker trips
 # after 2 consecutive failures:
 #   spring.governance.client.resilience.error-threshold=2
 #   spring.governance.client.resilience.open-duration=30s
@@ -90,7 +90,7 @@ spring.http-client.guarded.addr=127.0.0.1:9473
 ### 3. Call
 
 Generated clients take the target directly — nothing to inject; the installed
-transport dispatches by target. See [examples/load/main.go](examples/load/main.go):
+transport dispatches by target. See [examples/basic/main.go](examples/basic/main.go):
 
 ```go
 client := &proto.Client{Target: "greet-svc"}
@@ -99,8 +99,7 @@ _, resp, err := client.Greet(ctx, &proto.GreetReq{Name: "Grace"})
 
 ## Core Features
 
-The [main.go](examples/load/main.go) program starts three in-process backends
-and asserts all four outcomes end to end:
+The sibling examples demonstrate all four outcomes end to end:
 
 * **Direct address** — the `direct` client is pinned to one backend.
 * **Service discovery + load balancing** — the `discovered` client routes by

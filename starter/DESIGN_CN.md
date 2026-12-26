@@ -157,7 +157,7 @@ key/group 下管理 Go-Spring 自家出向客户端与业务侧治理,封装的 
 数据库、缓存、消息队列客户端(`redigo`、`gorm-*`、`mongodb`、`kafka`、`nats`……)
 向外连接一个外部服务。
 
-- **只做多实例,走 `gs.Group` / `gs.Module`。** client 类 starter **不**注册默认单例
+- **只做多实例,走 `gs.Module`。** client 类 starter **不**注册默认单例
   bean。它把前缀下的配置绑成 `map[string]Config`,每个条目注册一个具名 bean。原因:
   默认单例 + 多实例双注册易误用,且条件单例语义隐晦。应用按名选实例
   (`autowire:"a"`),新增一个实例是纯配置改动。
@@ -191,7 +191,7 @@ key/group 下管理 Go-Spring 自家出向客户端与业务侧治理,封装的 
   (`spring.redis-<impl>`),不是把这张表撑大。
 
   **能力型前缀**(`spring.lock`、`spring.redis`、`spring.gorm`、
-  `spring.batch-repository`、`spring.outbox`):前缀表达能力,实现是条目的值,一张表
+  `spring.batch-repository`):前缀表达能力,实现是条目的值,一张表
   由多个 starter 共享。`spring.redis` 是客户端侧的例子:调用方注入中性的
   `cloud/redis.Client`,所以 redigo 是一个后端
   (`spring.redis.<name>.backend=redigo`),与消费同一 client 的 lock 并列。
@@ -215,7 +215,7 @@ key/group 下管理 Go-Spring 自家出向客户端与业务侧治理,封装的 
     唯一的窄例外,从 `starter-cassandra` 开始,现已覆盖所有带 Driver 的 client 家族(2026-12-16):家族可以在条目旁声明
     **族级选择键** —— 目前只有 `default-driver`。starter 把 `flatten.WithoutMapKeys(p, prefix, keys)`
     视图交给 `BindEach`,binder 枚举时看不到它;该键通过 `driver` tag 的默认值引用到达条目,
-    starter 里没有一行代码为它服务;绑 `${spring.<family>:=}`,让给所有 app 都带上该键的基线不会
+    starter 里没有一行代码为它服务;`BindEach` 把没有条目的表当作零条目,所以给所有 app 都带上该键的基线不会
     让没有条目的 app 启动失败。多 backend 共享的能力前缀家族(`spring.messaging.publisher`、`spring.redis`)
     **不**把键放进共享表 —— 一个 backend 的 starter 不可能知道别的 backend 的键并把它藏掉 ——
     而是放在实现自己的前缀下、彼此隔离:`${spring.kafka.producer.default-driver}`、
@@ -334,7 +334,7 @@ key/group 下管理 Go-Spring 自家出向客户端与业务侧治理,封装的 
   拆到独立文件,而不是全堆进 `config.go` / `starter.go`,让每个能力的接线落在维护者
   预期的地方:
   - `config.go` —— `Config` 结构、`Driver` 接口。只负责建连接。
-  - `starter.go` —— `init()` 期的 `gs.Group` / `gs.Module` 注册,以及组装 bean 的
+  - `starter.go` —— `init()` 期的 `gs.Module` 注册,以及组装 bean 的
     构造函数(`newClient`)。
   - `discovery.go` —— 客户端服务发现接缝:driver 入口问一次
     `Runtime.UsesDiscovery(serviceName)`,为真才调
@@ -359,9 +359,6 @@ key/group 下管理 Go-Spring 自家出向客户端与业务侧治理,封装的 
     import 代价)。组件没有可探测项时不建此文件(bigcache,见 §3)。
   这一划分与生态内既有 client starter(redigo、gorm-*、mongodb、elasticsearch、
   neo4j……)现遵循的关注点边界一致,新增 starter 应照抄。§4 清单第 4 条引用此骨架。
-- **`gs.Group` 没有注册表能力——够不到时用 `gs.Module`。** `gs.Group` 每个桶条目返回一个 bean，
-  且无法 `.Name(...)` / `.As[T]()``，也无法注入其它 bean。若 starter 必须导出每实例的可替换
-  接缝 bean，或其构造函数还必须注入别的 bean，就在 instances 桶上自己写一个 `gs.Module`。
 - **构造期钉死的传输层要加一层可变的间接，且只保护对过载敏感的那条路径。** 当被封装的 SDK 在构造期
   就固定了传输层 / 连接器时，starter 装一个可替换的持有者，在构造**之后**把它的声明层 + resilience
   传输层指进去——声明层包住 resilience 层，绝不包它的基座。SDK 已在后台 goroutine 上重试的路径
@@ -842,8 +839,8 @@ key/group 下管理 Go-Spring 自家出向客户端与业务侧治理,封装的 
   `resilience.*`、`value:"${fault:=}"` 到顶层 `fault.*`,**不**拼实例前缀,跨所有实例共享;只有 ctor 的
   base `Config` 走 `conf.BindByBackend` 才带实例前缀。几种绑定路径(字段注入 = 绝对引用、`BindByBackend` ctor `Config`
   = 拼实例前缀)对同名 key 语义不同——判据是**绑定路径**,不是 key 名。
-- **`gs.OnProperty("spring.X")` 是前缀/分支检查**:任一 `spring.X.*` 存在即匹配。注册了 `gs.Group("${spring.X}")`
-  时别留孤儿顶层 `spring.X.<leaf>` 键,否则 leaf 被当 bean 名。
+- **`gs.OnProperty("spring.X")` 是前缀/分支检查**:任一 `spring.X.*` 存在即匹配。模块把 `spring.X` 下的条目绑成 map 时,
+  别留孤儿顶层 `spring.X.<leaf>` 键,否则 leaf 被当 bean 名。
 - **no-op 可选扩展点用可空注入(`gs.TagArg("?")`)**,不要注册 no-op 默认 bean + `gs.OnMissingBean`。
   `gs.OnMissingBean` 只留给**有真实默认实现**且允许替换的能力(`NewOTelObserver`、`MemoryStore`、默认 `Locker`/`MessageSource`)。
 - **禁止冗余 `.Caller(1)`**:在 `init()`、`main()` 或 `gs.Module` 回调里直接调 `gs.Provide` / `r.Provide`
@@ -863,7 +860,7 @@ key/group 下管理 Go-Spring 自家出向客户端与业务侧治理,封装的 
 3. 选配置前缀 —— 使用唯一的 `${spring.<name>}` 前缀来标识**本**实现。如果是已有能力的
    第二种实现,用 `<能力>-<实现>` 格式（如 `spring.redis-<impl>`）,不要复用已有前缀。
    `spring.` 根不是可选的（§3）,`scripts/check-config-namespace.sh` 在每个绑定点强制。
-4. Client? → `gs.Group` 多实例、driver 注册表、地址必填 + fail-fast、启动期探测
+4. Client? → `gs.Module` 多实例、driver 注册表、地址必填 + fail-fast、启动期探测
    (`ping`,默认关)、每实例 `Destroy`,以及"一个关注点一个文件"的骨架(§2.2):`config.go` /
    `starter.go` / `discovery.go` / `client.go` / `observe.go` / `health.go`。
    配置每个实例一个条目:模块 gate 用 `gs.OnProperty("spring.<family>")`,前缀表达实现时

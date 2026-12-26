@@ -30,22 +30,19 @@ import (
 
 // ServerPolicy returns the inbound governance filter: every request runs through
 // the route's inbound governance object, so the configured rate-limit / bulkhead
-// policy is enforced before the wrapped handler. It is the stdlib member
-// of the same family as gin's and echo's inbound middleware — here you compose it
-// yourself, because this package provides filters rather than owning a server.
+// policy is enforced before the wrapped handler. It is the only HTTP adapter
+// today: the gin and echo ones were removed on 2026-12-08, no starter wires
+// this one, and a Server bean composes it from Build.
 //
 // label is the governance service label this server is addressed as, e.g.
 // "http-server::9090" (see the package doc of cloud/governance/controlplane/admission).
 // Build it with label.ServiceLabel(system, addr) if you want the conventional
 // shape; admission rules match it with services[N].service=<label>.
 //
-// rt is the process runtime — the family's sole injection point. This package
-// provides filters rather than owning a server, so it has no bean to inject
-// into: whoever composes the chain takes the runtime bean on their own bean and
-// passes it here. Admission and inbound fault injection all come
-// from that one object. A nil runtime is the standalone case — the filter
-// then runs under an unarmed authority, a transparent pass-through that never
-// rejects.
+// rt is the inbound runtime the Server bean's Build receives, passed straight
+// through. Admission and inbound fault injection all come from that one
+// object. A nil runtime is the standalone case — the filter then runs under an
+// unarmed authority, a transparent pass-through that never rejects.
 //
 // Refusals map to 429 (rate limit, bulkhead full) and 503 (injected fault).
 // Inbound never retries — a handler that already produced side effects cannot be

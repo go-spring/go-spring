@@ -65,6 +65,10 @@ type zkDiscovery struct {
 	done     chan struct{}
 	doneOnce sync.Once
 
+	// bgCtx is the application's context, the one the loops log against.
+	// It only carries the log identity: done, not bgCtx, is what stops them.
+	bgCtx context.Context
+
 	// obs is the block's observability layer; it carries the identity (system,
 	// center) every reported sync and log line is labelled with.
 	obs discovery.Observer
@@ -76,9 +80,10 @@ type zkDiscovery struct {
 // newZookeeperDiscovery builds the read half for one configured block over the
 // block's shared session. The base path is normalized here, once, so every
 // watcher and read agrees on it.
-func newZookeeperDiscovery(c ZookeeperConfig, conn *zk.Conn, obs discovery.Observer) *zkDiscovery {
+func newZookeeperDiscovery(bgCtx context.Context, c ZookeeperConfig, conn *zk.Conn, obs discovery.Observer) *zkDiscovery {
 	return &zkDiscovery{
 		conn:     conn,
+		bgCtx:    bgCtx,
 		basePath: normalizeBasePath(c.BasePath),
 		done:     make(chan struct{}),
 		obs:      obs,
@@ -170,7 +175,7 @@ func (d *zkDiscovery) fetch(ctx context.Context, path string) ([]discovery.Endpo
 		}
 		vals[child] = data
 	}
-	return valuesToEndpoints(d.obs, vals), nil
+	return valuesToEndpoints(ctx, d.obs, vals), nil
 }
 
 // watchLoop refreshes a service's cache on every ZooKeeper change below path
@@ -198,7 +203,7 @@ func (d *zkDiscovery) watchLoop(name string, e *serviceEntry) {
 			// snapshot and retry arming later. Reported so the stale window is
 			// visible rather than only living inside this retry loop.
 			d.obs.Synced(name, err)
-			log.Warn(log.RootFields(), starterTag, "discovery-zookeeper: arm watch failed (keeping stale snapshot; retrying)",
+			log.Warn(d.bgCtx, starterTag, "discovery-zookeeper: arm watch failed (keeping stale snapshot; retrying)",
 				log.String("system", d.obs.System()),
 				log.String("center", d.obs.Center()),
 				log.String("service", name),
@@ -238,7 +243,7 @@ func (d *zkDiscovery) fetchWatches(name string, e *serviceEntry) []<-chan zk.Eve
 	children, _, err := d.conn.Children(path)
 	if err != nil {
 		d.obs.Synced(name, err)
-		log.Warn(log.RootFields(), starterTag, "discovery-zookeeper: list failed (keeping stale snapshot)",
+		log.Warn(d.bgCtx, starterTag, "discovery-zookeeper: list failed (keeping stale snapshot)",
 			log.String("system", d.obs.System()),
 			log.String("center", d.obs.Center()),
 			log.String("service", name),
@@ -266,7 +271,7 @@ func (d *zkDiscovery) fetchWatches(name string, e *serviceEntry) []<-chan zk.Eve
 	}
 	if readErr != nil {
 		d.obs.Synced(name, readErr)
-		log.Warn(log.RootFields(), starterTag, "discovery-zookeeper: refresh failed (keeping stale snapshot)",
+		log.Warn(d.bgCtx, starterTag, "discovery-zookeeper: refresh failed (keeping stale snapshot)",
 			log.String("system", d.obs.System()),
 			log.String("center", d.obs.Center()),
 			log.String("service", name),
@@ -277,7 +282,7 @@ func (d *zkDiscovery) fetchWatches(name string, e *serviceEntry) []<-chan zk.Eve
 		// The watches already armed stay live, so the next change re-runs this.
 		return evs
 	}
-	eps := valuesToEndpoints(d.obs, vals)
+	eps := valuesToEndpoints(d.bgCtx, d.obs, vals)
 	e.mu.Lock()
 	e.eps = eps
 	e.mu.Unlock()
@@ -312,13 +317,13 @@ func firstEvent(evs []<-chan zk.Event) <-chan zk.Event {
 // decoding the instanceValue JSON the registry writes. Every node found is
 // healthy (ephemeral liveness) and enabled (the registry has no disabled
 // state); the payload's scheme field carries transport selection.
-func valuesToEndpoints(obs discovery.Observer, vals map[string][]byte) []discovery.Endpoint {
+func valuesToEndpoints(ctx context.Context, obs discovery.Observer, vals map[string][]byte) []discovery.Endpoint {
 	eps := make([]discovery.Endpoint, 0, len(vals))
 	for name, data := range vals {
 		var v instanceValue
 		if err := json.Unmarshal(data, &v); err != nil {
 			// A malformed payload is one bad registration.Instance, not a broken snapshot.
-			log.Warn(log.RootFields(), starterTag, "discovery-zookeeper: skip malformed instance payload",
+			log.Warn(ctx, starterTag, "discovery-zookeeper: skip malformed instance payload",
 				log.String("system", obs.System()),
 				log.String("center", obs.Center()),
 				log.String("node", name),

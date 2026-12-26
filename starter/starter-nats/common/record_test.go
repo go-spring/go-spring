@@ -21,6 +21,7 @@ import (
 
 	"github.com/nats-io/nats.go"
 	"go-spring.org/cloud/messaging"
+	"go-spring.org/stdlib/testing/assert"
 )
 
 func TestToNatsHeader(t *testing.T) {
@@ -57,4 +58,9 @@ func TestFromNatsMsgMultiValueHeaderKeepsFirst(t *testing.T) {
 	if got.Headers["h"] != "first" {
 		t.Fatalf("want first value, got %q", got.Headers["h"])
 	}
+}
+
+func TestServiceLabelRedactsURL(t *testing.T) {
+	got := ServiceLabel("nats://u:secret@h1:4222,nats://u:secret@h2:4222")
+	assert.String(t, got).Equal("nats:nats://u:xxxxx@h1:4222,nats://u:xxxxx@h2:4222")
 }

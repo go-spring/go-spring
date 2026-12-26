@@ -22,7 +22,6 @@ package main
 import (
 	"context"
 	"net/http"
-	"time"
 
 	"github.com/cloudwego/hertz/pkg/app"
 	"go-spring.org/cloud/governance/dataplane/inbound"
@@ -30,8 +29,6 @@ import (
 	"go-spring.org/spring/gs"
 	StarterHertz "go-spring.org/starter-hertz"
 )
-
-const appBase = "http://127.0.0.1:8003"
 
 func init() {
 	// One bean, one instance: the bean carries the entry's name (spring.hertz.api).
@@ -57,20 +54,21 @@ func (apiServer) Build(ctx context.Context, name string, config StarterHertz.Con
 }
 
 func main() {
-	smoke.Main(func() {
-		smoke.WaitReady(appBase, 5*time.Second)
-		runTest()
-	}, "curl http://127.0.0.1:8003/echo/hertz")
+	smoke.Run(runTest, "curl http://127.0.0.1:8003/echo/hertz")
 }
 
 // runTest walks the example's routes; a wrong answer exits non-zero.
-func runTest() {
-	smoke.Get(appBase + "/ping").
+// runTest is given the address spring.hertz.api listens on.
+func runTest(ctx context.Context, ts *struct {
+	Addr string `value:"${spring.hertz.api.addr}"`
+}) {
+	base := "http://" + ts.Addr
+
+	smoke.Get(base + "/ping").
 		AssertStatus(http.StatusOK).
 		AssertBody("pong")
 
-	smoke.Get(appBase + "/echo/hertz").
+	smoke.Get(base + "/echo/hertz").
 		AssertStatus(http.StatusOK).
 		AssertBody(`{"message":"Hello, hertz"}`)
-
 }

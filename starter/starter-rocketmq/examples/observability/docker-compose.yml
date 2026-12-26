@@ -1,0 +1,27 @@
+name: gs-rocketmq-observability
+
+services:
+  namesrv:
+    image: apache/rocketmq:5.3.1
+    container_name: rocketmq-observability-namesrv
+    command: sh mqnamesrv
+    environment:
+      JAVA_OPT_EXT: "-Xms256m -Xmx256m"
+    ports:
+      - "127.0.0.1:9876:9876"
+
+  broker:
+    image: apache/rocketmq:5.3.1
+    container_name: rocketmq-observability-broker
+    command: sh mqbroker -n namesrv:9876 -c /home/rocketmq/broker.conf
+    environment:
+      JAVA_OPT_EXT: "-Xms512m -Xmx512m -Xmn128m"
+    depends_on:
+      namesrv:
+        condition: service_started
+    volumes:
+      - ./broker.conf:/home/rocketmq/broker.conf:ro
+    ports:
+      - "127.0.0.1:10911:10911"
+      - "127.0.0.1:10909:10909"
+

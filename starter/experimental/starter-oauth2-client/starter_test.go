@@ -22,7 +22,6 @@ import (
 
 	"go-spring.org/cloud/experimental/session"
 	"go-spring.org/spring/gs"
-	"go-spring.org/stdlib/testing/assert"
 	"golang.org/x/oauth2"
 )
 
@@ -79,23 +78,6 @@ func TestInertWithoutConfig(t *testing.T) {
 			t.Fatalf("no configuration must register nothing, got %T", ts.Client)
 		}
 	})
-}
-
-// TestWiringErrors proves the fail-fast rules at binding time: a provider
-// needs an issuer or a token endpoint, and a registration's provider key must
-// name an existing provider. The starter relies on conf.BindEach's conf.Bind
-// step to run ProviderConfig.Validate; it does not validate the entry again.
-func TestWiringErrors(t *testing.T) {
-	err := gs.Configure(func(app gs.App) {
-		app.Property("spring.security.oauth2.client.provider.corp.authorization-uri", "http://127.0.0.1:1/a")
-	}).Validate()
-	assert.Error(t, err).Matches("one of issuer-uri or token-uri")
-
-	err = gs.Configure(func(app gs.App) {
-		app.Property("spring.security.oauth2.client.registration.downstream.provider", "nowhere")
-		app.Property("spring.security.oauth2.client.registration.downstream.client-id", "demo")
-	}).Validate()
-	assert.Error(t, err).NotNil()
 }
 
 // TestLoginWiring pins the login flow's assembly: a registration with

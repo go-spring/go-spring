@@ -33,7 +33,6 @@ import (
 	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/cloud/smoke"
 	"go-spring.org/cloud/smoke/certs"
-	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	StarterGoZeroZRPC "go-spring.org/starter-go-zero/zrpc"
 	"go-spring.org/starter-go-zero/zrpc/helloworld"
@@ -94,15 +93,17 @@ func main() {
 		smoke.Fail("generate certificates: %v", err)
 	}
 
-	smoke.Main(func() {
-		time.Sleep(500 * time.Millisecond)
-		runTest()
-	}, "grpcurl -cacert <ca.crt> -d '{\"value\":\"world\"}' 127.0.0.1:8081 example.v1.Greeter/Greet")
+	smoke.Run(runTest, "grpcurl -cacert <ca.crt> -d '{\"value\":\"world\"}' 127.0.0.1:8081 example.v1.Greeter/Greet")
 }
 
 // runTest asserts the two sides of the TLS switch: a zrpc client with
 // transport credentials succeeds, and a plaintext zrpc client fails.
-func runTest() {
+//
+// The parameter is what the self-test is given: the address the
+// spring.go-zero-zrpc entry listens on.
+func runTest(ctx context.Context, ts *struct {
+	Addr string `value:"${spring.go-zero-zrpc.addr}"`
+}) {
 	pool := x509.NewCertPool()
 	caPEM, err := os.ReadFile(tlsFiles.CA)
 	if err != nil {
@@ -113,7 +114,7 @@ func runTest() {
 	}
 
 	secure, err := zrpc.NewClient(
-		zrpc.RpcClientConf{Endpoints: []string{"127.0.0.1:8081"}, Timeout: 2000},
+		zrpc.RpcClientConf{Endpoints: []string{ts.Addr}, Timeout: 2000},
 		zrpc.WithTransportCredentials(credentials.NewTLS(&tls.Config{
 			RootCAs:    pool,
 			MinVersion: tls.VersionTLS12,
@@ -124,7 +125,7 @@ func runTest() {
 	}
 	defer func() { _ = secure.Conn().Close() }()
 
-	got, err := callGreet(secure.Conn(), "world")
+	got, err := callGreet(ctx, secure.Conn(), "world")
 	if err != nil {
 		smoke.Fail("TLS call: %v", err)
 	}
@@ -137,7 +138,7 @@ func runTest() {
 	// rejects the HTTP/2 preface, so the call cannot succeed. NonBlock keeps
 	// the dial lazy; the Invoke timeout bounds the failure.
 	plain, err := zrpc.NewClient(zrpc.RpcClientConf{
-		Endpoints: []string{"127.0.0.1:8081"},
+		Endpoints: []string{ts.Addr},
 		Timeout:   2000,
 		NonBlock:  true,
 	})
@@ -147,15 +148,15 @@ func runTest() {
 	}
 	defer func() { _ = plain.Conn().Close() }()
 
-	if _, err := callGreet(plain.Conn(), "world"); err == nil {
+	if _, err := callGreet(ctx, plain.Conn(), "world"); err == nil {
 		smoke.Fail("plaintext call to the TLS listener succeeded")
 	} else {
 		fmt.Println("plaintext call rejected:", err)
 	}
 }
 
-func callGreet(conn *grpc.ClientConn, name string) (*wrapperspb.StringValue, error) {
-	ctx, cancel := context.WithTimeout(log.RootFields(), 3*time.Second)
+func callGreet(ctx context.Context, conn *grpc.ClientConn, name string) (*wrapperspb.StringValue, error) {
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
 	return helloworld.Greet(ctx, conn, name, nil)
 }

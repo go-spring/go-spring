@@ -61,6 +61,6 @@ curl --cacert certs/ca.crt https://127.0.0.1:18444/ping
 ./check.sh
 ```
 
-`check.sh` 通过 `scripts/smoke/lib.sh` 构建并运行示例。示例用 `smoke.Main` 自断言上面每个功能，
-最后打印 `SMOKE OK`；`check.sh` 要求这个 marker，然后确认优雅退出后 18444 端口不再接受连接。
+`check.sh` 通过 `scripts/smoke/lib.sh` 构建并运行示例。示例用 `smoke.Run` 自断言上面每个功能，
+最后打印 `SMOKE OK`；`check.sh` 要求退出码为 0，然后确认优雅退出后 18444 端口不再接受连接。
 退出码 0 表示通过。不需要任何外部服务。

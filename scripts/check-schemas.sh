@@ -35,7 +35,6 @@ MANUAL=(
 	starter/starter-governance-sentinel
 	starter/experimental/starter-batch
 	starter/experimental/starter-gateway
-	starter/experimental/starter-lua-filter
 )
 
 is_manual() {

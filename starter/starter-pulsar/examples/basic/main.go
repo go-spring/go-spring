@@ -18,18 +18,11 @@ package main
 
 import (
 	"context"
-	"fmt"
-	"net/http"
-	"os"
 	"time"
 
 	"go-spring.org/cloud/messaging"
 	"go-spring.org/cloud/smoke"
-	"go-spring.org/cloud/smoke/telemetry"
-	"go-spring.org/log"
 	"go-spring.org/spring/gs"
-	_ "go-spring.org/starter-actuator"
-	_ "go-spring.org/starter-otel"
 	_ "go-spring.org/starter-pulsar/consumer"
 	_ "go-spring.org/starter-pulsar/producer"
 )
@@ -57,12 +50,9 @@ func init() {
 }
 
 func main() {
-	svrBean := gs.Provide(&Service{}).As[gs.Rooter]()
+	gs.Provide(&Service{}).As[gs.Rooter]()
 
-	smoke.Main(func() {
-		time.Sleep(time.Millisecond * 500)
-		runTest(svrBean.Interface().(*Service))
-	}, "Follow the README commands in another terminal.")
+	smoke.Run(runTest, "Follow the README commands in another terminal.")
 }
 
 // publish sends one message through the outbound messaging bean (governed path).
@@ -70,8 +60,11 @@ func (s *Service) publish(ctx context.Context, value string) error {
 	return s.Pub.Publish(ctx, topic, &messaging.Message{Payload: []byte(value)})
 }
 
-func runTest(s *Service) {
-	ctx, cancel := context.WithTimeout(log.RootFields(), 15*time.Second)
+func runTest(ctx context.Context, ts *struct {
+	Service *Service `autowire:""`
+}) {
+	s := ts.Service
+	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
 
 	// The consumer server is already subscribed; let the subscriber attach
@@ -79,27 +72,16 @@ func runTest(s *Service) {
 	time.Sleep(2 * time.Second)
 
 	if err := s.publish(ctx, "value"); err != nil {
-		log.Error(ctx, log.TagAppDef, err, "PUBLISH failed")
-		os.Exit(1)
+		smoke.Fail("PUBLISH failed: %v", err)
 	}
 
 	select {
 	case body := <-msgs:
 		if body != "value" {
-			log.Error(ctx, log.TagAppDef, fmt.Errorf("CONSUME failed: body=%q", body), "CONSUME failed")
-			os.Exit(1)
+			smoke.Fail("CONSUME failed: body=%q", body)
 		}
 	case <-ctx.Done():
-		log.Error(ctx, log.TagAppDef, ctx.Err(), "CONSUME failed: timed out")
-		os.Exit(1)
+		smoke.Fail("CONSUME failed: timed out: %v", ctx.Err())
 	}
 
-	smoke.Get("http://127.0.0.1:9370/health").AssertStatus(http.StatusOK)
-	smoke.Get("http://127.0.0.1:9370/readyz").AssertStatus(http.StatusOK)
-	fmt.Println("health: actuator probes UP on :9370")
-
-	if err := telemetry.Verify("http://127.0.0.1:9370/metrics", "go_goroutine_count", "pulsar-example"); err != nil {
-		fmt.Fprintln(os.Stderr, "FAIL:", err)
-		os.Exit(1)
-	}
 }

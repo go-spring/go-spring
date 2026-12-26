@@ -56,30 +56,6 @@ import (
 // will need redesigning.
 type Stopper func(context.Context) error
 
-// PreStopper is an optional interface a bean implements to be told first when
-// shutdown begins: PreStop is invoked on every bean that implements it —
-// servers included, a server being a bean — before any server is stopped, so
-// the bean can stop advertising itself or stop producing new work (flip a
-// readiness probe to OUT_OF_SERVICE, deregister from discovery, stop a
-// scheduler from firing) while in-flight requests keep being served. This is
-// what lets a Kubernetes rolling update be lossless: on SIGTERM the readiness
-// probe goes false, the endpoint controller removes the pod from Service
-// endpoints, and — after whatever drain wait the server itself decides on
-// inside Stop — the servers are then actually stopped.
-//
-// PreStop is a flag flip, not a release: it must return promptly and must not
-// close anything. Resources go to the bean's destroy hook, which runs after
-// the servers have stopped. PreStoppers are independent and run in no defined
-// order relative to one another; one must not wait for another.
-//
-// The three shutdown hooks, in the order they run: PreStopper (per bean,
-// before the servers stop) -> destroy hook (per bean, reverse dependency
-// order, after the servers stopped) -> [RegisterStopper] (process-global,
-// after the container closed, so a global can flush what the drain produced).
-type PreStopper interface {
-	PreStop(ctx context.Context)
-}
-
 var (
 	stopperMu sync.RWMutex
 	stoppers  = map[string]Stopper{} // name -> stopper
@@ -101,7 +77,7 @@ func RegisterStopper(name string, s Stopper) {
 	stopperMu.Lock()
 	defer stopperMu.Unlock()
 	stoppers[name] = s
-	log.Debug(context.Background(), log.TagAppDef, "global stopper registered", func() []log.Field {
+	log.Debug(log.RootFields(), log.TagAppDef, "global stopper registered", func() []log.Field {
 		return []log.Field{log.String("name", name)}
 	})
 }

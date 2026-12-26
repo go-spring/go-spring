@@ -39,19 +39,18 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"path/filepath"
 	"time"
 
 	"go-spring.org/cloud/smoke"
-	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 
 	// Blank-import registers the "file-watch" config provider, consumable via
 	// spring.config.import; it reloads when the mounted files change.
 	_ "go-spring.org/starter-config-file"
-	"go-spring.org/stdlib/errutil"
 )
 
 const mountDir = "./mount"
@@ -66,40 +65,34 @@ func main() {
 	// Lay down the initial ConfigMap-style mount before the app starts so the
 	// import resolves at startup.
 	if err := writeConfigMap(initialConfig); err != nil {
-		fmt.Fprintln(os.Stderr, "setup mount failed:", err)
-		os.Exit(1)
+		smoke.Fail("setup mount failed: %v", err)
 	}
 
-	poolBean := gs.Provide(&Pool{}).As[gs.Rooter]()
-	pool := poolBean.Interface().(*Pool)
+	pool := &Pool{}
 	// Print on every change so a manual run (-manual) can watch the hot-reload
 	// happen; the self-test reads the field directly.
-	pool.Cfg.OnChanged(func(newVal, oldVal PoolConfig) {
+	pool.Cfg.OnChanged(func(ctx context.Context, newVal, oldVal PoolConfig) {
 		fmt.Printf("pool config: %+v -> %+v\n", oldVal, newVal)
 	})
+	gs.Provide(pool).As[gs.Rooter]()
 
-	smoke.Main(func() {
-		time.Sleep(500 * time.Millisecond)
-		runTest(pool)
-	}, "Follow the README commands in another terminal.")
+	smoke.Run(runTest, "Follow the README commands in another terminal.")
 }
 
 // initialConfig keeps pool.max-conn-age short so the self-test can observe a
 // connection expiring without a long sleep.
 const initialConfig = "pool.max-idle=4\npool.max-conn-age=2s\n"
 
-func runTest(p *Pool) {
-	ctx := log.RootFields()
-	fail := func(format string, args ...any) {
-		log.Error(ctx, log.TagAppDef, errutil.Explain(nil, format, args...), "self-test failed")
-		os.Exit(1)
-	}
+func runTest(ctx context.Context, ts *struct {
+	Pool *Pool `autowire:""`
+}) {
+	p := ts.Pool
 
 	// 1. The initial mounted config is visible at startup and stamped onto the
 	// connection at dial time.
 	c1 := p.Get()
 	if want := (PoolConfig{MaxIdle: 4, MaxConnAge: 2 * time.Second}); c1.Cfg != want {
-		fail("initial config: got %+v want %+v", c1.Cfg, want)
+		smoke.Fail("initial config: got %+v want %+v", c1.Cfg, want)
 	}
 	fmt.Printf("dialed conn #%d with %+v\n", c1.ID, c1.Cfg)
 	p.Put(c1)
@@ -109,7 +102,7 @@ func runTest(p *Pool) {
 	time.Sleep(2500 * time.Millisecond)
 	c2 := p.Get()
 	if c2 == c1 || !c1.closed {
-		fail("expired conn #%d should be closed and replaced, got #%d (old closed=%v)", c1.ID, c2.ID, c1.closed)
+		smoke.Fail("expired conn #%d should be closed and replaced, got #%d (old closed=%v)", c1.ID, c2.ID, c1.closed)
 	}
 	fmt.Printf("conn #%d expired after %s, dialed conn #%d\n", c1.ID, 2500*time.Millisecond, c2.ID)
 	p.Put(c2)
@@ -118,19 +111,10 @@ func runTest(p *Pool) {
 	// ..data symlink swap) and wait for the bound gs.Dync field to refresh.
 	want := PoolConfig{MaxIdle: 2, MaxConnAge: time.Hour}
 	if err := writeConfigMap("pool.max-idle=2\npool.max-conn-age=1h\n"); err != nil {
-		log.Error(ctx, log.TagAppDef, err, "update mount failed")
-		os.Exit(1)
+		smoke.Fail("update mount failed: %v", err)
 	}
-	deadline := time.Now().Add(15 * time.Second)
-	for time.Now().Before(deadline) {
-		if p.Cfg.Value() == want {
-			break
-		}
-		time.Sleep(200 * time.Millisecond)
-	}
-	if got := p.Cfg.Value(); got != want {
-		fail("hot-reload timeout: config=%+v want %+v", got, want)
-	}
+	smoke.Until(func() bool { return p.Cfg.Value() == want }, 15*time.Second,
+		fmt.Sprintf("config hot-reload to %+v", want))
 	fmt.Printf("hot-reload observed: %+v\n", want)
 
 	// 4. The refreshed config applies without any pool-side refresh logic: the
@@ -138,10 +122,10 @@ func runTest(p *Pool) {
 	// closes it and dials a new one that carries the new config.
 	c3 := p.Get()
 	if c3 == c2 || !c2.closed {
-		fail("stale conn #%d should be closed and replaced, got #%d (old closed=%v)", c2.ID, c3.ID, c2.closed)
+		smoke.Fail("stale conn #%d should be closed and replaced, got #%d (old closed=%v)", c2.ID, c3.ID, c2.closed)
 	}
 	if c3.Cfg != want {
-		fail("conn #%d should carry new config, got %+v", c3.ID, c3.Cfg)
+		smoke.Fail("conn #%d should carry new config, got %+v", c3.ID, c3.Cfg)
 	}
 	fmt.Printf("conn #%d stale by config, dialed conn #%d with %+v\n", c2.ID, c3.ID, c3.Cfg)
 
@@ -149,7 +133,7 @@ func runTest(p *Pool) {
 	p.Put(c3)
 	c4 := p.Get()
 	if c4 != c3 {
-		fail("conn #%d should be reused, got #%d", c3.ID, c4.ID)
+		smoke.Fail("conn #%d should be reused, got #%d", c3.ID, c4.ID)
 	}
 	fmt.Printf("conn #%d reused\n", c3.ID)
 	p.Put(c4)

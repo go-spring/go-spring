@@ -15,8 +15,8 @@ example 是一个自断言程序：[main.go](main.go) 里的 `runTest` 按顺序
   未命中为 `cache.ErrMiss`，并演示逐调用 TTL 被**忽略**（BigCache 只按实例的 `life-window` 过期）。
 - **硬顶淘汰**：写爆 `evict` 实例会丢掉最旧的条目；断言覆盖两头——常驻条目数少于写入数，
   **并且**淘汰钩子确实被触发过。
-- **自定义 Driver**：[driver.go](driver.go) 注册一个 Driver bean，由
-  每个条目用 `spring.bigcache.<name>.driver=hook` 按名选中。它自己拥有装配，从而能够触达
+- **自定义 Driver**：[driver.go](driver.go) 注册一个 Driver bean，
+  `spring.bigcache.default-driver=hook` 给整个族写一次，条目不用重复 `driver=`。它自己拥有装配，从而能够触达
   `bigcache.Config.OnRemove`——starter 唯一没绑定的东西，也是上面那条淘汰断言得以成立的原因。
 - **条目自包含**：每个 `spring.bigcache.<name>` 条目带自己的值——
   没有家族级 default 桶。

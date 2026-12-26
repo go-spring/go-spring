@@ -94,6 +94,6 @@ before it reports the routing failure.
 ```
 
 `check.sh` starts ZooKeeper, seeds `router.json` (the startup key, empty) and the
-rule node, runs the example, and requires both `SMOKE OK` and the
+rule node, runs the example, and requires a zero exit and the
 `Blocked filtered:` line. The compose project is torn down on exit. Skipped
 gracefully without docker.

@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-// Package smoke runs an example's self-test. Main starts the example and
+// Package smoke runs an example's self-test. Run starts the example and
 // hands control to a function that calls the example's own routes through
 // Get, Post and Do; a wrong answer ends the process with a non-zero exit,
 // which the example's check.sh reports.
@@ -23,6 +23,7 @@ package smoke
 
 import (
 	"bufio"
+	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
@@ -33,33 +34,87 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"reflect"
 	"runtime"
 	"strings"
 	"syscall"
 	"time"
 
+	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 )
 
 // exit ends the process; a test swaps it.
 var exit = os.Exit
 
-// Main runs an example's self-asserting smoke function f. It first changes
-// into the directory of the file that calls it, so conf/app.properties is
-// found wherever the example is started from, then parses the example's flags
-// and starts the application like Run. Run blocks, so f runs in its own
-// goroutine; when f returns the process is sent SIGTERM, which Run's signal
-// handler turns into a graceful shutdown and a zero exit code. f reports
-// failure itself by exiting non-zero; when f returns instead, Main prints
-// "SMOKE OK" — the marker the example's check.sh requires, since a zero exit
-// alone would also cover a process that shut down before f ran.
+// Smoke is one run of an example's smoke test: the configuration the example
+// hands over, if any, and the application started for the test. Build one with
+// Configure; Run, the package-level function, runs one with nothing
+// configured. It is to a smoke test what gs.AppStarter is to an application.
+type Smoke struct {
+	configure func(gs.App)
+}
+
+// Configure returns a smoke run that starts its application through cfg, the
+// function gs.Configure would have been handed. cfg runs before the
+// application starts, so it is where an example sets a property computed at
+// run time or registers a bean created in main.
+func Configure(cfg func(gs.App)) *Smoke {
+	return &Smoke{configure: cfg}
+}
+
+// Run is [Smoke.Run] on a smoke run with nothing configured: the application
+// starts through gs.Run.
+func Run(test any, manualHint string) {
+	new(Smoke).start(test, manualHint)
+}
+
+// Run runs an example's self-asserting smoke test. Call it from the example's
+// main, directly: it locates that call to find the example's directory and to
+// name the root bean after it. It first changes into the directory of the
+// file that calls it, so conf/app.properties is found wherever the example is
+// started from, then parses the example's flags and starts the application.
+// Run blocks, so test runs in its own goroutine bootDelay later; when test
+// returns, Run prints "SMOKE OK" and
+// the process is sent SIGTERM, which Run's signal handler turns into a
+// graceful shutdown and a zero exit code. That status is what the example's
+// check.sh reads: it is non-zero when test fails (Fail ends the process), when
+// the application fails to start, and when a server fails after it is ready.
 //
-// -manual skips f and keeps the application running for interactive
+// test takes a context first, always; a test that takes anything else takes
+// one struct after it:
+//
+//	func(ctx context.Context)   waits for whatever else it needs itself: the
+//	                             servers may still be starting when it runs.
+//	func(ctx context.Context, ts *Struct)
+//	                             like the test object of gs.RunTest: Run
+//	                             creates the struct, registers it as a root
+//	                             bean and lets the container inject its
+//	                             fields — bound values included — then calls
+//	                             test with it. Failure to wire it is a start
+//	                             failure.
+//
+// The context is a plain root: a test is a path of its own, so what it logs
+// is not attached to any request or trigger. Anything the test starts that
+// outlives it derives its context from this one.
+//
+// A test with nothing to assert returns at once, or never returns when the
+// example is a server that another example calls: the process then runs until
+// something else stops it.
+//
+// -manual skips test and keeps the application running for interactive
 // verification, printing manualHint after "Server is running. " so the
 // example can point at its own URLs. Go-Spring command-line properties
 // ("-D key=value") pass through to the application unchanged.
-func Main(f func(), manualHint string) {
-	chdirToCaller()
+func (s *Smoke) Run(test any, manualHint string) {
+	s.start(test, manualHint)
+}
+
+// start is the body of both entries. Each of them is one frame below the
+// example's main, so callSite looks the same distance up from here for both.
+func (s *Smoke) start(test any, manualHint string) {
+	file, line := callSite()
+	chdirTo(filepath.Dir(file))
 	manual := flag.Bool("manual", false, "run in manual verification mode (server stays up)")
 	_ = flag.CommandLine.Parse(withoutProperties(os.Args[1:]))
 
@@ -74,20 +129,79 @@ func Main(f func(), manualHint string) {
 		fmt.Println("Server is running. " + manualHint)
 		fmt.Println("Press Ctrl+C to stop.")
 	} else {
+		fn, args := testCall(test, file, line)
 		go func() {
-			f()
+			time.Sleep(bootDelay)
+			fn.Call(args)
 			fmt.Println("SMOKE OK")
 			// Through Run's signal handler, so the application shuts down
 			// gracefully instead of being killed.
 			_ = syscall.Kill(os.Getpid(), syscall.SIGTERM)
 		}()
 	}
-	gs.Run()
+	if s.configure != nil {
+		gs.Configure(s.configure).Run()
+	} else {
+		gs.Run()
+	}
 }
+
+// callSite reports the file and line of the example's call to Run: three
+// frames up, past this function, past start and past whichever Run the
+// example called.
+func callSite() (file string, line int) {
+	_, file, line, ok := runtime.Caller(3)
+	if !ok {
+		Fail("locate the caller's source file")
+	}
+	return file, line
+}
+
+// ctxType is the type a test declares first; Run requires it.
+var ctxType = reflect.TypeFor[context.Context]()
+
+// testCall checks test and returns it with the arguments Run calls it with:
+// a context first, which every test takes, and then, when it takes one, a
+// fresh value of its struct, registered as a root bean at the file and line
+// that called Run, so the wiring log names the example and not this package.
+func testCall(test any, file string, line int) (reflect.Value, []reflect.Value) {
+	if test == nil {
+		Fail("smoke.Run requires func(context.Context) or func(context.Context, *Struct), got <nil>")
+	}
+	fn := reflect.ValueOf(test)
+	ft := fn.Type()
+	if ft.Kind() != reflect.Func {
+		Fail("smoke.Run requires func(context.Context) or func(context.Context, *Struct), got %s", ft)
+	}
+	if fn.IsNil() {
+		Fail("smoke.Run requires a non-nil function")
+	}
+	if ft.NumIn() == 0 || ft.In(0) != ctxType {
+		Fail("smoke.Run requires context.Context as the first parameter, got %s", ft)
+	}
+	// A test has no fields of its own to log under: what it logs is its own
+	// path, so its context is a plain root.
+	args := []reflect.Value{reflect.ValueOf(log.RootFields())}
+	if ft.NumIn() == 1 {
+		return fn, args
+	}
+	t := ft.In(1)
+	if ft.NumIn() > 2 || t.Kind() != reflect.Pointer || t.Elem().Kind() != reflect.Struct {
+		Fail("smoke.Run requires func(context.Context) or func(context.Context, *Struct), got %s", ft)
+	}
+	obj := reflect.New(t.Elem())
+	gs.Provide(obj.Interface()).As[gs.Rooter]().SetFileLine(file, line)
+	return fn, append(args, obj)
+}
+
+// bootDelay is how long Run lets the application start before it runs the
+// test. gs has no signal for "the servers are up", and a server can report
+// readiness before it binds its port, so a fixed wait is what it takes.
+const bootDelay = 500 * time.Millisecond
 
 // withoutProperties drops the Go-Spring command-line properties ("-D key=value"
 // or "-Dkey=value") from args. The config layer reads them from os.Args
-// itself; the flag package would reject them, since -D is not a flag Main
+// itself; the flag package would reject them, since -D is not a flag Run
 // defines. GS_ARGS_PREFIX overrides the prefix, as it does for the config
 // layer.
 func withoutProperties(args []string) []string {
@@ -312,19 +426,14 @@ func HexID(n int) string {
 	return hex.EncodeToString(b)
 }
 
-// chdirToCaller changes into the directory of the file that calls Main: two
-// frames up from here, through the file name the compiler recorded. It relies
-// on Main being called directly from the example's main.go, and on the binary
-// not being built with -trimpath, which strips the directory from that name.
+// chdirTo changes into dir, the directory of the file that calls Run,
+// through the file name the compiler recorded. That relies on Run being
+// called directly from the example's main.go, and on the binary not being
+// built with -trimpath, which strips the directory from that name.
 // A binary run elsewhere — built on the host, started in a container that
 // mounts the example at another path and sets the working directory itself —
 // keeps the working directory it was started in.
-func chdirToCaller() {
-	_, file, _, ok := runtime.Caller(2)
-	if !ok {
-		Fail("locate the caller's source file")
-	}
-	dir := filepath.Dir(file)
+func chdirTo(dir string) {
 	if _, err := os.Stat(dir); err != nil {
 		return
 	}

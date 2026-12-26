@@ -17,178 +17,73 @@
 // Command example is starter-kitex's basic example: one server configured
 // under ${spring.kitex}, serving one generated Echo service. The starter
 // registers no service and installs no middleware, so the application
-// contributes one Server bean: it registers the service and installs a native
-// server middleware and the TTHeader meta handler. It is a bean constructor,
-// so the Greeter bean it is handed is injected by Go-Spring.
+// contributes one Server bean that registers the service on the server the
+// starter builds. Middlewares are the middleware example's subject.
 //
-// The app self-asserts real Kitex calls and exits non-zero on failure.
+// The app self-asserts a real Kitex call and exits non-zero on failure.
 package main
 
 import (
 	"context"
 	"fmt"
-	"sync/atomic"
-	"time"
 
 	"github.com/cloudwego/kitex/client"
-	"github.com/cloudwego/kitex/pkg/endpoint"
-	"github.com/cloudwego/kitex/pkg/kerrors"
-	"github.com/cloudwego/kitex/pkg/transmeta"
-	"github.com/cloudwego/kitex/server"
-	"github.com/cloudwego/kitex/transport"
 	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/cloud/smoke"
-	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	StarterKitex "go-spring.org/starter-kitex"
 	echo "go-spring.org/starter-kitex/examples/basic/kitex_gen/echo"
 	"go-spring.org/starter-kitex/examples/basic/kitex_gen/echo/echoservice"
 )
 
-// bizCode is the business error code the handler returns for the "fail"
-// request; the client reads it back with kerrors.FromBizStatusError.
-const bizCode int32 = 12001
+// name is the service name the client dials.
+const name = "echo-api"
 
 func init() {
-	// The Greeter is a bean, injected into the Server constructor and
-	// into the handler it registers, so the configured word reaches the
-	// response.
-	gs.Provide(func(g *Greeter) StarterKitex.Server { return &apiServer{g: g} }).Name("kitex")
-	gs.Provide(func() *Greeter { return &Greeter{Word: "Hello"} }).Name("greeter")
+	gs.Provide(func() StarterKitex.Server { return apiServer{} }).Name("kitex")
 }
 
-// apiServer registers this example's services on a server built by NewInstance.
-type apiServer struct {
-	g *Greeter
-}
+// apiServer registers this example's service on a server built by NewInstance.
+type apiServer struct{}
 
-// Build passes the native options Kitex is configured by, then registers the
-// service on the server they built. The TTHeader handler is what carries a
-// business error code on the wire; Kitex does not install it by default.
-func (s *apiServer) Build(ctx context.Context, name string, config StarterKitex.Config, _ *inbound.Runtime) (*StarterKitex.Instance, error) {
-	instance, err := StarterKitex.NewInstance(config,
-		server.WithMiddleware(countingServerMW),
-		server.WithMetaHandler(transmeta.ServerTTHeaderHandler),
-	)
+func (apiServer) Build(ctx context.Context, name string, config StarterKitex.Config, _ *inbound.Runtime) (*StarterKitex.Instance, error) {
+	instance, err := StarterKitex.NewInstance(config)
 	if err != nil {
 		return nil, err
 	}
-	return instance, echoservice.RegisterService(instance.Server, &EchoServiceImpl{greeter: s.g})
-}
-
-// Greeter is the injected dependency: the word it carries proves the bean
-// reached both the Server constructor and the handler.
-type Greeter struct {
-	Word string
-}
-
-// Greet returns the configured word followed by the request text.
-func (g *Greeter) Greet(msg string) string { return g.Word + ", " + msg }
-
-// serverMW and clientMW count the native middlewares' invocations. Both sides
-// run in this process, so an atomic counter is enough to prove each ran.
-var (
-	serverMW atomic.Int64
-	clientMW atomic.Int64
-)
-
-// countingServerMW is a server-side unary middleware passed through
-// server.WithMiddleware. It runs around every handler call.
-func countingServerMW(next endpoint.Endpoint) endpoint.Endpoint {
-	return func(ctx context.Context, req, resp any) error {
-		serverMW.Add(1)
-		return next(ctx, req, resp)
-	}
-}
-
-// countingClientMW is a client-side unary middleware passed through
-// client.WithMiddleware. It runs around every call the client makes.
-func countingClientMW(next endpoint.Endpoint) endpoint.Endpoint {
-	return func(ctx context.Context, req, resp any) error {
-		clientMW.Add(1)
-		return next(ctx, req, resp)
-	}
+	return instance, echoservice.RegisterService(instance.Server, &EchoServiceImpl{})
 }
 
 // EchoServiceImpl implements the thrift-generated EchoService.
-type EchoServiceImpl struct {
-	greeter *Greeter
-}
+type EchoServiceImpl struct{}
 
-// Echo echoes the greeting built from the injected Greeter. The "fail"
-// message takes the business-error path instead: kerrors.NewBizStatusError
-// carries a code the client recognizes as a business failure rather than a
-// transport failure.
+// Echo returns the request message unchanged, so the client has a
+// deterministic value to assert on.
 func (s *EchoServiceImpl) Echo(ctx context.Context, req *echo.EchoRequest) (*echo.EchoResponse, error) {
-	if req.Message == "fail" {
-		return nil, kerrors.NewBizStatusError(bizCode, "echo refused")
-	}
-	return &echo.EchoResponse{Message: s.greeter.Greet(req.Message)}, nil
+	return &echo.EchoResponse{Message: req.Message}, nil
 }
 
 func main() {
-	smoke.Main(func() {
-		runTest()
-	}, "The server listens on :8888; follow the README commands in another terminal.")
+	smoke.Run(runTest, "The server listens on :8888; follow the README commands in another terminal.")
 }
 
-// runTest self-asserts the server, both middlewares, the business error and
-// the graceful stop, then exits non-zero on the first failed assertion.
-func runTest() {
-	ctx := log.RootFields()
-	greeter := &Greeter{Word: "Hello"}
-
-	cli, err := echoservice.NewClient("echo-api",
-		client.WithHostPorts("127.0.0.1:8888"),
-		client.WithMiddleware(countingClientMW),
-		// TTHeader on both sides is what lets the client read a business
-		// error; without it the code would not travel back.
-		client.WithTransportProtocol(transport.TTHeader),
-		client.WithMetaHandler(transmeta.ClientTTHeaderHandler),
-	)
+// runTest calls the server once and asserts the answer.
+//
+// It is given the address spring.kitex listens on.
+func runTest(ctx context.Context, ts *struct {
+	Addr string `value:"${spring.kitex.addr}"`
+}) {
+	cli, err := echoservice.NewClient(name, client.WithHostPorts(ts.Addr))
 	if err != nil {
 		smoke.Fail("create client: %v", err)
 	}
-
-	// ---- the server: one service, one server middleware ----
-	resp, err := call(ctx, cli, "Go-Spring")
+	want := "Hello, Kitex!"
+	resp, err := cli.Echo(ctx, &echo.EchoRequest{Message: want})
 	if err != nil {
 		smoke.Fail("call Echo: %v", err)
 	}
-	if want := greeter.Greet("Go-Spring"); resp.Message != want {
+	if resp.Message != want {
 		smoke.Fail("echo: got %q want %q", resp.Message, want)
 	}
-	fmt.Println("server echoed:", resp.Message)
-
-	if got := clientMW.Load(); got == 0 {
-		smoke.Fail("client middleware did not run")
-	}
-	if got := serverMW.Load(); got == 0 {
-		smoke.Fail("server middleware did not run")
-	}
-	fmt.Printf("middlewares ran: client=%d server=%d\n", clientMW.Load(), serverMW.Load())
-
-	// ---- business error path ----
-	_, err = cli.Echo(ctx, &echo.EchoRequest{Message: "fail"})
-	bizErr, ok := kerrors.FromBizStatusError(err)
-	if !ok {
-		smoke.Fail("business error: got %v, want a BizStatusError", err)
-	}
-	if bizErr.BizStatusCode() != bizCode {
-		smoke.Fail("business error: got code %d want %d", bizErr.BizStatusCode(), bizCode)
-	}
-	fmt.Println("business error code:", bizErr.BizStatusCode())
-}
-
-// call retries until the server is listening; Kitex binds inside Run, so the
-// first call can race the readiness signal.
-func call(ctx context.Context, cli echoservice.Client, msg string) (*echo.EchoResponse, error) {
-	deadline := time.Now().Add(5 * time.Second)
-	for {
-		resp, err := cli.Echo(ctx, &echo.EchoRequest{Message: msg})
-		if err == nil || time.Now().After(deadline) {
-			return resp, err
-		}
-		time.Sleep(20 * time.Millisecond)
-	}
+	fmt.Println("response:", resp.Message)
 }

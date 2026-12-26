@@ -82,5 +82,5 @@ dubbo:
 ./check.sh
 ```
 
-`check.sh` 启动 ZooKeeper，写入 `router.json`（启动 key，内容为空）和规则节点，运行示例，并要求同时出现
-`SMOKE OK` 与 `Blocked filtered:` 行。compose 项目在退出时清理。没有 docker 时优雅跳过。
+`check.sh` 启动 ZooKeeper，写入 `router.json`（启动 key，内容为空）和规则节点，运行示例，并要求退出码为 0、输出里出现
+`Blocked filtered:` 行。compose 项目在退出时清理。没有 docker 时优雅跳过。

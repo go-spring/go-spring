@@ -58,7 +58,7 @@ type Service struct {
 }
 
 svr := gs.Provide(&Service{}).As[gs.Rooter]()
-smoke.Main(func() { runTest(svr.Interface().(*Service)) }, "...")
+smoke.Run(func() { runTest(svr.Interface().(*Service)) }, "...")
 ```
 
 **验证**:`bash examples/basic/check.sh`(需要 docker:otel profile 起 Jaeger 跑第二遍)。

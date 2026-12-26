@@ -38,6 +38,7 @@ import (
 	"go-spring.org/cloud/traffic"
 	"go-spring.org/log"
 	"go-spring.org/stdlib/errutil"
+	"go-spring.org/stdlib/netutil"
 )
 
 // elasticsearchSystem is the value the family's db.system label carries for this
@@ -157,7 +158,7 @@ func NewClient(client *elasticsearch.Client, transport http.RoundTripper, cfg Co
 	if len(cfg.Addresses) > 0 {
 		first = cfg.Addresses[0]
 	}
-	c.serviceLabel = label.ServiceLabel("elasticsearch", cfg.ServiceName, cfg.CloudID, first)
+	c.serviceLabel = label.ServiceLabel("elasticsearch", cfg.ServiceName, cfg.CloudID, netutil.RedactURL(first))
 	picker, err := pickerFor(cfg, c.serviceLabel, runtime)
 	if err != nil {
 		return nil, err
@@ -196,7 +197,7 @@ func pickerFor(cfg Config, serviceLabel string, runtime *outbound.Runtime) (load
 	for _, a := range cfg.Addresses {
 		u, err := url.Parse(a)
 		if err != nil || u.Host == "" {
-			return nil, errutil.Explain(nil, "elasticsearch: address %q has no host", a)
+			return nil, errutil.Explain(nil, "elasticsearch: address %q has no host", netutil.RedactURL(a))
 		}
 		hosts = append(hosts, u.Host)
 	}

@@ -17,6 +17,8 @@
 package StarterGoZeroZRPC
 
 import (
+	"context"
+
 	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/log"
 	"go-spring.org/spring/conf"
@@ -38,7 +40,7 @@ func init() {
 	// One gs.Server bean under "${spring.go-zero-zrpc}", built by the [Server]
 	// bean named "go-zero-zrpc". A process with no go-zero-zrpc configuration
 	// registers no beans.
-	gs.Module(gs.OnProperty("spring.go-zero-zrpc"), func(r gs.BeanProvider, p flatten.Storage) error {
+	gs.Module(gs.OnProperty("spring.go-zero-zrpc"), func(ctx context.Context, r gs.BeanProvider, p flatten.Storage) error {
 		var c Config
 		if err := conf.Bind(p, &c, "${spring.go-zero-zrpc}"); err != nil {
 			return err

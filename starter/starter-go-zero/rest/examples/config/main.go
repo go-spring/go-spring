@@ -32,7 +32,6 @@ import (
 	"io"
 	"net/http"
 	"strings"
-	"time"
 
 	"github.com/zeromicro/go-zero/rest"
 	"github.com/zeromicro/go-zero/rest/httpx"
@@ -41,8 +40,6 @@ import (
 	"go-spring.org/spring/gs"
 	StarterGoZeroREST "go-spring.org/starter-go-zero/rest"
 )
-
-const addr = "127.0.0.1:8888"
 
 func init() {
 	// The native config file owns RestConf. RunOptions have no config-file
@@ -85,18 +82,21 @@ func echo(w http.ResponseWriter, r *http.Request) {
 }
 
 func main() {
-	smoke.Main(func() {
-		smoke.WaitReady("http://"+addr+"/ok", 8*time.Second)
-		runTest()
-	}, "curl -i http://127.0.0.1:8888/ok")
+	smoke.Run(runTest, "curl -i http://127.0.0.1:8888/ok")
 }
 
-func runTest() {
+// The parameter is what the self-test is given: the address the
+// spring.go-zero-rest entry listens on.
+func runTest(ctx context.Context, ts *struct {
+	Addr string `value:"${spring.go-zero-rest.addr}"`
+}) {
+	base := "http://" + ts.Addr
+
 	// The route mounted by the Server bean.
-	smoke.Get("http://" + addr + "/ok").AssertStatus(http.StatusOK)
+	smoke.Get(base + "/ok").AssertStatus(http.StatusOK)
 
 	// The custom 404 comes from the Server bean, not from a starter key.
-	resp := smoke.Get("http://" + addr + "/missing").AssertStatus(http.StatusNotFound)
+	resp := smoke.Get(base + "/missing").AssertStatus(http.StatusNotFound)
 	if !strings.Contains(resp.Body, "custom not found") {
 		smoke.Fail("custom 404: got %q", resp.Body)
 	}
@@ -104,7 +104,7 @@ func runTest() {
 
 	// MaxBytes: 64 in conf/api.yaml is a native RestConf field, enforced by
 	// go-zero's middleware before the handler runs.
-	smoke.Post("http://"+addr+"/echo", "text/plain", strings.Repeat("x", 100)).
+	smoke.Post(base+"/echo", "text/plain", strings.Repeat("x", 100)).
 		AssertStatus(http.StatusRequestEntityTooLarge)
 	fmt.Println("oversized body rejected by native MaxBytes")
 
@@ -112,7 +112,7 @@ func runTest() {
 	var got struct {
 		Bytes int `json:"bytes"`
 	}
-	echo := smoke.Post("http://"+addr+"/echo", "text/plain", "hello").AssertStatus(http.StatusOK)
+	echo := smoke.Post(base+"/echo", "text/plain", "hello").AssertStatus(http.StatusOK)
 	echo.JSON(&got)
 	if got.Bytes != 5 {
 		smoke.Fail("echo: got %d bytes, want 5", got.Bytes)

@@ -1,5 +1,15 @@
 # outbox
 
+> **Archived: this package is not built.** It was moved here from
+> `cloud/experimental/outbox/` on 2026-11-29 (commit `234f9d88c`) and has not
+> been compiled since. It is not listed in `go.work`, so no gate builds it, and
+> it does not build against the current tree: that same commit removed
+> `messaging.Driver` and gave `Publish` a `topic` parameter, and `relay.go`
+> still uses the old contract (4 errors, at lines 41, 55, 167 and 228). Its
+> starter half is `temp/starter-outbox-gorm`, which cannot build without this
+> package. To revive them, port `relay.go` to the current `cloud/messaging`
+> contract first, then add both modules to `go.work`.
+
 Transactional outbox for Go-Spring: make business writes and message publishes
 atomic by writing the message to an outbox table **inside the same database
 transaction**, then draining the table to a real broker in the background.

@@ -53,5 +53,5 @@ span 以 JSON 形式打印在 stdout。
 ./check.sh
 ```
 
-示例自断言抓取到的指标与导出的 span，打印 `SMOKE OK`；脚本检查该标记以及 SIGTERM
+示例自断言抓取到的指标与导出的 span，打印 `SMOKE OK`；脚本要求退出码为 0 以及 SIGTERM
 优雅停机。全部本地完成，无需 collector。

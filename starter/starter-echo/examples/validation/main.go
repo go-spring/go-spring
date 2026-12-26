@@ -27,7 +27,6 @@ import (
 	"net/http"
 	"reflect"
 	"strings"
-	"time"
 
 	"github.com/go-playground/validator/v10"
 	"github.com/labstack/echo/v4"
@@ -189,16 +188,16 @@ func jsonErrorHandler(err error, c echo.Context) {
 }
 
 func main() {
-	smoke.Main(func() {
-		smoke.WaitReady(appBase, 5*time.Second)
-		runTest()
-	}, "curl -i -X POST -d '{\"item\":\"book\",\"count\":2}' http://127.0.0.1:8041/orders")
+	smoke.Run(runTest, "curl -i -X POST -d '{\"item\":\"book\",\"count\":2}' http://127.0.0.1:8041/orders")
 }
 
-const appBase = "http://127.0.0.1:8041"
-
 // runTest asserts the five behaviors; a wrong answer exits non-zero.
-func runTest() {
+//
+// It is given the address spring.echo.api listens on.
+func runTest(ctx context.Context, ts *struct {
+	Addr string `value:"${spring.echo.api.addr}"`
+}) {
+	appBase := "http://" + ts.Addr
 	order := func(body string) smoke.Resp {
 		return smoke.Post(appBase+"/orders", echo.MIMEApplicationJSON, body)
 	}
@@ -230,5 +229,4 @@ func runTest() {
 	smoke.Get(appBase + "/greet").
 		AssertStatus(http.StatusBadRequest).
 		AssertBody(`{"error":"validation failed","fields":[{"field":"name","rule":"required"}]}`)
-
 }

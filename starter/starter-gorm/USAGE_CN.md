@@ -3,7 +3,7 @@
 所有 gorm 方言 starter(mysql、postgres、sqlite、sqlserver、clickhouse)背后的共享脚手架的
 详细使用参考。应用不直接 import 本模块——import `starter-gorm-<dialect>` 即可获得本文档的
 全部能力。所有行为声明均经本模块源码核对(`gorm.go`、`open.go`、`module.go`、
-`extension.go`、`health.go`、`observe/plugin.go`、`resilience/callbacks.go`)并锚定
+`health.go`、`observe/plugin.go`、`resilience/callbacks.go`)并锚定
 `starter-gorm-mysql/examples/basic/discovery.go*` 下可运行的示例。**GORM 语义(模型、关联、事务、migrator)见
 [gorm 官方文档](https://gorm.io/docs/)**——以下全部是 go-spring 增量:装配、配置绑定、
 可观测、服务治理、健康检查、停机。**
@@ -85,23 +85,30 @@ type Repository struct {
 
 func NewRepository(r *Repository) { /* 注册为 Rooter 或提供 HTTP handler */ }
 
-var _ = func() any {
-    // 扩展点(方言无关,所有 gorm starter 共享):在 bean 返回前调整每个
-    // 刚打开的 *gorm.DB。必须在 init 函数里调用,先于容器装配。
-    gormcore.UseDBCustomizer(func(db *gorm.DB) error {
-        // 例如:prepared-statement 缓存、额外 Plugin、配置未暴露的连接池旋钮。
-        // 第一个 error 会让该实例创建失败。
-        return nil
-    })
-    return nil
-}()
+// 实例级扩展点：每个方言 starter 都提供 Driver bean 接口，由条目的 ${driver}
+// 键按 bean 名选择。自定义 Driver 包装内置 DefaultDriver，对返回的
+// *gormcore.DB 做定制（例如额外 gorm 插件、callback）。
+type corpDriver struct{ StarterGormMySQL.DefaultDriver }
+
+func (corpDriver) CreateClient(ctx context.Context, name string, c StarterGormMySQL.Config, runtime *outbound.Runtime) (*gormcore.DB, error) {
+    db, err := (StarterGormMySQL.DefaultDriver{}).CreateClient(ctx, name, c, runtime)
+    if err != nil {
+        return nil, err
+    }
+    if err := db.Use(corpPlugin{}); err != nil {
+        _ = db.Destroy()
+        return nil, err
+    }
+    return db, nil
+}
+
+func init() {
+    gs.Provide(func() StarterGormMySQL.Driver { return corpDriver{} }).Name("corp")
+}
 
 // PoolStats 不依赖 OTel 暴露运行期连接池水位。
 func (r *Repository) PoolStats() (open, inUse, idle int) {
-    st, err := gormcore.Stats(r.DB)
-    if err != nil {
-        return 0, 0, 0
-    }
+    st := r.DB.Stats()
     return st.OpenConnections, st.InUse, st.Idle
 }
 
@@ -118,6 +125,7 @@ spring.gorm.primary.user=root
 spring.gorm.primary.password=123456
 spring.gorm.primary.addr=127.0.0.1:3306
 spring.gorm.primary.db=test
+spring.gorm.primary.driver=corp      # 自定义 Driver bean（见 dao.go）
 
 # 本参考文档覆盖的共享 key(Common 块):
 spring.gorm.primary.max-open-conns=10
@@ -138,7 +146,7 @@ spring.observability.metrics.exporter=prometheus
 spring.observability.metrics.port=0        # /metrics 仅经 actuator
 
 # --- 服务治理(运行期故障注入 / 熔断 / 重试)-------------------------------
-# NOTE: governance RULES go in conf/governance.properties, wired by the example's source starter (source.go) (see cloud/governance/controlplane/source's USAGE).
+# NOTE: governance RULES go in conf/{timeoutretry,breaker,ratelimit}.properties, wired by the example's source starter (source.go) (see cloud/governance/controlplane/source's USAGE).
 spring.resilience.driver=default
 spring.governance.client.resilience.error-threshold=20
 spring.governance.client.resilience.open-duration=5s
@@ -187,13 +195,12 @@ import starter-gorm-mysql
 gs.Run()
   ├─ 配置绑定:conf.BindByBackend 遍历 ${spring.gorm}(backend=mysql)→ 每个 <name> 一份 Config
   ├─ 每个实例 <name>:
-  │    ├─ build(ctx, c)   方言构造 DSN/dialector;处理 TLS、服务发现
-  │    │                  (仅 mysql 等)、service label
-  │    ├─ gormcore.NewDB:  gormcore.Open:  gorm.Open → ApplyPool(连接池旋钮)→ ApplyDBCustomizers
-  │    │                  (用户 seam,按注册顺序)→ observe 插件
-  │    │                  → 治理:由 Params.ExecutorFor 构建 resilience executor
-  │    │                  → ApplyCallbacks 替换六个 gorm processor
-  │    ├─ ping 时启动探测:gormcore.HealthCheck(内部调用 Ping,受 ping-timeout 约束)—— 在装配完成之后
+  │    ├─ Driver.CreateClient(按 ${driver} 选 bean；默认 DefaultDriver):
+  │    │    build(ctx, c)   方言构造 DSN/dialector;处理 TLS、服务发现、service label;
+  │    │                     gormcore.Open: gorm.Open → ApplyPool(连接池旋钮)
+  │    │                     → observe 插件 → 治理:构建 resilience executor
+  │    │                     → ApplyCallbacks 替换六个 gorm processor
+  │    ├─ ping 时启动探测:gormcore.StartupPing(HealthCheck → Ping,受 ping-timeout 约束)—— 在装配完成之后
   │    ├─ Provide *DB .Name(<entry>).Destroy((*DB).Destroy)
   │    └─ health=false 除外 → Provide health.Indicator "gorm:mysql:<name>"(按名注入上面的 *DB,
   │       导出为 health.Indicator)  ← .Name 必须加:多实例 bean 共享类型
@@ -204,9 +211,9 @@ gs.Run()
      → 关闭所有端点 *sql.DB 池
 ```
 
-装配由 `gormcore.NewDB` 调用 `gormcore.Open` 全部完成(观测 + 治理一并应用,构造函数返回时 DB 即为
+装配由方言 `DefaultDriver.CreateClient` 调用 `gormcore.Open` 全部完成(观测 + 治理一并应用,构造函数返回时 DB 即为
 完整状态,之后无人再修补),然后才探测。任一步失败(方言构建、gorm.Open、连接池、
-customizer、observe 插件、治理)都会让该实例创建失败并执行方言的 closers——
+observe 插件、治理)都会让该实例创建失败并执行方言的 closers——
 地址/凭据配错在启动期暴露,而不是第一次查询时。
 
 ### 2.2 一次查询的回调链——精确顺序与设计理由

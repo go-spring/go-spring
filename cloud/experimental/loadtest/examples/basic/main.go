@@ -128,7 +128,7 @@ func healthyRun(svr *httptest.Server, client *http.Client) error {
 	return nil
 }
 
-// flakyRun drives /flaky with the legacy closed-loop one-liner and proves the
+// flakyRun drives /flaky with a closed-loop load and proves the
 // custom classifier: HTTP 5xx errors land in their own "http-5xx" bucket
 // instead of "other", and the run's verdict is built from a custom assertion
 // reading that bucket off the Result.

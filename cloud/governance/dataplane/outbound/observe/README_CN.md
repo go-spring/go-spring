@@ -154,9 +154,7 @@ func (myInterceptor) Do(ctx context.Context, ...) {
 这个全局事件应有的那一条日志。调用方只记自己的后端事件。
 
 ```go
-_ = conf.Refresh(ctx, func(ctx context.Context) error {
-	return gs.RefreshProperties(ctx)
-})
+_ = conf.Refresh(ctx, gs.RefreshProperties)
 ```
 
 `ctx` 是触发点自己的 context，也是身份的唯一载体：路径起点给它的字段（后端坐标、

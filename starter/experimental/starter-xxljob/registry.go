@@ -57,7 +57,8 @@ func (e *Executor) register(ctx context.Context) func() {
 	}()
 	return func() {
 		close(done)
-		stopCtx := log.RootFields()
+		// The cleanup runs as Run unwinds, when ctx may already be cancelled.
+		stopCtx := context.WithoutCancel(ctx)
 		if err := e.registryRemove(stopCtx); err != nil {
 			log.Warn(stopCtx, log.TagAppDef, "xxl-job deregistration failed", log.Err(err))
 		}

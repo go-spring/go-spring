@@ -29,7 +29,6 @@ import (
 	"context"
 	"fmt"
 	"net/http"
-	"time"
 
 	"github.com/labstack/echo/v4"
 	"go-spring.org/cloud/governance/dataplane/inbound"
@@ -68,24 +67,21 @@ func (adminServer) Build(ctx context.Context, name string, config StarterEcho.Co
 	return s, nil
 }
 
-const (
-	apiAddr   = "127.0.0.1:18003"
-	adminAddr = "127.0.0.1:18004"
-)
-
 func main() {
-	smoke.Main(func() {
-		smoke.WaitReady("http://"+apiAddr, 5*time.Second)
-		runTest()
-	}, "curl http://127.0.0.1:18003/whoami ; curl http://127.0.0.1:18004/whoami")
+	smoke.Run(runTest, "curl http://127.0.0.1:18003/whoami ; curl http://127.0.0.1:18004/whoami")
 }
 
 // runTest proves each instance was built by its OWN Server bean; a wrong
 // answer exits non-zero.
-func runTest() {
-	assertWhoami("http://"+apiAddr+"/whoami", "api")
-	assertWhoami("http://"+adminAddr+"/whoami", "admin")
-
+//
+// It is given the addresses spring.echo.api and spring.echo.admin listen
+// on.
+func runTest(ctx context.Context, ts *struct {
+	APIAddr   string `value:"${spring.echo.api.addr}"`
+	AdminAddr string `value:"${spring.echo.admin.addr}"`
+}) {
+	assertWhoami("http://"+ts.APIAddr+"/whoami", "api")
+	assertWhoami("http://"+ts.AdminAddr+"/whoami", "admin")
 }
 
 // assertWhoami fails unless url answers want: the Server bean named after the

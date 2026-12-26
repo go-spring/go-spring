@@ -233,7 +233,7 @@ the platform layer, or a thin interceptor wired in app/baseline code).
 Database, cache, and message-queue clients (`redigo`, `gorm-*`, `mongodb`,
 `kafka`, `nats`, ...) connect *out* to an external service.
 
-- **Multi-instance only, via `gs.Group` / `gs.Module`.** Client starters do
+- **Multi-instance only, via `gs.Module`.** Client starters do
   **not** register a default singleton bean. They bind a
   `map[string]Config` under the prefix and register one named bean per entry.
   Reason: the default-singleton + multi-instance dual registration was
@@ -281,7 +281,7 @@ Database, cache, and message-queue clients (`redigo`, `gorm-*`, `mongodb`,
   means adding a second prefix (`spring.redis-<impl>`), not growing this table.
 
   **Capability-prefixed family** (`spring.lock`, `spring.redis`,
-  `spring.gorm`, `spring.batch-repository`, `spring.outbox`): the prefix names
+  `spring.gorm`, `spring.batch-repository`): the prefix names
   the capability, so the implementation is a value of the entry and one table is
   shared by several starters. `spring.redis` is the client-side case: callers
   inject the neutral `cloud/redis.Client`, so redigo is a backend
@@ -313,9 +313,10 @@ Database, cache, and message-queue clients (`redigo`, `gorm-*`, `mongodb`,
     selection keys** beside the entries — currently just `default-driver`. The
     starter hands `BindEach` a `flatten.WithoutMapKeys(p, prefix, keys)` view
     so the key is never listed, and it reaches the entries as the `driver`
-    tag's default reference — the starter carries no code for it; bind
-    `${spring.<family>:=}` so a baseline that sets the key for every app does
-    not fail the apps with no entry. A capability-prefixed family shared by
+    tag's default reference — the starter carries no code for it. `BindEach`
+    takes a table with no entry as no entries, so a baseline that sets the key
+    for every app does not fail the apps with no entry. A capability-prefixed
+    family shared by
     several backends (`spring.messaging.publisher`, `spring.redis`) does NOT put
     the key in the shared table — one backend's starter cannot know another
     backend's keys to hide them — but on the implementation's own root,
@@ -506,7 +507,7 @@ Database, cache, and message-queue clients (`redigo`, `gorm-*`, `mongodb`,
   lives where a maintainer expects it:
   - `config.go` — the `Config` struct and the `Driver` interface.
     Connection-creation only.
-  - `starter.go` — the `init()`-time `gs.Group` / `gs.Module` registration and
+  - `starter.go` — the `init()`-time `gs.Module` registration and
     the constructor (`newClient`) that assembles the bean.
   - `discovery.go` — the client-side service-discovery seam: the driver's entry
     asks `Runtime.UsesDiscovery(serviceName)` once and, on yes, calls
@@ -541,11 +542,6 @@ Database, cache, and message-queue clients (`redigo`, `gorm-*`, `mongodb`,
   what every existing client starter (redigo, gorm-*, mongodb, elasticsearch,
   neo4j, ...) now follows — new starters should copy it verbatim. §4 checklist
   item 4 references this skeleton.
-- **`gs.Group` has no registry access — use `gs.Module` where it cannot reach.**
-  `gs.Group` returns one bean per bucket entry and cannot `.Name(...)` /
-  `.As[T]()`` or inject other beans. A starter that must export a per-instance
-  seam bean, or whose constructor must inject additional beans, hand-writes a
-  `gs.Module` over the instances bucket instead.
 - **A transport fixed at construction gets a mutable indirection, and only the
   overload-sensitive path is guarded.** When the wrapped SDK fixes its transport or
   connector at construction, the starter installs a swappable holder and points it
@@ -1297,8 +1293,9 @@ baseline (its identity, wire vocabulary, error catalog, standard drivers).
   absolute, `BindByBackend` ctor `Config` = instance-prefixed) have different semantics
   for the same-looking key — the criterion is the binding path, not the key name.
 - **`gs.OnProperty("spring.X")` is a prefix/branch check**: any `spring.X.*` present
-  matches. When `gs.Group("${spring.X}")` is registered, do not leave an orphan
-  top-level `spring.X.<leaf>` key — the leaf would be read as a bean name.
+  matches. When a module binds the entries under `spring.X` as a map, do not
+  leave an orphan top-level `spring.X.<leaf>` key — the leaf would be read as
+  a bean name.
 - **No-op optional extension points use nullable injection (`gs.TagArg("?")`)**,
   not a no-op default bean with `gs.OnMissingBean`. Reserve `gs.OnMissingBean`
   for replaceable capabilities that have a real default implementation
@@ -1332,7 +1329,7 @@ baseline (its identity, wire vocabulary, error catalog, standard drivers).
    existing capability, pick `<capability>-<impl>` (e.g. `spring.redis-<impl>`),
    do not reuse the existing prefix. The `spring.` root is not optional (§3);
    `scripts/check-config-namespace.sh` enforces it at every binding site.
-4. Client? → `gs.Group` multi-instance, driver registry, required address with
+4. Client? → multi-instance via `gs.Module`, driver registry, required address with
    fail-fast, opt-in startup probe (`ping`, off by default), per-instance
    `Destroy`, and the one-concern-one-file
    skeleton (§2.2): `config.go` / `starter.go` / `discovery.go` /

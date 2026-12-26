@@ -44,7 +44,7 @@ is queryable in Prometheus/Jaeger/Loki.
   │ → dubbo://<host>:20001                   │
 ┌─┴──────────┐                        ┌──────┴─────┐
 │  provider  │◀─── Dubbo (Hessian2) ──│  consumer  │
-│ gs.Run()   │      Greet(name)       │ one-shot   │
+│ smoke.Run │      Greet(name)       │ one-shot   │
 │ :20001     │──────────────────────▶│ assert+exit│
 └────────────┘       echo name        └────────────┘
 ```

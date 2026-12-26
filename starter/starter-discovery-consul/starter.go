@@ -68,7 +68,7 @@ func init() {
 	// by the instance alone, the label a client starter cites to pick this
 	// backend, and the discovery registration core collects the same bean (as
 	// a discovery.Registry) into the single publication lifecycle.
-	gs.Module(gs.OnProperty("spring.discovery"), func(r gs.BeanProvider, p flatten.Storage) error {
+	gs.Module(gs.OnProperty("spring.discovery"), func(ctx context.Context, r gs.BeanProvider, p flatten.Storage) error {
 		claimed, err := conf.BindByBackend[ConsulConfig](p, "${spring.discovery}", "consul")
 		if err != nil {
 			return err
@@ -78,10 +78,10 @@ func init() {
 				continue
 			}
 			r.Provide(newConsulBackend,
-				gs.IndexArg(0, gs.ValueArg(c)),
-				gs.IndexArg(1, gs.ValueArg(name)),
+				gs.IndexArg(1, gs.ValueArg(c)),
+				gs.IndexArg(2, gs.ValueArg(name)),
 			).Name(name).
-				As[discovery.Discovery]().As[discovery.Registry]().
+				As[discovery.Discovery]().As[discovery.Registry]().As[gs.PreStopper]().
 				Destroy((*consulBackend).Close)
 
 			// Contribute a health indicator for this agent unless the user
@@ -135,7 +135,10 @@ type consulBackend struct {
 // The probe is the fail-fast: a misconfigured or unreachable agent fails
 // startup here, once per entry. With Ping off (the default) construction skips
 // it.
-func newConsulBackend(c ConsulConfig, name string, discFactory discovery.ObserverFactory, regFactory registration.ObserverFactory) (*consulBackend, error) {
+//
+// ctx is the application's context: the entry's logs, its startup probe and
+// the lifetime context of its watch loops all derive from it.
+func newConsulBackend(ctx *gs.ContextProvider, c ConsulConfig, name string, discFactory discovery.ObserverFactory, regFactory registration.ObserverFactory) (*consulBackend, error) {
 	if discFactory == nil {
 		return nil, errutil.Explain(nil, "discovery: observer factory is required")
 	}
@@ -144,15 +147,15 @@ func newConsulBackend(c ConsulConfig, name string, discFactory discovery.Observe
 	}
 	client, err := StarterConsul.New(c.Settings)
 	if err != nil {
-		log.Error(log.RootFields(), starterTag, err, "create consul client failed", log.String("address", c.Address))
+		log.Error(ctx.Context, starterTag, err, "create consul client failed", log.String("address", c.Address))
 		return nil, errutil.Explain(err, "discovery-consul: create client for %s", c.Address)
 	}
 	if c.Ping {
 		// The shared connectivity check: one catalog read (agent reachable, token
 		// valid). The budget is this entry's own `ping-timeout`.
-		ctx, cancel := context.WithTimeout(log.RootFields(), c.PingTimeout)
+		pctx, cancel := context.WithTimeout(ctx.Context, c.PingTimeout)
 		defer cancel()
-		if err := client.Probe(ctx); err != nil {
+		if err := client.Probe(pctx); err != nil {
 			return nil, err
 		}
 	}
@@ -168,8 +171,8 @@ func newConsulBackend(c ConsulConfig, name string, discFactory discovery.Observe
 	if err != nil {
 		return nil, err
 	}
-	disc := newConsulDiscovery(client, "", obs)
-	log.Debug(log.RootFields(), starterTag, "consul backend ready", func() []log.Field {
+	disc := newConsulDiscovery(ctx.Context, client, "", obs)
+	log.Debug(ctx.Context, starterTag, "consul backend ready", func() []log.Field {
 		return []log.Field{log.String("address", c.Address)}
 	})
 	return &consulBackend{reg: reg, disc: disc, obs: obs, regObs: regObs}, nil

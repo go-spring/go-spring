@@ -167,9 +167,8 @@ import starter-asynq
 gs.Run()
   ├─ bean 装配：应用 bean 按实例名 autowire *Client / *Server
   ├─ ctor newClient（starter.go）：解析 RedisConnOpt，再由 NewClient 固定服务标签
-  │    （label.ServiceLabel("asynq", addr)）并挂上 observer；ctor 注入必填的
-  │    *outbound.Runtime（center），但 asynq client 没有 resilience 缝，
-  │    故它不作用于本路径——无 Init 钩子
+  │    （label.ServiceLabel("asynq", addr)）并从注入的 *outbound.Runtime 构建
+  │    治理 executor——无 Init 钩子
   ├─ ctor NewServer（starter.go）：asynq.NewServer(connOpt, Config{...})
   │    ——无 Init 钩子
   ├─ Rooter Init 阶段：应用 Service.Init 注册 handler（mux 惰性创建，
@@ -177,7 +176,7 @@ gs.Run()
   ├─ Runner 阶段：Server.Run——srv.Start(mux)、sig.TriggerAndWait() → 就绪，
   │    随后阻塞于 <-ctx.Done()
   └─ SIGTERM 时：Server.Stop → srv.Shutdown() 在 shutdown-timeout 内排空在途
-       任务；Destroy 也会调 Stop；Client.Destroy 关闭生产者（不持有 resilience executor）
+       任务；Destroy 也会调 Stop；Client.Destroy 关闭生产者并释放治理 executor
 ```
 
 ### 2.2 源码注释中的设计理由
@@ -195,16 +194,13 @@ gs.Run()
 
 ### 2.3 一次任务逐层走读（投递 → 执行）
 
-1. 应用调用 **wrapper 的** `Client.Enqueue(ctx, task, opts...)`（client.go:77-91）。不要
-   调用内嵌提升的 `*asynq.Client.Enqueue`——只有 wrapper 在 observer 下执行这次调用。
+1. 应用调用 **wrapper 的** `Client.Enqueue(ctx, task, opts...)`（client.go:83-90）。不要
+   调用内嵌提升的 `*asynq.Client.Enqueue`——只有 wrapper 在 executor 下执行这次调用。
 2. starter **声明**这次调用的身份（`operation("enqueue", task.Type())`，client.go：
    span 名 `enqueue`、`messaging.system`/`messaging.operation` 标签、任务类型作
-   `messaging.destination.name` detail），放到 ctx 上，自身不发射任何信号。
-3. 入队在 **observer** 下执行，而非 executor。`newClient` 注入必填的
-   `*outbound.Runtime`（`center`）——治理家族唯一的注入点，client 正是从这一个对象上
-   读取其 resilience/fault 职权（`center.ResilienceClient()`、`center.FaultClient()`）——但 asynq 生产者
-   client 没有可挂 resilience executor 的缝（client.go:57-59），故中心里的职权都不作用于本路径：
-   既不限流也不重试，服务 `asynq:<addr>` 上的限流/熔断/故障规则从不被查询。observer 负责
+   `messaging.destination.name` detail），并在操作上标明服务标签 `asynq:<addr>`。
+3. 入队在 `NewClient` 从注入的 `*outbound.Runtime`（`center`）构建的 **executor** 下执行：
+   服务 `asynq:<addr>` 上的限流、熔断、超时/重试与故障规则作用于每次调用。observe 包装层负责
    **发射**：span、call 级 `messaging.client.operation.duration`、attempt 级
    `messaging.client.attempt.duration` 直方图、`messaging.client.active_requests` gauge、
    `resilience.client.calls` 计数器与 `_app_asynq_access` 访问日志。
@@ -225,7 +221,7 @@ gs.Run()
 
 | Key | 类型 | 默认值 | 行为 / 联动 | 配错后果 |
 |-----|------|--------|------------|----------|
-| `spring.asynq.<n>.addr` | string | — | Redis `host:port`；同时构成 observer 的服务标签 `asynq:<addr>`。必填（`expr:"$ != ''"`）。 | 缺失 → 绑定期启动报错。 |
+| `spring.asynq.<n>.addr` | string | — | Redis `host:port`；同时构成治理服务标签 `asynq:<addr>`。必填（`expr:"$ != ''"`）。 | 缺失 → 绑定期启动报错。 |
 | `..username` / `..password` | string | 空 | Redis ACL 认证。 | 配错 → 运行期投递/消费失败而非启动期（健康检查能探出）。 |
 | `..db` | int | 0 | Redis 数据库编号。 | 生产者与 worker 的 db 不一致 → 任务投了却没人消费。 |
 | `..tls.*` | 块 | 关 | 共享 security（`enabled`、`cert-file`、`key-file`、`ca-file`、`server-name`、`insecure-skip-verify`）；开启时 DefaultDriver 构建 TLS RedisClientOpt（driver.go:58-77）。 | TLS 配一半 → bean 构建期报错。 |
@@ -279,12 +275,11 @@ grep -c "boom" <log>                     # handler 错误经 asynq 日志浮出
 `shutdown-timeout`（默认 8s）内排空后退出；timeout 短于任务时长则弃置（asynq 会在
 下次投递时重试——asynq 语义）。
 
-### 4.5 治理（本路径未接入）
+### 4.5 治理
 
-入队路径不挂 resilience executor（见 §2.3 步骤 3）：服务 `asynq:<addr>` 上的治理规则——
-限流、熔断、注入故障——从不被查询，故 `Client.Enqueue` 总会触达 Redis。`newClient` 仍注入
-必填的 `*outbound.Runtime`（`center`，治理家族唯一的注入点），但 asynq 生产者 client
-没有可挂它的缝。
+入队路径在 `NewClient` 为服务 `asynq:<addr>` 构建的 executor 下运行（§2.3 步骤 3），
+故推送的超时/重试、熔断、限流与故障注入规则无需重启即作用于 `Client.Enqueue`。
+`examples/governance` 用 FileSource 接线并对 Redis 验证超时/熔断/限流热更新。
 
 ---
 
@@ -294,7 +289,7 @@ grep -c "boom" <log>                     # handler 错误经 asynq 日志浮出
 |------|----------|------|
 | 容器报 bean `a:server` 不存在 | 未开 `server.enabled`（worker 选配） | 设 `spring.asynq.<n>.server.enabled=true` 或去掉注入。 |
 | 任务投了没人跑 | worker 未开启；投到 `queues` 之外的队列；生产者与 worker 不同 `db` | 对齐配置；用 `asynq.Queue("<已列出>")` 投递。 |
-| 入队路径没有治理 | asynq 生产者 client 没有可挂 resilience executor 的缝，注入的 `*outbound.Runtime` 无法作用（client.go:57-59） | 设计如此：调用只被观测（span/指标/访问日志），从不限流；观测路径请用 wrapper 的 `Enqueue`（client.go:71）。 |
+| 提升的 `EnqueueContext` 绕过治理 | 直接调用了内嵌的 `*asynq.Client` | 改用 wrapper 的 `Enqueue`（client.go:83），让 executor 生效。 |
 | 能投递但健康 DOWN | `default` 队列从未创建 / ACL 限制 Inspector | 健康检查固定探 `default` 队列；确认 Redis 可达与权限。 |
 | 发布丢任务 | `shutdown-timeout` 短于在途任务 | 调到高于最长任务时长。 |
 | 启动报错 `found 2 beans for tag "" and type "...asynq.Driver"` | 应用注册了自己的 `Driver`，但有条目的 `driver` 留空；内置 `DefaultDriver` 也始终注册，容器不会替用户挑一个 | 给 bean 起名（`.Name("corp")`）并选用它：写一次 `spring.asynq.default-driver = corp`，或只在要经它构建的实例上写 `spring.asynq.<name>.driver = corp`（留空 = 容器中唯一的 Driver bean；指定的 bean 不存在则启动失败）。 |
@@ -312,7 +307,7 @@ grep -c "boom" <log>                     # handler 错误经 asynq 日志浮出
 
 - 生产者与 worker 共用一份 Config，真正共用的只有 addr/认证/tls；
   concurrency/queues/shutdown-timeout 是 worker 专属 key 却放顶层。
-- 提升的 `*asynq.Client` 方法（`EnqueueContext` 等）绕过观测 seam——容易误调；且 ctor 注入的
-  必填 `*outbound.Runtime` 在 asynq 生产者 client 上没有可作用的缝，本路径暂未使用该参数。
+- 提升的 `*asynq.Client` 方法（`EnqueueContext` 等）绕过治理 seam——容易误调；请用
+  wrapper 的 `Enqueue`。
 - 实例级观测 key 只有偏离绑定默认值（brief/512/无 skip）才算"已设置"——这是按差异
   合并的代价，与 starter-s3 相同。

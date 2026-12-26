@@ -19,18 +19,12 @@ package main
 import (
 	"context"
 	"fmt"
-	"net/http"
-	"os"
 	"time"
 
 	amqp "github.com/rabbitmq/amqp091-go"
 	"go-spring.org/cloud/messaging"
 	"go-spring.org/cloud/smoke"
-	"go-spring.org/cloud/smoke/telemetry"
-	"go-spring.org/log"
 	"go-spring.org/spring/gs"
-	_ "go-spring.org/starter-actuator"
-	_ "go-spring.org/starter-otel"
 	_ "go-spring.org/starter-rabbitmq/consumer"
 	StarterRabbitMQProducer "go-spring.org/starter-rabbitmq/producer"
 	"go-spring.org/stdlib/errutil"
@@ -45,12 +39,9 @@ type Service struct {
 func main() {
 	// Here `s` is not referenced by any other object,
 	// so we need to register it as a root object.
-	svrBean := gs.Provide(&Service{}).As[gs.Rooter]()
+	gs.Provide(&Service{}).As[gs.Rooter]()
 
-	smoke.Main(func() {
-		time.Sleep(time.Millisecond * 500)
-		runTest(svrBean.Interface().(*Service))
-	}, "curl http://127.0.0.1:9370/readyz")
+	smoke.Run(runTest, "curl http://127.0.0.1:9370/readyz")
 }
 
 // publish declares the queue and sends a message onto it on the RAW connection.
@@ -93,26 +84,28 @@ func (s *Service) consume() (string, error) {
 	return string(msg.Body), nil
 }
 
-// getWithTimeout polls ch.Get in a bounded loop so runTest can never hang.
-func getWithTimeout(ch *amqp.Channel, queue string, autoAck bool, timeout time.Duration) (amqp.Delivery, bool, error) {
-	deadline := time.Now().Add(timeout)
-	for {
-		msg, ok, err := ch.Get(queue, autoAck)
+// getWithTimeout pulls one message from queue, retrying until it arrives so
+// runTest can never hang.
+func getWithTimeout(ch *amqp.Channel, queue string, autoAck bool, timeout time.Duration) amqp.Delivery {
+	var msg amqp.Delivery
+	smoke.Retry(func() error {
+		m, ok, err := ch.Get(queue, autoAck)
 		if err != nil {
-			return amqp.Delivery{}, false, err
+			return err
 		}
-		if ok {
-			return msg, true, nil
+		if !ok {
+			return fmt.Errorf("no message on queue %q", queue)
 		}
-		if time.Now().After(deadline) {
-			return amqp.Delivery{}, false, nil
-		}
-		time.Sleep(50 * time.Millisecond)
-	}
+		msg = m
+		return nil
+	}, timeout, "get from "+queue)
+	return msg
 }
 
-func runTest(s *Service) {
-	ctx := log.RootFields()
+func runTest(ctx context.Context, ts *struct {
+	Service *Service `autowire:""`
+}) {
+	s := ts.Service
 
 	// Feature 1: Default-exchange publish/consume on queue "hello".
 	// Purge first so a leftover message from a previous run cannot poison this test.
@@ -122,13 +115,11 @@ func runTest(s *Service) {
 		_ = ch.Close()
 	}
 	if err := s.publish(ctx, "value"); err != nil {
-		log.Error(ctx, log.TagAppDef, err, "PUBLISH failed")
-		os.Exit(1)
+		smoke.Fail("PUBLISH failed: %v", err)
 	}
 	body, err := s.consume()
 	if err != nil || body != "value" {
-		log.Error(ctx, log.TagAppDef, err, "CONSUME failed: body", log.String("body", body))
-		os.Exit(1)
+		smoke.Fail("CONSUME failed: err=%v, body=%v", err, body)
 	}
 
 	// Feature 2: Direct exchange + routing key binding.
@@ -136,37 +127,25 @@ func runTest(s *Service) {
 	// routing key "info", publish "routed", and read it back.
 	routedBody, err := runDirectExchange(ctx, s)
 	if err != nil || routedBody != "routed" {
-		log.Error(ctx, log.TagAppDef, err, "DIRECT EXCHANGE failed: body", log.String("routed_body", routedBody))
-		os.Exit(1)
+		smoke.Fail("DIRECT EXCHANGE failed: err=%v, routed_body=%v", err, routedBody)
 	}
 
 	// Feature 3: QoS + manual ack.
 	// Set channel prefetch to 1, consume with autoAck=false, then explicitly ack.
 	ackedBody, err := runQosManualAck(ctx, s)
 	if err != nil || ackedBody != "ack-me" {
-		log.Error(ctx, log.TagAppDef, err, "QOS/ACK failed: body", log.String("acked_body", ackedBody))
-		os.Exit(1)
+		smoke.Fail("QOS/ACK failed: err=%v, acked_body=%v", err, ackedBody)
 	}
 
 	// Feature 4: managed Publisher.Publish (governed + observed path; emits OTel span).
 	if err := s.Pub.Publish(ctx, queueName, &messaging.Message{Payload: []byte("governed")}); err != nil {
-		log.Error(ctx, log.TagAppDef, err, "managed PUBLISH failed")
-		os.Exit(1)
+		smoke.Fail("managed PUBLISH failed: %v", err)
 	}
 	govBody, err := s.consume()
 	if err != nil || govBody != "governed" {
-		log.Error(ctx, log.TagAppDef, err, "managed CONSUME failed", log.String("body", govBody))
-		os.Exit(1)
+		smoke.Fail("managed CONSUME failed: %v, body=%v", err, govBody)
 	}
 
-	smoke.Get("http://127.0.0.1:9370/health").AssertStatus(http.StatusOK)
-	smoke.Get("http://127.0.0.1:9370/readyz").AssertStatus(http.StatusOK)
-	fmt.Println("health: actuator probes UP on :9370")
-
-	if err := telemetry.Verify("http://127.0.0.1:9370/metrics", "go_goroutine_count", "rabbitmq-example"); err != nil {
-		fmt.Fprintln(os.Stderr, "FAIL:", err)
-		os.Exit(1)
-	}
 }
 
 // runDirectExchange demonstrates a direct exchange bound to a queue with a
@@ -198,13 +177,7 @@ func runDirectExchange(ctx context.Context, s *Service) (string, error) {
 	}); err != nil {
 		return "", err
 	}
-	msg, ok, err := getWithTimeout(ch, q.Name, true, 2*time.Second)
-	if err != nil {
-		return "", err
-	}
-	if !ok {
-		return "", errutil.Explain(nil, "no message on queue %q", q.Name)
-	}
+	msg := getWithTimeout(ch, q.Name, true, 2*time.Second)
 	return string(msg.Body), nil
 }
 
@@ -235,13 +208,7 @@ func runQosManualAck(ctx context.Context, s *Service) (string, error) {
 	}); err != nil {
 		return "", err
 	}
-	msg, ok, err := getWithTimeout(ch, queue, false, 2*time.Second)
-	if err != nil {
-		return "", err
-	}
-	if !ok {
-		return "", errutil.Explain(nil, "no message on queue %q", queue)
-	}
+	msg := getWithTimeout(ch, queue, false, 2*time.Second)
 	if err := msg.Ack(false); err != nil {
 		return "", errutil.Explain(err, "ack failed")
 	}

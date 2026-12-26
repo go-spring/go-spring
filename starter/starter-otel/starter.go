@@ -23,6 +23,7 @@
 package StarterOTel
 
 import (
+	"context"
 	"sync"
 
 	"go-spring.org/cloud/actuator/endpoint"
@@ -117,17 +118,17 @@ func newLoadTestHook(p traffic.Propagator) (*loadTestHook, error) {
 // resource, then delegates each pillar to setupTrace / setupMetrics. Returning
 // early on Enable=false leaves the globals as the SDK's no-op providers, so an
 // imported-but-disabled starter has no effect.
-func setup(r gs.BeanProvider, p flatten.Storage) error {
+func setup(ctx context.Context, r gs.BeanProvider, p flatten.Storage) error {
 	var cfg Config
 	if err := conf.Bind(p, &cfg, "${spring.observability}"); err != nil {
 		return err
 	}
 	if !cfg.Enable {
-		log.Info(log.RootFields(), log.TagAppDef, "observability disabled; skipping OTel setup")
+		log.Info(ctx, log.TagAppDef, "observability disabled; skipping OTel setup")
 		return nil
 	}
 
-	log.Debug(log.RootFields(), log.TagAppDef, "setting up OTel", func() []log.Field {
+	log.Debug(ctx, log.TagAppDef, "setting up OTel", func() []log.Field {
 		return []log.Field{log.String("service_name", cfg.ServiceName), log.Bool("trace_enable", cfg.Trace.Enable), log.Bool("metrics_enable", cfg.Metrics.Enable)}
 	})
 
@@ -136,10 +137,10 @@ func setup(r gs.BeanProvider, p flatten.Storage) error {
 		return err
 	}
 
-	if err := setupTrace(cfg.Trace, res); err != nil {
+	if err := setupTrace(ctx, cfg.Trace, res); err != nil {
 		return err
 	}
-	if err := setupMetrics(r, cfg.Metrics, res); err != nil {
+	if err := setupMetrics(ctx, r, cfg.Metrics, res); err != nil {
 		return err
 	}
 	return nil
@@ -153,7 +154,7 @@ func setup(r gs.BeanProvider, p flatten.Storage) error {
 // longer ignored when trace.enable=false or exporter=none. The provider is a
 // no-op when tracing is disabled or exporter is "none"; in that case the
 // global TracerProvider stays the SDK no-op.
-func setupTrace(cfg trace.TraceConfig, res *resource.Resource) error {
+func setupTrace(ctx context.Context, cfg trace.TraceConfig, res *resource.Resource) error {
 	// Propagator: always applied (independent of trace export).
 	prop, err := trace.NewPropagator(cfg.Propagator)
 	if err != nil {
@@ -165,7 +166,7 @@ func setupTrace(cfg trace.TraceConfig, res *resource.Resource) error {
 
 	if !cfg.Enable || cfg.Exporter == "none" {
 		if prop != nil {
-			log.Info(log.RootFields(), log.TagAppDef, "trace export disabled; propagator still installed for context propagation",
+			log.Info(ctx, log.TagAppDef, "trace export disabled; propagator still installed for context propagation",
 				log.String("propagator", cfg.Propagator))
 		}
 		return nil
@@ -180,7 +181,7 @@ func setupTrace(cfg trace.TraceConfig, res *resource.Resource) error {
 	// stopper (not a bean destroyer) to flush buffered spans at shutdown.
 	gs.RegisterStopper("otel-trace", tp.Shutdown)
 
-	log.Info(log.RootFields(), log.TagAppDef, "init trace provider success", log.String("exporter", cfg.Exporter), log.String("propagator", cfg.Propagator))
+	log.Info(ctx, log.TagAppDef, "init trace provider success", log.String("exporter", cfg.Exporter), log.String("propagator", cfg.Propagator))
 	return nil
 }
 
@@ -190,7 +191,7 @@ func setupTrace(cfg trace.TraceConfig, res *resource.Resource) error {
 // contributes the scrape handler as an actuator endpoint, and feeds Go runtime
 // metrics into the provider when enabled. It is a no-op when metrics is disabled
 // or exporter is "none".
-func setupMetrics(r gs.BeanProvider, cfg metric.MetricsConfig, res *resource.Resource) error {
+func setupMetrics(ctx context.Context, r gs.BeanProvider, cfg metric.MetricsConfig, res *resource.Resource) error {
 	if !cfg.Enable || cfg.Exporter == "none" {
 		return nil
 	}
@@ -215,7 +216,7 @@ func setupMetrics(r gs.BeanProvider, cfg metric.MetricsConfig, res *resource.Res
 		if err := startRuntime(opts); err != nil {
 			return err
 		}
-		log.Info(log.RootFields(), log.TagAppDef, "runtime metrics enabled")
+		log.Info(ctx, log.TagAppDef, "runtime metrics enabled")
 	}
 	// Pull-based (prometheus) exporter: contribute the scrape handler as an
 	// endpoint.Endpoint so starter-actuator, if present, serves /metrics on
@@ -230,7 +231,7 @@ func setupMetrics(r gs.BeanProvider, cfg metric.MetricsConfig, res *resource.Res
 		}
 	}
 
-	log.Info(log.RootFields(), log.TagAppDef, "init metrics provider success", log.String("exporter", cfg.Exporter), log.Bool("runtime_metrics", cfg.Runtime.Enable))
+	log.Info(ctx, log.TagAppDef, "init metrics provider success", log.String("exporter", cfg.Exporter), log.Bool("runtime_metrics", cfg.Runtime.Enable))
 	return nil
 }
 

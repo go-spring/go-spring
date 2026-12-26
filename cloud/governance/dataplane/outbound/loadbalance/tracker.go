@@ -712,8 +712,9 @@ func (t *Tracker) suspendedCountLocked() int {
 // may still settle afterwards — they carry their own `chain.Peer` — and their
 // outcomes are dropped: the generation is gone, so what it would have learned
 // belongs to no one, and letting it recreate state would leak the gauge it just
-// returned.
-func (t *Tracker) Close() {
+// returned. ctx is the context of the change that retires the generation; the
+// gauge adjustment it reports is logged against it.
+func (t *Tracker) Close(ctx context.Context) {
 	t.mu.Lock()
 	if t.closed {
 		t.mu.Unlock()
@@ -729,6 +730,6 @@ func (t *Tracker) Close() {
 	clear(t.states)
 	t.mu.Unlock()
 	if count > 0 {
-		t.obs.SuspendedDelta(log.RootFields(), t.service, int64(-count))
+		t.obs.SuspendedDelta(ctx, t.service, int64(-count))
 	}
 }

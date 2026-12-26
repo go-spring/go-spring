@@ -29,7 +29,6 @@ package main
 import (
 	"context"
 	"net/http"
-	"time"
 
 	"github.com/gin-gonic/gin"
 	"go-spring.org/cloud/governance/dataplane/inbound"
@@ -69,23 +68,20 @@ func (appServer) Build(ctx context.Context, name string, config StarterGin.Confi
 }
 
 func main() {
-	smoke.Main(func() {
-		smoke.WaitReady(apiBase, 5*time.Second)
-		runTest()
-	}, "curl http://127.0.0.1:8001/echo/gin ; curl http://127.0.0.1:8002/greet?name=world")
+	smoke.Run(runTest, "curl http://127.0.0.1:8001/echo/gin ; curl http://127.0.0.1:8002/greet?name=world")
 }
 
-const (
-	apiBase   = "http://127.0.0.1:8001"
-	adminBase = "http://127.0.0.1:8002"
-)
-
 // runTest walks both instances' routes; fail exits non-zero.
-func runTest() {
+//
+// It is given the addresses spring.gin.api and spring.gin.admin listen on.
+func runTest(ctx context.Context, ts *struct {
+	APIAddr   string `value:"${spring.gin.api.addr}"`
+	AdminAddr string `value:"${spring.gin.admin.addr}"`
+}) {
 	// Both instances get the same checks: one Server built them, so the routes
 	// and the middleware are the same on either, and only the port (the one
 	// thing Config says differently) differs.
-	for _, base := range []string{apiBase, adminBase} {
+	for _, base := range []string{"http://" + ts.APIAddr, "http://" + ts.AdminAddr} {
 		smoke.Get(base+"/echo/gin").AssertStatus(http.StatusOK).
 			AssertHeader("X-App", "go-spring").
 			AssertBody(`{"message":"Hello, gin"}`)
@@ -93,5 +89,4 @@ func runTest() {
 			AssertHeader("X-App", "go-spring").
 			AssertBody(`{"message":"Hi, world"}`)
 	}
-
 }

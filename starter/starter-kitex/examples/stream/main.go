@@ -39,7 +39,6 @@ import (
 	"github.com/cloudwego/kitex/server"
 	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/cloud/smoke"
-	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	StarterKitex "go-spring.org/starter-kitex"
 	nums "go-spring.org/starter-kitex/examples/stream/kitex_gen/nums"
@@ -153,23 +152,19 @@ func (s *NumbersServiceImpl) Talk(ctx context.Context, st nums.Numbers_TalkServe
 }
 
 func main() {
-	smoke.Main(func() {
-		runTest()
-	}, "Numbers listens on :8891; follow the README commands in another terminal.")
+	smoke.Run(runTest, "Numbers listens on :8891; follow the README commands in another terminal.")
 }
 
 // runTest drives the three streaming modes, checks the stream middleware on
 // both sides and proves no handler outlives its stream. It exits non-zero on
 // the first failed assertion.
-func runTest() {
-	// The self-test starts with the process, before the container has finished
-	// wiring. Kitex binds inside Run, so wait for the port first; opening a
-	// stream against a not-yet-listening server can leave the client stuck.
-	smoke.WaitPort("127.0.0.1:8891", 5*time.Second)
-
-	ctx := log.RootFields()
+//
+// It is given the address spring.kitex listens on.
+func runTest(ctx context.Context, ts *struct {
+	Addr string `value:"${spring.kitex.addr}"`
+}) {
 	cli, err := numbers.NewClient("numbers",
-		client.WithHostPorts("127.0.0.1:8891"),
+		client.WithHostPorts(ts.Addr),
 		client.WithStreamOptions(client.WithStreamMiddleware(countingClientStreamMW)),
 	)
 	if err != nil {
@@ -256,8 +251,8 @@ func runTest() {
 }
 
 // openCount opens a server-streaming stream. It fails rather than retrying:
-// waitForServer has already made the server reachable, and a client whose
-// connection was closed mid-race can stay stuck on streaming calls.
+// a client whose connection was closed mid-race can stay stuck on streaming
+// calls.
 func openCount(ctx context.Context, cli numbers.Client, n int32) numbers.Numbers_CountClient {
 	st, err := cli.Count(ctx, &nums.CountRequest{N: n})
 	if err != nil {

@@ -32,6 +32,7 @@ import (
 	"go-spring.org/cloud/messaging/connstate"
 	"go-spring.org/log"
 	"go-spring.org/stdlib/errutil"
+	"go-spring.org/stdlib/netutil"
 )
 
 // Connection-state values the counter and the log lines share.
@@ -55,9 +56,10 @@ const (
 // constructors, after the driver has returned the complete connection.
 func Dial(ctx context.Context, name string, c ConnConfig, observe connstate.Observer) (*amqp.Connection, error) {
 	log.Debug(ctx, log.TagAppDef, "creating rabbitmq connection", func() []log.Field {
-		// The URL carries credentials: it is never logged.
+		// The URL carries credentials: only the redacted form is logged.
 		return []log.Field{log.String("name", name)}
 	})
+	displayURL := netutil.RedactURL(c.URL)
 	tc, err := c.TLS.BuildClient()
 	if err != nil {
 		log.Error(ctx, log.TagAppDef, err, "rabbitmq: build TLS failed")
@@ -79,8 +81,9 @@ func Dial(ctx context.Context, name string, c ConnConfig, observe connstate.Obse
 		conn, err = amqp.Dial(c.URL)
 	}
 	if err != nil {
-		log.Error(ctx, log.TagAppDef, err, "rabbitmq: dial failed", log.String("url", c.URL))
-		return nil, errutil.Explain(err, "failed to dial rabbitmq: %s", c.URL)
+		err = netutil.RedactURLInError(err, c.URL)
+		log.Error(ctx, log.TagAppDef, err, "rabbitmq: dial failed", log.String("url", displayURL))
+		return nil, errutil.Explain(err, "failed to dial rabbitmq: %s", displayURL)
 	}
 
 	// Bridge connection-level events into go-spring's log AND the connection
@@ -95,11 +98,11 @@ func Dial(ctx context.Context, name string, c ConnConfig, observe connstate.Obse
 		for e := range closeCh {
 			if e == nil {
 				log.Info(ctx, log.TagAppDef, "rabbitmq connection closed", append(connState.Record(ctx, connClosed),
-					log.String("url", c.URL))...)
+					log.String("url", displayURL))...)
 				continue
 			}
 			log.Warn(ctx, log.TagAppDef, "rabbitmq connection closed", append(connState.Record(ctx, connClosed),
-				log.String("url", c.URL),
+				log.String("url", displayURL),
 				log.Int("code", e.Code),
 				log.String("reason", e.Reason),
 				log.Bool("server", e.Server),
@@ -110,11 +113,11 @@ func Dial(ctx context.Context, name string, c ConnConfig, observe connstate.Obse
 		for b := range blockCh {
 			if b.Active {
 				log.Warn(ctx, log.TagAppDef, "rabbitmq connection blocked", append(connState.Record(ctx, connBlocked),
-					log.String("url", c.URL),
+					log.String("url", displayURL),
 					log.String("reason", b.Reason))...)
 			} else {
 				log.Info(ctx, log.TagAppDef, "rabbitmq connection unblocked", append(connState.Record(ctx, connUnblocked),
-					log.String("url", c.URL))...)
+					log.String("url", displayURL))...)
 			}
 		}
 	}()
@@ -133,14 +136,15 @@ func Probe(ctx context.Context, c ConnConfig, conn *amqp.Connection) error {
 	if !c.Ping {
 		return nil
 	}
+	displayURL := netutil.RedactURL(c.URL)
 	ch, err := conn.Channel()
 	if err != nil {
-		log.Error(ctx, log.TagAppDef, err, "rabbitmq: open probe channel failed", log.String("url", c.URL))
+		log.Error(ctx, log.TagAppDef, err, "rabbitmq: open probe channel failed", log.String("url", displayURL))
 		_ = conn.Close()
-		return errutil.Explain(err, "failed to open probe channel: %s", c.URL)
+		return errutil.Explain(err, "failed to open probe channel: %s", displayURL)
 	}
 	if err := ch.Close(); err != nil {
-		log.Warn(ctx, log.TagAppDef, "rabbitmq: close probe channel failed", log.String("url", c.URL), log.Err(err))
+		log.Warn(ctx, log.TagAppDef, "rabbitmq: close probe channel failed", log.String("url", displayURL), log.Err(err))
 	}
 	return nil
 }

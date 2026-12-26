@@ -36,28 +36,27 @@ import (
 	StarterTRPC "go-spring.org/starter-trpc"
 	greet "go-spring.org/starter-trpc/examples/retry/idl"
 	_ "trpc.group/trpc-go/trpc-filter/slime"
-	trpc "trpc.group/trpc-go/trpc-go"
 	"trpc.group/trpc-go/trpc-go/errs"
 )
 
-// service is registered on the server and read by the self-test in the same
-// process: the attempt counters are the evidence that the client really
-// re-issued requests.
-var service = &GreetServiceImpl{}
-
 func init() {
-	gs.Provide(func() StarterTRPC.Server { return apiServer{} }).Name("trpc")
+	// The GreetServiceImpl is a bean, injected into the Server constructor,
+	// so the self-test can read its attempt counters.
+	gs.Provide(func(svc *GreetServiceImpl) StarterTRPC.Server { return &apiServer{svc: svc} }).Name("trpc")
+	gs.Provide(func() *GreetServiceImpl { return &GreetServiceImpl{} }).Name("greetService")
 }
 
 // apiServer registers this example's services on a server built by NewInstance.
-type apiServer struct{}
+type apiServer struct {
+	svc *GreetServiceImpl
+}
 
-func (apiServer) Build(ctx context.Context, name string, config StarterTRPC.Config, runtime *inbound.Runtime) (*StarterTRPC.Instance, error) {
+func (a *apiServer) Build(ctx context.Context, name string, config StarterTRPC.Config, runtime *inbound.Runtime) (*StarterTRPC.Instance, error) {
 	s, err := StarterTRPC.NewInstance()
 	if err != nil {
 		return nil, err
 	}
-	greet.RegisterGreetServiceService(s, service)
+	greet.RegisterGreetServiceService(s, a.svc)
 	return s, nil
 }
 
@@ -86,13 +85,16 @@ func (s *GreetServiceImpl) Hedge(ctx context.Context, req *greet.GreetRequest) (
 }
 
 func main() {
-	smoke.Main(func() {
-		runTest()
-	}, "Follow the README commands in another terminal.")
+	smoke.Run(runTest, "Follow the README commands in another terminal.")
 }
 
-func runTest() {
-	ctx := trpc.BackgroundContext()
+// runTest self-asserts the retried call and the hedged call. It is given the
+// Greet service bean, whose attempt counters are the evidence that the client
+// really re-issued requests.
+func runTest(ctx context.Context, ts *struct {
+	Service *GreetServiceImpl `autowire:"greetService"`
+}) {
+
 	proxy := greet.NewGreetServiceClientProxy()
 
 	// The server serves once the container is ready.
@@ -103,19 +105,19 @@ func runTest() {
 
 	// Retry: the first two attempts answer code 31, which retry1 names as
 	// retryable; the third succeeds. The application sees only the success.
-	service.flaky.Store(0)
+	ts.Service.flaky.Store(0)
 	rsp, err := proxy.Greet(ctx, &greet.GreetRequest{Name: "flaky"})
 	if err != nil {
 		smoke.Fail("retry: got %v, want a successful third attempt", err)
 	}
-	if attempts := service.flaky.Load(); attempts != 3 {
+	if attempts := ts.Service.flaky.Load(); attempts != 3 {
 		smoke.Fail("retry: server saw %d attempts, want 3", attempts)
 	}
 	fmt.Println("retry: third attempt returned:", rsp.Greeting)
 
 	// Hedging: the handler takes 150ms, the policy starts a new attempt every
 	// 30ms, so several attempts are in flight before the first answer arrives.
-	service.hedge.Store(0)
+	ts.Service.hedge.Store(0)
 	start := time.Now()
 	rsp, err = proxy.Hedge(ctx, &greet.GreetRequest{Name: "Go-Spring"})
 	if err != nil {
@@ -123,7 +125,7 @@ func runTest() {
 	}
 	// Let the remaining attempts reach the server before reading the count.
 	time.Sleep(100 * time.Millisecond)
-	attempts := service.hedge.Load()
+	attempts := ts.Service.hedge.Load()
 	if attempts < 2 {
 		smoke.Fail("hedging: server saw %d attempt(s), want at least 2", attempts)
 	}

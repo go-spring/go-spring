@@ -56,8 +56,8 @@ func driverName(d Driver) string {
 
 // ClosedLoop fires op from N workers, each looping as fast as op returns. This
 // is the "N concurrent users" model: throughput self-limits as latency rises,
-// so it answers "how many concurrent requests can the system serve". It is what
-// the legacy [Run] uses. Concurrency < 1 is treated as 1.
+// so it answers "how many concurrent requests can the system serve".
+// Concurrency < 1 is treated as 1.
 type ClosedLoop struct {
 	Concurrency int
 }

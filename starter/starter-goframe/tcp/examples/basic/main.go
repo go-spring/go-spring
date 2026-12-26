@@ -23,7 +23,6 @@ import (
 	"context"
 	"fmt"
 	"strings"
-	"time"
 
 	"github.com/gogf/gf/v2/net/gtcp"
 	"go-spring.org/cloud/governance/dataplane/inbound"
@@ -76,21 +75,21 @@ func register(s *gtcp.Server) {
 }
 
 func main() {
-	smoke.Main(func() {
-		time.Sleep(500 * time.Millisecond)
-		runTest()
-	}, "nc 127.0.0.1 8003   # type a line, get it echoed back")
+	smoke.Run(runTest, "nc 127.0.0.1 8003   # type a line, get it echoed back")
 
-	// smoke.Main returns after the container has shut down.
+	// smoke.Run returns after the container has shut down.
 	smoke.AssertPortClosed(appAddr)
 	fmt.Println("listener is closed after shutdown")
 }
 
+// appAddr is where the self-test reaches the spring.goframe-tcp.api entry; the
+// entry itself binds :18003. It stays a constant because it is also used after
+// smoke.Run returns, where the test parameter is no longer available.
 const appAddr = "127.0.0.1:18003"
 
 // runTest round-trips lines through the example's handler; fail exits
 // non-zero.
-func runTest() {
+func runTest(ctx context.Context) {
 	conn, err := gtcp.NewConn(appAddr)
 	if err != nil {
 		smoke.Fail("dial failed: %v", err)

@@ -45,6 +45,8 @@
 package StarterBatchRedis
 
 import (
+	"context"
+
 	"go-spring.org/cloud/experimental/batch"
 	"go-spring.org/log"
 	"go-spring.org/spring/conf"
@@ -61,7 +63,7 @@ func init() {
 		starter.Claims("${spring.batch-repository}", "redis"),
 		starter.Config[Config](),
 	)
-	gs.Module(gs.OnProperty("spring.batch-repository"), func(r gs.BeanProvider, p flatten.Storage) error {
+	gs.Module(gs.OnProperty("spring.batch-repository"), func(ctx context.Context, r gs.BeanProvider, p flatten.Storage) error {
 		// conf.BindByBackend scans the table first and binds ONLY the entries
 		// whose `backend` is redis, so an entry owned by another implementation
 		// is never validated against this starter's schema.
@@ -78,7 +80,7 @@ func init() {
 				return errutil.Explain(nil, "batch-redis: instance %q missing required property %q",
 					name, "spring.batch-repository."+name+".client")
 			}
-			log.Debug(log.RootFields(), log.TagAppDef, "creating batch redis repository", func() []log.Field {
+			log.Debug(ctx, log.TagAppDef, "creating batch redis repository", func() []log.Field {
 				return []log.Field{
 					log.String("name", name),
 					log.String("client", c.Client),

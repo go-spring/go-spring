@@ -35,7 +35,7 @@
 | [scheduling](scheduling/) | 周期与 cron 后台任务：触发器（`FixedRate`、`FixedDelay`、`After`、`ParseCron`、`DailyWindow`）、并发策略、分布式锁去重。 |
 | [security](security/) | 与框架无关的认证与授权——身份模型加各协议族的中间件壳。 |
 | [traffic](traffic/) | 「在途请求是不是压测流量？」——一个进程级标记，经 [propagate](propagate/) 跨协议跳传播。 |
-| [experimental](experimental/) | 尚未承诺进稳定面的演进中能力：[batch](experimental/batch/)、[contract](experimental/contract/) 契约测试、[loadtest](experimental/loadtest/)、[outbox](experimental/outbox/)、[session](experimental/session/)、[transaction](experimental/transaction/)。 |
+| [experimental](experimental/) | 尚未承诺进稳定面的演进中能力：[batch](experimental/batch/)、[contract](experimental/contract/) 契约测试、[loadtest](experimental/loadtest/)、[session](experimental/session/)、[transaction](experimental/transaction/)。 |
 
 每个包有自己的 `README.md`（及中文 `README_CN.md`），讲用法与设计取舍；
 设计面较大的家族——`resilience`、`fault`、`security`——把完整的 `## Design`

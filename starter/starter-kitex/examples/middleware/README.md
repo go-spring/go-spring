@@ -3,40 +3,57 @@
 [English](README.md) | [中文](README_CN.md)
 
 Shows Kitex's native middleware on both sides of a call. The starter installs
-nothing: the application contributes the server middleware through its
-`Server` bean and the client middleware through the client's own options.
+nothing: the application passes the server middlewares to `NewInstance` in its
+`Server` bean, and the client passes its own in its options.
 
 ## What it teaches
 
 **1. Server middleware is a native `server.Option`.** The `Server` bean passes
-`server.WithMiddleware(countingServerMW)` plus the TTHeader meta handler to
-`NewInstance`, which appends them after the configured options:
+three of them to `NewInstance`, which appends them after the configured
+options:
 
 ```go
-gs.Provide(func(g *Greeter) StarterKitex.Server { return &apiServer{g: g} }).Name("kitex")
+gs.Provide(func() StarterKitex.Server { return apiServer{} }).Name("kitex")
 
-func (s *apiServer) Build(ctx context.Context, name string, config StarterKitex.Config, runtime *inbound.Runtime) (*StarterKitex.Instance, error) {
-	instance, err := StarterKitex.NewInstance(config, // the configured options, then these
-		server.WithMiddleware(countingServerMW),
-		server.WithMetaHandler(transmeta.ServerTTHeaderHandler),
+func (apiServer) Build(ctx context.Context, name string, config StarterKitex.Config, _ *inbound.Runtime) (*StarterKitex.Instance, error) {
+	instance, err := StarterKitex.NewInstance(config,
+		server.WithMiddleware(loggingMW),
+		server.WithMiddleware(requestIDMW),
+		server.WithMiddleware(blockMW),
 	)
 	if err != nil {
 		return nil, err
 	}
-	return instance, echoservice.RegisterService(instance.Server, &EchoServiceImpl{greeter: s.g})
+	return instance, echoservice.RegisterService(instance.Server, &EchoServiceImpl{})
 }
 ```
 
-**2. Client middleware is a native `client.Option`.** The example constructs its
-own client with `client.WithMiddleware(countingClientMW)`, so the policy belongs
-to the caller, not to the server.
+**2. Middlewares nest in the order given.** The first one is the outermost and
+the handler is innermost; each runs again on the way out. The example records
+every step of one call and asserts exactly this order:
 
-**3. Both counters prove execution.** The example asserts each side's counter is
-non-zero, so the middlewares really ran around the call.
+```
+client > logging > requestID > block > handler block < requestID < logging < client <
+```
 
-**4. Business errors travel over TTHeader.** The `fail` request answers
-`kerrors.NewBizStatusError(12001, ...)`; the client reads it back with
-`kerrors.FromBizStatusError`, which needs the TTHeader handler on both sides.
+**3. A middleware can hand the handler something through the context.**
+`requestIDMW` puts an id into the context. The handler reads it back and
+answers `req-42: Go-Spring`.
+
+**4. A middleware can answer without the handler.** For the message `blocked`,
+`blockMW` returns an error and never calls `next`:
+
+```
+client > logging > requestID > block > block ! requestID < logging < client <
+```
+
+A thrift method's request is its generated args struct, here
+`*echo.EchoServiceEchoArgs`; the declared parameter is its `Req` field.
+
+**5. Client middleware is a native `client.Option`.** The example builds its
+own client with `client.WithMiddleware(clientMW)`. It wraps the whole call, so
+it runs outside everything the server does, and the policy belongs to the
+caller.
 
 ## Configuration
 
@@ -46,12 +63,12 @@ spring.kitex.name=echo-middleware
 spring.kitex.compatible-unary-middleware=true
 ```
 
-## Smoke test
+## Smoke Test
 
 ```bash
 ./check.sh
 ```
 
-The example self-asserts the call, both middlewares and the business error,
-prints `SMOKE OK`, and `check.sh` asserts the port was released. No external
-service is needed.
+The example self-asserts the order, the value passed through the context and
+the blocked request, prints `SMOKE OK`, and `check.sh` asserts the port was
+released. No external service is needed.

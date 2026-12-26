@@ -38,7 +38,7 @@ mutated, so a filter that never ran (or ran on another instance) fails.
 
 A direct-URL reference connects **during `Dial`**, and dubbo-go panics if the
 peer is not reachable (it builds an invoker chain over a nil invoker). The
-runner therefore waits for the listener before dialing. A registry-backed
+smoke test therefore waits for the listener before dialing. A registry-backed
 reference does not have this constraint: `Dial` only creates the directory, and
 providers may appear later.
 
@@ -76,7 +76,8 @@ starts serving; `retries: 0` keeps the failure report immediate.
 ```
 
 `check.sh` builds and runs the example through `scripts/smoke/lib.sh`. The
-runner calls `Echo`, asserts both the reply and the filter's record, prints
-`SMOKE OK`, and sends SIGTERM; `check.sh` requires that marker and verifies that
-port 20007 no longer accepts connections after the graceful exit. No external
+smoke test calls `Echo` and asserts both the reply and the filter's record;
+`smoke.Run` then prints `SMOKE OK` and sends SIGTERM. `check.sh` requires a
+zero exit and verifies that port 20007 no longer accepts connections after the
+graceful exit. No external
 service is needed.

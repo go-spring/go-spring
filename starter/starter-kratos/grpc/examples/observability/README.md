@@ -20,7 +20,7 @@ spring.kratos-grpc.api.name=kratos-observability
 grpcurl -plaintext -d '{"value":"x"}' 127.0.0.1:18131 obs.Echo/Echo
 ```
 
-`smoke.Main` supports `-manual`, which keeps the app running for interactive checks:
+`smoke.Run` supports `-manual`, which keeps the app running for interactive checks:
 
 ```bash
 go run . -manual
@@ -32,4 +32,4 @@ go run . -manual
 ./check.sh
 ```
 
-Builds and runs the server on 18131; the self-test sends a `traceparent`, then reads back a server span under the caller's trace id and sums the request counter from the manual reader. Requires `SMOKE OK` and a released port.
+Builds and runs the server on 18131; the self-test sends a `traceparent`, then reads back a server span under the caller's trace id and sums the request counter from the manual reader. Requires a zero exit and a released port.

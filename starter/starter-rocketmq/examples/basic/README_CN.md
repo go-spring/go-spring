@@ -1,20 +1,16 @@
-# starter-rocketmq 示例
+# starter-rocketmq Example
 
-一个通过协议无关的 `messaging.Driver` 完成的最小发布/订阅往返：应用以
-`hello-group` 消费组订阅 `hello` 主题，发布一条带 key 和自定义 header 的消息，
-并断言消费端收到相同的消息体和 header。往返成功后自退出（`SIGTERM`）；
-任何失败都会以非零码退出。
+starter-rocketmq 的基本用法：通过 messaging Publisher bean 发布消息，并经 consumer
+server 消费回来。
 
-## 运行
+> 需要 RocketMQ 服务运行。`check.sh` 通过 docker compose 启动 RocketMQ。
+> 其他主题见同级示例：`../governance`（规则热更新）、`../observability`（actuator、
+> OTel trace/metrics）。
 
-```bash
-docker compose up -d   # 名字服务 :9876 + broker :10911（自动建主题）
-go run .
-./check.sh             # 起环境、跑示例、收环境 —— 冒烟测试
-```
-
-手动验证模式会让服务保持运行：
+## 冒烟测试
 
 ```bash
-go run . -manual
+./check.sh
 ```
+
+`check.sh` 创建 topic 并运行发布/消费冒烟。

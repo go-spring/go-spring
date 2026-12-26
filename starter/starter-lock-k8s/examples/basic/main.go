@@ -31,15 +31,13 @@ package main
 
 import (
 	"context"
-	"flag"
 	"fmt"
 	"os"
-	"path/filepath"
-	"runtime"
 	"syscall"
 	"time"
 
 	"go-spring.org/cloud/lock"
+	"go-spring.org/cloud/smoke"
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 
@@ -62,60 +60,38 @@ type ElectionDemo struct {
 	Locker lock.Locker `autowire:"default"`
 }
 
-var manual = flag.Bool("manual", false, "run in manual verification mode (server stays up)")
-
 func main() {
-	flag.Parse()
-	// Unset shell-leaked env vars so runs are reproducible across examples.
-	// Unset env vars that leak from the developer shell so runs are reproducible
-	// and consistent with sibling examples.
-	_ = os.Unsetenv("_")
-	_ = os.Unsetenv("TERM")
-	_ = os.Unsetenv("TERM_SESSION_ID")
-
 	kubeconfig := os.Getenv("KUBECONFIG")
 	_, inClusterErr := rest.InClusterConfig()
 	clusterAvailable := kubeconfig != "" || inClusterErr == nil
 
 	if !clusterAvailable {
-		if *manual {
-			fmt.Println("=== Manual verification mode ===")
-			fmt.Println("No K8s cluster reachable — wiring-only mode.")
-			fmt.Println("The container will start, show wiring, then exit.")
-			fmt.Println("Press Ctrl+C to stop, or see deploy/ for in-cluster run.")
-		}
 		log.Info(log.RootFields(), log.TagAppDef, "no cluster reachable (no KUBECONFIG, not in-cluster); showing wiring only. See deploy/ to run leader election in a cluster.")
-		if !*manual {
-			go selfTerminateAfter(500 * time.Millisecond)
-		}
-		gs.Run()
+		// The test returns at once: here the example only has to start, and
+		// Main ends the process once it has.
+		smoke.Run(func(context.Context) {},
+			"No K8s cluster is reachable, so the application only shows its wiring. See deploy/ for an in-cluster run.")
 		return
 	}
 
 	demo := &ElectionDemo{}
-	// Drive the election from a goroutine once bean injection has completed,
-	// mirroring sibling starter examples; the container populates demo.Locker
-	// during startup.
-	if !*manual {
-		go func() {
-			time.Sleep(800 * time.Millisecond)
-			demo.runElection()
-		}()
-	} else {
-		fmt.Println("=== Manual verification mode ===")
-		fmt.Println("Server is running in K8s cluster. Leader election is active.")
-		fmt.Println("Press Ctrl+C to stop.")
-	}
-	gs.Configure(func(app gs.App) {
-		// Declare one Lease-backed Locker named "default". Namespace defaults to
-		// "default"; kubeconfig is only set when running out-of-cluster.
+	// Configure declares one Lease-backed Locker named "default" (namespace
+	// "default"; kubeconfig is only set when running out-of-cluster) and
+	// registers the demo, which the container injects the Locker into.
+	//
+	// Run waits 500ms before it calls the test; the sleep keeps the election at
+	// 800ms, where it was.
+	smoke.Configure(func(app gs.App) {
 		app.Property("spring.lock."+lockName+".backend", "k8s")
 		app.Property("spring.lock."+lockName+".namespace", "default")
 		if kubeconfig != "" {
 			app.Property("spring.lock."+lockName+".kubeconfig", kubeconfig)
 		}
 		app.Provide(demo).As[gs.Rooter]()
-	}).Run()
+	}).Run(func(context.Context) {
+		time.Sleep(300 * time.Millisecond)
+		demo.runElection()
+	}, "Leader election over a Lease is active.")
 }
 
 // runElection campaigns for leadership, logs the outcome, and self-terminates
@@ -152,30 +128,4 @@ func (d *ElectionDemo) runElection() {
 		log.Warn(ctx, log.TagAppDef, "did not win leadership within timeout")
 	}
 	_ = syscall.Kill(os.Getpid(), syscall.SIGTERM)
-}
-
-func selfTerminateAfter(d time.Duration) {
-	time.Sleep(d)
-	_ = syscall.Kill(os.Getpid(), syscall.SIGTERM)
-}
-
-// init sets the working directory of the application to the directory
-// where this source file resides.
-// This ensures that any relative file operations are based on the source file location,
-// not the process launch path.
-func init() {
-	var execDir string
-	_, filename, _, ok := runtime.Caller(0)
-	if ok {
-		execDir = filepath.Dir(filename)
-	}
-	err := os.Chdir(execDir)
-	if err != nil {
-		panic(err)
-	}
-	workDir, err := os.Getwd()
-	if err != nil {
-		panic(err)
-	}
-	fmt.Println(workDir)
 }

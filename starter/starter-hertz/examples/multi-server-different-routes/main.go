@@ -29,7 +29,6 @@ import (
 	"context"
 	"fmt"
 	"net/http"
-	"time"
 
 	"github.com/cloudwego/hertz/pkg/app"
 	"go-spring.org/cloud/governance/dataplane/inbound"
@@ -68,24 +67,21 @@ func (adminServer) Build(ctx context.Context, name string, config StarterHertz.C
 	return s, nil
 }
 
-const (
-	apiAddr   = "127.0.0.1:18005"
-	adminAddr = "127.0.0.1:18006"
-)
-
 func main() {
-	smoke.Main(func() {
-		smoke.WaitReady("http://"+apiAddr, 5*time.Second)
-		runTest()
-	}, "curl http://127.0.0.1:18005/whoami ; curl http://127.0.0.1:18006/whoami")
+	smoke.Run(runTest, "curl http://127.0.0.1:18005/whoami ; curl http://127.0.0.1:18006/whoami")
 }
 
 // runTest proves each instance was built by its OWN Server bean; fail exits
 // non-zero.
-func runTest() {
-	assertWhoami("http://"+apiAddr+"/whoami", "api")
-	assertWhoami("http://"+adminAddr+"/whoami", "admin")
-
+//
+// It is given the addresses spring.hertz.api and spring.hertz.admin listen
+// on.
+func runTest(ctx context.Context, ts *struct {
+	APIAddr   string `value:"${spring.hertz.api.addr}"`
+	AdminAddr string `value:"${spring.hertz.admin.addr}"`
+}) {
+	assertWhoami("http://"+ts.APIAddr+"/whoami", "api")
+	assertWhoami("http://"+ts.AdminAddr+"/whoami", "admin")
 }
 
 // assertWhoami fails unless url answers want: the Server bean named after the

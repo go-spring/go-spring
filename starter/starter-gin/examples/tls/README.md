@@ -14,7 +14,7 @@ nothing expires.
 `check.sh` runs the example in-process and the example asserts the server from three clients: with
 the client certificate the HTTPS call gets 200; without one the server rejects the handshake
 (`certificate required`); a plaintext HTTP request is answered by the TLS layer with 400 and never
-reaches a handler. The script then requires the `SMOKE OK` marker and confirms the listener was
+reaches a handler. The script then requires a zero exit and confirms the listener was
 released.
 
 ## Features
@@ -72,6 +72,6 @@ Press Ctrl+C to stop the service after verification.
 ```
 
 `check.sh` builds and runs the example through `scripts/smoke/lib.sh`. The example self-asserts
-the three client cases with `smoke.Main` and prints `SMOKE OK` at the end; `check.sh` requires that
-marker, then verifies that port 18443 no longer accepts connections after the graceful exit. Exit
+the three client cases with `smoke.Run` and prints `SMOKE OK` at the end; `check.sh` requires a
+zero exit, then verifies that port 18443 no longer accepts connections after the graceful exit. Exit
 code 0 means pass. No external service is needed.

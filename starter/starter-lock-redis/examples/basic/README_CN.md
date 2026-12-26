@@ -44,7 +44,7 @@ Feature 11 OK: concurrent TryAcquire has exactly one winner
 starter-lock-redis smoke test passed
 ```
 
-带 `-manual` 时 `smoke.Main` 会跳过自测并保持应用运行；按 Ctrl+C 退出。
+带 `-manual` 时 `smoke.Run` 会跳过自测并保持应用运行；按 Ctrl+C 退出。
 
 ## 冒烟测试
 

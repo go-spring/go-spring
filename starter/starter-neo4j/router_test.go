@@ -77,7 +77,7 @@ func TestLiveRouterAddressesFollowsMembership(t *testing.T) {
 	f := &fakeResolver{}
 	f.set("10.0.0.1:7687")
 	current := neo4j.NewServerAddress("10.0.0.1", "7687")
-	hook := liveRouterAddresses(f.resolve)
+	hook := liveRouterAddresses(context.Background(), f.resolve)
 	assert.That(t, hostPorts(hook(current))).Equal([]string{"10.0.0.1:7687"})
 
 	// The dialed host is gone; discovery has moved on.
@@ -91,7 +91,7 @@ func TestLiveRouterAddressesFollowsMembership(t *testing.T) {
 func TestLiveRouterAddressesFallsBackToCurrent(t *testing.T) {
 	current := neo4j.NewServerAddress("10.0.0.1", "7687")
 	f := &fakeResolver{}
-	hook := liveRouterAddresses(f.resolve)
+	hook := liveRouterAddresses(context.Background(), f.resolve)
 
 	f.set() // membership reported as empty
 	assert.That(t, hostPorts(hook(current))).Equal([]string{"10.0.0.1:7687"})

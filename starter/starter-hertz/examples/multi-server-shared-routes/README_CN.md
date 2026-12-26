@@ -12,7 +12,7 @@
 
 `check.sh` 在进程内运行示例：两个 server bean（`api`、`admin`）分别由 `spring.hertz.api` 与
 `spring.hertz.admin` 通过同一个 `appServer` 类型构建，外加直连客户端；断言覆盖两个实例的路由以及两个实例上
-的中间件，随后脚本要求 `SMOKE OK` marker，并确认两个监听端口均已释放。
+的中间件，随后脚本要求退出码为 0，并确认两个监听端口均已释放。
 
 ## 功能
 
@@ -64,8 +64,8 @@ curl 'http://localhost:8053/greet?name=world'
 ./check.sh
 ```
 
-`check.sh` 通过 `scripts/smoke/lib.sh` 构建并运行示例。示例用 `smoke.Main` 自断言上面每个功能，最后
-打印 `SMOKE OK`；`check.sh` 要求这个 marker，然后确认优雅退出后 8052 与 8053 端口不再接受连接。
+`check.sh` 通过 `scripts/smoke/lib.sh` 构建并运行示例。示例用 `smoke.Run` 自断言上面每个功能，最后
+打印 `SMOKE OK`；`check.sh` 要求退出码为 0，然后确认优雅退出后 8052 与 8053 端口不再接受连接。
 退出码 0 表示通过。不需要任何外部服务。
 
 ## 与不同路由示例的对比

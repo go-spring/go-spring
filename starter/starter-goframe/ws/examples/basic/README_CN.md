@@ -48,5 +48,5 @@ websocat ws://127.0.0.1:18002/echo
 ./check.sh
 ```
 
-示例用真实 WebSocket 客户端往返两帧，打印 `SMOKE OK`；脚本检查该标记以及
+示例用真实 WebSocket 客户端往返两帧，打印 `SMOKE OK`；脚本要求退出码为 0 以及
 SIGTERM 优雅停机。无需外部服务。

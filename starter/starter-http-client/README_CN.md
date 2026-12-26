@@ -46,8 +46,8 @@ go get go-spring.org/starter-http-client
 
 ### 1. 声明接口并生成客户端
 
-在 IDL 中描述远程调用(见 [examples/load/idl/greet.idl](examples/load/idl/greet.idl)),用
-`gs-http-gen --client` 生成 Go 客户端。生成的包([examples/load/proto](examples/load/proto))
+在 IDL 中描述远程调用(见 [examples/basic/idl/greet.idl](examples/basic/idl/greet.idl)),用
+`gs-http-gen --client` 生成 Go 客户端。生成的包([examples/basic/proto](examples/basic/proto))
 提供一个只含 `Target` 字段的 `Client` 结构体。
 
 ### 2. 引入 starter 并配置客户端实例
@@ -70,7 +70,7 @@ spring.http-client.discovered.service-name=greet-svc
 spring.http-client.discovered.discovery=static
 
 # 韧性与端点选择不在这里配置:策略写在治理规则文档的 spring.governance.* 下(各策略根;
-# conf/governance.properties,由示例的 source starter（source.go）接线)。连续 2 次失败熔断:
+# conf/{timeoutretry,breaker,ratelimit}.properties,由 examples/governance/source.go 接线)。连续 2 次失败熔断:
 #   spring.governance.client.resilience.error-threshold=2
 #   spring.governance.client.resilience.open-duration=30s
 spring.http-client.guarded.addr=127.0.0.1:9473
@@ -79,7 +79,7 @@ spring.http-client.guarded.addr=127.0.0.1:9473
 ### 3. 调用
 
 生成的客户端直接给 `Target` 即可——无需注入任何东西,已安装的 transport 按 target
-分派。见 [examples/load/main.go](examples/load/main.go):
+分派。见 [examples/basic/main.go](examples/basic/main.go):
 
 ```go
 client := &proto.Client{Target: "greet-svc"}
@@ -88,7 +88,7 @@ _, resp, err := client.Greet(ctx, &proto.GreetReq{Name: "Grace"})
 
 ## 核心特性
 
-[main.go](examples/load/main.go) 会启动三个进程内后端,并端到端断言全部四项结果:
+同级示例端到端演示了全部四项结果:
 
 * **直连地址** —— `direct` 客户端固定到某个后端。
 * **服务发现 + 负载均衡** —— `discovered` 客户端按服务名路由,在多个实例间轮询

@@ -20,7 +20,7 @@ spring.kratos-http.api.name=kratos-http-observability
 curl -i http://127.0.0.1:18231/greet
 ```
 
-`smoke.Main` supports `-manual`, which keeps the app running for interactive checks:
+`smoke.Run` supports `-manual`, which keeps the app running for interactive checks:
 
 ```bash
 go run . -manual
@@ -32,4 +32,4 @@ go run . -manual
 ./check.sh
 ```
 
-Builds and runs the server on 18231; the self-test sends a `traceparent`, reads back a server span under the caller's trace id, and sums the request counter. Requires `SMOKE OK` and a released port.
+Builds and runs the server on 18231; the self-test sends a `traceparent`, reads back a server span under the caller's trace id, and sums the request counter. Requires a zero exit and a released port.

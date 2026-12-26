@@ -148,7 +148,7 @@ That `applied == seen` endpoint is where the governance section's "the version y
 
 For a framework that integrates dozens of third-party components, the question that matters most is "based on what do you say they all work?". Most projects answer "we use it, it's fine". Go-Spring's evidence comes in two layers, every one of them machine-run.
 
-The first layer is self-asserting smoke. Each of the 181 examples ships a `check.sh`, all `set -e`, and if the example does not print `SMOKE OK` it has failed. "Looks like it came up" does not count. `scripts/check-examples.sh` is the single entry point, and every night CI runs it one job per example; an example that needs a container fails on a machine without docker rather than skipping, because a smoke that did not run is not a pass.
+The first layer is self-asserting smoke. Each of the 181 examples ships a `check.sh`, all `set -e`, and a non-zero exit fails it: a failed assertion, a failed start and a server that fails after coming ready all end the process with one. "Looks like it came up" does not count. `scripts/check-examples.sh` is the single entry point, and every night CI runs it one job per example; an example that needs a container fails on a machine without docker rather than skipping, because a smoke that did not run is not a pass.
 
 The second layer is real backends plus cross-platform probes. Every night 8 CI jobs hit real Nacos, Polaris, Consul and etcd. The probes exist to prove what no single starter can: that an instance registered by an external client is visible to Go-Spring, so nobody is writing it and reading it back themselves; that an instance deregisters on SIGTERM and disappears after kill -9; and that one binary switches backends by changing config alone.
 

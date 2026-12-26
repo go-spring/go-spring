@@ -39,19 +39,15 @@ package main
 import (
 	"context"
 	"fmt"
-	"os"
-	"time"
 
 	"github.com/hashicorp/vault/api"
 	"go-spring.org/cloud/smoke"
-	"go-spring.org/log"
 	"go-spring.org/spring/conf/decrypt/aes"
 	"go-spring.org/spring/gs"
 
 	// Blank-import registers the "vault" config provider, consumable via
 	// spring.config.import with live hot-reload.
 	_ "go-spring.org/starter-config-vault"
-	"go-spring.org/stdlib/errutil"
 )
 
 const (
@@ -69,37 +65,36 @@ type Demo struct {
 }
 
 func main() {
-	demoBean := gs.Provide(&Demo{}).As[gs.Rooter]()
-	demo := demoBean.Interface().(*Demo)
-	poolBean := gs.Provide(&Pool{}).As[gs.Rooter]()
-	pool := poolBean.Interface().(*Pool)
+	demo := &Demo{}
+	pool := &Pool{}
 	// Print on every change so a manual run (-manual) can watch the hot-reload
 	// happen; the self-test reads the fields directly.
-	demo.Password.OnChanged(func(newVal, oldVal string) {
+	demo.Password.OnChanged(func(ctx context.Context, newVal, oldVal string) {
 		if newVal != oldVal {
 			fmt.Printf("demo.password: %q -> %q\n", oldVal, newVal)
 		}
 	})
-	pool.Cfg.OnChanged(func(newVal, oldVal PoolConfig) {
+	pool.Cfg.OnChanged(func(ctx context.Context, newVal, oldVal PoolConfig) {
 		fmt.Printf("pool config: %+v -> %+v\n", oldVal, newVal)
 	})
+	gs.Provide(demo).As[gs.Rooter]()
+	gs.Provide(pool).As[gs.Rooter]()
 
-	smoke.Main(func() {
-		time.Sleep(500 * time.Millisecond)
-		runTest(demo, pool)
-	}, "Follow the README commands in another terminal.")
+	smoke.Run(runTest, "Follow the README commands in another terminal.")
 }
 
-func runTest(d *Demo, p *Pool) {
-	ctx := log.RootFields()
+func runTest(ctx context.Context, ts *struct {
+	Demo *Demo `autowire:""`
+	Pool *Pool `autowire:""`
+}) {
+	d, p := ts.Demo, ts.Pool
 
 	// Every document published in the pool scenario also carries the
 	// encrypted password, so each refresh re-exercises decryption.
 	const wantPassword = "topsecret"
 	enc, err := aes.Encrypt(wantPassword)
 	if err != nil {
-		log.Error(ctx, log.TagAppDef, err, "encrypt failed")
-		os.Exit(1)
+		smoke.Fail("encrypt failed: %v", err)
 	}
 	publishWithPassword := func(cfg PoolConfig) error {
 		return publish(ctx, poolProperties(cfg)+fmt.Sprintf("demo.password=ENC(aes:%s)\n", enc))
@@ -112,8 +107,7 @@ func runTest(d *Demo, p *Pool) {
 	// committed too.
 	runPoolTest(p, publishWithPassword)
 	if got := d.Password.Value(); got != wantPassword {
-		log.Error(ctx, log.TagAppDef, errutil.Explain(nil, "password=%q want=%q", got, wantPassword), "decrypted password mismatch")
-		os.Exit(1)
+		smoke.Fail("decrypted password mismatch: password=%q want=%q", got, wantPassword)
 	}
 	fmt.Println("decrypted password:", d.Password.Value())
 }

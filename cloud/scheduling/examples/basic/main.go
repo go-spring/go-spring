@@ -19,7 +19,6 @@ package main
 import (
 	"context"
 	"fmt"
-	"os"
 	"sync/atomic"
 	"time"
 
@@ -136,16 +135,19 @@ func main() {
 	gs.Provide(lock.NewMemoryLocker()).Name("memory").As[lock.Locker]().
 		Destroy(func(l *lock.MemoryLocker) { _ = l.Close() })
 
-	smoke.Main(func() {
-		// Give readiness a moment to trigger and the scheduler to fire a few times.
-		// This must run alongside gs.Run() below, not before it: the container — and
-		// so the scheduler — has not started until gs.Run() is called.
-		time.Sleep(1500 * time.Millisecond)
-		runTest()
-	}, "Follow the README commands in another terminal.")
+	smoke.Run(runTest, "Follow the README commands in another terminal.")
 }
 
-func runTest() {
+// The parameter is what the self-test is given: the actuator's address, where
+// the health probes and the runtime metrics are served.
+func runTest(ctx context.Context, ts *struct {
+	ActuatorAddr string `value:"${spring.actuator.addr}"`
+}) {
+	// Give readiness a moment to trigger and the scheduler to fire a few times.
+	// smoke.Run calls this alongside gs.Run(), once the container — and so the
+	// scheduler — has started.
+	time.Sleep(1500 * time.Millisecond)
+
 	tick := tickCount.Load()
 	delay := delayCount.Load()
 	locked := lockedCount.Load()
@@ -155,22 +157,18 @@ func runTest() {
 		tick, delay, locked, report)
 
 	if tick < 3 {
-		fmt.Println("ERROR: fixed-rate job did not fire enough times")
-		os.Exit(1)
+		smoke.Fail("fixed-rate job did not fire enough times")
 	}
 	if delay < 2 {
-		fmt.Println("ERROR: fixed-delay job did not fire enough times")
-		os.Exit(1)
+		smoke.Fail("fixed-delay job did not fire enough times")
 	}
 	if locked < 1 {
-		fmt.Println("ERROR: locked job never fired (lock wiring broken)")
-		os.Exit(1)
+		smoke.Fail("locked job never fired (lock wiring broken)")
 	}
 	if report < 1 {
-		fmt.Println("ERROR: struct job never fired (bean/config injection broken)")
-		os.Exit(1)
+		smoke.Fail("struct job never fired (bean/config injection broken)")
 	}
 
 	fmt.Println("scheduling smoke test passed")
-	verifyObservability()
+	verifyObservability("http://" + ts.ActuatorAddr)
 }

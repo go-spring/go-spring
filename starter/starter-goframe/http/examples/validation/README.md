@@ -53,5 +53,5 @@ curl -i -X POST http://127.0.0.1:18083/greet \
 ```
 
 The example self-asserts valid, missing-field and bad-type requests plus the
-handler counter, prints `SMOKE OK`, and the script checks the marker plus a
+handler counter, prints `SMOKE OK`, and the script requires a zero exit and a
 graceful SIGTERM stop. No external service is needed.

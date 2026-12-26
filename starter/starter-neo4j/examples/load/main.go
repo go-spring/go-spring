@@ -15,10 +15,9 @@
  */
 
 // Package main is the load-test binary for starter-neo4j. It wires a Neo4j
-// driver (resilience + fault hot-reloadable) and drives a MERGE + count Cypher
-// round-trip through the shared [loadtest] harness, printing throughput /
-// latency percentiles / error breakdown. Toggle fault.* in conf/app.properties
-// to "set fire" and watch the closed loop.
+// driver and drives a MERGE + count Cypher round-trip through the shared
+// [loadtest] harness, printing throughput / latency percentiles / error
+// breakdown.
 package main
 
 import (
@@ -30,7 +29,6 @@ import (
 	"github.com/neo4j/neo4j-go-driver/v5/neo4j"
 	"go-spring.org/cloud/experimental/loadtest"
 	"go-spring.org/cloud/smoke"
-	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	StarterNeo4j "go-spring.org/starter-neo4j"
 )
@@ -46,15 +44,14 @@ var (
 )
 
 func main() {
-	bean := gs.Provide(&Service{}).As[gs.Rooter]()
-	smoke.Main(func() {
-		time.Sleep(500 * time.Millisecond) // let gs wire + the driver verify connectivity
-		runLoad(bean.Interface().(*Service))
-	}, "the load runs once on startup; -concurrency and -duration set its shape.")
+	gs.Provide(&Service{}).As[gs.Rooter]()
+	smoke.Run(runTest, "the load runs once on startup; -concurrency and -duration set its shape.")
 }
 
-func runLoad(s *Service) {
-	ctx := log.RootFields()
+func runTest(ctx context.Context, ts *struct {
+	Svc *Service `autowire:""`
+}) {
+	s := ts.Svc
 	op := func(ctx context.Context) error {
 		// MERGE is an idempotent write; RETURN count(n) makes the round-trip a
 		// write+read in one Cypher call. The node is reused across iterations.
@@ -64,5 +61,13 @@ func runLoad(s *Service) {
 			neo4j.EagerResultTransformer)
 		return err
 	}
-	loadtest.Run(ctx, loadtest.Config{Concurrency: *concurrency, Duration: *duration}, op).Print(os.Stdout)
+	res := loadtest.New().
+		Driver(loadtest.ClosedLoop{Concurrency: *concurrency}).
+		Duration(*duration).
+		Assert("zero-errors", loadtest.AssertErrorRateBelow(0.02)).
+		Run(ctx, op)
+	res.Print(os.Stdout)
+	if !res.Passed() {
+		smoke.Fail("load run failed its assertions")
+	}
 }

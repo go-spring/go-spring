@@ -136,6 +136,10 @@ spring.gateway.routes.api.upstream.target=http://127.0.0.1:19000
   认证包在它外面，无需任何 starter 导出 `gateway.FilterWrapper`；同名 `FilterWrapper` 存在时
   优先使用。`lua(<bean>)` 解析导出为 `gateway.FilterWrapper` 的 bean（单方法 `Wrap(next)`
   缝隙）。两者都与被接入的模块零耦合。
+* **Lua 过滤器** —— `starter-gateway/luafilter` 是一个纯库，把 Lua 脚本当作 HTTP 中间件
+  运行。应用用 `luafilter.New(script)` 构建一个，导出为路由 `lua(<bean>)` 引用的
+  `FilterWrapper` bean，并通过 bean 的 `Destroy` 关闭它；[示例](examples/basic/main.go)
+  的 `admin` 路由就是这样防护的。
 
 ## 设计说明
 

@@ -51,7 +51,7 @@ import (
 type refreshable interface {
 	onValid(prop flatten.Storage, param conf.BindParam) (newVal any, err error)
 	onCommit(newVal any) (oldVal any)
-	onFinish(newVal, oldVal any)
+	onFinish(ctx context.Context, newVal, oldVal any)
 }
 
 // Value represents a thread-safe container that stores a dynamic configuration value.
@@ -73,7 +73,7 @@ type refreshable interface {
 // At runtime, calling Properties.Refresh updates all registered Value fields atomically.
 type Value[T any] struct {
 	v        atomic.Value // T
-	listener atomic.Value // func(newVal, oldVal T)
+	listener atomic.Value // func(ctx context.Context, newVal, oldVal T)
 }
 
 // Value returns the current value, or the zero value of T if none has been set.
@@ -89,8 +89,11 @@ func (r *Value[T]) Value() T {
 // OnChanged registers a listener invoked with the new and previous values after a
 // refresh commits. At most one listener is supported; calling OnChanged again when
 // a listener is already registered is a no-op.
-func (r *Value[T]) OnChanged(l func(newVal, oldVal T)) {
-	prev, ok := r.listener.Load().(func(newVal, oldVal T))
+//
+// ctx is the context of the refresh that changed the value: what the listener
+// logs under it reads together with that refresh.
+func (r *Value[T]) OnChanged(l func(ctx context.Context, newVal, oldVal T)) {
+	prev, ok := r.listener.Load().(func(ctx context.Context, newVal, oldVal T))
 	if !ok || prev == nil {
 		r.listener.Store(l)
 		return
@@ -115,12 +118,12 @@ func (r *Value[T]) onCommit(newVal any) (oldVal any) {
 }
 
 // onFinish fires the registered change listener with the new and previous values, if any.
-func (r *Value[T]) onFinish(newVal, oldVal any) {
-	l, ok := r.listener.Load().(func(newVal, oldVal T))
+func (r *Value[T]) onFinish(ctx context.Context, newVal, oldVal any) {
+	l, ok := r.listener.Load().(func(ctx context.Context, newVal, oldVal T))
 	if !ok || l == nil {
 		return
 	}
-	l(newVal.(T), oldVal.(T))
+	l(ctx, newVal.(T), oldVal.(T))
 }
 
 // MarshalJSON serializes the stored value as JSON.
@@ -216,7 +219,7 @@ func (p *Properties) Refresh(ctx context.Context, prop flatten.Storage) (err err
 	}
 
 	for i, obj := range p.objects {
-		obj.target.onFinish(newValues[i], oldValues[i])
+		obj.target.onFinish(ctx, newValues[i], oldValues[i])
 	}
 
 	log.Debug(ctx, log.TagAppDef, "dynamic objects refreshed successfully", nil)

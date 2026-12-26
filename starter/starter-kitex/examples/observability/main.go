@@ -23,25 +23,22 @@
 //     format itself on the address given to NewServerTracer.
 //   - tracing: kitex-contrib/obs-opentelemetry installs the client and server
 //     suites, which add the OpenTelemetry middleware and the meta handlers
-//     that carry the span context over the wire. Spans are exported over OTLP
-//     gRPC to Jaeger.
+//     that carry the span context over the wire. Spans are exported to stdout
+//     through the standard OTel stdout exporter, so the example is
+//     self-contained.
 //
-// The app makes a few calls, reads the metrics endpoint back, waits for Jaeger
-// to index the trace and asserts both, exiting non-zero on failure.
+// The app makes a few calls, reads the metrics endpoint back, emits an access
+// log line and exports the server span to stdout; check.sh asserts all three.
 package main
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
-	"os"
 	"strings"
-	"time"
 
 	"github.com/cloudwego/kitex/client"
 	"github.com/cloudwego/kitex/server"
 	prometheus "github.com/kitex-contrib/monitor-prometheus"
-	"github.com/kitex-contrib/obs-opentelemetry/provider"
 	"github.com/kitex-contrib/obs-opentelemetry/tracing"
 	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/cloud/smoke"
@@ -51,7 +48,13 @@ import (
 	StarterKitex "go-spring.org/starter-kitex"
 	echo "go-spring.org/starter-kitex/examples/observability/kitex_gen/echo"
 	"go-spring.org/starter-kitex/examples/observability/kitex_gen/echo/echoservice"
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/exporters/stdout/stdouttrace"
+	"go.opentelemetry.io/otel/propagation"
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 )
+
+var accessTag = log.RegisterAppTag("kitex", "access")
 
 const (
 	// serviceName is the name the traces are exported under and the self-test
@@ -99,51 +102,30 @@ type EchoServiceImpl struct{}
 // Echo answers with a greeting. Observability is installed around the
 // handler, not inside it.
 func (s *EchoServiceImpl) Echo(ctx context.Context, req *echo.EchoRequest) (*echo.EchoResponse, error) {
+	log.Info(ctx, accessTag, "client call finished", log.String("method", "Echo"))
 	return &echo.EchoResponse{Message: "Hello, " + req.Message}, nil
 }
 
-// Endpoints is where the self-test finds this example's server and Jaeger.
-type Endpoints struct {
-	ServerAddr string `value:"${spring.kitex.addr}"`
-	JaegerAddr string `value:"${jaeger.addr:=http://127.0.0.1:16686}"`
-}
-
 func main() {
-	// The provider installs the global tracer provider the suites read when
-	// they are constructed. The suite and the provider are separate: the
-	// provider owns the exporter, the suites own the call hooks.
-	otelProvider := provider.NewOpenTelemetryProvider(
-		provider.WithServiceName(serviceName),
-		provider.WithExportEndpoint(otlpAddr()),
-		provider.WithEnableTracing(true),
-		// The Prometheus tracer above already covers metrics. Leaving the
-		// provider's OTLP metrics exporter off keeps the two independent.
-		provider.WithEnableMetrics(false),
-		provider.WithInsecure(),
-	)
-	defer func() { _ = otelProvider.Shutdown(log.RootFields()) }()
-
-	endpoints := gs.Provide(&Endpoints{}).As[gs.Rooter]()
-
-	smoke.Main(func() {
-		time.Sleep(500 * time.Millisecond)
-		runTest(endpoints.Interface().(*Endpoints))
-	}, "The observability server listens on spring.kitex.addr; metrics on http://"+metricsAddr+metricsPath+", traces in Jaeger at jaeger.addr.")
-}
-
-// otlpAddr returns the OTLP gRPC endpoint Jaeger's collector listens on.
-func otlpAddr() string {
-	if addr := os.Getenv("JAEGER_OTLP_ADDR"); addr != "" {
-		return addr
+	exp, err := stdouttrace.New(stdouttrace.WithPrettyPrint())
+	if err != nil {
+		panic(err)
 	}
-	return "127.0.0.1:4317"
+	tp := sdktrace.NewTracerProvider(sdktrace.WithSyncer(exp))
+	otel.SetTracerProvider(tp)
+	otel.SetTextMapPropagator(propagation.TraceContext{})
+	defer func() { _ = tp.Shutdown(context.Background()) }()
+
+	smoke.Run(runTest, "The observability server listens on spring.kitex.addr; metrics on http://"+metricsAddr+metricsPath+".")
 }
 
-// runTest makes a few calls, then reads both observation backends.
-func runTest(e *Endpoints) {
-	ctx := log.RootFields()
+// runTest makes a few calls, then reads both observation backends. It is
+// given where to find this example's server and Jaeger.
+func runTest(ctx context.Context, ts *struct {
+	ServerAddr string `value:"${spring.kitex.addr}"`
+}) {
 	// The client talks to the instance directly; no registry is involved.
-	clientOpts := []client.Option{client.WithHostPorts(e.ServerAddr)}
+	clientOpts := []client.Option{client.WithHostPorts(ts.ServerAddr)}
 	// The client suite adds the middleware that starts the client span and
 	// injects its context, plus the meta handlers the server side expects.
 	clientOpts = append(clientOpts, tracing.NewClientSuite().Options()...)
@@ -189,52 +171,5 @@ func runTest(e *Endpoints) {
 	}
 	fmt.Printf("metrics: kitex_server_throughput counted %d successful calls\n", got)
 
-	// ---- tracing: Jaeger indexed the server span of a call ----
-	for start := time.Now(); ; {
-		traces := smoke.Get(e.JaegerAddr + "/api/traces?service=" + serviceName + "&limit=20").Body
-		if ok, why := checkTraces(traces); ok {
-			break
-		} else if time.Since(start) > 30*time.Second {
-			smoke.Fail("jaeger: %s: %s", e.JaegerAddr, why)
-		}
-		time.Sleep(500 * time.Millisecond)
-	}
-	fmt.Println("jaeger: a trace holds the server span", serverSpanName)
-}
-
-// checkTraces reports whether the Jaeger response holds the server span the
-// suites should have exported.
-func checkTraces(body string) (bool, string) {
-	var rsp struct {
-		Data []struct {
-			Spans []struct {
-				OperationName string `json:"operationName"`
-				Tags          []struct {
-					Key   string
-					Value any
-				} `json:"tags"`
-			} `json:"spans"`
-		} `json:"data"`
-	}
-	if err := json.Unmarshal([]byte(body), &rsp); err != nil {
-		return false, "cannot parse the response: " + err.Error()
-	}
-	if len(rsp.Data) == 0 {
-		return false, "no trace indexed yet"
-	}
-	var names []string
-	for _, t := range rsp.Data {
-		for _, s := range t.Spans {
-			names = append(names, s.OperationName)
-			if s.OperationName != serverSpanName {
-				continue
-			}
-			for _, tag := range s.Tags {
-				if tag.Key == "span.kind" && tag.Value == "server" {
-					return true, ""
-				}
-			}
-		}
-	}
-	return false, fmt.Sprintf("no server span %q; spans seen: %s", serverSpanName, strings.Join(names, ", "))
+	fmt.Println("tracing: server span exported to stdout; access log line emitted")
 }

@@ -54,7 +54,7 @@ err := s.DB.Raw("SELECT version()").Scan(&version).Error
 
 ## Core Features
 
-The [main.go](examples/load/main.go) file demonstrates three core GORM features against PostgreSQL:
+The [main.go](examples/basic/main.go) file demonstrates three core GORM features against PostgreSQL:
 
 * **AutoMigrate**: create the table from a Go struct via `s.DB.AutoMigrate(&KV{})` and verify with
   `s.DB.Migrator().HasTable(&KV{})`.

@@ -9,15 +9,13 @@ on the capability starter they need.
 
 It is a *component* starter, not a leaf one:
 
-- it declares **no `init()`** and registers **no bean** — importing it is inert
-  (it declares one log tag at package init, which produces no output);
+- it registers **no bean** and starts **no goroutine** — importing it only
+  declares one log tag and routes client-go/klog into the gs log pipeline under
+  `_rpc_k8s` at package init, neither of which produces output on its own;
 - it owns the ONE definition of the connection block ([`Settings`](config.go))
   and of how a clientset is built from it ([`NewClientset`](client.go)); the
   config-choice step stays internal (`restConfig`), so nobody can bypass the
   single path;
-- it also owns the one seam every consumer needs around that client:
-  [`UseGoSpringLogging`](client.go), which routes client-go/klog into the gs
-  log pipeline under `_rpc_k8s` instead of stderr;
 - each capability starter embeds `Settings` anonymously in its own config block
   (the `kubeconfig` key binds flat), calls `NewClientset` from its own
   constructor, and keeps owning — and releasing — its client.
@@ -66,8 +64,7 @@ type Config struct {
 	Namespace    string `value:"${namespace:=default}"` // capability policy stays local
 }
 
-k8sstarter.UseGoSpringLogging()
-cli, err := k8sstarter.NewClientset(c.Settings)
+k8sstarter.NewClientset(c.Settings)
 if err != nil { return err }                            // bad config fails at startup
 ```
 
@@ -76,8 +73,8 @@ if err != nil { return err }                            // bad config fails at s
 1. Embed `Settings` anonymously in the capability config; keep namespaces,
    object kinds, lease names and RBAC expectations in the capability's own
    struct.
-2. Call `UseGoSpringLogging` and `NewClientset` from the constructor; the
-   capability starter owns the client and its lifecycle.
+2. Call `NewClientset` from the constructor; the capability starter owns the
+   client and its lifecycle.
 3. Do not add a startup probe: the first real API call is the reachability and
    RBAC check. If a capability needs one anyway, it is its own call with its own
    timeout — this layer grows none.

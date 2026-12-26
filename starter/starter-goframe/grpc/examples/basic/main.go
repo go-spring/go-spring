@@ -87,18 +87,18 @@ func (s *echoService) Echo(ctx context.Context, req *echo.EchoRequest) (*echo.Ec
 	return &echo.EchoResponse{Message: s.prefix + req.Message}, nil
 }
 
+// apiAddr and adminAddr are the entries' addresses (spring.goframe-grpc.api and
+// spring.goframe-grpc.admin). They stay constants because they are also used
+// after smoke.Run returns, where the test parameter is no longer available.
 const (
 	apiAddr   = "127.0.0.1:18001"
 	adminAddr = "127.0.0.1:18011"
 )
 
 func main() {
-	smoke.Main(func() {
-		smoke.WaitPort(apiAddr, 5*time.Second)
-		runTest()
-	}, "grpcurl -plaintext -d '{\"message\":\"hello\"}' 127.0.0.1:18001 echo.EchoService/Echo")
+	smoke.Run(runTest, "grpcurl -plaintext -d '{\"message\":\"hello\"}' 127.0.0.1:18001 echo.EchoService/Echo")
 
-	// smoke.Main returns after the container has shut down. The listeners must
+	// smoke.Run returns after the container has shut down. The listeners must
 	// be gone by then, not just the goroutines.
 	smoke.AssertPortClosed(apiAddr)
 	smoke.AssertPortClosed(adminAddr)
@@ -106,9 +106,9 @@ func main() {
 }
 
 // runTest calls both instances; fail exits non-zero.
-func runTest() {
+func runTest(ctx context.Context) {
 	// api: no prefix.
-	api := newClient(apiAddr)
+	api := newClient(ctx, apiAddr)
 	defer api.Close()
 	resp, err := echo.NewEchoServiceClient(api).Echo(log.RootFields(), &echo.EchoRequest{Message: "hello"})
 	if err != nil {
@@ -127,7 +127,7 @@ func runTest() {
 	fmt.Println("business error:", st.Code(), st.Message())
 
 	// admin: different addr, its own Server bean.
-	admin := newClient(adminAddr)
+	admin := newClient(ctx, adminAddr)
 	defer admin.Close()
 	resp, err = echo.NewEchoServiceClient(admin).Echo(log.RootFields(), &echo.EchoRequest{Message: "hello"})
 	if err != nil {
@@ -141,13 +141,13 @@ func runTest() {
 
 // newClient dials addr, retrying until the asynchronously bound listener
 // answers: a "connection refused" right after startup is not a failure.
-func newClient(addr string) *grpc.ClientConn {
+func newClient(ctx context.Context, addr string) *grpc.ClientConn {
 	conn, err := grpc.NewClient(addr, grpc.WithTransportCredentials(insecure.NewCredentials()))
 	if err != nil {
 		smoke.Fail("dial %s: %v", addr, err)
 	}
 	smoke.Retry(func() error {
-		ctx, cancel := context.WithTimeout(log.RootFields(), time.Second)
+		ctx, cancel := context.WithTimeout(ctx, time.Second)
 		_, err := echo.NewEchoServiceClient(conn).Echo(ctx, &echo.EchoRequest{Message: "probe"})
 		cancel()
 		return err

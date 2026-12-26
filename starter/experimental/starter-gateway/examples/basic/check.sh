@@ -1,17 +1,12 @@
 #!/usr/bin/env bash
 #
-# Smoke test for starter-gateway. Runs the example twice, then tears the
-# container down:
-#   1. base profile    — routing, filters, 404, health and OTel providers
-#   2. "otel" profile  — adds the Jaeger export: traces must reach the backend
-# The example self-asserts and exits non-zero on failure.
+# Smoke test for starter-gateway: runs the example (which self-asserts routing,
+# filters, 404, health and M/T/L signals) and exits non-zero on failure.
 #
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"
 source "$(git rev-parse --show-toplevel)/scripts/smoke/lib.sh"
-smoke_require_docker --profile otel
 smoke_run_go_example 30
-compose up -d jaeger
-smoke_wait_tcp 127.0.0.1 16686
-GS_SPRING_PROFILES_ACTIVE=otel smoke_run_go_example 30
+grep -q '"SpanContext"' "${SMOKE_OUT}" || { echo "ERROR: no trace span exported to stdout" >&2; exit 1; }
+grep -qE '_app_[a-z0-9_]+_access' "${SMOKE_OUT}" || { echo "ERROR: no access log line in output" >&2; exit 1; }
 echo "== OK =="

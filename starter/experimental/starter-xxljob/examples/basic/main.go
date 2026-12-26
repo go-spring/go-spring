@@ -28,12 +28,10 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"os"
 	"sync"
 	"time"
 
 	"go-spring.org/cloud/smoke"
-	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	StarterXXLJob "go-spring.org/starter-xxljob"
 	"go-spring.org/stdlib/errutil"
@@ -86,12 +84,9 @@ func main() {
 	// and /api/trigger which calls back into the executor's /run.
 	go mockAdmin()
 
-	svrBean := gs.Provide(&Service{}).As[gs.Rooter]().Init((*Service).Init)
+	gs.Provide(&Service{}).As[gs.Rooter]().Init((*Service).Init)
 
-	smoke.Main(func() {
-		time.Sleep(1 * time.Second)
-		runTest(svrBean.Interface().(*Service))
-	}, "Follow the README commands in another terminal.")
+	smoke.Run(runTest, "Follow the README commands in another terminal.")
 }
 
 // mockAdmin serves just enough xxl-job admin REST to exercise the executor:
@@ -133,13 +128,14 @@ func mockAdmin() {
 	_ = http.ListenAndServe(adminAddr, mux)
 }
 
-func runTest(s *Service) {
-	ctx := log.RootFields()
+func runTest(ctx context.Context, ts *struct {
+	Port string `value:"${spring.xxljob.a.port}"`
+}) {
+	executor := "http://127.0.0.1:" + ts.Port
 
 	resp, err := http.Post("http://"+adminAddr+"/api/trigger", "application/json", nil)
 	if err != nil {
-		log.Error(ctx, log.TagAppDef, err, "TRIGGER failed")
-		os.Exit(1)
+		smoke.Fail("TRIGGER failed: %v", err)
 	}
 	_ = resp.Body.Close()
 
@@ -147,8 +143,7 @@ func runTest(s *Service) {
 	case <-handlerRan:
 		fmt.Println("xxl-job round trip OK: demoJob ran")
 	case <-time.After(15 * time.Second):
-		log.Error(ctx, log.TagAppDef, fmt.Errorf("HANDLER timed out"), "HANDLER timed out")
-		os.Exit(1)
+		smoke.Fail("HANDLER timed out")
 	}
 
 	// Prove the kill fix: trigger job 2 with a DIFFERENT logId (2002), then
@@ -158,8 +153,7 @@ func runTest(s *Service) {
 		b, _ := json.Marshal(body)
 		resp, err := http.Post(url, "application/json", bytes.NewReader(b))
 		if err != nil {
-			log.Error(ctx, log.TagAppDef, err, "failed", log.String("url", url))
-			os.Exit(1)
+			smoke.Fail("failed: %v, url=%v", err, url)
 		}
 		return resp
 	}
@@ -169,45 +163,41 @@ func runTest(s *Service) {
 		ExecutorTimeout: 30, LogDateTime: time.Now().UnixMilli(),
 	})
 	if tresp, err := http.Post("http://"+adminAddr+"/api/trigger", "application/json", bytes.NewReader(triggerBody)); err != nil {
-		log.Error(ctx, log.TagAppDef, err, "TRIGGER sleepJob failed")
-		os.Exit(1)
+		smoke.Fail("TRIGGER sleepJob failed: %v", err)
 	} else {
 		_ = tresp.Body.Close()
 	}
 
 	// idleBeat by jobId=2 must report "job running" (code 500).
-	idleResp := postJSON("http://127.0.0.1:19999/idleBeat", StarterXXLJob.IdleBeatParam{JobID: 2})
+	idleResp := postJSON(executor+"/idleBeat", StarterXXLJob.IdleBeatParam{JobID: 2})
 	var idle StarterXXLJob.TriggerResponse
 	_ = json.NewDecoder(idleResp.Body).Decode(&idle)
 	_ = idleResp.Body.Close()
 	if idle.Code != 500 {
-		log.Error(ctx, log.TagAppDef, fmt.Errorf("IDLEBEAT expected 500 (running), got %d", idle.Code), "IDLEBEAT expected 500 (running)", log.Int("code", idle.Code))
-		os.Exit(1)
+		smoke.Fail("IDLEBEAT expected 500 (running), got %d", idle.Code)
 	}
 
 	// kill by jobId=2 must cancel the running task.
-	killResp := postJSON("http://127.0.0.1:19999/kill", StarterXXLJob.KillParam{JobID: 2})
+	killResp := postJSON(executor+"/kill", StarterXXLJob.KillParam{JobID: 2})
 	var kill StarterXXLJob.TriggerResponse
 	_ = json.NewDecoder(killResp.Body).Decode(&kill)
 	_ = killResp.Body.Close()
 	if kill.Code != 200 {
-		log.Error(ctx, log.TagAppDef, fmt.Errorf("KILL expected 200, got %d", kill.Code), "KILL expected 200", log.Int("code", kill.Code))
-		os.Exit(1)
+		smoke.Fail("KILL expected 200, got %d", kill.Code)
 	}
 
 	select {
 	case <-sleepDone:
 		fmt.Println("kill round trip OK: sleepJob (jobId=2, logId=2002) cancelled")
 	case <-time.After(15 * time.Second):
-		log.Error(ctx, log.TagAppDef, fmt.Errorf("KILL did not cancel sleepJob"), "KILL did not cancel sleepJob")
-		os.Exit(1)
+		smoke.Fail("KILL did not cancel sleepJob")
 	}
 
 	// The completion callback must carry the official HandleCallbackParam
 	// shape: a JSON array with logId/logDateTime/handleCode/handleMsg. The
 	// killed sleepJob must report logId=2002 with handleCode=500.
-	deadline := time.Now().Add(10 * time.Second)
-	for time.Now().Before(deadline) {
+	var killed StarterXXLJob.HandleCallbackParam
+	smoke.Until(func() bool {
 		callbacks.Lock()
 		bodies := append([][]byte(nil), callbacks.bodies...)
 		callbacks.Unlock()
@@ -219,16 +209,14 @@ func runTest(s *Service) {
 			for _, c := range arr {
 				if c.LogID == 2002 {
 					if c.HandleCode != 500 {
-						log.Error(ctx, log.TagAppDef, fmt.Errorf("CALLBACK handleCode=%d, want 500 (killed)", c.HandleCode), "CALLBACK handleCode", log.Int("handle_code", c.HandleCode))
-						os.Exit(1)
+						smoke.Fail("CALLBACK handleCode=%d, want 500 (killed)", c.HandleCode)
 					}
-					fmt.Printf("callback shape OK: %+v\n", c)
-					return
+					killed = c
+					return true
 				}
 			}
 		}
-		time.Sleep(100 * time.Millisecond)
-	}
-	log.Error(ctx, log.TagAppDef, fmt.Errorf("CALLBACK for logId=2002 not received or wrong shape"), "CALLBACK for logId=2002 not received or wrong shape")
-	os.Exit(1)
+		return false
+	}, 10*time.Second, "CALLBACK for logId=2002 with handleCode=500")
+	fmt.Printf("callback shape OK: %+v\n", killed)
 }

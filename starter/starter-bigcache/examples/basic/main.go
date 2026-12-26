@@ -20,16 +20,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
-	"os"
-	"syscall"
 	"time"
 
 	"github.com/allegro/bigcache/v3"
 	"go-spring.org/cloud/cache"
 	"go-spring.org/cloud/smoke"
-	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	StarterBigCache "go-spring.org/starter-bigcache"
 	StarterHTTPServer "go-spring.org/starter-http-server"
@@ -80,7 +76,7 @@ func main() {
 	// Define a handler to GET a value from the hot cache.
 	mux.HandleFunc("/get", func(w http.ResponseWriter, r *http.Request) {
 		s := svrBean.Interface().(*Service)
-		v, err := s.Hot.Get(log.RootFields(), "key")
+		v, err := s.Hot.Get(r.Context(), "key")
 		if err != nil {
 			_, _ = w.Write([]byte(err.Error()))
 			return
@@ -91,16 +87,13 @@ func main() {
 	// Define a handler to SET a value into the hot cache.
 	mux.HandleFunc("/set", func(w http.ResponseWriter, r *http.Request) {
 		s := svrBean.Interface().(*Service)
-		if err := s.Hot.Set(log.RootFields(), "key", []byte("value")); err != nil {
+		if err := s.Hot.Set(r.Context(), "key", []byte("value")); err != nil {
 			_, _ = w.Write([]byte(err.Error()))
 			return
 		}
 		_, _ = w.Write([]byte("OK"))
 	})
-	smoke.Main(func() {
-		time.Sleep(500 * time.Millisecond)
-		runTest(svrBean.Interface().(*Service))
-	}, "curl http://127.0.0.1:9090/set ; curl http://127.0.0.1:9090/get")
+	smoke.Run(runTest, "curl http://127.0.0.1:9090/set ; curl http://127.0.0.1:9090/get")
 
 	// Example usage:
 	//
@@ -112,44 +105,41 @@ func main() {
 	// value%
 }
 
-func runTest(s *Service) {
-	ctx := log.RootFields()
+func runTest(ctx context.Context, ts *struct {
+	Svc          *Service `autowire:""`
+	Addr         string   `value:"${spring.http.api.addr}"`
+	ActuatorAddr string   `value:"${spring.actuator.addr}"`
+}) {
+	s := ts.Svc
 
 	// Feature 1: SET/GET on the hot cache.
 	if err := s.Hot.Set(ctx, "key", []byte("value")); err != nil {
-		log.Error(ctx, log.TagAppDef, err, "SET failed")
-		os.Exit(1)
+		smoke.Fail("SET failed: %v", err)
 	}
 	v, err := s.Hot.Get(ctx, "key")
 	if err != nil || string(v) != "value" {
-		log.Error(ctx, log.TagAppDef, err, "GET failed: v", log.String("v", string(v)))
-		os.Exit(1)
+		smoke.Fail("GET failed: err=%v, v=%q", err, v)
 	}
 
 	// Feature 2: DELETE + entry-not-found miss.
 	if err := s.Hot.Delete(ctx, "key"); err != nil {
-		log.Error(ctx, log.TagAppDef, err, "DELETE failed")
-		os.Exit(1)
+		smoke.Fail("DELETE failed: %v", err)
 	}
 	if _, err := s.Hot.Get(ctx, "key"); !errors.Is(err, bigcache.ErrEntryNotFound) {
-		log.Error(ctx, log.TagAppDef, err, "expected entry-not-found after delete, got err")
-		os.Exit(1)
+		smoke.Fail("expected entry-not-found after delete, got err: %v", err)
 	}
 
 	// Feature 3: the second named instance is fully independent — a write to
 	// `cold` must not be visible through `hot`, proving multi-instance wiring.
 	if err := s.Cold.Set(ctx, "only-cold", []byte("cold-value")); err != nil {
-		log.Error(ctx, log.TagAppDef, err, "cold SET failed")
-		os.Exit(1)
+		smoke.Fail("cold SET failed: %v", err)
 	}
 	if _, err := s.Hot.Get(ctx, "only-cold"); !errors.Is(err, bigcache.ErrEntryNotFound) {
-		log.Error(ctx, log.TagAppDef, err, "hot must not see cold's key, got err")
-		os.Exit(1)
+		smoke.Fail("hot must not see cold's key, got err: %v", err)
 	}
 	cv, err := s.Cold.Get(ctx, "only-cold")
 	if err != nil || string(cv) != "cold-value" {
-		log.Error(ctx, log.TagAppDef, err, "cold GET failed: v", log.String("cv", string(cv)))
-		os.Exit(1)
+		smoke.Fail("cold GET failed: err=%v, cv=%q", err, cv)
 	}
 
 	fmt.Println("Two independent instances:", "hot len:", s.Hot.Len(), "cold:", string(cv))
@@ -161,8 +151,7 @@ func runTest(s *Service) {
 	_, _ = s.Hot.Get(ctx, "stat-key")  // hit
 	_, _ = s.Hot.Get(ctx, "never-set") // miss
 	if st := s.Hot.Stats(); st.Hits == 0 || st.Misses == 0 {
-		log.Error(ctx, log.TagAppDef, fmt.Errorf("Stats() = %+v, want a hit and a miss recorded", st), "Stats()", log.Any("st", st))
-		os.Exit(1)
+		smoke.Fail("Stats() = %+v, want a hit and a miss recorded", st)
 	} else {
 		fmt.Println("Hot stats:", "hits:", st.Hits, "misses:", st.Misses)
 	}
@@ -173,19 +162,16 @@ func runTest(s *Service) {
 	// life-window alone, so the per-call TTL is ignored - write with a 1s TTL,
 	// sleep past it, and the value is still readable.
 	if err := s.Cache.Set(ctx, "abstraction", "value", 1); err != nil {
-		log.Error(ctx, log.TagAppDef, err, "façade SET failed")
-		os.Exit(1)
+		smoke.Fail("façade SET failed: %v", err)
 	}
 	time.Sleep(1100 * time.Millisecond)
 	var av string
 	if err := s.Cache.Get(ctx, "abstraction", &av); err != nil || av != "value" {
-		log.Error(ctx, log.TagAppDef, err, "per-call TTL must be ignored: v", log.String("av", av))
-		os.Exit(1)
+		smoke.Fail("per-call TTL must be ignored: err=%v, av=%v", err, av)
 	}
 	var absent string
 	if err := s.Cache.Get(ctx, "no-such-key", &absent); !errors.Is(err, cache.ErrMiss) {
-		log.Error(ctx, log.TagAppDef, err, "expected cache.ErrMiss, got err")
-		os.Exit(1)
+		smoke.Fail("expected cache.ErrMiss, got err: %v", err)
 	}
 
 	// Feature 5b: read-through with in-flight coalescing. Load calls the source
@@ -199,13 +185,11 @@ func runTest(s *Service) {
 	}
 	got, err := cache.Load[string](ctx, s.Cache, "read-through", 1, src)
 	if err != nil || got != "from-source" || loads != 1 {
-		log.Error(ctx, log.TagAppDef, err, "read-through miss must load once: v", log.String("v", got))
-		os.Exit(1)
+		smoke.Fail("read-through miss must load once: err=%v, got=%v", err, got)
 	}
 	got, err = cache.Load[string](ctx, s.Cache, "read-through", 1, src)
 	if err != nil || got != "from-source" || loads != 1 {
-		log.Error(ctx, log.TagAppDef, err, "read-through hit must not load: v", log.String("v", got))
-		os.Exit(1)
+		smoke.Fail("read-through hit must not load: err=%v, got=%v", err, got)
 	}
 	fmt.Println("Read-through:", got, "loads:", loads)
 
@@ -216,40 +200,25 @@ func runTest(s *Service) {
 	big := make([]byte, 900)
 	for i := range 4000 {
 		if err := s.Evict.Set(ctx, fmt.Sprintf("k-%d", i), big); err != nil {
-			log.Error(ctx, log.TagAppDef, err, "evict SET failed")
-			os.Exit(1)
+			smoke.Fail("evict SET failed: %v", err)
 		}
 	}
 	if n := s.Evict.Len(); n >= 4000 {
-		log.Error(ctx, log.TagAppDef, fmt.Errorf("hard cap never evicted: %d entries resident", n), "hard cap never evicted", log.Int("n", n))
-		os.Exit(1)
+		smoke.Fail("hard cap never evicted: %d entries resident", n)
 	} else {
 		fmt.Println("Eviction: 4000 written,", n, "resident")
 	}
 	if n := removals.Load(); n == 0 {
-		log.Error(ctx, log.TagAppDef, fmt.Errorf("OnRemove never fired - the Driver's hook is not wired"), "OnRemove never fired - the Driver's hook is not wired")
-		os.Exit(1)
+		smoke.Fail("OnRemove never fired - the Driver's hook is not wired")
 	} else {
 		fmt.Println("OnRemove fired", n, "times")
 	}
 
-	// Feature 7: the HTTP surface registered in main. It is served by the
-	// net/http server (starter-http-server) whose address app.properties
-	// declares (spring.http.api.addr), started inside gs.Run, i.e. after this
-	// goroutine was launched, so wait for it instead of racing it.
-	base := "http://127.0.0.1:9090"
-	if err := waitForHTTP(base+"/get", 5*time.Second); err != nil {
-		log.Error(ctx, log.TagAppDef, err, "HTTP server never came up")
-		os.Exit(1)
-	}
-	if body, err := httpGet(base + "/set"); err != nil || body != "OK" {
-		log.Error(ctx, log.TagAppDef, err, "GET /set: body", log.String("body", body))
-		os.Exit(1)
-	}
-	if body, err := httpGet(base + "/get"); err != nil || body != "value" {
-		log.Error(ctx, log.TagAppDef, err, "GET /get: body", log.String("body", body))
-		os.Exit(1)
-	}
+	// Feature 7: the HTTP surface registered in main, served by the net/http
+	// server (starter-http-server) on ${spring.http.api.addr}.
+	base := "http://" + ts.Addr
+	smoke.Get(base + "/set").AssertBody("OK")
+	smoke.Get(base + "/get").AssertBody("value")
 	fmt.Println("HTTP: /set then /get round-trip OK")
 
 	// Feature 8: the rest of the cache surface. Only Get/Set/Delete are observed
@@ -257,28 +226,24 @@ func runTest(s *Service) {
 	// plain pass-through, and these are the ones with real uses.
 	for i := range 100 {
 		if err := s.Cold.Set(ctx, fmt.Sprintf("bulk-%d", i), []byte("v")); err != nil {
-			log.Error(ctx, log.TagAppDef, err, "bulk SET failed")
-			os.Exit(1)
+			smoke.Fail("bulk SET failed: %v", err)
 		}
 	}
 	entries := s.Cold.Len()
 	if entries < 100 {
-		log.Error(ctx, log.TagAppDef, fmt.Errorf("Len() = %d after 100 writes", entries), "Len()", log.Int("entries", entries))
-		os.Exit(1)
+		smoke.Fail("Len() = %d after 100 writes", entries)
 	}
 	// Iterator walks every live entry: SetNext advances, Value returns the entry
 	// the iterator now points at.
 	seen := 0
 	for it := s.Cold.Iterator(); it.SetNext(); {
 		if _, err := it.Value(); err != nil {
-			log.Error(ctx, log.TagAppDef, err, "iterator Value")
-			os.Exit(1)
+			smoke.Fail("iterator Value: %v", err)
 		}
 		seen++
 	}
 	if seen != entries {
-		log.Error(ctx, log.TagAppDef, fmt.Errorf("Iterator saw %d entries, Len() says %d", seen, entries), "Iterator saw", log.Int("seen", seen), log.Int("entries", entries))
-		os.Exit(1)
+		smoke.Fail("Iterator saw %d entries, Len() says %d", seen, entries)
 	}
 	fmt.Println("Surface: Len", entries, "Iterator", seen)
 
@@ -288,49 +253,18 @@ func runTest(s *Service) {
 	// waiting past the window, one instance has stopped serving the entry while
 	// the other still serves it.
 	if err := s.Cleaned.Set(ctx, "stale", []byte("v")); err != nil {
-		log.Error(ctx, log.TagAppDef, err, "cleaned SET failed")
-		os.Exit(1)
+		smoke.Fail("cleaned SET failed: %v", err)
 	}
 	if err := s.Uncleaned.Set(ctx, "stale", []byte("v")); err != nil {
-		log.Error(ctx, log.TagAppDef, err, "uncleaned SET failed")
-		os.Exit(1)
+		smoke.Fail("uncleaned SET failed: %v", err)
 	}
 	time.Sleep(2500 * time.Millisecond)
 	if _, err := s.Cleaned.Get(ctx, "stale"); !errors.Is(err, bigcache.ErrEntryNotFound) {
-		log.Error(ctx, log.TagAppDef, err, "cleaned: an entry past its life-window is still served (err", log.Any("err", err))
-		os.Exit(1)
+		smoke.Fail("cleaned: an entry past its life-window is still served (err: %v)", err)
 	}
 	if v, err := s.Uncleaned.Get(ctx, "stale"); err != nil || string(v) != "v" {
-		log.Error(ctx, log.TagAppDef, err, "uncleaned: want the stale value still served, got v", log.String("v", string(v)))
-		os.Exit(1)
+		smoke.Fail("uncleaned: want the stale value still served: err=%v, v=%q", err, v)
 	}
 	fmt.Println("life-window: with a cleaner the stale entry is gone; without one Get still serves it")
-	verifyObservability()
-
-	syscall.Kill(os.Getpid(), syscall.SIGTERM)
-}
-
-// httpGet performs one GET and returns the body. The handlers in main never set
-// a status code, so the body is the whole answer.
-func httpGet(url string) (string, error) {
-	resp, err := http.Get(url)
-	if err != nil {
-		return "", err
-	}
-	defer func() { _ = resp.Body.Close() }()
-	b, err := io.ReadAll(resp.Body)
-	return string(b), err
-}
-
-// waitForHTTP retries until the server answers or the budget runs out.
-func waitForHTTP(url string, budget time.Duration) error {
-	deadline := time.Now().Add(budget)
-	var err error
-	for time.Now().Before(deadline) {
-		if _, err = httpGet(url); err == nil {
-			return nil
-		}
-		time.Sleep(100 * time.Millisecond)
-	}
-	return err
+	verifyObservability(ts.ActuatorAddr)
 }

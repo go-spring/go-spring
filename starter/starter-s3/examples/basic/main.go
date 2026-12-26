@@ -18,14 +18,12 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"fmt"
 	"io"
-	"os"
-	"time"
 
 	"github.com/minio/minio-go/v7"
 	"go-spring.org/cloud/smoke"
-	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	StarterS3 "go-spring.org/starter-s3"
 )
@@ -39,28 +37,25 @@ type Service struct {
 func main() {
 	// Here `s` is not referenced by any other object,
 	// so we need to register it as a root object.
-	svrBean := gs.Provide(&Service{}).As[gs.Rooter]()
+	gs.Provide(&Service{}).As[gs.Rooter]()
 
-	smoke.Main(func() {
-		time.Sleep(time.Millisecond * 500)
-		runTest(svrBean.Interface().(*Service))
-	}, "Follow the README commands in another terminal.")
+	smoke.Run(runTest, "Follow the README commands in another terminal.")
 }
 
 // runTest exercises the object-storage round trip: put an object, read it
 // back, stat it, and remove it again.
-func runTest(s *Service) {
-	ctx := log.RootFields()
+func runTest(ctx context.Context, ts *struct {
+	Service *Service `autowire:""`
+}) {
+	s := ts.Service
 
 	exists, err := s.Client.BucketExists(ctx, bucket)
 	if err != nil {
-		log.Error(ctx, log.TagAppDef, err, "BUCKETExists failed")
-		os.Exit(1)
+		smoke.Fail("BUCKETExists failed: %v", err)
 	}
 	if !exists {
 		if err = s.Client.MakeBucket(ctx, bucket, minio.MakeBucketOptions{}); err != nil {
-			log.Error(ctx, log.TagAppDef, err, "MakeBucket failed")
-			os.Exit(1)
+			smoke.Fail("MakeBucket failed: %v", err)
 		}
 	}
 
@@ -68,29 +63,24 @@ func runTest(s *Service) {
 	if _, err = s.Client.PutObject(ctx, bucket, "hello.txt",
 		bytes.NewReader(content), int64(len(content)),
 		minio.PutObjectOptions{ContentType: "text/plain"}); err != nil {
-		log.Error(ctx, log.TagAppDef, err, "PutObject failed")
-		os.Exit(1)
+		smoke.Fail("PutObject failed: %v", err)
 	}
 
 	obj, err := s.Client.GetObject(ctx, bucket, "hello.txt", minio.GetObjectOptions{})
 	if err != nil {
-		log.Error(ctx, log.TagAppDef, err, "GetObject failed")
-		os.Exit(1)
+		smoke.Fail("GetObject failed: %v", err)
 	}
 	got, err := io.ReadAll(obj)
 	_ = obj.Close()
 	if err != nil || !bytes.Equal(got, content) {
-		log.Error(ctx, log.TagAppDef, err, "READBACK failed: got", log.String("got", string(got)))
-		os.Exit(1)
+		smoke.Fail("READBACK failed: err=%v, got=%q", err, got)
 	}
 
 	if _, err = s.Client.StatObject(ctx, bucket, "hello.txt", minio.StatObjectOptions{}); err != nil {
-		log.Error(ctx, log.TagAppDef, err, "StatObject failed")
-		os.Exit(1)
+		smoke.Fail("StatObject failed: %v", err)
 	}
 	if err = s.Client.RemoveObject(ctx, bucket, "hello.txt", minio.RemoveObjectOptions{}); err != nil {
-		log.Error(ctx, log.TagAppDef, err, "RemoveObject failed")
-		os.Exit(1)
+		smoke.Fail("RemoveObject failed: %v", err)
 	}
 
 	fmt.Println("Object round trip OK:", string(got))

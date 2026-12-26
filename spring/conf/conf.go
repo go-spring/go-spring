@@ -172,10 +172,20 @@ func Bind(p flatten.Storage, i any, tag ...string) error {
 // instance is attributable (e.g. "conf: bind \"${servers}\" entry \"a\" failed:
 // boom").
 //
+// A missing table is no entries, not an error: when nothing is bound under tag
+// (the table is absent, or a [flatten.WithoutMapKeys] view leaves no visible
+// entry), fn is not called and nil is returned. Callers need neither a `:=` in
+// the tag nor a condition on the module. An entry that does exist is still
+// bound in full, so a field of it that has no default and no value is an error
+// as usual.
+//
 // It is a thin iterator over Bind; map iteration order is non-deterministic, so
 // fn must not depend on entry order (register beans by name, as multi-instance
 // starters do).
 func BindEach[C any](p flatten.Storage, tag string, fn func(name string, c C) error) error {
+	if !strings.Contains(tag, ":=") { // no table means no entries
+		tag = strings.TrimSuffix(tag, "}") + ":=}"
+	}
 	var m map[string]C
 	if err := Bind(p, &m, tag); err != nil {
 		return err

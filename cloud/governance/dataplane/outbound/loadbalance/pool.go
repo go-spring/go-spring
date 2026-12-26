@@ -194,7 +194,7 @@ func (p *Pool) Pick(ctx context.Context, info balancer.PickInfo, exclude []strin
 // back. Outstanding picks may still settle on this pool — their
 // suspension outcomes are dropped as a retired generation's — but it must not
 // be picked from again.
-func (p *Pool) Close() { p.tracker.Close() }
+func (p *Pool) Close(ctx context.Context) { p.tracker.Close(ctx) }
 
 // Complete settles the request that Pick issued to ep: it advances the
 // balancer's own accounting and records the outcome with the suspension

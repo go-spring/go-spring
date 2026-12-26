@@ -42,10 +42,6 @@ import (
 	StarterEcho "go-spring.org/starter-echo"
 )
 
-// addr is the configured server entry's address; the smoke client dials it
-// directly.
-const addr = "127.0.0.1:18444"
-
 func init() {
 	// The starter owns TLS: this bean mounts routes only.
 	gs.Provide(func() StarterEcho.Server { return tlsServer{} }).Name("tls")
@@ -68,9 +64,9 @@ func main() {
 	if err != nil {
 		smoke.Fail("write certificates: %v", err)
 	}
-	smoke.Main(func() {
-		runTest(files)
-	}, "Follow the README commands in another terminal.")
+	// Registered so the self-test can be handed the generated files.
+	gs.Provide(func() *certs.Files { return &files }).Name("certFiles")
+	smoke.Run(runTest, "Follow the README commands in another terminal.")
 }
 
 // runTest asserts both directions of mutual TLS. The first client presents the
@@ -79,7 +75,14 @@ func main() {
 // handshake. The two clients are separate, so the second never reuses the
 // first's connection. A third client then speaks plain HTTP to the same port;
 // the route must not answer it.
-func runTest(files certs.Files) {
+//
+// It is given the address spring.echo.tls listens on and the generated
+// certificate files.
+func runTest(ctx context.Context, ts *struct {
+	Addr  string       `value:"${spring.echo.tls.addr}"`
+	Files *certs.Files `autowire:"certFiles"`
+}) {
+	files := *ts.Files
 	pool := x509.NewCertPool()
 	caPEM, err := os.ReadFile(files.CA)
 	if err != nil {
@@ -107,7 +110,7 @@ func runTest(files certs.Files) {
 	var body []byte
 	smoke.Retry(func() error {
 		var err error
-		resp, body, err = get(withCert, "https://"+addr+"/ping")
+		resp, body, err = get(withCert, "https://"+ts.Addr+"/ping")
 		return err
 	}, 10*time.Second, "mutual TLS request")
 	if resp.StatusCode != http.StatusOK {
@@ -124,7 +127,7 @@ func runTest(files certs.Files) {
 		Transport: &http.Transport{TLSClientConfig: &tls.Config{RootCAs: pool, ServerName: "127.0.0.1"}},
 		Timeout:   5 * time.Second,
 	}
-	if _, _, err = get(noCert, "https://"+addr+"/ping"); err == nil {
+	if _, _, err = get(noCert, "https://"+ts.Addr+"/ping"); err == nil {
 		smoke.Fail("without a client certificate: got a response, want the handshake rejected")
 	}
 	fmt.Println("no client certificate: rejected ->", lastLine(err.Error()))
@@ -139,7 +142,7 @@ func runTest(files certs.Files) {
 		Transport: &http.Transport{Proxy: nil},
 		Timeout:   5 * time.Second,
 	}
-	resp, body, err = get(plain, "http://"+addr+"/ping")
+	resp, body, err = get(plain, "http://"+ts.Addr+"/ping")
 	if err != nil {
 		smoke.Fail("plain HTTP: transport error %v, want the server's own 400", err)
 	}

@@ -2,12 +2,12 @@
 
 详细使用文档。概览见 [README_CN.md](README_CN.md)。所有行为声明均已对照源码
 （`starter.go`、`config.go`、`starter_test.go`）与可运行示例
-[examples/load/](examples/load/)、[examples/load/source.go/](examples/load/source.go/)、[example-otel/](example-otel/)
+[examples/load/](examples/load/)、[examples/governance/source.go](examples/governance/source.go)、[example-otel/](example-otel/)
 （docker 门控 `check.sh`）核实。**ClickHouse 连接语义以驱动为准** ——
 [ClickHouse/clickhouse-go/v2](https://github.com/ClickHouse/clickhouse-go/v2)，经
 [gorm.io/driver/clickhouse](https://github.com/go-gorm/clickhouse)；GORM 语义见
 [gorm 文档](https://gorm.io/docs/)。共享的 wrapper 生命周期、连接池/observe/health
-接线与 `UseDBCustomizer` 见 [gormcore](../starter-gorm/USAGE_CN.md)，此处不再重复。
+接线与实例级 Driver 装配见 [gormcore](../starter-gorm/USAGE_CN.md)，此处不再重复。
 
 **激活条件**：`backend=clickhouse` 的 `spring.gorm` 条目注册一个名为 `<条目名>`
 的 `*gormcore.DB` bean（外加配对的 `health.Indicator`）。指向其他后端的条目由各自的 starter 认领。没有条目时 starter 不注册任何东西（`starter_test.go:TestClickhouseNotTriggered`）。
@@ -40,7 +40,7 @@ require (
 )
 ```
 
-**main.go**（节选自 `examples/load/main.go`）—— 注意 ClickHouse 特有的建模：
+**main.go**（节选自 `examples/basic/main.go`）—— 注意 ClickHouse 特有的建模：
 
 ```go
 package main
@@ -195,7 +195,7 @@ gs.Run()
   │    │      + OpenEndpoint(addr)：Options 拷贝、Addr=[addr] → ch.OpenDB
   │    │      → clickhouse.New(Config{Conn: ch.OpenDB(opts)})
   │    └─ 直连路径：clickhouse.Open(DSN)              （无 TLS、无 discovery）
-  ├─ gormcore.NewDB: gorm.Open → ApplyPool（连接池旋钮）→ DBCustomizers → observe
+  ├─ DefaultDriver.CreateClient（按 ${driver} 选择）: gorm.Open → ApplyPool（连接池旋钮）→ observe
   │      插件（db.system=clickhouse）+ resilience 回调（resource
   │      "gorm:clickhouse" + service-name/addr）→ *DB bean，名为 <entry>
   ├─ ping 时启动探测：gormcore.HealthCheck（受 ping-timeout 约束）
@@ -218,7 +218,7 @@ connect 预算带到拨号上。
 
 设置 `service-name` 后配置的 `addr` 永远不会被拨号 —— 但 `build` 仍要求 `addr` **或**
 `service-name` 非空；与路由中的 `service-name` 同配的 `addr` 会被忽略并告警（家族统一规则,
-`discovery.Addressing`），所以 examples/load/ 的 discovery 实例不配 addr。mesh 模式下
+`discovery.Addressing`），所以 examples/discovery/ 的 discovery 实例不配 addr。mesh 模式下
 直接使用配置的 Addr（sidecar 负责 discovery+LB），但 TLS 仍可能强制走 native 路径。
 
 ### 2.3 一次查询的逐层走读
@@ -304,14 +304,14 @@ spring.gorm.primary.tls.enabled=true
 
 ### 4.2 验证 discovery 寻址
 
-examples/load/ 的 `discovery` 实例不配 `addr`；`Response from discovered server:`
+examples/discovery/ 的 `discovery` 实例不配 `addr`；`Response from discovered server:`
 打印即证明地址来自 backend。扩容 backend 端点后，后续治理轮会落在新端点
 （每轮 Pick 一次，并在该端点自己的池上执行）。
 
-### 4.3 Resilience / 放火演练（examples/load/source.go）
+### 4.3 Resilience / 放火演练（examples/governance/source.go）
 
 ```bash
-cd examples/load/source.go && docker compose up -d
+cd examples/governance/source.go && docker compose up -d
 go run . -duration=10s                        # SELECT 1 基线
 # 放火（各策略根 热加载）：
 #   spring.fault.client.rate=0.5  spring.fault.client.error=generic
@@ -319,7 +319,7 @@ go run . -duration=10s                        # 错误分布显示 ~50% 注入
 ```
 
 操作故意保持纯读往返 —— ClickHouse 的列存 schema 模型让逐次迭代的插入/迁移很脆弱
-（examples/load/source.go 注释）。
+（examples/governance/source.go 注释）。
 
 ### 4.4 可观测（example-otel）
 

@@ -63,7 +63,7 @@ Press Ctrl+C to stop the service after verification.
 ```
 
 `check.sh` builds and runs the example through `scripts/smoke/lib.sh`. The example
-self-asserts every gate with `smoke.Main` and logs `smoke ok: all security gates verified`
+self-asserts every gate with `smoke.Run` and logs `smoke ok: all security gates verified`
 at the end. Exit code 0 means pass. No external service is needed.
 
 ## Where to go next

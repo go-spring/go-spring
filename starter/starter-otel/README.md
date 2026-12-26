@@ -236,12 +236,12 @@ otel's Prometheus `/metrics` on the actuator management port — with no
 external services (tracing uses the stdout exporter, metrics scrape
 in-process).
 
-See the `otel` profile of
-[starter-gorm-mysql/examples/basic/](../starter-gorm-mysql/examples/basic/) for an end-to-end
-run that adds an instrumented component: with `starter-otel` and
-`starter-gorm-mysql` imported and nothing else, GORM query spans reach Jaeger
-tagged `db.system=mysql`, and `/metrics` serves `db_client_operation_duration`
-series — no per-component instrumentation code.
+See [examples/observability-stack/](examples/observability-stack/) for runnable
+backend-stack tests (Jaeger + Prometheus + Loki, OTel Collector fan-out, LGTM,
+Elasticsearch) driven by one starter-otel app. See the sibling
+`examples/observability` under each client starter (e.g.
+[starter-gorm-sqlite/examples/observability/](../starter-gorm-sqlite/examples/observability/))
+for a focused per-component check of metrics, stdout traces and access logs.
 
 ## Graceful Shutdown
 

@@ -21,6 +21,8 @@
 package StarterNATSConsumer
 
 import (
+	"context"
+
 	"go-spring.org/cloud/actuator/health"
 	"go-spring.org/spring/conf"
 	"go-spring.org/spring/gs"
@@ -43,7 +45,7 @@ func init() {
 
 	// Inbound: one gs.Server per consumer entry. The handler param (index 4) is
 	// injected by type: exactly one messaging.Handler bean is expected.
-	gs.Module(gs.OnProperty("spring.messaging.consumer"), func(r gs.BeanProvider, p flatten.Storage) error {
+	gs.Module(gs.OnProperty("spring.messaging.consumer"), func(ctx context.Context, r gs.BeanProvider, p flatten.Storage) error {
 		claimed, err := conf.BindByBackend[ConsumerConfig](p, "${spring.messaging.consumer}", "nats")
 		if err != nil {
 			return err

@@ -1233,16 +1233,19 @@ func init() {
 }
 ```
 
-### 通过 `gs.Group()` 注册
+### 通过 `gs.Module()` 注册：每个配置条目一个 Bean
 
-`gs.Group()` 是 `gs.Module()` 的一种特殊封装，用于批量创建同类型的 Bean。
-它以配置 key 作为 Bean 名称，非常适合通过配置字典生成多个实例。
-
-当需要基于配置创建多个同类型 Bean 时，
-例如多个 HTTP 客户端、多个数据源或多个缓存客户端（每个实例都拥有独立的配置参数），
-使用 `gs.Group()` 可以显著减少模板代码。
+`gs.Module()` 也是从配置字典批量创建同类型 Bean 的方式——
+例如多个 HTTP 客户端、多个数据源或多个缓存客户端，每个实例都拥有独立的配置参数。
+Module 把某个前缀下的条目绑出来，为每个条目注册一个 Bean，条目的 key 就是 Bean 名称。
 
 ```go
+import (
+	"go-spring.org/spring/conf"
+	"go-spring.org/spring/gs"
+	"go-spring.org/stdlib/flatten"
+)
+
 // 定义 HTTP 客户端配置结构
 type HTTPClientConfig struct {
 	BaseURL string        `value:"${baseURL}"`
@@ -1255,10 +1258,17 @@ func NewHTTPClient(c HTTPClientConfig) (*http.Client, error) {
 }
 
 func init() {
-	// 从配置 "http.clients" 读取 map
-	// key 作为 Bean 名称，value 作为配置参数
-	// 每个 entry 对应调用 NewHTTPClient 创建一个独立 Bean
-	gs.Group("${http.clients}", NewHTTPClient, nil)
+	// 仅当 http.clients 下有配置时才注册
+	gs.Module(gs.OnProperty("http.clients"), func(ctx context.Context, r gs.BeanProvider, p flatten.Storage) error {
+		// 每个 entry 的 key 作为 Bean 名称，value 作为配置参数
+		return conf.BindEach(p, "${http.clients}", func(name string, c HTTPClientConfig) error {
+			r.Provide(NewHTTPClient, gs.IndexArg(0, gs.ValueArg(c))).
+				Name(name).
+				// 容器在销毁阶段会对每个实例分别调用销毁函数
+				Destroy(func(c *http.Client) error { return c.Close() })
+			return nil
+		})
+	})
 }
 ```
 
@@ -1275,25 +1285,13 @@ http:
       timeout: 60s
 ```
 
-在上面的示例中，`gs.Group()` 处理完成后，容器中会生成两个 `*http.Client` Bean，
+在上面的示例中，Module 执行完成后，容器中会持有两个 `*http.Client` Bean，
 名称分别为 `serviceA` 和 `serviceB`，我们可以在服务中按名称注入使用。
 
 ```go
 type MyService struct {
 	ClientA *http.Client `autowire:"serviceA"`
 	ClientB *http.Client `autowire:"serviceB"`
-}
-```
-
-如果需要释放资源，还可以提供销毁函数，该函数会对每个 Bean 实例分别生效。
-
-```go
-func init() {
-	gs.Group("${http.clients}",
-		NewHTTPClient,
-		// 容器在销毁阶段会对每个实例分别调用销毁函数
-		func(c *http.Client) error { return c.Close() },
-	)
 }
 ```
 
@@ -1522,9 +1520,9 @@ gs.OnBean[*DataSource]("master")
 在一些简单情况下，我们可以使用 `OnFunc` 包装自定义函数来实现条件判断。第一个参数是这条规则的描述，必填：条件把 Bean 关掉时，装配错误会原样打出这段描述。
 
 ```go
-gs.OnFunc("audit.mode is not off", func(ctx gs.ConditionContext) (bool, error) {
+gs.OnFunc("audit.mode is not off", func(ctx context.Context, cc gs.ConditionContext) (bool, error) {
 	// 自定义任意条件判断逻辑
-	return myCustomCheck(ctx)
+	return myCustomCheck(ctx, cc)
 })
 ```
 
@@ -1654,7 +1652,7 @@ Go-Spring 支持在不启动完整应用的情况下运行单测，
 
 * 通过 `app.Provide()` 注册的 Bean
 * 通过 `gs.Provide()` 注册的 Bean
-* 通过 `gs.Module()` 或 `gs.Group()` 注册的 Bean
+* 通过 `gs.Module()` 注册的 Bean
 * 通过 `Configuration` 模式导出的 Bean
 
 合并完成后，容器会得到一份完整的待处理 Bean 列表。

@@ -23,7 +23,7 @@ spring.kratos-http.admin.name=kratos-http-middleware-admin
 curl -i http://127.0.0.1:18211/whoami ; curl -i http://127.0.0.1:18212/whoami
 ```
 
-`smoke.Main` supports `-manual`, which keeps the app running for interactive checks:
+`smoke.Run` supports `-manual`, which keeps the app running for interactive checks:
 
 ```bash
 go run . -manual
@@ -35,4 +35,4 @@ go run . -manual
 ./check.sh
 ```
 
-Builds and runs two instances on 18211/18212. The self-test checks each body and `X-Instance` header (one `Server` bean per entry plus native middleware) and that the registrar recorded both instances. Requires `SMOKE OK` and released ports.
+Builds and runs two instances on 18211/18212. The self-test checks each body and `X-Instance` header (one `Server` bean per entry plus native middleware) and that the registrar recorded both instances. Requires a zero exit and released ports.

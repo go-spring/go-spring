@@ -18,7 +18,6 @@ package StarterAnts
 
 import (
 	"context"
-	"strings"
 	"sync"
 	"testing"
 
@@ -35,7 +34,7 @@ type recordingObserver struct {
 	registered []string
 }
 
-func (o *recordingObserver) Submit(instance, status string) {
+func (o *recordingObserver) Submit(_ context.Context, instance, status string) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	o.submits = append(o.submits, instance+":"+status)
@@ -81,24 +80,6 @@ func TestInstanceWiringAndIsolation(t *testing.T) {
 			t.Fatalf("caps = io:%d cpu:%d, want 2 and 8", io.Cap, cpu.Cap)
 		}
 	})
-}
-
-// TestOwnDriverMustBeNamed pins that an application's own Driver bean does not
-// displace the bundled default: the starter registers [DefaultDriver]
-// unconditionally, so with both in the container an entry that leaves
-// ${driver} empty is ambiguous and fails — naming the candidates — until the
-// entry says which one to use.
-func TestOwnDriverMustBeNamed(t *testing.T) {
-	err := gs.Configure(func(app gs.App) {
-		app.Property("spring.ants.main.size", "4")
-		app.Provide(func() Driver { return &recordingDriver{} }).Name("corp")
-	}).Validate()
-	if err == nil {
-		t.Fatal("expected an ambiguity error with two Driver beans and an empty ${driver}")
-	}
-	if !strings.Contains(err.Error(), "found 2 beans") {
-		t.Fatalf("expected the error to name the two candidates, got: %v", err)
-	}
 }
 
 // A custom Driver decides what its pools are: it builds on DefaultDriver

@@ -84,6 +84,6 @@ dubbo:
 ./check.sh
 ```
 
-`check.sh` starts ZooKeeper, seeds the node, runs the example and requires both
-`SMOKE OK` and the exported URL with `group=center-group`. The compose project
+`check.sh` starts ZooKeeper, seeds the node, runs the example, requires a zero exit, and greps the exported
+URL for `group=center-group`. The compose project
 is torn down on exit. Skipped gracefully without docker.

@@ -24,12 +24,10 @@ import (
 	"context"
 	"fmt"
 	"sync/atomic"
-	"time"
 
 	"github.com/apache/thrift/lib/go/thrift"
 	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/cloud/smoke"
-	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	StarterThrift "go-spring.org/starter-thrift"
 	"go-spring.org/starter-thrift/examples/basic/idl/proto"
@@ -126,10 +124,7 @@ func (p *loggingProcessor) AddToProcessorMap(name string, tpf thrift.TProcessorF
 }
 
 func main() {
-	smoke.Main(func() {
-		time.Sleep(500 * time.Millisecond)
-		runTest()
-	}, "Follow the README commands in another terminal.")
+	smoke.Run(runTest, "Follow the README commands in another terminal.")
 }
 
 // runTest exercises the example end-to-end and asserts on the result. On any
@@ -139,10 +134,14 @@ func main() {
 // framed transport, so the client MUST match: it wraps the raw TSocket in
 // TFramedTransport and uses TCompactProtocol. A protocol or transport
 // mismatch between client and server would deadlock or corrupt reads.
-func runTest() {
-	ctx := log.RootFields()
+//
+// The parameter is what the self-test is given: the address the
+// spring.thrift.api entry listens on.
+func runTest(ctx context.Context, ts *struct {
+	Addr string `value:"${spring.thrift.api.addr}"`
+}) {
 
-	socket := thrift.NewTSocketConf(appAddr, nil)
+	socket := thrift.NewTSocketConf(ts.Addr, nil)
 	// Framed transport must match the server's framed transport factory.
 	transport := thrift.NewTFramedTransportConf(socket, nil)
 	if err := transport.Open(); err != nil {
@@ -175,5 +174,3 @@ func runTest() {
 		smoke.Fail("loggingProcessor fired %d time(s), want 2", got)
 	}
 }
-
-const appAddr = ":9292"

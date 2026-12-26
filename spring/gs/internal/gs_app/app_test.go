@@ -323,7 +323,7 @@ func TestApp(t *testing.T) {
 		}
 		go func() {
 			time.Sleep(50 * time.Millisecond)
-			app.ShutDown()
+			app.ShutDown(nil)
 		}()
 		err := app.Start()
 		assert.That(t, err).Nil()
@@ -353,7 +353,7 @@ func TestApp(t *testing.T) {
 		app.c.Provide(r).As[Server]()
 		go func() {
 			time.Sleep(50 * time.Millisecond)
-			app.ShutDown()
+			app.ShutDown(nil)
 		}()
 		err := app.Start()
 		assert.That(t, err).Nil()
@@ -387,7 +387,7 @@ func TestApp(t *testing.T) {
 		app.c.Provide(r).As[Server]()
 		go func() {
 			time.Sleep(50 * time.Millisecond)
-			app.ShutDown()
+			app.ShutDown(nil)
 		}()
 		err := app.Start()
 		assert.That(t, err).Nil()
@@ -431,11 +431,11 @@ func TestApp(t *testing.T) {
 				stopAt = time.Now()
 				return nil
 			},
-		}).As[Server]()
+		}).As[Server]().As[PreStopper]()
 
 		go func() {
 			time.Sleep(50 * time.Millisecond)
-			app.ShutDown()
+			app.ShutDown(nil)
 		}()
 		err := app.Start()
 		assert.That(t, err).Nil()
@@ -446,18 +446,20 @@ func TestApp(t *testing.T) {
 		assert.That(t, stopAt.After(preStopAt)).True()
 	})
 
-	t.Run("pre-stop reaches a plain bean through its interface type", func(t *testing.T) {
+	t.Run("pre-stop reaches a plain bean exported as PreStopper", func(t *testing.T) {
 		Reset()
 		t.Cleanup(Reset)
 
 		app := NewApp()
 
 		var beanPreStopAt, stopAt time.Time
+		// Declared through the interface, like a starter's constructor that
+		// returns an interface type: the export is what makes it a PreStopper.
 		app.c.Provide(func() (preStopper, error) {
 			return &funcPreStopper{preStop: func(ctx context.Context) {
 				beanPreStopAt = time.Now()
 			}}, nil
-		}).As[Rooter]()
+		}).As[Rooter]().As[PreStopper]()
 		app.c.Provide(&funcServer{
 			run: func(ctx context.Context, sig ReadySignal) error {
 				<-sig.TriggerAndWait()
@@ -467,20 +469,39 @@ func TestApp(t *testing.T) {
 				stopAt = time.Now()
 				return nil
 			},
-		}).As[Server]()
+		}).As[Server]().As[PreStopper]()
 
 		go func() {
 			time.Sleep(50 * time.Millisecond)
-			app.ShutDown()
+			app.ShutDown(nil)
 		}()
 		err := app.Start()
 		assert.That(t, err).Nil()
-		// The plain bean and the funcServer, which carries a PreStop of its own.
-		assert.That(t, len(app.c.PreStoppers())).Equal(2)
+		assert.That(t, len(app.PreStoppers)).Equal(2)
 		app.WaitForShutdown()
 
 		assert.That(t, beanPreStopAt.IsZero()).False()
 		assert.That(t, stopAt.After(beanPreStopAt)).True()
+	})
+
+	t.Run("a PreStop method is not enough without the export", func(t *testing.T) {
+		Reset()
+		t.Cleanup(Reset)
+
+		app := NewApp()
+
+		var preStopAt time.Time
+		// The bean has a PreStop method, but nothing declares it a PreStopper.
+		app.c.Provide(&funcPreStopper{preStop: func(ctx context.Context) {
+			preStopAt = time.Now()
+		}}).As[Rooter]()
+
+		assert.Error(t, app.Start()).Nil()
+		assert.That(t, len(app.PreStoppers)).Equal(0)
+		app.ShutDown(nil)
+		app.WaitForShutdown()
+
+		assert.That(t, preStopAt.IsZero()).True()
 	})
 
 	t.Run("refresh properties before start", func(t *testing.T) {

@@ -24,18 +24,15 @@
 package main
 
 import (
-	"os"
+	"context"
 
 	_ "go-spring.org/cloud/lock/examples/basic/service"
-	"go-spring.org/spring/gs"
+	"go-spring.org/cloud/smoke"
 	_ "go-spring.org/starter-lock-memory"
 )
 
 func main() {
-	// Unset env vars that leak from the developer shell so runs are reproducible
-	// and consistent with sibling examples.
-	_ = os.Unsetenv("_")
-	_ = os.Unsetenv("TERM")
-	_ = os.Unsetenv("TERM_SESSION_ID")
-	gs.Run()
+	// Nothing to assert here: the demo under service/ runs and stops the
+	// application by itself, and Main only needs to keep it up until then.
+	smoke.Run(func(ctx context.Context) { <-ctx.Done() }, "The demo under service/ runs once the application has started.")
 }

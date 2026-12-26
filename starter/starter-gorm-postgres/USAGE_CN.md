@@ -1,7 +1,7 @@
 # starter-gorm-postgres 使用说明 — 参考手册
 
 深度使用参考。概览见 [README_CN.md](README_CN.md)。锚定 [examples/load/](examples/load/)、
-[example-health/](example-health/)、[examples/load/source.go/](examples/load/source.go/)、[example-otel/](example-otel/) 与
+[example-health/](example-health/)、[examples/governance/source.go](examples/governance/source.go)、[example-otel/](example-otel/) 与
 [example-cloudnative/](example-cloudnative/)。**GORM 语义属于 [gorm 官方文档](https://gorm.io/docs/)；
 PostgreSQL 连接串语义属于 [pgx](https://github.com/jackc/pgx/blob/master/connstring.go)
 （libpq 兼容，含 `sslmode`）**——本文只写绑定面与 go-spring 的增量（装配、服务发现、TLS、可观测、健康检查）。
@@ -9,7 +9,7 @@ PostgreSQL 连接串语义属于 [pgx](https://github.com/jackc/pgx/blob/master/
 **激活条件**：`spring.gorm.<name>` 下每个条目对应一个 client bean（名为 `<name>`；对
 `spring.gorm` 做 OnProperty 前缀检查）。条目的 `backend` 指名本方言；指向其他后端的条目由各自的
 starter 认领。没有 `enabled` 开关。共享部分（wrapper 生命周期、
-连接池、observe 插件链、健康检查、`UseDBCustomizer`、10 个 `Common` key）见
+连接池、observe 插件链、健康检查、实例级 Driver 装配、10 个 `Common` key）见
 [starter-gorm 的 USAGE](../starter-gorm/USAGE_CN.md)，此处不再重复。
 
 ---
@@ -149,8 +149,8 @@ gs.Run()
   │    └─ 服务发现（设了 service-name 且 mesh 关闭）：构建受治理的 loadbalance chain + resolver，
   │         取首个存活端点作为 SEED，在其 DSN 上 pgx.ParseConfig 一次，并把 OpenEndpoint(addr)
   │         交给 gormcore（每个端点一份配置拷贝 + stdlib.OpenDB；DialFunc 只承载本轮 connect 预算）
-  ├─ gormcore.NewDB：gormcore.Open：在 seed 上 gorm.Open -> ApplyPool（连接池旋钮）
-  │    -> ApplyDBCustomizers -> observe 插件（db.system=postgresql）
+  ├─ DefaultDriver.CreateClient（按 ${driver} 选择）：gormcore.Open：在 seed 上 gorm.Open -> ApplyPool（连接池旋钮）
+  │    -> observe 插件（db.system=postgresql）
   │       -> 治理：资源 "gorm:postgresql:<host|service-name>" 的 resilience/fault executor 回调
   │       -> *DB
   ├─ ping 时启动探测：gormcore.HealthCheck（受 ping-timeout 约束）

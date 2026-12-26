@@ -20,7 +20,7 @@ spring.kratos-grpc.api.name=kratos-basic
 grpcurl -plaintext -d '{"value":"world"}' 127.0.0.1:18101 basic.Greeter/Greet
 ```
 
-`smoke.Main` 支持 `-manual`，保持进程运行以便交互验证：
+`smoke.Run` 支持 `-manual`，保持进程运行以便交互验证：
 
 ```bash
 go run . -manual
@@ -32,4 +32,4 @@ go run . -manual
 ./check.sh
 ```
 
-构建并运行示例（端口 18101）；自测调用服务，检查问候语和空名字时的 `InvalidArgument`，最后要求 `SMOKE OK` 且端口已释放。
+构建并运行示例（端口 18101）；自测调用服务，检查问候语和空名字时的 `InvalidArgument`，最后要求退出码为 0 且端口已释放。

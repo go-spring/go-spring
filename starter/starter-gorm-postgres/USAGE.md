@@ -1,7 +1,7 @@
 # starter-gorm-postgres Usage — Reference
 
 Detailed usage reference. Overview: [README.md](README.md). Anchored to [examples/load/](examples/load/),
-[example-health/](example-health/), [examples/load/source.go/](examples/load/source.go/), [example-otel/](example-otel/) and
+[example-health/](example-health/), [examples/governance/source.go](examples/governance/source.go), [example-otel/](example-otel/) and
 [example-cloudnative/](example-cloudnative/). **GORM semantics are [gorm's](https://gorm.io/docs/);
 PostgreSQL connection-string semantics are [pgx's](https://github.com/jackc/pgx/blob/master/connstring.go)
 (libpq-compatible, incl. `sslmode`)** — this doc covers the binding surface and the go-spring increment
@@ -10,7 +10,7 @@ PostgreSQL connection-string semantics are [pgx's](https://github.com/jackc/pgx/
 **Activation**: one client bean (named `<name>`) per `spring.gorm.<name>` entry
 (`OnProperty` prefix check on `spring.gorm`). The entry's `backend` names this dialect; entries
 naming another backend are left to their own starter. No `enabled` key. Shared lifecycle (wrapper, pool, observe plugin, health,
-`UseDBCustomizer`, the 10 `Common` keys) is documented in
+per-instance Driver wiring, the 10 `Common` keys) is documented in
 [starter-gorm's USAGE](../starter-gorm/USAGE.md) and not repeated here.
 
 ---
@@ -151,8 +151,8 @@ gs.Run()
   │         resolve the first live endpoint as the SEED, parse pgx.ParseConfig(DSN over the seed),
   │         and hand gormcore an OpenEndpoint(addr) opener (one pgx config copy + stdlib.OpenDB per
   │         endpoint; the pgx DialFunc only carries the round's connect budget)
-  ├─ gormcore.NewDB: gormcore.Open: gorm.Open over the seed -> ApplyPool (pool knobs)
-  │    -> ApplyDBCustomizers -> observe plugin (db.system=postgresql) -> governance: resilience/fault executor callbacks
+  ├─ DefaultDriver.CreateClient (selected by ${driver}): gormcore.Open: gorm.Open over the seed -> ApplyPool (pool knobs)
+  │    -> observe plugin (db.system=postgresql) -> governance: resilience/fault executor callbacks
   │       on resource "gorm:postgresql:<host|service-name>" -> *DB bean
   ├─ if ping: startup probe: gormcore.HealthCheck (bounded by ping-timeout)
   ├─ Provide *DB .Name(<entry>).Destroy((*DB).Destroy)

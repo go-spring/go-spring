@@ -302,8 +302,6 @@ grep "round trip" app.log    # the marker check.sh greps ("Milvus round trip OK:
 
 Design suspects (audit ledger — kept and extended):
 
-- `schema.json` lives under examples/basic/ rather than the module root
-  (family asymmetry: other starters keep it at the root).
 - Health indicator is per instance (`health=false` opts out); the startup probe is opt-in
   (`ping=true`) — the `health`/`ping` pair replaces redigo's `health.enabled`/`startup-ping`.
 - No TLS key — SDK TLS is expressed in the address; nothing in the starter documents how a

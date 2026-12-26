@@ -19,13 +19,10 @@ package main
 import (
 	"context"
 	"fmt"
-	"os"
-	"path/filepath"
-	"runtime"
-	"syscall"
 	"time"
 
 	"dubbo.apache.org/dubbo-go/v3/client"
+	"go-spring.org/cloud/smoke"
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 
@@ -69,45 +66,6 @@ func NewGreetService(cli *client.Client, opts ...client.ReferenceOption) (*Greet
 	return &GreetService{conn: conn}, nil
 }
 
-// ── Business bean ────────────────────────────────────────────────────────────
-
-// Consumer calls the GreetService discovered through the registry. It depends
-// on the typed stub, not on the raw client: the starter supplied the client
-// from conf/dubbogo.yaml, the hand-written constructor dialed the reference
-// once.
-type Consumer struct {
-	Svc *GreetService
-}
-
-// NewConsumer receives the reference bean. The application name, etcd
-// registry, metrics (:9091) and OTel tracing all come from the native file.
-func NewConsumer(svc *GreetService) *Consumer {
-	return &Consumer{Svc: svc}
-}
-
-// Greet invokes the Greet RPC through the typed stub. The stub was built once
-// (Dial happened in NewConsumer), so every call reuses the same connection —
-// no per-call Dial.
-func (c *Consumer) Greet(ctx context.Context, name string) (string, error) {
-	resp, err := c.Svc.Greet(ctx, name)
-	if err != nil {
-		return "", err
-	}
-	return resp, nil
-}
-
-// Run runs once after all beans are wired, which is when the dubbo-go client
-// and the typed stub exist. The check itself still runs in the background: on
-// success it stops the process with SIGTERM, and that needs the signal handler
-// gs installs only after startup completes.
-func (c *Consumer) Run(ctx context.Context) error {
-	go func() {
-		time.Sleep(time.Millisecond * 500)
-		runTest(c)
-	}()
-	return nil
-}
-
 func main() {
 	// The starter's *client.Client is autowired; the wrapper adds the reference
 	// tuning this example demonstrates: 3s per call, 2 retries on a round-robin
@@ -121,14 +79,7 @@ func main() {
 			client.WithLoadBalance("roundrobin"))
 	})
 
-	// Exporting Consumer as a gs.Runner makes its Run the one-shot check's
-	// entry point: gs calls it after every bean is wired, so the client
-	// exists when the check starts.
-	gs.Provide(NewConsumer).As[gs.Runner]()
-
-	// The consumer has no Dubbo server (no spring.dubbo.server.* entry),
-	// so gs.Run() simply blocks until runTest sends SIGTERM.
-	gs.Run()
+	smoke.Run(runTest, "Follow the README commands in another terminal.")
 }
 
 // greetCalls is how many RPCs runTest issues. A single call is enough to prove
@@ -140,25 +91,28 @@ func main() {
 const greetCalls = 20
 
 // runTest exercises the Greet RPC end-to-end and asserts on the echoed value.
-// It first makes the canonical call (whose printed line scripts/smoke-test.sh greps for),
-// then a batch of further calls to populate the observability stack. On any
-// failure it exits(1); on success it sends SIGTERM so gs.Run() shuts down
-// cleanly, making the process exit code the smoke-test result for scripts/smoke-test.sh.
-func runTest(c *Consumer) {
-	ctx := log.RootFields()
+// It first makes the canonical call (whose printed line scripts/smoke-test.sh
+// greps for), then a batch of further calls to populate the observability stack.
+// A failed assertion ends the process with a non-zero status; returning is what
+// stops the application.
+func runTest(ctx context.Context, ts *struct {
+	Svc *GreetService `autowire:""`
+}) {
 
-	// Canonical call: deterministic payload the provider echoes back. scripts/smoke-test.sh
-	// asserts on the printed line below, so keep its wording stable.
+	// Canonical call: deterministic payload the provider echoes back.
+	// scripts/smoke-test.sh asserts on the printed line below, so keep its
+	// wording stable. The registry hands the provider's address over
+	// asynchronously, so the call is retried instead of raced.
 	want := "Hello, Dubbo-Go!"
-	resp, err := c.Greet(ctx, want)
-	if err != nil {
-		log.Error(ctx, log.TagAppDef, err, "error calling greet", log.String("method", greet.MethodGreet))
-		os.Exit(1)
-	}
+	var resp string
+	smoke.Retry(func() error {
+		var err error
+		resp, err = ts.Svc.Greet(ctx, want)
+		return err
+	}, 30*time.Second, "greet "+want)
 	fmt.Println("Response from discovered provider:", resp)
 	if resp != want {
-		log.Error(ctx, log.TagAppDef, fmt.Errorf("unexpected greet body: %q", resp), "unexpected greet body")
-		os.Exit(1)
+		smoke.Fail("greet: got %q want %q", resp, want)
 	}
 
 	// Batch of additional calls to give the observability backends real volume.
@@ -166,39 +120,14 @@ func runTest(c *Consumer) {
 	// counters, and emits a structured INFO log line that Promtail ships to Loki.
 	for i := 1; i <= greetCalls; i++ {
 		name := fmt.Sprintf("Dubbo-Go caller #%d", i)
-		got, err := c.Greet(ctx, name)
+		got, err := ts.Svc.Greet(ctx, name)
 		if err != nil {
-			log.Error(ctx, log.TagAppDef, err, "error on greet", log.Int("i", i))
-			os.Exit(1)
+			smoke.Fail("greet #%d: %v", i, err)
 		}
 		if got != name {
-			log.Error(ctx, log.TagAppDef, fmt.Errorf("greet #%d echoed %q, want %q", i, got, name), "greet echoed mismatch", log.Int("i", i), log.String("got", got), log.String("want", name))
-			os.Exit(1)
+			smoke.Fail("greet #%d: got %q want %q", i, got, name)
 		}
 		log.Info(ctx, log.TagAppDef, "greet ok", log.Int("i", i), log.String("body", got))
 	}
 	fmt.Printf("Sent %d greetings (1 canonical + %d batch)\n", greetCalls+1, greetCalls)
-
-	syscall.Kill(os.Getpid(), syscall.SIGTERM)
-}
-
-// init sets the working directory of the application to the directory
-// where this source file resides.
-// This ensures that any relative file operations are based on the source file location,
-// not the process launch path.
-func init() {
-	var execDir string
-	_, filename, _, ok := runtime.Caller(0)
-	if ok {
-		execDir = filepath.Dir(filename)
-	}
-	err := os.Chdir(execDir)
-	if err != nil {
-		panic(err)
-	}
-	workDir, err := os.Getwd()
-	if err != nil {
-		panic(err)
-	}
-	fmt.Println(workDir)
 }

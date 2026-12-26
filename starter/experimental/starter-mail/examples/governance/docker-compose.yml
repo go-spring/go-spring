@@ -1,0 +1,9 @@
+name: gs-mail-governance
+
+services:
+  mailhog:
+    image: mailhog/mailhog:latest
+    container_name: starter-mail-governance
+    ports:
+      - "127.0.0.1:1025:1025"
+      - "127.0.0.1:8025:8025"

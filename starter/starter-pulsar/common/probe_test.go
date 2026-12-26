@@ -82,3 +82,10 @@ func TestProbeClient(t *testing.T) {
 		t.Fatal("probe failure must close the just-built client")
 	}
 }
+
+func TestServiceLabelRedactsURL(t *testing.T) {
+	got := ServiceLabel("pulsar://u:secret@h:6650")
+	if got != "pulsar:pulsar://u:xxxxx@h:6650" {
+		t.Fatalf("unexpected label %q", got)
+	}
+}

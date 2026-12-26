@@ -18,8 +18,6 @@ dubbo:
   otel:
     tracing:
       enable: true
-      exporter: otlp-grpc
-      endpoint: "127.0.0.1:4317"
-      insecure: true
+      exporter: stdout
       propagator: w3c
       sample-mode: always

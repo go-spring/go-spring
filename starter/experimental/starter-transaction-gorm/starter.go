@@ -24,10 +24,10 @@
 //	# spring.transaction.tcc.store=gorm    (TCC)
 //
 // Either key registers the store; one store serves both models, keyed by
-// (mode, id). It autowires an existing *gorm.DB — provided by whichever gorm
-// driver starter the application already imports (mysql, postgres, ...) — and
-// AutoMigrates the transaction_logs table at construction, failing fast if that
-// is not possible.
+// (mode, id). It autowires an existing *gormcore.DB — the wrapper bean every
+// gorm driver starter the application imports provides (mysql, postgres, ...) —
+// and AutoMigrates the transaction_logs table at construction, failing fast if
+// that is not possible.
 //
 // Because starter-transaction-saga and starter-transaction-tcc register their
 // in-memory default Store with gs.OnMissingBean, contributing this Store makes
@@ -41,7 +41,7 @@ import (
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	"go-spring.org/spring/starter"
-	"gorm.io/gorm"
+	gormcore "go-spring.org/starter-gorm"
 )
 
 func init() {
@@ -53,8 +53,8 @@ func init() {
 	)
 	// Register the durable Store when either model selected gorm, exported under
 	// the transaction.Store interface so it satisfies OnMissingBean in both
-	// capability starters. The *gorm.DB (second arg) is autowired from the
-	// container.
+	// capability starters. The *gormcore.DB (second arg) is autowired from
+	// the container.
 	gs.Provide(newGormStore, gs.TagArg("${spring.transaction.gorm}"), gs.TagArg("")).
 		Name("transaction-gorm.store").
 		Condition(enabled).
@@ -70,12 +70,13 @@ var enabled = gs.Or(
 )
 
 // newGormStore builds the durable store from the bound config and an autowired
-// *gorm.DB and returns it as the concrete [GormStore], creating the transaction_logs table if absent (fail-fast on error).
-func newGormStore(_ gormConfig, db *gorm.DB) (*GormStore, error) {
+// *gormcore.DB and returns it as the concrete [GormStore], creating the
+// transaction_logs table if absent (fail-fast on error).
+func newGormStore(_ gormConfig, db *gormcore.DB) (*GormStore, error) {
 	if err := db.AutoMigrate(&transactionLogRow{}); err != nil {
 		log.Error(log.RootFields(), log.TagAppDef, err, "auto-migrate transaction_logs failed")
 		return nil, err
 	}
 	log.Info(log.RootFields(), log.TagAppDef, "create gorm transaction store success")
-	return &GormStore{DB: db}, nil
+	return &GormStore{DB: db.DB}, nil
 }

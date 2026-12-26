@@ -35,19 +35,16 @@ package main
 import (
 	"context"
 	"fmt"
-	"time"
 
 	"dubbo.apache.org/dubbo-go/v3/client"
 	"dubbo.apache.org/dubbo-go/v3/server"
 	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/cloud/smoke"
-	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	StarterDubbo "go-spring.org/starter-dubbo"
 )
 
 const (
-	addr = "127.0.0.1:20005"
 	// echoInterface is the classic-Dubbo interface name used by both sides.
 	echoInterface = "com.example.EchoService"
 	// group is the value the config center supplies for this service. It is
@@ -55,26 +52,8 @@ const (
 	group = "center-group"
 )
 
-// smokeClient is the starter's *client.Client, captured when the container
-// wires the bean below. smoke.Main starts the check before wiring completes, so
-// dialClient waits for it. Exporting the bean as a Rooter is what makes an
-// otherwise uninjected bean get built at all.
-var smokeClient *client.Client
-
-type clientRef struct{}
-
-func dialClient() *client.Client {
-	smoke.Until(func() bool { return smokeClient != nil }, 30*time.Second, "starter client bean to be wired")
-	return smokeClient
-}
-
 func init() {
 	gs.Provide(func(asm *StarterDubbo.Assembly) StarterDubbo.Server { return &apiServer{asm: asm} }).Name("api")
-
-	gs.Provide(func(cli *client.Client) *clientRef {
-		smokeClient = cli
-		return &clientRef{}
-	}).As[gs.Rooter]()
 }
 
 // apiServer registers this example's services on a server built by
@@ -111,17 +90,20 @@ func (p *EchoProvider) Echo(_ context.Context, name string) (string, error) {
 func (p *EchoProvider) Reference() string { return echoInterface }
 
 func main() {
-	smoke.Main(func() {
-		runTest()
-	}, "Follow the README commands in another terminal.")
+	smoke.Run(runTest, "Follow the README commands in another terminal.")
 }
 
 // runTest calls the served method, proving the group the center supplied is the
 // group the provider registered and the consumer selects.
-func runTest() {
-	ctx := log.RootFields()
-	conn, err := dialClient().Dial(echoInterface,
-		client.WithURL("dubbo://"+addr),
+//
+// It is given the starter's client bean and the address of the
+// spring.dubbo.server.api entry.
+func runTest(ctx context.Context, ts *struct {
+	Client *client.Client `autowire:""`
+	Addr   string         `value:"${spring.dubbo.server.api.addr}"`
+}) {
+	conn, err := ts.Client.Dial(echoInterface,
+		client.WithURL("dubbo://"+ts.Addr),
 		client.WithProtocolDubbo(),
 		client.WithGroup(group),
 	)

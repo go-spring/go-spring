@@ -26,7 +26,7 @@ only objects that are depended on, satisfy conditions, and enter the container c
 
 ## Registration Forms
 
-There are three common registration forms for Starters: `gs.Provide`, `gs.Module`, and `gs.Group`.
+There are two common registration forms for Starters: `gs.Provide` and `gs.Module`.
 They are intended for simple single instances, dynamic registration logic, and multi-instance configuration scenarios respectively.
 
 ### Provide: Register a Single Bean
@@ -88,7 +88,7 @@ func init() {
 	gs.Module(
 		// Register only when enable-mysql is true
 		gs.OnProperty("enable-mysql").HavingValue("true"),
-		func(r gs.BeanProvider, p flatten.Storage) error {
+		func(ctx context.Context, r gs.BeanProvider, p flatten.Storage) error {
 			// Dynamically determine registration logic based on configuration
 			if s, _ := p.Value("enable-readonly"); s == "true" {
 				r.Provide(NewReadOnlyDB)
@@ -103,22 +103,29 @@ func init() {
 When a starter needs to switch implementations based on configuration, register a group of related Beans, or perform more complex conditional checks,
 `gs.Module` is more suitable than using only `gs.Provide`.
 
-### Group: Register Multiple Instances of the Same Type
+### Module Again: One Bean per Configuration Entry
 
-`gs.Group` is a registration form for multi-instance configuration, commonly used for scenarios such as multiple databases, multiple Redis instances, and multiple clients.
-It iterates over the configuration dictionary and creates an independent Bean for each configuration.
+Several instances of the same type — multiple databases, Redis instances or clients — are registered with `gs.Module` as well.
+The module binds the entries under the component prefix and registers one named bean for each; the entry key becomes the bean name.
 
 ```go
 package starter
 
 import (
+	"go-spring.org/spring/conf"
 	"go-spring.org/spring/gs"
+	"go-spring.org/stdlib/flatten"
 )
 
 func init() {
-	// Create multiple DB instances from the spring.gorm configuration dictionary
-	// Each instance uses one item from the configuration
-	gs.Group("${spring.gorm}", NewDB, CloseDB)
+	// Register only when something is configured under spring.gorm
+	gs.Module(gs.OnProperty("spring.gorm"), func(ctx context.Context, r gs.BeanProvider, p flatten.Storage) error {
+		// One named DB per entry: the entry key is the bean name
+		return conf.BindEach(p, "${spring.gorm}", func(name string, cfg DBConfig) error {
+			r.Provide(NewDB, gs.IndexArg(0, gs.ValueArg(cfg))).Name(name).Destroy((*DB).Close)
+			return nil
+		})
+	})
 }
 ```
 
@@ -133,20 +140,13 @@ spring:
       dsn: "root:123456@tcp(localhost:3306)/gorm?charset=utf8mb4&parseTime=True&loc=Local"
 ```
 
-After registration through `gs.Group`, the Starter does not need to manually parse arrays or write separate registration code for each instance.
+A module can also register more than one bean per entry, or export a bean under an interface; that is why every official Starter writes its multi-instance registration this way.
 
 ## Custom Starter
 
 Official Starters register one named client per entry under the component prefix (multi-instance only, with no default singleton).
 Custom Starters are also recommended to follow this convention so that application-side configuration and usage remain more consistent.
-
-```go
-func init() {
-	// Register multiple instances.
-	// Each entry under spring.gorm is one named instance whose key is the Bean name.
-	gs.Group("${spring.gorm}", newClient, nil)
-}
-```
+The registration is the `gs.Module` shown in the previous section.
 
 It is recommended to follow these naming and configuration conventions:
 

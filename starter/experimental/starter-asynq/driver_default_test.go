@@ -15,7 +15,7 @@ func TestDefaultDriver(t *testing.T) {
 	bind := func(data map[string]string) map[string]Config {
 		p := flatten.WithoutMapKeys(flatten.NewProperties(data), "spring.asynq", []string{"default-driver"})
 		m := map[string]Config{}
-		err := conf.BindEach(p, "${spring.asynq:=}", func(name string, c Config) error {
+		err := conf.BindEach(p, "${spring.asynq}", func(name string, c Config) error {
 			m[name] = c
 			return nil
 		})

@@ -243,7 +243,8 @@ func TestUpdateWeightInheritsTheCallerPath(t *testing.T) {
 
 // TestDeregisterMintsItsOwnRoot proves the drain is a path of its own: it roots
 // itself rather than hanging off the shutdown context, so it carries its own
-// trace_id instead of inheriting the caller's.
+// trace_id instead of inheriting the caller's - and it is bounded, so a center
+// that never answers cannot hold the shutdown open.
 func TestDeregisterMintsItsOwnRoot(t *testing.T) {
 	regA.reset()
 	s := &Server{
@@ -258,6 +259,8 @@ func TestDeregisterMintsItsOwnRoot(t *testing.T) {
 	assert.String(t, got).Contains("trace_id=")
 	assert.String(t, got).Contains("service=orders")
 	assert.That(t, !strings.Contains(got, "caller-id")).True("the drain mints its own id, it does not inherit the caller's")
+	_, bounded := regA.ctxFor("deregister").Deadline()
+	assert.That(t, bounded).True("the drain has a deadline")
 }
 
 // renderFields renders fields the way a log line does, so a test can read a

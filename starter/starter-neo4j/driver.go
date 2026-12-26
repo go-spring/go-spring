@@ -34,8 +34,8 @@ import (
 	"go-spring.org/cloud/discovery"
 	"go-spring.org/cloud/governance/dataplane/outbound"
 	"go-spring.org/cloud/security"
-	"go-spring.org/log"
 	"go-spring.org/stdlib/errutil"
+	"go-spring.org/stdlib/netutil"
 )
 
 // Driver interface defines how to create a Neo4j client. It is a CONTAINER BEAN:
@@ -146,11 +146,11 @@ func (DefaultDriver) CreateClient(ctx context.Context, name string, config Confi
 		// consults this hook only after both its last-known routers and the
 		// seeded root router failed.
 		if resolve != nil {
-			conf.AddressResolver = liveRouterAddresses(resolve)
+			conf.AddressResolver = liveRouterAddresses(ctx, resolve)
 		}
 	})
 	if err != nil {
-		return nil, err
+		return nil, netutil.RedactURLInError(err, config.URI)
 	}
 	if tlsErr != nil {
 		return nil, tlsErr
@@ -211,7 +211,7 @@ func seedEndpoint(eps []discovery.Endpoint) (discovery.Endpoint, bool) {
 func withHost(uri, addr string) (string, error) {
 	u, err := url.Parse(uri)
 	if err != nil {
-		return "", errutil.Explain(err, "neo4j: parse uri %s", uri)
+		return "", errutil.Explain(netutil.RedactURLInError(err, uri), "neo4j: parse uri %s", netutil.RedactURL(uri))
 	}
 	u.Host = addr
 	return u.String(), nil
@@ -228,11 +228,11 @@ func withHost(uri, addr string) (string, error) {
 // On a read error or an empty (or entirely disabled) snapshot it returns the
 // address the driver already had, so a registry hiccup leaves the driver
 // exactly as it was rather than handing it an empty router list to fail on.
-func liveRouterAddresses(resolve discovery.Resolver) neo4j.ServerAddressResolver {
-	// The driver's address-resolver hook carries no context, so this is one of
-	// the adapter boundaries that supplies log.RootFields() itself.
+func liveRouterAddresses(ctx context.Context, resolve discovery.Resolver) neo4j.ServerAddressResolver {
+	// The driver's address-resolver hook carries no context, so the one
+	// CreateClient was built under is bound into it here.
 	return func(current neo4j.ServerAddress) []neo4j.ServerAddress {
-		eps, err := resolve(log.RootFields())
+		eps, err := resolve(ctx)
 		if err != nil {
 			return []neo4j.ServerAddress{current}
 		}

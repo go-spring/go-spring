@@ -58,7 +58,9 @@ type Observer interface {
 
 // NewOTelObserver resolves the state instruments and returns the default
 // OTel-backed [Observer]. It is registered as the process's default bean.
-func NewOTelObserver() (Observer, error) {
+// The concrete type is returned so that the bean can be exported as
+// [Observer] and as gs.PreStopper.
+func NewOTelObserver() (*otelObserver, error) {
 	m := otel.Meter(instrument.Scope)
 	usage, err := m.Float64ObservableGauge("resilience.server.bulkhead.usage_ratio",
 		metric.WithDescription("Bulkhead slots held / capacity"),

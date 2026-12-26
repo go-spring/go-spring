@@ -30,6 +30,7 @@ import (
 	"github.com/apache/pulsar-client-go/pulsar"
 	"go-spring.org/log"
 	"go-spring.org/stdlib/errutil"
+	"go-spring.org/stdlib/netutil"
 )
 
 // Options assembles the base ClientOptions: URL, operation/connection
@@ -66,13 +67,15 @@ func Options(c ConnConfig) pulsar.ClientOptions {
 //		return common.Dial(ctx, name, config.ConnConfig)
 //	}
 func Dial(ctx context.Context, name string, c ConnConfig) (pulsar.Client, error) {
+	displayURL := netutil.RedactURL(c.URL)
 	log.Debug(ctx, log.TagAppDef, "creating pulsar client", func() []log.Field {
-		return []log.Field{log.String("url", c.URL), log.String("name", name)}
+		return []log.Field{log.String("url", displayURL), log.String("name", name)}
 	})
 	cl, err := pulsar.NewClient(Options(c))
 	if err != nil {
-		log.Error(ctx, log.TagAppDef, err, "pulsar: create client failed", log.String("url", c.URL), log.String("name", name))
-		return nil, errutil.Explain(err, "failed to create pulsar client: %s", c.URL)
+		err = netutil.RedactURLInError(err, c.URL)
+		log.Error(ctx, log.TagAppDef, err, "pulsar: create client failed", log.String("url", displayURL), log.String("name", name))
+		return nil, errutil.Explain(err, "failed to create pulsar client: %s", displayURL)
 	}
 	return cl, nil
 }
@@ -90,10 +93,12 @@ func Probe(ctx context.Context, name string, cl pulsar.Client, c ConnConfig) err
 	if !c.Ping {
 		return nil
 	}
+	displayURL := netutil.RedactURL(c.URL)
 	if _, err := cl.TopicPartitions(c.HealthCheckTopic); err != nil {
-		log.Error(ctx, log.TagAppDef, err, "pulsar: ping failed", log.String("url", c.URL), log.String("name", name), log.String("topic", c.HealthCheckTopic))
+		err = netutil.RedactURLInError(err, c.URL)
+		log.Error(ctx, log.TagAppDef, err, "pulsar: ping failed", log.String("url", displayURL), log.String("name", name), log.String("topic", c.HealthCheckTopic))
 		cl.Close()
-		return errutil.Explain(err, "pulsar broker probe failed on %s (topic=%s)", c.URL, c.HealthCheckTopic)
+		return errutil.Explain(err, "pulsar broker probe failed on %s (topic=%s)", displayURL, c.HealthCheckTopic)
 	}
 	return nil
 }

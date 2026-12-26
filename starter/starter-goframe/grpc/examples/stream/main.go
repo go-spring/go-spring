@@ -32,7 +32,6 @@ import (
 
 	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/cloud/smoke"
-	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	StarterGoFrameGRPC "go-spring.org/starter-goframe/grpc"
 	"go-spring.org/starter-goframe/grpc/examples/stream/idl/stream"
@@ -97,19 +96,17 @@ func (s *numbersService) Talk(in stream.Numbers_TalkServer) error {
 const addr = "127.0.0.1:18121"
 
 func main() {
-	smoke.Main(func() {
-		runTest()
-	}, "Follow the README commands in another terminal.")
+	smoke.Run(runTest, "Follow the README commands in another terminal.")
 
-	// smoke.Main returns after the container has shut down. The listener must
+	// smoke.Run returns after the container has shut down. The listener must
 	// be gone by then, not just the goroutines.
 	smoke.AssertPortClosed(addr)
 	fmt.Println("stream server listener is closed after shutdown")
 }
 
 // runTest drives both streaming modes; any mismatch exits non-zero.
-func runTest() {
-	ctx, cancel := context.WithTimeout(log.RootFields(), 15*time.Second)
+func runTest(ctx context.Context) {
+	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
 
 	conn := dial(addr)
@@ -169,8 +166,8 @@ func runTest() {
 	}
 }
 
-// openCount opens a Count stream, retrying until the server is up: the
-// self-test starts with the process, before the container has finished wiring.
+// openCount opens a Count stream, retrying until the server is up: the listener
+// may still be binding when the self-test starts.
 func openCount(ctx context.Context, client stream.NumbersClient, n int32) stream.Numbers_CountClient {
 	var s stream.Numbers_CountClient
 	smoke.Retry(func() error {

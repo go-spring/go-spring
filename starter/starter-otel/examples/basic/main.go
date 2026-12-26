@@ -31,14 +31,12 @@ import (
 	"bytes"
 	"context"
 	"fmt"
-	"io"
 	"log/slog"
 	"net/http"
-	"os"
 	"strings"
-	"time"
 
 	"go-spring.org/cloud/smoke"
+	"go-spring.org/cloud/smoke/telemetry"
 	"go-spring.org/log"
 	_ "go-spring.org/starter-actuator"
 	_ "go-spring.org/starter-otel"
@@ -84,15 +82,17 @@ func main() {
 	// logging through slog now join the same pipeline and context fields.
 	slog.SetDefault(slog.New(log.SlogHandler(tagSlog)))
 
-	smoke.Main(func() {
-		time.Sleep(700 * time.Millisecond)
-		runTest()
-	}, "Follow the README commands in another terminal.")
+	smoke.Run(runTest, "Follow the README commands in another terminal.")
 }
 
 // runTest exercises the two consolidated outcomes and exits non-zero on any
 // failure, then triggers a graceful shutdown.
-func runTest() {
+//
+// The parameter is what the self-test is given: the actuator's address, where
+// /metrics is mounted alongside the actuator's own endpoints.
+func runTest(ctx context.Context, ts *struct {
+	ActuatorAddr string `value:"${spring.actuator.addr}"`
+}) {
 	// (1) Trace ↔ log correlation. Start a span, then confirm the log hook
 	// this example installed lifts the span's trace_id/span_id off the context.
 	// Emitting a real log line proves the same ids render in the log output.
@@ -112,35 +112,31 @@ func runTest() {
 	slog.InfoContext(ctx, "third-party slog line")
 	log.Stdout = oldStdout
 	if !strings.Contains(slogBuf.String(), "trace_id="+traceID) {
-		fmt.Fprintf(os.Stderr, "slog log line missing trace_id=%s: %s\n", traceID, slogBuf.String())
-		os.Exit(1)
+		smoke.Fail("slog log line missing trace_id=%s: %s", traceID, slogBuf.String())
 	}
 	fmt.Printf("slog correlation OK: trace_id=%s\n", traceID)
 
 	span.End()
 
 	if !hasKey(fields, "trace_id") || !hasKey(fields, "span_id") {
-		fmt.Fprintf(os.Stderr, "trace correlation missing: FieldsFromContext=%v\n", fields)
-		os.Exit(1)
+		smoke.Fail("trace correlation missing: FieldsFromContext=%v", fields)
 	}
 	if !span.SpanContext().IsValid() {
-		fmt.Fprintln(os.Stderr, "span context is not valid; tracing not active")
-		os.Exit(1)
+		smoke.Fail("span context is not valid; tracing not active")
 	}
 	fmt.Printf("log correlation OK: trace_id=%s span_id=%s\n", traceID, spanID)
 
 	// (2) Prometheus /metrics on the actuator management port. metrics.port=0 in
 	// the config disables the dedicated scrape server, so this endpoint proves
 	// the actuator is serving otel's metrics - a single management port.
-	body := scrape("http://127.0.0.1:9370/metrics")
-	if !strings.Contains(body, "go_goroutine_count") {
-		fmt.Fprintln(os.Stderr, "/metrics did not expose runtime metrics (go_goroutine_count missing)")
-		os.Exit(1)
+	base := "http://" + ts.ActuatorAddr
+	if err := telemetry.AssertMetrics(base+"/metrics", "go_goroutine_count"); err != nil {
+		smoke.Fail("actuator /metrics: %v", err)
 	}
-	fmt.Println("actuator /metrics OK: runtime metrics exposed on :9370")
+	fmt.Println("actuator /metrics OK: runtime metrics exposed on", base)
 
 	// The actuator's own endpoints still work alongside the mounted /metrics.
-	smoke.Get("http://127.0.0.1:9370/health").AssertStatus(http.StatusOK)
+	smoke.Get(base + "/health").AssertStatus(http.StatusOK)
 	fmt.Println("actuator /health OK")
 
 }
@@ -153,24 +149,4 @@ func hasKey(fields []log.Field, key string) bool {
 		}
 	}
 	return false
-}
-
-// scrape fetches url and returns the body, exiting non-zero on error. It polls
-// briefly because the actuator binds asynchronously and the Prometheus async
-// runtime callbacks only fire on the first collection.
-func scrape(url string) string {
-	var body string
-	for range 30 {
-		resp, err := http.Get(url)
-		if err == nil {
-			b, _ := io.ReadAll(resp.Body)
-			_ = resp.Body.Close()
-			body = string(b)
-			if strings.Contains(body, "go_goroutine_count") {
-				return body
-			}
-		}
-		time.Sleep(100 * time.Millisecond)
-	}
-	return body
 }

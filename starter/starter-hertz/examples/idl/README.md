@@ -16,8 +16,8 @@ committed files, so the code it runs is what the IDL says. It then runs the exam
 and the example asserts the generated routes from the outside: the path and query parameters
 arrive bound, a name longer than the IDL allows is rejected with 400 without any handler code, a
 valid order is echoed, an out-of-range `count` and a missing `count` are rejected with 400, and
-the SSE rpc streams three events by default and five on request. `check.sh` requires the
-`SMOKE OK` marker, then confirms the listener was released.
+the SSE rpc streams three events by default and five on request. `check.sh` requires a
+zero exit, then confirms the listener was released.
 
 ## Features
 
@@ -109,6 +109,6 @@ Press Ctrl+C to stop the service after verification.
 
 `check.sh` builds the generator from the in-repo source, checks the committed generated code is
 current, then builds and runs the example through `scripts/smoke/lib.sh`. The example
-self-asserts every feature above with `smoke.Main` and prints `SMOKE OK` at the end; `check.sh`
-requires that marker, then verifies that port 8057 no longer accepts connections after the
+self-asserts every feature above with `smoke.Run` and prints `SMOKE OK` at the end; `check.sh`
+requires a zero exit, then verifies that port 8057 no longer accepts connections after the
 graceful exit. Exit code 0 means pass. Only the Go toolchain is needed.

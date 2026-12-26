@@ -35,7 +35,6 @@ import (
 	"go-spring.org/spring/gs"
 	StarterTRPC "go-spring.org/starter-trpc"
 	greet "go-spring.org/starter-trpc/examples/tls/idl"
-	trpc "trpc.group/trpc-go/trpc-go"
 	"trpc.group/trpc-go/trpc-go/client"
 )
 
@@ -67,9 +66,7 @@ func main() {
 	if _, err := certs.Write("certs", certs.Options{DNS: []string{"localhost"}}); err != nil {
 		smoke.Fail("write certificates: %v", err)
 	}
-	smoke.Main(func() {
-		runTest()
-	}, "Follow the README commands in another terminal.")
+	smoke.Run(runTest, "Follow the README commands in another terminal.")
 }
 
 // runTest exercises the two directions of the file's TLS configuration. The
@@ -77,8 +74,8 @@ func main() {
 // the client certificate pair and the CA all come from trpc_go.yaml. The
 // following calls pass a [client.Option] that overrides one piece of that
 // configuration, which is how a negative case is built without a second node.
-func runTest() {
-	ctx := trpc.BackgroundContext()
+func runTest(ctx context.Context) {
+
 	proxy := greet.NewGreetServiceClientProxy()
 
 	// The server serves once the container is ready; the file's 1s client

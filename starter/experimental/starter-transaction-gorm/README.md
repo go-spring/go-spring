@@ -26,14 +26,14 @@ go get go-spring.org/starter-transaction-gorm
 
 ## Quick start
 
-### 1. Import `*gorm.DB` and this Store
+### 1. Import `*gormcore.DB` and this Store
 
-The Store autowires an existing `*gorm.DB`, so pair it with any gorm-driver
+The Store autowires an existing `*gormcore.DB`, so pair it with any gorm-driver
 starter (mysql, postgres, sqlserver, clickhouse).
 
 ```go
 import (
-    _ "go-spring.org/starter-gorm-mysql"        // provides *gorm.DB
+    _ "go-spring.org/starter-gorm-mysql"        // provides *gormcore.DB
     _ "go-spring.org/starter-transaction-saga"  // Saga capability
     _ "go-spring.org/starter-transaction-gorm"  // durable Store
 )
@@ -90,8 +90,9 @@ Bound to `${spring.transaction.gorm}`.
 | `spring.transaction.tcc.store` | (unset) | Must be `gorm` to register this Store for TCC. |
 
 The `${spring.transaction.gorm}` prefix currently has no keys of its own: the
-`*gorm.DB` is autowired from the container (the default instance when several are
-registered).
+`*gormcore.DB` has to be the application's only gorm database, because it is
+autowired by type — with several registered the wiring is ambiguous and startup
+fails.
 
 ## Upgrade note (2026-12)
 

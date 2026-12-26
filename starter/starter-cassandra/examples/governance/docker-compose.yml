@@ -1,0 +1,12 @@
+name: gs-cassandra-governance
+
+services:
+  cassandra:
+    image: cassandra:5.0
+    container_name: cassandra-governance
+    environment:
+      # Keep the heap modest so the stack fits Docker Desktop VMs.
+      MAX_HEAP_SIZE: 512M
+      HEAP_NEWSIZE: 100M
+    ports:
+      - "127.0.0.1:19043:9042"

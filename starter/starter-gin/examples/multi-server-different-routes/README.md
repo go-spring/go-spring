@@ -12,7 +12,7 @@ directly.
 
 `check.sh` runs the example in-process: two server beans (`api`, `admin`), two
 `Server` beans, and a direct-dial client. The assertions prove each instance was built by its own
-`Server` bean; the script then requires the `SMOKE OK` marker and confirms both listeners were released.
+`Server` bean; the script then requires a zero exit and confirms both listeners were released.
 
 ## Features
 
@@ -67,9 +67,9 @@ Press Ctrl+C to stop the service after verification.
 ```
 
 `check.sh` builds and runs the example through `scripts/smoke/lib.sh`. The example self-asserts
-with `smoke.Main` — it requests `http://127.0.0.1:18001/whoami` and
+with `smoke.Run` — it requests `http://127.0.0.1:18001/whoami` and
 `http://127.0.0.1:18002/whoami` and fails unless they answer `api` and `admin` — and prints
-`SMOKE OK` at the end; `check.sh` requires that marker, then verifies that ports 18001 and 18002
+`SMOKE OK` at the end; `check.sh` requires a zero exit, then verifies that ports 18001 and 18002
 no longer accept connections after the graceful exit. Exit code 0 means pass. No external
 service is needed.
 

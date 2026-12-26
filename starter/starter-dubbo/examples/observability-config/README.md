@@ -81,7 +81,7 @@ already enabled and the client spans go to the instance's stdout exporter. No cl
 ## Limitations
 
 - **The trace exporter must be flushed explicitly.** `stdouttrace` uses a batch span processor.
-  `smoke.Main` and dubbo-go each install a SIGTERM handler, and which one finishes first is not
+  `smoke.Run` and dubbo-go each install a SIGTERM handler, and which one finishes first is not
   guaranteed, so the example calls `extension.GetTraceShutdownCallback()` at the end of its test
   before printing the success marker. Without that call the span output could race the process
   exit.
@@ -155,6 +155,6 @@ terminal for the JSON span objects.
 
 The example makes three successful calls and one refused call, asserts the provider and consumer
 counter names and the interface label on `127.0.0.1:9091/metrics`, flushes the trace exporter,
-and prints `SMOKE OK`. `check.sh` requires that marker, greps the stdout span name, and verifies
+and prints `SMOKE OK`. `check.sh` requires a zero exit, greps the stdout span name, and verifies
 that ports 20010 and 9091 are released after the graceful exit. No external service is needed;
 exit code 0 means pass.

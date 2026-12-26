@@ -119,6 +119,6 @@ Press Ctrl+C to stop after verification.
 ./check.sh
 ```
 
-The example self-asserts both calls with `smoke.Main` and prints `SMOKE OK`; `check.sh` requires
-the marker, then verifies that ports 20000 and 20001 no longer accept connections after the
+The example self-asserts both calls with `smoke.Run` and prints `SMOKE OK`; `check.sh` requires a
+zero exit, then verifies that ports 20000 and 20001 no longer accept connections after the
 graceful exit. No external service is needed.

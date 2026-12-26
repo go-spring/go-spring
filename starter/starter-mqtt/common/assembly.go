@@ -35,6 +35,7 @@ import (
 	"go-spring.org/cloud/messaging/connstate"
 	"go-spring.org/log"
 	"go-spring.org/stdlib/errutil"
+	"go-spring.org/stdlib/netutil"
 )
 
 // Connection-state values the counter and the log lines share.
@@ -58,12 +59,14 @@ var ErrNotConnected = errors.New("mqtt: client is not connected")
 func Dial(ctx context.Context, name string, c ConnConfig, observe connstate.Observer,
 	onPublish []func(paho.PublishReceived) (bool, error),
 	onUp func(cm *autopaho.ConnectionManager)) (*autopaho.ConnectionManager, error) {
+	displayBroker := netutil.RedactURL(c.Broker)
 	log.Debug(ctx, log.TagAppDef, "creating mqtt client", func() []log.Field {
-		return []log.Field{log.String("broker", c.Broker), log.String("name", c.ClientID)}
+		return []log.Field{log.String("broker", displayBroker), log.String("name", c.ClientID)}
 	})
 	u, err := url.Parse(c.Broker)
 	if err != nil {
-		return nil, errutil.Explain(err, "mqtt: parse broker url %q", c.Broker)
+		err = netutil.RedactURLInError(err, c.Broker)
+		return nil, errutil.Explain(err, "mqtt: parse broker url %q", displayBroker)
 	}
 
 	// Connection-lifecycle events are counted as well as logged from this one
@@ -87,7 +90,7 @@ func Dial(ctx context.Context, name string, c ConnConfig, observe connstate.Obse
 				onUp(cm)
 			}
 			log.Info(ctx, log.TagAppDef, "mqtt connected", append(connState.Record(ctx, connConnected),
-				log.String("broker", c.Broker))...)
+				log.String("broker", displayBroker))...)
 		},
 		OnConnectionDown: func() bool {
 			log.Warn(ctx, log.TagAppDef, "mqtt connection lost", connState.Record(ctx, connLost)...)
@@ -95,13 +98,13 @@ func Dial(ctx context.Context, name string, c ConnConfig, observe connstate.Obse
 		},
 		OnConnectError: func(err error) {
 			log.Warn(ctx, log.TagAppDef, "mqtt connect failed", append(connState.Record(ctx, connConnectError),
-				log.Err(err))...)
+				log.Err(netutil.RedactURLInError(err, c.Broker)))...)
 		},
 	}
 
 	tlsCfg, err := c.TLS.BuildClient()
 	if err != nil {
-		log.Error(ctx, log.TagAppDef, err, "mqtt: build TLS failed", log.String("broker", c.Broker), log.String("name", name))
+		log.Error(ctx, log.TagAppDef, err, "mqtt: build TLS failed", log.String("broker", displayBroker), log.String("name", name))
 		return nil, errutil.Explain(err, "mqtt: build TLS")
 	}
 	if tlsCfg != nil {
@@ -121,10 +124,10 @@ func Dial(ctx context.Context, name string, c ConnConfig, observe connstate.Obse
 			dctx, cancel := context.WithTimeout(log.RootFields(), time.Second)
 			_ = cm.Disconnect(dctx)
 			cancel()
-			return nil, errutil.Explain(err, "mqtt client connect failed: %s", c.Broker)
+			return nil, errutil.Explain(netutil.RedactURLInError(err, c.Broker), "mqtt client connect failed: %s", displayBroker)
 		}
 	}
-	log.Info(ctx, log.TagAppDef, "create mqtt client success", log.String("broker", c.Broker), log.String("name", name))
+	log.Info(ctx, log.TagAppDef, "create mqtt client success", log.String("broker", displayBroker), log.String("name", name))
 	return cm, nil
 }
 

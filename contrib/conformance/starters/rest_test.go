@@ -109,19 +109,3 @@ func TestGoZeroRestNativeConfigOwnsEndpoint(t *testing.T) {
 		}
 	})
 }
-
-// TestGoZeroRestServerBeanMustCarryTheFamilyName pins the single-instance
-// naming rule: a Server bean under any other name serves nothing, and the
-// configured family fails validation naming the bean it looked for.
-func TestGoZeroRestServerBeanMustCarryTheFamilyName(t *testing.T) {
-	err := gs.Configure(func(app gs.App) {
-		app.Property("spring.go-zero-rest.addr", "127.0.0.1:0")
-		app.Provide(func() StarterGoZeroREST.Server { return &restServer{} }).Name("api")
-	}).Validate()
-	if err == nil {
-		t.Fatal("Validate() = nil, want an error for the missing Server bean named go-zero-rest")
-	}
-	if !strings.Contains(err.Error(), "go-zero-rest") {
-		t.Fatalf("Validate() = %v, want it to name the missing Server bean", err)
-	}
-}

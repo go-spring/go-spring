@@ -36,7 +36,7 @@ demo/
 ```
 require (
     go-spring.org/spring                       v1.3.x
-    go-spring.org/starter-gorm-mysql            latest   // 提供 *gorm.DB
+    go-spring.org/starter-gorm-mysql            latest   // 提供 *gormcore.DB
     go-spring.org/starter-transaction-saga      latest   // coordinator + registry + 恢复 Runner
     go-spring.org/starter-transaction-gorm latest
     go-spring.org/starter-otel                  latest   // 可选：真实 trace 导出
@@ -112,13 +112,13 @@ func (o *OrderSaga) Run(ctx context.Context) error {
 }
 ```
 
-（`reserve`/`charge` 等是你普通的业务调用——用注入的 `*gorm.DB` 跑 SQL 或走 RPC；
+（`reserve`/`charge` 等是你普通的业务调用——用注入的 `*gormcore.DB` 跑 SQL 或走 RPC；
 Saga 语义见链接文献。）
 
 **conf/app.properties** —— 完整带注释的配置面：
 
 ```properties
-# --- 数据源（starter-gorm-mysql；提供被注入的 *gorm.DB）----------------------
+# --- 数据源（starter-gorm-mysql；提供被注入的 *gormcore.DB）----------------------
 spring.gorm.main.backend=mysql
 spring.gorm.main.addr=127.0.0.1:3306
 spring.gorm.main.user=app
@@ -169,7 +169,7 @@ import starter-gorm-mysql + starter-transaction-saga + starter-transaction-gorm
         │
 gs.Run()
   ├─ 配置绑定: ${spring.transaction.gorm} → gormConfig（1 个 value tag）
-  ├─ *gorm.DB 注入 newGormStore 构造函数第二个参数
+  ├─ *gormcore.DB 注入 newGormStore 构造函数第二个参数
   ├─ store 构造: db.AutoMigrate(&transactionLogRow{}) —— 建 transaction_logs 表，
   │  失败即 fail-fast（bean 报错）                          (starter.go:57-60)
   ├─ 顺序: durable Store 抢下 saga starter 的 OnMissingBean 槽位，
@@ -219,7 +219,7 @@ gs.Run()
 对本模块执行 `grep -rhoE 'value:"[^"]+"' --include='*.go'` 得**零个** tag；下表的
 激活 key 是 bean *条件*属性（grep 不可见），因其是打开本 Store 的唯一方式而收录。
 本模块现已**不持有任何 value-tag key**——绑定但从未读取的死键
-`spring.transaction.gorm.db` 已删除；`*gorm.DB` 恒取容器默认实例。
+`spring.transaction.gorm.db` 已删除；`*gormcore.DB` 按类型注入，因此必须是应用里唯一的 gorm 库。
 
 | Key | 类型 | 默认值 | 行为 / 联动 | 配错后果 |
 |-----|------|--------|-------------|----------|
@@ -287,11 +287,11 @@ SELECT id, method, status, in_progress, done, results FROM transaction_logs;
 | 症状 | 可能原因 | 处置 |
 |------|----------|------|
 | 没有 `transaction_logs` 表、什么都不持久化 | `spring.transaction.saga.store` 未设或不为 `gorm`——内存默认 Store 生效 | 恰设为 `gorm`；开机确认 `gorm saga store created` 日志。 |
-| 启动报 `auto-migrate transaction_logs failed` | 注入的 `*gorm.DB` 无 DDL 权限或连不上 | 授权 DDL / 修 driver starter 的 DSN（starter.go:57-60）。 |
+| 启动报 `auto-migrate transaction_logs failed` | 注入的 `*gormcore.DB` 无 DDL 权限或连不上 | 授权 DDL / 修 driver starter 的 DSN（starter.go:57-60）。 |
 | 崩溃 saga 不恢复，日志 `no steps registered for method` | 步骤未在装配期注册（在 Runner 里注册，或 method 改名） | 在 bean 构造里以 `GlobalTransactional` 记录时的*同一* method 名注册（recovery.go:56-63）。 |
 | Compensate 拿到 `float64` 而非 `int`，或 `map[string]any` 而非 struct | 恢复时的 JSON 往返：结果以其 JSON 形态回来（store.go:52-57） | Action 结果保持 JSON 友好（id、token、标量）；in-progress 步骤恢复时恒为 nil 结果。 |
 | 恢复的 saga 补偿了从未跑过的步骤 | ——不会发生：恢复以日志的 `done` + `in_progress` 为界（单测核验） | 若观察到，是真 bug——上报。 |
-| 多个 `*gorm.DB` 实例，saga 日志落错库 | 不存在实例选择 key（原有死键 `db` 已删除）；恒注入容器默认实例 | 重排 bean 让 saga 库成为默认，或为它单写一个 starter 包装。 |
+| 多个 `*gormcore.DB` 实例：启动报 bean ambiguity | 不存在实例选择 key（原有死键 `db` 已删除）；Store 按类型注入 `*gormcore.DB` | 只保留一个 gorm 库，或为它单写一个 starter 包装来指名用哪个。 |
 | 表里终态行越积越多 | 设计如此：compensated/failed 行保留供检查；只有 committed saga 被删 | 按自己的节奏清理已审计的终态行；把它们当审计痕迹。 |
 | 恢复吞掉 DB 错误 | `List()` 失败只记日志并返回 nil（recovery.go:51-54）；`persistRunning` 错误按设计吞掉 | 监控 DB 与 `AppDef` 日志；别把沉默当成功。 |
 

@@ -18,6 +18,7 @@ package gs_bean
 
 import (
 	"bytes"
+	"context"
 	"io"
 	"net/http"
 	"reflect"
@@ -81,18 +82,18 @@ func TestBeanDefinition(t *testing.T) {
 		assert.That(t, bean.GetValue().Interface()).Equal(a)
 		assert.That(t, bean.Interface()).Equal(a)
 		assert.That(t, bean.Callable()).Nil()
-		argValue, err := bean.GetArgValue(nil, reflect.TypeFor[*TestBean]())
+		argValue, err := bean.GetArgValue(context.Background(), nil, reflect.TypeFor[*TestBean]())
 		assert.That(t, err).Nil()
 		assert.That(t, argValue.Interface()).Equal(a)
 
-		_, err = bean.GetArgValue(nil, reflect.TypeFor[*bytes.Buffer]())
+		_, err = bean.GetArgValue(context.Background(), nil, reflect.TypeFor[*bytes.Buffer]())
 		assert.Error(t, err).Matches("cannot assign type \\*gs_bean.TestBean to type \\*bytes.Buffer")
 
 		bean.SetStatus(StatusCreated)
 		assert.That(t, StatusCreated).Equal(bean.GetStatus())
 
 		bean.Caller(1)
-		assert.String(t, bean.FileLine()).HasSuffix("gs/internal/gs_bean/bean_test.go:94")
+		assert.String(t, bean.FileLine()).HasSuffix("gs/internal/gs_bean/bean_test.go:95")
 
 		bean.Name("test-1")
 		assert.That(t, bean.GetName()).Equal("test-1")
@@ -234,7 +235,7 @@ func TestBeanDefinition(t *testing.T) {
 			ctx.MockProp().ReturnValue("", true)
 
 			for _, c := range bean.Conditions() {
-				ok, err := c.Matches(ctx)
+				ok, err := c.Matches(context.Background(), ctx)
 				assert.That(t, err).Nil()
 				assert.That(t, ok).False()
 			}
@@ -246,7 +247,7 @@ func TestBeanDefinition(t *testing.T) {
 			ctx.MockProp().ReturnValue("prod", true)
 
 			for _, c := range bean.Conditions() {
-				ok, err := c.Matches(ctx)
+				ok, err := c.Matches(context.Background(), ctx)
 				assert.That(t, err).Nil()
 				assert.That(t, ok).False()
 			}
@@ -258,7 +259,7 @@ func TestBeanDefinition(t *testing.T) {
 			ctx.MockProp().ReturnValue("dev", true)
 
 			for _, c := range bean.Conditions() {
-				ok, err := c.Matches(ctx)
+				ok, err := c.Matches(context.Background(), ctx)
 				assert.That(t, err).Nil()
 				assert.That(t, ok).True()
 			}
@@ -270,7 +271,7 @@ func TestBeanDefinition(t *testing.T) {
 			ctx.MockProp().ReturnValue("test", true)
 
 			for _, c := range bean.Conditions() {
-				ok, err := c.Matches(ctx)
+				ok, err := c.Matches(context.Background(), ctx)
 				assert.That(t, err).Nil()
 				assert.That(t, ok).True()
 			}
@@ -282,7 +283,7 @@ func TestBeanDefinition(t *testing.T) {
 			ctx.MockProp().ReturnValue("dev,test", true)
 
 			for _, c := range bean.Conditions() {
-				ok, err := c.Matches(ctx)
+				ok, err := c.Matches(context.Background(), ctx)
 				assert.That(t, err).Nil()
 				assert.That(t, ok).True()
 			}
@@ -297,7 +298,7 @@ func TestBeanDefinition(t *testing.T) {
 			ctx.MockProp().ReturnValue("test", true)
 
 			for _, c := range beanWithSpaces.Conditions() {
-				ok, err := c.Matches(ctx)
+				ok, err := c.Matches(context.Background(), ctx)
 				assert.That(t, err).Nil()
 				assert.That(t, ok).True()
 			}
@@ -312,7 +313,7 @@ func TestBeanDefinition(t *testing.T) {
 			ctx.MockProp().ReturnValue("dev", true)
 
 			for _, c := range beanNegated.Conditions() {
-				ok, err := c.Matches(ctx)
+				ok, err := c.Matches(context.Background(), ctx)
 				assert.That(t, err).Nil()
 				assert.That(t, ok).True()
 			}
@@ -327,7 +328,7 @@ func TestBeanDefinition(t *testing.T) {
 			ctx.MockProp().ReturnValue("prod", true)
 
 			for _, c := range beanNegated.Conditions() {
-				ok, err := c.Matches(ctx)
+				ok, err := c.Matches(context.Background(), ctx)
 				assert.That(t, err).Nil()
 				assert.That(t, ok).False()
 			}
@@ -344,7 +345,7 @@ func TestBeanDefinition(t *testing.T) {
 			ctx.MockProp().ReturnValue("prod", true)
 
 			for _, c := range beanMixed.Conditions() {
-				ok, err := c.Matches(ctx)
+				ok, err := c.Matches(context.Background(), ctx)
 				assert.That(t, err).Nil()
 				assert.That(t, ok).True()
 			}
@@ -359,7 +360,7 @@ func TestBeanDefinition(t *testing.T) {
 			ctx.MockProp().ReturnValue("cloud", true)
 
 			for _, c := range beanMixed.Conditions() {
-				ok, err := c.Matches(ctx)
+				ok, err := c.Matches(context.Background(), ctx)
 				assert.That(t, err).Nil()
 				assert.That(t, ok).False()
 			}
@@ -374,7 +375,7 @@ func TestBeanDefinition(t *testing.T) {
 			ctx.MockProp().ReturnValue("dev,cloud", true)
 
 			for _, c := range beanMixed.Conditions() {
-				ok, err := c.Matches(ctx)
+				ok, err := c.Matches(context.Background(), ctx)
 				assert.That(t, err).Nil()
 				assert.That(t, ok).True()
 			}
@@ -389,7 +390,7 @@ func TestBeanDefinition(t *testing.T) {
 			ctx.MockProp().ReturnValue("", true)
 
 			for _, c := range beanNegated.Conditions() {
-				ok, err := c.Matches(ctx)
+				ok, err := c.Matches(context.Background(), ctx)
 				assert.That(t, err).Nil()
 				assert.That(t, ok).False()
 			}

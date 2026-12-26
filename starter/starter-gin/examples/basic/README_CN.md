@@ -8,8 +8,7 @@
 ## 验证
 
 `check.sh` 在进程内运行示例：一个由 `spring.gin.api` 构建的 server bean（`api`），以及把 `/ping` 和
-`/echo/:name` 挂到 `Instance.Engine` 上的 `Server` bean。断言覆盖这两条路由；脚本随后要求 `SMOKE OK`
-marker，并确认监听端口已释放。
+`/echo/:name` 挂到 `Instance.Engine` 上的 `Server` bean。断言覆盖这两条路由；脚本随后要求退出码为 0，并确认监听端口已释放。
 
 ## 功能
 
@@ -50,8 +49,8 @@ curl http://127.0.0.1:8020/echo/gin
 ./check.sh
 ```
 
-`check.sh` 通过 `scripts/smoke/lib.sh` 构建并运行示例。示例用 `smoke.Main` 自断言两条路由，最后打印
-`SMOKE OK`；`check.sh` 要求这个 marker，然后确认优雅退出后 8020 端口不再接受连接。退出码 0 表示通过。
+`check.sh` 通过 `scripts/smoke/lib.sh` 构建并运行示例。示例用 `smoke.Run` 自断言两条路由，最后打印
+`SMOKE OK`；`check.sh` 要求退出码为 0，然后确认优雅退出后 8020 端口不再接受连接。退出码 0 表示通过。
 不需要任何外部服务。
 
 ## 接下来看什么

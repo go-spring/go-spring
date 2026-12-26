@@ -85,22 +85,6 @@ func TestKitexServerOwnsTheAssembly(t *testing.T) {
 	})
 }
 
-// TestKitexServerBeanMustCarryTheFamilyName pins the single-instance naming
-// rule: a Server bean under any other name serves nothing, and the configured
-// family fails validation naming the bean it looked for.
-func TestKitexServerBeanMustCarryTheFamilyName(t *testing.T) {
-	err := gs.Configure(func(app gs.App) {
-		app.Property("spring.kitex.addr", "127.0.0.1:0")
-		app.Provide(func() StarterKitex.Server { return &kitexServer{g: kitexGeneric(t)} }).Name("api")
-	}).Validate()
-	if err == nil {
-		t.Fatal("Validate() = nil, want an error for the missing Server bean named kitex")
-	}
-	if !strings.Contains(err.Error(), "kitex") {
-		t.Fatalf("Validate() = %v, want it to name the missing Server bean", err)
-	}
-}
-
 // TestKitexNoServiceRefusesToRun pins what a Server bean that registers no
 // service means at runtime: the standard assembly builds, but Kitex itself
 // refuses to run a server with no service registered ("run: no service"). The

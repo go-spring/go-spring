@@ -105,17 +105,18 @@ func ticks(c echo.Context) error {
 }
 
 func main() {
-	smoke.Main(func() {
-		smoke.WaitReady(appBase, 5*time.Second)
-		runTest()
-	}, "curl -i 'http://127.0.0.1:8043/ticks?count=3'")
+	smoke.Run(runTest, "curl -i 'http://127.0.0.1:8043/ticks?count=3'")
 }
-
-const appBase = "http://127.0.0.1:8043"
 
 // runTest reads the stream as a client would and asserts its shape; fail
 // exits non-zero.
-func runTest() {
+//
+// It is given the address spring.echo.api listens on.
+func runTest(ctx context.Context, ts *struct {
+	Addr string `value:"${spring.echo.api.addr}"`
+}) {
+	appBase := "http://" + ts.Addr
+
 	// Five requested events arrive in order, and the stream then ends.
 	resp, events, firstAfter := smoke.Stream(appBase + "/ticks?count=5")
 	if ct := resp.Header.Get(echo.HeaderContentType); !strings.HasPrefix(ct, mimeTextEventStream) {
@@ -146,5 +147,4 @@ func runTest() {
 	smoke.Get(appBase + "/ticks?count=11").
 		AssertStatus(http.StatusBadRequest).
 		AssertBody(`{"error":"count must be 1..10"}`)
-
 }

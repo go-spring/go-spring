@@ -18,13 +18,9 @@ package main
 
 import (
 	"context"
-	"fmt"
-	"os"
-	"path/filepath"
-	"runtime"
 
 	"go-spring.org/cloud/governance/dataplane/inbound"
-	"go-spring.org/spring/gs"
+	"go-spring.org/cloud/smoke"
 	StarterDubbo "go-spring.org/starter-dubbo"
 )
 
@@ -34,12 +30,9 @@ import (
 // there is no inline client here — discovery and the RPC call live in the
 // consumer.
 func main() {
-	_ = os.Unsetenv("_")
-	_ = os.Unsetenv("TERM")
-	_ = os.Unsetenv("TERM_SESSION_ID")
-
-	// gs.Run() starts only the Dubbo server built in handler.go.
-	gs.Run()
+	// Nothing to assert here, the consumer calls this provider. Block until
+	// the application stops, so that Main keeps it running.
+	smoke.Run(func(ctx context.Context) { <-ctx.Done() }, "Follow the README commands in another terminal.")
 }
 
 // apiServer registers this example's services on a server built by
@@ -58,25 +51,4 @@ func (s *apiServer) Build(ctx context.Context, name string, config StarterDubbo.
 		return nil, err
 	}
 	return instance, nil
-}
-
-// init sets the working directory of the application to the directory
-// where this source file resides.
-// This ensures that any relative file operations are based on the source file location,
-// not the process launch path.
-func init() {
-	var execDir string
-	_, filename, _, ok := runtime.Caller(0)
-	if ok {
-		execDir = filepath.Dir(filename)
-	}
-	err := os.Chdir(execDir)
-	if err != nil {
-		panic(err)
-	}
-	workDir, err := os.Getwd()
-	if err != nil {
-		panic(err)
-	}
-	fmt.Println(workDir)
 }

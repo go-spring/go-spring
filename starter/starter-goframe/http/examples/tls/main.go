@@ -46,7 +46,7 @@ import (
 
 func init() {
 	// One bean, one instance: the bean carries the entry's name (spring.goframe-http.api).
-	// Its certificate paths are relative to this directory; smoke.Main
+	// Its certificate paths are relative to this directory; smoke.Run
 	// chdirs there. The starter has already set the entry's addr; enabling
 	// HTTPS makes ghttp move it to the HTTPS listener and drop the plaintext
 	// one at Start, so the port serves TLS only.
@@ -71,6 +71,9 @@ func (apiServer) Build(ctx context.Context, name string, config StarterGoFrameHT
 	return s, nil
 }
 
+// addr is the spring.goframe-http.api entry's address. It stays a constant
+// because it is also used after smoke.Run returns, where the test
+// parameter is no longer available.
 const (
 	addr = "127.0.0.1:18443"
 	base = "https://" + addr
@@ -81,11 +84,11 @@ func main() {
 	if err != nil {
 		smoke.Fail("write certificates: %v", err)
 	}
-	smoke.Main(func() {
-		runTest(files)
-	}, "curl --cacert certs/ca.crt https://127.0.0.1:18443/hello")
+	// The self-test reads the generated files through runTest's parameter.
+	gs.Provide(func() *certs.Files { return &files }).Name("certFiles")
+	smoke.Run(runTest, "curl --cacert certs/ca.crt https://127.0.0.1:18443/hello")
 
-	// smoke.Main returns after the container has shut down. The listener must be
+	// smoke.Run returns after the container has shut down. The listener must be
 	// gone by then, not just the goroutine.
 	smoke.AssertPortClosed(addr)
 	fmt.Println("TLS listener is closed after shutdown")
@@ -96,7 +99,12 @@ func main() {
 // client verifying against the wrong CA fails the handshake. The trusted
 // request is repeated at the end, so a failed handshake cannot leave the
 // server broken.
-func runTest(files certs.Files) {
+//
+// The parameter is what the self-test is given: the generated certificate
+// files.
+func runTest(ctx context.Context, ts *struct {
+	Files *certs.Files `autowire:"certFiles"`
+}) {
 	trusted := newTLSClient("certs/ca.crt")
 
 	status, body := waitForTLS(trusted, base+"/hello")
@@ -123,7 +131,7 @@ func runTest(files certs.Files) {
 
 	// The self-test trusts a CA that did not sign the server certificate, so
 	// verification fails in the handshake.
-	rogue := newTLSClient(files.RogueCA)
+	rogue := newTLSClient(ts.Files.RogueCA)
 	_, _, err = get(rogue, base+"/hello")
 	if err == nil {
 		smoke.Fail("a client trusting the wrong CA completed the request")
@@ -165,8 +173,8 @@ func newTLSClient(caFile string) *http.Client {
 	}
 }
 
-// waitForTLS retries until the server is listening; the self-test starts
-// alongside the container, before the readiness signal opens the listener.
+// waitForTLS retries until the server is listening; the listener may still be
+// starting when the self-test begins.
 func waitForTLS(client *http.Client, url string) (int, string) {
 	var status int
 	var body string

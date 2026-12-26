@@ -42,13 +42,13 @@ func init() {
 	// the implementation, so no `backend` discriminator is needed: every entry
 	// is an instance.
 	//
-	// Unlike gs.Group, we hand-wire each enforcer in a gs.Module so its ctor can
+	// We hand-wire each enforcer in a gs.Module so its ctor can
 	// receive the policy adapter / watcher as named beans: the config keys
 	// `adapter` / `watcher` name a bean the application provides, and the
 	// enforcer injects it by that name (nil when the key is empty — the
 	// file-backed policy path). No package-level registry: adapters/watchers are
 	// ordinary beans the app owns.
-	gs.Module(gs.OnProperty("spring.casbin"), func(r gs.BeanProvider, p flatten.Storage) error {
+	gs.Module(gs.OnProperty("spring.casbin"), func(ctx context.Context, r gs.BeanProvider, p flatten.Storage) error {
 		return conf.BindEach(p, "${spring.casbin}", func(name string, c Config) error {
 			registerEnforcer(r, name, c)
 			return nil

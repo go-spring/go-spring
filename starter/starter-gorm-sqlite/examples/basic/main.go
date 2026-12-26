@@ -20,12 +20,10 @@
 package main
 
 import (
+	"context"
 	"fmt"
-	"os"
-	"time"
 
 	"go-spring.org/cloud/smoke"
-	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	gormcore "go-spring.org/starter-gorm"
 	_ "go-spring.org/starter-gorm-sqlite"
@@ -39,12 +37,9 @@ type Service struct {
 func main() {
 	// Here `s` is not referenced by any other object,
 	// so we need to register it as a root object.
-	svrBean := gs.Provide(&Service{}).As[gs.Rooter]()
+	gs.Provide(&Service{}).As[gs.Rooter]()
 
-	smoke.Main(func() {
-		time.Sleep(time.Millisecond * 500)
-		runTest(svrBean.Interface().(*Service))
-	}, "Follow the README commands in another terminal.")
+	smoke.Run(runTest, "Follow the README commands in another terminal.")
 }
 
 type greeting struct {
@@ -54,40 +49,36 @@ type greeting struct {
 
 // runTest exercises the SQLite round trip: version query, auto-migrate,
 // create/read/transaction-update.
-func runTest(s *Service) {
-	ctx := log.RootFields()
+func runTest(ctx context.Context, ts *struct {
+	Service *Service `autowire:""`
+}) {
+	s := ts.Service
 
 	var version string
 	if err := s.DB.WithContext(ctx).Raw("SELECT sqlite_version()").Scan(&version).Error; err != nil {
-		log.Error(ctx, log.TagAppDef, err, "VERSION failed")
-		os.Exit(1)
+		smoke.Fail("VERSION failed: %v", err)
 	}
 
 	if err := s.DB.WithContext(ctx).AutoMigrate(&greeting{}); err != nil {
-		log.Error(ctx, log.TagAppDef, err, "MIGRATE failed")
-		os.Exit(1)
+		smoke.Fail("MIGRATE failed: %v", err)
 	}
 	g := greeting{Message: "hello"}
 	if err := s.DB.WithContext(ctx).Create(&g).Error; err != nil {
-		log.Error(ctx, log.TagAppDef, err, "CREATE failed")
-		os.Exit(1)
+		smoke.Fail("CREATE failed: %v", err)
 	}
 
 	// Transaction update: read then update inside a real gorm transaction.
 	var loaded greeting
 	if err := s.DB.WithContext(ctx).First(&loaded, 1).Error; err != nil || loaded.Message != "hello" {
-		log.Error(ctx, log.TagAppDef, err, "READ failed: msg", log.Any("message", loaded.Message))
-		os.Exit(1)
+		smoke.Fail("READ failed: err=%v, message=%v", err, loaded.Message)
 	}
 	if err := s.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		return tx.Model(&greeting{}).Where("id = 1").Update("message", "world").Error
 	}); err != nil {
-		log.Error(ctx, log.TagAppDef, err, "TX failed")
-		os.Exit(1)
+		smoke.Fail("TX failed: %v", err)
 	}
 	if err := s.DB.WithContext(ctx).First(&loaded, 1).Error; err != nil || loaded.Message != "world" {
-		log.Error(ctx, log.TagAppDef, err, "TX-READ failed: msg", log.Any("message", loaded.Message))
-		os.Exit(1)
+		smoke.Fail("TX-READ failed: err=%v, message=%v", err, loaded.Message)
 	}
 
 	fmt.Println("SQLite round trip OK: sqlite_version=", version, "final=", loaded.Message)

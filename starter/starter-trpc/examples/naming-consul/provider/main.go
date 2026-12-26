@@ -27,10 +27,9 @@ package main
 import (
 	"context"
 	"os"
-	"path/filepath"
-	"runtime"
 
 	"go-spring.org/cloud/governance/dataplane/inbound"
+	"go-spring.org/cloud/smoke"
 	"go-spring.org/spring/gs"
 	StarterTRPC "go-spring.org/starter-trpc"
 	greetpb "go-spring.org/starter-trpc/examples/naming-consul/idl"
@@ -64,16 +63,7 @@ func (g *greeter) SayHi(ctx context.Context, req *greetpb.SayHiRequest) (*greetp
 }
 
 func main() {
-	gs.Run()
-}
-
-// init sets the working directory of the application to the directory
-// where this source file was built, so the configuration files are found
-// next to it. A binary built elsewhere keeps its working directory: the
-// smoke test runs it from the directory it wants.
-func init() {
-	_, filename, _, ok := runtime.Caller(0)
-	if ok {
-		_ = os.Chdir(filepath.Dir(filename))
-	}
+	// Nothing to assert here, the consumer calls this provider. Block until
+	// the application stops, so that Main keeps it running.
+	smoke.Run(func(ctx context.Context) { <-ctx.Done() }, "Follow the README commands in another terminal.")
 }

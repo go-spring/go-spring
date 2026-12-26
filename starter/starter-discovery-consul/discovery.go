@@ -44,9 +44,10 @@ import (
 )
 
 // newConsulDiscovery builds a Discovery backed by a Consul client. tag is the
-// service tag narrowing every query (empty spans all tags).
-func newConsulDiscovery(client *StarterConsul.Client, tag string, obs discovery.Observer) *consulDiscovery {
-	bgCtx, bgCancel := context.WithCancel(log.RootFields())
+// service tag narrowing every query (empty spans all tags). ctx anchors the
+// watch loops for the backend's lifetime.
+func newConsulDiscovery(ctx context.Context, client *StarterConsul.Client, tag string, obs discovery.Observer) *consulDiscovery {
+	bgCtx, bgCancel := context.WithCancel(ctx)
 	return &consulDiscovery{
 		client:   client,
 		tag:      tag,

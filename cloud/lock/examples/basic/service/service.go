@@ -22,11 +22,13 @@ package service
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"syscall"
 	"time"
 
 	"go-spring.org/cloud/lock"
+	"go-spring.org/cloud/smoke"
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	"go-spring.org/stdlib/errutil"
@@ -134,15 +136,11 @@ func (d *Demo) electionHandover(ctx context.Context) error {
 	}
 	electCtx, stop := context.WithCancel(ctx)
 	go func() { _ = first.Run(electCtx) }()
-	if err := waitLeader(first, true); err != nil {
-		return err
-	}
+	waitLeader(first, true)
 	log.Info(ctx, log.TagAppDef, "demo: first candidate became leader")
 
 	stop()
-	if err := waitLeader(first, false); err != nil {
-		return err
-	}
+	waitLeader(first, false)
 
 	second, err := lock.NewElection(lock.ElectionConfig{
 		Locker:           d.Locker,
@@ -155,21 +153,13 @@ func (d *Demo) electionHandover(ctx context.Context) error {
 		return err
 	}
 	go func() { _ = second.Run(ctx) }()
-	if err := waitLeader(second, true); err != nil {
-		return err
-	}
+	waitLeader(second, true)
 	log.Info(ctx, log.TagAppDef, "demo: leadership handed over to the second candidate")
 	return nil
 }
 
 // waitLeader blocks until e.IsLeader() == want or the deadline passes.
-func waitLeader(e *lock.Election, want bool) error {
-	deadline := time.Now().Add(3 * time.Second)
-	for e.IsLeader() != want {
-		if time.Now().After(deadline) {
-			return errutil.Explain(nil, "want isLeader=%v, got %v", want, e.IsLeader())
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
-	return nil
+func waitLeader(e *lock.Election, want bool) {
+	smoke.Until(func() bool { return e.IsLeader() == want }, 3*time.Second,
+		fmt.Sprintf("isLeader=%v", want))
 }

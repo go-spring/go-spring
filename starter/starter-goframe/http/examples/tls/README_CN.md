@@ -47,5 +47,5 @@ curl --cacert certs/rogue-ca.crt https://127.0.0.1:18443/hello   # 握手失败
 ./check.sh
 ```
 
-示例自断言可信、明文与错误 CA 三种场景，打印 `SMOKE OK`；脚本检查该标记以及
+示例自断言可信、明文与错误 CA 三种场景，打印 `SMOKE OK`；脚本要求退出码为 0 以及
 SIGTERM 优雅停机。无需外部服务。

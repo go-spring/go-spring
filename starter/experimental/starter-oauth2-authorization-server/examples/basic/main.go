@@ -22,7 +22,6 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
-	"time"
 
 	"github.com/golang-jwt/jwt/v5"
 	"go-spring.org/cloud/governance/dataplane/inbound"
@@ -36,10 +35,6 @@ import (
 	// configured under spring.security.oauth2.resourceserver.jwt.api.
 	_ "go-spring.org/starter-oauth2-resourceserver"
 )
-
-// base is where the application listens; the authorization server is mounted
-// under /oauth2 and must be reachable there for the issuer to be truthful.
-const base = "http://127.0.0.1:9090"
 
 // tokenResponse mirrors the RFC 6749 §5.1 token endpoint response.
 type tokenResponse struct {
@@ -88,10 +83,7 @@ func main() {
 		})
 	}).Name("example.customizer")
 
-	smoke.Main(func() {
-		time.Sleep(500 * time.Millisecond)
-		runTest()
-	}, "Follow the README commands in another terminal.")
+	smoke.Run(runTest, "Follow the README commands in another terminal.")
 }
 
 // apiServer is the application's Server bean for the http entry.
@@ -139,7 +131,14 @@ func (d *apiServer) Build(ctx context.Context, name string, config StarterHTTPSe
 	return s, nil
 }
 
-func runTest() {
+// runTest gets the address the application listens on; the authorization
+// server is mounted under /oauth2 and must be reachable there for the issuer
+// to be truthful. base is that address with the scheme, for the helpers below.
+func runTest(ctx context.Context, ts *struct {
+	Addr string `value:"${spring.http.api.addr}"`
+}) {
+	base := "http://" + ts.Addr
+
 	// 1. Drive the authorization_code + PKCE flow as a public client would.
 	verifier := StarterOAuth2AuthorizationServer.GenerateVerifier()
 	challenge := StarterOAuth2AuthorizationServer.Challenge(verifier, "S256")
@@ -153,10 +152,10 @@ func runTest() {
 		"code_challenge":        {challenge},
 		"code_challenge_method": {"S256"},
 	}
-	code := authorizeCode(q, "xyz")
+	code := authorizeCode(base, q, "xyz")
 
 	// 2. Exchange the code (with the verifier) for tokens.
-	tok := exchange(url.Values{
+	tok := exchange(base, url.Values{
 		"grant_type":    {"authorization_code"},
 		"code":          {code},
 		"redirect_uri":  {base + "/callback"},
@@ -169,18 +168,18 @@ func runTest() {
 
 	// 3. The resource server — the resourceserver starter's validator, sharing
 	// the signing secret — accepts the issued token.
-	if status, body := apiGet("/api/me", tok.AccessToken); status != 200 || body != "hello alice" {
+	if status, body := apiGet(base, "/api/me", tok.AccessToken); status != 200 || body != "hello alice" {
 		smoke.Fail("/api/me: status=%d body=%q", status, body)
 	}
-	if status, body := apiGet("/api/admin", tok.AccessToken); status != 200 || body != "admin ok" {
+	if status, body := apiGet(base, "/api/admin", tok.AccessToken); status != 200 || body != "admin ok" {
 		smoke.Fail("/api/admin: status=%d body=%q", status, body)
 	}
-	if status, _ := apiGet("/api/me", ""); status != http.StatusUnauthorized {
+	if status, _ := apiGet(base, "/api/me", ""); status != http.StatusUnauthorized {
 		smoke.Fail("/api/me no-token: expected 401, got %d", status)
 	}
 
 	// 4. refresh_token mints a fresh access token; replaying the rotated one fails.
-	refreshed := exchange(url.Values{
+	refreshed := exchange(base, url.Values{
 		"grant_type":    {"refresh_token"},
 		"refresh_token": {tok.RefreshToken},
 		"client_id":     {"spa"},
@@ -188,7 +187,7 @@ func runTest() {
 	if refreshed.AccessToken == "" {
 		smoke.Fail("refresh_token: no access token")
 	}
-	if status, _ := postForm("/oauth2/token", url.Values{
+	if status, _ := postForm(base, "/oauth2/token", url.Values{
 		"grant_type":    {"refresh_token"},
 		"refresh_token": {tok.RefreshToken},
 		"client_id":     {"spa"},
@@ -197,7 +196,7 @@ func runTest() {
 	}
 
 	// 5. client_credentials for the confidential client.
-	cc := exchange(url.Values{
+	cc := exchange(base, url.Values{
 		"grant_type":    {"client_credentials"},
 		"client_id":     {"svc"},
 		"client_secret": {"svc-secret"},
@@ -209,18 +208,18 @@ func runTest() {
 
 	// 6. The resource server introspects the user token, then revokes it.
 	var intro map[string]any
-	if status, body := postForm("/oauth2/introspect", url.Values{
+	if status, body := postForm(base, "/oauth2/introspect", url.Values{
 		"token": {refreshed.AccessToken}, "client_id": {"rs"}, "client_secret": {"rs-secret"},
 	}, &intro); status != 200 || intro["active"] != true {
 		smoke.Fail("introspect live token: status=%d body=%q", status, body)
 	}
-	if status, _ := postForm("/oauth2/revoke", url.Values{
+	if status, _ := postForm(base, "/oauth2/revoke", url.Values{
 		"token": {refreshed.AccessToken}, "client_id": {"spa"},
 	}, nil); status != http.StatusOK {
 		smoke.Fail("revoke: expected 200, got %d", status)
 	}
 	intro = nil
-	if status, body := postForm("/oauth2/introspect", url.Values{
+	if status, body := postForm(base, "/oauth2/introspect", url.Values{
 		"token": {refreshed.AccessToken}, "client_id": {"rs"}, "client_secret": {"rs-secret"},
 	}, &intro); status != 200 || intro["active"] != false {
 		smoke.Fail("introspect revoked token: status=%d body=%q", status, body)
@@ -229,14 +228,14 @@ func runTest() {
 	// 7. PKCE mismatch is rejected, /jwks is served, and the metadata document
 	// names this server's endpoints.
 	badVerifier := StarterOAuth2AuthorizationServer.GenerateVerifier()
-	code2 := authorizeCode(url.Values{
+	code2 := authorizeCode(base, url.Values{
 		"response_type":         {"code"},
 		"client_id":             {"spa"},
 		"redirect_uri":          {base + "/callback"},
 		"code_challenge":        {StarterOAuth2AuthorizationServer.Challenge(badVerifier, "S256")},
 		"code_challenge_method": {"S256"},
 	}, "")
-	if status, _ := postForm("/oauth2/token", url.Values{
+	if status, _ := postForm(base, "/oauth2/token", url.Values{
 		"grant_type":    {"authorization_code"},
 		"code":          {code2},
 		"redirect_uri":  {base + "/callback"},
@@ -257,7 +256,7 @@ func runTest() {
 		}
 	}
 	// Unsafe POST without a CSRF double-submit token is rejected with 403.
-	if status, _ := postForm("/session", url.Values{}, nil); status != http.StatusForbidden {
+	if status, _ := postForm(base, "/session", url.Values{}, nil); status != http.StatusForbidden {
 		smoke.Fail("POST /session without CSRF token: expected 403, got %d", status)
 	}
 
@@ -268,8 +267,8 @@ func runTest() {
 
 // authorizeCode drives /authorize without following the redirect and returns
 // the code it carries.
-func authorizeCode(q url.Values, wantState string) string {
-	loc := authorizeRedirect(q)
+func authorizeCode(base string, q url.Values, wantState string) string {
+	loc := authorizeRedirect(base, q)
 	if wantState != "" && loc.Query().Get("state") != wantState {
 		smoke.Fail("state not echoed: %q", loc.Query().Get("state"))
 	}
@@ -280,7 +279,7 @@ func authorizeCode(q url.Values, wantState string) string {
 	return code
 }
 
-func authorizeRedirect(q url.Values) *url.URL {
+func authorizeRedirect(base string, q url.Values) *url.URL {
 	client := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	resp, err := client.Get(base + "/oauth2/authorize?" + q.Encode())
 	if err != nil {
@@ -298,9 +297,9 @@ func authorizeRedirect(q url.Values) *url.URL {
 }
 
 // exchange posts to the token endpoint and expects 200.
-func exchange(form url.Values) tokenResponse {
+func exchange(base string, form url.Values) tokenResponse {
 	var tok tokenResponse
-	if status, body := postForm("/oauth2/token", form, &tok); status != 200 {
+	if status, body := postForm(base, "/oauth2/token", form, &tok); status != 200 {
 		smoke.Fail("/token %s: status=%d body=%q", form.Get("grant_type"), status, body)
 	}
 	return tok
@@ -308,7 +307,7 @@ func exchange(form url.Values) tokenResponse {
 
 // postForm posts form to path on this server, decoding v when non-nil, and
 // returns the status and raw body.
-func postForm(path string, form url.Values, v any) (int, string) {
+func postForm(base, path string, form url.Values, v any) (int, string) {
 	resp := smoke.Post(base+path, "application/x-www-form-urlencoded", form.Encode())
 	if v != nil {
 		resp.JSON(v)
@@ -317,7 +316,7 @@ func postForm(path string, form url.Values, v any) (int, string) {
 }
 
 // apiGet calls a protected route, token being the bearer token when non-empty.
-func apiGet(path, token string) (int, string) {
+func apiGet(base, path, token string) (int, string) {
 	req, _ := http.NewRequest(http.MethodGet, base+path, nil)
 	if token != "" {
 		req.Header.Set("Authorization", "Bearer "+token)

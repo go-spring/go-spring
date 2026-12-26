@@ -48,6 +48,8 @@
 package StarterRatelimitRedis
 
 import (
+	"context"
+
 	"go-spring.org/cloud/governance/capability/ratelimit"
 	gredis "go-spring.org/cloud/redis"
 	"go-spring.org/log"
@@ -70,12 +72,12 @@ func init() {
 	// imported but unconfigured starter contributes nothing, so each executor
 	// keeps counting in its own budget — limiting stays per-replica until the
 	// application asks for a shared one.
-	gs.Module(gs.OnProperty("spring.redis-ratelimit"), func(r gs.BeanProvider, p flatten.Storage) error {
+	gs.Module(gs.OnProperty("spring.redis-ratelimit"), func(ctx context.Context, r gs.BeanProvider, p flatten.Storage) error {
 		var c Config
 		if err := conf.Bind(p, &c, "${spring.redis-ratelimit}"); err != nil {
 			return err
 		}
-		log.Debug(log.RootFields(), log.TagAppDef, "contributing redis rate-limit counters", func() []log.Field {
+		log.Debug(ctx, log.TagAppDef, "contributing redis rate-limit counters", func() []log.Field {
 			return []log.Field{log.String("client", c.Client)}
 		})
 		// TagArg names the *gredis.Client bean — the seam that ties the limiter to

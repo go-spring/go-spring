@@ -32,7 +32,6 @@ import (
 	"fmt"
 	"net/http"
 	"sync/atomic"
-	"time"
 
 	"github.com/zeromicro/go-zero/rest"
 	"github.com/zeromicro/go-zero/rest/httpx"
@@ -42,8 +41,6 @@ import (
 	"go-spring.org/spring/gs"
 	StarterGoZeroREST "go-spring.org/starter-go-zero/rest"
 )
-
-const addr = "127.0.0.1:8888"
 
 // calls counts invocations of the application's middleware. The self-test uses
 // it to prove the middleware is really in the chain, not just present in the
@@ -107,25 +104,28 @@ func boom(http.ResponseWriter, *http.Request) {
 }
 
 func main() {
-	smoke.Main(func() {
-		smoke.WaitReady("http://"+addr+"/greet", 8*time.Second)
-		runTest()
-	}, "curl -i http://127.0.0.1:8888/greet?name=world")
+	smoke.Run(runTest, "curl -i http://127.0.0.1:8888/greet?name=world")
 }
 
-func runTest() {
+// The parameter is what the self-test is given: the address the
+// spring.go-zero-rest entry listens on.
+func runTest(ctx context.Context, ts *struct {
+	Addr string `value:"${spring.go-zero-rest.addr}"`
+}) {
+	base := "http://" + ts.Addr
+
 	// The application's middleware ran and its header reached the client.
-	resp := do(http.MethodGet, "/greet?name=world").
+	resp := do(base, http.MethodGet, "/greet?name=world").
 		AssertStatus(http.StatusOK).
 		AssertHeader("x-request-id", "generated")
 	fmt.Println("application middleware ran:", resp.Body)
 
 	// A panic in the handler is recovered by go-zero's built-in recovery.
-	do(http.MethodGet, "/panic").AssertStatus(http.StatusInternalServerError)
+	do(base, http.MethodGet, "/panic").AssertStatus(http.StatusInternalServerError)
 	fmt.Println("panic recovered by the native recovery middleware")
 
 	// The process is still serving: recovery did not take the server down.
-	do(http.MethodGet, "/greet?name=after").AssertStatus(http.StatusOK)
+	do(base, http.MethodGet, "/greet?name=after").AssertStatus(http.StatusOK)
 	if got := calls.Load(); got < 3 {
 		smoke.Fail("application middleware calls = %d, want at least 3", got)
 	}
@@ -133,7 +133,7 @@ func runTest() {
 }
 
 // do sends a body-less request to the route at path.
-func do(method, path string) smoke.Resp {
-	req, _ := http.NewRequestWithContext(log.RootFields(), method, "http://"+addr+path, nil)
+func do(base, method, path string) smoke.Resp {
+	req, _ := http.NewRequestWithContext(log.RootFields(), method, base+path, nil)
 	return smoke.Do(req)
 }

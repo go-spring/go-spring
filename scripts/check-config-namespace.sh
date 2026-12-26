@@ -6,7 +6,7 @@
 #   实现型前缀(spring.redis / spring.kafka):
 #     spring.<family>.<name>.*               一个实例,无 backend 字段
 #     用 conf.BindEach(p, "${spring.<family>}", ...) 绑定
-#   能力型前缀(spring.lock / spring.gorm / spring.batch-repository / spring.outbox):
+#   能力型前缀(spring.lock / spring.gorm / spring.batch-repository):
 #     spring.<family>.<name>.backend=<impl>  认领该条目的实现(必填)
 #     spring.<family>.<name>.*               该实例的完整配置
 #     用 conf.BindByBackend(p, "${spring.<family>}", "<impl>") 认领
@@ -16,7 +16,7 @@
 #
 # 规则二:框架/生态侧的绑定根必须是 spring.(DESIGN §2.2)。应用自己加的字段用
 # 应用自己的前缀,不属于本检查范围 —— 只扫框架侧目录且整体跳过 examples/。
-# 只查"显式写死前缀"的调用点(OnProperty / BindByBackend / BindEach / gs.Group /
+# 只查"显式写死前缀"的调用点(OnProperty / BindByBackend / BindEach /
 # conf.Bind 第三参):value tag 里的点号宿主是相对键,无法静态分辨,故不查。
 #
 # 用法: bash scripts/check-config-namespace.sh
@@ -94,7 +94,7 @@ while IFS= read -r hit; do
     *" $root "*) ;;
     *) report "绑定根不是 spring. 前缀: $file (${root}.*)" ;;
   esac
-done < <(grep -rnE 'gs\.OnProperty\("|BindByBackend\[[^]]*\]\(p, "\$\{|BindEach\(p, "\$\{|gs\.Group\("\$\{|conf\.Bind\([^,]+, *&[^,]+, *"\$\{' \
+done < <(grep -rnE 'gs\.OnProperty\("|BindByBackend\[[^]]*\]\(p, "\$\{|BindEach\(p, "\$\{|conf\.Bind\([^,]+, *&[^,]+, *"\$\{' \
              --include='*.go' cloud/ spring/ log/ gs/ starter/ 2>/dev/null \
          | grep -v '/examples/' | grep -v '_test.go' | perl -ne 'next if /:\s*\/\//; print')
 

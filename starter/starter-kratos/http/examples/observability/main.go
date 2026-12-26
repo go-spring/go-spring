@@ -48,7 +48,6 @@ import (
 )
 
 const (
-	addr      = "127.0.0.1:18231"
 	greetPath = "/greet"
 	reqCount  = "obs_http_requests_total"
 )
@@ -97,9 +96,7 @@ type Observer struct{ calls int }
 
 func main() {
 	setup()
-	smoke.Main(func() {
-		runTest()
-	}, "curl -i http://127.0.0.1:18231/greet")
+	smoke.Run(runTest, "curl -i http://127.0.0.1:18231/greet")
 }
 
 // setup installs the OTel globals the kratos middleware reads: a tracer
@@ -126,12 +123,15 @@ func setup() {
 	}
 }
 
-func runTest() {
+// The parameter is what the self-test is given: the address the
+// spring.kratos-http.api entry listens on.
+func runTest(ctx context.Context, ts *struct {
+	Addr string `value:"${spring.kratos-http.api.addr}"`
+}) {
 	const traceHex = "4bf92f3577b34da6a3ce929d0e0e4736"
 	const spanHex = "00f067aa0ba902b7"
 
-	smoke.WaitReady("http://"+addr, 8*time.Second)
-	req, _ := http.NewRequest(http.MethodGet, "http://"+addr+greetPath, nil)
+	req, _ := http.NewRequest(http.MethodGet, "http://"+ts.Addr+greetPath, nil)
 	req.Header.Set("traceparent", "00-"+traceHex+"-"+spanHex+"-01")
 	smoke.Do(req).AssertStatus(http.StatusOK).AssertBody("pong")
 

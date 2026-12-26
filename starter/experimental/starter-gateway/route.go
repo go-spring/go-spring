@@ -44,7 +44,7 @@ import (
 // route are combined with logical AND.
 type Predicate func(*http.Request) bool
 
-// Filter wraps a handler, exactly matching the seam used by starter-lua-filter
+// Filter wraps a handler, exactly matching the seam used by luafilter
 // (Filter.Wrap) or an Authenticate middleware wrapped around starter-oauth2-resourceserver, so those can be
 // mixed in as filters with no adaptation. Filters are applied outermost-first
 // in declaration order; the innermost handler is the reverse proxy.

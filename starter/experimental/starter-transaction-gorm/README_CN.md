@@ -22,14 +22,14 @@ go get go-spring.org/starter-transaction-gorm
 
 ## 快速开始
 
-### 1. 引入 `*gorm.DB` 和本 Store
+### 1. 引入 `*gormcore.DB` 和本 Store
 
-本 Store 通过 autowire 拿到已有的 `*gorm.DB`,故需搭配任一 gorm-driver
+本 Store 通过 autowire 拿到已有的 `*gormcore.DB`,故需搭配任一 gorm-driver
 starter 使用(mysql、postgres、sqlserver、clickhouse)。
 
 ```go
 import (
-    _ "go-spring.org/starter-gorm-mysql"        // 提供 *gorm.DB
+    _ "go-spring.org/starter-gorm-mysql"        // 提供 *gormcore.DB
     _ "go-spring.org/starter-transaction-saga"  // Saga 能力
     _ "go-spring.org/starter-transaction-gorm"  // 持久化 Store
 )
@@ -83,7 +83,7 @@ slice/map 字段以 **JSON 编码**存进 text 列,让 schema 与后端无关(�
 | `spring.transaction.saga.store` | (未设) | 为 `gorm` 时注册本 Store（Saga）。 |
 | `spring.transaction.tcc.store` | (未设) | 为 `gorm` 时注册本 Store（TCC）。 |
 
-`${spring.transaction.gorm}` 前缀当前没有自己的键:`*gorm.DB` 从容器注入(注册多个时取默认实例)。
+`${spring.transaction.gorm}` 前缀当前没有自己的键:`*gormcore.DB` 从容器按类型注入,因此它必须是应用里唯一的 gorm 库:注册了多个时装配有歧义,启动失败。
 
 ## 升级说明（2026-12）
 

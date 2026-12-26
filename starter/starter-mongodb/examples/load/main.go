@@ -17,9 +17,7 @@
 // Package main is the load-test binary for starter-mongodb. It wires a MongoDB
 // client and drives an upsert + findOne round-trip through the shared
 // [loadtest] harness, printing throughput / latency percentiles / error
-// breakdown. Every command is a governed call (see the starter's run.go); the
-// timeout/retry and breaker rules in conf/*.properties apply per command and
-// hot-reload while the loop runs — edit them to "set fire" and watch.
+// breakdown.
 package main
 
 import (
@@ -29,12 +27,6 @@ import (
 	"time"
 
 	"go-spring.org/cloud/experimental/loadtest"
-	"go-spring.org/log"
-
-	// The two control-plane roots consume the file sources wired in source.go;
-	// a root is linked in by whoever feeds it, nothing aggregates it.
-	_ "go-spring.org/cloud/governance/controlplane/circuitbreaker"
-	_ "go-spring.org/cloud/governance/controlplane/timeoutretry"
 	"go-spring.org/cloud/smoke"
 	"go-spring.org/spring/gs"
 	StarterMongoDB "go-spring.org/starter-mongodb"
@@ -53,15 +45,14 @@ var (
 )
 
 func main() {
-	bean := gs.Provide(&Service{}).As[gs.Rooter]()
-	smoke.Main(func() {
-		time.Sleep(500 * time.Millisecond) // let gs wire + the client dial + ping
-		runLoad(bean.Interface().(*Service))
-	}, "the load runs once on startup; -concurrency and -duration set its shape.")
+	gs.Provide(&Service{}).As[gs.Rooter]()
+	smoke.Run(runTest, "the load runs once on startup; -concurrency and -duration set its shape.")
 }
 
-func runLoad(s *Service) {
-	ctx := log.RootFields()
+func runTest(ctx context.Context, ts *struct {
+	Svc *Service `autowire:""`
+}) {
+	s := ts.Svc
 	coll := s.Mongo.Database("load").Collection("kv")
 	filter := bson.M{"_id": "load"}
 	op := func(ctx context.Context) error {
@@ -76,5 +67,13 @@ func runLoad(s *Service) {
 		var res bson.M
 		return sr.Decode(&res)
 	}
-	loadtest.Run(ctx, loadtest.Config{Concurrency: *concurrency, Duration: *duration}, op).Print(os.Stdout)
+	res := loadtest.New().
+		Driver(loadtest.ClosedLoop{Concurrency: *concurrency}).
+		Duration(*duration).
+		Assert("zero-errors", loadtest.AssertErrorRateBelow(0.02)).
+		Run(ctx, op)
+	res.Print(os.Stdout)
+	if !res.Passed() {
+		smoke.Fail("load run failed its assertions")
+	}
 }

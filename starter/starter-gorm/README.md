@@ -17,9 +17,9 @@ one `*DB` plus a paired health indicator per `spring.gorm.<name>` entry whose
 `backend` names that dialect. Everything dialect-agnostic lives here, shared by
 all five instead of copy-pasted:
 
-- the per-entry construction the starters' beans run, `NewDB`: the
-  open/ping/customize sequence, connection-pool tuning, and the `*DB` wrapper
-  bean (embeds `*gorm.DB`, so every gorm method promotes unchanged);
+- the per-entry construction: open → pool tuning → observe → governance, the
+  startup ping helper, and the `*DB` wrapper bean (embeds `*gorm.DB`, so every
+  gorm method promotes unchanged);
 - the gorm observe plugin — it DECLARES each Create/Query/Update/Delete as a
   client operation (its name, `db.system`/`db.operation` labels, SQL statement
   and access tag) on the call's context. The signals themselves — the call
@@ -29,9 +29,12 @@ all five instead of copy-pasted:
   and is near-zero overhead without `starter-otel`;
 - the resilience callbacks — every operation runs under one backend-neutral
   `chain.Executor`, with `gorm.ErrRecordNotFound` counted as success;
-- the post-open `DBCustomizer` extension seam. The bean is named by its entry
-  alone; the family table is shared by every dialect, so an instance name is
-  unique across dialects.
+- each dialect starter's `Driver`/`DefaultDriver` seam: the entry's `${driver}`
+  key selects a Driver bean (default `DefaultDriver`) that builds that
+  instance's `*DB`, so per-instance customization wraps `DefaultDriver` and
+  customizes the returned DB. The bean is named by its entry alone; the family
+  table is shared by every dialect, so an instance name is unique across
+  dialects.
 
 ## Full reference
 

@@ -40,13 +40,13 @@ func init() {
 	)
 	// Register one SMTP mailer bean per entry under "${spring.mail}". The
 	// prefix names the implementation, so there is no `backend` discriminator:
-	// every entry is an instance. A gs.Module (rather than gs.Group) is used so
+	// every entry is an instance. A gs.Module is used so
 	// each instance's ctor can take the runtime alongside its config — the
 	// *Mailer bean owns the resilience executor, which the ctor builds while
 	// assembling the mailer and Destroy tears down — and to attach the
 	// file:line of this registration to the bean for diagnostics. There is no
 	// default singleton — select one by name (e.g. autowire:"notify").
-	gs.Module(gs.OnProperty("spring.mail"), func(r gs.BeanProvider, p flatten.Storage) error {
+	gs.Module(gs.OnProperty("spring.mail"), func(ctx context.Context, r gs.BeanProvider, p flatten.Storage) error {
 		return conf.BindEach(p, "${spring.mail}", func(name string, c Config) error {
 			r.Provide(newMailer,
 				gs.IndexArg(1, gs.ValueArg(name)),

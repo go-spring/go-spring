@@ -184,9 +184,7 @@ runs the refresh once and records the outcome — `config.refresh.total` by excl
 one log line for a fleet-wide event. Callers log only their backend events.
 
 ```go
-_ = conf.Refresh(ctx, func(ctx context.Context) error {
-	return gs.RefreshProperties(ctx)
-})
+_ = conf.Refresh(ctx, gs.RefreshProperties)
 ```
 
 `ctx` is the trigger's own context and the only carrier of identity: the fields

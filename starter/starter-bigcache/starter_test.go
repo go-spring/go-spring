@@ -18,7 +18,6 @@ package StarterBigCache
 
 import (
 	"context"
-	"strings"
 	"testing"
 
 	"go-spring.org/cloud/cache"
@@ -67,24 +66,6 @@ func TestInstanceWiring(t *testing.T) {
 			t.Fatalf("GetBytes through the façade = %q, %v; want \"v\", nil", b, err)
 		}
 	})
-}
-
-// TestOwnDriverMustBeNamed pins that an application's own Driver bean does not
-// displace the bundled default: the starter registers [DefaultDriver]
-// unconditionally, so with both in the container an entry that leaves
-// ${driver} empty is ambiguous and fails — naming the candidates — until the
-// entry says which one to use.
-func TestOwnDriverMustBeNamed(t *testing.T) {
-	err := gs.Configure(func(app gs.App) {
-		app.Property("spring.bigcache.hot.shards", "16")
-		app.Provide(func() Driver { return &recordingDriver{} }).Name("corp")
-	}).Validate()
-	if err == nil {
-		t.Fatal("expected an ambiguity error with two Driver beans and an empty ${driver}")
-	}
-	if !strings.Contains(err.Error(), "found 2 beans") {
-		t.Fatalf("expected the error to name the two candidates, got: %v", err)
-	}
 }
 
 // TestNamedDriverSelection pins the per-instance `${driver}` key: with more than

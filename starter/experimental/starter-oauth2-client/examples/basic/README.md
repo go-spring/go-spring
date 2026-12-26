@@ -1,20 +1,21 @@
-# starter-oauth2-client example
+# starter-oauth2-client basic example
 
-Demonstrates an OAuth2 client application: one provider (OIDC discovery) and
-two registrations — a confidential machine-to-machine client and a public
-client running authorization-code + PKCE. The example runs a discoverable
-stand-in authorization server (:9401) and a protected resource (:9402) inside
-its own process, so it needs no external identity provider.
+The smallest OAuth2 client walk-through: one provider (OIDC discovery) and two
+registrations — a confidential machine-to-machine client (`client_credentials`)
+and a public client running authorization_code + PKCE. The example runs a
+discoverable stand-in authorization server (:9401) and a protected resource
+(:9402) inside its own process, so it needs no external identity provider.
+
+Sibling examples cover the other topics: `../governance` (timeout/retry and
+breaker hot reload) and `../observability` (trace export, metrics and actuator
+probes).
 
 ## Features
 
 - **client_credentials**: `HTTPClient()` fetches the token on the first request, caches it and attaches the bearer header
 - **The standard seam**: the same bean injected as `oauth2.TokenSource`, with `Peek`/`Valid`/`Expiry` observation handles
-- **Declarative route auth**: `spring.http-client.secured.oauth2=downstream`, called through the standard `httpclt` seam with the token attached
 - **A composable authentication layer**: `Transport(next)` wrapped around a custom transport
 - **authorization_code + PKCE**: the public client's `BeginAuthorization` → callback state check → `Exchange` → `Refresh`
-- **resilience**: business calls retry transient 503s transparently (governance rules live-reloaded from files)
-- **observability**: actuator probes and Prometheus metrics; traces exported under the otel profile
 
 ## Manual verification
 
@@ -42,4 +43,4 @@ Press Ctrl+C to stop the service.
 ./check.sh
 ```
 
-`check.sh` runs the example and waits for its self-check; exit code 0 means it passed. It needs docker (the otel profile starts Jaeger).
+`check.sh` runs the example and waits for its self-check; exit code 0 means it passed.

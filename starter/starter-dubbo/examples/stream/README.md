@@ -88,8 +88,8 @@ GOWORK=off ./check.sh
 ```
 
 `check.sh` builds and runs the example through `scripts/smoke/lib.sh`. The example self-asserts all
-three modes with `smoke.Main` (server-stream order, client-stream sum, bidi echo, and the normal
-stream close) and prints `SMOKE OK`; `check.sh` requires that marker, then verifies that port 20000
+three modes with `smoke.Run` (server-stream order, client-stream sum, bidi echo, and the normal
+stream close) and prints `SMOKE OK`; `check.sh` requires a zero exit, then verifies that port 20000
 no longer accepts connections after the graceful exit. Exit code 0 means pass. No external service
 is needed.
 

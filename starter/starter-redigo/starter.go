@@ -26,6 +26,8 @@
 package StarterRedigo
 
 import (
+	"context"
+
 	"go-spring.org/cloud/actuator/health"
 	"go-spring.org/cloud/cache"
 	"go-spring.org/cloud/governance/dataplane/outbound"
@@ -58,11 +60,10 @@ func init() {
 	// is redigo. The prefix is the CAPABILITY: callers inject the neutral
 	// cloud/redis Client, so the implementation is a value of the entry and a
 	// second redis backend could share this table. conf.BindByBackend scans the
-	// table first and binds ONLY the claimed subtrees. A gs.Module (rather than
-	// gs.Group) is used so each instance's pool bean can be paired with a
+	// table first and binds ONLY the claimed subtrees. A gs.Module is used so each instance's pool bean can be paired with a
 	// health.Indicator registered under the same name — and to attach the
 	// file:line of this registration to the bean for diagnostics.
-	gs.Module(gs.OnProperty("spring.redis"), func(r gs.BeanProvider, p flatten.Storage) error {
+	gs.Module(gs.OnProperty("spring.redis"), func(ctx context.Context, r gs.BeanProvider, p flatten.Storage) error {
 		claimed, err := conf.BindByBackend[Config](p, "${spring.redis}", "redigo")
 		if err != nil {
 			return err

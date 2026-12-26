@@ -47,11 +47,8 @@ type nacosRegistry struct {
 // newNacosRegistry returns a registry writing through client (the shared
 // center client; the server was already probed when client was built) with
 // c's group/cluster. It does NOT close client — the owner (nacosCenter) does.
-func newNacosRegistry(c NacosConfig, client namingClient, obs registration.Observer) (*nacosRegistry, error) {
-	if client == nil {
-		return nil, errutil.Explain(nil, "discovery-nacos: nil naming client")
-	}
-	return &nacosRegistry{client: client, group: c.Group, cluster: c.Cluster, obs: obs}, nil
+func newNacosRegistry(c NacosConfig, client namingClient, obs registration.Observer) *nacosRegistry {
+	return &nacosRegistry{client: client, group: c.Group, cluster: c.Cluster, obs: obs}
 }
 
 // normalizeWeight clamps a misconfigured negative weight to 1 at write time.

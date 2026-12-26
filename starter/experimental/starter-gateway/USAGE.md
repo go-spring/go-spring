@@ -256,7 +256,7 @@ Bean-backed tokens (resolved from the injected `Wrappers` map, NOT the registry)
 | Token | Behavior |
 |-------|----------|
 | `jwt-auth(beanName)` | A `FilterWrapper` bean exported under `beanName` wins (`beanName.Wrap`); otherwise the `security.TokenValidator` bean named `beanName` is looked up and the gateway builds required bearer authentication around it (missing → 401 bare challenge; rejected → 401 `invalid_token`; verified identity attached to the gateway-side context). Exactly one non-empty arg. Unknown name → compile error naming both accepted shapes. |
-| `lua(beanName)` | Same seam, for starter-lua-filter's Filter. |
+| `lua(beanName)` | Same seam, for a `luafilter.Filter` built with `luafilter.New(script)` (a plain library in this module). |
 
 Extension seams:
 

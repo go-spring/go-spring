@@ -44,7 +44,7 @@ func TestEmptyObserverSkipsReports(t *testing.T) {
 		tr.Available(context.Background(), eps("a", "b"))
 		assert.That(t, suspended(tr, "a")).False()
 
-		tr.Close()
+		tr.Close(context.Background())
 	})
 }
 
@@ -128,19 +128,19 @@ func TestTrackerWarnsOnceWhenEjectionBudgetIsZero(t *testing.T) {
 	assert.That(t, small.warnedNoBudget).True()
 	small.Available(ctx, eps("a", "b", "c"))
 	assert.That(t, small.warnedNoBudget).True() // still one report
-	small.Close()
+	small.Close(context.Background())
 
 	large, err := NewTracker("svc", TrackerConfig{RequestThreshold: 1}, emptyObserver{})
 	assert.That(t, err).Nil()
 	large.Available(ctx, eps("a", "b", "c", "d", "e", "f", "g", "h", "i", "j"))
 	assert.That(t, large.warnedNoBudget).False()
-	large.Close()
+	large.Close(context.Background())
 
 	disabled, err := NewTracker("svc", TrackerConfig{RequestThreshold: -1, DialThreshold: -1}, emptyObserver{})
 	assert.That(t, err).Nil()
 	disabled.Available(ctx, eps("a", "b", "c"))
 	assert.That(t, disabled.warnedNoBudget).False()
-	disabled.Close()
+	disabled.Close(context.Background())
 }
 
 // TestTrackerNeverSuspendsOnAnswerErrors pins the AnswerError contract on the
@@ -238,7 +238,7 @@ func TestTrackerSuccessLeavesNoState(t *testing.T) {
 func TestTrackerRecordAfterCloseIsDropped(t *testing.T) {
 	tr, err := NewTracker("svc", TrackerConfig{RequestThreshold: 1, SuspendDuration: time.Minute}, emptyObserver{})
 	assert.That(t, err).Nil()
-	tr.Close()
+	tr.Close(context.Background())
 
 	// An in-flight request of a retired generation settles late: it must not
 	// recreate state (and a gauge count nothing will ever return).
@@ -254,7 +254,7 @@ func TestTrackerCloseDropsState(t *testing.T) {
 	tr.Record(context.Background(), ep("a"), errors.New("boom"))
 	assert.Number(t, tr.suspendedCountLocked()).Equal(1)
 
-	tr.Close()
+	tr.Close(context.Background())
 
 	assert.Number(t, tr.suspendedCountLocked()).Equal(0)
 	assert.Number(t, len(tr.states)).Equal(0)

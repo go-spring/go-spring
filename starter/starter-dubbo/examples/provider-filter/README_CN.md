@@ -69,5 +69,5 @@ dubbo:
 ```
 
 `check.sh` 通过 `scripts/smoke/lib.sh` 构建并运行示例。示例调用 `Echo`，同时断言响应和 filter 的记录，
-最后打印 `SMOKE OK`；`check.sh` 要求这个 marker，然后确认优雅退出后 20002 端口不再接受连接。退出码 0
+最后打印 `SMOKE OK`；`check.sh` 要求退出码为 0，然后确认优雅退出后 20002 端口不再接受连接。退出码 0
 表示通过。不需要任何外部服务。

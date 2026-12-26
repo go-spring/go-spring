@@ -17,11 +17,11 @@
 package StarterAsynq
 
 import (
+	"context"
+
 	"github.com/hibiken/asynq"
 	"go-spring.org/cloud/actuator/health"
 	"go-spring.org/cloud/governance/dataplane/outbound"
-	observability "go-spring.org/cloud/governance/dataplane/outbound/observe"
-	"go-spring.org/log"
 	"go-spring.org/spring/conf"
 	"go-spring.org/spring/gs"
 	"go-spring.org/spring/starter"
@@ -48,13 +48,12 @@ func init() {
 	// worker Server bean is additionally wired when server.enabled is true
 	// (default off — a long-running worker is an opt-in, per the starter
 	// conventions).
-	gs.Module(gs.OnProperty("spring.asynq"), func(r gs.BeanProvider, p flatten.Storage) error {
+	gs.Module(gs.OnProperty("spring.asynq"), func(ctx context.Context, r gs.BeanProvider, p flatten.Storage) error {
 		// `default-driver` is the one family-level key beside the entries: hidden
 		// from the binder through this Storage view, it reaches the entries as
-		// the `driver` tag's default. `${spring.asynq:=}`: a baseline that sets it
-		// for every app must not fail the apps that have no entry at all.
+		// the `driver` tag's default.
 		p = flatten.WithoutMapKeys(p, "spring.asynq", []string{"default-driver"})
-		return conf.BindEach(p, "${spring.asynq:=}", func(name string, c Config) error {
+		return conf.BindEach(p, "${spring.asynq}", func(name string, c Config) error {
 			// The Driver param (index 2) is selected by the entry's ${driver} key:
 			// unset → the single Driver bean (an error when more than one is
 			// registered — then name the one to use); set → that bean name, and
@@ -79,13 +78,13 @@ func init() {
 			// Health indicator probes Redis via a fresh inspector round trip,
 			// unless the user disabled it (health=false).
 			if c.Health {
-				r.Provide(func(d Driver) (*health.Indicator, error) {
-					connOpt, err := d.RedisConnOpt(log.RootFields(), c)
+				r.Provide(func(ctx *gs.ContextProvider, d Driver) (*health.Indicator, error) {
+					connOpt, err := d.RedisConnOpt(ctx.Context, c)
 					if err != nil {
 						return nil, err
 					}
 					return NewClientHealth(name, connOpt), nil
-				}, gs.IndexArg(0, gs.TagArg(c.Driver))).Name("asynq:" + name)
+				}, gs.IndexArg(1, gs.TagArg(c.Driver))).Name("asynq:" + name)
 			}
 			return nil
 		})
@@ -94,21 +93,19 @@ func init() {
 
 // newClient builds the producer Client bean through the supplied Driver. The
 // client is assembled complete in one step: the Driver resolves the RedisConnOpt,
-// and [NewClient] fixes the identity and applies the params bundle it is
-// handed (mgr, inj). There is no Init hook — building the Client and
-// initializing it are the same act.
+// and [NewClient] fixes the identity and builds the governance executor from the
+// runtime. There is no Init hook — building the Client and initializing it are
+// the same act.
 //
-// mgr is required (blank-imported governance); a standalone, non-gs caller
-// passes a fresh manager, which is exactly "governance off". The resilience
-// manager is required — the container supplies it via the runtime —
-// so a bundle carrying none is a construction error, never a graceful
-// downgrade.
-func newClient(ctx *gs.ContextProvider, c Config, d Driver, runtime *outbound.Runtime, obsFactory observability.Metrics) (*Client, error) {
+// The runtime is required: the container supplies it, and [NewClient] reads the
+// resilience authority and traffic convention off it — a runtime without them
+// fails at construction, never a graceful downgrade.
+func newClient(ctx *gs.ContextProvider, c Config, d Driver, runtime *outbound.Runtime) (*Client, error) {
 	connOpt, err := d.RedisConnOpt(ctx.Context, c)
 	if err != nil {
 		return nil, err
 	}
-	return NewClient(connOpt, c.Addr, runtime.Traffic, obsFactory), nil
+	return NewClient(connOpt, c.Addr, c.TimeoutRetry, runtime), nil
 }
 
 // NewServer builds the worker Server bean. The asynq server is constructed here

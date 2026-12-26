@@ -27,7 +27,6 @@ import (
 
 	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/cloud/smoke"
-	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	StarterGoZeroZRPC "go-spring.org/starter-go-zero/zrpc"
 	"go-spring.org/starter-go-zero/zrpc/helloworld"
@@ -104,20 +103,22 @@ func (s *greetingService) Greet(_ context.Context, req *wrapperspb.StringValue) 
 }
 
 func main() {
-	smoke.Main(func() {
-		time.Sleep(500 * time.Millisecond)
-		runTest()
-	}, "grpcurl -plaintext localhost:8081 grpc.health.v1.Health/Check")
+	smoke.Run(runTest, "grpcurl -plaintext localhost:8081 grpc.health.v1.Health/Check")
 }
 
-// runTest drives the server on 8081. fail exits non-zero.
-func runTest() {
-	conn := dial("127.0.0.1:8081")
+// runTest drives the server; fail exits non-zero.
+//
+// The parameter is what the self-test is given: the address the
+// spring.go-zero-zrpc entry listens on.
+func runTest(ctx context.Context, ts *struct {
+	Addr string `value:"${spring.go-zero-zrpc.addr}"`
+}) {
+	conn := dial(ts.Addr)
 	defer func() { _ = conn.Close() }()
 
 	// The Server bean installed the unary interceptor, which stamps x-instance
 	// on every reply.
-	got, md := callGreet(conn, "world")
+	got, md := callGreet(ctx, conn, "world")
 	fmt.Printf("Response: %s (x-instance=%s)\n", got.GetValue(), md.Get("x-instance"))
 	if got.GetValue() != "Hi, world" {
 		smoke.Fail("unexpected greeting: got %q", got.GetValue())
@@ -127,7 +128,7 @@ func runTest() {
 	}
 
 	// The native health service is on because the config file sets Health.
-	ctx, cancel := context.WithTimeout(log.RootFields(), 3*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
 	healthResp, err := grpc_health_v1.NewHealthClient(conn).Check(ctx, &grpc_health_v1.HealthCheckRequest{})
 	if err != nil {
@@ -139,10 +140,10 @@ func runTest() {
 	}
 
 	// Business errors travel as gRPC status codes.
-	if _, err := callGreetErr(conn, ""); status.Code(err) != codes.InvalidArgument {
+	if _, err := callGreetErr(ctx, conn, ""); status.Code(err) != codes.InvalidArgument {
 		smoke.Fail("empty name: got %v, want codes.InvalidArgument", err)
 	}
-	if _, err := callGreetErr(conn, "refuse"); status.Code(err) != codes.FailedPrecondition {
+	if _, err := callGreetErr(ctx, conn, "refuse"); status.Code(err) != codes.FailedPrecondition {
 		smoke.Fail("refuse: got %v, want codes.FailedPrecondition", err)
 	}
 	fmt.Println("business errors arrived as gRPC status codes")
@@ -156,8 +157,8 @@ func dial(addr string) *grpc.ClientConn {
 	return conn
 }
 
-func callGreet(conn *grpc.ClientConn, name string) (*wrapperspb.StringValue, metadata.MD) {
-	ctx, cancel := context.WithTimeout(log.RootFields(), 3*time.Second)
+func callGreet(ctx context.Context, conn *grpc.ClientConn, name string) (*wrapperspb.StringValue, metadata.MD) {
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
 	var md metadata.MD
 	resp := new(wrapperspb.StringValue)
@@ -167,8 +168,8 @@ func callGreet(conn *grpc.ClientConn, name string) (*wrapperspb.StringValue, met
 	return resp, md
 }
 
-func callGreetErr(conn *grpc.ClientConn, name string) (*wrapperspb.StringValue, error) {
-	ctx, cancel := context.WithTimeout(log.RootFields(), 3*time.Second)
+func callGreetErr(ctx context.Context, conn *grpc.ClientConn, name string) (*wrapperspb.StringValue, error) {
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
 	resp := new(wrapperspb.StringValue)
 	return resp, conn.Invoke(ctx, helloworld.Method, wrapperspb.String(name), resp)

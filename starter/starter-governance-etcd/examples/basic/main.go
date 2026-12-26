@@ -24,10 +24,6 @@ package main
 import (
 	"context"
 	"fmt"
-	"os"
-	"path/filepath"
-	"runtime"
-	"syscall"
 	"time"
 
 	"go-spring.org/cloud/discovery"
@@ -38,7 +34,6 @@ import (
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	_ "go-spring.org/starter-governance-etcd"
-	"go-spring.org/stdlib/errutil"
 	clientv3 "go.etcd.io/etcd/client/v3"
 )
 
@@ -60,38 +55,15 @@ type demo struct {
 }
 
 func main() {
-	demoBean := gs.Provide(&demo{}).As[gs.Rooter]()
+	gs.Provide(&demo{}).As[gs.Rooter]()
 
 	// Seed the key BEFORE the container starts: the source's construction does
 	// an initial Get, so a missing key would fail startup by design.
 	if err := publish(rulesV1); err != nil {
-		log.Error(log.RootFields(log.String("key", etcdKey)), log.TagAppDef, err, "seed rules failed")
-		os.Exit(1)
+		smoke.Fail("seed rules failed: key=%v, err=%v", etcdKey, err)
 	}
 
-	smoke.Main(func() {
-		// Give the source a second to finish seeding its snapshot. The runtime
-		// is injected by the container, so the bean is read and the chain built
-		// only once the application has started. The selection
-		// has no OnChanged hook, so polling is the observable: print it every
-		// second, which is what a -manual run watches.
-		time.Sleep(time.Second)
-		demo := demoBean.Interface().(*demo)
-		chain, err := selectionChain(demo.Center)
-		if err != nil {
-			log.Error(log.RootFields(log.String("key", etcdKey)), log.TagAppDef, err, "build selection chain failed")
-			os.Exit(1)
-		}
-		go func() {
-			tk := time.NewTicker(time.Second)
-			defer tk.Stop()
-			for range tk.C {
-				fmt.Printf("balancer: %s\n", chain.Selection().Balancer)
-			}
-		}()
-
-		runTest(chain)
-	}, fmt.Sprintf("the app prints the resolved selection every second; publish a new document to %s (see README) and watch it flip", etcdKey))
+	smoke.Run(runTest, fmt.Sprintf("the app prints the resolved selection every second; publish a new document to %s (see README) and watch it flip", etcdKey))
 }
 
 // selectionChain builds the demo service's selection chain once. The manager
@@ -105,42 +77,32 @@ func selectionChain(center *outbound.Runtime) (*govlb.Chain, error) {
 }
 
 // runTest self-asserts the push chain: the cold-loaded round-robin selection,
-// then least-conn after publishing v2. It polls the one chain main built: a
-// service maps to one chain.
-func runTest(chain *govlb.Chain) {
-	ctx := log.RootFields(log.String("key", etcdKey))
+// then least-conn after publishing v2. The selection has no OnChanged hook,
+// so the test polls the chain it built.
+func runTest(ctx context.Context, ts *struct {
+	Center *outbound.Runtime `autowire:""`
+}) {
+	chain, err := selectionChain(ts.Center)
+	if err != nil {
+		smoke.Fail("build selection chain failed: %v", err)
+	}
 
 	// Cold load: the seeded document is already in effect.
 	got := chain.Selection().Balancer
 	if got != loadbalance.RoundRobin {
-		err := errutil.Explain(nil, "cold-load mismatch: balancer=%q, want %q", got, loadbalance.RoundRobin)
-		log.Error(ctx, log.TagAppDef, err, "cold-load mismatch")
-		os.Exit(1)
+		smoke.Fail("cold-load mismatch: balancer=%q, want %q", got, loadbalance.RoundRobin)
 	}
 	fmt.Println("cold-load OK: balancer is", got)
 
 	// Hot push: publish v2, then poll until the center applies it.
 	if err := publish(rulesV2); err != nil {
-		log.Error(ctx, log.TagAppDef, err, "publish rules failed")
-		os.Exit(1)
+		smoke.Fail("publish rules failed: %v", err)
 	}
-	deadline := time.Now().Add(15 * time.Second)
-	tk := time.NewTicker(200 * time.Millisecond)
-	defer tk.Stop()
-	for range tk.C {
-		got = chain.Selection().Balancer
-		fmt.Printf("balancer: %s\n", got)
-		if got == loadbalance.LeastConn {
-			fmt.Println("rule push observed: balancer is now", got)
-			_ = syscall.Kill(os.Getpid(), syscall.SIGTERM)
-			return
-		}
-		if time.Now().After(deadline) {
-			err := errutil.Explain(nil, "rule push timeout: balancer=%q", got)
-			log.Error(ctx, log.TagAppDef, err, "rule push timeout")
-			os.Exit(1)
-		}
-	}
+	smoke.Until(func() bool {
+		return chain.Selection().Balancer == loadbalance.LeastConn
+	}, 15*time.Second, "rule push to least_conn")
+	got = chain.Selection().Balancer
+	fmt.Println("rule push observed: balancer is now", got)
 }
 
 // publish writes the rules document to the watched etcd key.
@@ -157,25 +119,4 @@ func publish(doc string) error {
 	defer cancel()
 	_, err = cli.Put(ctx, etcdKey, doc)
 	return err
-}
-
-// init sets the working directory of the application to the directory
-// where this source file resides.
-// This ensures that any relative file operations are based on the source file location,
-// not the process launch path.
-func init() {
-	var execDir string
-	_, filename, _, ok := runtime.Caller(0)
-	if ok {
-		execDir = filepath.Dir(filename)
-	}
-	err := os.Chdir(execDir)
-	if err != nil {
-		panic(err)
-	}
-	workDir, err := os.Getwd()
-	if err != nil {
-		panic(err)
-	}
-	fmt.Println(workDir)
 }

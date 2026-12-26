@@ -129,18 +129,18 @@ func (c *Consumer) Run(ctx context.Context, sig gs.ReadySignal) error {
 				c.traceMiddleware(nm),
 				observe,
 			)
-			if herr := deliver(log.RootFields()); herr != nil {
+			if herr := deliver(loopCtx); herr != nil {
 				var ref *inbound.Refusal
 				if errors.As(herr, &ref) {
 					// A governance refusal is not a handler failure. Core NATS
 					// has no application-level nack, so the message is dropped;
 					// say so rather than reporting a handler bug.
-					log.Warn(log.RootFields(), log.TagAppDef,
+					log.Warn(loopCtx, log.TagAppDef,
 						"nats consume refused by governance, message dropped",
 						log.String("topic", topic), log.String("verdict", ref.Verdict().String()))
 					return
 				}
-				log.Error(log.RootFields(), log.TagAppDef, herr,
+				log.Error(loopCtx, log.TagAppDef, herr,
 					"nats consumer handler failed", log.String("topic", topic))
 			}
 		})

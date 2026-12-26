@@ -32,7 +32,6 @@ import (
 	"github.com/go-kratos/kratos/v2/registry"
 	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/cloud/smoke"
-	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	StarterKratosGRPC "go-spring.org/starter-kratos/grpc"
 	clientv3 "go.etcd.io/etcd/client/v3"
@@ -115,13 +114,15 @@ var greetDesc = grpc.ServiceDesc{
 }
 
 func main() {
-	smoke.Main(func() {
-		runTest()
-	}, "grpcurl -plaintext -d '{}' 127.0.0.1:18141 naming.Greet/Greet")
+	smoke.Run(runTest, "grpcurl -plaintext -d '{}' 127.0.0.1:18141 naming.Greet/Greet")
 }
 
-func runTest() {
-	cli, err := clientv3.New(clientv3.Config{Endpoints: []string{"127.0.0.1:2379"}})
+// The parameter is what the self-test is given: the etcd address the Server
+// bean publishes into, which the test's own etcd client dials.
+func runTest(ctx context.Context, ts *struct {
+	EtcdAddr string `value:"${kratos.naming.etcd}"`
+}) {
+	cli, err := clientv3.New(clientv3.Config{Endpoints: []string{ts.EtcdAddr}})
 	if err != nil {
 		smoke.Fail("create etcd client: %v", err)
 	}
@@ -131,7 +132,7 @@ func runTest() {
 	// The app registers after its server starts; wait for the discovery entry.
 	var inst *registry.ServiceInstance
 	smoke.Retry(func() error {
-		ctx, cancel := context.WithTimeout(log.RootFields(), 2*time.Second)
+		ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
 		insts, err := discovery.GetService(ctx, name)
 		cancel()
 		if err != nil {
@@ -158,18 +159,11 @@ func runTest() {
 	defer conn.Close()
 
 	resp := new(wrapperspb.StringValue)
-	for start := time.Now(); ; {
-		ctx, cancel := context.WithTimeout(log.RootFields(), 2*time.Second)
-		err = conn.Invoke(ctx, method, &wrapperspb.StringValue{}, resp)
-		cancel()
-		if err == nil || time.Since(start) > 5*time.Second {
-			break
-		}
-		time.Sleep(50 * time.Millisecond)
-	}
-	if err != nil {
-		smoke.Fail("call discovered endpoint %s: %v", u.Host, err)
-	}
+	smoke.Retry(func() error {
+		callCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
+		defer cancel()
+		return conn.Invoke(callCtx, method, &wrapperspb.StringValue{}, resp)
+	}, 5*time.Second, "call "+u.Host)
 	if resp.GetValue() != "hello from etcd" {
 		smoke.Fail("reply: got %q", resp.GetValue())
 	}

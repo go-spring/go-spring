@@ -25,7 +25,6 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
-	"time"
 
 	"github.com/gogf/gf/v2/net/ghttp"
 	"go-spring.org/cloud/governance/dataplane/inbound"
@@ -76,22 +75,22 @@ func cors(r *ghttp.Request) {
 	r.Middleware.Next()
 }
 
+// addr is the spring.goframe-http.api entry's address. It stays a constant
+// because it is also used after smoke.Run returns, where the test
+// parameter is no longer available.
 const (
 	addr = "127.0.0.1:18082"
 	base = "http://" + addr
 )
 
 func main() {
-	smoke.Main(func() {
-		smoke.WaitReady(base, 5*time.Second)
-		runTest()
-	}, "curl -i http://127.0.0.1:18082/hello && curl -i http://127.0.0.1:18082/panic")
+	smoke.Run(runTest, "curl -i http://127.0.0.1:18082/hello && curl -i http://127.0.0.1:18082/panic")
 
 	smoke.AssertPortClosed(addr)
 	fmt.Println("listener is closed after shutdown")
 }
 
-func runTest() {
+func runTest(ctx context.Context) {
 	resp := smoke.Get(base+"/hello").
 		AssertStatus(http.StatusOK).
 		AssertBody("Hello, middleware!").

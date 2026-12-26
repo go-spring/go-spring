@@ -37,6 +37,7 @@ import (
 	"go-spring.org/spring/gs"
 	"go-spring.org/starter-rabbitmq/common"
 	"go-spring.org/stdlib/errutil"
+	"go-spring.org/stdlib/timeutil"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/propagation"
 )
@@ -143,7 +144,7 @@ func (c *Consumer) Run(ctx context.Context, sig gs.ReadySignal) error {
 		c.wg.Add(1)
 		c.channels = append(c.channels, ch)
 		c.mu.Unlock()
-		go c.consumeLoop(topic, deliveries)
+		go c.consumeLoop(loopCtx, topic, deliveries)
 	}
 	log.Info(ctx, log.TagAppDef, "rabbitmq consumer started", log.Strings("topics", c.topics))
 
@@ -153,14 +154,16 @@ func (c *Consumer) Run(ctx context.Context, sig gs.ReadySignal) error {
 
 // consumeLoop drains one queue's deliveries: a handler error (or a governance
 // refusal) nacks with requeue so the broker redelivers; success acks.
-func (c *Consumer) consumeLoop(queue string, deliveries <-chan amqp.Delivery) {
+func (c *Consumer) consumeLoop(loopCtx context.Context, queue string, deliveries <-chan amqp.Delivery) {
 	defer c.wg.Done()
 	for d := range deliveries {
-		// Extract the upstream W3C trace into a fresh ctx first, then declare the
+		// Extract the upstream W3C trace onto the loop's ctx, then declare the
 		// consume's identity, so the executor's consumer span nests under the
 		// producer's rather than starting a new trace root. The load-test marker
 		// the producer put in the AMQP headers is re-entered into the same ctx.
-		msgCtx := extractW3C(log.RootFields(), &d)
+		// Deriving from loopCtx is what stops a handler still running when the
+		// consumer is stopped.
+		msgCtx := extractW3C(loopCtx, &d)
 		msgCtx = c.prop.Extract(msgCtx, tableCarrier(d.Headers))
 		herr := inbound.Chain(
 			func(processCtx context.Context) error {
@@ -177,7 +180,11 @@ func (c *Consumer) consumeLoop(queue string, deliveries <-chan amqp.Delivery) {
 				// backpressure), then requeue.
 				log.Warn(msgCtx, log.TagAppDef, "rabbitmq consume refused by governance, retrying later",
 					log.String("queue", queue), log.String("verdict", ref.Verdict().String()))
-				time.Sleep(refusalDelay(ref))
+				if !timeutil.Sleep(loopCtx, refusalDelay(ref)) {
+					// Stopped while waiting: the delivery stays unacked and is
+					// requeued when the channel closes.
+					return
+				}
 				if err := d.Nack(false, true); err != nil {
 					log.Warn(msgCtx, log.TagAppDef, "rabbitmq: nack failed, message may be redelivered", log.String("queue", queue), log.Err(err))
 				}

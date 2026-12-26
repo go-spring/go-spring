@@ -28,7 +28,6 @@ import (
 	"net/http"
 	"reflect"
 	"strings"
-	"time"
 
 	"github.com/cloudwego/hertz/pkg/app"
 	"github.com/cloudwego/hertz/pkg/app/server/binding"
@@ -164,17 +163,19 @@ func wireName(req any, field string) string {
 }
 
 func main() {
-	smoke.Main(func() {
-		smoke.WaitReady(appBase, 5*time.Second)
-		runTest()
-	}, "curl -i -X POST -d '{\"item\":\"book\",\"count\":2}' http://127.0.0.1:8054/orders ; curl -i -X POST -d '{\"count\":2}' http://127.0.0.1:8054/orders")
+	smoke.Run(runTest, "curl -i -X POST -d '{\"item\":\"book\",\"count\":2}' http://127.0.0.1:8054/orders ; curl -i -X POST -d '{\"count\":2}' http://127.0.0.1:8054/orders")
 }
-
-const appBase = "http://127.0.0.1:8054"
 
 // runTest asserts every validation case from the outside; a wrong answer
 // exits non-zero.
-func runTest() {
+//
+// It is given the address spring.hertz.api listens on.
+func runTest(ctx context.Context, ts *struct {
+	Addr string `value:"${spring.hertz.api.addr}"`
+}) {
+	appBase := "http://" + ts.Addr
+	order := func(body string) smoke.Resp { return smoke.Post(appBase+"/orders", "application/json", body) }
+
 	// A valid order passes both the decoder and the rules.
 	order(`{"item":"book","count":2}`).AssertStatus(http.StatusOK).
 		AssertBody(`{"count":2,"item":"book","order_id":"ord-book"}`)
@@ -194,13 +195,10 @@ func runTest() {
 	// missing name on the query route → 400 naming name.
 	assertNames(smoke.Get(appBase+"/greet").AssertStatus(http.StatusBadRequest), "name")
 	smoke.Get(appBase + "/greet?name=world").AssertStatus(http.StatusOK).AssertBody(`{"message":"Hi, world"}`)
-
 }
 
-// order posts body to /orders.
-func order(body string) smoke.Resp {
-	return smoke.Post(appBase+"/orders", "application/json", body)
-}
+// assertNames checks that the 400 body is the validation shape and that field
+// is among the fields it names.
 
 // assertNames checks that the 400 body is the validation shape and that field
 // is among the fields it names.

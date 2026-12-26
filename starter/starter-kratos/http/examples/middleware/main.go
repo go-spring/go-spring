@@ -39,18 +39,10 @@ import (
 	StarterKratosHTTP "go-spring.org/starter-kratos/http"
 )
 
-const (
-	apiAddr   = "127.0.0.1:18211"
-	adminAddr = "127.0.0.1:18212"
-)
-
 func init() {
 	// A shared recorder stands in for a real registry: each Server hands it to NewInstance as
 	// a native kratos.Option, so both kratos.Apps register into it on start.
-	gs.Provide(func() *recorder {
-		recorderBean = &recorder{}
-		return recorderBean
-	})
+	gs.Provide(func() *recorder { return &recorder{} })
 	gs.Provide(func(rec *recorder) StarterKratosHTTP.Server { return &apiServer{rec} }).Name("api")
 	gs.Provide(func(rec *recorder) StarterKratosHTTP.Server { return &adminServer{rec} }).Name("admin")
 }
@@ -109,8 +101,6 @@ func whoami(tag string) khttp.HandlerFunc {
 
 // recorder is an in-memory registry.Registrar that records registrations so the
 // self-test can observe that the registrar option was wired into both apps.
-var recorderBean *recorder
-
 type recorder struct {
 	mu    sync.Mutex
 	names []string
@@ -134,18 +124,21 @@ func (r *recorder) count() int {
 }
 
 func main() {
-	smoke.Main(func() {
-		runTest()
-	}, "curl -i http://127.0.0.1:18211/whoami ; curl -i http://127.0.0.1:18212/whoami")
+	smoke.Run(runTest, "curl -i http://127.0.0.1:18211/whoami ; curl -i http://127.0.0.1:18212/whoami")
 }
 
-func runTest() {
-	smoke.WaitReady("http://"+apiAddr, 8*time.Second)
-	smoke.WaitReady("http://"+adminAddr, 8*time.Second)
-	assertWhoami(apiAddr, "api")
-	assertWhoami(adminAddr, "admin")
+// The parameter is what the self-test is given: the addresses of the
+// spring.kratos-http.api and spring.kratos-http.admin entries, and the
+// recorder both kratos.Apps register into.
+func runTest(ctx context.Context, ts *struct {
+	APIAddr   string    `value:"${spring.kratos-http.api.addr}"`
+	AdminAddr string    `value:"${spring.kratos-http.admin.addr}"`
+	Recorder  *recorder `autowire:""`
+}) {
+	assertWhoami(ts.APIAddr, "api")
+	assertWhoami(ts.AdminAddr, "admin")
 
-	smoke.Until(func() bool { return recorderBean.count() >= 2 }, 8*time.Second, "registrar to record 2 instances")
+	smoke.Until(func() bool { return ts.Recorder.count() >= 2 }, 8*time.Second, "registrar to record 2 instances")
 	fmt.Println("registrar recorded 2 instances")
 
 }

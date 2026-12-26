@@ -82,7 +82,7 @@ func init() {
 		starter.Claims("${spring.transaction.seata.datasource}", ""),
 		starter.Config[Config](),
 	)
-	gs.Module(gs.OnProperty("spring.transaction.seata.datasource"), func(r gs.BeanProvider, p flatten.Storage) error {
+	gs.Module(gs.OnProperty("spring.transaction.seata.datasource"), func(ctx context.Context, r gs.BeanProvider, p flatten.Storage) error {
 		// One datasource per entry; the starter's prefix already names the
 		// mode, so every entry is an instance and no backend discriminator is
 		// needed.

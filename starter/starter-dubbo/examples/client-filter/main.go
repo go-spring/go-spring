@@ -25,20 +25,15 @@
 // reference is dialed, which is the timing a consumer filter needs: dubbo-go
 // builds the reference filter chain during Dial.
 //
-// The runner asserts both the reply and the filter's record, then stops the
-// process so check.sh can verify a graceful exit. No registry is involved: the
-// reference dials 127.0.0.1:20007 directly.
+// The test asserts both the reply and the filter's record, then returns, which
+// stops the process so check.sh can verify a graceful exit. No registry is
+// involved: the reference dials 127.0.0.1:20007 directly.
 package main
 
 import (
 	"context"
 	"fmt"
-	"net"
-	"os"
-	"path/filepath"
-	"runtime"
 	"sync"
-	"syscall"
 	"time"
 
 	"dubbo.apache.org/dubbo-go/v3/client"
@@ -62,8 +57,8 @@ const (
 	filterName = "gate"
 )
 
-// gate is the bean the filter is built from. The runner reads the same object
-// the filter mutated, so a filter that never ran fails the assertion.
+// gate is the bean the filter is built from. The test reads the same object the
+// filter mutated, so a filter that never ran fails the assertion.
 type gate struct {
 	mu      sync.Mutex
 	calls   int
@@ -99,11 +94,9 @@ func (f *gateFilter) OnResponse(ctx context.Context, res result.Result, invoker 
 }
 
 // filterSetup is a marker bean: building it registers the filter extension,
-// and EchoService depends on it, so registration always happens before the
+// and the smoke test depends on it, so registration always happens before the
 // reference is dialed.
 type filterSetup struct{}
-
-var gateBean = &gate{}
 
 // EchoProvider is the served classic-Dubbo implementation.
 type EchoProvider struct{}
@@ -115,110 +108,38 @@ func (p *EchoProvider) Echo(_ context.Context, name string) (string, error) {
 // Reference pins the exported interface name.
 func (p *EchoProvider) Reference() string { return echoInterface }
 
-// EchoService is the typed reference. It depends on *client.Client (the
-// starter's bean) and on *filterSetup, so the consumer filter exists before the
-// reference is dialed.
-//
-// Dial is deferred to Connect, which the runner calls once the application is
-// serving: a direct-URL reference connects during Dial, and dialing before the
-// in-process server listens makes dubbo-go build an invoker chain over a nil
-// invoker. Registry-backed references do not have this constraint.
-type EchoService struct {
-	cli  *client.Client
-	mu   sync.Mutex
-	conn *client.Connection
-}
+// runTest dials the reference once the application is serving, calls it once
+// and asserts both the reply and the filter's record.
+func runTest(ctx context.Context, ts *struct {
+	Cli  *client.Client `autowire:""`
+	Gate *gate          `autowire:"gate"`
+	// Depending on the setup bean is what orders the test after it: building
+	// that bean is what registers the filter.
+	Setup *filterSetup `autowire:""`
+}) {
 
-func NewEchoService(cli *client.Client, _ *filterSetup) *EchoService {
-	return &EchoService{cli: cli}
-}
-
-// Connect dials the reference once. Later calls reuse the connection.
-func (s *EchoService) Connect() error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.conn != nil {
-		return nil
-	}
-	conn, err := s.cli.Dial(echoInterface,
+	// The provider is served by this same process. A direct-URL Dial connects
+	// immediately, and dubbo-go cannot build an invoker chain before the
+	// listener exists, so wait for the listener, then dial once.
+	smoke.WaitPort(addr, 30*time.Second)
+	conn, err := ts.Cli.Dial(echoInterface,
 		client.WithURL("dubbo://"+addr),
 		client.WithProtocolDubbo(),
 	)
 	if err != nil {
-		return err
-	}
-	s.conn = conn
-	return nil
-}
-
-func (s *EchoService) Echo(ctx context.Context, name string) (string, error) {
-	var reply string
-	if err := s.conn.CallUnary(ctx, []any{name}, &reply, "Echo"); err != nil {
-		return "", err
-	}
-	return reply, nil
-}
-
-// Consumer is the runner: it calls the reference once the application is
-// serving, asserts the reply and the filter's record, and stops the process.
-type Consumer struct {
-	svc  *EchoService
-	gate *gate
-}
-
-func NewConsumer(svc *EchoService, g *gate) *Consumer {
-	return &Consumer{svc: svc, gate: g}
-}
-
-// Run runs once every bean is wired, but the check must run in the background:
-// the server this process serves starts only after startup completes, and a
-// runner that blocks here would fail startup. The goroutine waits for the
-// listener, then sends SIGTERM on success — which is why it also needs the
-// signal handler gs installs after startup.
-func (c *Consumer) Run(ctx context.Context) error {
-	go c.check(ctx)
-	return nil
-}
-
-func (c *Consumer) check(ctx context.Context) {
-	// The provider is served by this same process. A direct-URL Dial connects
-	// immediately, and dubbo-go panics if it cannot build an invoker chain, so
-	// wait for the listener before dialing — dial once, not in a retry loop.
-	start := time.Now()
-	for {
-		conn, err := net.DialTimeout("tcp", addr, 200*time.Millisecond)
-		if err == nil {
-			_ = conn.Close()
-			break
-		}
-		if time.Since(start) > 30*time.Second {
-			smoke.Fail("wait for %s: %v", addr, err)
-		}
-		time.Sleep(50 * time.Millisecond)
-	}
-	if err := c.svc.Connect(); err != nil {
 		smoke.Fail("dial %s: %v", addr, err)
 	}
 
 	var reply string
-	var err error
-	start = time.Now()
-	for {
-		reply, err = c.svc.Echo(ctx, "client")
-		if err == nil {
-			break
-		}
-		if time.Since(start) > 30*time.Second {
-			smoke.Fail("client call: %v", err)
-		}
-		time.Sleep(50 * time.Millisecond)
-	}
+	smoke.Retry(func() error {
+		return conn.CallUnary(ctx, []any{"client"}, &reply, "Echo")
+	}, 30*time.Second, "Echo call")
 	if want := "Hello, client!"; reply != want {
 		smoke.Fail("reply: got %q want %q", reply, want)
 	}
 	fmt.Println("reply:", reply)
 
-	calls, methods := c.gate.snapshot()
+	calls, methods := ts.Gate.snapshot()
 	if calls != 1 {
 		smoke.Fail("filter calls: got %d want 1 (consumer.filter did not select %q)", calls, filterName)
 	}
@@ -226,16 +147,10 @@ func (c *Consumer) check(ctx context.Context) {
 		smoke.Fail("filter methods: got %v want [Echo]", methods)
 	}
 	fmt.Println("filter:", filterName, "calls:", calls, "methods:", methods)
-
-	// The marker check.sh greps.
-	fmt.Println("SMOKE OK")
-	// Through gs's signal handler, so the shutdown is graceful and the exit
-	// code is zero.
-	_ = syscall.Kill(os.Getpid(), syscall.SIGTERM)
 }
 
 func init() {
-	gs.Provide(func() *gate { return gateBean }).Name("gate")
+	gs.Provide(&gate{}).Name("gate")
 
 	// Registering the extension is the whole setup: it captures the injected
 	// bean, and the consumer.filter key in the native file selects it.
@@ -245,9 +160,6 @@ func init() {
 		})
 		return &filterSetup{}
 	})
-
-	gs.Provide(NewEchoService)
-	gs.Provide(NewConsumer).As[gs.Runner]()
 
 	// The served side. The starter's server module consumes this bean, so a
 	// Server bean is what makes the process serve at all.
@@ -273,18 +185,5 @@ func (s *apiServer) Build(ctx context.Context, name string, config StarterDubbo.
 }
 
 func main() {
-	gs.Run()
-}
-
-// init sets the working directory of the application to the directory where
-// this source file resides, so relative config loading works from any cwd.
-func init() {
-	var execDir string
-	_, filename, _, ok := runtime.Caller(0)
-	if ok {
-		execDir = filepath.Dir(filename)
-	}
-	if err := os.Chdir(execDir); err != nil {
-		panic(err)
-	}
+	smoke.Run(runTest, "Follow the README commands in another terminal.")
 }

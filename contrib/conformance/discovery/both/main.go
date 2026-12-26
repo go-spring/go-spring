@@ -22,7 +22,6 @@ package main
 import (
 	"context"
 	"fmt"
-	"os"
 	"time"
 
 	"go-spring.org/cloud/discovery"
@@ -41,27 +40,31 @@ type resolver struct {
 func newResolver() *resolver { return &resolver{} }
 
 func main() {
-	r := gs.Provide(newResolver).As[gs.Rooter]()
-	smoke.Main(func() {
-		time.Sleep(500 * time.Millisecond)
-		ctx := context.Background()
-		backend := r.Interface().(*resolver).Backend
-		if backend == nil {
-			fmt.Fprintln(os.Stderr, "MISSING_BACKEND")
-			os.Exit(1)
+	gs.Provide(newResolver).As[gs.Rooter]()
+	smoke.Run(runTest, "Keeps resolving until it finds an endpoint.")
+}
+
+// runTest polls the backend until it returns an endpoint for serviceName,
+// prints what it found, and fails if none shows up within 20s.
+func runTest(ctx context.Context, ts *struct {
+	Backend discovery.Discovery `autowire:"main"`
+}) {
+
+	backend := ts.Backend
+	if backend == nil {
+		smoke.Fail("MISSING_BACKEND")
+	}
+	smoke.Retry(func() error {
+		eps, err := backend.Resolve(ctx, serviceName)
+		if err != nil {
+			return fmt.Errorf("NOT_FOUND: %w", err)
 		}
-		deadline := time.Now().Add(20 * time.Second)
-		for time.Now().Before(deadline) {
-			eps, err := backend.Resolve(ctx, serviceName)
-			if err == nil && len(eps) > 0 {
-				for _, e := range eps {
-					fmt.Printf("FOUND addr=%s weight=%d meta=%v\n", e.Addr, e.Weight, e.Metadata)
-				}
-				return
-			}
-			time.Sleep(300 * time.Millisecond)
+		if len(eps) == 0 {
+			return fmt.Errorf("NOT_FOUND")
 		}
-		fmt.Fprintln(os.Stderr, "NOT_FOUND")
-		os.Exit(1)
-	}, "Keeps resolving until it finds an endpoint.")
+		for _, e := range eps {
+			fmt.Printf("FOUND addr=%s weight=%d meta=%v\n", e.Addr, e.Weight, e.Metadata)
+		}
+		return nil
+	}, 20*time.Second, "resolve "+serviceName)
 }

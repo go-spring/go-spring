@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"go-spring.org/stdlib/errutil"
+	"go-spring.org/stdlib/netutil"
 )
 
 // Config carries the settings bound from the "spring.admin-ui.*" property tree.
@@ -98,7 +99,7 @@ func (c Config) Validate() error {
 	for i, raw := range c.Instances {
 		u, err := url.Parse(strings.TrimSpace(raw))
 		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
-			return errutil.Explain(err, "admin-ui: instances[%d] (%q) must be an http or https URL with a host", i, raw)
+			return errutil.Explain(netutil.RedactURLInError(err, raw), "admin-ui: instances[%d] (%q) must be an http or https URL with a host", i, netutil.RedactURL(raw))
 		}
 		if u.User != nil {
 			return errutil.Explain(nil, "admin-ui: instances[%d] must not embed credentials in URL; use poll-token or poll-username/poll-password", i)

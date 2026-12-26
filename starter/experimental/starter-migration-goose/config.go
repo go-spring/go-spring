@@ -24,8 +24,8 @@ type Config struct {
 	// runs by default; set false to keep the config but skip the run.
 	Enabled bool `value:"${enabled:=true}"`
 
-	// DBRef names the *gorm.DB bean to migrate. When empty and exactly one
-	// *gorm.DB bean exists, that one is used; when empty and several exist it is
+	// DBRef names the *gormcore.DB bean to migrate. When empty and exactly one
+	// *gormcore.DB bean exists, that one is used; when empty and several exist it is
 	// a fail-fast error (naming avoids migrating the wrong database).
 	DBRef string `value:"${db-ref:=}"`
 

@@ -64,7 +64,7 @@
 //
 //	    // Register a conditional auto-configuration module (like Spring Boot starter)
 //	    gs.Module(gs.OnProperty("redis.enabled"),
-//	        func(r gs.BeanProvider, p flatten.Storage) error {
+//	        func(ctx context.Context, r gs.BeanProvider, p flatten.Storage) error {
 //	            r.Provide(NewRedisClient)
 //	            return nil
 //	        })
@@ -83,9 +83,7 @@ import (
 	"fmt"
 	"reflect"
 	"runtime"
-	"strings"
 
-	"go-spring.org/spring/conf"
 	"go-spring.org/spring/gs/internal/gs"
 	"go-spring.org/spring/gs/internal/gs_app"
 	"go-spring.org/spring/gs/internal/gs_arg"
@@ -94,7 +92,6 @@ import (
 	"go-spring.org/spring/gs/internal/gs_dync"
 	"go-spring.org/spring/gs/internal/gs_init"
 	"go-spring.org/spring/gs/internal/gs_lazy"
-	"go-spring.org/stdlib/flatten"
 )
 
 const (
@@ -241,12 +238,12 @@ func OnOnce(conditions ...Condition) Condition {
 		resultErr error
 	)
 	cond := gs_cond.And(conditions...)
-	return gs_cond.OnFuncFor(fmt.Sprint(cond), cond, func(ctx ConditionContext) (bool, error) {
+	return gs_cond.OnFuncFor(fmt.Sprint(cond), cond, func(ctx context.Context, cc ConditionContext) (bool, error) {
 		if done {
 			return result, resultErr
 		}
 		done = true
-		result, resultErr = cond.Matches(ctx)
+		result, resultErr = cond.Matches(ctx, cc)
 		return result, resultErr
 	})
 }
@@ -256,11 +253,11 @@ func OnOnce(conditions ...Condition) Condition {
 //
 // Example:
 //
-//	gs.OnFunc("audit enabled", func(ctx gs.ConditionContext) (bool, error) {
-//	    val, ok := ctx.Prop("feature.enabled")
+//	gs.OnFunc("audit enabled", func(ctx context.Context, cc gs.ConditionContext) (bool, error) {
+//	    val, ok := cc.Prop(ctx, "feature.enabled")
 //	    return ok && val == "true", nil
 //	})
-func OnFunc(desc string, fn func(ctx ConditionContext) (bool, error)) Condition {
+func OnFunc(desc string, fn func(ctx context.Context, cc ConditionContext) (bool, error)) Condition {
 	return gs_cond.OnFunc(desc, fn)
 }
 
@@ -411,6 +408,11 @@ type (
 	// listening, so none accepts traffic before the app is fully booted.
 	ReadySignal = gs_app.ReadySignal
 
+	// PreStopper is a bean that is told first when shutdown begins, before
+	// any server stops. A bean counts as one only by being exported as it
+	// (As[PreStopper]()), as with any other interface.
+	PreStopper = gs_app.PreStopper
+
 	// ContextProvider provides injectable access to the application's
 	// root context.
 	ContextProvider = gs_app.ContextProvider
@@ -442,6 +444,13 @@ type (
 // A constructor may return a struct value (e.g. func() MyService); the framework
 // copies it into a pointer and registers the bean as *MyService, so it is still
 // a single instance that can be injected by pointer.
+//
+// Prefer a constructor over an instance. Production registers and uses a bean
+// once, but tests may refresh an app several times in one process; a
+// constructor runs again on each refresh, while an instance bean is not rebuilt.
+// In test mode the framework clones bean definitions and gives an instance bean
+// a fresh zero value, so state preset on an instance is not carried over.
+// Keep instance beans stateless; use a constructor bean for state.
 //
 // Example:
 //
@@ -490,7 +499,7 @@ type ModuleFunc = gs_init.ModuleFunc
 // Example:
 //
 //	gs.Module(gs.OnProperty("redis.enabled"),
-//	func(r gs.BeanProvider, p flatten.Storage) error {
+//	func(ctx context.Context, r gs.BeanProvider, p flatten.Storage) error {
 //	    r.Provide(NewRedisClient)
 //	    return nil
 //	})
@@ -503,74 +512,6 @@ func Module(c Condition, fn ModuleFunc) {
 	}
 	_, file, line, _ := runtime.Caller(1)
 	gs_init.AddModule(c, fn, file, line)
-}
-
-// Group reads a map from the specified configuration property, then iterates
-// over each entry and creates one bean per entry using the constructor fn.
-// The map key becomes the bean name, and the map value is passed to fn as
-// the configuration for constructing the bean. An optional destructor d
-// can be provided for cleanup when the application shuts down.
-//
-// Use cases:
-//   - Multiple database connections from configuration
-//   - Multiple dynamic service clients configured in YAML
-//   - Plugin architectures with configurable components
-//
-// Example:
-//
-//	// Register multiple HTTP clients from configuration
-//	gs.Group(
-//	    "${http.clients}",
-//	    func(cp *gs.ContextProvider, name string, cfg HTTPClientConfig) (*HTTPClient, error) {
-//	        return NewHTTPClient(cfg)
-//	    },
-//	    func(c *HTTPClient) error {
-//	        return c.Close()
-//	    },
-//	)
-//
-// Corresponding YAML configuration:
-//
-//	http:
-//	  clients:
-//	    serviceA:  # <- "serviceA" becomes the bean name
-//	      baseURL: "http://a.example.com"
-//	      timeout: 30s
-//	    serviceB:  # <- "serviceB" becomes the bean name
-//	      baseURL: "http://b.example.com"
-//	      timeout: 60s
-//
-// The instance's bean name is passed to fn as the name argument, so a constructor
-// that needs it — to label OTel metrics, tag logs, or build a per-instance
-// resource — can use it directly. Registering additional per-instance beans
-// (e.g. a health.Indicator alongside the client) still requires a hand-written
-// gs.Module, since fn returns a single bean and has no access to the registry.
-func Group[T any, R any](tag string, fn func(cp *ContextProvider, name string, c T) (R, error), d func(R) error) {
-	if inited {
-		panic("gs.Group can only be called in init function")
-	}
-	if !strings.HasPrefix(tag, "${") || !strings.HasSuffix(tag, "}") {
-		panic("gs.Group tag must be in ${...} format")
-	}
-	if fn == nil {
-		panic("gs.Group function cannot be nil")
-	}
-	_, file, line, _ := runtime.Caller(1)
-	key := strings.TrimSuffix(strings.TrimPrefix(tag, "${"), "}")
-	gs_init.AddModule(OnProperty(key), func(r BeanProvider, p flatten.Storage) error {
-		var m map[string]T
-		if err := conf.Bind(p, &m, "${"+key+"}"); err != nil {
-			return err
-		}
-		for name, c := range m {
-			b := r.Provide(fn, IndexArg(1, ValueArg(name)), IndexArg(2, ValueArg(c))).Name(name)
-			if d != nil {
-				b.Destroy(d)
-			}
-			b.SetFileLine(file, line)
-		}
-		return nil
-	}, file, line)
 }
 
 // RefreshProperties triggers a hot reload of the running application's

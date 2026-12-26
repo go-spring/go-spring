@@ -51,5 +51,5 @@ websocat ws://127.0.0.1:18002/echo
 ```
 
 The example round-trips two frames with a real WebSocket client, prints
-`SMOKE OK`, and the script checks the marker plus a graceful SIGTERM stop. No
+`SMOKE OK`, and the script requires a zero exit and a graceful SIGTERM stop. No
 external service is needed.

@@ -73,22 +73,24 @@ func (c *Container) Provide(objOrCtor any, args ...gs.Arg) *gs_bean.BeanDefiniti
 // Parameters:
 //   - p: configuration storage used for property resolution.
 //   - roots: root bean definitions that act as entry points for dependency injection.
+//   - ctx: the application's startup context. The resolving and injecting
+//     phases log against it.
 //
 // Refresh should only be called once per container instance. If it fails,
 // State stays claimed instead of rolling back, because the resolving phase may
 // already have merged global beans and a retry would duplicate them. Close
 // remains safe even when the injecting phase never started.
-func (c *Container) Refresh(p flatten.Storage, roots []*gs_bean.BeanDefinition) error {
+func (c *Container) Refresh(ctx context.Context, p flatten.Storage, roots []*gs_bean.BeanDefinition) error {
 	if c.State != gs.RefreshDefault {
 		return errutil.Explain(nil, "container already refreshed")
 	}
 	c.State = gs.RefreshPrepare
-	log.Debug(context.Background(), log.TagAppDef, "container refresh started", func() []log.Field {
+	log.Debug(ctx, log.TagAppDef, "container refresh started", func() []log.Field {
 		return []log.Field{log.Int("root_beans", len(roots))}
 	})
 
 	// Step 1: Resolve and prepare all bean definitions.
-	if err := c.Resolving.Refresh(p); err != nil {
+	if err := c.Resolving.Refresh(ctx, p); err != nil {
 		c.State = gs.Refreshing
 		return errutil.Explain(err, "container resolving error")
 	}
@@ -96,7 +98,7 @@ func (c *Container) Refresh(p flatten.Storage, roots []*gs_bean.BeanDefinition) 
 
 	// Step 2: Run the injecting phase and perform dependency wiring.
 	c.Injecting = injecting.New(p)
-	if err := c.Injecting.Refresh(roots, c.All()); err != nil {
+	if err := c.Injecting.Refresh(ctx, roots, c.All()); err != nil {
 		return err
 	}
 
@@ -105,54 +107,20 @@ func (c *Container) Refresh(p flatten.Storage, roots []*gs_bean.BeanDefinition) 
 	// RunTest clones the bean registry but the process-wide init cache must
 	// survive across runs (see gs_init.Beans).
 	if !testing.Testing() {
-		gs_init.Clear()
+		gs_init.Clear(ctx)
 	}
 
 	c.State = gs.Refreshed
 	c.Resolving = nil
-	log.Debug(context.Background(), log.TagAppDef, "container refresh complete", nil)
-	return nil
-}
-
-// Validate runs the resolving and injecting checks without constructing any
-// bean: conditions, duplicate beans, dependencies, constructor arguments and
-// field/config bindings are all verified, but no constructor, Init callback or
-// server runs. It is the graph-only counterpart of [Refresh].
-func (c *Container) Validate(p flatten.Storage, roots []*gs_bean.BeanDefinition) error {
-	if c.State != gs.RefreshDefault {
-		return errutil.Explain(nil, "container already refreshed")
-	}
-	c.State = gs.RefreshPrepare
-
-	if err := c.Resolving.Refresh(p); err != nil {
-		c.State = gs.Refreshing
-		return errutil.Explain(err, "container resolving error")
-	}
-
-	if err := injecting.New(p).Validate(roots, c.All()); err != nil {
-		c.State = gs.Refreshing
-		return err
-	}
-
-	c.State = gs.Refreshed
-	c.Resolving = nil
+	log.Debug(ctx, log.TagAppDef, "container refresh complete", nil)
 	return nil
 }
 
 // Close invokes all registered destroyer callbacks. It is safe to call even
-// when Refresh failed before the injecting phase started.
-func (c *Container) Close() {
+// when Refresh failed before the injecting phase started. ctx is the shutdown
+// context the closing is logged under.
+func (c *Container) Close(ctx context.Context) {
 	if c.Injecting != nil {
-		c.Injecting.Close()
+		c.Injecting.Close(ctx)
 	}
-}
-
-// PreStoppers returns the callbacks the app runs before any server stops —
-// one per wired bean implementing gs.PreStopper. Nil when Refresh never
-// reached the injecting phase.
-func (c *Container) PreStoppers() []func(context.Context) {
-	if c.Injecting == nil {
-		return nil
-	}
-	return c.Injecting.PreStoppers()
 }

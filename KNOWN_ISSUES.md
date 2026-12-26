@@ -22,6 +22,14 @@
 
 **⚠ 现状待重新确认(2026-10-06)**:当年的 `cloud/governance/dataplane/outbound/resilience/roundtripper.go` **已不存在**,机制演进为 `cloud/governance/dataplane/outbound/resilience/adapter_http.go` 的 `NewRoundTripper(base, exec, service, nil)`(现在 gateway 等在用)。**这条缺陷是否仍在,只能真跑 `example-load` 才能判定**——本轮整理时未跑。
 
+### 1.2 失败路径双层记日志：深层先记一次、最外层再记一次（已知，暂时接受现状）（2026-12-25）
+
+**现状**：启动/刷新失败路径上，starter 在较深层的位置先记一条 `log.Error` 再 `return err`，错误到达最外层边界后中央日志再记一次——`gs.startApp`（`spring/gs/app.go`）记启动错误，`obsconf.Refresh`（`cloud/observability/conf/conf.go`）记属性刷新错误。同一条错误因此可能打两遍。范围：Server bean 构造失败约 19 处（F-R05-2）和 config starter `Load` 失败分支约 29 处（F-R21-4）。
+
+**当前决定（2026-12-25）**：暂时接受现状。深层第一次记录不要求恰好是 error 产生位置；最外层再次记录时如果产生重复，视为正常现象，不按缺陷清理。原因是这里存在一个权衡：一方面希望错误日志只在最终失败处记一次，另一方面深层日志带有的来源位置与上下文字段（error 抽象当前只能承载文本，没有结构化的错误字段通道）以及「return error 不能假设外层一定会处理/记录」的担忧，暂时没有更轻的机制可以替代；在机制未定前不强行只留一层。
+
+**触发条件**（将来重新讨论）：中央日志需要携带来源/上下文字段的场景变多，或重复日志对排障/告警造成实际噪声，或引入可随 error 传递的结构化上下文载体时，再统一收口（可把深层上下文并入 `errutil.Explain`，删深层 `log.Error`）。
+
 ---
 
 ## 二、未完成的框架项(2026-09-06 扩展审计遗留)

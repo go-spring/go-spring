@@ -53,15 +53,13 @@ func init() {
 	// prefix names the implementation, so no `backend` discriminator is needed:
 	// every key is an instance except the family-level `default-driver`, which
 	// is hidden from the binder through a Storage view and reaches the entries
-	// as the `driver` tag's default. A gs.Module (rather than gs.Group) is used
+	// as the `driver` tag's default. A gs.Module is used
 	// so each instance's *Client bean can be paired with a health.Indicator
 	// registered under the same name — and to attach the file:line of this
 	// registration to the bean for diagnostics.
-	gs.Module(gs.OnProperty("spring.cassandra"), func(r gs.BeanProvider, p flatten.Storage) error {
-		// `${spring.cassandra:=}`: a baseline that sets default-driver for every
-		// app must not fail the apps that have no cassandra entry at all.
+	gs.Module(gs.OnProperty("spring.cassandra"), func(ctx context.Context, r gs.BeanProvider, p flatten.Storage) error {
 		p = flatten.WithoutMapKeys(p, "spring.cassandra", []string{"default-driver"})
-		return conf.BindEach(p, "${spring.cassandra:=}", func(name string, c Config) error {
+		return conf.BindEach(p, "${spring.cassandra}", func(name string, c Config) error {
 			// The ctor reads the authorities off the injected runtime and
 			// hands them to the Driver, which passes them to NewClient — so the client is assembled
 			// complete in one step, and Destroy tears the executor down.

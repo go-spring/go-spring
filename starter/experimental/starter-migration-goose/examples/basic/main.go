@@ -17,88 +17,66 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"os"
-	"syscall"
-	"time"
 
 	"github.com/pressly/goose/v3"
 	"github.com/pressly/goose/v3/database"
 	"go-spring.org/cloud/smoke"
-	"go-spring.org/log"
 	"go-spring.org/spring/gs"
+	gormcore "go-spring.org/starter-gorm"
+	_ "go-spring.org/starter-gorm-sqlite" // turns spring.gorm.app into a *gormcore.DB named "app"
 	_ "go-spring.org/starter-migration-goose"
-	sqlite "gorm.io/driver/sqlite"
-	"gorm.io/gorm"
 )
 
 // App holds the migrated database so the smoke test can inspect it. Exporting
 // it as gs.Rooter makes it a root bean, so the container wires it and shares
-// the same *gorm.DB bean the starter's Runner migrated.
+// the same *gormcore.DB the starter's Runner migrated — the one the gorm
+// family provides for the spring.gorm.app entry.
 type App struct {
-	DB *gorm.DB `autowire:""`
+	DB *gormcore.DB `autowire:"app"`
 }
 
 func newApp() *App { return &App{} }
 
-// openDB opens a shared-cache in-memory sqlite database on a single connection
-// so the migrated schema is visible to every reader of this one *gorm.DB bean.
-func openDB() (*gorm.DB, error) {
-	db, err := gorm.Open(sqlite.Open("file:goose-demo?mode=memory&cache=shared"), &gorm.Config{})
-	if err != nil {
-		return nil, err
-	}
-	sqlDB, err := db.DB()
-	if err != nil {
-		return nil, err
-	}
-	sqlDB.SetMaxOpenConns(1)
-	return db, nil
-}
-
 func main() {
-	gs.Provide(openDB).Name("app")
-	appBean := gs.Provide(newApp).As[gs.Rooter]()
-	smoke.Main(func() {
-		time.Sleep(time.Millisecond * 500)
-		runTest(appBean.Interface().(*App))
-	}, "follow the README commands in another terminal.")
+	gs.Provide(newApp).As[gs.Rooter]()
+
+	smoke.Run(runTest, "follow the README commands in another terminal.")
 }
 
 // runTest asserts the guarantees against the already-migrated database and
 // exits non-zero on any deviation so check.sh fails.
-func runTest(app *App) {
-	ctx := log.RootFields()
+func runTest(ctx context.Context, ts *struct {
+	App *App `autowire:""`
+}) {
+	app := ts.App
 
 	// Guarantee 1 — startup apply: the starter's Runner ran both migrations
-	// before this goroutine, so goose_db_version records two versions and
+	// at startup, so goose_db_version records two versions and
 	// widgets is seeded with two rows.
 	var applied, widgets int64
 	app.DB.Table("goose_db_version").Count(&applied)
 	app.DB.Table("widgets").Count(&widgets)
 	if applied < 2 || widgets != 2 {
-		log.Error(ctx, log.TagAppDef, fmt.Errorf("startup apply: goose_db_version=%d widgets=%d, want 2/2", applied, widgets), "startup apply: goose_db_version", log.Int("applied", applied), log.Int("widgets", widgets))
-		os.Exit(1)
+		smoke.Fail("startup apply: goose_db_version=%d widgets=%d, want 2/2", applied, widgets)
 	}
 	fmt.Println("startup apply OK: 2 migrations applied, widgets seeded with 2 rows")
 
 	// Guarantee 2 — idempotency: a second goose provider over the same database
 	// and the same directory applies nothing.
-	sqlDB, _ := app.DB.DB()
+	sqlDB, _ := app.DB.DB.DB()
 	provider, err := goose.NewProvider("", sqlDB, os.DirFS("./sql"),
 		goose.WithStore(mustStore(goose.DialectSQLite3)))
 	if err != nil {
-		log.Error(ctx, log.TagAppDef, err, "idempotency: provider")
-		os.Exit(1)
+		smoke.Fail("idempotency: provider: %v", err)
 	}
 	res, err := provider.Up(ctx)
 	if err != nil || len(res) != 0 {
-		log.Error(ctx, log.TagAppDef, err, "idempotency: applied", log.Int("res", len(res)), log.Any("err", err))
-		os.Exit(1)
+		smoke.Fail("idempotency: applied: %v, res=%d", err, len(res))
 	}
 	fmt.Println("idempotency OK: second run applied 0 migrations")
-
-	syscall.Kill(os.Getpid(), syscall.SIGTERM)
 }
 
 func mustStore(d goose.Dialect) database.Store {

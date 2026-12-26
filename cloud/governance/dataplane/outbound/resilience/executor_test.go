@@ -1192,7 +1192,7 @@ func newTwoEndpointStack(t *testing.T, threshold int, maxRetries int) chain.Exec
 		func(context.Context) ([]discovery.Endpoint, error) {
 			return []discovery.Endpoint{{Addr: "a"}, {Addr: "b"}}, nil
 		}, balancer.NewRoundRobin(), tracker, loadbalance.Selection{})
-	t.Cleanup(pool.Close)
+	t.Cleanup(func() { pool.Close(context.Background()) })
 
 	m := newBuiltinManager(t, BreakerPolicy{ErrorThreshold: threshold, OpenDuration: time.Hour})
 	return m.Wrap("svc", loadbalance.Wrap(pool, nil), TimeoutRetry{Retry: Retry{MaxRetries: maxRetries}})

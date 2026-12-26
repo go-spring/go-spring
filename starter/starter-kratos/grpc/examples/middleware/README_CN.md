@@ -23,7 +23,7 @@ spring.kratos-grpc.admin.name=kratos-grpc-middleware-admin
 grpcurl -plaintext -d '{}' 127.0.0.1:18111 middleware.Tag/Get ; grpcurl -plaintext -d '{}' 127.0.0.1:18112 middleware.Tag/Get
 ```
 
-`smoke.Main` 支持 `-manual`，保持进程运行以便交互验证：
+`smoke.Run` 支持 `-manual`，保持进程运行以便交互验证：
 
 ```bash
 go run . -manual
@@ -35,4 +35,4 @@ go run . -manual
 ./check.sh
 ```
 
-在 18111/18112 跑两个实例。自测证明每个实例跑了各自的 `Server` bean、原生 middleware 写入了 `x-instance`，且 `Server` 的 registrar 记录了两个配置名。要求 `SMOKE OK` 且端口释放。
+在 18111/18112 跑两个实例。自测证明每个实例跑了各自的 `Server` bean、原生 middleware 写入了 `x-instance`，且 `Server` 的 registrar 记录了两个配置名。要求退出码为 0 且端口释放。

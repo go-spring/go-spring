@@ -5,7 +5,7 @@ against the starter source (`starter.go`, `config.go`) and the runnable [example
 (smoke: `examples/basic/check.sh`, no docker needed). **SQLite and GORM semantics are their own
 docs** — driver: [glebarez/sqlite](https://github.com/glebarez/sqlite) (pure-Go, built on
 [modernc.org/sqlite](https://gitlab.com/cznic/sqlite); no cgo), ORM: [gorm.io](https://gorm.io/docs/).
-Shared wrapper lifecycle, pool/observe/health wiring and `UseDBCustomizer` live in
+Shared wrapper lifecycle, pool/observe/health wiring and per-instance Driver wiring live in
 [gormcore](../starter-gorm/USAGE.md) and are not repeated here.
 
 **Activation**: one `*gormcore.DB` bean named `<entry>` (plus a paired `health.Indicator`) per entry
@@ -141,8 +141,8 @@ gs.Run()
   ├─ conf.BindByBackend binds the entries whose backend is this dialect, each → Config (value tags; file passes expr "$ != ''")
   ├─ build(): Config → Spec{Dialector: glebarez/sqlite.Open(DSN), Pool,
   │          Service: "gorm:sqlite"+file}
-  ├─ gormcore.NewDB → gormcore.Open: gorm.Open → ApplyPool (pool knobs)
-  │                 → DBCustomizers (user seam) → observe plugin →
+  ├─ DefaultDriver.CreateClient (selected by ${driver}): gormcore.Open: gorm.Open → ApplyPool (pool knobs)
+  │                 → observe plugin →
   │                 governance: resilience callbacks
   │                 replace the six gorm processors → *DB wrapper
   ├─ if ping: startup probe: gormcore.HealthCheck (delegates to Ping, bounded
@@ -231,8 +231,8 @@ go run .   # prints "SQLite round trip OK:"
 ```
 
 Escapes if you need concurrency in memory: a **file** db (`file=/tmp/x.db`, optionally on a
-tmpfs), or `file=file::memory:?cache=shared` written by hand via `UseDBCustomizer` (the
-DSN builder does not add `cache=shared` for you).
+tmpfs), or implement a custom Driver that opens gorm over a hand-written
+`file:file::memory:?cache=shared` DSN (the DSN builder does not add `cache=shared` for you).
 
 ### 4.2 Verify the wiring
 

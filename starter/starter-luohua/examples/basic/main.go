@@ -17,15 +17,18 @@
 // Command example runs a minimal go-spring service blank-importing
 // starter-luohua: luohua provides the company SSO validator, error catalog and
 // log baseline, and the app wires routes on top exactly as with any starter.
+// The app self-asserts its routes over HTTP and exits non-zero on failure.
 package main
 
 import (
+	"context"
+	"fmt"
 	"net/http"
-	"os"
 	"time"
 
 	"github.com/gin-gonic/gin"
 	"go-spring.org/cloud/security"
+	"go-spring.org/cloud/smoke"
 	"go-spring.org/spring/gs"
 	StarterGin "go-spring.org/starter-gin"
 	StarterLuohua "go-spring.org/starter-luohua"
@@ -77,16 +80,49 @@ func init() {
 }
 
 func main() {
-	// Unset env vars that leak from the developer shell so runs are reproducible
-	// and consistent with sibling examples.
-	_ = os.Unsetenv("_")
-	_ = os.Unsetenv("TERM")
-	_ = os.Unsetenv("TERM_SESSION_ID")
-	gs.Configure(func(app gs.App) {
-		app.Property("spring.gin.api.addr", "127.0.0.1:18080")
-		app.Property("spring.gin.api.driver", "api")
-		app.Property("spring.luohua.identity.secret", "example-secret")
-		app.Property("spring.luohua.identity.issuer", "luohua")
-		app.Property("spring.luohua.i18n.default-locale", "zh")
-	}).Run()
+	smoke.Run(runTest, "The server listens on :18080; follow the README commands in another terminal.")
+}
+
+// runTest walks the example's routes over HTTP: /token mints a luohua token,
+// the protected route rejects a call without one and accepts the minted token.
+//
+// It is given the address spring.gin.api listens on.
+func runTest(ctx context.Context, ts *struct {
+	Addr string `value:"${spring.gin.api.addr}"`
+}) {
+	base := "http://" + ts.Addr
+
+	var issued struct {
+		Token string `json:"token"`
+	}
+	smoke.Get(base + "/token").AssertStatus(http.StatusOK).JSON(&issued)
+	if issued.Token == "" {
+		smoke.Fail("/token issued no token")
+	}
+	fmt.Println("/token issued a luohua token")
+
+	// No token: luohua's validator, behind the example's gin adapter, lets
+	// nothing through.
+	smoke.Get(base + "/api/orders").AssertStatus(http.StatusUnauthorized)
+	fmt.Println("/api/orders without a token: 401")
+
+	// The minted token carries orders:read, and the handler reads its subject
+	// back and answers with a message from luohua's catalog.
+	req, err := http.NewRequest(http.MethodGet, base+"/api/orders", nil)
+	if err != nil {
+		smoke.Fail("build GET %s: %v", base+"/api/orders", err)
+	}
+	req.Header.Set("Authorization", "Bearer "+issued.Token)
+	var orders struct {
+		Subject string `json:"subject"`
+		Note    string `json:"note"`
+	}
+	smoke.Do(req).AssertStatus(http.StatusOK).JSON(&orders)
+	if orders.Subject != "demo-user" {
+		smoke.Fail("/api/orders: got subject %q, want %q", orders.Subject, "demo-user")
+	}
+	if orders.Note != "无权访问订单资源" {
+		smoke.Fail("/api/orders: got note %q, want the zh catalog message", orders.Note)
+	}
+	fmt.Printf("/api/orders with the token: 200, subject=%s note=%s\n", orders.Subject, orders.Note)
 }

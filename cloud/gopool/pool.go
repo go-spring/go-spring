@@ -106,7 +106,7 @@ func NewPool(name string, terminal Terminal, observer Observer) (*Pool, error) {
 // decide synchronously how to degrade.
 func (p *Pool) Submit(ctx context.Context, task func(ctx context.Context), mode goutil.CancelMode) (*goutil.Status, error) {
 	s, run := goutil.Task(ctx, task, mode)
-	if err := p.submit(run); err != nil {
+	if err := p.submit(ctx, run); err != nil {
 		return nil, err
 	}
 	return s, nil
@@ -117,18 +117,18 @@ func (p *Pool) Submit(ctx context.Context, task func(ctx context.Context), mode 
 // comes back as the error from Wait.
 func (p *Pool) SubmitValue[T any](ctx context.Context, f goutil.GoValueFunc[T], mode goutil.CancelMode) (*goutil.ValueStatus[T], error) {
 	s, run := goutil.TaskValue(ctx, f, mode)
-	if err := p.submit(run); err != nil {
+	if err := p.submit(ctx, run); err != nil {
 		return nil, err
 	}
 	return s, nil
 }
 
 // submit enqueues one prepared task and reports the outcome under the pool's
-// name.
-func (p *Pool) submit(run func()) error {
+// name. ctx is the submitting call's context.
+func (p *Pool) submit(ctx context.Context, run func()) error {
 	err := p.terminal.Submit(run)
 	if p.observer != nil {
-		p.observer.Submit(p.Name, SubmitStatus(err))
+		p.observer.Submit(ctx, p.Name, SubmitStatus(err))
 	}
 	return err
 }

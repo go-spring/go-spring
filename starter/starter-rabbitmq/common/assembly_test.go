@@ -18,6 +18,7 @@ package common
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"go-spring.org/cloud/messaging/connstate"
@@ -38,4 +39,20 @@ func TestConnStateRecordCarriesTheMetricKeys(t *testing.T) {
 		keys = append(keys, f.Key)
 	}
 	assert.That(t, keys).Equal([]string{"messaging.system", "state"})
+}
+
+func TestServiceLabelRedactsFallbackURL(t *testing.T) {
+	assert.String(t, ServiceLabel("vh", "amqp://guest:guest@127.0.0.1:5672/")).
+		Equal("rabbitmq:vh")
+
+	got := ServiceLabel("", "amqp://guest:guest@127.0.0.1:5672/vh")
+	assert.String(t, got).Equal("rabbitmq:amqp://guest:xxxxx@127.0.0.1:5672/vh")
+	assert.That(t, strings.Contains(got, "guest:guest")).False()
+}
+
+func TestDialErrorRedactsURL(t *testing.T) {
+	_, err := Dial(context.Background(), "test",
+		ConnConfig{URL: "amqp://user:secret@127.0.0.1:bad/"}, nil)
+	assert.Error(t, err).NotNil()
+	assert.That(t, strings.Contains(err.Error(), "secret")).False()
 }

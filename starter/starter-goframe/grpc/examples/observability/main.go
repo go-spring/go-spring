@@ -77,9 +77,10 @@ func (s *greetingService) Greet(_ context.Context, req *wrapperspb.StringValue) 
 	return wrapperspb.String("Hi, " + req.GetValue()), nil
 }
 
-const (
-	addr = "127.0.0.1:18091"
-)
+// addr is the spring.goframe-grpc.api entry's address. It stays a constant
+// because it is also used after smoke.Run returns, where the test
+// parameter is no longer available.
+const addr = "127.0.0.1:18091"
 
 // syncBuffer collects what the stdout exporter writes, so the self-test can
 // assert the span without re-reading the process stdout. The exporter may be
@@ -120,11 +121,10 @@ func main() {
 		defer cancel()
 		_ = provider.Shutdown(ctx)
 	}()
+	// The self-test reads the buffer through runTest's parameter.
+	gs.Provide(func() *syncBuffer { return spans }).Name("spans")
 
-	smoke.Main(func() {
-		smoke.WaitPort(addr, 5*time.Second)
-		runTest(spans)
-	}, "grpcurl -plaintext -d '{\"value\":\"world\"}' 127.0.0.1:18091 example.v1.Greeter/Greet")
+	smoke.Run(runTest, "grpcurl -plaintext -d '{\"value\":\"world\"}' 127.0.0.1:18091 example.v1.Greeter/Greet")
 
 	smoke.AssertPortClosed(addr)
 	fmt.Println("listener is closed after shutdown")
@@ -132,27 +132,32 @@ func main() {
 
 // runTest makes a successful call and a failing one, then asserts the server
 // span grpcx emits for both.
-func runTest(spans *syncBuffer) {
+//
+// The parameter is what the self-test is given: the buffer the stdout span
+// exporter writes to, built before the application starts.
+func runTest(ctx context.Context, ts *struct {
+	Spans *syncBuffer `autowire:"spans"`
+}) {
 	conn, err := grpc.NewClient(addr, grpc.WithTransportCredentials(insecure.NewCredentials()))
 	if err != nil {
 		smoke.Fail("dial: %v", err)
 	}
 	defer func() { _ = conn.Close() }()
 
-	resp := waitGreet(conn, "world")
+	resp := waitGreet(ctx, conn, "world")
 	if resp.GetValue() != "Hi, world" {
 		smoke.Fail("Greet: got %q want %q", resp.GetValue(), "Hi, world")
 	}
 	fmt.Println("successful call:", resp.GetValue())
 
-	if _, err := callGreet(conn, "", 3*time.Second); status.Code(err) != codes.InvalidArgument {
+	if _, err := callGreet(ctx, conn, "", 3*time.Second); status.Code(err) != codes.InvalidArgument {
 		smoke.Fail("Greet(empty): got %v want codes.InvalidArgument", err)
 	}
 	fmt.Println("failed call returned codes.InvalidArgument")
 
 	// grpcx names the span after the method without the leading slash and marks
 	// it SpanKindServer (2). The failed call carries an error status.
-	body := spans.String()
+	body := ts.Spans.String()
 	if !strings.Contains(body, `"Name": "`+helloworld.ServiceName+`/Greet"`) {
 		smoke.Fail("no %s/Greet span exported: %q", helloworld.ServiceName, body)
 	}
@@ -163,18 +168,18 @@ func runTest(spans *syncBuffer) {
 }
 
 // waitGreet retries until the listener answers; Run binds it asynchronously.
-func waitGreet(conn *grpc.ClientConn, name string) *wrapperspb.StringValue {
+func waitGreet(ctx context.Context, conn *grpc.ClientConn, name string) *wrapperspb.StringValue {
 	var resp *wrapperspb.StringValue
 	smoke.Retry(func() error {
 		var err error
-		resp, err = callGreet(conn, name, time.Second)
+		resp, err = callGreet(ctx, conn, name, time.Second)
 		return err
 	}, 5*time.Second, "Greet("+name+")")
 	return resp
 }
 
-func callGreet(conn *grpc.ClientConn, name string, timeout time.Duration) (*wrapperspb.StringValue, error) {
-	ctx, cancel := context.WithTimeout(log.RootFields(), timeout)
+func callGreet(ctx context.Context, conn *grpc.ClientConn, name string, timeout time.Duration) (*wrapperspb.StringValue, error) {
+	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	return helloworld.Greet(ctx, conn, name, nil)
 }

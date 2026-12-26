@@ -42,7 +42,6 @@ import (
 	"dubbo.apache.org/dubbo-go/v3/server"
 	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/cloud/smoke"
-	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	StarterDubbo "go-spring.org/starter-dubbo"
 )
@@ -53,28 +52,8 @@ const (
 	interfaceName = "com.example.EchoService"
 )
 
-// smokeClient is the starter's *client.Client, captured when the container
-// wires the bean below. The consumer and the provider share the instance, so
-// the registry and config-center blocks apply to both sides. smoke.Main starts
-// the check before wiring completes, so dialClient waits for the bean;
-// exporting it as a Rooter is what makes an otherwise uninjected bean get
-// built at all.
-var smokeClient *client.Client
-
-type clientRef struct{}
-
-func dialClient() *client.Client {
-	smoke.Until(func() bool { return smokeClient != nil }, 30*time.Second, "starter client bean to be wired")
-	return smokeClient
-}
-
 func init() {
 	gs.Provide(func(asm *StarterDubbo.Assembly) StarterDubbo.Server { return &apiServer{asm: asm} }).Name("api")
-
-	gs.Provide(func(cli *client.Client) *clientRef {
-		smokeClient = cli
-		return &clientRef{}
-	}).As[gs.Rooter]()
 }
 
 // apiServer registers this example's services on a server built by
@@ -115,21 +94,22 @@ func (p *EchoProvider) Blocked(_ context.Context, name string) (string, error) {
 func (p *EchoProvider) Reference() string { return interfaceName }
 
 func main() {
-	smoke.Main(func() {
-		runTest()
-	}, "Follow the README commands in another terminal.")
+	smoke.Run(runTest, "Follow the README commands in another terminal.")
 }
 
 // runTest proves both halves of the rule: Echo keeps working, Blocked is
 // filtered out by the condition router.
-func runTest() {
-	ctx := log.RootFields()
+//
+// It is given the starter's client bean. The consumer and the provider
+// share the instance, so the registry and config-center blocks apply to
+// both sides.
+func runTest(ctx context.Context, ts *struct {
+	Client *client.Client `autowire:""`
+}) {
 
-	// Wiring constructs the client bean; smoke.Main starts this check just before
-	// that, so wait for it to appear. The provider serves the classic dubbo
-	// protocol (app.properties), so the reference asks for the same protocol;
-	// the client defaults to triple.
-	conn, err := dialClient().Dial(interfaceName, client.WithProtocolDubbo())
+	// The provider serves the classic dubbo protocol (app.properties), so the
+	// reference asks for the same protocol; the client defaults to triple.
+	conn, err := ts.Client.Dial(interfaceName, client.WithProtocolDubbo())
 	if err != nil {
 		smoke.Fail("dial %s through ZooKeeper: %v", interfaceName, err)
 	}
@@ -148,19 +128,14 @@ func runTest() {
 	// Blocked matches the rule and is routed away from the only provider. The
 	// rule may still be loading when the first call runs, so retry until it
 	// takes effect; a success after the deadline means the router was ignored.
-	deadline := time.Now().Add(10 * time.Second)
 	var blockedErr error
-	for {
+	smoke.Retry(func() error {
 		reply = ""
 		blockedErr = conn.CallUnary(ctx, []any{"router"}, &reply, "Blocked")
-		if blockedErr != nil {
-			break
+		if blockedErr == nil {
+			return fmt.Errorf("Blocked still succeeded (%q): the condition router did not filter the provider", reply)
 		}
-		if time.Now().After(deadline) {
-			smoke.Fail("Blocked still succeeded (%q): the condition router did not filter the provider", reply)
-		}
-		time.Sleep(100 * time.Millisecond)
-	}
+		return nil
+	}, 10*time.Second, "Blocked call to be filtered")
 	fmt.Println("Blocked filtered:", blockedErr)
-
 }

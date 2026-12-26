@@ -18,6 +18,8 @@ package netutil
 
 import (
 	"net"
+	"net/url"
+	"strings"
 	"testing"
 
 	"go-spring.org/stdlib/testing/assert"
@@ -76,4 +78,34 @@ func TestIsLoopback(t *testing.T) {
 	// A bare host without a port still classifies.
 	assert.That(t, IsLoopback("127.0.0.1")).True()
 	assert.That(t, IsLoopback("example.com")).False()
+}
+
+func TestRedactURL(t *testing.T) {
+	cases := []struct{ in, want string }{
+		{"amqp://guest:guest@127.0.0.1:5672/vh", "amqp://guest:xxxxx@127.0.0.1:5672/vh"},
+		{"amqp://guest@127.0.0.1:5672/", "amqp://guest@127.0.0.1:5672/"},
+		{"nats://u:p@h1:4222, nats://u:p@h2:4222", "nats://u:xxxxx@h1:4222,nats://u:xxxxx@h2:4222"},
+		{"mongodb://u:p@h1:27017,h2:27017/db?replicaSet=rs0", "mongodb://u:xxxxx@h1:27017,h2:27017/db?replicaSet=rs0"},
+		{"user:pass@host:1234", "user:xxxxx@host:1234"},
+		{"http://h/p?token=t&x=1&password=p&secret=s", "http://h/p?token=xxxxx&x=1&password=xxxxx&secret=xxxxx"},
+		{"host:9000/dataId?password=x", "host:9000/dataId?password=xxxxx"},
+		{"127.0.0.1:8500", "127.0.0.1:8500"},
+		{"://bad", "(invalid url)"},
+		{"", ""},
+	}
+	for _, c := range cases {
+		assert.String(t, RedactURL(c.in)).Equal(c.want)
+	}
+}
+
+func TestRedactURLInError(t *testing.T) {
+	raw := "amqp://u:secret@127.0.0.1:bad/"
+	_, err := url.Parse(raw)
+	assert.That(t, err).NotNil()
+	out := RedactURLInError(err, raw)
+	assert.That(t, strings.Contains(out.Error(), "secret")).False()
+	assert.That(t, strings.Contains(out.Error(), "(invalid url)")).True()
+
+	_, plain := url.Parse("://bad")
+	assert.String(t, RedactURLInError(plain, raw).Error()).Equal("parse \"://bad\": missing protocol scheme")
 }

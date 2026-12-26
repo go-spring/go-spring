@@ -44,7 +44,7 @@ It checks endpoint + liveness; confirming the data is queryable is manual.
   │ → tri://<host>:20000                     │
 ┌─┴──────────┐                        ┌──────┴─────┐
 │  provider  │◀───────── RPC ─────────│  consumer  │
-│ gs.Run()   │      Greet(name)       │ one-shot   │
+│ smoke.Run │      Greet(name)       │ one-shot   │
 │ :20000     │──────────────────────▶│ assert+exit│
 └────────────┘       echo name        └────────────┘
 ```
@@ -65,8 +65,7 @@ starter/starter-dubbo/examples/observability-stack/
 ├── consumer/conf/dubbogo.yaml    # application name + etcd registry + consumer metrics/tracing
 ├── docker/                  # Prometheus & Promtail config for the default backend stack
 ├── docker-compose.yml       # default stack: etcd + Prometheus + Jaeger + Loki + Promtail
-├── stacks/                  # alternative backend stacks (collector fan-out, LGTM, Elastic)
-└── scripts/smoke-test.sh    # smoke test [stack]: bring up backends+provider, run consumer, tear down
+└── scripts/smoke-test.sh    # smoke test: bring up backends+provider, run consumer, tear down
 ```
 
 ## How it was generated
@@ -197,50 +196,11 @@ bash scripts/smoke-test.sh
 
 ## Backend stacks
 
-The app only ever speaks OTLP to `127.0.0.1:4317`, serves Prometheus on `:9090`
-and writes JSON logs under `logs/`, so the backend pipeline is pluggable with
-no code change. The top-level `docker-compose.yml` is the classic stack; three
-alternatives live under `stacks/`, each a self-contained compose project:
-
-| # | Stack | Pipeline | Metrics | Traces | Logs | Highlight |
-|---|-------|----------|---------|--------|------|-----------|
-| **1** | default (`docker-compose.yml`) | app → backend **directly** (no collector) | Prometheus (scrape) | Jaeger (OTLP) | Loki (Promtail) | The common starting point; each signal has its own backend |
-| **2** | [`stacks/2-collector`](stacks/2-collector/) | app → **OTel Collector** → fan-out | Prometheus | Jaeger | Loki | Vendor-neutral single pipeline; instrumentation decoupled from the backends |
-| **3** | [`stacks/3-lgtm`](stacks/3-lgtm/) | app → OTel Collector → **LGTM** | Prometheus (exemplars) | **Tempo** | Loki | **Correlation**: trace↔logs↔metric-exemplar jumps in Grafana |
-| **5** | [`stacks/5-elastic`](stacks/5-elastic/) | app → OTel Collector → **Elasticsearch** | Elasticsearch | Elasticsearch | Elasticsearch | All three signals in one store, viewed in Kibana (OTel-native, no Beats) |
-
-Run one stack instead of the default — the smoke script takes the stack name
-and runs the same assertions against it:
-
-```bash
-docker compose -f stacks/3-lgtm/docker-compose.yml -p triple-demo-lgtm up -d   # manual
-bash scripts/smoke-test.sh 3-lgtm                                              # one-shot
-```
-
-Stack 5 pulls the heaviest images and takes a minute to warm up (the smoke
-script waits for Elasticsearch there). Numbering follows the survey done while
-designing the set: a single ClickHouse store à la SigNoz/Uptrace and
-VictoriaMetrics were deliberately left out.
-
-### Where to look (per stack)
-
-All UIs are on `127.0.0.1`; the service name everywhere is the app's
-`triple-demo`.
-
-- **2-collector** — Prometheus http://127.0.0.1:9099 (query
-  `dubbo_provider_requests_total`); Jaeger http://127.0.0.1:16686 (service
-  `triple-demo`); Grafana http://127.0.0.1:3000 → Explore → Loki →
-  `{service_name="triple-demo"}` (the collector, not Promtail, ships the logs
-  here).
-- **3-lgtm** — Grafana http://127.0.0.1:3000 → Explore: a Tempo trace links to
-  Loki (filtered by `trace_id`) and to Prometheus; a Prometheus panel with
-  *Exemplars* enabled jumps from a dot to the Tempo trace; Loki
-  `{service_name="triple-demo"} | json` exposes `trace_id` as a derived field
-  into Tempo.
-- **5-elastic** — Kibana http://127.0.0.1:5601 → *Discover* / *Observability*.
-  All three signals land in Elasticsearch (`logs-triple-demo`,
-  `traces-triple-demo`, `metrics-triple-demo`) through the collector's
-  `elasticsearch` exporter.
+This example uses one direct backend stack (`docker-compose.yml`): Prometheus
+scrapes the provider's `:9090`, Jaeger receives OTLP traces on `:4317`, and
+Promtail ships the JSON logs to Loki. The alternative real-backend stacks
+(OTel Collector fan-out, LGTM, Elasticsearch) are maintained in
+[starter-otel/examples/observability-stack](../../../starter-otel/examples/observability-stack/).
 
 ## Observability
 

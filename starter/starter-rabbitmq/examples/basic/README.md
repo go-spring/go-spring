@@ -1,33 +1,12 @@
 # starter-rabbitmq Example
 
-Demonstrates RabbitMQ messaging client.
-
-## Features
-
-- **Default Exchange**: Publish/consume messages via the default exchange
-- **Queue Declaration**: Automatically declares queues
-- **Message Acknowledgment**: Auto acks after consuming
+Basic usage of starter-rabbitmq: raw AMQP channels (default exchange, direct
+exchange, QoS + manual ack) and a managed publish through the messaging
+Publisher bean.
 
 > Requires RabbitMQ service running. `check.sh` starts RabbitMQ via docker compose.
-
-## Manual Testing
-
-Start RabbitMQ first:
-```bash
-# Start RabbitMQ
-docker compose up -d
-
-# Wait for RabbitMQ to be ready
-sleep 10
-
-# Run the example
-cd starter/starter-rabbitmq/examples/basic
-go run . -manual
-```
-
-When it starts, the example prints the manual-mode banner and keeps running. While it runs, `curl http://127.0.0.1:9370/readyz` checks readiness. Without `-manual`, the self-test runs automatically, prints `SMOKE OK` when it passes, and exits.
-
-Open `http://127.0.0.1:15672` (guest/guest) in your browser to view the management UI.
+> Sibling examples cover `../governance` (rule hot reload) and
+> `../observability` (actuator, OTel traces/metrics).
 
 ## Smoke Test
 
@@ -35,4 +14,4 @@ Open `http://127.0.0.1:15672` (guest/guest) in your browser to view the manageme
 ./check.sh
 ```
 
-`check.sh` starts RabbitMQ via docker compose, runs the example and verifies messages, exit code 0 means pass.
+`check.sh` starts RabbitMQ via docker compose and runs the publish/consume smoke.

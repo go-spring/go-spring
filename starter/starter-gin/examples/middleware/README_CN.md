@@ -9,8 +9,7 @@
 ## 验证
 
 `check.sh` 在进程内运行示例，示例从外部断言每个中间件：调用方带来的 request ID 会原样返回、没带时会生成一个；
-handler panic 时返回 500 且服务仍在；`/api` 的响应带 CORS 头；预检请求以 204 应答。`check.sh` 要求 `SMOKE OK`
-marker，再要求日志里出现被 recovery 接住的那次 panic 的访问日志行，最后确认监听端口已释放。
+handler panic 时返回 500 且服务仍在；`/api` 的响应带 CORS 头；预检请求以 204 应答。`check.sh` 要求退出码为 0，再要求日志里出现被 recovery 接住的那次 panic 的访问日志行，最后确认监听端口已释放。
 
 ## 功能
 
@@ -77,6 +76,6 @@ curl -i -X OPTIONS -H 'Origin: http://localhost:3000' \
 ./check.sh
 ```
 
-`check.sh` 通过 `scripts/smoke/lib.sh` 构建并运行示例。示例用 `smoke.Main` 自断言上面每个功能，最后打印
-`SMOKE OK`；`check.sh` 要求这个 marker 和访问日志行，然后确认优雅退出后 8031 端口不再接受连接。退出码 0
+`check.sh` 通过 `scripts/smoke/lib.sh` 构建并运行示例。示例用 `smoke.Run` 自断言上面每个功能，最后打印
+`SMOKE OK`；`check.sh` 要求退出码为 0，并要求访问日志行，然后确认优雅退出后 8031 端口不再接受连接。退出码 0
 表示通过。不需要任何外部服务。

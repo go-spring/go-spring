@@ -42,10 +42,10 @@ type DB struct {
 	router       *endpointPool  // nil for a fixed-address or mesh entry
 }
 
-// Open opens gorm with the spec's dialector, applies the pool settings and
-// runs the registered customizers, installs the shared observe plugin and the
-// governance-driven resilience stack, failing fast (and closing the pool) on any
-// error, then returns the wrapped DB.
+// Open opens gorm with the spec's dialector, applies the pool settings,
+// installs the shared observe plugin and the governance-driven resilience
+// stack, failing fast (and closing the pool) on any error, then returns the
+// wrapped DB.
 //
 // Assembly completes here: the DB is fully observed AND governed on return.
 // There is no Init hook and nothing patches the DB afterwards — governance is
@@ -84,10 +84,6 @@ func open(spec Spec, runtime *outbound.Runtime) (*DB, error) {
 	if err := applyPoolSQL(sqlDB, spec.Pool); err != nil {
 		_ = closeSQL(db)
 		return nil, errutil.Explain(err, "gorm pool")
-	}
-	if err := ApplyDBCustomizers(db); err != nil {
-		_ = closeSQL(db)
-		return nil, errutil.Explain(err, "gorm customizer")
 	}
 	o := &DB{
 		DB:           db,

@@ -1,29 +1,22 @@
 # starter-gorm-clickhouse Example
 
-Run this example to test ClickHouse connectivity via `starter-gorm-clickhouse`.
+Basic usage of starter-gorm-clickhouse: connect to ClickHouse through GORM, run
+AutoMigrate (MergeTree), CRUD and a batch insert against the `primary` instance.
 
-## Features
-
-- **Database connection**: Connect to ClickHouse via GORM
-- **Version query**: Run `SELECT version()` to verify connectivity
-
-> Requires ClickHouse service running. `check.sh` starts ClickHouse via docker compose.
+> Requires a running ClickHouse service. `check.sh` starts ClickHouse via docker
+> compose.
 
 ## Manual Testing
 
 Start ClickHouse first:
 ```bash
-# Start ClickHouse
 docker compose up -d
-
-# Run example (manual mode, keeps running)
 cd starter/starter-gorm-clickhouse/examples/basic
-go run . -manual
+go run .
 ```
 
-When it starts, the example prints the manual-mode banner and keeps running. While it runs, `curl http://127.0.0.1:9370/readyz` checks readiness. Without `-manual`, the self-test runs automatically, prints `SMOKE OK` when it passes, and exits.
-
-Press Ctrl+C to stop.
+Without `-manual` the self-test runs automatically, prints `SMOKE OK` when it
+passes, and exits.
 
 ## Smoke Test
 
@@ -31,4 +24,6 @@ Press Ctrl+C to stop.
 ./check.sh
 ```
 
-`check.sh` starts ClickHouse via docker compose, runs the example and verifies connectivity, exit code 0 means pass.
+`check.sh` starts ClickHouse via docker compose and runs the CRUD/batch smoke.
+Sibling examples cover the other topics: `../discovery`, `../governance`,
+`../observability`, `../driver` and `../load`.

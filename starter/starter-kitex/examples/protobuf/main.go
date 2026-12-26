@@ -15,23 +15,19 @@ package main
 import (
 	"context"
 	"fmt"
-	"time"
 
 	"github.com/cloudwego/kitex/client"
 	"github.com/cloudwego/kitex/transport"
 	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/cloud/smoke"
-	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	StarterKitex "go-spring.org/starter-kitex"
 	echo "go-spring.org/starter-kitex/examples/protobuf/kitex_gen/echo"
 	"go-spring.org/starter-kitex/examples/protobuf/kitex_gen/echo/echoservice"
 )
 
-const (
-	addr = "127.0.0.1:8894"
-	name = "echo-protobuf"
-)
+// name is the service name the client dials.
+const name = "echo-protobuf"
 
 func init() {
 	gs.Provide(func() StarterKitex.Server { return apiServer{} }).Name("kitex")
@@ -60,15 +56,16 @@ func (s *EchoServiceImpl) Echo(ctx context.Context, req *echo.EchoRequest) (*ech
 }
 
 func main() {
-	smoke.Main(func() {
-		runTest()
-	}, "The server listens on :8894; follow the README commands in another terminal.")
+	smoke.Run(runTest, "The server listens on :8894; follow the README commands in another terminal.")
 }
 
 // runTest calls the server once over each protobuf transport and asserts both
 // answer, proving one generated server speaks both protocols.
-func runTest() {
-	ctx := log.RootFields()
+//
+// It is given the address spring.kitex listens on.
+func runTest(ctx context.Context, ts *struct {
+	Addr string `value:"${spring.kitex.addr}"`
+}) {
 	want := "Hello, Kitex!"
 
 	for _, tc := range []struct {
@@ -78,12 +75,12 @@ func runTest() {
 		{label: "KitexProtobuf"}, // the default when no transport protocol is set
 		{label: "gRPC", opts: []client.Option{client.WithTransportProtocol(transport.GRPC)}},
 	} {
-		opts := append([]client.Option{client.WithHostPorts(addr)}, tc.opts...)
+		opts := append([]client.Option{client.WithHostPorts(ts.Addr)}, tc.opts...)
 		cli, err := echoservice.NewClient(name, opts...)
 		if err != nil {
 			smoke.Fail("%s: create client: %v", tc.label, err)
 		}
-		resp, err := call(ctx, cli, want)
+		resp, err := cli.Echo(ctx, &echo.EchoRequest{Message: want})
 		if err != nil {
 			smoke.Fail("%s: call Echo: %v", tc.label, err)
 		}
@@ -91,18 +88,5 @@ func runTest() {
 			smoke.Fail("%s: echo: got %q want %q", tc.label, resp.Message, want)
 		}
 		fmt.Printf("[%s] response: %s\n", tc.label, resp.Message)
-	}
-}
-
-// call retries until the server is listening; Kitex binds inside Run, so the
-// first call can race the readiness signal.
-func call(ctx context.Context, cli echoservice.Client, msg string) (*echo.EchoResponse, error) {
-	deadline := time.Now().Add(5 * time.Second)
-	for {
-		resp, err := cli.Echo(ctx, &echo.EchoRequest{Message: msg})
-		if err == nil || time.Now().After(deadline) {
-			return resp, err
-		}
-		time.Sleep(20 * time.Millisecond)
 	}
 }

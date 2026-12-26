@@ -24,8 +24,8 @@ import (
 	"github.com/pressly/goose/v3"
 	"github.com/pressly/goose/v3/database"
 	"go-spring.org/log"
+	gormcore "go-spring.org/starter-gorm"
 	"go-spring.org/stdlib/errutil"
-	"gorm.io/gorm"
 )
 
 // Runner applies the configured goose migrations at startup. It is a
@@ -36,10 +36,11 @@ type Runner struct {
 	// Entries binds ${spring.migration} — one map entry per database.
 	Entries map[string]Config `value:"${spring.migration}"`
 
-	// DBs collects every *gorm.DB bean keyed by bean name, so an entry's
+	// DBs collects every *gormcore.DB bean — what a gorm dialect starter
+	// provides — keyed by bean name, so an entry's
 	// db-ref selects one. Optional so the missing case is a clear message, not
 	// a wiring failure.
-	DBs map[string]*gorm.DB `autowire:"?"`
+	DBs map[string]*gormcore.DB `autowire:"?"`
 }
 
 // Run applies each enabled entry's migrations in a stable (name-sorted) order.
@@ -69,13 +70,13 @@ func (r *Runner) Run(ctx context.Context) error {
 	return nil
 }
 
-// resolveDB picks the *gorm.DB bean for an entry: db-ref when named, the only
+// resolveDB picks the *gormcore.DB bean for an entry: db-ref when named, the only
 // bean when exactly one exists, an error otherwise.
-func (r *Runner) resolveDB(name string, cfg Config) (*gorm.DB, error) {
+func (r *Runner) resolveDB(name string, cfg Config) (*gormcore.DB, error) {
 	if cfg.DBRef != "" {
 		db, ok := r.DBs[cfg.DBRef]
 		if !ok {
-			return nil, errutil.Explain(nil, "no *gorm.DB bean named %q (known: %v)", cfg.DBRef, keys(r.DBs))
+			return nil, errutil.Explain(nil, "no *gormcore.DB bean named %q (known: %v)", cfg.DBRef, keys(r.DBs))
 		}
 		return db, nil
 	}
@@ -85,23 +86,24 @@ func (r *Runner) resolveDB(name string, cfg Config) (*gorm.DB, error) {
 			return db, nil
 		}
 	case 0:
-		return nil, errutil.Explain(nil, "entry %q: no *gorm.DB bean found; open a database starter first", name)
+		return nil, errutil.Explain(nil, "entry %q: no *gormcore.DB bean found; open a database starter first", name)
 	default:
-		return nil, errutil.Explain(nil, "entry %q: several *gorm.DB beans exist (known: %v); set db-ref", name, keys(r.DBs))
+		return nil, errutil.Explain(nil, "entry %q: several *gormcore.DB beans exist (known: %v); set db-ref", name, keys(r.DBs))
 	}
 	return nil, nil
 }
 
 // migrateOne bridges the gorm connection to goose and applies every pending
 // migration in cfg.Dir, forward-only.
-func migrateOne(ctx context.Context, db *gorm.DB, cfg Config) error {
+func migrateOne(ctx context.Context, db *gormcore.DB, cfg Config) error {
 	if cfg.Dir == "" {
 		return errutil.Explain(nil, "dir is required (directory of V<version>__<name>.sql files)")
 	}
 	if _, err := os.Stat(cfg.Dir); err != nil {
 		return errutil.Explain(err, "migration dir %q", cfg.Dir)
 	}
-	sqlDB, err := db.DB()
+	// db.DB is the embedded *gorm.DB; its DB() is the handle goose runs on.
+	sqlDB, err := db.DB.DB()
 	if err != nil {
 		return errutil.Explain(err, "gorm connection has no *sql.DB")
 	}
@@ -155,7 +157,7 @@ func gooseDialect(name string) (goose.Dialect, error) {
 	}
 }
 
-func keys(m map[string]*gorm.DB) []string {
+func keys(m map[string]*gormcore.DB) []string {
 	out := make([]string, 0, len(m))
 	for k := range m {
 		out = append(out, k)

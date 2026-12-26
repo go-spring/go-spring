@@ -64,7 +64,7 @@ func TestGaugesReportEveryInstance(t *testing.T) {
 		t.Fatalf("after closing cold, bigcache.entries reported instance = %v, want %v", got, want)
 	}
 
-	obs.(*otelObserver).PreStop(context.Background())
+	obs.PreStop(context.Background())
 	if got := gaugeCacheNames(t, reader, "bigcache.entries"); len(got) != 0 {
 		t.Fatalf("after PreStop, bigcache.entries reported instance = %v, want none", got)
 	}

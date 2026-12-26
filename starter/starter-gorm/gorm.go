@@ -15,12 +15,12 @@
  */
 
 // Package gormcore is the shared scaffolding behind every go-spring gorm
-// dialect starter (mysql, postgres, clickhouse, sqlserver). Each driver starter
-// owns its dialect-specific Config + DSN + TLS/discovery dialing and hands the
-// driver-agnostic remainder — connection-pool tuning, the open/ping/customize
-// sequence, the DB wrapper + its observe/resilience lifecycle, the health
-// indicator, and the post-open extension seam — to this package, so the four
-// starters share one implementation instead of copy-pasting it each.
+// dialect starter (mysql, postgres, clickhouse, sqlserver, sqlite). Each
+// dialect starter owns its Config + DSN + TLS/discovery dialing and its
+// per-instance Driver seam, and hands the driver-agnostic remainder —
+// connection-pool tuning, the open/ping sequence, the DB wrapper + its
+// observe/resilience lifecycle and the health indicator — to this package, so
+// the five starters share one implementation instead of copy-pasting it each.
 package gormcore
 
 import (

@@ -348,6 +348,11 @@ cd starter/starter-otel/examples/basic && ./check.sh
 
 ### 4.2 验证 span 落进 collector(真实导出演练)
 
+可运行的真实后端栈在
+[examples/observability-stack/](examples/observability-stack/)：同一个发射端应用
+分别对接 Jaeger + Prometheus + Loki 直连、OTel Collector 扇出、Grafana LGTM
+（Tempo/Prometheus/Loki）以及 Elasticsearch/Kibana。
+
 起一个往 console 打印的 OTLP collector,把应用的 trace exporter 指过去,造流量,看 span:
 
 ```bash

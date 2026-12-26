@@ -226,12 +226,45 @@ func TestBindEach(t *testing.T) {
 		assert.That(t, got).Equal(map[string]int{"a": 1, "b": 2})
 	})
 
-	t.Run("bind error propagates", func(t *testing.T) {
+	t.Run("missing table is no entries", func(t *testing.T) {
 		p := flatten.NewProperties(nil)
+		calls := 0
 		err := conf.BindEach(p, "${servers}", func(name string, c bindEachConfig) error {
+			calls++
 			return nil
 		})
-		assert.Error(t, err).Matches(`property "servers" is not set`)
+		assert.That(t, err).Nil()
+		assert.That(t, calls).Equal(0)
+	})
+
+	t.Run("table with no visible entry is no entries", func(t *testing.T) {
+		// only the family-level key is set; the binder sees a view without it
+		src := flatten.NewProperties(nil)
+		src.Set("servers.default-driver", "hook")
+		p := flatten.WithoutMapKeys(src, "servers", []string{"default-driver"})
+		calls := 0
+		err := conf.BindEach(p, "${servers}", func(name string, c bindEachConfig) error {
+			calls++
+			return nil
+		})
+		assert.That(t, err).Nil()
+		assert.That(t, calls).Equal(0)
+	})
+
+	t.Run("incomplete entry is still an error", func(t *testing.T) {
+		// PortValue has no default, so an entry that lacks it fails to bind
+		type strictConfig struct {
+			PortValue int `value:"${port}"`
+		}
+		p := flatten.MapProperties(map[string]any{
+			"servers": map[string]any{
+				"a": map[string]any{},
+			},
+		})
+		err := conf.BindEach(p, "${servers}", func(name string, c strictConfig) error {
+			return nil
+		})
+		assert.Error(t, err).Matches(`property "servers.a.port" is not set`)
 	})
 
 	t.Run("fn error aborts the loop", func(t *testing.T) {

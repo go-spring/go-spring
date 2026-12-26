@@ -15,7 +15,7 @@ go get go-spring.org/starter-mongodb
 
 ### 1. 引入 `starter-mongodb` 包
 
-参见 [main.go](examples/load/main.go) 文件。
+参见 [main.go](examples/basic/main.go) 文件。
 
 ```go
 import _ "go-spring.org/starter-mongodb"
@@ -33,7 +33,7 @@ spring.mongodb.b.uri=mongodb://127.0.0.1:27017
 
 ### 3. 注入 MongoDB 实例
 
-参见 [main.go](examples/load/main.go) 文件。每个具名实例都会以该名称注册为一个
+参见 [main.go](examples/basic/main.go) 文件。每个具名实例都会以该名称注册为一个
 `*StarterMongoDB.Client` bean，按名称注入所需实例即可。这个 client 是包在
 `*mongo.Client` 外面的治理 wrapper：`Database` / `Collection` 也是 wrapper 类型，
 每个命令方法都走治理 executor（超时、重试、熔断、限流、放火），并发射本家族统一的
@@ -49,7 +49,7 @@ type Service struct {
 
 ### 4. 使用 MongoDB 实例
 
-参见 [main.go](examples/load/main.go) 文件。
+参见 [main.go](examples/basic/main.go) 文件。
 
 ```go
 coll := s.Mongo.Database("test").Collection("kv")
@@ -67,7 +67,7 @@ if err == nil {
 
 ## 核心功能
 
-[main.go](examples/load/main.go) 端到端演示了三个核心 MongoDB 操作：
+[main.go](examples/basic/main.go) 端到端演示了三个核心 MongoDB 操作：
 
 * **InsertOne** —— 插入文档并校验返回的 `InsertedID`。
 * **FindOne** —— 读取文档并断言字段值。

@@ -27,7 +27,9 @@ import (
 	"time"
 
 	"go-spring.org/cloud/security"
+	"go-spring.org/spring/conf"
 	"go-spring.org/spring/gs"
+	"go-spring.org/stdlib/flatten"
 	"go-spring.org/stdlib/testing/assert"
 )
 
@@ -215,9 +217,22 @@ func TestOpaqueWiring(t *testing.T) {
 	})
 }
 
-func TestOpaqueRequiredKeys(t *testing.T) {
-	err := gs.Configure(func(app gs.App) {
-		app.Property("spring.security.oauth2.resourceserver.opaque-token.legacy.client-id", "rs")
-	}).Validate()
+// TestOpaqueConfigRequiredKeys pins the two required keys at binding time:
+// introspection-uri and client-id must both be present and non-empty.
+func TestOpaqueConfigRequiredKeys(t *testing.T) {
+	const prefix = "${spring.security.oauth2.resourceserver.opaque-token.legacy}"
+
+	var c OpaqueConfig
+	err := conf.Bind(flatten.NewProperties(map[string]string{
+		"spring.security.oauth2.resourceserver.opaque-token.legacy.client-id": "rs",
+	}), &c, prefix)
 	assert.Error(t, err).NotNil()
+
+	err = conf.Bind(flatten.NewProperties(map[string]string{
+		"spring.security.oauth2.resourceserver.opaque-token.legacy.introspection-uri": "http://127.0.0.1:1/introspect",
+		"spring.security.oauth2.resourceserver.opaque-token.legacy.client-id":         "rs",
+	}), &c, prefix)
+	assert.Error(t, err).Nil()
+	assert.String(t, c.IntrospectionURI).Equal("http://127.0.0.1:1/introspect")
+	assert.String(t, c.ClientID).Equal("rs")
 }

@@ -1,7 +1,7 @@
 # starter-gorm-mysql Usage — Reference
 
 Detailed usage reference. Overview: [README.md](README.md). Anchored to [examples/load/](examples/load/),
-[example-health/](example-health/), [examples/load/source.go/](examples/load/source.go/), [example-otel/](example-otel/) and
+[example-health/](example-health/), [examples/governance/source.go](examples/governance/source.go), [example-otel/](example-otel/) and
 [example-cloudnative/](example-cloudnative/). **GORM semantics are [gorm's](https://gorm.io/docs/);
 MySQL DSN parameter semantics are [go-sql-driver/mysql's](https://github.com/go-sql-driver/mysql#dsn-data-source-name)**
 — this doc covers the binding surface and the go-spring increment (wiring, discovery, TLS, observe, health).
@@ -9,7 +9,7 @@ MySQL DSN parameter semantics are [go-sql-driver/mysql's](https://github.com/go-
 **Activation**: one client bean (named `<name>`) per `spring.gorm.<name>` entry
 (`OnProperty` prefix check on `spring.gorm`). The entry's `backend` names this dialect; entries
 naming another backend are left to their own starter. No `enabled` key — presence of any entry activates the
-starter; with no entries, nothing registers. Shared lifecycle (wrapper, pool, observe plugin, health, `UseDBCustomizer`, the 10
+starter; with no entries, nothing registers. Shared lifecycle (wrapper, pool, observe plugin, health, per-instance Driver wiring, the 10
 `Common` keys) is documented in [starter-gorm's USAGE](../starter-gorm/USAGE.md) and not repeated here.
 
 ---
@@ -171,8 +171,8 @@ gs.Run()
   │    └─ discovery (service-name set, mesh off): build the governed loadbalance chain + resolver,
   │         resolve the first live endpoint as the SEED, open gorm over it, and hand gormcore an
   │         OpenEndpoint(addr) opener (one mysql.NewConnector + sql.OpenDB per endpoint)
-  ├─ gormcore.NewDB: gormcore.Open: gorm.Open over the seed -> ApplyPool (per-endpoint pools get it too)
-  │    -> ApplyDBCustomizers -> observe plugin (db.system=mysql) -> governance: resilience/fault executor callbacks
+  ├─ DefaultDriver.CreateClient (selected by ${driver}): gormcore.Open: gorm.Open over the seed -> ApplyPool (per-endpoint pools get it too)
+  │    -> observe plugin (db.system=mysql) -> governance: resilience/fault executor callbacks
   │       on resource "gorm:mysql:<addr|service-name>" -> routing ConnPool installed on db.ConnPool AND
   │       db.Statement.ConnPool -> *DB bean
   ├─ if ping: startup probe: gormcore.HealthCheck (bounded by ping-timeout)

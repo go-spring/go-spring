@@ -144,7 +144,7 @@ mc ls local/go-spring-example                              # 若有 mc，经 com
 import starter-s3
   └─ init(): gs.Provide(DefaultDriver)，无条件 —— 内置 Driver bean，
         不被覆盖；应用自己的 Driver bean 与它并存
-     gs.Module(gs.OnProperty("spring.s3"), ...) —— 用 Module 而非 gs.Group，
+     gs.Module(gs.OnProperty("spring.s3"), ...) —— 用 Module，
         是为了给每个实例的 *Client 配一个同名 health.Indicator
 
 gs.Run()

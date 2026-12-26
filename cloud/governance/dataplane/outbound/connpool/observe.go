@@ -60,7 +60,9 @@ type Observer interface {
 // default OTel-backed [Observer]. It is registered as the process's
 // default bean; an application that reports pools through another system
 // contributes its own Observer instead.
-func NewOTelObserver() (Observer, error) {
+// The concrete type is returned so that the bean can be exported as
+// [Observer] and as gs.PreStopper.
+func NewOTelObserver() (*otelObserver, error) {
 	m := otel.Meter(componentName)
 	r := &otelObserver{regs: map[string]metric.Registration{}}
 	var err error

@@ -20,7 +20,7 @@ spring.kratos-http.api.name=kratos-http-basic
 curl 'http://127.0.0.1:18201/greet?name=world' ; curl -i 'http://127.0.0.1:18201/greet'
 ```
 
-`smoke.Main` supports `-manual`, which keeps the app running for interactive checks:
+`smoke.Run` supports `-manual`, which keeps the app running for interactive checks:
 
 ```bash
 go run . -manual
@@ -32,4 +32,4 @@ go run . -manual
 ./check.sh
 ```
 
-Builds and runs the server on 18201; the self-test checks the greeting and the 400 for a missing name. Requires `SMOKE OK` and a released port.
+Builds and runs the server on 18201; the self-test checks the greeting and the 400 for a missing name. Requires a zero exit and a released port.

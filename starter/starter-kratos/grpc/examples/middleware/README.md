@@ -23,7 +23,7 @@ spring.kratos-grpc.admin.name=kratos-grpc-middleware-admin
 grpcurl -plaintext -d '{}' 127.0.0.1:18111 middleware.Tag/Get ; grpcurl -plaintext -d '{}' 127.0.0.1:18112 middleware.Tag/Get
 ```
 
-`smoke.Main` supports `-manual`, which keeps the app running for interactive checks:
+`smoke.Run` supports `-manual`, which keeps the app running for interactive checks:
 
 ```bash
 go run . -manual
@@ -35,4 +35,4 @@ go run . -manual
 ./check.sh
 ```
 
-Builds and runs two instances on 18111/18112. The self-test proves each instance ran its own `Server` bean, that the native middleware stamped `x-instance`, and that the `Server` registrar recorded both configured names. Requires `SMOKE OK` and released ports.
+Builds and runs two instances on 18111/18112. The self-test proves each instance ran its own `Server` bean, that the native middleware stamped `x-instance`, and that the `Server` registrar recorded both configured names. Requires a zero exit and released ports.

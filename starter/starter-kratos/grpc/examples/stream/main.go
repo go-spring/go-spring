@@ -29,7 +29,6 @@ import (
 
 	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/cloud/smoke"
-	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	StarterKratosGRPC "go-spring.org/starter-kratos/grpc"
 	"google.golang.org/grpc"
@@ -37,10 +36,7 @@ import (
 	"google.golang.org/protobuf/types/known/wrapperspb"
 )
 
-const (
-	addr        = "127.0.0.1:18121"
-	serviceName = "stream.Echo"
-)
+const serviceName = "stream.Echo"
 
 func init() {
 	// One bean, one instance: the bean carries the entry's name (spring.kratos-grpc.api).
@@ -154,22 +150,24 @@ func chatHandler(srv any, stream grpc.ServerStream) error {
 }
 
 func main() {
-	smoke.Main(func() {
-		runTest()
-	}, "grpcurl -plaintext -d '{\"value\":\"x\"}' 127.0.0.1:18121 stream.Echo/Feed")
+	smoke.Run(runTest, "grpcurl -plaintext -d '{\"value\":\"x\"}' 127.0.0.1:18121 stream.Echo/Feed")
 }
 
-func runTest() {
-	conn, err := grpc.NewClient(addr, grpc.WithTransportCredentials(insecure.NewCredentials()))
+// The parameter is what the self-test is given: the address the
+// spring.kratos-grpc.api entry listens on.
+func runTest(ctx context.Context, ts *struct {
+	Addr string `value:"${spring.kratos-grpc.api.addr}"`
+}) {
+	conn, err := grpc.NewClient(ts.Addr, grpc.WithTransportCredentials(insecure.NewCredentials()))
 	if err != nil {
-		smoke.Fail("dial %s: %v", addr, err)
+		smoke.Fail("dial %s: %v", ts.Addr, err)
 	}
 	defer conn.Close()
 
 	// Wait for the server to bind its listener: one round trip through the
 	// Feed stream, retried until it answers.
 	smoke.Retry(func() error {
-		ctx, cancel := context.WithTimeout(log.RootFields(), 2*time.Second)
+		ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
 		defer cancel()
 		stream, err := conn.NewStream(ctx, &grpc.StreamDesc{StreamName: "Feed", ServerStreams: true}, "/"+serviceName+"/Feed")
 		if err != nil {
@@ -180,19 +178,19 @@ func runTest() {
 		return stream.RecvMsg(new(wrapperspb.StringValue))
 	}, 8*time.Second, "server to become ready")
 
-	serverStream()
-	clientStream(conn)
-	bidiStream(conn)
+	serverStream(ctx, ts.Addr)
+	clientStream(ctx, conn)
+	bidiStream(ctx, conn)
 
 }
 
-func serverStream() {
+func serverStream(ctx context.Context, addr string) {
 	conn, err := grpc.NewClient(addr, grpc.WithTransportCredentials(insecure.NewCredentials()))
 	if err != nil {
 		smoke.Fail("dial: %v", err)
 	}
 	defer conn.Close()
-	ctx, cancel := context.WithTimeout(log.RootFields(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 
 	stream, err := conn.NewStream(ctx, &grpc.StreamDesc{StreamName: "Feed", ServerStreams: true}, "/"+serviceName+"/Feed")
@@ -224,8 +222,8 @@ func serverStream() {
 	fmt.Println("server stream:", got)
 }
 
-func clientStream(conn *grpc.ClientConn) {
-	ctx, cancel := context.WithTimeout(log.RootFields(), 5*time.Second)
+func clientStream(ctx context.Context, conn *grpc.ClientConn) {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 
 	stream, err := conn.NewStream(ctx, &grpc.StreamDesc{StreamName: "Collect", ClientStreams: true}, "/"+serviceName+"/Collect")
@@ -250,8 +248,8 @@ func clientStream(conn *grpc.ClientConn) {
 	fmt.Println("client stream:", out.GetValue())
 }
 
-func bidiStream(conn *grpc.ClientConn) {
-	ctx, cancel := context.WithTimeout(log.RootFields(), 5*time.Second)
+func bidiStream(ctx context.Context, conn *grpc.ClientConn) {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 
 	stream, err := conn.NewStream(ctx, &grpc.StreamDesc{StreamName: "Chat", ServerStreams: true, ClientStreams: true}, "/"+serviceName+"/Chat")

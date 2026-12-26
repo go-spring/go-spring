@@ -90,57 +90,77 @@ func init() {
 			gs.Not(gs.OnProperty(sourcePrefix+".backend")),
 			gs.OnProperty(sourcePrefix+".backend").HavingValue(""),
 		),
-	), func(gs.BeanProvider, flatten.Storage) error {
+	), func(context.Context, gs.BeanProvider, flatten.Storage) error {
 		return errutil.Explain(nil, "governance k8s source: %q is required", sourcePrefix+".backend")
 	})
-	gs.Module(gs.OnProperty(sourcePrefix+".backend").HavingValue("k8s"), func(r gs.BeanProvider, p flatten.Storage) error {
+	gs.Module(gs.OnProperty(sourcePrefix+".backend").HavingValue("k8s"), func(ctx context.Context, r gs.BeanProvider, p flatten.Storage) error {
 		var c transportConfig
 		if err := conf.Bind(p, &c, "${spring.governance.source}"); err != nil {
 			return err
 		}
-		children := map[string]struct{}{}
-		p.MapKeys(keyPrefix, children)
-		for root := range children {
-			if _, ok := governanceRoots[root]; !ok {
-				return errutil.Explain(nil,
-					"governance k8s source: unknown root %q (want loadbalance, timeoutretry, ratelimit, circuitbreaker, admission or fault)", root)
-			}
-			if v, _ := p.Value(keyPrefix + "." + root); v == "" {
-				return errutil.Explain(nil, "governance k8s source: root %q has an empty key", root)
-			}
+		plans, err := planRoots(c, p)
+		if err != nil {
+			return err
 		}
-
-		configured := 0
-		for _, e := range []struct{ root, key string }{
-			{"loadbalance", c.Key.Loadbalance},
-			{"timeoutretry", c.Key.TimeoutRetry},
-			{"ratelimit", c.Key.RateLimit},
-			{"circuitbreaker", c.Key.CircuitBreaker},
-			{"admission", c.Key.Admission},
-			{"fault", c.Key.Fault},
-		} {
-			key, defaulted := e.key, false
-			if key == "" {
-				if c.AppName == "" {
-					continue
-				}
-				key, defaulted = defaultKey(c.AppName, e.root), true
-			}
-			name, dataKey, err := parseLocator(key)
-			if err != nil {
-				return errutil.Explain(err, "governance k8s source: root %q", e.root)
-			}
-			configured++
-			governanceRoots[e.root](r, e.root, name, dataKey, defaulted)
-		}
-		if configured == 0 {
-			return errutil.Explain(nil,
-				"governance k8s source: backend is k8s but neither %q nor %q has entries",
-				keyPrefix, sourcePrefix+".app-name")
+		for _, pl := range plans {
+			governanceRoots[pl.root](r, pl.root, pl.name, pl.dataKey, pl.optional)
 		}
 		r.Provide(newK8sHub, gs.IndexArg(0, gs.ValueArg(c))).Name("governance-k8s.hub")
 		return nil
 	})
+}
+
+// rootPlan is one configured governance root and its resolved location.
+type rootPlan struct {
+	root     string
+	name     string
+	dataKey  string
+	optional bool
+}
+
+// planRoots validates the explicit key table and resolves every root's
+// locator, deriving it from app-name when the root has no explicit entry.
+func planRoots(c transportConfig, p flatten.Storage) ([]rootPlan, error) {
+	children := map[string]struct{}{}
+	p.MapKeys(keyPrefix, children)
+	for root := range children {
+		if _, ok := governanceRoots[root]; !ok {
+			return nil, errutil.Explain(nil,
+				"governance k8s source: unknown root %q (want loadbalance, timeoutretry, ratelimit, circuitbreaker, admission or fault)", root)
+		}
+		if v, _ := p.Value(keyPrefix + "." + root); v == "" {
+			return nil, errutil.Explain(nil, "governance k8s source: root %q has an empty key", root)
+		}
+	}
+
+	var plans []rootPlan
+	for _, e := range []struct{ root, key string }{
+		{"loadbalance", c.Key.Loadbalance},
+		{"timeoutretry", c.Key.TimeoutRetry},
+		{"ratelimit", c.Key.RateLimit},
+		{"circuitbreaker", c.Key.CircuitBreaker},
+		{"admission", c.Key.Admission},
+		{"fault", c.Key.Fault},
+	} {
+		key, optional := e.key, false
+		if key == "" {
+			if c.AppName == "" {
+				continue
+			}
+			key, optional = defaultKey(c.AppName, e.root), true
+		}
+		name, dataKey, err := parseLocator(key)
+		if err != nil {
+			return nil, errutil.Explain(err, "governance k8s source: root %q", e.root)
+		}
+		plans = append(plans, rootPlan{root: e.root, name: name, dataKey: dataKey, optional: optional})
+	}
+	if len(plans) == 0 {
+		return nil, errutil.Explain(nil,
+			"governance k8s source: backend is k8s but neither %q nor %q has entries",
+			keyPrefix, sourcePrefix+".app-name")
+	}
+	return plans, nil
 }
 
 func provideK8sSource[T any](r gs.BeanProvider, root, name, dataKey string, optional bool) {
@@ -161,7 +181,6 @@ type k8sHub struct {
 }
 
 func newK8sHub(c transportConfig) (*k8sHub, error) {
-	StarterK8s.UseGoSpringLogging()
 	cli, err := StarterK8s.NewClientset(c.Settings)
 	if err != nil {
 		return nil, errutil.Explain(err, "governance k8s source: create clientset failed")

@@ -39,7 +39,6 @@ import (
 	StarterTRPC "go-spring.org/starter-trpc"
 	greetpb "go-spring.org/starter-trpc/examples/restful/idl"
 	_ "trpc.group/trpc-go/trpc-filter/recovery"
-	trpc "trpc.group/trpc-go/trpc-go"
 	"trpc.group/trpc-go/trpc-go/errs"
 	thttp "trpc.group/trpc-go/trpc-go/http"
 	"trpc.group/trpc-go/trpc-go/restful"
@@ -102,9 +101,7 @@ func (s *GreeterServiceImpl) Fail(ctx context.Context, req *greetpb.HelloRequest
 }
 
 func main() {
-	smoke.Main(func() {
-		runTest()
-	}, "Follow the README commands in another terminal.")
+	smoke.Run(runTest, "Follow the README commands in another terminal.")
 }
 
 const (
@@ -117,8 +114,8 @@ const (
 // runTest walks the same RPC through each protocol. The tRPC call carries no
 // option: its target comes from trpc_go.yaml. The HTTP calls are plain
 // net/http, as any REST client would make them.
-func runTest() {
-	ctx := trpc.BackgroundContext()
+func runTest(ctx context.Context) {
+
 	proxy := greetpb.NewGreeterClientProxy()
 
 	// The tRPC protocol.
@@ -179,9 +176,8 @@ func post(url, body string) smoke.Resp {
 	return smoke.Post(url, "application/json", body)
 }
 
-// hello calls Hello over the tRPC protocol, retrying until the server is up:
-// the self-test starts with the process, before the container has finished
-// wiring.
+// hello calls Hello over the tRPC protocol, retrying until the server
+// answers: the self-test can start before the server's port is bound.
 func hello(ctx context.Context, proxy greetpb.GreeterClientProxy) *greetpb.HelloReply {
 	var rsp *greetpb.HelloReply
 	smoke.Retry(func() error {

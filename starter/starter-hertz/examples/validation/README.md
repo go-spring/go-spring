@@ -12,7 +12,7 @@ go-tagexpr expressions in the `vd` tags) are the framework's, and they live in t
 `check.sh` runs the example in-process and the example asserts every case from the outside: a
 valid order passes, a missing `item` and an out-of-range `count` are each rejected naming the
 field, malformed JSON is rejected as a decode error, and the query route rejects a missing
-`name`. `check.sh` requires the `SMOKE OK` marker, then confirms the listener was released.
+`name`. `check.sh` requires a zero exit, then confirms the listener was released.
 
 ## Features
 
@@ -95,6 +95,6 @@ Press Ctrl+C to stop the service after verification.
 ```
 
 `check.sh` builds and runs the example through `scripts/smoke/lib.sh`. The example self-asserts
-every feature above with `smoke.Main` and prints `SMOKE OK` at the end; `check.sh` requires that
-marker, then verifies that port 8054 no longer accepts connections after the graceful exit. Exit
+every feature above with `smoke.Run` and prints `SMOKE OK` at the end; `check.sh` requires a
+zero exit, then verifies that port 8054 no longer accepts connections after the graceful exit. Exit
 code 0 means pass. No external service is needed.

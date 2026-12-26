@@ -83,6 +83,10 @@ type zkRegistry struct {
 
 	done     chan struct{}
 	doneOnce sync.Once
+
+	// bgCtx is the application's context, the one the loops log against.
+	// It only carries the log identity: done, not bgCtx, is what stops them.
+	bgCtx context.Context
 }
 
 // Close stops the session monitor. It is idempotent. It does NOT close the
@@ -97,7 +101,7 @@ func (r *zkRegistry) Close() {
 // newZookeeperRegistry returns a registry writing through conn (the shared
 // center connection; the ensemble was already probed when conn was built)
 // with c's base path. It does NOT close conn — the owner (zkCenter) does.
-func newZookeeperRegistry(c ZookeeperConfig, conn *zk.Conn, obs registration.Observer) (*zkRegistry, error) {
+func newZookeeperRegistry(bgCtx context.Context, c ZookeeperConfig, conn *zk.Conn, obs registration.Observer) (*zkRegistry, error) {
 	if conn == nil {
 		return nil, errutil.Explain(nil, "discovery-zookeeper: nil zookeeper connection")
 	}
@@ -110,6 +114,7 @@ func newZookeeperRegistry(c ZookeeperConfig, conn *zk.Conn, obs registration.Obs
 		obs:         obs,
 		regs:        map[string]discovery.Instance{},
 		done:        make(chan struct{}),
+		bgCtx:       bgCtx,
 	}
 	r.state = r.conn.State
 	r.reRegister = func(reg discovery.Instance) error { return r.createNode(reg) }
@@ -281,7 +286,7 @@ func (r *zkRegistry) monitorSession() {
 			degraded, heal = reconcileSession(degraded, r.state())
 			if degraded && !wasDegraded {
 				err := errutil.Explain(nil, "zookeeper session lost in state %s; registered nodes will be re-created", r.state())
-				log.Error(log.RootFields(), starterTag, err, "zookeeper session lost; registered nodes are gone or going, they will be re-created once the session is re-established",
+				log.Error(r.bgCtx, starterTag, err, "zookeeper session lost; registered nodes are gone or going, they will be re-created once the session is re-established",
 					log.String("system", r.obs.System()),
 					log.String("center", r.obs.Center()),
 					log.String("state", r.state().String()))
@@ -316,14 +321,14 @@ func (r *zkRegistry) healAll() {
 		default:
 		}
 		if service, err := r.reRegisterAll(); err == nil {
-			log.Info(log.RootFields(), starterTag, "re-created registered zookeeper node(s) after session recovery",
+			log.Info(r.bgCtx, starterTag, "re-created registered zookeeper node(s) after session recovery",
 				log.String("system", r.obs.System()),
 				log.String("center", r.obs.Center()),
 				log.String("operation", "register"),
 				log.String("reason", registration.ReasonSelfHeal))
 			return
 		} else {
-			log.Error(log.RootFields(), starterTag, err, "re-create zookeeper node(s) failed; retrying",
+			log.Error(r.bgCtx, starterTag, err, "re-create zookeeper node(s) failed; retrying",
 				log.String("system", r.obs.System()),
 				log.String("center", r.obs.Center()),
 				log.String("operation", "register"),
@@ -361,7 +366,7 @@ func (r *zkRegistry) reRegisterAll() (string, error) {
 		// Each re-creation is a registration attempt of its own: it reports as
 		// self_heal so a dashboard can tell "the ensemble lost my node" from the
 		// initial publish, and healAll retrying the whole pass reports again.
-		if err := registration.RegisterAttempt(log.RootFields(), r.obs, reg.ServiceName, registration.ReasonSelfHeal, func(context.Context) error {
+		if err := registration.RegisterAttempt(r.bgCtx, r.obs, reg.ServiceName, registration.ReasonSelfHeal, func(context.Context) error {
 			return r.reRegister(reg)
 		}); err != nil {
 			return reg.ServiceName, err

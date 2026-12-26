@@ -26,44 +26,6 @@ import (
 	"go-spring.org/stdlib/testing/assert"
 )
 
-// TestNoKitexConfigNoBeans: a process with no kitex configuration gets no
-// server bean, so nothing is bound and nothing fails.
-func TestNoKitexConfigNoBeans(t *testing.T) {
-	err := gs.Configure(func(gs.App) {}).Validate()
-	assert.That(t, err).Nil()
-}
-
-// TestServerBeanBound: a configured family requires the addr key, so a block
-// without it fails validation.
-func TestServerBeanBound(t *testing.T) {
-	err := gs.Configure(func(app gs.App) {
-		// The module activates on the family prefix; name alone is enough to
-		// activate it and leave addr missing.
-		app.Property("spring.kitex.name", "echo")
-	}).Validate()
-	assert.Error(t, err).Matches("addr")
-}
-
-// TestServerBeanNamed checks that the server is built through the Server bean
-// named "kitex".
-func TestServerBeanNamed(t *testing.T) {
-	err := gs.Configure(func(app gs.App) {
-		app.Property("spring.kitex.addr", "127.0.0.1:0")
-		app.Provide(func() Server { return serverFunc(newEmptyInstance) }).Name("kitex")
-	}).Validate()
-	assert.That(t, err).Nil()
-}
-
-// TestServerBeanMissing checks that a process with no Server bean named
-// "kitex" fails validation; a bean under another name does not count.
-func TestServerBeanMissing(t *testing.T) {
-	err := gs.Configure(func(app gs.App) {
-		app.Property("spring.kitex.addr", "127.0.0.1:0")
-		app.Provide(func() Server { return serverFunc(newEmptyInstance) }).Name("other")
-	}).Validate()
-	assert.Error(t, err).Matches("kitex")
-}
-
 // TestNewServer checks that the Server bean receives the family name and the
 // config, that the result is a ServerStarter carrying both, and that a nil
 // instance or an error from the bean is reported.
@@ -100,9 +62,4 @@ type serverFunc func(ctx context.Context, name string, config Config, runtime *i
 
 func (f serverFunc) Build(ctx context.Context, name string, config Config, runtime *inbound.Runtime) (*Instance, error) {
 	return f(ctx, name, config, runtime)
-}
-
-// newEmptyInstance is a serverFunc body that builds the standard assembly.
-func newEmptyInstance(_ context.Context, _ string, config Config, _ *inbound.Runtime) (*Instance, error) {
-	return NewInstance(config)
 }

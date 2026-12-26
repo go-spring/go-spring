@@ -157,9 +157,7 @@ func listen(ctx context.Context, cli nacosClient, cs configSource, tracker *refr
 			rctx := log.RootFields(append(sourceFields(cs),
 				log.String("trace_id", randutil.Hex(16)))...)
 			log.Info(rctx, starterTag, "nacos config changed, triggering refresh")
-			err := conf.Refresh(rctx, func(ctx context.Context) error {
-				return gs.RefreshProperties(ctx)
-			})
+			err := conf.Refresh(rctx, gs.RefreshProperties)
 			tracker.Triggered(cs.display, err)
 		},
 	})

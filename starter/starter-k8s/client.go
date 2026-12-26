@@ -17,8 +17,6 @@
 package StarterK8s
 
 import (
-	"sync"
-
 	"go-spring.org/log"
 	logradapter "go-spring.org/log/adapters/logr"
 	"go-spring.org/stdlib/errutil"
@@ -32,15 +30,10 @@ import (
 // because log.RegisterTag panics once the log system has been refreshed.
 var k8sTag = log.RegisterRPCTag("k8s", "")
 
-var klogOnce sync.Once
-
-// UseGoSpringLogging routes client-go's klog output into the gs log pipeline
-// under `_rpc_k8s`. Capability starters call it before building their first
-// clientset; it is process-wide and a no-op after the first call.
-func UseGoSpringLogging() {
-	klogOnce.Do(func() {
-		klog.SetLogger(logradapter.Logger(k8sTag))
-	})
+// klog is process-global and client-go may log as soon as a client exists, so
+// install the bridge at package init instead of asking callers to time it.
+func init() {
+	klog.SetLogger(logradapter.Logger(k8sTag))
 }
 
 // restConfig resolves the single connection decision this package owns: an

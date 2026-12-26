@@ -24,6 +24,7 @@
 package StarterHTTPClient
 
 import (
+	"context"
 	"io"
 	"net/http"
 
@@ -66,11 +67,10 @@ func init() {
 	//
 	// Gated on the family prefix, and a process with no entry must not take over
 	// httpclt.DoRequest with an empty route table.
-	gs.Module(gs.OnProperty("spring.http-client"), func(r gs.BeanProvider, p flatten.Storage) error {
+	gs.Module(gs.OnProperty("spring.http-client"), func(ctx context.Context, r gs.BeanProvider, p flatten.Storage) error {
 		// `default-driver` is the one family-level key beside the entries: hidden
 		// from the binder through this Storage view, it reaches the entries as
-		// the `driver` tag's default. `${spring.http-client:=}`: a baseline that sets it
-		// for every app must not fail the apps that have no entry at all.
+		// the `driver` tag's default.
 		p = flatten.WithoutMapKeys(p, "spring.http-client", []string{"default-driver"})
 		// Entries are provided one bean at a time so each selects its own Driver.
 		// The Driver param (index 3) is selected by the entry's ${driver} key:
@@ -78,7 +78,7 @@ func init() {
 		// registered — then name the one to use); set → that bean name, and
 		// naming a bean that does not exist fails loud.
 		n := 0
-		err := conf.BindEach(p, "${spring.http-client:=}", func(name string, c Config) error {
+		err := conf.BindEach(p, "${spring.http-client}", func(name string, c Config) error {
 			n++
 			r.Provide(newRoute,
 				gs.IndexArg(1, gs.ValueArg(name)),

@@ -24,10 +24,6 @@ package main
 import (
 	"context"
 	"fmt"
-	"os"
-	"path/filepath"
-	"runtime"
-	"syscall"
 	"time"
 
 	"github.com/nacos-group/nacos-sdk-go/v2/vo"
@@ -37,7 +33,6 @@ import (
 	"go-spring.org/cloud/loadbalance"
 	"go-spring.org/cloud/smoke"
 	"go-spring.org/log"
-	"go-spring.org/spring/gs"
 	_ "go-spring.org/starter-governance-nacos"
 	StarterNacos "go-spring.org/starter-nacos"
 	"go-spring.org/stdlib/errutil"
@@ -62,51 +57,14 @@ type demo struct {
 }
 
 func main() {
-	// Publish through the SDK's gRPC path so the example works on Nacos 2.x
-	// and 3.x alike; 3.2+ removed the v1 HTTP config API.
-	cli, err := StarterNacos.NewConfigClient(StarterNacos.Settings{
-		Servers: []string{nacosAddr},
-		Timeout: 5 * time.Second,
-	})
-	if err != nil {
-		log.Error(log.RootFields(log.String("data_id", dataID)), log.TagAppDef, err, "create nacos config client failed")
-		os.Exit(1)
-	}
-	defer func() { _ = cli.Close() }()
-
-	demoBean := gs.Provide(&demo{}).As[gs.Rooter]()
-
 	// Seed the dataId BEFORE the container starts: the source's construction
 	// does an initial GetConfig, so a missing document would fail startup by
 	// design.
-	if err := publish(cli, rulesV1); err != nil {
-		log.Error(log.RootFields(log.String("data_id", dataID)), log.TagAppDef, err, "seed rules failed")
-		os.Exit(1)
+	if err := publish(rulesV1); err != nil {
+		smoke.Fail("seed rules failed: data_id=%v, err=%v", dataID, err)
 	}
 
-	smoke.Main(func() {
-		// Give the source a second to finish seeding its snapshot. The runtime
-		// is injected by the container, so the bean is read and the chain built
-		// only once the application has started. The selection
-		// has no OnChanged hook, so polling is the observable: print it every
-		// second, which is what a -manual run watches.
-		time.Sleep(time.Second)
-		demo := demoBean.Interface().(*demo)
-		chain, err := selectionChain(demo.Center)
-		if err != nil {
-			log.Error(log.RootFields(log.String("data_id", dataID)), log.TagAppDef, err, "build selection chain failed")
-			os.Exit(1)
-		}
-		go func() {
-			tk := time.NewTicker(time.Second)
-			defer tk.Stop()
-			for range tk.C {
-				fmt.Printf("balancer: %s\n", chain.Selection().Balancer)
-			}
-		}()
-
-		runTest(chain, cli)
-	}, fmt.Sprintf("the app prints the resolved selection every second; publish a new document to %s (see README) and watch it flip", dataID))
+	smoke.Run(runTest, fmt.Sprintf("the app prints the resolved selection every second; publish a new document to %s (see README) and watch it flip", dataID))
 }
 
 // selectionChain builds the demo service's selection chain once. The manager
@@ -120,47 +78,46 @@ func selectionChain(center *outbound.Runtime) (*govlb.Chain, error) {
 }
 
 // runTest self-asserts the push chain: the cold-loaded round-robin selection,
-// then least-conn after publishing v2. It polls the one chain main built: a
-// service maps to one chain.
-func runTest(chain *govlb.Chain, cli *StarterNacos.ConfigClient) {
-	ctx := log.RootFields(log.String("data_id", dataID))
+// then least-conn after publishing v2. The selection has no OnChanged hook,
+// so the test polls the chain it built.
+func runTest(ctx context.Context, ts *struct {
+	Center *outbound.Runtime `autowire:""`
+}) {
+	chain, err := selectionChain(ts.Center)
+	if err != nil {
+		smoke.Fail("build selection chain failed: %v", err)
+	}
 
 	// Cold load: the seeded document is already in effect.
 	got := chain.Selection().Balancer
 	if got != loadbalance.RoundRobin {
-		err := errutil.Explain(nil, "cold-load mismatch: balancer=%q, want %q", got, loadbalance.RoundRobin)
-		log.Error(ctx, log.TagAppDef, err, "cold-load mismatch")
-		os.Exit(1)
+		smoke.Fail("cold-load mismatch: balancer=%q, want %q", got, loadbalance.RoundRobin)
 	}
 	fmt.Println("cold-load OK: balancer is", got)
 
 	// Hot push: publish v2, then poll until the center applies it.
-	if err := publish(cli, rulesV2); err != nil {
-		log.Error(ctx, log.TagAppDef, err, "publish rules failed")
-		os.Exit(1)
+	if err := publish(rulesV2); err != nil {
+		smoke.Fail("publish rules failed: %v", err)
 	}
-	deadline := time.Now().Add(15 * time.Second)
-	tk := time.NewTicker(200 * time.Millisecond)
-	defer tk.Stop()
-	for range tk.C {
-		got = chain.Selection().Balancer
-		fmt.Printf("balancer: %s\n", got)
-		if got == loadbalance.LeastConn {
-			fmt.Println("rule push observed: balancer is now", got)
-			_ = syscall.Kill(os.Getpid(), syscall.SIGTERM)
-			return
-		}
-		if time.Now().After(deadline) {
-			err := errutil.Explain(nil, "rule push timeout: balancer=%q", got)
-			log.Error(ctx, log.TagAppDef, err, "rule push timeout")
-			os.Exit(1)
-		}
-	}
+	smoke.Until(func() bool {
+		return chain.Selection().Balancer == loadbalance.LeastConn
+	}, 15*time.Second, "rule push to least_conn")
+	got = chain.Selection().Balancer
+	fmt.Println("rule push observed: balancer is now", got)
 }
 
-// publish writes the rules document to the watched dataId through the SDK's
-// gRPC publish path (POST /nacos/v1/cs/configs is gone in Nacos 3.2+).
-func publish(cli *StarterNacos.ConfigClient, doc string) error {
+// publish writes the rules document to the watched dataId through a client
+// on the SDK's gRPC path, so the example works on Nacos 2.x and 3.x alike
+// (POST /nacos/v1/cs/configs is gone in Nacos 3.2+).
+func publish(doc string) error {
+	cli, err := StarterNacos.NewConfigClient(StarterNacos.Settings{
+		Servers: []string{nacosAddr},
+		Timeout: 5 * time.Second,
+	})
+	if err != nil {
+		return err
+	}
+	defer func() { _ = cli.Close() }()
 	ok, err := cli.PublishConfig(log.RootFields(), vo.ConfigParam{
 		DataId:  dataID,
 		Group:   group,
@@ -173,25 +130,4 @@ func publish(cli *StarterNacos.ConfigClient, doc string) error {
 		return errutil.Explain(nil, "nacos publish returned false")
 	}
 	return nil
-}
-
-// init sets the working directory of the application to the directory
-// where this source file resides.
-// This ensures that any relative file operations are based on the source file location,
-// not the process launch path.
-func init() {
-	var execDir string
-	_, filename, _, ok := runtime.Caller(0)
-	if ok {
-		execDir = filepath.Dir(filename)
-	}
-	err := os.Chdir(execDir)
-	if err != nil {
-		panic(err)
-	}
-	workDir, err := os.Getwd()
-	if err != nil {
-		panic(err)
-	}
-	fmt.Println(workDir)
 }

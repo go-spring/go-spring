@@ -15,10 +15,9 @@
  */
 
 // Package main is the load-test binary for starter-elasticsearch. It wires an
-// Elasticsearch client (resilience + fault hot-reloadable) and drives an
-// Index + Get round-trip through the shared [loadtest] harness, printing
-// throughput / latency percentiles / error breakdown. Toggle fault.* in
-// conf/app.properties to "set fire" and watch the closed loop.
+// Elasticsearch client and drives an Index + Get round-trip through the shared
+// [loadtest] harness, printing throughput / latency percentiles / error
+// breakdown.
 package main
 
 import (
@@ -30,7 +29,6 @@ import (
 
 	"go-spring.org/cloud/experimental/loadtest"
 	"go-spring.org/cloud/smoke"
-	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	StarterElasticsearch "go-spring.org/starter-elasticsearch"
 	"go-spring.org/stdlib/errutil"
@@ -49,15 +47,14 @@ var (
 )
 
 func main() {
-	bean := gs.Provide(&Service{}).As[gs.Rooter]()
-	smoke.Main(func() {
-		time.Sleep(500 * time.Millisecond) // let gs wire + the client reach the cluster
-		runLoad(bean.Interface().(*Service))
-	}, "the load runs once on startup; -concurrency and -duration set its shape.")
+	gs.Provide(&Service{}).As[gs.Rooter]()
+	smoke.Run(runTest, "the load runs once on startup; -concurrency and -duration set its shape.")
 }
 
-func runLoad(s *Service) {
-	ctx := log.RootFields()
+func runTest(ctx context.Context, ts *struct {
+	Svc *Service `autowire:""`
+}) {
+	s := ts.Svc
 	doc := `{"v":"v"}`
 	op := func(ctx context.Context) error {
 		idxRes, err := s.ES.Index(indexName, strings.NewReader(doc),
@@ -83,5 +80,13 @@ func runLoad(s *Service) {
 		}
 		return nil
 	}
-	loadtest.Run(ctx, loadtest.Config{Concurrency: *concurrency, Duration: *duration}, op).Print(os.Stdout)
+	res := loadtest.New().
+		Driver(loadtest.ClosedLoop{Concurrency: *concurrency}).
+		Duration(*duration).
+		Assert("zero-errors", loadtest.AssertErrorRateBelow(0.02)).
+		Run(ctx, op)
+	res.Print(os.Stdout)
+	if !res.Passed() {
+		smoke.Fail("load run failed its assertions")
+	}
 }

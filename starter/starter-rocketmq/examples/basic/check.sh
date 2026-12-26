@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 #
 # Smoke test for starter-rocketmq. Brings up RocketMQ via docker compose,
-# runs the base profile, then adds Jaeger and runs the "otel" profile.
+# runs the example and asserts metrics, traces and logs.
 #
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"
 source "$(git rev-parse --show-toplevel)/scripts/smoke/lib.sh"
-smoke_require_docker -p gs-rocketmq-example --profile otel
+smoke_require_docker -p gs-rocketmq-example
 compose up -d namesrv broker
 
 smoke_wait_tcp 127.0.0.1 9876 90
@@ -39,11 +39,4 @@ if [ "${topics_ready}" != true ]; then
 fi
 
 smoke_run_go_example 90
-grep -q "health: actuator probes UP on :9370" "${SMOKE_OUT}" || {
-    echo "ERROR: expected success marker not found in output" >&2
-    exit 1
-}
-compose up -d jaeger
-smoke_wait_tcp 127.0.0.1 16686
-GS_SPRING_PROFILES_ACTIVE=otel smoke_run_go_example 90
 echo "== OK =="

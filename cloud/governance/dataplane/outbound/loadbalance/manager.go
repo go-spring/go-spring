@@ -305,8 +305,9 @@ func NewManager(factory *Factory, obs Observer, cfg ManagerConfig) *Manager {
 // document that drops a rule disarms that service — there is no separate off
 // switch to remember.
 //
-// ctx is the source loop's context, carried into the rejection log line;
-// nothing on this path does I/O or runs caller code beyond the builds above.
+// ctx is the source loop's context, carried into the rejection log line and
+// into the close of each generation a rebuild replaces; nothing on this path
+// does I/O or runs caller code beyond the builds above.
 func (m *Manager) Apply(ctx context.Context, settings Settings) error {
 	nextPools, err := m.buildNextGenerations(settings)
 	if err != nil {
@@ -317,7 +318,7 @@ func (m *Manager) Apply(ctx context.Context, settings Settings) error {
 	m.snap.Store(&settings)
 	for service, c := range m.chains {
 		if p := nextPools[service]; p != nil {
-			c.cur.Swap(p).Close()
+			c.cur.Swap(p).Close(ctx)
 		}
 	}
 	return nil

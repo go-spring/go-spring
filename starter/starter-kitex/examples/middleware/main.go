@@ -17,178 +17,189 @@
 // Command examples/middleware shows Kitex's native middleware on both sides of
 // a call. The starter registers no service and installs no middleware: the
 // application contributes one Server bean that registers the service and
-// installs the server middleware and the TTHeader meta handler, while the
-// client supplies its own middleware. The Server bean is a bean constructor,
-// so the Greeter bean it is handed is injected by Go-Spring.
+// passes the server middlewares to NewInstance, while the client supplies its
+// own. The example asserts the order the middlewares run in, that one of them
+// hands the handler a value through the context, and that one of them answers
+// a request without the handler.
 //
-// The app self-asserts real Kitex calls and exits non-zero on failure.
+// The app self-asserts and exits non-zero on failure.
 package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
-	"sync/atomic"
-	"time"
+	"sync"
 
 	"github.com/cloudwego/kitex/client"
 	"github.com/cloudwego/kitex/pkg/endpoint"
-	"github.com/cloudwego/kitex/pkg/kerrors"
-	"github.com/cloudwego/kitex/pkg/transmeta"
 	"github.com/cloudwego/kitex/server"
-	"github.com/cloudwego/kitex/transport"
 	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/cloud/smoke"
-	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	StarterKitex "go-spring.org/starter-kitex"
 	echo "go-spring.org/starter-kitex/examples/middleware/kitex_gen/echo"
 	"go-spring.org/starter-kitex/examples/middleware/kitex_gen/echo/echoservice"
 )
 
-// bizCode is the business error code the handler returns for the "fail"
-// request; the client reads it back with kerrors.FromBizStatusError.
-const bizCode int32 = 12001
+// name is the service name the client dials.
+const name = "echo-middleware"
 
 func init() {
-	// The Greeter is a bean, injected into the Server constructor and
-	// into the handler it registers, so the configured word reaches the
-	// response.
-	gs.Provide(func(g *Greeter) StarterKitex.Server { return &apiServer{g: g} }).Name("kitex")
-	gs.Provide(func() *Greeter { return &Greeter{Word: "Hello"} }).Name("greeter")
+	gs.Provide(func() StarterKitex.Server { return apiServer{} }).Name("kitex")
 }
 
-// apiServer registers this example's services on a server built by NewInstance.
-type apiServer struct {
-	g *Greeter
-}
+// apiServer registers this example's service on a server built by NewInstance.
+type apiServer struct{}
 
-// Build passes the native options Kitex is configured by, then registers the
-// service on the server they built. The TTHeader handler is what carries a
-// business error code on the wire; Kitex does not install it by default.
-func (s *apiServer) Build(ctx context.Context, name string, config StarterKitex.Config, _ *inbound.Runtime) (*StarterKitex.Instance, error) {
+// Build passes the server middlewares to NewInstance, which appends them
+// after the configured options. They wrap the handler in the order given:
+// loggingMW is the outermost, blockMW sits next to the handler.
+func (apiServer) Build(ctx context.Context, name string, config StarterKitex.Config, _ *inbound.Runtime) (*StarterKitex.Instance, error) {
 	instance, err := StarterKitex.NewInstance(config,
-		server.WithMiddleware(countingServerMW),
-		server.WithMetaHandler(transmeta.ServerTTHeaderHandler),
+		server.WithMiddleware(loggingMW),
+		server.WithMiddleware(requestIDMW),
+		server.WithMiddleware(blockMW),
 	)
 	if err != nil {
 		return nil, err
 	}
-	return instance, echoservice.RegisterService(instance.Server, &EchoServiceImpl{greeter: s.g})
+	return instance, echoservice.RegisterService(instance.Server, &EchoServiceImpl{})
 }
 
-// Greeter is the injected dependency: the word it carries proves the bean
-// reached both the Server constructor and the handler.
-type Greeter struct {
-	Word string
-}
-
-// Greet returns the configured word followed by the request text.
-func (g *Greeter) Greet(msg string) string { return g.Word + ", " + msg }
-
-// serverMW and clientMW count the native middlewares' invocations. Both sides
-// run in this process, so an atomic counter is enough to prove each ran.
+// trace lists, in order, what ran around a call. Each middleware notes itself
+// on the way in with "name >" and on the way out with "name <".
 var (
-	serverMW atomic.Int64
-	clientMW atomic.Int64
+	mu    sync.Mutex
+	trace []string
 )
 
-// countingServerMW is a server-side unary middleware passed through
-// server.WithMiddleware. It runs around every handler call.
-func countingServerMW(next endpoint.Endpoint) endpoint.Endpoint {
+func mark(step string) {
+	mu.Lock()
+	defer mu.Unlock()
+	trace = append(trace, step)
+}
+
+// loggingMW is the outermost server middleware. It sees every call before and
+// after the handler, which is where access logging and timing go.
+func loggingMW(next endpoint.Endpoint) endpoint.Endpoint {
 	return func(ctx context.Context, req, resp any) error {
-		serverMW.Add(1)
-		return next(ctx, req, resp)
+		mark("logging >")
+		err := next(ctx, req, resp)
+		mark("logging <")
+		return err
 	}
 }
 
-// countingClientMW is a client-side unary middleware passed through
-// client.WithMiddleware. It runs around every call the client makes.
-func countingClientMW(next endpoint.Endpoint) endpoint.Endpoint {
+// requestIDKey is the context key requestIDMW sets.
+type requestIDKey struct{}
+
+// requestIDMW puts a value into the context, and the handler reads it back.
+func requestIDMW(next endpoint.Endpoint) endpoint.Endpoint {
 	return func(ctx context.Context, req, resp any) error {
-		clientMW.Add(1)
-		return next(ctx, req, resp)
+		mark("requestID >")
+		err := next(context.WithValue(ctx, requestIDKey{}, "req-42"), req, resp)
+		mark("requestID <")
+		return err
+	}
+}
+
+// blockMW answers one request itself and never calls the handler. A thrift
+// method's request is its generated args struct, and the declared parameter
+// is a field on it.
+func blockMW(next endpoint.Endpoint) endpoint.Endpoint {
+	return func(ctx context.Context, req, resp any) error {
+		mark("block >")
+		if args, ok := req.(*echo.EchoServiceEchoArgs); ok && args.Req.Message == "blocked" {
+			mark("block !")
+			return errors.New("blocked by middleware")
+		}
+		err := next(ctx, req, resp)
+		mark("block <")
+		return err
+	}
+}
+
+// clientMW is a client-side middleware. It wraps the call on the caller's
+// side, so it runs outside everything the server does.
+func clientMW(next endpoint.Endpoint) endpoint.Endpoint {
+	return func(ctx context.Context, req, resp any) error {
+		mark("client >")
+		err := next(ctx, req, resp)
+		mark("client <")
+		return err
 	}
 }
 
 // EchoServiceImpl implements the thrift-generated EchoService.
-type EchoServiceImpl struct {
-	greeter *Greeter
-}
+type EchoServiceImpl struct{}
 
-// Echo echoes the greeting built from the injected Greeter. The "fail"
-// message takes the business-error path instead: kerrors.NewBizStatusError
-// carries a code the client recognizes as a business failure rather than a
-// transport failure.
+// Echo returns the request message prefixed with the request id, which came
+// from requestIDMW through the context.
 func (s *EchoServiceImpl) Echo(ctx context.Context, req *echo.EchoRequest) (*echo.EchoResponse, error) {
-	if req.Message == "fail" {
-		return nil, kerrors.NewBizStatusError(bizCode, "echo refused")
-	}
-	return &echo.EchoResponse{Message: s.greeter.Greet(req.Message)}, nil
+	mark("handler")
+	id, _ := ctx.Value(requestIDKey{}).(string)
+	return &echo.EchoResponse{Message: id + ": " + req.Message}, nil
 }
 
 func main() {
-	smoke.Main(func() {
-		runTest()
-	}, "The server listens on :8889; follow the README commands in another terminal.")
+	smoke.Run(runTest, "The server listens on :8889; follow the README commands in another terminal.")
 }
 
-// runTest self-asserts the server, both middlewares, the business error and
-// the graceful stop, then exits non-zero on the first failed assertion.
-func runTest() {
-	ctx := log.RootFields()
-	greeter := &Greeter{Word: "Hello"}
-
-	cli, err := echoservice.NewClient("echo-middleware",
-		client.WithHostPorts("127.0.0.1:8889"),
-		client.WithMiddleware(countingClientMW),
-		// TTHeader on both sides is what lets the client read a business
-		// error; without it the code would not travel back.
-		client.WithTransportProtocol(transport.TTHeader),
-		client.WithMetaHandler(transmeta.ClientTTHeaderHandler),
+// runTest self-asserts the order the middlewares run in, the value one of
+// them hands the handler, and the request one of them blocks, then exits
+// non-zero on the first failed assertion.
+//
+// It is given the address spring.kitex listens on.
+func runTest(ctx context.Context, ts *struct {
+	Addr string `value:"${spring.kitex.addr}"`
+}) {
+	cli, err := echoservice.NewClient(name,
+		client.WithHostPorts(ts.Addr),
+		client.WithMiddleware(clientMW),
 	)
 	if err != nil {
 		smoke.Fail("create client: %v", err)
 	}
 
-	// ---- the server: one service, one server middleware ----
-	resp, err := call(ctx, cli, "Go-Spring")
+	// 1. Order. On the server the middleware given first is the outermost and
+	// the handler is innermost; each runs again on the way out. The client
+	// middleware wraps all of it. Nothing has run yet, so the trace is empty.
+	resp, err := cli.Echo(ctx, &echo.EchoRequest{Message: "Go-Spring"})
 	if err != nil {
 		smoke.Fail("call Echo: %v", err)
 	}
-	if want := greeter.Greet("Go-Spring"); resp.Message != want {
+	assertTrace("client >", "logging >", "requestID >", "block >", "handler",
+		"block <", "requestID <", "logging <", "client <")
+
+	// 2. What a middleware puts into the context reaches the handler.
+	if want := "req-42: Go-Spring"; resp.Message != want {
 		smoke.Fail("echo: got %q want %q", resp.Message, want)
 	}
-	fmt.Println("server echoed:", resp.Message)
+	fmt.Println("response:", resp.Message)
 
-	if got := clientMW.Load(); got == 0 {
-		smoke.Fail("client middleware did not run")
+	// 3. A middleware can answer without the handler.
+	resetTrace()
+	if _, err := cli.Echo(ctx, &echo.EchoRequest{Message: "blocked"}); err == nil {
+		smoke.Fail("blocked request: got no error")
 	}
-	if got := serverMW.Load(); got == 0 {
-		smoke.Fail("server middleware did not run")
-	}
-	fmt.Printf("middlewares ran: client=%d server=%d\n", clientMW.Load(), serverMW.Load())
-
-	// ---- business error path ----
-	_, err = cli.Echo(ctx, &echo.EchoRequest{Message: "fail"})
-	bizErr, ok := kerrors.FromBizStatusError(err)
-	if !ok {
-		smoke.Fail("business error: got %v, want a BizStatusError", err)
-	}
-	if bizErr.BizStatusCode() != bizCode {
-		smoke.Fail("business error: got code %d want %d", bizErr.BizStatusCode(), bizCode)
-	}
-	fmt.Println("business error code:", bizErr.BizStatusCode())
+	assertTrace("client >", "logging >", "requestID >", "block >", "block !",
+		"requestID <", "logging <", "client <")
 }
 
-// call retries until the server is listening; Kitex binds inside Run, so the
-// first call can race the readiness signal.
-func call(ctx context.Context, cli echoservice.Client, msg string) (*echo.EchoResponse, error) {
-	deadline := time.Now().Add(5 * time.Second)
-	for {
-		resp, err := cli.Echo(ctx, &echo.EchoRequest{Message: msg})
-		if err == nil || time.Now().After(deadline) {
-			return resp, err
-		}
-		time.Sleep(20 * time.Millisecond)
+func resetTrace() {
+	mu.Lock()
+	defer mu.Unlock()
+	trace = nil
+}
+
+// assertTrace fails unless the recorded steps are exactly want, in order.
+func assertTrace(want ...string) {
+	mu.Lock()
+	got := fmt.Sprint(trace)
+	mu.Unlock()
+	if got != fmt.Sprint(want) {
+		smoke.Fail("order: got %s want %s", got, fmt.Sprint(want))
 	}
+	fmt.Println("order:", got)
 }

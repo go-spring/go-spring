@@ -31,6 +31,12 @@ import (
 type Config struct {
 	gormcore.PoolSettings
 
+	// Driver names the [Driver] bean that assembles this instance's *gorm.DB,
+	// selected by bean name. Empty means the single Driver bean in the
+	// container (the bundled [DefaultDriver] unless the application contributes
+	// its own); naming a bean that does not exist fails construction.
+	Driver string `value:"${driver:=}"`
+
 	// File is the SQLite database path, or ":memory:" for a per-connection
 	// in-memory database. Required. The URI is built from it via DSN().
 	File string `value:"${file}" expr:"$ != ''"`

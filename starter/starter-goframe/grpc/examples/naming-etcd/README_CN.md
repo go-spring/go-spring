@@ -53,5 +53,5 @@ etcdctl --endpoints=127.0.0.1:2379 get /gsvc --prefix --keys-only
 ```
 
 脚本用 docker compose 启动 etcd（docker 不可用时优雅跳过），运行示例真实的
-注册/解析断言，要求出现 `SMOKE OK`，并检查 SIGTERM 后两个端口都已释放。这是
+注册/解析断言，要求退出码为 0，并检查 SIGTERM 后两个端口都已释放。这是
 本 starter 中唯一需要外部服务的示例。

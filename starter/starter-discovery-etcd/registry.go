@@ -167,8 +167,8 @@ func (r *etcdRegistry) keyFor(reg discovery.Instance) string {
 // cluster is often the reason for the failure, and one caller (Register's
 // supersede path) holds the registry lock — an unbounded revoke against a
 // dead cluster would block Register, and every later operation, forever.
-func (r *etcdRegistry) revokeQuietly(id clientv3.LeaseID, what string) {
-	ctx, cancel := context.WithTimeout(log.RootFields(), revokeTimeout)
+func (r *etcdRegistry) revokeQuietly(ctx context.Context, id clientv3.LeaseID, what string) {
+	ctx, cancel := context.WithTimeout(ctx, revokeTimeout)
 	defer cancel()
 	if _, err := r.client.Revoke(ctx, id); err != nil {
 		log.Warn(ctx, starterTag, "discovery-etcd revoke lease failed (it expires with its TTL)",
@@ -219,7 +219,7 @@ func (r *etcdRegistry) Register(ctx context.Context, reg discovery.Instance) err
 	// (Already under r.mu, so retire inline rather than via stopHold.)
 	if old, ok := r.holds[key]; ok {
 		old.stop()
-		r.revokeQuietly(old.leaseID, "superseded "+key)
+		r.revokeQuietly(ctx, old.leaseID, "superseded "+key)
 	}
 	r.holds[key] = h
 	r.mu.Unlock()
@@ -264,7 +264,7 @@ func (r *etcdRegistry) etcdPublish(ctx context.Context, h *hold) (<-chan *client
 	}
 	key := r.keyFor(reg)
 	if _, err := r.client.Put(ctx, key, string(val), grant.ID); err != nil {
-		r.revokeQuietly(grant.ID, "failed put "+key)
+		r.revokeQuietly(ctx, grant.ID, "failed put "+key)
 		return nil, errutil.Explain(err, "discovery-etcd: put %q", key)
 	}
 
@@ -274,7 +274,7 @@ func (r *etcdRegistry) etcdPublish(ctx context.Context, h *hold) (<-chan *client
 	ka, err := r.client.KeepAlive(kaCtx, grant.ID)
 	if err != nil {
 		kaCancel()
-		r.revokeQuietly(grant.ID, "failed keepalive "+key)
+		r.revokeQuietly(ctx, grant.ID, "failed keepalive "+key)
 		return nil, errutil.Explain(err, "discovery-etcd: keepalive for %q", reg.ServiceName)
 	}
 

@@ -27,6 +27,7 @@ require (
 )
 
 require (
+	github.com/yuin/gopher-lua v1.1.1
 	go-spring.org/cloud v0.0.0
 	go-spring.org/log v0.1.4
 	go-spring.org/spring v1.3.4

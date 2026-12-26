@@ -148,7 +148,7 @@ External dependency: one Redis (the only one). No registry, no database.
 
 ```
 import starter-redigo + starter-batch + starter-batch-redis
-  ├─ redigo: gs.Group("${spring.redis}") → *gredis.Client bean "cache"
+  ├─ redigo: gs.Module(OnProperty("spring.redis"), BindByBackend) → *gredis.Client bean "cache"
   ├─ batch-redis: gs.Module(OnProperty("spring.batch-repository"), BindByBackend)
   │     └─ per entry <name>: Provide(newRedisRepository, ValueArg(c), TagArg(<client>))
   │                        .Name(<name>).As[batch.JobRepository]()   starter.go:64-67

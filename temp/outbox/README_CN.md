@@ -1,5 +1,7 @@
 # outbox
 
+> **已归档：这个包不参与编译。** 它在 2026-11-29 的提交 `234f9d88c` 里从 `cloud/experimental/outbox/` 挪到这里，此后没有被编译过。它不在 `go.work` 里，任何门禁都不会构建它；对着当前代码树它也编不过：同一个提交删掉了 `messaging.Driver`，并给 `Publish` 加了 `topic` 参数，而 `relay.go` 还在用旧契约（4 处错误，在第 41、55、167、228 行）。它的 starter 那一半是 `temp/starter-outbox-gorm`，没有这个包就构建不了。要恢复，先把 `relay.go` 改到当前的 `cloud/messaging` 契约上，再把两个模块加进 `go.work`。
+
 Go-Spring 的事务消息（transactional outbox）：把消息写进 outbox 表并**与业务写同处一个数据库事务**，由后台 relay 把表中的记录投递到真实 broker，从而让"事务提交即发消息、回滚即不发"成为原子行为。
 
 它是"事务提交时要发事件、回滚时不能发"这一问题的 Go 语义答案——不需要分布式事务协调器，也没有双写不一致。

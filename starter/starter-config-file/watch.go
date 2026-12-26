@@ -130,7 +130,7 @@ func (c *watchCore) ensureWatch(ctx context.Context, dir, source string) {
 	// The loop needs to tell "Close closed me" (expected, stay quiet) from "the
 	// watcher died on its own" (report): after Close the directory is gone from
 	// the map, so its entry no longer being this watcher means Close did it.
-	go watchLoop(w, func() bool {
+	go watchLoop(ctx, w, func() bool {
 		c.mu.Lock()
 		defer c.mu.Unlock()
 		return c.watchers[dir] == w
@@ -169,7 +169,7 @@ const settleDelay = 100 * time.Millisecond
 // The events of one update arrive within a few milliseconds of each other, so
 // a burst is settled first and refreshed once, after the last of them: a
 // refresh triggered by the first event would read a half-finished swap.
-func watchLoop(w *fsnotify.Watcher, isCurrent func() bool, tracker *refresh.Tracker, sourcesOf func(eventPath string) []string) {
+func watchLoop(ctx context.Context, w *fsnotify.Watcher, isCurrent func() bool, tracker *refresh.Tracker, sourcesOf func(eventPath string) []string) {
 	for {
 		select {
 		case e, ok := <-w.Events:
@@ -185,9 +185,7 @@ func watchLoop(w *fsnotify.Watcher, isCurrent func() bool, tracker *refresh.Trac
 					log.String("path", e.Name),
 					log.String("op", e.Op.String()))
 				log.Info(ctx, starterTag, "watched file changed, triggering refresh")
-				err := conf.Refresh(ctx, func(ctx context.Context) error {
-					return gs.RefreshProperties(ctx)
-				})
+				err := conf.Refresh(ctx, gs.RefreshProperties)
 				for _, s := range sourcesOf(e.Name) {
 					tracker.Triggered(s, err)
 				}
@@ -195,7 +193,7 @@ func watchLoop(w *fsnotify.Watcher, isCurrent func() bool, tracker *refresh.Trac
 			}
 		case err, ok := <-w.Errors:
 			if ok {
-				log.Warn(log.RootFields(), starterTag, "file watcher error", log.Err(err))
+				log.Warn(ctx, starterTag, "file watcher error", log.Err(err))
 				continue
 			}
 		}
@@ -205,7 +203,7 @@ func watchLoop(w *fsnotify.Watcher, isCurrent func() bool, tracker *refresh.Trac
 		// died on its own, and a silent exit there would hide it until restart.
 		if isCurrent() {
 			err := errutil.Explain(nil, "file watcher closed unexpectedly")
-			log.Error(log.RootFields(), starterTag, err, "file watcher closed; hot-reload is disabled until restart")
+			log.Error(ctx, starterTag, err, "file watcher closed; hot-reload is disabled until restart")
 		}
 		return
 	}

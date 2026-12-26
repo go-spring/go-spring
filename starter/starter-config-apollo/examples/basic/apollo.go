@@ -29,6 +29,8 @@ import (
 	"os"
 	"sync"
 	"time"
+
+	"go-spring.org/cloud/smoke"
 )
 
 const mockAddr = "127.0.0.1:18080"
@@ -117,13 +119,11 @@ func mockConfigService() {
 	})
 	ln, err := net.Listen("tcp", mockAddr)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "[mock-apollo] listen on %s failed: %v\n", mockAddr, err)
-		os.Exit(1)
+		smoke.Fail("[mock-apollo] listen on %s failed: %v", mockAddr, err)
 	}
 	go func() {
 		if err := http.Serve(ln, mux); err != nil {
-			fmt.Fprintf(os.Stderr, "[mock-apollo] serve failed: %v\n", err)
-			os.Exit(1)
+			smoke.Fail("[mock-apollo] serve failed: %v", err)
 		}
 	}()
 }

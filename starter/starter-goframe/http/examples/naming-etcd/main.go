@@ -32,7 +32,6 @@ import (
 	"github.com/gogf/gf/v2/net/gsvc"
 	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/cloud/smoke"
-	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	StarterGoFrameHTTP "go-spring.org/starter-goframe/http"
 	"go-spring.org/starter-goframe/registry"
@@ -88,11 +87,9 @@ func (apiServer) Build(ctx context.Context, name string, config StarterGoFrameHT
 }
 
 func main() {
-	smoke.Main(func() {
-		runTest()
-	}, "etcdctl --endpoints=127.0.0.1:2379 get /gsvc --prefix --keys-only")
+	smoke.Run(runTest, "etcdctl --endpoints=127.0.0.1:2379 get /gsvc --prefix --keys-only")
 
-	// smoke.Main has stopped the server, which deregisters it.
+	// smoke.Run has stopped the server, which deregisters it.
 	registry.AssertDeregistered(serviceName)
 	smoke.AssertPortClosed("127.0.0.1:18201")
 	fmt.Println("the instance is deregistered and its listener is closed after shutdown")
@@ -100,22 +97,22 @@ func main() {
 
 // runTest waits until the instance is registered, then calls the service by
 // name — never by address — and asserts the discovered endpoint answered.
-func runTest() {
+func runTest(ctx context.Context) {
 	registry.WaitRegistered(serviceName, 1, callDeadline)
 
 	client := g.Client().Discovery(etcdRegistry)
 	url := "http://" + serviceName + "/hello"
 	want := entryName + ":hello"
 	smoke.Until(func() bool {
-		body, err := get(client, url)
+		body, err := get(ctx, client, url)
 		return err == nil && body == want
 	}, callDeadline, fmt.Sprintf("service %q at %s to answer %q", serviceName, url, want))
 	fmt.Printf("%s resolved to a live endpoint: %q\n", url, want)
 }
 
 // get performs one discovery-routed request and returns the trimmed body.
-func get(client *gclient.Client, url string) (string, error) {
-	ctx, cancel := context.WithTimeout(log.RootFields(), time.Second)
+func get(ctx context.Context, client *gclient.Client, url string) (string, error) {
+	ctx, cancel := context.WithTimeout(ctx, time.Second)
 	defer cancel()
 	resp, err := client.Get(ctx, url)
 	if err != nil {

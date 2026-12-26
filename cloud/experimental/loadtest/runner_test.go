@@ -50,9 +50,9 @@ func TestNewRunner_OpenLoopDrivesAtTargetRate(t *testing.T) {
 	assert.That(t, len(r.Latencies) == int(r.Ops)).True()
 }
 
-// TestNewRunner_ClosedLoopPreservesLegacyBehavior confirms the builder path
-// matches the legacy Run for a closed-loop no-op load.
-func TestNewRunner_ClosedLoopPreservesLegacyBehavior(t *testing.T) {
+// TestNewRunner_ClosedLoopCountsOps runs a closed-loop no-op load through the
+// builder and expects ops to be counted.
+func TestNewRunner_ClosedLoopCountsOps(t *testing.T) {
 	r := New().
 		Driver(ClosedLoop{Concurrency: 4}).
 		Duration(30*time.Millisecond).
@@ -84,7 +84,7 @@ func TestNewRunner_RampIncreasesRate(t *testing.T) {
 }
 
 // TestNewRunner_TagsOpContextLoadTest confirms the builder path still tags the
-// op context as load-test traffic (parity with the legacy Run).
+// op context as load-test traffic.
 func TestNewRunner_TagsOpContextLoadTest(t *testing.T) {
 	var seen atomic.Bool
 	prop := traffic.NewDefaultPropagator(traffic.DefaultBinding())

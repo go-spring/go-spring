@@ -17,13 +17,12 @@
 package main
 
 import (
+	"context"
 	"fmt"
-	"os"
 	"time"
 
 	"github.com/milvus-io/milvus-sdk-go/v2/entity"
 	"go-spring.org/cloud/smoke"
-	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	StarterMilvus "go-spring.org/starter-milvus"
 )
@@ -35,21 +34,21 @@ type Service struct {
 }
 
 func main() {
-	svrBean := gs.Provide(&Service{}).As[gs.Rooter]()
+	gs.Provide(&Service{}).As[gs.Rooter]()
 
-	smoke.Main(func() {
-		time.Sleep(1 * time.Second)
-		runTest(svrBean.Interface().(*Service))
-	}, "Follow the README commands in another terminal.")
+	smoke.Run(runTest, "Follow the README commands in another terminal.")
 }
 
-func runTest(s *Service) {
-	ctx := log.RootFields()
+func runTest(ctx context.Context, ts *struct {
+	Service *Service `autowire:""`
+}) {
+	s := ts.Service
+	// Milvus takes about a second to accept connections; smoke.Run waited half.
+	time.Sleep(500 * time.Millisecond)
 
 	// Create a collection with a float vector field (dim 8).
 	if err := s.Client.NewCollection(ctx, coll, 8); err != nil {
-		log.Error(ctx, log.TagAppDef, err, "CREATE failed")
-		os.Exit(1)
+		smoke.Fail("CREATE failed: %v", err)
 	}
 
 	// Insert one row with an ID and vector.
@@ -58,26 +57,22 @@ func runTest(s *Service) {
 		{0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8},
 	})
 	if _, err := s.Client.Insert(ctx, coll, "", idCol, vecCol); err != nil {
-		log.Error(ctx, log.TagAppDef, err, "INSERT failed")
-		os.Exit(1)
+		smoke.Fail("INSERT failed: %v", err)
 	}
 	_ = s.Client.Flush(ctx, coll, false)
 
 	if err := s.Client.LoadCollection(ctx, coll, false); err != nil {
-		log.Error(ctx, log.TagAppDef, err, "LOAD failed")
-		os.Exit(1)
+		smoke.Fail("LOAD failed: %v", err)
 	}
 
 	vec2search := []entity.Vector{entity.FloatVector{0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8}}
 	sp, _ := entity.NewIndexFlatSearchParam()
 	results, err := s.Client.Search(ctx, coll, nil, "", []string{"id"}, vec2search, "vector", entity.L2, 1, sp)
 	if err != nil {
-		log.Error(ctx, log.TagAppDef, err, "SEARCH failed")
-		os.Exit(1)
+		smoke.Fail("SEARCH failed: %v", err)
 	}
 	if len(results) == 0 {
-		log.Error(ctx, log.TagAppDef, fmt.Errorf("SEARCH returned no results"), "SEARCH returned no results")
-		os.Exit(1)
+		smoke.Fail("SEARCH returned no results")
 	}
 
 	fmt.Println("Milvus round trip OK: hit id=", results[0].IDs.FieldData().GetScalars().GetLongData().Data)

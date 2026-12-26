@@ -38,7 +38,7 @@ provider 与 consumer 用同一份 `RestServiceConfig` 固定 verb/path 映射�
   │ → rest://<host>:20003                    │
 ┌─┴──────────┐                        ┌──────┴─────┐
 │  provider  │◀──── REST (HTTP/1) ────│  consumer  │
-│ gs.Run()   │  GET /greet?name=...   │  一次性调用 │
+│ smoke.Run │  GET /greet?name=...   │  一次性调用 │
 │ :20003     │──────────────────────▶│  断言后退出 │
 └────────────┘   echo name (JSON)     └────────────┘
 ```

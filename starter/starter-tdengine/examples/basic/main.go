@@ -17,13 +17,12 @@
 package main
 
 import (
+	"context"
 	"fmt"
-	"os"
 	"time"
 
 	"go-spring.org/cloud/governance/dataplane/outbound/chain"
 	"go-spring.org/cloud/smoke"
-	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	StarterTDengine "go-spring.org/starter-tdengine"
 )
@@ -35,20 +34,19 @@ type Service struct {
 func main() {
 	// Here `s` is not referenced by any other object,
 	// so we need to register it as a root object.
-	svrBean := gs.Provide(&Service{}).As[gs.Rooter]()
+	gs.Provide(&Service{}).As[gs.Rooter]()
 
-	smoke.Main(func() {
-		time.Sleep(time.Millisecond * 500)
-		runTest(svrBean.Interface().(*Service))
-	}, "Follow the README commands in another terminal.")
+	smoke.Run(runTest, "Follow the README commands in another terminal.")
 }
 
 // runTest exercises the TDengine round trip: create database + super table,
 // write one meter row through the super table, write another through a bound
 // prepared statement, read the aggregate back, and check that the server's
 // rejection of a bad statement is blamed on the statement, not the endpoint.
-func runTest(s *Service) {
-	ctx := log.RootFields()
+func runTest(ctx context.Context, ts *struct {
+	Service *Service `autowire:""`
+}) {
+	s := ts.Service
 
 	stmts := []string{
 		"CREATE DATABASE IF NOT EXISTS power",
@@ -57,8 +55,7 @@ func runTest(s *Service) {
 	}
 	for _, q := range stmts {
 		if _, err := s.Client.ExecContext(ctx, q); err != nil {
-			log.Error(ctx, log.TagAppDef, err, "EXEC failed", log.String("q", q))
-			os.Exit(1)
+			smoke.Fail("EXEC failed: %v, q=%v", err, q)
 		}
 	}
 
@@ -67,37 +64,31 @@ func runTest(s *Service) {
 	// arguments as the VALUES columns only — tags go in the SQL text.)
 	stmt, err := s.Client.PrepareContext(ctx, "INSERT INTO power.d002 USING power.meters TAGS('shanghai') VALUES (?, ?)")
 	if err != nil {
-		log.Error(ctx, log.TagAppDef, err, "PREPARE failed")
-		os.Exit(1)
+		smoke.Fail("PREPARE failed: %v", err)
 	}
 	if _, err = stmt.Exec(time.Now(), 11.5); err != nil {
-		log.Error(ctx, log.TagAppDef, err, "STMT EXEC failed")
-		os.Exit(1)
+		smoke.Fail("STMT EXEC failed: %v", err)
 	}
 	_ = stmt.Close()
 
 	rows, err := s.Client.QueryContext(ctx, "SELECT COUNT(*) FROM power.meters")
 	if err != nil {
-		log.Error(ctx, log.TagAppDef, err, "QUERY failed")
-		os.Exit(1)
+		smoke.Fail("QUERY failed: %v", err)
 	}
 	defer rows.Close()
 	if !rows.Next() {
-		log.Error(ctx, log.TagAppDef, fmt.Errorf("QUERY failed: no rows"), "QUERY failed: no rows")
-		os.Exit(1)
+		smoke.Fail("QUERY failed: no rows")
 	}
 	var n int
 	if err = rows.Scan(&n); err != nil || n < 1 {
-		log.Error(ctx, log.TagAppDef, err, "SCAN failed: n", log.Int("n", n))
-		os.Exit(1)
+		smoke.Fail("SCAN failed: err=%v, n=%d", err, n)
 	}
 
 	// A server reply that carries an error is an answer (a verdict on the
 	// statement), never endpoint-failure evidence.
 	_, err = s.Client.ExecContext(ctx, "SELECT * FROM power.no_such_table")
 	if err == nil || !chain.IsAnswerError(err) {
-		log.Error(ctx, log.TagAppDef, err, "SERVER ERROR not marked as answer")
-		os.Exit(1)
+		smoke.Fail("SERVER ERROR not marked as answer: %v", err)
 	}
 
 	fmt.Println("TDengine round trip OK: rows =", n)

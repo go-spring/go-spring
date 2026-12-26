@@ -4,7 +4,7 @@ Detailed usage reference for the shared scaffolding behind every go-spring gorm
 dialect starter (mysql, postgres, sqlite, sqlserver, clickhouse). It is not
 imported by applications directly — import a `starter-gorm-<dialect>` and
 everything documented here comes along. All behavior claims are verified against
-this module's source (`gorm.go`, `open.go`, `module.go`, `extension.go`,
+this module's source (`gorm.go`, `open.go`, `module.go`,
 `health.go`, `observe/plugin.go`, `resilience/callbacks.go`) and the runnable
 examples under `starter-gorm-mysql/examples/basic/discovery.go*`. **GORM semantics (models,
 associations, transactions, migrator) are [gorm's documentation](https://gorm.io/docs/)**
@@ -92,24 +92,30 @@ type Repository struct {
 
 func NewRepository(r *Repository) { /* register as Rooter or provide HTTP handlers */ }
 
-var _ = func() any {
-    // Extension point (dialect-agnostic, shared by all gorm starters):
-    // tweak every freshly-opened *gorm.DB before the bean is returned.
-    // Must run in an init function, before the container wires.
-    gormcore.UseDBCustomizer(func(db *gorm.DB) error {
-        // e.g. prepared-statement caching, an extra Plugin, pool knobs the
-        // config does not expose. First error fails the instance.
-        return nil
-    })
-    return nil
-}()
+// Per-instance extension point: each dialect starter exposes a Driver bean
+// interface; an entry's ${driver} key selects one by name. A custom Driver
+// wraps the bundled DefaultDriver and customizes the returned *gormcore.DB.
+type corpDriver struct{ StarterGormMySQL.DefaultDriver }
+
+func (corpDriver) CreateClient(ctx context.Context, name string, c StarterGormMySQL.Config, runtime *outbound.Runtime) (*gormcore.DB, error) {
+    db, err := (StarterGormMySQL.DefaultDriver{}).CreateClient(ctx, name, c, runtime)
+    if err != nil {
+        return nil, err
+    }
+    if err := db.Use(corpPlugin{}); err != nil {
+        _ = db.Destroy()
+        return nil, err
+    }
+    return db, nil
+}
+
+func init() {
+    gs.Provide(func() StarterGormMySQL.Driver { return corpDriver{} }).Name("corp")
+}
 
 // PoolStats exposes runtime connection-pool numbers without OTel.
 func (r *Repository) PoolStats() (open, inUse, idle int) {
-    st, err := gormcore.Stats(r.DB)
-    if err != nil {
-        return 0, 0, 0
-    }
+    st := r.DB.Stats()
     return st.OpenConnections, st.InUse, st.Idle
 }
 
@@ -126,6 +132,7 @@ spring.gorm.primary.user=root
 spring.gorm.primary.password=123456
 spring.gorm.primary.addr=127.0.0.1:3306
 spring.gorm.primary.db=test
+spring.gorm.primary.driver=corp      # custom Driver bean (see dao.go)
 
 # Shared keys documented in THIS reference (Common block):
 spring.gorm.primary.max-open-conns=10
@@ -146,7 +153,7 @@ spring.observability.metrics.exporter=prometheus
 spring.observability.metrics.port=0        # /metrics via actuator only
 
 # --- governance (runtime fault injection / breaker / retry) ------------------
-# NOTE: governance RULES go in conf/governance.properties, wired by the example's source starter (source.go) (see cloud/governance/controlplane/source's USAGE).
+# NOTE: governance RULES go in conf/{timeoutretry,breaker,ratelimit}.properties, wired by examples/governance/source.go (see cloud/governance/controlplane/source's USAGE).
 spring.resilience.driver=default
 spring.governance.client.resilience.error-threshold=20
 spring.governance.client.resilience.open-duration=5s
@@ -197,14 +204,13 @@ import starter-gorm-mysql
 gs.Run()
   ├─ config bind: conf.BindByBackend over ${spring.gorm} (backend=mysql) → one Config per <name>
   ├─ per instance <name>:
-  │    ├─ build(ctx, c)      dialect builds DSN/dialector; resolves TLS,
-  │    │                     service discovery (mysql only), service label
-  │    ├─ gormcore.NewDB:  gormcore.Open:  gorm.Open → ApplyPool (pool knobs) → ApplyDBCustomizers
-  │    │                  (user seam, registration order) → observe plugin
-  │    │                   → governance: builds the
-  │    │                  resilience executor from Params.ExecutorFor
-  │    │                  → ApplyCallbacks replaces the six gorm processors
-  │    ├─ if ping: startup probe: gormcore.HealthCheck (delegates to Ping, bounded
+  │    ├─ Driver.CreateClient (bean selected by ${driver}; DefaultDriver by default):
+  │    │    build(ctx, c)     dialect builds DSN/dialector; resolves TLS,
+  │    │                     service discovery, service label;
+  │    │                     gormcore.Open: gorm.Open → ApplyPool (pool knobs)
+  │    │                     → observe plugin → governance: builds resilience
+  │    │                     executor → ApplyCallbacks replaces six gorm processors
+  │    ├─ if ping: startup probe: gormcore.StartupPing (HealthCheck → Ping, bounded
   │    │                  by ping-timeout) — after assembly
   │    ├─ Provide *DB .Name(<entry>).Destroy((*DB).Destroy)
   │    └─ unless health=false → Provide health.Indicator "gorm:mysql:<name>" (injects the *DB by name,
@@ -217,10 +223,10 @@ gs.Run()
      (TLS deregistration) → every endpoint *sql.DB pool closed
 ```
 
-Assembly completes inside `gormcore.Open`, called by `gormcore.NewDB` (observe + governance both applied, so
+Assembly completes inside `gormcore.Open`, called by the dialect's `DefaultDriver.CreateClient` (observe + governance both applied, so
 the DB is complete when the constructor returns — nothing patches it afterwards)
 before the client is probed. Failure at any step (dialect build, gorm.Open, pool,
-customizer, observe plugin, governance) fails that instance's creation and runs
+observe plugin, governance) fails that instance's creation and runs
 the dialect's closers — a misconfigured address or bad credentials surface at
 boot, not on first query.
 

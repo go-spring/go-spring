@@ -17,6 +17,7 @@
 package smoke
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -211,23 +212,84 @@ func TestHexID(t *testing.T) {
 	}
 }
 
-// chdirLikeMain sits where Main does — one frame above chdirToCaller — so
-// the directory landed in is that of chdirLikeMain's caller, as in production.
-func chdirLikeMain() { chdirToCaller() }
+// asStartDoes and asRunDoes reproduce the two calls between the example and
+// callSite: the example calls Run, Run calls start, start calls callSite.
+func asStartDoes() (string, int) { return callSite() }
+func asRunDoes() (string, int)   { return asStartDoes() }
 
-// chdirFromTest stands in for the example's main.go.
-func chdirFromTest() { chdirLikeMain() }
+func TestCallSite(t *testing.T) {
+	_, file, line, _ := runtime.Caller(0)
+	wantLine := line + 2 // the line asRunDoes is called on, two below
+	gotFile, gotLine := asRunDoes()
+	assert.That(t, gotFile).Equal(file)
+	assert.That(t, gotLine).Equal(wantLine)
+}
 
-func TestChdirToCaller(t *testing.T) {
+func TestChdirTo(t *testing.T) {
 	before, err := os.Getwd()
 	assert.That(t, err).Nil()
 	t.Cleanup(func() { _ = os.Chdir(before) })
-	chdirFromTest()
+	_, file, _, _ := runtime.Caller(0)
+	dir := filepath.Dir(file)
+
+	chdirTo(dir)
 	after, err := os.Getwd()
 	assert.That(t, err).Nil()
-	_, file, _, _ := runtime.Caller(0)
-	assert.That(t, after).Equal(filepath.Dir(file))
+	assert.That(t, after).Equal(dir)
+
+	// A binary run where its source directory does not exist keeps the
+	// working directory it was started in.
+	chdirTo(filepath.Join(dir, "no-such-dir"))
+	after, err = os.Getwd()
+	assert.That(t, err).Nil()
+	assert.That(t, after).Equal(dir)
 }
+
+type testEndpoints struct {
+	JaegerAddr string `value:"${jaeger.addr:=http://127.0.0.1:16686}"`
+}
+
+func TestTestCall(t *testing.T) {
+	// A test that takes only a context gets a root one.
+	var ran bool
+	var got context.Context
+	fn, args := testCall(func(ctx context.Context) { ran = true; got = ctx }, "main.go", 7)
+	fn.Call(args)
+	assert.That(t, len(args)).Equal(1)
+	assert.That(t, ran).True()
+	assert.That(t, got).Equal(context.Background())
+
+	// A test that takes a struct too gets a fresh one; what it needs are fields.
+	var ep *testEndpoints
+	fn, args = testCall(func(ctx context.Context, e *testEndpoints) { ep = e }, "main.go", 7)
+	fn.Call(args)
+	assert.That(t, len(args)).Equal(2)
+	assert.That(t, ep).Equal(args[1].Interface())
+
+	var nilFunc func(context.Context)
+	for _, c := range []struct {
+		name string
+		test any
+		want string
+	}{
+		{"nil", nil, "FAIL: smoke.Run requires func(context.Context) or func(context.Context, *Struct), got <nil>\n"},
+		{"not a function", 42, "FAIL: smoke.Run requires func(context.Context) or func(context.Context, *Struct), got int\n"},
+		{"nil function", nilFunc, "FAIL: smoke.Run requires a non-nil function\n"},
+		{"no context", func() {}, "FAIL: smoke.Run requires context.Context as the first parameter, got func()\n"},
+		{"context not first", func(*testEndpoints, context.Context) {}, "FAIL: smoke.Run requires context.Context as the first parameter, got func(*smoke.testEndpoints, context.Context)\n"},
+		{"value parameter", func(context.Context, int) {}, "FAIL: smoke.Run requires func(context.Context) or func(context.Context, *Struct), got func(context.Context, int)\n"},
+		{"pointer to a value", func(context.Context, *int) {}, "FAIL: smoke.Run requires func(context.Context) or func(context.Context, *Struct), got func(context.Context, *int)\n"},
+		{"two structs", func(context.Context, *testEndpoints, *testOther) {}, "FAIL: smoke.Run requires func(context.Context) or func(context.Context, *Struct), got func(context.Context, *smoke.testEndpoints, *smoke.testOther)\n"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			code, stderr := catch(t, func() { testCall(c.test, "main.go", 7) })
+			assert.That(t, code).Equal(1)
+			assert.That(t, stderr).Equal(c.want)
+		})
+	}
+}
+
+type testOther struct{}
 
 func TestUntilAndRetry(t *testing.T) {
 	n := 0

@@ -23,7 +23,6 @@ import (
 	"time"
 
 	"go-spring.org/stdlib/testing/assert"
-	"gorm.io/gorm"
 )
 
 // The tests below drive [NewDB] — the construction half of an entry, shared by
@@ -90,19 +89,13 @@ func TestNewDBReleasesClosersOnOpenFailure(t *testing.T) {
 
 // TestNewDBProbeFailureAbandonsClient pins the probe's failure path: the probe is
 // the last step, so a DB that fails it is destroyed (running the closers) and the
-// error names the startup ping. The pool is closed by a customizer, which is the
-// only way to make a live fake backend stop answering after a successful open.
+// error names the startup ping. The fake backend accepts gorm.Open's automatic
+// ping and refuses the startup probe that follows it.
 func TestNewDBProbeFailureAbandonsClient(t *testing.T) {
-	withCustomizers(t, func(db *gorm.DB) error {
-		sqlDB, err := db.DB()
-		if err != nil {
-			return err
-		}
-		return sqlDB.Close()
-	})
-
 	closerRan := false
-	db, err := NewDB(context.Background(), specFor(func() { closerRan = true }), testCenter(t), true)
+	spec := specFor(func() { closerRan = true })
+	spec.Dialector = fakeDialector{failPingAt: 2}
+	db, err := NewDB(context.Background(), spec, testCenter(t), true)
 	if err == nil {
 		_ = db.Destroy()
 		t.Fatal("a failed startup probe must fail the assembly")

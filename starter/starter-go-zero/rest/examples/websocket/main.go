@@ -23,8 +23,6 @@ import (
 	StarterGoZeroREST "go-spring.org/starter-go-zero/rest"
 )
 
-const addr = "127.0.0.1:8888"
-
 func init() {
 	gs.Provide(func() *Greeter { return &Greeter{prefix: "Hello"} })
 	// The Server bean's constructor takes the handler bean, so the WebSocket
@@ -115,15 +113,18 @@ func (d *apiServer) greetWS(w http.ResponseWriter, r *http.Request) {
 }
 
 func main() {
-	smoke.Main(func() {
-		runTest()
-	}, "Use a WebSocket client against ws://127.0.0.1:8888/greet; see the README.")
+	smoke.Run(runTest, "Use a WebSocket client against ws://127.0.0.1:8888/greet; see the README.")
 }
 
 // runTest opens one socket, exchanges two frames over the same connection and
 // closes it cleanly; fail exits non-zero.
-func runTest() {
-	conn := dial()
+//
+// The parameter is what the self-test is given: the address the
+// spring.go-zero-rest entry listens on.
+func runTest(ctx context.Context, ts *struct {
+	Addr string `value:"${spring.go-zero-rest.addr}"`
+}) {
+	conn := dial(ts.Addr)
 
 	// One malformed frame proves the per-frame error path does not tear the
 	// connection down; the next frame still gets its answer.
@@ -162,7 +163,7 @@ func runTest() {
 }
 
 // dial retries until the server is listening; rest.Server binds inside Run.
-func dial() *websocket.Conn {
+func dial(addr string) *websocket.Conn {
 	dialer := *websocket.DefaultDialer
 	dialer.HandshakeTimeout = 5 * time.Second
 	var conn *websocket.Conn

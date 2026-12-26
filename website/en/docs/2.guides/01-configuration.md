@@ -258,7 +258,7 @@ import (
 
 func init() {
 	// Register a module
-	gs.Module(nil, func(r gs.BeanProvider, p flatten.Storage) error {
+	gs.Module(nil, func(ctx context.Context, r gs.BeanProvider, p flatten.Storage) error {
 		var config ServerConfig
 		// Bind the configuration under the `${server}` prefix to the ServerConfig struct
 		if err := conf.Bind(p, &config, "${server}"); err != nil {

@@ -229,9 +229,7 @@ func watchLoop(ctx context.Context, cli consulClient, cs configSource, optional 
 
 			log.Info(rctx, starterTag, "consul kv changed, triggering refresh")
 
-			err := conf.Refresh(rctx, func(ctx context.Context) error {
-				return gs.RefreshProperties(ctx)
-			})
+			err := conf.Refresh(rctx, gs.RefreshProperties)
 			tracker.Triggered(cs.display, err)
 		}
 	}

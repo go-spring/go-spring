@@ -41,7 +41,6 @@ import (
 	"github.com/gogf/gf/v2/net/gsvc"
 	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/cloud/smoke"
-	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	StarterGoFrameGRPC "go-spring.org/starter-goframe/grpc"
 	"go-spring.org/starter-goframe/grpc/examples/naming-etcd/idl/echo"
@@ -106,11 +105,9 @@ func (s *echoService) Echo(ctx context.Context, req *echo.EchoRequest) (*echo.Ec
 }
 
 func main() {
-	smoke.Main(func() {
-		runTest()
-	}, "etcdctl --endpoints=127.0.0.1:2379 get /gsvc --prefix --keys-only")
+	smoke.Run(runTest, "etcdctl --endpoints=127.0.0.1:2379 get /gsvc --prefix --keys-only")
 
-	// smoke.Main has stopped both servers, which deregisters them.
+	// smoke.Run has stopped both servers, which deregisters them.
 	registry.AssertDeregistered(serviceName)
 	smoke.AssertPortClosed("127.0.0.1:18101")
 	smoke.AssertPortClosed("127.0.0.1:18102")
@@ -119,7 +116,7 @@ func main() {
 
 // runTest waits until both instances are registered, then calls the service by
 // name until both have answered.
-func runTest() {
+func runTest(ctx context.Context) {
 	registry.WaitRegistered(serviceName, 2, callDeadline)
 
 	conn, err := grpcx.Client.NewGrpcClientConn(serviceName)
@@ -130,25 +127,18 @@ func runTest() {
 
 	client := echo.NewEchoServiceClient(conn)
 	seen := map[string]bool{}
-	for start := time.Now(); time.Since(start) < callDeadline && len(seen) < 2; {
-		ctx, cancel := context.WithTimeout(log.RootFields(), time.Second)
+	smoke.Until(func() bool {
+		ctx, cancel := context.WithTimeout(ctx, time.Second)
 		resp, err := client.Echo(ctx, &echo.EchoRequest{Message: "hello"})
 		cancel()
-		if err != nil {
-			time.Sleep(50 * time.Millisecond)
-			continue
-		}
-		for _, instance := range []string{instanceA, instanceB} {
-			if resp.Message == instance+":hello" {
-				seen[instance] = true
+		if err == nil {
+			for _, instance := range []string{instanceA, instanceB} {
+				if resp.Message == instance+":hello" {
+					seen[instance] = true
+				}
 			}
 		}
-		time.Sleep(20 * time.Millisecond)
-	}
-	for _, instance := range []string{instanceA, instanceB} {
-		if !seen[instance] {
-			smoke.Fail("service %q never reached %s; got %v", serviceName, instance, seen)
-		}
-	}
+		return len(seen) >= 2
+	}, callDeadline, "both instances to answer")
 	fmt.Println("both registered instances answered:", seen)
 }

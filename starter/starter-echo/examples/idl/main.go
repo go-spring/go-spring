@@ -28,7 +28,6 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/labstack/echo/v4"
 	"go-spring.org/cloud/governance/dataplane/inbound"
@@ -97,17 +96,18 @@ func (greetService) Ticks(_ context.Context, req *greet.TicksReq, out chan<- *ht
 }
 
 func main() {
-	smoke.Main(func() {
-		smoke.WaitReady(appBase, 5*time.Second)
-		runTest()
-	}, "curl -i http://127.0.0.1:8044/greet/Ada")
+	smoke.Run(runTest, "curl -i http://127.0.0.1:8044/greet/Ada")
 }
-
-const appBase = "http://127.0.0.1:8044"
 
 // runTest asserts the three IDL endpoints and the validation the IDL
 // declares; a wrong answer exits non-zero.
-func runTest() {
+//
+// It is given the address spring.echo.api listens on.
+func runTest(ctx context.Context, ts *struct {
+	Addr string `value:"${spring.echo.api.addr}"`
+}) {
+	appBase := "http://" + ts.Addr
+
 	// Path parameter bound from the route the IDL declares.
 	smoke.Get(appBase + "/greet/Ada").
 		AssertStatus(http.StatusOK).
@@ -169,5 +169,4 @@ func runTest() {
 	if len(events) != 5 {
 		smoke.Fail("ticks: got %d events, want 5", len(events))
 	}
-
 }

@@ -17,6 +17,7 @@
 package gs_cond
 
 import (
+	"context"
 	"fmt"
 	"testing"
 
@@ -29,28 +30,28 @@ import (
 // propContext is a ConditionContext backed by plain properties.
 type propContext map[string]string
 
-func (p propContext) Has(key string) bool {
+func (p propContext) Has(_ context.Context, key string) bool {
 	_, ok := p[key]
 	return ok
 }
 
-func (p propContext) Prop(key string) (string, bool) {
+func (p propContext) Prop(_ context.Context, key string) (string, bool) {
 	v, ok := p[key]
 	return v, ok
 }
 
-func (p propContext) Find(gs.BeanID) ([]gs.ConditionBean, error) {
+func (p propContext) Find(_ context.Context, _ gs.BeanID) ([]gs.ConditionBean, error) {
 	return nil, nil
 }
 
 var (
-	trueCond  = OnFunc("always true", func(ctx gs.ConditionContext) (bool, error) { return true, nil })
-	falseCond = OnFunc("always false", func(ctx gs.ConditionContext) (bool, error) { return false, nil })
+	trueCond  = OnFunc("always true", func(_ context.Context, ctx gs.ConditionContext) (bool, error) { return true, nil })
+	falseCond = OnFunc("always false", func(_ context.Context, ctx gs.ConditionContext) (bool, error) { return false, nil })
 )
 
 func TestConditionString(t *testing.T) {
 
-	c := OnFunc("custom check", func(ctx gs.ConditionContext) (bool, error) { return false, nil })
+	c := OnFunc("custom check", func(_ context.Context, ctx gs.ConditionContext) (bool, error) { return false, nil })
 	assert.That(t, fmt.Sprint(c)).Equal(`custom check`)
 
 	c = OnProperty("a").HavingValue("123")
@@ -59,13 +60,13 @@ func TestConditionString(t *testing.T) {
 	// A function condition standing for another reads as its description and
 	// lists the properties of the condition it stands for.
 	ctx := propContext{"a": "1"}
-	c = OnFuncFor("OnProfiles(dev)", OnProperty("spring.profiles.active"), func(ctx gs.ConditionContext) (bool, error) { return true, nil })
+	c = OnFuncFor("OnProfiles(dev)", OnProperty("spring.profiles.active"), func(_ context.Context, ctx gs.ConditionContext) (bool, error) { return true, nil })
 	assert.That(t, fmt.Sprint(c)).Equal(`OnProfiles(dev)`)
-	assert.That(t, PropertyValues(c, ctx)).Equal([]string{`property "spring.profiles.active" is unset`})
+	assert.That(t, PropertyValues(context.Background(), c, ctx)).Equal([]string{`property "spring.profiles.active" is unset`})
 
-	c = OnFuncFor("either a or b", Or(OnProperty("a"), OnProperty("b")), func(ctx gs.ConditionContext) (bool, error) { return true, nil })
+	c = OnFuncFor("either a or b", Or(OnProperty("a"), OnProperty("b")), func(_ context.Context, ctx gs.ConditionContext) (bool, error) { return true, nil })
 	assert.That(t, fmt.Sprint(c)).Equal(`either a or b`)
-	assert.That(t, PropertyValues(c, ctx)).Equal([]string{`property "a" is "1"`, `property "b" is unset`})
+	assert.That(t, PropertyValues(context.Background(), c, ctx)).Equal([]string{`property "a" is "1"`, `property "b" is unset`})
 
 	c = OnProperty("a").HavingValue("123").MatchIfMissing()
 	assert.That(t, fmt.Sprint(c)).Equal(`OnProperty(name=a,havingValue=123,matchIfMissing)`)
@@ -138,24 +139,26 @@ func TestOnFunc(t *testing.T) {
 	})
 
 	t.Run("success", func(t *testing.T) {
-		fn := func(ctx gs.ConditionContext) (bool, error) { return true, nil }
+		fn := func(_ context.Context, ctx gs.ConditionContext) (bool, error) { return true, nil }
 		cond := OnFunc("test", fn)
-		ok, err := cond.Matches(nil)
+		ok, err := cond.Matches(context.Background(), nil)
 		assert.That(t, ok).True()
 		assert.That(t, err).Nil()
 	})
 
 	t.Run("returns error", func(t *testing.T) {
-		fn := func(ctx gs.ConditionContext) (bool, error) { return false, errutil.Explain(nil, "test error") }
+		fn := func(_ context.Context, ctx gs.ConditionContext) (bool, error) {
+			return false, errutil.Explain(nil, "test error")
+		}
 		cond := OnFunc("test", fn)
-		_, err := cond.Matches(nil)
+		_, err := cond.Matches(context.Background(), nil)
 		assert.Error(t, err).Matches("test error")
 	})
 
 	t.Run("returns false", func(t *testing.T) {
-		fn := func(ctx gs.ConditionContext) (bool, error) { return false, nil }
+		fn := func(_ context.Context, ctx gs.ConditionContext) (bool, error) { return false, nil }
 		cond := OnFunc("test", fn)
-		ok, err := cond.Matches(nil)
+		ok, err := cond.Matches(context.Background(), nil)
 		assert.That(t, ok).False()
 		assert.That(t, err).Nil()
 	})
@@ -169,7 +172,7 @@ func TestOnProperty(t *testing.T) {
 		ctx.MockHas().ReturnValue(true)
 
 		cond := OnProperty("test.prop")
-		ok, err := cond.Matches(ctx)
+		ok, err := cond.Matches(context.Background(), ctx)
 		assert.That(t, ok).True()
 		assert.That(t, err).Nil()
 	})
@@ -181,7 +184,7 @@ func TestOnProperty(t *testing.T) {
 		ctx.MockProp().ReturnValue("42", true)
 
 		cond := OnProperty("test.prop").HavingValue("42")
-		ok, err := cond.Matches(ctx)
+		ok, err := cond.Matches(context.Background(), ctx)
 		assert.That(t, ok).True()
 		assert.That(t, err).Nil()
 	})
@@ -193,7 +196,7 @@ func TestOnProperty(t *testing.T) {
 		ctx.MockProp().ReturnValue("42", true)
 
 		cond := OnProperty("test.prop").HavingValue("100")
-		ok, _ := cond.Matches(ctx)
+		ok, _ := cond.Matches(context.Background(), ctx)
 		assert.That(t, ok).False()
 	})
 
@@ -203,7 +206,7 @@ func TestOnProperty(t *testing.T) {
 		ctx.MockHas().ReturnValue(false)
 
 		cond := OnProperty("missing.prop").MatchIfMissing()
-		ok, _ := cond.Matches(ctx)
+		ok, _ := cond.Matches(context.Background(), ctx)
 		assert.That(t, ok).True()
 	})
 
@@ -213,7 +216,7 @@ func TestOnProperty(t *testing.T) {
 		ctx.MockHas().ReturnValue(false)
 
 		cond := OnProperty("missing.prop")
-		ok, _ := cond.Matches(ctx)
+		ok, _ := cond.Matches(context.Background(), ctx)
 		assert.That(t, ok).False()
 	})
 
@@ -224,7 +227,7 @@ func TestOnProperty(t *testing.T) {
 		ctx.MockHas().ReturnValue(false)
 
 		cond := OnProperty("missing.prop").HavingValue("42")
-		ok, err := cond.Matches(ctx)
+		ok, err := cond.Matches(context.Background(), ctx)
 		assert.That(t, err).Nil()
 		assert.That(t, ok).False()
 	})
@@ -236,7 +239,7 @@ func TestOnProperty(t *testing.T) {
 		ctx.MockHas().ReturnValue(false)
 
 		cond := OnProperty("missing.prop").HavingValue("42").MatchIfMissing()
-		ok, err := cond.Matches(ctx)
+		ok, err := cond.Matches(context.Background(), ctx)
 		assert.That(t, err).Nil()
 		assert.That(t, ok).True()
 	})
@@ -248,7 +251,7 @@ func TestOnProperty(t *testing.T) {
 		ctx.MockHas().ReturnValue(true) // exists as a prefix but has no leaf value
 
 		cond := OnProperty("parent.prop").HavingValue("42")
-		_, err := cond.Matches(ctx)
+		_, err := cond.Matches(context.Background(), ctx)
 		assert.Error(t, err).Matches("property parent\\.prop is not a leaf node")
 	})
 
@@ -261,7 +264,7 @@ func TestOnProperty(t *testing.T) {
 			ctx.MockProp().ReturnValue("42", true)
 
 			cond := OnProperty("test.prop").HavingValue("expr:int($) > 40")
-			ok, _ := cond.Matches(ctx)
+			ok, _ := cond.Matches(context.Background(), ctx)
 			assert.That(t, ok).True()
 		})
 
@@ -272,7 +275,7 @@ func TestOnProperty(t *testing.T) {
 			ctx.MockProp().ReturnValue("42", true)
 
 			cond := OnProperty("test.prop").HavingValue(`expr:$ == "42"`)
-			ok, _ := cond.Matches(ctx)
+			ok, _ := cond.Matches(context.Background(), ctx)
 			assert.That(t, ok).True()
 		})
 
@@ -283,7 +286,7 @@ func TestOnProperty(t *testing.T) {
 			ctx.MockProp().ReturnValue("42", true)
 
 			cond := OnProperty("test.prop").HavingValue("expr:invalid syntax")
-			_, err := cond.Matches(ctx)
+			_, err := cond.Matches(context.Background(), ctx)
 			assert.Error(t, err).Matches("unexpected token Identifier")
 		})
 	})
@@ -297,7 +300,7 @@ func TestOnBean(t *testing.T) {
 		ctx.MockFind().ReturnValue([]gs.ConditionBean{nil}, nil)
 
 		cond := OnBean[any]("b")
-		ok, err := cond.Matches(ctx)
+		ok, err := cond.Matches(context.Background(), ctx)
 		assert.That(t, err).Nil()
 		assert.That(t, ok).True()
 	})
@@ -308,7 +311,7 @@ func TestOnBean(t *testing.T) {
 		ctx.MockFind().ReturnValue(nil, nil)
 
 		cond := OnBean[any]("b")
-		ok, err := cond.Matches(ctx)
+		ok, err := cond.Matches(context.Background(), ctx)
 		assert.That(t, err).Nil()
 		assert.That(t, ok).False()
 	})
@@ -319,7 +322,7 @@ func TestOnBean(t *testing.T) {
 		ctx.MockFind().ReturnValue(nil, errutil.Explain(nil, "test error"))
 
 		cond := OnBean[any]("b")
-		ok, err := cond.Matches(ctx)
+		ok, err := cond.Matches(context.Background(), ctx)
 		assert.Error(t, err).Matches("test error")
 		assert.That(t, ok).False()
 	})
@@ -333,7 +336,7 @@ func TestOnMissingBean(t *testing.T) {
 		ctx.MockFind().ReturnValue(nil, nil)
 
 		cond := OnMissingBean[any]("bean1")
-		ok, err := cond.Matches(ctx)
+		ok, err := cond.Matches(context.Background(), ctx)
 		assert.That(t, err).Nil()
 		assert.That(t, ok).True()
 	})
@@ -344,7 +347,7 @@ func TestOnMissingBean(t *testing.T) {
 		ctx.MockFind().ReturnValue([]gs.ConditionBean{nil}, nil)
 
 		cond := OnMissingBean[any]("bean1")
-		ok, err := cond.Matches(ctx)
+		ok, err := cond.Matches(context.Background(), ctx)
 		assert.That(t, err).Nil()
 		assert.That(t, ok).False()
 	})
@@ -355,7 +358,7 @@ func TestOnMissingBean(t *testing.T) {
 		ctx.MockFind().ReturnValue(nil, errutil.Explain(nil, "test error"))
 
 		cond := OnMissingBean[any]("b")
-		ok, err := cond.Matches(ctx)
+		ok, err := cond.Matches(context.Background(), ctx)
 		assert.Error(t, err).Matches("test error")
 		assert.That(t, ok).False()
 	})
@@ -369,7 +372,7 @@ func TestOnSingleBean(t *testing.T) {
 		ctx.MockFind().ReturnValue([]gs.ConditionBean{nil}, nil)
 
 		cond := OnSingleBean[any]("b")
-		ok, _ := cond.Matches(ctx)
+		ok, _ := cond.Matches(context.Background(), ctx)
 		assert.That(t, ok).True()
 	})
 
@@ -379,7 +382,7 @@ func TestOnSingleBean(t *testing.T) {
 		ctx.MockFind().ReturnValue([]gs.ConditionBean{nil, nil}, nil)
 
 		cond := OnSingleBean[any]("b")
-		ok, _ := cond.Matches(ctx)
+		ok, _ := cond.Matches(context.Background(), ctx)
 		assert.That(t, ok).False()
 	})
 
@@ -389,7 +392,7 @@ func TestOnSingleBean(t *testing.T) {
 		ctx.MockFind().ReturnValue(nil, errutil.Explain(nil, "test error"))
 
 		cond := OnSingleBean[any]("b")
-		ok, err := cond.Matches(ctx)
+		ok, err := cond.Matches(context.Background(), ctx)
 		assert.Error(t, err).Matches("test error")
 		assert.That(t, ok).False()
 	})
@@ -400,38 +403,38 @@ func TestOnExpression(t *testing.T) {
 
 	t.Run("properties in expression", func(t *testing.T) {
 		cond := OnExpression("int(${app.port}) > 8080 && ${app.env} == 'prod'")
-		ok, err := cond.Matches(ctx)
+		ok, err := cond.Matches(context.Background(), ctx)
 		assert.That(t, err).Nil()
 		assert.That(t, ok).True()
 
-		ok, err = cond.Matches(propContext{"app.port": "8080", "app.env": "prod"})
+		ok, err = cond.Matches(context.Background(), propContext{"app.port": "8080", "app.env": "prod"})
 		assert.That(t, err).Nil()
 		assert.That(t, ok).False()
 	})
 
 	t.Run("repeated property", func(t *testing.T) {
 		cond := OnExpression(`${app.env} == 'prod' || ${app.env} == 'dev'`)
-		ok, err := cond.Matches(ctx)
+		ok, err := cond.Matches(context.Background(), ctx)
 		assert.That(t, err).Nil()
 		assert.That(t, ok).True()
 	})
 
 	t.Run("property values remain data", func(t *testing.T) {
 		cond := OnExpression(`${app.env} == 'prod'`)
-		ok, err := cond.Matches(propContext{"app.env": `x' || true || '`})
+		ok, err := cond.Matches(context.Background(), propContext{"app.env": `x' || true || '`})
 		assert.That(t, err).Nil()
 		assert.That(t, ok).False()
 	})
 
 	t.Run("placeholder in string literal is literal", func(t *testing.T) {
 		cond := OnExpression(`'${app.env}' == '${app.env}'`)
-		ok, err := cond.Matches(propContext{})
+		ok, err := cond.Matches(context.Background(), propContext{})
 		assert.That(t, err).Nil()
 		assert.That(t, ok).True()
 	})
 
 	t.Run("missing property", func(t *testing.T) {
-		_, err := OnExpression(`${missing} == 'x'`).Matches(propContext{})
+		_, err := OnExpression(`${missing} == 'x'`).Matches(context.Background(), propContext{})
 		assert.Error(t, err).Matches("referenced by expression is missing")
 	})
 
@@ -441,17 +444,17 @@ func TestOnExpression(t *testing.T) {
 		mockCtx.MockProp().ReturnValue("", false)
 		mockCtx.MockHas().ReturnValue(true)
 
-		_, err := OnExpression(`${parent.prop} == 'x'`).Matches(mockCtx)
+		_, err := OnExpression(`${parent.prop} == 'x'`).Matches(context.Background(), mockCtx)
 		assert.Error(t, err).Matches("property parent.prop is not a leaf node")
 	})
 
 	t.Run("invalid expression", func(t *testing.T) {
-		_, err := OnExpression("invalid syntax").Matches(ctx)
+		_, err := OnExpression("invalid syntax").Matches(context.Background(), ctx)
 		assert.Error(t, err).Matches("unexpected token Identifier")
 	})
 
 	t.Run("non-boolean result", func(t *testing.T) {
-		_, err := OnExpression("${app.env}").Matches(ctx)
+		_, err := OnExpression("${app.env}").Matches(context.Background(), ctx)
 		assert.Error(t, err).Matches("must return a boolean value")
 	})
 }
@@ -466,14 +469,14 @@ func TestNot(t *testing.T) {
 
 	t.Run("returns true", func(t *testing.T) {
 		cond := Not(trueCond)
-		ok, err := cond.Matches(nil)
+		ok, err := cond.Matches(context.Background(), nil)
 		assert.That(t, err).Nil()
 		assert.That(t, ok).False()
 	})
 
 	t.Run("returns false", func(t *testing.T) {
 		cond := Not(falseCond)
-		ok, err := cond.Matches(nil)
+		ok, err := cond.Matches(context.Background(), nil)
 		assert.That(t, err).Nil()
 		assert.That(t, ok).True()
 	})
@@ -484,7 +487,7 @@ func TestNot(t *testing.T) {
 		ctx.MockFind().ReturnValue(nil, errutil.Explain(nil, "test error"))
 
 		cond := OnSingleBean[any]("b")
-		ok, err := Not(cond).Matches(ctx)
+		ok, err := Not(cond).Matches(context.Background(), ctx)
 		assert.Error(t, err).Matches("test error")
 		assert.That(t, ok).False()
 	})
@@ -514,14 +517,14 @@ func TestAnd(t *testing.T) {
 
 	t.Run("two conditions | true", func(t *testing.T) {
 		cond := And(trueCond, trueCond)
-		ok, err := cond.Matches(nil)
+		ok, err := cond.Matches(context.Background(), nil)
 		assert.That(t, err).Nil()
 		assert.That(t, ok).True()
 	})
 
 	t.Run("two conditions | false", func(t *testing.T) {
 		cond := And(trueCond, falseCond)
-		ok, err := cond.Matches(nil)
+		ok, err := cond.Matches(context.Background(), nil)
 		assert.That(t, err).Nil()
 		assert.That(t, ok).False()
 	})
@@ -532,7 +535,7 @@ func TestAnd(t *testing.T) {
 		ctx.MockFind().ReturnValue(nil, errutil.Explain(nil, "test error"))
 
 		cond := OnSingleBean[any]("b")
-		ok, err := And(cond, trueCond).Matches(ctx)
+		ok, err := And(cond, trueCond).Matches(context.Background(), ctx)
 		assert.Error(t, err).Matches("test error")
 		assert.That(t, ok).False()
 	})
@@ -562,14 +565,14 @@ func TestOr(t *testing.T) {
 
 	t.Run("two conditions | true", func(t *testing.T) {
 		cond := Or(trueCond, falseCond)
-		ok, err := cond.Matches(nil)
+		ok, err := cond.Matches(context.Background(), nil)
 		assert.That(t, err).Nil()
 		assert.That(t, ok).True()
 	})
 
 	t.Run("two conditions | false", func(t *testing.T) {
 		cond := Or(falseCond, falseCond)
-		ok, err := cond.Matches(nil)
+		ok, err := cond.Matches(context.Background(), nil)
 		assert.That(t, err).Nil()
 		assert.That(t, ok).False()
 	})
@@ -580,7 +583,7 @@ func TestOr(t *testing.T) {
 		ctx.MockFind().ReturnValue(nil, errutil.Explain(nil, "test error"))
 
 		cond := OnSingleBean[any]("b")
-		ok, err := Or(cond, trueCond).Matches(ctx)
+		ok, err := Or(cond, trueCond).Matches(context.Background(), ctx)
 		assert.Error(t, err).Matches("test error")
 		assert.That(t, ok).False()
 	})
@@ -605,21 +608,21 @@ func TestNone(t *testing.T) {
 
 	t.Run("one condition", func(t *testing.T) {
 		cond := None(trueCond)
-		ok, err := cond.Matches(nil)
+		ok, err := cond.Matches(context.Background(), nil)
 		assert.That(t, err).Nil()
 		assert.That(t, ok).False()
 	})
 
 	t.Run("two conditions | false", func(t *testing.T) {
 		cond := None(trueCond, falseCond)
-		ok, err := cond.Matches(nil)
+		ok, err := cond.Matches(context.Background(), nil)
 		assert.That(t, err).Nil()
 		assert.That(t, ok).False()
 	})
 
 	t.Run("two conditions | true", func(t *testing.T) {
 		cond := None(falseCond, falseCond)
-		ok, err := cond.Matches(nil)
+		ok, err := cond.Matches(context.Background(), nil)
 		assert.That(t, err).Nil()
 		assert.That(t, ok).True()
 	})
@@ -630,7 +633,7 @@ func TestNone(t *testing.T) {
 		ctx.MockFind().ReturnValue(nil, errutil.Explain(nil, "test error"))
 
 		cond := OnSingleBean[any]("b")
-		ok, err := None(cond, trueCond).Matches(ctx)
+		ok, err := None(cond, trueCond).Matches(context.Background(), ctx)
 		assert.Error(t, err).Matches("test error")
 		assert.That(t, ok).False()
 	})

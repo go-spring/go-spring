@@ -15,11 +15,6 @@ smoke_wait_tcp 127.0.0.1 2379
 
 smoke_run_go_example 60
 
-if ! grep -q "SMOKE OK" "${SMOKE_OUT}"; then
-    echo "ERROR: the example exited before reaching its final assertion" >&2
-    exit 1
-fi
-
 # Graceful shutdown revokes the registration. Nothing may remain under the key.
 if compose exec -T etcd /usr/local/bin/etcdctl get --prefix --keys-only "/microservices/kratos-naming" | grep -q .; then
     echo "ERROR: etcd key /microservices/kratos-naming still registered after shutdown" >&2

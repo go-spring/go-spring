@@ -61,7 +61,12 @@ func init() {
 		starter.Claims("${spring.gorm}", "sqlserver"),
 		starter.Config[Config](),
 	)
-	gs.Module(gs.OnProperty("spring.gorm"), func(r gs.BeanProvider, p flatten.Storage) error {
+	// The bundled driver is a DEFAULT bean, not a nil fallback: it is
+	// registered unconditionally, and an entry picks another Driver by naming
+	// its bean in the ${driver} key.
+	gs.Provide(func() Driver { return DefaultDriver{} }).Name("DefaultDriver")
+
+	gs.Module(gs.OnProperty("spring.gorm"), func(ctx context.Context, r gs.BeanProvider, p flatten.Storage) error {
 		// Register one client per entry whose backend names sqlserver. The
 		// family prefix names the capability, so the implementation is a value
 		// of the entry and the bean is named by the instance alone.
@@ -70,13 +75,11 @@ func init() {
 			return err
 		}
 		for name, c := range claimed {
-			r.Provide(func(ctx *gs.ContextProvider, runtime *outbound.Runtime) (*gormcore.DB, error) {
-				spec, err := build(ctx.Context, c, runtime)
-				if err != nil {
-					return nil, err
-				}
-				return gormcore.NewDB(ctx.Context, spec, runtime, c.Ping)
-			}).Name(name).Destroy((*gormcore.DB).Destroy)
+			r.Provide(newClient,
+				gs.IndexArg(1, gs.ValueArg(name)),
+				gs.IndexArg(2, gs.ValueArg(c)),
+				gs.IndexArg(3, gs.TagArg(c.Driver)),
+			).Name(name).Destroy((*gormcore.DB).Destroy)
 
 			// Contribute a health indicator for this instance unless the user
 			// disabled it (health=false), injecting the bean just registered above
@@ -89,6 +92,26 @@ func init() {
 		}
 		return nil
 	})
+}
+
+// newClient is the gs entry for one configured instance: it dispatches to the
+// Driver bean the entry's ${driver} key selects (the bundled DefaultDriver
+// when unset), then runs the opt-in startup ping on the assembled DB.
+func newClient(ctx *gs.ContextProvider, name string, c Config, d Driver, runtime *outbound.Runtime) (*gormcore.DB, error) {
+	db, err := d.CreateClient(ctx.Context, name, c, runtime)
+	if err != nil {
+		return nil, err
+	}
+	if db == nil {
+		return nil, errutil.Explain(nil, "gorm: driver %s returned a nil db", name)
+	}
+	if c.Ping {
+		if err := gormcore.StartupPing(ctx.Context, db, c.PingTimeout); err != nil {
+			_ = db.Destroy()
+			return nil, errutil.Explain(err, "failed to create gorm client")
+		}
+	}
+	return db, nil
 }
 
 // build constructs the driver-specific dialector for a Config, handling service

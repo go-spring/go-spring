@@ -68,7 +68,7 @@ local `requestError` and passes them to `httpx.ErrorCtx`; a process-wide
   stays at 1;
 - `age=151` returns `400` with the range message, and the counter stays at 1;
 - the boundary values `0` and `150` are accepted and raise the counter to 3;
-- the listener is closed after `smoke.Main` returns.
+- the listener is closed after `smoke.Run` returns.
 
 ## Layout
 

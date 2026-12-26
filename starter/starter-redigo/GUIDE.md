@@ -85,7 +85,7 @@ n, err := redis.Int(conn.Do("INCR", "counter")) // INCR
 
 ### 4. 运行
 
-完整可运行示例见 [examples/load/main.go](examples/load/main.go)（覆盖 SET/GET/INCR/EXPIRE/TTL、服务发现、健康检查、连接池监控），配套 `docker-compose.yml` 起一个 Redis。
+基础用法见 [examples/basic/main.go](examples/basic/main.go)，服务发现见 [examples/discovery/](examples/discovery/)，可观测性见 [examples/observability/](examples/observability/)。
 
 ---
 
@@ -262,7 +262,7 @@ func (MyDriver) CreateClient(ctx context.Context, name string, config StarterRed
 }
 ```
 
-> 完整可运行示例见 [examples/load/main.go](examples/load/main.go) 里的 `AnotherRedisDriver`。
+> 完整可运行示例见 [examples/driver/driver.go](examples/driver/driver.go) 里的 `AnotherRedisDriver`。
 
 ---
 
@@ -347,7 +347,7 @@ spring.redis.cache.conn-max-lifetime=30s  # 建议调短，平滑切址
 - loader 无资源、无 `Stop`——`Pool.Close` 只需关 resilience executor + 底层 redis 池，无需停任何 watch（`pool.go:150-152`）。
 - **mesh 模式**（`GS_MESH_MODE=on`）下，发现被整个跳过——sidecar 接管发现+LB，池直接拨配置的 `addr`（服务的稳定 mesh 地址）。
 
-注册 discovery bean 的示例（一个名为 `default` 的静态后端，客户端写 `discovery=default`）见 [examples/load/discovery.go](examples/load/discovery.go)。
+注册 discovery bean 的示例（一个名为 `default` 的静态后端，客户端写 `discovery=default`）见 [examples/discovery/discovery.go](examples/discovery/discovery.go)。
 
 ---
 

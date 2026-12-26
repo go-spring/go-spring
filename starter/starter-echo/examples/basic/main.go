@@ -23,7 +23,6 @@ package main
 import (
 	"context"
 	"net/http"
-	"time"
 
 	"github.com/labstack/echo/v4"
 	"go-spring.org/cloud/governance/dataplane/inbound"
@@ -62,16 +61,17 @@ func (apiServer) Build(ctx context.Context, name string, config StarterEcho.Conf
 }
 
 func main() {
-	smoke.Main(func() {
-		smoke.WaitReady(appBase, 5*time.Second)
-		runTest()
-	}, "curl http://127.0.0.1:8002/echo/echo")
+	smoke.Run(runTest, "curl http://127.0.0.1:8002/echo/echo")
 }
 
-const appBase = "http://127.0.0.1:8002"
-
 // runTest walks the example's routes; a wrong answer exits non-zero.
-func runTest() {
+//
+// It is given the address spring.echo.api listens on.
+func runTest(ctx context.Context, ts *struct {
+	Addr string `value:"${spring.echo.api.addr}"`
+}) {
+	appBase := "http://" + ts.Addr
+
 	smoke.Get(appBase+"/echo/echo").
 		AssertStatus(http.StatusOK).
 		AssertHeader("X-App", "go-spring").
@@ -81,5 +81,4 @@ func runTest() {
 		AssertStatus(http.StatusOK).
 		AssertHeader("X-App", "go-spring").
 		AssertBody(`{"message":"Hi, world"}`)
-
 }

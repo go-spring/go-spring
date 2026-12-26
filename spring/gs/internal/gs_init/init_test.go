@@ -17,6 +17,7 @@
 package gs_init
 
 import (
+	"context"
 	"testing"
 
 	"go-spring.org/spring/gs/internal/gs_bean"
@@ -29,7 +30,7 @@ type initTestBean struct{}
 func TestInit(t *testing.T) {
 
 	t.Run("beans returns clones in tests", func(t *testing.T) {
-		defer Clear()
+		defer Clear(context.Background())
 		AddBean(gs_bean.NewBean(&initTestBean{}).Name("original"))
 
 		// Under `go test` Beans() hands out clones so that wiring one run
@@ -45,20 +46,20 @@ func TestInit(t *testing.T) {
 
 	t.Run("clear empties both registries", func(t *testing.T) {
 		AddBean(gs_bean.NewBean(&initTestBean{}))
-		AddModule(nil, func(r BeanProvider, p flatten.Storage) error {
+		AddModule(nil, func(ctx context.Context, r BeanProvider, p flatten.Storage) error {
 			return nil
 		}, "init_test.go", 1)
 		assert.That(t, len(Beans())).Equal(1)
 		assert.That(t, len(Modules())).Equal(1)
 
-		Clear()
+		Clear(context.Background())
 		assert.That(t, Beans()).Nil()
 		assert.That(t, Modules()).Nil()
 	})
 
 	t.Run("add module records file line", func(t *testing.T) {
-		defer Clear()
-		AddModule(nil, func(r BeanProvider, p flatten.Storage) error {
+		defer Clear(context.Background())
+		AddModule(nil, func(ctx context.Context, r BeanProvider, p flatten.Storage) error {
 			return nil
 		}, "starter.go", 42)
 		modules := Modules()

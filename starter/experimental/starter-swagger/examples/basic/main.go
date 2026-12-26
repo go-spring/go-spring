@@ -18,16 +18,11 @@ package main
 
 import (
 	"context"
-	"fmt"
-	"io"
 	"net/http"
-	"os"
 	"strings"
-	"time"
 
 	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/cloud/smoke"
-	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	StarterHTTPServer "go-spring.org/starter-http-server"
 	StarterSwagger "go-spring.org/starter-swagger"
@@ -57,51 +52,29 @@ func (d *apiServer) Build(ctx context.Context, name string, config StarterHTTPSe
 }
 
 func main() {
-	smoke.Main(func() {
-		time.Sleep(time.Millisecond * 500)
-		runTest()
-	}, "Follow the README commands in another terminal.")
+	smoke.Run(runTest, "Follow the README commands in another terminal.")
 }
 
-func runTest() {
-	ctx := log.RootFields()
+func runTest(ctx context.Context, ts *struct {
+	Addr string `value:"${spring.http.api.addr}"`
+}) {
+	base := "http://" + ts.Addr
 
 	// Feature 1: the UI shell is served at the base path and references the
 	// Swagger UI assets plus our own spec URL.
-	page := mustGet(ctx, "http://127.0.0.1:9696/swagger/")
+	page := smoke.Get(base + "/swagger/").AssertStatus(http.StatusOK).Body
 	if !strings.Contains(page, "swagger-ui") || !strings.Contains(page, "openapi.json") {
-		log.Error(ctx, log.TagAppDef, fmt.Errorf("UI page missing expected markers: %q", page), "UI page missing expected markers", log.String("page", page))
-		os.Exit(1)
+		smoke.Fail("UI page missing expected markers: %q", page)
 	}
 
 	// Feature 2: index.html resolves to the same shell.
-	if idx := mustGet(ctx, "http://127.0.0.1:9696/swagger/index.html"); !strings.Contains(idx, "swagger-ui") {
-		log.Error(ctx, log.TagAppDef, fmt.Errorf("index.html missing UI markers: %q", idx), "index.html missing UI markers", log.String("idx", idx))
-		os.Exit(1)
+	if idx := smoke.Get(base + "/swagger/index.html").AssertStatus(http.StatusOK).Body; !strings.Contains(idx, "swagger-ui") {
+		smoke.Fail("index.html missing UI markers: %q", idx)
 	}
 
 	// Feature 3: the generated OpenAPI document is served verbatim.
-	spec := mustGet(ctx, "http://127.0.0.1:9696/swagger/openapi.json")
+	spec := smoke.Get(base + "/swagger/openapi.json").AssertStatus(http.StatusOK).Body
 	if !strings.Contains(spec, "\"openapi\"") || !strings.Contains(spec, "Greeter API") {
-		log.Error(ctx, log.TagAppDef, fmt.Errorf("spec missing expected content: %q", spec), "spec missing expected content", log.String("spec", spec))
-		os.Exit(1)
+		smoke.Fail("spec missing expected content: %q", spec)
 	}
-
-}
-
-// mustGet fetches url and returns its body, exiting the process on any error or
-// non-200 status so the smoke test fails loudly.
-func mustGet(ctx context.Context, url string) string {
-	resp, err := http.Get(url)
-	if err != nil {
-		log.Error(ctx, log.TagAppDef, err, "GET", log.String("url", url))
-		os.Exit(1)
-	}
-	defer resp.Body.Close()
-	body, _ := io.ReadAll(resp.Body)
-	if resp.StatusCode != http.StatusOK {
-		log.Error(ctx, log.TagAppDef, fmt.Errorf("GET %s status=%d body=%q", url, resp.StatusCode, string(body)), "GET", log.String("url", url), log.Int("status_code", resp.StatusCode), log.String("body", string(body)))
-		os.Exit(1)
-	}
-	return string(body)
 }

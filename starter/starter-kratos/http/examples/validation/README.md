@@ -20,7 +20,7 @@ spring.kratos-http.api.name=kratos-http-validation
 curl -i -X POST -d '{"name":"world","age":30}' http://127.0.0.1:18221/greet ; curl -s http://127.0.0.1:18221/stats
 ```
 
-`smoke.Main` supports `-manual`, which keeps the app running for interactive checks:
+`smoke.Run` supports `-manual`, which keeps the app running for interactive checks:
 
 ```bash
 go run . -manual
@@ -32,4 +32,4 @@ go run . -manual
 ./check.sh
 ```
 
-Builds and runs the server on 18221; the self-test sends one valid and three invalid payloads, then asserts `/stats` shows exactly one handled request. Requires `SMOKE OK` and a released port.
+Builds and runs the server on 18221; the self-test sends one valid and three invalid payloads, then asserts `/stats` shows exactly one handled request. Requires a zero exit and a released port.

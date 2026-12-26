@@ -191,34 +191,35 @@ func newRequestID() string {
 }
 
 func main() {
-	smoke.Main(func() {
-		smoke.WaitReady(appBase, 5*time.Second)
-		runTest()
-	}, "curl -i http://127.0.0.1:8022/api/greet?name=world")
+	smoke.Run(runTest, "curl -i http://127.0.0.1:8022/api/greet?name=world")
 }
-
-const appBase = "http://127.0.0.1:8022"
 
 // runTest asserts the four behaviors of the chain; a wrong answer exits
 // non-zero.
-func runTest() {
+//
+// It is given the address spring.echo.api listens on.
+func runTest(ctx context.Context, ts *struct {
+	Addr string `value:"${spring.echo.api.addr}"`
+}) {
+	appBase := "http://" + ts.Addr
+
 	// Request ID: a request without one gets a generated ID on the response.
-	resp := get("/api/greet?name=world", "").AssertStatus(http.StatusOK)
+	resp := get(appBase, "/api/greet?name=world", "").AssertStatus(http.StatusOK)
 	resp.AssertBody(fmt.Sprintf(`{"message":"Hi, world","request_id":"%s"}`, resp.Header.Get(requestIDHeader)))
 	if len(resp.Header.Get(requestIDHeader)) != 32 {
 		smoke.Fail("generated request id %q is not 128-bit hex", resp.Header.Get(requestIDHeader))
 	}
 
 	// Request ID: a supplied ID is echoed back, in the header and in the body.
-	get("/api/greet", "req-7").
+	get(appBase, "/api/greet", "req-7").
 		AssertStatus(http.StatusOK).
 		AssertHeader(requestIDHeader, "req-7").
 		AssertBody(`{"message":"Hi, ","request_id":"req-7"}`)
 
 	// Recovery: a panicking handler answers 500 JSON and the process survives.
-	get("/api/panic", "").AssertStatus(http.StatusInternalServerError).
+	get(appBase, "/api/panic", "").AssertStatus(http.StatusInternalServerError).
 		AssertBody(`{"error":"Internal Server Error"}`)
-	get("/api/greet?name=again", "").AssertStatus(http.StatusOK)
+	get(appBase, "/api/greet?name=again", "").AssertStatus(http.StatusOK)
 
 	// CORS: the preflight is answered by the policy, not by the route.
 	req, _ := http.NewRequest(http.MethodOptions, appBase+"/api/greet", nil)
@@ -237,13 +238,12 @@ func runTest() {
 	if n := accessCount.Load(); n < 4 {
 		smoke.Fail("access log: %d lines for at least 4 requests", n)
 	}
-
 }
 
-// get fetches appBase+path, sending id as the request ID header unless it is
+// get fetches base+path, sending id as the request ID header unless it is
 // empty.
-func get(path, id string) smoke.Resp {
-	req, _ := http.NewRequest(http.MethodGet, appBase+path, nil)
+func get(base, path, id string) smoke.Resp {
+	req, _ := http.NewRequest(http.MethodGet, base+path, nil)
 	if id != "" {
 		req.Header.Set(requestIDHeader, id)
 	}

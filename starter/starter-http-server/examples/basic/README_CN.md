@@ -57,7 +57,7 @@ curl -H "Authorization: Bearer good-token" http://127.0.0.1:9090/api/admin
 ./check.sh
 ```
 
-`check.sh` 通过 `scripts/smoke/lib.sh` 构建并运行示例。示例用 `smoke.Main` 对每一道关卡自校验，
+`check.sh` 通过 `scripts/smoke/lib.sh` 构建并运行示例。示例用 `smoke.Run` 对每一道关卡自校验，
 最后记录 `smoke ok: all security gates verified`。退出码 0 表示通过。不需要任何外部服务。
 
 ## 接下来看什么

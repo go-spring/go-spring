@@ -39,13 +39,13 @@ func TestObserverSeam(t *testing.T) {
 	m, err := NewManager(NewMemory(), Options{}, obs)
 	assert.That(t, err).Nil()
 
-	m.countStoreOp("load", nil, false)
-	m.countStoreOp("save", errors.New("boom"), false)
+	m.countStoreOp(context.Background(), "load", nil, false)
+	m.countStoreOp(context.Background(), "save", errors.New("boom"), false)
 	assert.Slice(t, obs.events).Equal([]string{"load:missed", "save:error"})
 }
 
 func TestNilObserverDisablesEvents(t *testing.T) {
 	m, err := NewManager(NewMemory(), Options{}, nil)
 	assert.That(t, err).Nil()
-	m.countStoreOp("load", nil, true) // must not panic
+	m.countStoreOp(context.Background(), "load", nil, true) // must not panic
 }

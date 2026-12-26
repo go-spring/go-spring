@@ -30,7 +30,6 @@ import (
 	"github.com/zeromicro/go-zero/zrpc"
 	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/cloud/smoke"
-	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	StarterGoZeroZRPC "go-spring.org/starter-go-zero/zrpc"
 	"go-spring.org/starter-go-zero/zrpc/helloworld"
@@ -82,16 +81,13 @@ func (s *greetingService) Greet(_ context.Context, req *wrapperspb.StringValue) 
 }
 
 func main() {
-	smoke.Main(func() {
-		time.Sleep(500 * time.Millisecond)
-		runTest()
-	}, "docker compose up -d etcd && go run .")
+	smoke.Run(runTest, "docker compose up -d etcd && go run .")
 }
 
 // runTest builds a client that knows only the etcd key, then calls until the
 // registered server answers. Resolution by key proves both the registry entry
 // and the client-side lookup.
-func runTest() {
+func runTest(ctx context.Context) {
 	cli, err := zrpc.NewClient(zrpc.RpcClientConf{
 		Etcd:         discov.EtcdConf{Hosts: []string{etcdHosts}, Key: etcdKey},
 		Timeout:      3000,
@@ -105,7 +101,7 @@ func runTest() {
 	defer func() { _ = conn.Close() }()
 
 	smoke.Retry(func() error {
-		got, err := callGreet(conn, "world")
+		got, err := callGreet(ctx, conn, "world")
 		if err != nil {
 			return err
 		}
@@ -118,8 +114,8 @@ func runTest() {
 	}, 20*time.Second, "server to be reached via etcd key "+etcdKey)
 }
 
-func callGreet(conn *grpc.ClientConn, name string) (*wrapperspb.StringValue, error) {
-	ctx, cancel := context.WithTimeout(log.RootFields(), 2*time.Second)
+func callGreet(ctx context.Context, conn *grpc.ClientConn, name string) (*wrapperspb.StringValue, error) {
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()
 	return helloworld.Greet(ctx, conn, name, nil)
 }

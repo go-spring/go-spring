@@ -24,12 +24,10 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"os"
 	"time"
 
 	"github.com/hibiken/asynq"
 	"go-spring.org/cloud/smoke"
-	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	StarterAsynq "go-spring.org/starter-asynq"
 )
@@ -51,12 +49,9 @@ func (s *Service) Init() error {
 }
 
 func main() {
-	svrBean := gs.Provide(&Service{}).As[gs.Rooter]().Init((*Service).Init)
+	gs.Provide(&Service{}).As[gs.Rooter]().Init((*Service).Init)
 
-	smoke.Main(func() {
-		time.Sleep(700 * time.Millisecond)
-		runTest(svrBean.Interface().(*Service))
-	}, "Follow the README commands in another terminal.")
+	smoke.Run(runTest, "Follow the README commands in another terminal.")
 }
 
 // completed signals a processed task payload back to runTest.
@@ -74,27 +69,26 @@ func handleGreet(ctx context.Context, task *asynq.Task) error {
 	return nil
 }
 
-func runTest(s *Service) {
-	ctx := log.RootFields()
+func runTest(ctx context.Context, ts *struct {
+	Svc *Service `autowire:""`
+}) {
+	s := ts.Svc
 
 	payload, _ := json.Marshal(map[string]string{"msg": "hello asynq"})
 	info, err := s.Client.Enqueue(ctx, asynq.NewTask(taskType, payload), asynq.Queue("default"))
 	if err != nil {
-		log.Error(ctx, log.TagAppDef, err, "ENQUEUE failed")
-		os.Exit(1)
+		smoke.Fail("ENQUEUE failed: %v", err)
 	}
 	_ = info
 
 	select {
 	case msg := <-completed:
 		if msg != "hello asynq" {
-			log.Error(ctx, log.TagAppDef, fmt.Errorf("HANDLER mismatch: %q", msg), "HANDLER mismatch", log.String("msg", msg))
-			os.Exit(1)
+			smoke.Fail("HANDLER mismatch: %q", msg)
 		}
 		fmt.Println("Asynq round trip OK:", msg)
 	case <-time.After(20 * time.Second):
-		log.Error(ctx, log.TagAppDef, fmt.Errorf("HANDLER timed out"), "HANDLER timed out")
-		os.Exit(1)
+		smoke.Fail("HANDLER timed out")
 	}
 
 }

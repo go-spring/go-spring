@@ -33,7 +33,6 @@ import (
 	ktransport "github.com/go-kratos/kratos/v2/transport"
 	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/cloud/smoke"
-	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	StarterKratosGRPC "go-spring.org/starter-kratos/grpc"
 	"google.golang.org/grpc"
@@ -42,18 +41,10 @@ import (
 	"google.golang.org/protobuf/types/known/wrapperspb"
 )
 
-const (
-	apiAddr   = "127.0.0.1:18111"
-	adminAddr = "127.0.0.1:18112"
-)
-
 func init() {
 	// A shared recorder stands in for a real registry: each Server hands it to NewInstance as
 	// a native kratos.Option, so both kratos.Apps register into it on start.
-	gs.Provide(func() *recorder {
-		recorderBean = &recorder{}
-		return recorderBean
-	})
+	gs.Provide(func() *recorder { return &recorder{} })
 	gs.Provide(func(rec *recorder) StarterKratosGRPC.Server { return &apiServer{rec} }).Name("api")
 	gs.Provide(func(rec *recorder) StarterKratosGRPC.Server { return &adminServer{rec} }).Name("admin")
 }
@@ -98,10 +89,6 @@ func stamp(tag string) middleware.Middleware {
 		}
 	}
 }
-
-// recorderBean is the recorder the bean constructor publishes for the
-// self-test; the container owns the instance.
-var recorderBean *recorder
 
 // recorder is an in-memory registry.Registrar that records registrations so the
 // self-test can observe that the registrar option was wired into both apps.
@@ -161,14 +148,19 @@ var tagServiceDesc = grpc.ServiceDesc{
 }
 
 func main() {
-	smoke.Main(func() {
-		runTest()
-	}, "grpcurl -plaintext -d '{}' 127.0.0.1:18111 middleware.Tag/Get ; grpcurl -plaintext -d '{}' 127.0.0.1:18112 middleware.Tag/Get")
+	smoke.Run(runTest, "grpcurl -plaintext -d '{}' 127.0.0.1:18111 middleware.Tag/Get ; grpcurl -plaintext -d '{}' 127.0.0.1:18112 middleware.Tag/Get")
 }
 
-func runTest() {
-	assertTag(apiAddr, "api")
-	assertTag(adminAddr, "admin")
+// The parameter is what the self-test is given: the addresses of the
+// spring.kratos-grpc.api and spring.kratos-grpc.admin entries, and the
+// recorder both kratos.Apps register into.
+func runTest(ctx context.Context, ts *struct {
+	APIAddr   string    `value:"${spring.kratos-grpc.api.addr}"`
+	AdminAddr string    `value:"${spring.kratos-grpc.admin.addr}"`
+	Recorder  *recorder `autowire:""`
+}) {
+	assertTag(ctx, ts.APIAddr, "api")
+	assertTag(ctx, ts.AdminAddr, "admin")
 
 	// The registrar option was applied by both kratos.Apps: the recorder saw both
 	// configured names. Registration happens after each server starts, so give
@@ -176,14 +168,14 @@ func runTest() {
 	var names []string
 	smoke.Until(func() bool {
 		var eps map[string][]string
-		names, eps = recorderBean.snapshot()
+		names, eps = ts.Recorder.snapshot()
 		return len(names) >= 2 && len(eps["kratos-grpc-middleware-api"]) > 0 && len(eps["kratos-grpc-middleware-admin"]) > 0
 	}, 8*time.Second, "registrar to see both configured names and their endpoints")
 	fmt.Println("registrar recorded:", names)
 
 }
 
-func assertTag(addr, want string) {
+func assertTag(ctx context.Context, addr, want string) {
 	conn, err := grpc.NewClient(addr, grpc.WithTransportCredentials(insecure.NewCredentials()))
 	if err != nil {
 		smoke.Fail("dial %s: %v", addr, err)
@@ -192,18 +184,12 @@ func assertTag(addr, want string) {
 
 	resp := new(wrapperspb.StringValue)
 	var md metadata.MD
-	for start := time.Now(); ; {
-		ctx, cancel := context.WithTimeout(log.RootFields(), 2*time.Second)
-		err = conn.Invoke(ctx, "/middleware.Tag/Get", &wrapperspb.StringValue{}, resp, grpc.Header(&md))
-		cancel()
-		if err == nil || time.Since(start) > 8*time.Second {
-			break
-		}
-		time.Sleep(50 * time.Millisecond)
-	}
-	if err != nil {
-		smoke.Fail("call %s: %v", addr, err)
-	}
+	smoke.Retry(func() error {
+		callCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
+		defer cancel()
+		md = nil
+		return conn.Invoke(callCtx, "/middleware.Tag/Get", &wrapperspb.StringValue{}, resp, grpc.Header(&md))
+	}, 8*time.Second, "call "+addr)
 	if got := resp.GetValue(); got != want {
 		smoke.Fail("%s answered %q, want %q (wrong Server bean selected)", addr, got, want)
 	}

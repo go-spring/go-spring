@@ -35,7 +35,6 @@ import (
 	StarterTRPC "go-spring.org/starter-trpc"
 	greet "go-spring.org/starter-trpc/examples/validation/idl"
 	_ "trpc.group/trpc-go/trpc-filter/validation"
-	trpc "trpc.group/trpc-go/trpc-go"
 	"trpc.group/trpc-go/trpc-go/errs"
 )
 
@@ -66,13 +65,11 @@ func (s *GreetServiceImpl) Greet(ctx context.Context, req *greet.GreetRequest) (
 }
 
 func main() {
-	smoke.Main(func() {
-		runTest()
-	}, "Follow the README commands in another terminal.")
+	smoke.Run(runTest, "Follow the README commands in another terminal.")
 }
 
-func runTest() {
-	ctx := trpc.BackgroundContext()
+func runTest(ctx context.Context) {
+
 	proxy := greet.NewGreetServiceClientProxy()
 
 	var rsp *greet.GreetResponse

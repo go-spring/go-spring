@@ -48,5 +48,5 @@ grpcurl -cacert certs/ca.crt -d '{"value":"world"}' \
 ```
 
 The example self-asserts the TLS call and the rejected plaintext call, prints
-`SMOKE OK`, and the script checks the marker plus a graceful SIGTERM stop. No
+`SMOKE OK`, and the script requires a zero exit and a graceful SIGTERM stop. No
 external service is needed.

@@ -16,6 +16,8 @@
 package StarterOAuth2Client
 
 import (
+	"context"
+
 	"go-spring.org/cloud/experimental/session"
 	"go-spring.org/log"
 	"go-spring.org/spring/conf"
@@ -54,14 +56,14 @@ func init() {
 	// spring.security.oauth2.client.provider.<id>, named after the entry.
 	// Config validation runs at binding time and discovery runs at bean
 	// construction, so a wrong issuer fails startup.
-	// A gs.Module (rather than gs.Group) is used so each bean carries a Name
+	// A gs.Module is used so each bean carries a Name
 	// and a Destroy hook for the executor behind its endpoint client.
 	//
 	// Both prefixes name the implementation, so no `backend` discriminator is
 	// needed: every entry is an instance.
-	gs.Module(gs.OnProperty("spring.security.oauth2.client.provider"), func(r gs.BeanProvider, p flatten.Storage) error {
+	gs.Module(gs.OnProperty("spring.security.oauth2.client.provider"), func(ctx context.Context, r gs.BeanProvider, p flatten.Storage) error {
 		return conf.BindEach(p, "${spring.security.oauth2.client.provider}", func(id string, c ProviderConfig) error {
-			log.Debug(log.RootFields(), log.TagAppDef, "creating oauth2 provider", func() []log.Field {
+			log.Debug(ctx, log.TagAppDef, "creating oauth2 provider", func() []log.Field {
 				return []log.Field{log.String("provider", id), log.String("issuer_uri", c.IssuerURI)}
 			})
 			// Calls to the provider's endpoints are governed under its own label,
@@ -81,7 +83,7 @@ func init() {
 	// consumer of that standard interface gets the client without naming this
 	// package's concrete type. The provider parameter is selected by the
 	// entry's provider key — naming a provider that does not exist fails loud.
-	gs.Module(gs.OnProperty("spring.security.oauth2.client.registration"), func(r gs.BeanProvider, p flatten.Storage) error {
+	gs.Module(gs.OnProperty("spring.security.oauth2.client.registration"), func(ctx context.Context, r gs.BeanProvider, p flatten.Storage) error {
 		return conf.BindEach(p, "${spring.security.oauth2.client.registration}", func(id string, c RegistrationConfig) error {
 			r.Provide(newClient,
 				gs.IndexArg(1, gs.ValueArg(id)),

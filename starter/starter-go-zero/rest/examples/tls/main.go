@@ -68,23 +68,30 @@ func (apiServer) Build(_ context.Context, _ string, config StarterGoZeroREST.Con
 }
 
 func main() {
+	// Before smoke.Run starts the application, so the native config file's
+	// certificate paths resolve once wiring begins.
 	files, err := certs.Write("certs", certs.Options{DNS: []string{"localhost"}})
 	if err != nil {
 		smoke.Fail("generate certificates: %v", err)
 	}
+	// The self-test reads the generated files through runTest's parameter.
+	gs.Provide(func() *certs.Files { return &files }).Name("certFiles")
 
-	smoke.Main(func() {
-		time.Sleep(500 * time.Millisecond)
-		runTest(files)
-	}, "curl --cacert <ca.crt> 'https://127.0.0.1:8888/greet?name=world'")
+	smoke.Run(runTest, "curl --cacert <ca.crt> 'https://127.0.0.1:8888/greet?name=world'")
 }
 
 // runTest asserts the two sides of the TLS switch: a client that trusts the
 // generated CA succeeds over HTTPS, and a plaintext client is rejected by the
 // HTTPS listener.
-func runTest(files certs.Files) {
+//
+// The parameter is what the self-test is given: the address the
+// spring.go-zero-rest entry listens on and the generated certificate files.
+func runTest(ctx context.Context, ts *struct {
+	Addr  string       `value:"${spring.go-zero-rest.addr}"`
+	Files *certs.Files `autowire:"certFiles"`
+}) {
 	pool := x509.NewCertPool()
-	caPEM, err := os.ReadFile(files.CA)
+	caPEM, err := os.ReadFile(ts.Files.CA)
 	if err != nil {
 		smoke.Fail("read CA: %v", err)
 	}
@@ -98,7 +105,7 @@ func runTest(files certs.Files) {
 		Timeout: 5 * time.Second,
 	}
 
-	body := getJSON(client, "https://127.0.0.1:8888/greet?name=world", http.StatusOK)
+	body := getJSON(client, "https://"+ts.Addr+"/greet?name=world", http.StatusOK)
 	fmt.Println("Response over HTTPS:", body)
 	if body["message"] != "Hi, world" {
 		smoke.Fail("unexpected HTTPS greeting: got %q", body["message"])
@@ -107,7 +114,7 @@ func runTest(files certs.Files) {
 	// Plain HTTP to a TLS listener never reaches the route: net/http answers
 	// with a 400 and says the server expects HTTPS. Either a transport error
 	// or a non-200 status counts as rejection; a 200 would mean TLS was off.
-	resp, err := client.Get("http://127.0.0.1:8888/greet?name=world")
+	resp, err := client.Get("http://" + ts.Addr + "/greet?name=world")
 	if err != nil {
 		fmt.Println("plaintext request rejected:", err)
 		return

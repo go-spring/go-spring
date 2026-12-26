@@ -44,7 +44,6 @@ import (
 	consul "github.com/kitex-contrib/registry-consul"
 	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/cloud/smoke"
-	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	StarterKitex "go-spring.org/starter-kitex"
 	echo "go-spring.org/starter-kitex/examples/naming-consul/kitex_gen/echo"
@@ -99,23 +98,21 @@ func (s *EchoServiceImpl) Echo(ctx context.Context, req *echo.EchoRequest) (*ech
 }
 
 func main() {
-	smoke.Main(func() {
-		runTest()
-	}, "The server listens on :8891 and registers as "+serviceName+"; follow the README commands in another terminal.")
+	smoke.Run(runTest, "The server listens on :8891 and registers as "+serviceName+"; follow the README commands in another terminal.")
 }
 
 // runTest asserts registration, resolution by name and deregistration against
 // the real Consul started by check.sh.
-func runTest() {
-	ctx := log.RootFields()
+func runTest(ctx context.Context) {
 	resolver, err := consul.NewConsulResolver(consulAddr())
 	if err != nil {
 		smoke.Fail("create consul resolver: %v", err)
 	}
 
-	// Registration happens ~1s after the server starts serving; poll the
+	// Registration happens ~1s after the server starts serving; ask the
 	// resolver directly (it queries Consul, unlike the client's cached view).
-	waitInstances(ctx, resolver, 1)
+	smoke.Until(func() bool { return instancesOf(ctx, resolver) == 1 },
+		30*time.Second, "resolver to list "+serviceName)
 	fmt.Println("registered service:", serviceName)
 
 	cli, err := echoservice.NewClient(serviceName, client.WithResolver(resolver))
@@ -144,7 +141,8 @@ func runTest() {
 
 	// The resolver reads Consul directly, so it shows the deregistration as
 	// soon as Stop returned (the client's own cache refreshes within ~5s).
-	waitInstances(ctx, resolver, 0)
+	smoke.Until(func() bool { return instancesOf(ctx, resolver) == 0 },
+		30*time.Second, "resolver to stop listing "+serviceName)
 	fmt.Println("deregistered service:", serviceName)
 
 	// ---- calls stop succeeding ----
@@ -155,23 +153,13 @@ func runTest() {
 	fmt.Println("after deregistration: calls no longer succeed")
 }
 
-// waitInstances polls the resolver until it lists want instances. The resolver
-// reads Consul on every call, so this observes registration and deregistration
-// without the client's cache in the way.
-func waitInstances(ctx context.Context, resolver discovery.Resolver, want int) {
-	deadline := time.Now().Add(30 * time.Second)
-	for {
-		result, err := resolver.Resolve(ctx, serviceName)
-		// An empty service is reported as an error ("no service found"), so
-		// judge the instance count, not err, when want is zero.
-		if len(result.Instances) == want {
-			return
-		}
-		if time.Now().After(deadline) {
-			smoke.Fail("resolver: want %d instance(s), got %d (last error: %v)", want, len(result.Instances), err)
-		}
-		time.Sleep(100 * time.Millisecond)
-	}
+// instancesOf asks the resolver how many instances Consul lists right now.
+// The resolver reads Consul on every call, so this observes registration and
+// deregistration without the client's cache in the way; an empty service is
+// reported as an error ("no service found"), so go by the count.
+func instancesOf(ctx context.Context, resolver discovery.Resolver) int {
+	result, _ := resolver.Resolve(ctx, serviceName)
+	return len(result.Instances)
 }
 
 func call(ctx context.Context, cli echoservice.Client) (string, error) {

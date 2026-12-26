@@ -18,10 +18,14 @@ package StarterWebhook
 
 import (
 	"context"
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/base64"
 	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -56,11 +60,14 @@ func TestBuildPayloadChannels(t *testing.T) {
 	assert.Error(t, json.Unmarshal(body, &d)).Nil()
 	assert.That(t, d["msgtype"]).Equal("markdown")
 
-	// dingtalk signed: timestamp + sign query pair
+	// dingtalk signed: timestamp + sign query pair. The sign is the bare
+	// base64; withQuery escapes it once when it encodes the URL.
 	_, extra, err = buildPayload("dingtalk", n, "SECxxx", time.UnixMilli(1700000000000))
 	assert.Error(t, err).Nil()
 	assert.That(t, extra.Get("timestamp")).Equal("1700000000000")
-	assert.That(t, extra.Get("sign") != "").True()
+	mac := hmac.New(sha256.New, []byte("SECxxx"))
+	mac.Write([]byte("1700000000000\nSECxxx"))
+	assert.That(t, extra.Get("sign")).Equal(base64.StdEncoding.EncodeToString(mac.Sum(nil)))
 
 	// feishu signed: timestamp + sign folded into the body
 	body, _, err = buildPayload("feishu", n, "s3cret", time.UnixMilli(1700000000000))
@@ -178,4 +185,29 @@ func TestWithQuery(t *testing.T) {
 	got, err = withQuery("https://example.com/hook", nil)
 	assert.Error(t, err).Nil()
 	assert.That(t, got).Equal("https://example.com/hook")
+}
+
+// TestDingtalkSignedURL reads the pair back the way DingTalk does: parsing the
+// signed URL's query must give the bare base64, escaped exactly once. Escaped
+// twice, the sign ends in "%3D" after one decoding and never matches.
+func TestDingtalkSignedURL(t *testing.T) {
+	_, extra, err := buildPayload("dingtalk", &Notification{Title: "cpu"}, "SECxxx",
+		time.UnixMilli(1700000000000))
+	assert.Error(t, err).Nil()
+
+	raw, err := withQuery("https://oapi.dingtalk.com/robot/send?access_token=t", extra)
+	assert.Error(t, err).Nil()
+
+	u, err := url.Parse(raw)
+	assert.Error(t, err).Nil()
+	assert.That(t, u.Query().Get("sign")).Equal(extra.Get("sign"))
+	assert.That(t, u.Query().Get("timestamp")).Equal("1700000000000")
+}
+
+func TestSendErrorRedactsURL(t *testing.T) {
+	n := &Notifier{cfg: Config{URL: "://u:secret@host", Channel: "generic"}}
+	err := n.Send(context.Background(), &Notification{Title: "t", Text: "x"})
+	assert.Error(t, err).NotNil()
+	assert.That(t, strings.Contains(err.Error(), "secret")).False()
+	assert.That(t, strings.Contains(err.Error(), "(invalid url)")).True()
 }

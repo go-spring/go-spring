@@ -19,11 +19,6 @@ smoke_wait_healthy starter-goframe-http-naming-etcd 60
 export ETCD_ADDR=127.0.0.1:2379
 smoke_run_go_example 60
 
-if ! grep -q "SMOKE OK" "${SMOKE_OUT}"; then
-    echo "ERROR: the example exited before reaching its final assertion" >&2
-    exit 1
-fi
-
 graceful_stop() {
     local host="$1" port="$2"
     echo "== graceful shutdown on ${host}:${port} =="

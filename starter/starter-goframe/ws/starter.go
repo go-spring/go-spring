@@ -17,6 +17,8 @@
 package StarterGoFrameWS
 
 import (
+	"context"
+
 	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/log"
 	"go-spring.org/spring/conf"
@@ -37,8 +39,8 @@ func init() {
 	// the same name. The gs.Server bean carries the family prefix: one
 	// process may run http, grpc, tcp and ws entries that share an entry
 	// name.
-	gs.Module(gs.OnProperty("spring.goframe-ws"), func(provider gs.BeanProvider, storage flatten.Storage) error {
-		return conf.BindEach(storage, "${spring.goframe-ws:=}", func(name string, config Config) error {
+	gs.Module(gs.OnProperty("spring.goframe-ws"), func(ctx context.Context, provider gs.BeanProvider, storage flatten.Storage) error {
+		return conf.BindEach(storage, "${spring.goframe-ws}", func(name string, config Config) error {
 			provider.Provide(newServer,
 				gs.IndexArg(1, gs.ValueArg(name)),
 				gs.IndexArg(2, gs.ValueArg(config)),

@@ -48,9 +48,7 @@ const (
 // It wraps the refresh function instead of referencing it: callers pass their
 // own (typically gs.RefreshProperties), so this package stays spring-free.
 //
-//	conf.Refresh(ctx, func(ctx context.Context) error {
-//		return gs.RefreshProperties(ctx)
-//	})
+//	conf.Refresh(ctx, gs.RefreshProperties)
 //
 // Logs are recorded here too, centrally: a refresh is a rare, fleet-wide
 // event, so the funnel is also the natural place for its log line. Callers

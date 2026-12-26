@@ -37,6 +37,11 @@
         "description": "Discovery is the name of the discovery backend that resolves ServiceName (its bean name, \"\u003cbackend\u003e.\u003cname\u003e\", registered by a discovery starter). Empty means unset: no discovery backend is wired, and the entry must not route by service-name alone. There is no family-wide fallback; an entry that routes by service-name names its backend here.",
         "type": "string"
       },
+      "driver": {
+        "default": "",
+        "description": "Driver names the [Driver] bean that assembles this instance's *gorm.DB, selected by bean name. Empty means the single Driver bean in the container (the bundled [DefaultDriver] unless the application contributes its own); naming a bean that does not exist fails construction.",
+        "type": "string"
+      },
       "health": {
         "default": true,
         "description": "Health controls whether the starter contributes a health.Indicator bean for this instance (readiness/startup probes via starter-actuator). On by default; set false to keep this instance out of the aggregated health report, e.g. for a backend whose downtime must not pull the pod out of rotation.",
@@ -93,7 +98,7 @@
       },
       "service-name": {
         "default": "",
-        "description": "ServiceName routes the entry through service discovery (and load balancing) instead of a fixed address. Empty means direct addressing; when set, the Discovery name must identify a registered backend bean or assembly fails. Mesh mode ignores it: the sidecar owns discovery+LB (see [go-spring.org/cloud/governance.Runtime.UsesDiscovery]).",
+        "description": "ServiceName routes the entry through service discovery (and load balancing) instead of a fixed address. Empty means direct addressing; when set, the Discovery name must identify a registered backend bean or assembly fails. Mesh mode ignores it: the sidecar owns discovery+LB (see [go-spring.org/cloud/governance/dataplane/outbound.Runtime.UsesDiscovery]).",
         "type": "string"
       },
       "slow-threshold": {

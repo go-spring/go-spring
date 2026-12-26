@@ -8,14 +8,11 @@
 
 它是 *component* starter，不是叶子 starter：
 
-- **不声明 `init()`、不注册任何 bean** —— 被 import 时无运行期副作用
-  （只在包初始化时声明一个 log tag，不产生任何输出）；
+- **不注册任何 bean、不起任何 goroutine** —— 被 import 时只在包初始化阶段声明
+  一个 log tag，并把 client-go/klog 接进 gs 日志轨道的 `_rpc_k8s`，二者本身都不产生输出；
 - 它拥有“连接块”（[`Settings`](config.go)）与“如何构造 clientset”
   （[`NewClientset`](client.go)）的唯一实现；选 config 这一步是内部的
   （`restConfig`），避免有人绕开唯一路径；
-- 它同时拥有每个消费方都需要的接缝：
-  [`UseGoSpringLogging`](client.go)，把 client-go/klog 接进 gs 日志轨道的
-  `_rpc_k8s`，而不是写 stderr；
 - 各能力 starter 匿名嵌入 `Settings`（`kubeconfig` 扁平绑定），在自己的构造函数里
   调 `NewClientset`，客户端仍由各自持有并释放。
 
@@ -57,8 +54,7 @@ type Config struct {
 	Namespace    string `value:"${namespace:=default}"` // 能力特有的策略仍留在本地
 }
 
-k8sstarter.UseGoSpringLogging()
-cli, err := k8sstarter.NewClientset(c.Settings)
+k8sstarter.NewClientset(c.Settings)
 if err != nil { return err }                            // 坏配置在启动期失败
 ```
 
@@ -66,8 +62,7 @@ if err != nil { return err }                            // 坏配置在启动期
 
 1. 在能力配置里匿名嵌入 `Settings`；namespace、对象类型、lease 命名、RBAC 预期
    留在能力自己的结构体。
-2. 在构造函数里调用 `UseGoSpringLogging` 与 `NewClientset`；客户端及其生命周期
-   由能力 starter 持有。
+2. 在构造函数里调用 `NewClientset`；客户端及其生命周期由能力 starter 持有。
 3. 不要加启动 probe：第一次真实 API 调用就是可达性与 RBAC 检查。能力确实需要时，
    那是它自己的调用、自己的超时——本层不新增。
 4. 新增**连接级**开关（kubeconfig 从哪来，……）放 `Settings` + `restConfig`，

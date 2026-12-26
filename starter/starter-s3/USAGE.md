@@ -148,7 +148,7 @@ mc ls local/go-spring-example                              # via the compose net
 import starter-s3
   └─ init(): gs.Provide(DefaultDriver), unconditional — the bundled Driver
         bean, never overridden; an application Driver bean coexists with it
-     gs.Module(gs.OnProperty("spring.s3"), ...) — a Module (not gs.Group) so each
+     gs.Module(gs.OnProperty("spring.s3"), ...) — a Module so each
         instance's *Client can be PAIRED with a health.Indicator under the same name
 
 gs.Run()

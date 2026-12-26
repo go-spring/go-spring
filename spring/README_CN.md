@@ -531,7 +531,7 @@ Go-Spring 借鉴 Spring 的 `@Conditional` 思想，实现了灵活强大的条�
 - **`gs.OnBean[Type]("name")`**：当指定类型/名称的 Bean 存在时激活
 - **`gs.OnMissingBean[Type]("name")`**：当指定类型/名称的 Bean 不存在时激活
 - **`gs.OnSingleBean[Type]("name")`**：当指定类型/名称的 Bean 是唯一实例时激活
-- **`gs.OnFunc(desc string, fn func(ctx gs.ConditionContext) (bool, error))`**：使用自定义条件逻辑判断是否激活；`desc` 说明这条规则检查什么，条件关掉 Bean 时会原样打出
+- **`gs.OnFunc(desc string, fn func(ctx context.Context, cc gs.ConditionContext) (bool, error))`**：使用自定义条件逻辑判断是否激活；`ctx` 是启动期的 context，`cc` 用来查询容器，`desc` 说明这条规则检查什么，条件关掉 Bean 时会原样打出
 
 示例：
 
@@ -597,7 +597,7 @@ Module 是 Go-Spring 的**条件化配置模块**机制，它可以根据配置�
 Module 的核心接口非常简洁：
 
 ```go
-gs.Module(condition gs.Condition, fn func(r gs.BeanProvider, p flatten.Storage) error)
+gs.Module(condition gs.Condition, fn func(ctx context.Context, r gs.BeanProvider, p flatten.Storage) error)
 ```
 
 - `condition`：属性条件，只有满足条件时才会执行模块内的 Bean 注册（通常使用 `gs.OnProperty("key")` 创建）
@@ -627,7 +627,7 @@ func init() {
 	// 当检测到 redis.host 配置存在时，自动启用 Redis 模块
 	// 如果条件不满足，模块内的 Bean 不会被注册，不影响应用启动
 	gs.Module(gs.OnProperty("redis.host"),
-		func(r gs.BeanProvider, p flatten.Storage) error {
+		func(ctx context.Context, r gs.BeanProvider, p flatten.Storage) error {
 			// 1. 注册 Redis Client，指定名称、初始化方法和销毁方法
 			r.Provide(NewRedisClient).
 				Name("redisClient").
@@ -657,22 +657,24 @@ redis:
 
 Go-Spring 会自动检测配置，满足条件时自动执行模块注册所有相关 Bean。用户**无需编写任何代码手动注册**，真正做到开箱即用！
 
-### 3️⃣ ✨ 特殊用法：Group 批量注册
+### 3️⃣ ✨ 每个配置条目一个 Bean
 
-Go-Spring 还提供了 `gs.Group` 便捷语法，用于处理一类常见场景：**从配置中的 map 批量创建多个 Bean**。
-每个 map 条目会自动转换为一个命名 Bean，map key 作为 Bean 名称。使用示例：
+一类常见场景是**从配置中的 map 批量创建多个同类型 Bean**。
+Module 把某个前缀下的条目绑出来，为每个条目注册一个命名 Bean，map key 作为 Bean 名称。使用示例：
 
 ```go
 // 从配置批量创建多个 HTTP 客户端
-gs.Group(
-	"${http.clients}",           // 配置中 map 类型配置的路径
-	func(cp *gs.ContextProvider, name string, cfg HTTPClientConfig) (*HTTPClient, error) {
-		return NewHTTPClient(cfg) // 为每个配置条目创建一个客户端实例
-	},
-	func(c *HTTPClient) error {
-		return c.Close()          // 可选：销毁函数用于资源清理
-	},
-)
+gs.Module(gs.OnProperty("http.clients"), func(ctx context.Context, r gs.BeanProvider, p flatten.Storage) error {
+	return conf.BindEach(p, "${http.clients}", func(name string, cfg HTTPClientConfig) error {
+		// 每个条目一个 Bean：map key 就是 Bean 名称
+		r.Provide(NewHTTPClient, gs.IndexArg(0, gs.ValueArg(cfg))).
+			Name(name).
+			Destroy(func(c *HTTPClient) error { // 可选：销毁函数用于资源清理
+				return c.Close()
+			})
+		return nil
+	})
+})
 ```
 
 对应的 YAML 配置：
@@ -689,26 +691,25 @@ http:
 ```
 
 这种方式非常适合**多数据源**、**多租户**、**动态插件**等需要根据配置批量创建 Bean 的场景。
+Module 体就是普通代码，所以构造函数可以同时接收注入的 Bean，一个条目也可以注册多个 Bean——比如一个客户端加它的健康指示器。
 
 ### 装配与注入内部机制（贡献者向）
 
 - `gs.Provide(objOrCtor, args...)` 收构造函数 `func(...)bean` 或 `func(...)(bean, error)`。**interface 是合法 bean 类型**（`typeutil.IsBeanType` 对 `chan`/`func`/`interface`/pointer-to-struct 为真），尽管 `gs.Provide` doc 注释说「必须是引用类型」。
 - ctor 参数用 Arg 助手：`gs.TagArg("name")` 按名、`gs.TagArg("")` 按类型、`gs.TagArg("?")` 可空、`gs.ValueArg(v)` 固定值、`gs.IndexArg(n, arg)` 按位置（也是注入可变参数的方式）、`gs.BindArg(fn)` 动态。
-- **ctor 首参为 `*gs.ContextProvider` 时，其后每个参数必须显式 `gs.IndexArg(1, ...)`。** 裸 `TagArg`/`ValueArg` 会绑到 index 0 的 ctx 而启动炸（`cannot assign type string to type *gs_app.ContextProvider` 或 `property "spring.xxx" is not a simple value`）；单参裸 `ValueArg` 也炸（`gs_arg.NewArgList` 按位置绑、不跳过 ctx）。凡 `gs.Module`/`gs.Group` 循环里 `newClient(cp, name, c)` 都按此写。
+- **ctor 首参为 `*gs.ContextProvider` 时，其后每个参数必须显式 `gs.IndexArg(1, ...)`。** 裸 `TagArg`/`ValueArg` 会绑到 index 0 的 ctx 而启动炸（`cannot assign type string to type *gs_app.ContextProvider` 或 `property "spring.xxx" is not a simple value`）；单参裸 `ValueArg` 也炸（`gs_arg.NewArgList` 按位置绑、不跳过 ctx）。凡 `gs.Module` 循环里 `newClient(cp, name, c)` 都按此写。
 - `gs.Module(c gs.Condition, fn)` 接受任意条件——`gs.OnProperty`、`gs.And(...)`、`gs.Not(...)`，`nil` 表示总是运行——和 `.Condition(...)` 同一个类型。条件在 module 体之前评估，module 体里不需要再手工判属性。
-- `gs.Group[T, R](tag string, fn func(cp *gs.ContextProvider, name string, c T) (R, error), d func(R) error)`：`fn` 收 **3 个参数**（ContextProvider、条目名、配置值），`tag` 必须是 `${...}` 形式否则 panic，map key 作 bean 名、第三参 `d` 作 Destroy。需要额外注入依赖时手写 `gs.Module` + `conf.BindEach`。
 - func 类型 arg 注入：`gs.TagArg("?")` → 单个可空 bean（无 bean 时 nil，零值保留，两个 bean 报歧义）；`[]SomeFuncType` → 集合（空切片 / 按名排序）；map 集合 `map[string]Iface` 的 `?` 给**空非 nil map**，判别码须同时容忍空 map 与 nil。`gs.IndexArg(n, gs.TagArg("?"))` 可单独出现，不会被「indexed 与 non-indexed 混用」拒绝。
 - ctor 返回值上带 tag 的结构体字段会被 gs autowire（不止直接 `gs.Provide(&Struct{})`）；未带 tag 的 ctor 参数按类型绑，带 tag 的字段随后填。
 - gs 只实例化 **root 可达**的 bean（唯一 root = `*gs_app.App`，按类型收 `[]Rooter`/`[]Runner`/`[]Server`）。无 `.As[Rooter/Runner/Server]()` 且不被任何可达 bean 注入的 bean，ctor/Init 都**不执行**（prod 死，单测因手动构造照过）。Init 顺序 **Rooter 先于 Runner**；排序用 `.DependsOn(gs.BeanIDFor[T]())`。排查信号：grep 不到 `.As[T]()` 也搜不到注入者。
 - `gs.Provide` 只能在 init 期调用（`gs.Run()` 翻转 `inited` 前；`main` 里也行，package var 初始化会 panic）；`gs.Configure`（内部 `inited=true`）必须排在 `gs.Provide` **之后**。
 - `gs.Provide` 返回 `*gs_bean.BeanDefinition`（`spring/gs/internal/`）：外部包能接收并链式调 `.Condition()`/`.Name()`/`.As[T]()`/`.SetFileLine()`，但**不能在签名里命名该类型**；封装 helper 无法返回它。`gs.Provide` 记 `Caller(2)` 作 debug file:line，封装 helper 会指向 helper，要用 `b.SetFileLine(file, line)` + `runtime.Caller(1)` 指回 app。
 - `autowire` tag 可以是 `${...}` 配置表达式（wiring 时解析成 bean 名，`:=` 默认值支持）。`autowire:""` 按类型；`autowire:"<name>"` 按名。
-- `gs.Group` 每项只 `r.Provide(fn, ...).Name(name).Destroy(d)`，拿不到注册表 → **挂不上 `Name`+`As` 同时**。要「每实例具名并导出为接口」，手写 `gs.Module` + `conf.BindEach` + `r.Provide(fn, ...).Name(name).As[Iface]().Caller(1)`。
 - 条件（`OnMissingBean`）在**所有 module 注册完之后**求值：跨 starter 的"默认实现让位"可靠、不依赖 init 顺序；但让位方若**不导出**那个接口类型则看不见别家，默认会静默顶替。
 - struct-bean 的**具名结构体字段**（`Cfg Config`）里的 value 标签**不会被绑定**；要拆 Config 必须走构造函数 + `gs.TagArg("${prefix}")`（Config 字段用相对键）。嵌入字段是否绑定未验证（用户否掉嵌入，勿用）。
 - `gs.OnOnce` = `gs_cond.And` + 进程级只求值一次并缓存：同进程跑多套配置的测试第二次用首次缓存结果、全部误判。组合条件一律用 **`gs.And`**（无缓存）。
-- gs **无 auto-close**：bean 的 Destroy 仅在显式注册时运行。注册形式三种、grep 别只搜单行 `Destroy(`：`gs.Group(tag, ctor, destroyFn)` 第 3 参、`.Destroy(fn)` 链式（常跨行）、`.DestroyMethod("name")`。
-- `RunTest` 强制 `spring.force-autowire-is-nullable=true`：容器测试里可空/必填**无法区分**，`?` 漏写也全绿；"零 bean 不报错"这类只能靠读码/裸 `gs.Run()` 验证。
+- gs **无 auto-close**：bean 的 Destroy 仅在显式注册时运行。注册形式两种、grep 别只搜单行 `Destroy(`：`.Destroy(fn)` 链式（常跨行）、`.DestroyMethod("name")`。
+- `RunTest` 强制 `spring.force-autowire-is-nullable=true`：容器测试里可空/必填**无法区分**，`?` 漏写也全绿；"零 bean 不报错"这类只能靠读码/裸 `gs.Run()` 验证。这是有意为之——生产里必须要求某个依赖的结构体，单测没有别的办法把它放宽——构造函数失败在那里也只是一条 Warn。后果和单个测试怎么关，见 `gs.RunTest` 文档的 "Lenient wiring" 一节。
 
 ## 8. 🔁 动态配置
 
@@ -918,7 +919,7 @@ func init() {
 
 - **`Run` 绝不能阻塞。** 阻塞的 Runner 让应用永远到不了 "application started successfully"（日志只到 "application starting"），且信号处理器始终没装上，任何 SIGTERM 都被直接杀死（exit 143）。正确写法：`go func(){ ... }()` 后立即 `return nil`；等待 server 副作用的 Runner 同理。
 - **就绪信号在所有 Runner 返回之后才触发**，server 的 `TriggerAndWait()` 等它。"等 server 副作用的 Runner"会死锁（注册等就绪、就绪等 Runner）。同步等待 server 副作用的代码一律放后台 goroutine。
-- **`gs.Server` 接口已是 `Stop(ctx context.Context) error` 单一路径**，可选 `Stopper`/`StopContext` 已删（2026-09-07）。框架传的 ctx 无取消无 deadline、只带 values，排水时限是各 server 自己的责任（可在 `Stop` 内自建 timeout）。`spring/gs/stopper.go` 的进程级 `type Stopper func(context.Context) error`（带返回值）是另一概念。另有一个**现行**的可选停机接口 `PreStopper`（`PreStop(ctx)`，用于优雅排水）——别把它和已删的 `Stopper`/`StopContext` 混为一谈。
+- **`gs.Server` 接口已是 `Stop(ctx context.Context) error` 单一路径**，可选 `Stopper`/`StopContext` 已删（2026-09-07）。框架传的 ctx 无取消无 deadline、只带 values，排水时限是各 server 自己的责任（可在 `Stop` 内自建 timeout）。`spring/gs/stopper.go` 的进程级 `type Stopper func(context.Context) error`（带返回值）是另一概念。另有一个**现行**的可选停机接口 `PreStopper`（`PreStop(ctx)`，用于优雅排水）——别把它和已删的 `Stopper`/`StopContext` 混为一谈。它和其它接口一样要显式导出（`.As[gs.PreStopper]()`，2026-12-25 起）才算数：只带 `PreStop` 方法、没导出的 bean，停机时不会被通知。
 
 ## 10. 🧪 单元测试
 

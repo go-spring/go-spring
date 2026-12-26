@@ -59,7 +59,9 @@ type Observer interface {
 
 // NewOTelObserver resolves the layer's instruments and returns the default
 // OTel-backed [Observer].
-func NewOTelObserver() (Observer, error) {
+// The concrete type is returned so that the bean can be exported as
+// [Observer] and as gs.PreStopper.
+func NewOTelObserver() (*otelObserver, error) {
 	m := otel.Meter(componentName)
 	o := &otelObserver{meter: m, regs: make(map[string]metric.Registration)}
 
@@ -172,5 +174,7 @@ func (o *otelObserver) PreStop(ctx context.Context) {
 // The package's default [Observer] bean: an application that contributes its
 // own observer takes precedence.
 func init() {
-	gs.Provide(NewOTelObserver).Name("bigcache.observer").Condition(gs.OnMissingBean[Observer]())
+	gs.Provide(NewOTelObserver).Name("bigcache.observer").
+		As[Observer]().As[gs.PreStopper]().
+		Condition(gs.OnMissingBean[Observer]())
 }

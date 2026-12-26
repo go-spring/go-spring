@@ -26,6 +26,7 @@ import (
 	"github.com/eclipse/paho.golang/paho"
 	"go-spring.org/cloud/governance/capability/label"
 	"go-spring.org/log"
+	"go-spring.org/stdlib/netutil"
 )
 
 // System is the messaging.system value every operation declares.
@@ -35,8 +36,10 @@ const System = "mqtt"
 var AccessTag = log.RegisterAppTag("mqtt", "access")
 
 // ServiceLabel fixes the governance label a broker URL scopes limiter/breaker
-// state by.
-func ServiceLabel(broker string) string { return label.ServiceLabel("mqtt", broker) }
+// state by, falling back to the redacted broker URL.
+func ServiceLabel(broker string) string {
+	return label.ServiceLabel("mqtt", netutil.RedactURL(broker))
+}
 
 // DefaultQoS is the MQTT quality-of-service level the driver publishes and
 // subscribes with. Level 1 (at-least-once) gives reliable delivery without the

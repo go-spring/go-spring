@@ -141,7 +141,7 @@ func newBackend(ctx *gs.ContextProvider, c Config, name string, discFactory disc
 		d := newDNSDiscovery(c, nil, obs)
 		return d, obs, d.Close, nil
 	case ModeEndpointSlice:
-		d, err := newEndpointSliceDiscovery(c, obs)
+		d, err := newEndpointSliceDiscovery(ctx.Context, c, obs)
 		if err != nil {
 			return nil, nil, nil, err
 		}

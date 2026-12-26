@@ -20,7 +20,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
 	"sync"
 	"time"
 
@@ -28,7 +27,6 @@ import (
 	"github.com/seata/seata-go/pkg/rm/tcc"
 	"github.com/seata/seata-go/pkg/tm"
 	"go-spring.org/cloud/smoke"
-	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	gormcore "go-spring.org/starter-gorm"
 	_ "go-spring.org/starter-transaction-seata-gorm"
@@ -105,12 +103,9 @@ func main() {
 	// The TCC resource is exported as rm.TwoPhaseInterface so the starter's
 	// Runner registers it with the TC.
 	gs.Provide(coupon).As[rm.TwoPhaseInterface]()
-	svcBean := gs.Provide(&Service{Coupon: coupon}).As[gs.Rooter]()
+	gs.Provide(&Service{Coupon: coupon}).As[gs.Rooter]()
 
-	smoke.Main(func() {
-		time.Sleep(time.Millisecond * 500)
-		runTest(svcBean.Interface().(*Service))
-	}, "Follow the README commands in another terminal.")
+	smoke.Run(runTest, "Follow the README commands in another terminal.")
 }
 
 // globalTx brackets fn in one global transaction on the TC, as business code
@@ -120,10 +115,12 @@ func globalTx(ctx context.Context, name string, fn func(ctx context.Context) err
 }
 
 // runTest drives the AT and TCC paths against the real TC and MySQL, asserts
-// the outcomes Seata guarantees, prints a marker per path and shuts the
-// application down. Any deviation exits non-zero so check.sh fails.
-func runTest(s *Service) {
-	ctx := log.RootFields()
+// the outcomes Seata guarantees and prints a marker per path; returning shuts
+// the application down. Any deviation exits non-zero so check.sh fails.
+func runTest(ctx context.Context, ts *struct {
+	Svc *Service `autowire:""`
+}) {
+	s := ts.Svc
 
 	// Path 1 — AT commit: a row inserted under a global transaction stays, the
 	// branch's undo log is cleaned up by the TC-driven branch commit.
@@ -133,17 +130,10 @@ func runTest(s *Service) {
 		})
 	})
 	if err != nil {
-		log.Error(ctx, log.TagAppDef, err, "at commit path: global transaction")
-		os.Exit(1)
+		smoke.Fail("at commit path: global transaction: %v", err)
 	}
-	if err := s.expectRow(ctx, "alice", 100); err != nil {
-		log.Error(ctx, log.TagAppDef, err, "at commit path: row")
-		os.Exit(1)
-	}
-	if err := s.expectUndoLog(ctx, 0); err != nil {
-		log.Error(ctx, log.TagAppDef, err, "at commit path: undo log")
-		os.Exit(1)
-	}
+	s.expectRow(ctx, "alice", 100)
+	s.expectUndoLog(ctx, 0)
 	fmt.Println("at commit path OK: alice=100 undo=0")
 
 	// Path 2 — AT rollback: the insert succeeds locally and its branch is
@@ -158,25 +148,17 @@ func runTest(s *Service) {
 		})
 	})
 	if err == nil {
-		log.Error(ctx, log.TagAppDef, errors.New("global transaction should have failed"), "at rollback path")
-		os.Exit(1)
+		smoke.Fail("at rollback path: global transaction should have failed")
 	}
-	if err := s.expectRow(ctx, "bob", 0); err != nil {
-		log.Error(ctx, log.TagAppDef, err, "at rollback path: row should have been undone")
-		os.Exit(1)
-	}
-	if err := s.expectUndoLog(ctx, 0); err != nil {
-		log.Error(ctx, log.TagAppDef, err, "at rollback path: undo log")
-		os.Exit(1)
-	}
+	s.expectRow(ctx, "bob", 0)
+	s.expectUndoLog(ctx, 0)
 	fmt.Println("at rollback path OK: bob absent undo=0")
 
 	// Path 3 — TCC confirm: the branch prepares inside a global transaction
 	// that commits, so the TC calls Commit on the resource.
 	proxy, err := tcc.NewTCCServiceProxy(s.Coupon)
 	if err != nil {
-		log.Error(ctx, log.TagAppDef, err, "tcc proxy")
-		os.Exit(1)
+		smoke.Fail("tcc proxy: %v", err)
 	}
 	err = globalTx(ctx, "tcc-confirm", func(ctx context.Context) error {
 		if _, err := proxy.Prepare(ctx, "WELCOME10"); err != nil {
@@ -185,13 +167,9 @@ func runTest(s *Service) {
 		return nil
 	})
 	if err != nil {
-		log.Error(ctx, log.TagAppDef, err, "tcc confirm path: global transaction")
-		os.Exit(1)
+		smoke.Fail("tcc confirm path: global transaction: %v", err)
 	}
-	if err := s.Coupon.expectPhases("prepare:WELCOME10", "commit"); err != nil {
-		log.Error(ctx, log.TagAppDef, err, "tcc confirm path: callbacks")
-		os.Exit(1)
-	}
+	s.Coupon.expectPhases("prepare:WELCOME10", "commit")
 	fmt.Println("tcc confirm path OK: prepare,commit called by TC")
 
 	// Path 4 — TCC cancel: the branch prepares, the business then fails, the
@@ -203,16 +181,11 @@ func runTest(s *Service) {
 		return errors.New("business failed after the prepare")
 	})
 	if err == nil {
-		log.Error(ctx, log.TagAppDef, errors.New("global transaction should have failed"), "tcc cancel path")
-		os.Exit(1)
+		smoke.Fail("tcc cancel path: global transaction should have failed")
 	}
-	if err := s.Coupon.expectPhases("prepare:WELCOME10", "commit", "prepare:NEWUSER", "rollback"); err != nil {
-		log.Error(ctx, log.TagAppDef, err, "tcc cancel path: callbacks")
-		os.Exit(1)
-	}
+	s.Coupon.expectPhases("prepare:WELCOME10", "commit", "prepare:NEWUSER", "rollback")
 	if s.Coupon.heldCount() != 0 {
-		log.Error(ctx, log.TagAppDef, fmt.Errorf("coupon still reserved after rollback"), "tcc cancel path: reservation")
-		os.Exit(1)
+		smoke.Fail("tcc cancel path: reservation: coupon still reserved after rollback")
 	}
 	fmt.Println("tcc cancel path OK: prepare,rollback called by TC")
 
@@ -222,8 +195,8 @@ func runTest(s *Service) {
 // expectRow polls until the account row carries the wanted balance — or is
 // absent when want is 0 (the TC-driven branch commit/rollback reaches the RM
 // asynchronously).
-func (s *Service) expectRow(ctx context.Context, name string, want int64) error {
-	return poll(ctx, 10*time.Second, func() error {
+func (s *Service) expectRow(ctx context.Context, name string, want int64) {
+	smoke.Retry(func() error {
 		var acc Account
 		err := s.DB.WithContext(ctx).Where("name = ?", name).First(&acc).Error
 		if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -242,13 +215,13 @@ func (s *Service) expectRow(ctx context.Context, name string, want int64) error 
 			return fmt.Errorf("account %s balance=%d, want %d", name, acc.Balance, want)
 		}
 		return nil
-	})
+	}, 10*time.Second, fmt.Sprintf("account %s balance %d", name, want))
 }
 
 // expectUndoLog polls until the undo_log table holds exactly n rows.
-func (s *Service) expectUndoLog(ctx context.Context, n int64) error {
+func (s *Service) expectUndoLog(ctx context.Context, n int64) {
 	var got int64
-	return poll(ctx, 10*time.Second, func() error {
+	smoke.Retry(func() error {
 		if err := s.DB.WithContext(ctx).Raw("SELECT COUNT(*) FROM undo_log").Scan(&got).Error; err != nil {
 			return err
 		}
@@ -256,13 +229,13 @@ func (s *Service) expectUndoLog(ctx context.Context, n int64) error {
 			return fmt.Errorf("undo_log rows=%d, want %d", got, n)
 		}
 		return nil
-	})
+	}, 10*time.Second, fmt.Sprintf("undo_log rows %d", n))
 }
 
 // expectPhases compares the resource's recorded phases, polling because the
 // TC's branch callback arrives asynchronously.
-func (c *couponTCC) expectPhases(want ...string) error {
-	return poll(log.RootFields(), 10*time.Second, func() error {
+func (c *couponTCC) expectPhases(want ...string) {
+	smoke.Retry(func() error {
 		got := c.recorded()
 		if len(got) != len(want) {
 			return fmt.Errorf("phases=%v, want %v", got, want)
@@ -273,26 +246,11 @@ func (c *couponTCC) expectPhases(want ...string) error {
 			}
 		}
 		return nil
-	})
+	}, 10*time.Second, fmt.Sprintf("phases %v", want))
 }
 
 func (c *couponTCC) heldCount() int {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return len(c.held)
-}
-
-// poll runs check every 200ms until it returns nil or the window closes.
-func poll(ctx context.Context, window time.Duration, check func() error) error {
-	deadline := time.Now().Add(window)
-	var last error
-	for {
-		if last = check(); last == nil {
-			return nil
-		}
-		if time.Now().After(deadline) {
-			return last
-		}
-		time.Sleep(200 * time.Millisecond)
-	}
 }

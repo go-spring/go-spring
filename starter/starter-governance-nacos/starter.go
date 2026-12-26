@@ -111,51 +111,20 @@ func init() {
 			gs.Not(gs.OnProperty(sourcePrefix+".backend")),
 			gs.OnProperty(sourcePrefix+".backend").HavingValue(""),
 		),
-	), func(gs.BeanProvider, flatten.Storage) error {
+	), func(context.Context, gs.BeanProvider, flatten.Storage) error {
 		return errutil.Explain(nil, "governance nacos source: %q is required", sourcePrefix+".backend")
 	})
-	gs.Module(gs.OnProperty(sourcePrefix+".backend").HavingValue("nacos"), func(r gs.BeanProvider, p flatten.Storage) error {
+	gs.Module(gs.OnProperty(sourcePrefix+".backend").HavingValue("nacos"), func(ctx context.Context, r gs.BeanProvider, p flatten.Storage) error {
 		var c transportConfig
 		if err := conf.Bind(p, &c, "${spring.governance.source}"); err != nil {
 			return err
 		}
-		// Reject a typo instead of silently skipping the root: the struct
-		// binding ignores unknown keys, but the table is closed vocabulary.
-		children := map[string]struct{}{}
-		p.MapKeys(dataIDPrefix, children)
-		for root := range children {
-			if _, ok := governanceRoots[root]; !ok {
-				return errutil.Explain(nil,
-					"governance nacos source: unknown root %q (want loadbalance, timeoutretry, ratelimit, circuitbreaker, admission or fault)", root)
-			}
-			if v, _ := p.Value(dataIDPrefix + "." + root); v == "" {
-				return errutil.Explain(nil, "governance nacos source: root %q has an empty data-id", root)
-			}
+		plans, err := planRoots(c, p)
+		if err != nil {
+			return err
 		}
-
-		configured := 0
-		for _, e := range []struct{ root, dataID string }{
-			{"loadbalance", c.DataID.Loadbalance},
-			{"timeoutretry", c.DataID.TimeoutRetry},
-			{"ratelimit", c.DataID.RateLimit},
-			{"circuitbreaker", c.DataID.CircuitBreaker},
-			{"admission", c.DataID.Admission},
-			{"fault", c.DataID.Fault},
-		} {
-			dataID, defaulted := e.dataID, false
-			if dataID == "" {
-				if c.AppName == "" {
-					continue
-				}
-				dataID, defaulted = defaultDataID(c.AppName, e.root), true
-			}
-			configured++
-			governanceRoots[e.root](r, e.root, dataID, defaulted)
-		}
-		if configured == 0 {
-			return errutil.Explain(nil,
-				"governance nacos source: backend is nacos but neither %q nor %q has entries",
-				dataIDPrefix, sourcePrefix+".app-name")
+		for _, pl := range plans {
+			governanceRoots[pl.root](r, pl.root, pl.dataID, pl.optional)
 		}
 		// One client per process, shared by every root's source; the sources
 		// only own their listener. gs destroys the sources before the hub, so
@@ -163,6 +132,54 @@ func init() {
 		r.Provide(newNacosHub, gs.IndexArg(0, gs.ValueArg(c))).Name("governance-nacos.hub").Destroy((*nacosHub).Close)
 		return nil
 	})
+}
+
+// rootPlan is one configured governance root and its resolved dataId.
+type rootPlan struct {
+	root     string
+	dataID   string
+	optional bool
+}
+
+// planRoots validates the explicit data-id table and resolves every root's
+// dataId, deriving it from app-name when the root has no explicit entry.
+func planRoots(c transportConfig, p flatten.Storage) ([]rootPlan, error) {
+	children := map[string]struct{}{}
+	p.MapKeys(dataIDPrefix, children)
+	for root := range children {
+		if _, ok := governanceRoots[root]; !ok {
+			return nil, errutil.Explain(nil,
+				"governance nacos source: unknown root %q (want loadbalance, timeoutretry, ratelimit, circuitbreaker, admission or fault)", root)
+		}
+		if v, _ := p.Value(dataIDPrefix + "." + root); v == "" {
+			return nil, errutil.Explain(nil, "governance nacos source: root %q has an empty data-id", root)
+		}
+	}
+
+	var plans []rootPlan
+	for _, e := range []struct{ root, dataID string }{
+		{"loadbalance", c.DataID.Loadbalance},
+		{"timeoutretry", c.DataID.TimeoutRetry},
+		{"ratelimit", c.DataID.RateLimit},
+		{"circuitbreaker", c.DataID.CircuitBreaker},
+		{"admission", c.DataID.Admission},
+		{"fault", c.DataID.Fault},
+	} {
+		dataID, optional := e.dataID, false
+		if dataID == "" {
+			if c.AppName == "" {
+				continue
+			}
+			dataID, optional = defaultDataID(c.AppName, e.root), true
+		}
+		plans = append(plans, rootPlan{root: e.root, dataID: dataID, optional: optional})
+	}
+	if len(plans) == 0 {
+		return nil, errutil.Explain(nil,
+			"governance nacos source: backend is nacos but neither %q nor %q has entries",
+			dataIDPrefix, sourcePrefix+".app-name")
+	}
+	return plans, nil
 }
 
 // provideNacosSource registers one root's Source[T]. The constructor captures

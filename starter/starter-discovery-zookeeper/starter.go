@@ -74,7 +74,7 @@ func init() {
 	// by the instance alone, the label a client starter cites to pick this
 	// backend, and the discovery registration core collects the same bean (as
 	// a discovery.Registry) into the single publication lifecycle.
-	gs.Module(gs.OnProperty("spring.discovery"), func(r gs.BeanProvider, p flatten.Storage) error {
+	gs.Module(gs.OnProperty("spring.discovery"), func(ctx context.Context, r gs.BeanProvider, p flatten.Storage) error {
 		claimed, err := conf.BindByBackend[ZookeeperConfig](p, "${spring.discovery}", "zookeeper")
 		if err != nil {
 			return err
@@ -84,10 +84,10 @@ func init() {
 				continue
 			}
 			r.Provide(newZkBackend,
-				gs.IndexArg(0, gs.ValueArg(c)),
-				gs.IndexArg(1, gs.ValueArg(name)),
+				gs.IndexArg(1, gs.ValueArg(c)),
+				gs.IndexArg(2, gs.ValueArg(name)),
 			).Name(name).
-				As[discovery.Discovery]().As[discovery.Registry]().
+				As[discovery.Discovery]().As[discovery.Registry]().As[gs.PreStopper]().
 				Destroy((*zkBackend).Close)
 
 			// Contribute a health indicator for this ensemble unless the user
@@ -141,14 +141,14 @@ type zkBackend struct {
 // both halves. The probe is the fail-fast: a misconfigured or unreachable
 // ensemble fails startup here, once per entry; with Ping off (the default)
 // construction skips it.
-func newZkBackend(c ZookeeperConfig, name string, discFactory discovery.ObserverFactory, regFactory registration.ObserverFactory) (*zkBackend, error) {
+func newZkBackend(ctx *gs.ContextProvider, c ZookeeperConfig, name string, discFactory discovery.ObserverFactory, regFactory registration.ObserverFactory) (*zkBackend, error) {
 	if discFactory == nil {
 		return nil, errutil.Explain(nil, "discovery: observer factory is required")
 	}
 	if regFactory == nil {
 		return nil, errutil.Explain(nil, "registration: observer factory is required")
 	}
-	conn, err := connectZookeeper(c)
+	conn, err := connectZookeeper(ctx.Context, c)
 	if err != nil {
 		return nil, err
 	}
@@ -162,12 +162,12 @@ func newZkBackend(c ZookeeperConfig, name string, discFactory discovery.Observer
 		conn.Close()
 		return nil, err
 	}
-	reg, err := newZookeeperRegistry(c, conn, regObs)
+	reg, err := newZookeeperRegistry(ctx.Context, c, conn, regObs)
 	if err != nil {
 		conn.Close()
 		return nil, err
 	}
-	disc := newZookeeperDiscovery(c, conn, obs)
+	disc := newZookeeperDiscovery(ctx.Context, c, conn, obs)
 	return &zkBackend{
 		reg:    reg,
 		disc:   disc,
@@ -235,13 +235,13 @@ func (b *zkBackend) probe(ctx context.Context) error {
 // when Ping is set probes it (an Exists call entries until the session connects)
 // so an unreachable ensemble fails startup rather than surfacing on the first
 // operation.
-func connectZookeeper(c ZookeeperConfig) (*zk.Conn, error) {
+func connectZookeeper(ctx context.Context, c ZookeeperConfig) (*zk.Conn, error) {
 	if len(c.Servers) == 0 {
 		return nil, errutil.Explain(nil, "discovery-zookeeper: servers is required")
 	}
 	conn, _, err := zk.Connect(c.Servers, c.SessionTimeout)
 	if err != nil {
-		log.Error(log.RootFields(), starterTag, err, "connect zookeeper failed", log.Strings("servers", c.Servers))
+		log.Error(ctx, starterTag, err, "connect zookeeper failed", log.Strings("servers", c.Servers))
 		return nil, errutil.Explain(err, "discovery-zookeeper: connect to %v", c.Servers)
 	}
 	if c.Username != "" || c.Password != "" {

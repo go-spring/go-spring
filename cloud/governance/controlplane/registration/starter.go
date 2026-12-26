@@ -35,7 +35,7 @@ func init() {
 	// configured blocks.
 	gs.Provide(NewServer).
 		Name("discoveryServer").
-		As[gs.Server]().
+		As[gs.Server]().As[gs.PreStopper]().
 		Condition(gs.OnProperty("spring.registration.service-name"))
 
 	// The package's default ObserverFactory bean: an application that

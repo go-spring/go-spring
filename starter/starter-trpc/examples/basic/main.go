@@ -157,15 +157,13 @@ const (
 )
 
 func main() {
-	smoke.Main(func() {
-		runTest()
-	}, "Follow the README commands in another terminal.")
+	smoke.Run(runTest, "Follow the README commands in another terminal.")
 }
 
 // runTest exercises the server through what trpc_go.yaml configured. The
 // proxies carry no option: address, timeout and filters come from the file.
-func runTest() {
-	ctx := trpc.BackgroundContext()
+func runTest(ctx context.Context) {
+
 	proxy := greet.NewGreetServiceClientProxy()
 
 	// The server serves once the container is ready; the file's 200ms client

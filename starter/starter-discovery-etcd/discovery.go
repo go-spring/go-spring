@@ -52,8 +52,8 @@ const (
 	watchReArmBase = time.Second
 	watchReArmCap  = time.Minute
 
-	// fetchTimeout bounds one snapshot read: the watch loop has no caller
-	// context to inherit a deadline from.
+	// fetchTimeout bounds one snapshot read, derived from the backend's own
+	// lifetime context so a fetch in flight stops when the backend closes.
 	fetchTimeout = 5 * time.Second
 )
 
@@ -114,7 +114,7 @@ func (d *etcdDiscovery) fetch(ctx context.Context, prefix string) ([]discovery.E
 	if err != nil {
 		return nil, err
 	}
-	return kvsToEndpoints(d.obs, resp.Kvs), nil
+	return kvsToEndpoints(ctx, d.obs, resp.Kvs), nil
 }
 
 // Resolve returns the current instance set for name. A key's existence is the
@@ -188,7 +188,7 @@ func (d *etcdDiscovery) drainWatch(name string, e *serviceEntry, prefix string, 
 		if err := resp.Err(); err != nil {
 			return errutil.Explain(err, "discovery-etcd: watch %q cancelled", prefix)
 		}
-		fetchCtx, cancel := context.WithTimeout(log.RootFields(), fetchTimeout)
+		fetchCtx, cancel := context.WithTimeout(d.bgCtx, fetchTimeout)
 		eps, err := d.fetch(fetchCtx, prefix)
 		cancel()
 		if err != nil {
@@ -215,13 +215,13 @@ func (d *etcdDiscovery) drainWatch(name string, e *serviceEntry, prefix string, 
 // discovery endpoints, decoding the instanceValue JSON the registry writes.
 // Every key found is healthy (lease liveness) and enabled (the registry has
 // no disabled state); the payload's scheme field carries transport selection.
-func kvsToEndpoints(obs discovery.Observer, kvs []*mvccpb.KeyValue) []discovery.Endpoint {
+func kvsToEndpoints(ctx context.Context, obs discovery.Observer, kvs []*mvccpb.KeyValue) []discovery.Endpoint {
 	eps := make([]discovery.Endpoint, 0, len(kvs))
 	for _, kv := range kvs {
 		var v instanceValue
 		if err := json.Unmarshal(kv.Value, &v); err != nil {
 			// A malformed payload is one bad registration.Instance, not a broken snapshot.
-			log.Warn(log.RootFields(), starterTag, "discovery-etcd: skip malformed instance payload",
+			log.Warn(ctx, starterTag, "discovery-etcd: skip malformed instance payload",
 				log.String("system", obs.System()),
 				log.String("center", obs.Center()),
 				log.String("key", string(kv.Key)),

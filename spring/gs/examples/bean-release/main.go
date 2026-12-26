@@ -17,6 +17,7 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"runtime"
@@ -39,25 +40,28 @@ func init() {
 }
 
 func main() {
-	// Once the container is refreshed it drops every bean definition, both
-	// from the global registry and from the container itself, so the probe's
-	// definition must become unreachable and be collected. Exits non-zero if
-	// it is still alive after the deadline.
-	smoke.Main(func() {
-		deadline := time.Now().Add(10 * time.Second)
-		for {
-			runtime.GC()
-			select {
-			case <-released:
-				fmt.Println("SMOKE OK: bean definition released after refresh")
-				return
-			default:
-			}
-			if time.Now().After(deadline) {
-				fmt.Fprintln(os.Stderr, "bean definition still alive after refresh")
-				os.Exit(1)
-			}
-			time.Sleep(50 * time.Millisecond)
+	smoke.Run(runTest, "")
+}
+
+// runTest polls until the probe's BeanDefinition is released. Once the
+// container is refreshed it drops every bean definition, both from the global
+// registry and from the container itself, so the probe's definition must become
+// unreachable and be collected. Exits non-zero if it is still alive after the
+// deadline.
+func runTest(ctx context.Context) {
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		runtime.GC()
+		select {
+		case <-released:
+			fmt.Println("SMOKE OK: bean definition released after refresh")
+			return
+		default:
 		}
-	}, "")
+		if time.Now().After(deadline) {
+			fmt.Fprintln(os.Stderr, "bean definition still alive after refresh")
+			os.Exit(1)
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
 }

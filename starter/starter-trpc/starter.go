@@ -46,7 +46,7 @@ func init() {
 	// is no instance level: tRPC-Go holds one framework Config per process,
 	// and the several services of a process are entries in that one
 	// trpc_go.yaml.
-	gs.Module(gs.OnProperty("spring.trpc"), func(r gs.BeanProvider, p flatten.Storage) error {
+	gs.Module(gs.OnProperty("spring.trpc"), func(ctx context.Context, r gs.BeanProvider, p flatten.Storage) error {
 		var c Config
 		if err := conf.Bind(p, &c, "${spring.trpc}"); err != nil {
 			return err

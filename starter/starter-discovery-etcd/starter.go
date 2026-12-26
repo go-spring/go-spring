@@ -72,7 +72,7 @@ func init() {
 	// by the instance alone, the label a client starter cites to pick this
 	// backend, and the discovery registration core collects the same bean (as
 	// a discovery.Registry) into the single publication lifecycle.
-	gs.Module(gs.OnProperty("spring.discovery"), func(r gs.BeanProvider, p flatten.Storage) error {
+	gs.Module(gs.OnProperty("spring.discovery"), func(ctx context.Context, r gs.BeanProvider, p flatten.Storage) error {
 		claimed, err := conf.BindByBackend[EtcdConfig](p, "${spring.discovery}", "etcd")
 		if err != nil {
 			return err
@@ -82,10 +82,10 @@ func init() {
 				continue
 			}
 			r.Provide(newEtcdBackend,
-				gs.IndexArg(0, gs.ValueArg(c)),
-				gs.IndexArg(1, gs.ValueArg(name)),
+				gs.IndexArg(1, gs.ValueArg(c)),
+				gs.IndexArg(2, gs.ValueArg(name)),
 			).Name(name).
-				As[discovery.Discovery]().As[discovery.Registry]().
+				As[discovery.Discovery]().As[discovery.Registry]().As[gs.PreStopper]().
 				Destroy((*etcdBackend).Close)
 
 			// Contribute a health indicator for this cluster unless the user
@@ -156,7 +156,10 @@ type etcdBackend struct {
 // The probe is the fail-fast: a misconfigured or unreachable cluster fails
 // startup here, once per entry. With Ping off (the default) construction skips
 // the probe so a cluster that is not up yet does not entry startup.
-func newEtcdBackend(c EtcdConfig, name string, discFactory discovery.ObserverFactory, regFactory registration.ObserverFactory) (*etcdBackend, error) {
+//
+// ctx is the application's context: the entry's logs, its startup probe and
+// the lifetime context of its watch loops all derive from it.
+func newEtcdBackend(ctx *gs.ContextProvider, c EtcdConfig, name string, discFactory discovery.ObserverFactory, regFactory registration.ObserverFactory) (*etcdBackend, error) {
 	if discFactory == nil {
 		return nil, errutil.Explain(nil, "discovery: observer factory is required")
 	}
@@ -168,15 +171,15 @@ func newEtcdBackend(c EtcdConfig, name string, discFactory discovery.ObserverFac
 	}
 	cli, err := StarterEtcd.New(c.Settings)
 	if err != nil {
-		log.Error(log.RootFields(), starterTag, err, "create etcd client failed", log.Strings("endpoints", c.Endpoints))
+		log.Error(ctx.Context, starterTag, err, "create etcd client failed", log.Strings("endpoints", c.Endpoints))
 		return nil, errutil.Explain(err, "discovery-etcd: failed to create etcd client")
 	}
 	if c.Ping {
 		// The probe honors the ctx it is given; the budget is this entry's own
 		// `ping-timeout`, never a number of the starter's own.
-		ctx, cancel := context.WithTimeout(log.RootFields(), c.PingTimeout)
+		pctx, cancel := context.WithTimeout(ctx.Context, c.PingTimeout)
 		defer cancel()
-		if err := cli.Probe(ctx); err != nil {
+		if err := cli.Probe(pctx); err != nil {
 			_ = cli.Close()
 			return nil, err
 		}
@@ -197,7 +200,7 @@ func newEtcdBackend(c EtcdConfig, name string, discFactory discovery.ObserverFac
 		_ = cli.Close()
 		return nil, err
 	}
-	bgCtx, bgCancel := context.WithCancel(log.RootFields())
+	bgCtx, bgCancel := context.WithCancel(ctx.Context)
 	return &etcdBackend{
 		reg:      reg,
 		disc:     &etcdDiscovery{client: kv, keyPrefix: c.KeyPrefix, bgCtx: bgCtx, entries: map[string]*serviceEntry{}, obs: obs},

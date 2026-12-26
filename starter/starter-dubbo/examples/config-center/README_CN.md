@@ -72,5 +72,5 @@ dubbo:
 ./check.sh
 ```
 
-`check.sh` 启动 ZooKeeper、写入节点、运行示例，并要求同时看到 `SMOKE OK` 和带 `group=center-group` 的
-导出 URL。compose 项目在退出时清理。没有 docker 时优雅跳过。
+`check.sh` 启动 ZooKeeper、写入节点、运行示例，并要求退出码为 0，同时 grep 导出 URL 里的
+`group=center-group`。compose 项目在退出时清理。没有 docker 时优雅跳过。

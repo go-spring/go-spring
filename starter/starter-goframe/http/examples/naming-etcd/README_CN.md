@@ -56,4 +56,4 @@ etcdctl --endpoints=127.0.0.1:2379 get /service --prefix --keys-only
 ```
 
 脚本用 docker compose 启动 etcd（没有 docker 时优雅跳过），运行示例真实的
-注册/解析断言，要求出现 `SMOKE OK`，并检查 SIGTERM 后端口已释放。
+注册/解析断言，要求退出码为 0，并检查 SIGTERM 后端口已释放。

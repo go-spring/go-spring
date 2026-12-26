@@ -49,3 +49,4 @@ plugins:
         enabled: false
       traces:
         enable_zpage: true
+

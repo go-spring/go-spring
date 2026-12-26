@@ -28,7 +28,7 @@ filter 通过 dubbo-go 自己的 `extension.SetFilter` 注册，由容器注入�
 ## 直连的注意事项
 
 直连 URL 的 reference 会在 `Dial` 期间立刻建立连接；对端不可达时 dubbo-go 会 panic（它在 nil invoker
-上构建调用链）。所以 runner 会先等监听端口，再 Dial。注册中心模式的 reference 没有这个约束：`Dial` 只
+上构建调用链）。所以冒烟测试会先等监听端口，再 Dial。注册中心模式的 reference 没有这个约束：`Dial` 只
 创建 directory，provider 可以稍后才出现。
 
 ## 配置
@@ -63,6 +63,6 @@ dubbo:
 ./check.sh
 ```
 
-`check.sh` 通过 `scripts/smoke/lib.sh` 构建并运行示例。runner 调用 `Echo`，同时断言响应和 filter 的记录，
-打印 `SMOKE OK` 并发送 SIGTERM；`check.sh` 要求这个 marker，然后确认优雅退出后 20007 端口不再接受连接。
+`check.sh` 通过 `scripts/smoke/lib.sh` 构建并运行示例。冒烟测试调用 `Echo`，同时断言响应和 filter 的记录，
+随后 `smoke.Run` 打印 `SMOKE OK` 并发送 SIGTERM；`check.sh` 要求退出码为 0，然后确认优雅退出后 20007 端口不再接受连接。
 不需要任何外部服务。

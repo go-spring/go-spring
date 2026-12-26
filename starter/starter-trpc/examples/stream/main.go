@@ -34,7 +34,6 @@ import (
 	"go-spring.org/spring/gs"
 	StarterTRPC "go-spring.org/starter-trpc"
 	streampb "go-spring.org/starter-trpc/examples/stream/idl"
-	trpc "trpc.group/trpc-go/trpc-go"
 )
 
 func init() {
@@ -103,14 +102,11 @@ func (s *NumbersServiceImpl) Talk(stream streampb.Numbers_TalkServer) error {
 }
 
 func main() {
-	smoke.Main(func() {
-		runTest()
-	}, "Follow the README commands in another terminal.")
+	smoke.Run(runTest, "Follow the README commands in another terminal.")
 }
 
 // openCount opens a server-streaming Count stream, retrying until the server
-// is up: the self-test starts with the process, before the container has
-// finished wiring.
+// answers: the self-test can start before the server's port is bound.
 func openCount(ctx context.Context, proxy streampb.NumbersClientProxy, n int32) streampb.Numbers_CountClient {
 	var stream streampb.Numbers_CountClient
 	smoke.Retry(func() error {
@@ -124,8 +120,8 @@ func openCount(ctx context.Context, proxy streampb.NumbersClientProxy, n int32) 
 // runTest drives the three streaming modes and checks what the stream
 // filters counted. The proxy carries no option: its target comes from
 // trpc_go.yaml.
-func runTest() {
-	ctx := trpc.BackgroundContext()
+func runTest(ctx context.Context) {
+
 	proxy := streampb.NewNumbersClientProxy()
 
 	// Server streaming: Recv returns io.EOF once the server has closed the

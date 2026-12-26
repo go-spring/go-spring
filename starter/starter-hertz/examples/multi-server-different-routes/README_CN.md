@@ -9,7 +9,7 @@
 ## 验证
 
 `check.sh` 在进程内运行示例：两个 server bean（`api`、`admin`）、两个具名 `Server` bean，
-以及直连客户端；断言证明每个实例运行的是自己的 bean，随后脚本要求 `SMOKE OK` marker，并确认两个
+以及直连客户端；断言证明每个实例运行的是自己的 bean，随后脚本要求退出码为 0，并确认两个
 监听端口均已释放。
 
 ## 功能
@@ -62,9 +62,9 @@ curl http://127.0.0.1:18006/whoami
 ./check.sh
 ```
 
-`check.sh` 通过 `scripts/smoke/lib.sh` 构建并运行示例。示例用 `smoke.Main` 自断言——请求
+`check.sh` 通过 `scripts/smoke/lib.sh` 构建并运行示例。示例用 `smoke.Run` 自断言——请求
 `http://127.0.0.1:18005/whoami` 与 `http://127.0.0.1:18006/whoami`，除非它们分别返回 `api` 和
-`admin`，否则失败——最后打印 `SMOKE OK`；`check.sh` 要求这个 marker，然后确认优雅退出后 18005 与
+`admin`，否则失败——最后打印 `SMOKE OK`；`check.sh` 要求退出码为 0，然后确认优雅退出后 18005 与
 18006 端口不再接受连接。退出码 0 表示通过。不需要任何外部服务。
 
 ## 与共享路由示例的对比

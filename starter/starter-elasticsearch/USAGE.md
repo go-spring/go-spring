@@ -4,7 +4,7 @@ Detailed usage reference. Overview: [README.md](README.md). All behavior claims 
 against the starter source (`starter.go`, `config.go`, `client.go`, `driver.go`,
 `health.go`, `resilience_test.go`) and the runnable examples
 ([examples/basic/](examples/basic/) — self-asserting smoke; [example-otel/](example-otel/),
-[example-cloudnative/](example-cloudnative/), [examples/load/source.go/](examples/load/source.go/)). Elasticsearch
+[example-cloudnative/](example-cloudnative/), [examples/governance/source.go](examples/governance/source.go)). Elasticsearch
 semantics and the go-elasticsearch v8 API are
 [the client's own documentation](https://www.elastic.co/guide/en/elasticsearch/client/go-api/current/index.html)
 — everything below is go-spring's increment.
@@ -374,10 +374,10 @@ curl -s :9464/metrics | grep -E 'db.client.operation.duration|active_requests'
 grep _app_elasticsearch_access app.log | tail -1
 ```
 
-### 4.3 Resilience / fault drill (examples/load/source.go style)
+### 4.3 Resilience / fault drill (examples/governance/source.go style)
 
 ```properties
-# NOTE: governance RULES go in conf/governance.properties, wired by the examples/basic/'s source starter (source.go) (see cloud/governance/controlplane/source's USAGE).
+# NOTE: governance RULES go in conf/{timeoutretry,breaker,ratelimit}.properties, wired by the examples/governance/source.go (see cloud/governance/controlplane/source's USAGE).
 spring.resilience.driver=default
 spring.governance.client.resilience.rate-limit=5          # burst > 5 concurrent → ErrRateLimited rejections
 spring.governance.client.resilience.error-threshold=20
@@ -386,7 +386,7 @@ spring.governance.client.resilience.open-duration=5s
 # spring.fault.client.rules[0].rate=0.5      # a rule with a rate (+ error=timeout) sets fire; no such rule = inert
 ```
 
-Run [examples/load/source.go/](examples/load/source.go/) (`go run . -concurrency=16 -duration=5s`): the printed
+Run [examples/governance/source.go](examples/governance/source.go) (`go run . -concurrency=16 -duration=5s`): the printed
 error breakdown shows rate-limited / circuit-open outcomes; the resilience outcome counter and
 breaker state-change log lines appear without restart. Policy is hot-reloadable (Dync) — edit
 spring.governance.* and the executor picks it up.

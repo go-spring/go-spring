@@ -20,14 +20,11 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"path/filepath"
-	"runtime"
-	"syscall"
-	"time"
 
 	"github.com/cloudwego/kitex/client"
 	"github.com/cloudwego/kitex/transport"
 	consul "github.com/kitex-contrib/registry-consul"
+	"go-spring.org/cloud/smoke"
 	echo "go-spring.org/discovery/consul/idl/echo"
 	"go-spring.org/discovery/consul/idl/echo/echoservice"
 	"go-spring.org/spring/gs"
@@ -53,26 +50,19 @@ type Consumer struct {
 func main() {
 	bean := gs.Provide(&Consumer{}).As[gs.Rooter]()
 
-	go func() {
-		time.Sleep(500 * time.Millisecond)
-		runTest(bean.Interface().(*Consumer))
-	}()
-
-	// The consumer runs server-less: HTTP disabled in consumer/conf and no
-	// Kitex server bean, so gs.Run() blocks until runTest sends SIGTERM.
-	gs.Run()
+	// The consumer runs server-less: HTTP is disabled in consumer/conf and
+	// there is no Kitex server bean. Main waits for the application to start,
+	// runs the test and then stops the application.
+	smoke.Run(func(context.Context) { runTest(bean.Interface().(*Consumer)) }, "Follow the README commands in another terminal.")
 }
 
-// runTest calls the provider once over each transport and self-asserts. On
-// success it sends SIGTERM so gs.Run() shuts down cleanly, making the process
-// exit code the smoke-test result for scripts/smoke-test.sh.
+// runTest calls the provider once over each transport and self-asserts.
 func runTest(c *Consumer) {
 	// KitexProtobuf is the default when no transport protocol is specified.
 	call(c.RegistryAddr, c.ServiceName, "KitexProtobuf")
 	// gRPC is selected via WithTransportProtocol(transport.GRPC).
 	call(c.RegistryAddr, c.ServiceName, "gRPC", client.WithTransportProtocol(transport.GRPC))
 
-	syscall.Kill(os.Getpid(), syscall.SIGTERM)
 }
 
 // call builds a client over the given transport, resolves a live provider from
@@ -103,25 +93,4 @@ func call(registryAddr, serviceName, label string, extra ...client.Option) {
 		fmt.Fprintf(os.Stderr, "[%s] unexpected echo body: %q\n", label, resp.Message)
 		os.Exit(1)
 	}
-}
-
-// init sets the working directory of the application to the directory
-// where this source file resides.
-// This ensures that any relative file operations are based on the source file location,
-// not the process launch path.
-func init() {
-	var execDir string
-	_, filename, _, ok := runtime.Caller(0)
-	if ok {
-		execDir = filepath.Dir(filename)
-	}
-	err := os.Chdir(execDir)
-	if err != nil {
-		panic(err)
-	}
-	workDir, err := os.Getwd()
-	if err != nil {
-		panic(err)
-	}
-	fmt.Println(workDir)
 }

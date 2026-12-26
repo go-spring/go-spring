@@ -27,6 +27,7 @@ import (
 	"go-spring.org/spring/starter"
 	"go-spring.org/stdlib/errutil"
 	"go-spring.org/stdlib/flatten"
+	"go-spring.org/stdlib/netutil"
 )
 
 func init() {
@@ -45,17 +46,16 @@ func init() {
 
 	// Register one Neo4j client per entry under "${spring.neo4j}". The prefix
 	// names the implementation, so every entry is an instance and no `backend`
-	// discriminator is needed. A gs.Module (rather than gs.Group) is used so
+	// discriminator is needed. A gs.Module is used so
 	// each instance's neo4j.DriverWithContext bean can be paired with a
 	// health.Indicator registered under the same name — and to attach the
 	// file:line of this registration to the bean for diagnostics.
-	gs.Module(gs.OnProperty("spring.neo4j"), func(r gs.BeanProvider, p flatten.Storage) error {
+	gs.Module(gs.OnProperty("spring.neo4j"), func(ctx context.Context, r gs.BeanProvider, p flatten.Storage) error {
 		// `default-driver` is the one family-level key beside the entries: hidden
 		// from the binder through this Storage view, it reaches the entries as
-		// the `driver` tag's default. `${spring.neo4j:=}`: a baseline that sets it
-		// for every app must not fail the apps that have no entry at all.
+		// the `driver` tag's default.
 		p = flatten.WithoutMapKeys(p, "spring.neo4j", []string{"default-driver"})
-		return conf.BindEach(p, "${spring.neo4j:=}", func(name string, c Config) error {
+		return conf.BindEach(p, "${spring.neo4j}", func(name string, c Config) error {
 			// newClient reads the authorities off the injected runtime and hands the
 			// center straight to the driver, which passes it to [NewClient] — so the
 			// client is assembled complete in one step. The wrapper bean owns the
@@ -128,9 +128,10 @@ func init() {
 // required: the container supplies it via the runtime, so a center
 // without one fails at construction.
 func newClient(ctx *gs.ContextProvider, name string, c Config, d Driver, runtime *outbound.Runtime) (*Client, error) {
+	displayURI := netutil.RedactURL(c.URI)
 	log.Debug(ctx.Context, log.TagAppDef, "creating neo4j client", func() []log.Field {
 		return []log.Field{
-			log.String("uri", c.URI),
+			log.String("uri", displayURI),
 			log.String("service_name", c.ServiceName),
 		}
 	})
@@ -140,7 +141,7 @@ func newClient(ctx *gs.ContextProvider, name string, c Config, d Driver, runtime
 	client, err := d.CreateClient(ctx.Context, name, c, runtime)
 	if err != nil {
 		log.Error(ctx.Context, log.TagAppDef, err, "neo4j: create client failed",
-			log.String("uri", c.URI),
+			log.String("uri", displayURI),
 			log.String("service_name", c.ServiceName))
 		return nil, errutil.Explain(err, "failed to create neo4j client")
 	}
@@ -158,14 +159,14 @@ func newClient(ctx *gs.ContextProvider, name string, c Config, d Driver, runtime
 		defer cancel()
 		if err := HealthCheck(vctx, client); err != nil {
 			log.Error(ctx.Context, log.TagAppDef, err, "neo4j: verify connectivity failed",
-				log.String("uri", c.URI),
+				log.String("uri", displayURI),
 				log.String("service_name", c.ServiceName))
 			_ = client.Destroy()
-			return nil, errutil.Explain(err, "failed to verify neo4j connectivity: %s", c.URI)
+			return nil, errutil.Explain(err, "failed to verify neo4j connectivity: %s", displayURI)
 		}
 	}
 	log.Info(ctx.Context, log.TagAppDef, "create neo4j client success",
-		log.String("uri", c.URI),
+		log.String("uri", displayURI),
 		log.String("service_name", c.ServiceName))
 	return client, nil
 }

@@ -17,12 +17,9 @@
 package main
 
 import (
-	"fmt"
-	"os"
-	"path/filepath"
-	"runtime"
+	"context"
 
-	"go-spring.org/spring/gs"
+	"go-spring.org/cloud/smoke"
 )
 
 // The provider is a long-lived process: gs.Run() starts the Kitex server
@@ -30,32 +27,7 @@ import (
 // it receives SIGTERM/SIGINT. Unlike the old single-process example, there is
 // no inline client here — discovery and the RPC call live in the consumer.
 func main() {
-	_ = os.Unsetenv("_")
-	_ = os.Unsetenv("TERM")
-	_ = os.Unsetenv("TERM_SESSION_ID")
-
-	// The built-in HTTP server is disabled via provider/conf/app.properties;
-	// gs.Run() starts only the Kitex server registered in server.go.
-	gs.Run()
-}
-
-// init sets the working directory of the application to the directory
-// where this source file resides.
-// This ensures that any relative file operations are based on the source file location,
-// not the process launch path.
-func init() {
-	var execDir string
-	_, filename, _, ok := runtime.Caller(0)
-	if ok {
-		execDir = filepath.Dir(filename)
-	}
-	err := os.Chdir(execDir)
-	if err != nil {
-		panic(err)
-	}
-	workDir, err := os.Getwd()
-	if err != nil {
-		panic(err)
-	}
-	fmt.Println(workDir)
+	// Nothing to assert here, the consumer calls this provider. Block until
+	// the application stops, so that Main keeps it running.
+	smoke.Run(func(ctx context.Context) { <-ctx.Done() }, "Follow the README commands in another terminal.")
 }

@@ -13,11 +13,13 @@ smoke_require_docker
 
 provider_pid=""
 provider_bin=""
+consumer_bin=""
 smoke_cleanup() {
     rm -f "${SMOKE_OUT:-}" "${SMOKE_BIN:-}"
     [ -z "${SMOKE_COMPOSE_DOWN:-}" ] || compose down -v >/dev/null 2>&1 || true
     [ -n "${provider_pid}" ] && kill "${provider_pid}" 2>/dev/null || true
     [ -n "${provider_bin}" ] && rm -rf "$(dirname "${provider_bin}")" 2>/dev/null || true
+    [ -n "${consumer_bin}" ] && rm -rf "$(dirname "${consumer_bin}")" 2>/dev/null || true
 }
 
 compose up -d
@@ -43,9 +45,19 @@ provider_pid=$!
 
 smoke_wait_tcp 127.0.0.1 20000
 
-# Run the consumer and assert the RPC round-tripped.
+# Run the consumer and assert the RPC round-tripped. Built to a temp
+# binary like the provider — "go run" now and then reports the SIGTERM the
+# consumer sends itself as a failure. Its exit code is checked too.
 consumer_out="$(mktemp)"
-go run ./consumer 2>&1 | tee "${consumer_out}" || true
+consumer_bin="$(mktemp -d)/consumer"
+go build -o "${consumer_bin}" ./consumer
+rc=0
+"${consumer_bin}" 2>&1 | tee "${consumer_out}" || rc=$?
+if [ "${rc}" -ne 0 ]; then
+    echo "FAIL: consumer exited with code ${rc}"
+    rm -f "${consumer_out}"
+    exit 1
+fi
 
 if ! grep -q "Response from discovered provider: Hello, Dubbo-Go!" "${consumer_out}"; then
     echo "FAIL: consumer did not get the expected greeting"

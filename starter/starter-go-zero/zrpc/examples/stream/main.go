@@ -30,7 +30,6 @@ import (
 
 	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/cloud/smoke"
-	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	StarterGoZeroZRPC "go-spring.org/starter-go-zero/zrpc"
 	"google.golang.org/grpc"
@@ -57,19 +56,22 @@ func (apiServer) Build(_ context.Context, _ string, config StarterGoZeroZRPC.Con
 }
 
 func main() {
-	smoke.Main(func() {
-		runTest()
-	}, "the example.v1.Numbers streams are up; ./check.sh is the executable client.")
+	smoke.Run(runTest, "the example.v1.Numbers streams are up; ./check.sh is the executable client.")
 }
 
 // runTest drives both stream modes over real gRPC and checks the result. fail
 // exits non-zero.
-func runTest() {
-	conn := dial("127.0.0.1:8081")
+//
+// The parameter is what the self-test is given: the address the
+// spring.go-zero-zrpc entry listens on.
+func runTest(ctx context.Context, ts *struct {
+	Addr string `value:"${spring.go-zero-zrpc.addr}"`
+}) {
+	conn := dial(ts.Addr)
 	defer func() { _ = conn.Close() }()
 
 	// Server streaming: Count(5) must deliver 1..5 in order and then close.
-	got := countNumbers(conn, 5)
+	got := countNumbers(ctx, conn, 5)
 	fmt.Println("server streaming, Count(5) delivered:", got)
 	if len(got) != 5 {
 		smoke.Fail("Count: got %v, want five numbers", got)
@@ -82,7 +84,7 @@ func runTest() {
 	fmt.Println("PASS: server streaming delivered 1..5 in order and closed cleanly")
 
 	// Client streaming: Sum(1..10) must answer 55, then the stream ends.
-	sum := sumNumbers(conn, 10)
+	sum := sumNumbers(ctx, conn, 10)
 	fmt.Println("client streaming, Sum(1..10) =", sum)
 	if sum != 55 {
 		smoke.Fail("Sum: got %d, want 55", sum)
@@ -91,21 +93,20 @@ func runTest() {
 }
 
 // countNumbers opens a server-streaming Count stream, sends its single request
-// and reads replies until io.EOF. It retries as a whole until the server is
-// up: the self-test starts with the process, before Go-Spring has wired and
-// started the server.
-func countNumbers(conn *grpc.ClientConn, n int32) []int32 {
+// and reads replies until io.EOF. It retries as a whole, since the server may
+// still be binding when the self-test starts.
+func countNumbers(ctx context.Context, conn *grpc.ClientConn, n int32) []int32 {
 	var got []int32
 	smoke.Retry(func() error {
 		var err error
-		got, err = tryCount(conn, n)
+		got, err = tryCount(ctx, conn, n)
 		return err
 	}, 5*time.Second, "Count")
 	return got
 }
 
-func tryCount(conn *grpc.ClientConn, n int32) ([]int32, error) {
-	ctx, cancel := context.WithTimeout(log.RootFields(), 3*time.Second)
+func tryCount(ctx context.Context, conn *grpc.ClientConn, n int32) ([]int32, error) {
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
 
 	stream, err := conn.NewStream(ctx, &grpc.StreamDesc{ServerStreams: true}, countMethod)
@@ -134,22 +135,18 @@ func tryCount(conn *grpc.ClientConn, n int32) ([]int32, error) {
 
 // sumNumbers opens a client-streaming Sum stream, sends 1..n, then reads the
 // single answer and requires the clean end after it.
-func sumNumbers(conn *grpc.ClientConn, n int32) int32 {
+func sumNumbers(ctx context.Context, conn *grpc.ClientConn, n int32) int32 {
 	var sum int32
-	var err error
-	for start := time.Now(); ; {
-		if sum, err = trySum(conn, n); err == nil {
-			return sum
-		}
-		if time.Since(start) > 5*time.Second {
-			smoke.Fail("Sum: %v", err)
-		}
-		time.Sleep(100 * time.Millisecond)
-	}
+	smoke.Retry(func() error {
+		var err error
+		sum, err = trySum(ctx, conn, n)
+		return err
+	}, 5*time.Second, "Sum")
+	return sum
 }
 
-func trySum(conn *grpc.ClientConn, n int32) (int32, error) {
-	ctx, cancel := context.WithTimeout(log.RootFields(), 3*time.Second)
+func trySum(ctx context.Context, conn *grpc.ClientConn, n int32) (int32, error) {
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
 
 	stream, err := conn.NewStream(ctx, &grpc.StreamDesc{ClientStreams: true}, sumMethod)

@@ -29,18 +29,12 @@ import (
 	"github.com/gogf/gf/v2/net/ghttp"
 	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/cloud/smoke"
-	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	StarterGoFrameGRPC "go-spring.org/starter-goframe/grpc"
 	StarterGoFrameHTTP "go-spring.org/starter-goframe/http"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/protobuf/types/known/wrapperspb"
-)
-
-const (
-	httpAddr = "127.0.0.1:18080"
-	grpcAddr = "127.0.0.1:18001"
 )
 
 func init() {
@@ -149,31 +143,34 @@ var greeterServiceDesc = grpc.ServiceDesc{
 }
 
 func main() {
-	smoke.Main(func() {
-		runTest()
-	}, "curl 'http://127.0.0.1:18080/greet?name=world' && grpcurl -plaintext -d '{\"value\":\"world\"}' 127.0.0.1:18001 basic.Greeter/Greet")
+	smoke.Run(runTest, "curl 'http://127.0.0.1:18080/greet?name=world' && grpcurl -plaintext -d '{\"value\":\"world\"}' 127.0.0.1:18001 basic.Greeter/Greet")
 }
 
-func runTest() {
-	smoke.WaitReady("http://"+httpAddr, 8*time.Second)
+// The parameter is what the self-test is given: the addresses of the
+// spring.goframe-http.api and spring.goframe-grpc.api entries.
+func runTest(ctx context.Context, ts *struct {
+	HTTPAddr string `value:"${spring.goframe-http.api.addr}"`
+	GRPCAddr string `value:"${spring.goframe-grpc.api.addr}"`
+}) {
+	base := "http://" + ts.HTTPAddr
 
 	// 1. Call HTTP endpoint.
-	httpBody := getJSON("/greet?name=http")
+	httpBody := getJSON(base, "/greet?name=http")
 	fmt.Println("HTTP /greet:", httpBody)
 	if httpBody["message"] != "Hello, http" {
 		smoke.Fail("unexpected HTTP greeting: got %q", httpBody["message"])
 	}
 
 	// 2. Call gRPC endpoint.
-	conn, err := grpc.NewClient(grpcAddr, grpc.WithTransportCredentials(insecure.NewCredentials()))
+	conn, err := grpc.NewClient(ts.GRPCAddr, grpc.WithTransportCredentials(insecure.NewCredentials()))
 	if err != nil {
-		smoke.Fail("dial %s: %v", grpcAddr, err)
+		smoke.Fail("dial %s: %v", ts.GRPCAddr, err)
 	}
 	defer conn.Close()
 
 	resp := new(wrapperspb.StringValue)
 	smoke.Retry(func() error {
-		ctx, cancel := context.WithTimeout(log.RootFields(), 2*time.Second)
+		ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
 		err := conn.Invoke(ctx, method, wrapperspb.String("grpc"), resp)
 		cancel()
 		return err
@@ -184,17 +181,17 @@ func runTest() {
 	}
 
 	// 3. Verify both protocols hit the same Greeter singleton (count == 2).
-	statsBody := getJSON("/stats")
+	statsBody := getJSON(base, "/stats")
 	fmt.Println("HTTP /stats:", statsBody)
 	if statsBody["count"] != float64(2) {
 		smoke.Fail("expected shared count 2, got %v", statsBody["count"])
 	}
 }
 
-// getJSON fetches httpAddr+path and decodes its JSON body; a wrong status or
+// getJSON fetches base+path and decodes its JSON body; a wrong status or
 // a body that is not JSON ends the process.
-func getJSON(path string) map[string]any {
+func getJSON(base, path string) map[string]any {
 	var v map[string]any
-	smoke.Get("http://" + httpAddr + path).AssertStatus(http.StatusOK).JSON(&v)
+	smoke.Get(base + path).AssertStatus(http.StatusOK).JSON(&v)
 	return v
 }

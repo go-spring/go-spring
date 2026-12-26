@@ -28,8 +28,9 @@ import (
 
 	"github.com/hibiken/asynq"
 	"go-spring.org/cloud/governance/capability/label"
+	"go-spring.org/cloud/governance/dataplane/outbound"
 	"go-spring.org/cloud/governance/dataplane/outbound/chain"
-	observability "go-spring.org/cloud/governance/dataplane/outbound/observe"
+	"go-spring.org/cloud/governance/dataplane/outbound/resilience"
 	"go-spring.org/cloud/traffic"
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
@@ -47,57 +48,54 @@ type Client struct {
 	// scopes limiter/breaker state by; it is fixed by [NewClient].
 	serviceLabel string
 
-	// obs is the observer emitting the synchronous Enqueue path's span, metrics
-	// and access log, fixed by [NewClient].
-	obs *observability.OperationObserver
+	// exec is the governance executor every Enqueue runs under: observe wrapper
+	// over rate limit/breaker over the raw client. Fixed by [NewClient].
+	exec chain.Executor
 
 	// prop is the process traffic convention, taken from the runtime when the
 	// client is built; each enqueue's operation records its traffic class.
 	prop traffic.Propagator
 }
 
-// NewClient builds a complete Client — observer attached — over the asynq
-// producer built from connOpt. addr is the Redis host:port the instance
-// addresses (the config entry's addr); the observer's service label
-// ("asynq:<addr>") is derived from it.
+// NewClient builds a complete Client — governance executor attached — over the
+// asynq producer built from connOpt. addr is the Redis host:port the instance
+// addresses (the config entry's addr); the governance service label
+// ("asynq:<addr>") is derived from it, and defaults is the static timeout/retry
+// baseline seeded into the executor.
 //
-// The observer is attached HERE so a Client cannot exist half-assembled. An
-// asynq client has no seam for the resilience executor, so there is no
-// governance: the observer emits the span, metrics and access log, and nothing
-// throttles or retries.
-func NewClient(connOpt asynq.RedisConnOpt, addr string, prop traffic.Propagator, obsFactory observability.Metrics) *Client {
-
-	o := &Client{
+// The executor is attached HERE so a Client cannot exist half-assembled: every
+// Enqueue runs under the observe wrapper and the resilience layers, and the
+// observer emits the span, metrics and access log from the declared operation
+// while rate limiting, breaking and retrying follow the pushed rules.
+func NewClient(connOpt asynq.RedisConnOpt, addr string, defaults resilience.TimeoutRetry, runtime *outbound.Runtime) *Client {
+	service := label.ServiceLabel("asynq", addr)
+	return &Client{
 		Client:       asynq.NewClient(connOpt),
-		serviceLabel: label.ServiceLabel("asynq", addr),
-		prop:         prop,
+		serviceLabel: service,
+		exec:         runtime.ExecutorFor("asynq", service, nil, defaults),
+		prop:         runtime.Traffic,
 	}
-	o.obs = observability.NewOperationObserver("asynq", o.serviceLabel, obsFactory)
-	return o
 }
 
-// Destroy closes the producer.
+// Destroy closes the producer and releases the governance executor.
 func (o *Client) Destroy() error {
-	return o.Client.Close()
+	err := o.Client.Close()
+	if o.exec != nil {
+		_ = o.exec.Close()
+	}
+	return err
 }
 
-// Enqueue is the observed enqueue path. It behaves like Client.Enqueue but runs
-// under the client's observer, which emits the span, the metrics and the access
-// log from the declared operation.
+// Enqueue is the governed enqueue path. It behaves like Client.Enqueue but runs
+// under the client's executor, which applies rate limiting, breaking and retries
+// and emits the span, the metrics and the access log from the declared
+// operation.
 func (o *Client) Enqueue(ctx context.Context, task *asynq.Task, opts ...asynq.Option) (*asynq.TaskInfo, error) {
-	if o.obs == nil {
-		return o.Client.EnqueueContext(ctx, task, opts...)
-	}
-	var info *asynq.TaskInfo
-	err := o.obs.Observe(ctx, operation(ctx, o.prop, "enqueue", task.Type()), new(chain.Recorder), func(callCtx context.Context) error {
-		var eerr error
-		info, eerr = o.Client.EnqueueContext(callCtx, task, opts...)
-		return eerr
+	op := operation(ctx, o.prop, "enqueue", task.Type())
+	op.Service = o.serviceLabel
+	return chain.Run(ctx, o.exec, op, func(callCtx context.Context, _ chain.Peer) (*asynq.TaskInfo, error) {
+		return o.Client.EnqueueContext(callCtx, task, opts...)
 	})
-	if err != nil {
-		return nil, err
-	}
-	return info, nil
 }
 
 // Server is the worker bean. It holds the handler mux the application

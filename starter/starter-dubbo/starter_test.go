@@ -85,33 +85,6 @@ func TestNewClientUninitialized(t *testing.T) {
 	assert.Error(t, err).Matches("dubbo: create client")
 }
 
-// TestServerBeanNamed checks that an entry is served by the Server bean that
-// carries the entry's own name, and that the bean builds on the Assembly bean
-// it injects: the standard assembly constructs the native server.
-func TestServerBeanNamed(t *testing.T) {
-	path := writeNativeConfig(t, "dubbo:\n  application:\n    name: wiring\n")
-	err := gs.Configure(func(app gs.App) {
-		app.Property("spring.dubbo.global.config-file", path)
-		app.Property("spring.dubbo.server.api.addr", "127.0.0.1:20000")
-		app.Property("spring.dubbo.server.api.protocol", "tri")
-		app.Provide(newAssemblyServer).Name("api")
-	}).Validate()
-	assert.That(t, err).Nil()
-}
-
-// TestServerBeanMissing checks that an entry with no Server bean of its own
-// fails validation; a bean named after some other entry does not count.
-func TestServerBeanMissing(t *testing.T) {
-	path := writeNativeConfig(t, "dubbo:\n  application:\n    name: wiring\n")
-	err := gs.Configure(func(app gs.App) {
-		app.Property("spring.dubbo.global.config-file", path)
-		app.Property("spring.dubbo.server.api.addr", "127.0.0.1:20000")
-		app.Property("spring.dubbo.server.api.protocol", "tri")
-		app.Provide(newAssemblyServer).Name("other")
-	}).Validate()
-	assert.Error(t, err).Matches("api")
-}
-
 // TestNewServer checks that the Server bean receives the entry's name and
 // config, that the result is a ServerStarter carrying both, and that a nil
 // instance or an error from the bean is reported.
@@ -148,12 +121,4 @@ type serverFunc func(ctx context.Context, name string, config ServerConfig, runt
 
 func (f serverFunc) Build(ctx context.Context, name string, config ServerConfig, runtime *inbound.Runtime) (*Instance, error) {
 	return f(ctx, name, config, runtime)
-}
-
-// newAssemblyServer is a Server bean in the standard shape: it injects the
-// Assembly bean and runs the standard assembly, registering nothing.
-func newAssemblyServer(a *Assembly) Server {
-	return serverFunc(func(_ context.Context, name string, config ServerConfig, _ *inbound.Runtime) (*Instance, error) {
-		return a.NewServer(name, config)
-	})
 }

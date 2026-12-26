@@ -40,5 +40,5 @@ go run . -manual
 ./check.sh
 ```
 
-示例用真实 gRPC 客户端驱动两种流模式，打印 `SMOKE OK`；脚本检查该标记以及
+示例用真实 gRPC 客户端驱动两种流模式，打印 `SMOKE OK`；脚本要求退出码为 0 以及
 SIGTERM 优雅停机。无需外部服务。

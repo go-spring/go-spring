@@ -29,6 +29,7 @@ import (
 	"go-spring.org/cloud/governance/capability/label"
 	"go-spring.org/cloud/messaging"
 	"go-spring.org/log"
+	"go-spring.org/stdlib/netutil"
 	"go.opentelemetry.io/otel/propagation"
 )
 
@@ -39,8 +40,10 @@ const System = "nats"
 var AccessTag = log.RegisterAppTag("nats", "access")
 
 // ServiceLabel fixes the governance label a server URL scopes limiter/breaker
-// state by.
-func ServiceLabel(url string) string { return label.ServiceLabel("nats", url) }
+// state by, falling back to the redacted URL.
+func ServiceLabel(url string) string {
+	return label.ServiceLabel("nats", netutil.RedactURL(url))
+}
 
 // headerMsgKey carries the envelope's ordering key across NATS: core NATS
 // subjects have no key concept, so the driver round-trips msg.Key through a

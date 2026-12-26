@@ -17,6 +17,7 @@
 package StarterOAuth2ResourceServer
 
 import (
+	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rsa"
@@ -134,7 +135,7 @@ func newJWKSCache(url string, refresh time.Duration, client *http.Client) *jwksC
 
 // key returns the verification key for kid, fetching the key set first when it
 // has never been loaded, is stale, or does not contain the kid.
-func (c *jwksCache) key(kid string) (any, error) {
+func (c *jwksCache) key(ctx context.Context, kid string) (any, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
@@ -147,7 +148,7 @@ func (c *jwksCache) key(kid string) (any, error) {
 			}
 			// Serve the cached keys across a failed refresh, but say so: a
 			// long-lived refresh failure silently keeps rotated-out keys valid.
-			log.Warn(log.RootFields(), log.TagAppDef, "oauth2-resourceserver: JWKS reload failed, serving cached keys",
+			log.Warn(ctx, log.TagAppDef, "oauth2-resourceserver: JWKS reload failed, serving cached keys",
 				log.String("url", c.url), log.Err(err))
 		}
 	}

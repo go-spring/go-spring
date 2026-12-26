@@ -59,7 +59,7 @@ func init() {
 	// ONLY the claimed subtrees, so another backend's entry is never validated
 	// against this backend's schema. The bean is named by the instance alone,
 	// so application wiring never mentions the backend.
-	gs.Module(gs.OnProperty("spring.lock"), func(r gs.BeanProvider, p flatten.Storage) error {
+	gs.Module(gs.OnProperty("spring.lock"), func(ctx context.Context, r gs.BeanProvider, p flatten.Storage) error {
 		claimed, err := conf.BindByBackend[Config](p, "${spring.lock}", "memory")
 		if err != nil {
 			return err

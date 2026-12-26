@@ -96,17 +96,18 @@ func tickCount(c *gin.Context) (int, bool) {
 }
 
 func main() {
-	smoke.Main(func() {
-		smoke.WaitReady(appBase, 5*time.Second)
-		runTest()
-	}, "curl -i 'http://127.0.0.1:8034/ticks?count=3'")
+	smoke.Run(runTest, "curl -i 'http://127.0.0.1:8034/ticks?count=3'")
 }
-
-const appBase = "http://127.0.0.1:8034"
 
 // runTest reads the stream as a client would and asserts its shape; a wrong
 // answer exits non-zero.
-func runTest() {
+//
+// It is given the address spring.gin.api listens on.
+func runTest(ctx context.Context, ts *struct {
+	Addr string `value:"${spring.gin.api.addr}"`
+}) {
+	appBase := "http://" + ts.Addr
+
 	// Explicit count: exactly that many events, in order, then EOF.
 	resp, events, firstAfter := smoke.Stream(appBase + "/ticks?count=5")
 	if ct := resp.Header.Get("Content-Type"); !strings.HasPrefix(ct, "text/event-stream") {
@@ -132,7 +133,6 @@ func runTest() {
 	// Out of range → 400, before any event is written.
 	smoke.Get(appBase + "/ticks?count=11").AssertStatus(http.StatusBadRequest).
 		AssertBody(`{"error":"count must be 1..10"}`)
-
 }
 
 func assertEqual(got, want, what string) {

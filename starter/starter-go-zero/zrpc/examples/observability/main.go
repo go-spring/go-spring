@@ -27,8 +27,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"io"
-	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -37,7 +35,7 @@ import (
 	"github.com/zeromicro/go-zero/zrpc"
 	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/cloud/smoke"
-	"go-spring.org/log"
+	"go-spring.org/cloud/smoke/telemetry"
 	"go-spring.org/spring/gs"
 	StarterGoZeroZRPC "go-spring.org/starter-go-zero/zrpc"
 	"go-spring.org/starter-go-zero/zrpc/helloworld"
@@ -48,10 +46,9 @@ import (
 )
 
 const (
-	// serverAddr is the zrpc listener the entry binds.
-	serverAddr = "127.0.0.1:8081"
-	// metricsAddr is the process-wide go-zero prometheus agent. It serves on
-	// its own port, not on the gRPC listener.
+	// metricsAddr and metricsPath mirror the process-wide go-zero prometheus
+	// agent in conf/greet.yaml, go-zero's own configuration rather than a
+	// Go-Spring key. It serves on its own port, not on the gRPC listener.
 	metricsAddr = "127.0.0.1:9103"
 	metricsPath = "/metrics"
 	// traceFile is the file batcher's endpoint. core/trace treats Endpoint as
@@ -100,26 +97,29 @@ func (greetingService) Greet(_ context.Context, req *wrapperspb.StringValue) (*w
 }
 
 func main() {
-	smoke.Main(func() {
-		runTest()
-	}, "curl 127.0.0.1:9103/metrics")
+	smoke.Run(runTest, "curl 127.0.0.1:9103/metrics")
 }
 
 // runTest makes several calls — successful and failing — then reads each
 // observation backend back.
-func runTest() {
-	cli := dial()
+//
+// The parameter is what the self-test is given: the address the
+// spring.go-zero-zrpc entry listens on.
+func runTest(ctx context.Context, ts *struct {
+	Addr string `value:"${spring.go-zero-zrpc.addr}"`
+}) {
+	cli := dial(ctx, ts.Addr)
 	defer func() { _ = cli.Conn().Close() }()
 
 	// Two successful calls and one refused call. The request counts and the
 	// code label come from these calls; the readiness probes dial makes are
 	// calls too, which is fine: the assertions are "at least".
 	for i := 0; i < 2; i++ {
-		if got := callGreet(cli, "Go-Spring"); got.GetValue() != "Hi, Go-Spring" {
+		if got := callGreet(ctx, cli, "Go-Spring"); got.GetValue() != "Hi, Go-Spring" {
 			smoke.Fail("Greet: got %q, want %q", got.GetValue(), "Hi, Go-Spring")
 		}
 	}
-	if _, err := callGreetErr(cli, ""); status.Code(err) != codes.InvalidArgument {
+	if _, err := callGreetErr(ctx, cli, ""); status.Code(err) != codes.InvalidArgument {
 		smoke.Fail("Greet(empty): got %v, want codes.InvalidArgument", err)
 	}
 
@@ -130,11 +130,12 @@ func runTest() {
 // dial returns a zrpc client with the tracing and prometheus middlewares on.
 // The client's middlewares are zero-valued booleans when the conf is built as
 // a struct literal, so they are switched on explicitly.
-func dial() zrpc.Client {
-	start := time.Now()
-	for {
-		cli, err := zrpc.NewClient(zrpc.RpcClientConf{
-			Endpoints: []string{serverAddr},
+func dial(ctx context.Context, addr string) zrpc.Client {
+	var cli zrpc.Client
+	smoke.Retry(func() error {
+		var err error
+		cli, err = zrpc.NewClient(zrpc.RpcClientConf{
+			Endpoints: []string{addr},
 			Timeout:   2000,
 			NonBlock:  true,
 			Middlewares: zrpc.ClientMiddlewaresConf{
@@ -142,32 +143,30 @@ func dial() zrpc.Client {
 				Prometheus: true,
 			},
 		})
-		if err == nil {
-			// The listener may not be ready yet; a successful call is the
-			// readiness signal.
-			_, err = callGreetErr(cli, "ready")
-			if err == nil {
-				return cli
-			}
+		if err != nil {
+			return err
+		}
+		// The listener may not be ready yet; a successful call is the
+		// readiness signal.
+		if _, err = callGreetErr(ctx, cli, "ready"); err != nil {
 			_ = cli.Conn().Close()
+			return err
 		}
-		if time.Since(start) > 5*time.Second {
-			smoke.Fail("dial %s: %v", serverAddr, err)
-		}
-		time.Sleep(100 * time.Millisecond)
-	}
+		return nil
+	}, 5*time.Second, "dial "+addr)
+	return cli
 }
 
-func callGreet(cli zrpc.Client, name string) *wrapperspb.StringValue {
-	resp, err := callGreetErr(cli, name)
+func callGreet(ctx context.Context, cli zrpc.Client, name string) *wrapperspb.StringValue {
+	resp, err := callGreetErr(ctx, cli, name)
 	if err != nil {
 		smoke.Fail("call %s: %v", helloworld.Method, err)
 	}
 	return resp
 }
 
-func callGreetErr(cli zrpc.Client, name string) (*wrapperspb.StringValue, error) {
-	ctx, cancel := context.WithTimeout(log.RootFields(), 3*time.Second)
+func callGreetErr(ctx context.Context, cli zrpc.Client, name string) (*wrapperspb.StringValue, error) {
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
 	return helloworld.Greet(ctx, cli.Conn(), name, nil)
 }
@@ -178,32 +177,21 @@ func callGreetErr(cli zrpc.Client, name string) (*wrapperspb.StringValue, error)
 // sides run in this process, so one call is counted twice.
 func checkMetrics() {
 	url := "http://" + metricsAddr + metricsPath
-	for start := time.Now(); ; {
-		body, err := getBody(url)
-		if err == nil {
-			var missing []string
-			for _, want := range []string{
-				`rpc_server_requests_code_total{`,
-				`rpc_client_requests_code_total{`,
-				`method="` + helloworld.Method + `"`,
-				`code="0"`, // codes.OK
-				`code="3"`, // codes.InvalidArgument
-			} {
-				if !strings.Contains(body, want) {
-					missing = append(missing, want)
-				}
-			}
-			if len(missing) == 0 {
-				fmt.Println("prometheus: server and client calls counted with both status codes")
-				return
-			}
-			err = fmt.Errorf("missing %v", missing)
-		}
-		if time.Since(start) > 10*time.Second {
-			smoke.Fail("metrics: %s: %v", url, err)
-		}
-		time.Sleep(100 * time.Millisecond)
+	if err := telemetry.AssertMetrics(url, "rpc_server_requests_code_total"); err != nil {
+		smoke.Fail("metrics: %v", err)
 	}
+	body := smoke.Get(url).Body
+	for _, want := range []string{
+		`rpc_client_requests_code_total{`,
+		`method="` + helloworld.Method + `"`,
+		`code="0"`, // codes.OK
+		`code="3"`, // codes.InvalidArgument
+	} {
+		if !strings.Contains(body, want) {
+			smoke.Fail("metrics: %s does not contain %s\n%s", url, want, body)
+		}
+	}
+	fmt.Println("prometheus: server and client calls counted with both status codes")
 }
 
 // spanRecord is the subset of the stdout exporter's JSON that this example
@@ -273,17 +261,4 @@ func checkSpans(body string) (bool, string) {
 	}
 	return false, fmt.Sprintf("no trace has a client span, a server span and an error (clients=%d servers=%d errors=%d)",
 		len(clientByTrace), len(serverByTrace), len(errorByTrace))
-}
-
-func getBody(url string) (string, error) {
-	resp, err := http.Get(url) //nolint:gosec // the example dials its own agent
-	if err != nil {
-		return "", err
-	}
-	defer func() { _ = resp.Body.Close() }()
-	body, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return "", err
-	}
-	return string(body), nil
 }

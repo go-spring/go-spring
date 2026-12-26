@@ -30,6 +30,7 @@ import (
 	"go-spring.org/spring/starter"
 	"go-spring.org/stdlib/errutil"
 	"go-spring.org/stdlib/flatten"
+	"go-spring.org/stdlib/netutil"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
 )
@@ -43,11 +44,11 @@ func init() {
 	)
 	// Register one MongoDB client per entry under "${spring.mongodb}". The
 	// prefix names the implementation, so every entry is an instance and no
-	// `backend` discriminator is needed. A gs.Module (rather than gs.Group) is
+	// `backend` discriminator is needed. A gs.Module is
 	// used so each instance's *Client bean can be paired with a health.Indicator
 	// registered under the same name — and to attach the file:line of this
 	// registration to the bean for diagnostics.
-	gs.Module(gs.OnProperty("spring.mongodb"), func(r gs.BeanProvider, p flatten.Storage) error {
+	gs.Module(gs.OnProperty("spring.mongodb"), func(ctx context.Context, r gs.BeanProvider, p flatten.Storage) error {
 		return conf.BindEach(p, "${spring.mongodb}", func(name string, c Config) error {
 			// The wrapper bean owns the governance executor: newClient builds
 			// it and Destroy tears it down, so there is no Init hook. The
@@ -97,9 +98,10 @@ func init() {
 // point. The resilience executor is read from it; its loadbalance authority
 // additionally binds the dial-time pick chain this constructor builds.
 func newClient(ctx *gs.ContextProvider, c Config, runtime *outbound.Runtime) (*Client, error) {
+	displayURI := netutil.RedactURL(c.URI)
 	log.Debug(ctx.Context, log.TagAppDef, "creating mongodb client", func() []log.Field {
 		return []log.Field{
-			log.String("uri", c.URI),
+			log.String("uri", displayURI),
 			log.String("service_name", c.ServiceName),
 		}
 	})
@@ -130,7 +132,7 @@ func newClient(ctx *gs.ContextProvider, c Config, runtime *outbound.Runtime) (*C
 	tlsCfg, err := c.TLS.BuildClient()
 	if err != nil {
 		log.Error(ctx.Context, log.TagAppDef, err, "mongodb: build TLS failed",
-			log.String("uri", c.URI),
+			log.String("uri", displayURI),
 			log.String("service_name", c.ServiceName))
 		return nil, errutil.Explain(err, "mongodb: build TLS")
 	}
@@ -146,7 +148,7 @@ func newClient(ctx *gs.ContextProvider, c Config, runtime *outbound.Runtime) (*C
 		chain, err = newPickChain(ctx.Context, c, runtime)
 		if err != nil {
 			log.Error(ctx.Context, log.TagAppDef, err, "mongodb: build discovery resolver failed",
-				log.String("uri", c.URI),
+				log.String("uri", displayURI),
 				log.String("service_name", c.ServiceName))
 			return nil, err
 		}
@@ -176,8 +178,9 @@ func newClient(ctx *gs.ContextProvider, c Config, runtime *outbound.Runtime) (*C
 
 	raw, err := mongo.Connect(opts)
 	if err != nil {
+		err = netutil.RedactURLInError(err, c.URI)
 		log.Error(ctx.Context, log.TagAppDef, err, "mongodb: connect failed",
-			log.String("uri", c.URI),
+			log.String("uri", displayURI),
 			log.String("service_name", c.ServiceName))
 		return nil, errutil.Explain(err, "mongodb: create client")
 	}
@@ -197,15 +200,16 @@ func newClient(ctx *gs.ContextProvider, c Config, runtime *outbound.Runtime) (*C
 		pingCtx, cancel := context.WithTimeout(ctx.Context, c.PingTimeout)
 		defer cancel()
 		if err := HealthCheck(pingCtx, w); err != nil {
+			err = netutil.RedactURLInError(err, c.URI)
 			log.Error(ctx.Context, log.TagAppDef, err, "mongodb: ping failed",
-				log.String("uri", c.URI),
+				log.String("uri", displayURI),
 				log.String("service_name", c.ServiceName))
 			_ = w.Destroy()
-			return nil, errutil.Explain(err, "mongodb: ping %s", c.URI)
+			return nil, errutil.Explain(err, "mongodb: ping %s", displayURI)
 		}
 	}
 	log.Info(ctx.Context, log.TagAppDef, "init mongodb client success",
-		log.String("uri", c.URI),
+		log.String("uri", displayURI),
 		log.String("service_name", c.ServiceName))
 	return w, nil
 }

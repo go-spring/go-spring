@@ -11,8 +11,8 @@ One instance serving a server-sent-events stream with echo's native streaming pr
 `check.sh` runs the example in-process and the example asserts the stream from the outside: five
 requested events arrive in order and the stream then ends; the first event arrives long before
 the last one is due (events are flushed as they are produced, not buffered); the default is three
-events; `count=11` is rejected with 400 before any event is written. `check.sh` requires the
-`SMOKE OK` marker, then confirms the listener was released.
+events; `count=11` is rejected with 400 before any event is written. `check.sh` requires a
+zero exit, then confirms the listener was released.
 
 ## Features
 
@@ -91,6 +91,6 @@ Press Ctrl+C to stop the service after verification.
 ```
 
 `check.sh` builds and runs the example through `scripts/smoke/lib.sh`. The example self-asserts
-every feature above with `smoke.Main` and prints `SMOKE OK` at the end; `check.sh` requires that
-marker, then verifies that port 8043 no longer accepts connections after the graceful exit. Exit
+every feature above with `smoke.Run` and prints `SMOKE OK` at the end; `check.sh` requires a
+zero exit, then verifies that port 8043 no longer accepts connections after the graceful exit. Exit
 code 0 means pass. No external service is needed.

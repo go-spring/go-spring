@@ -14,78 +14,41 @@
  * limitations under the License.
  */
 
-// Command example is starter-redigo's example: the client's own features, plus
-// the framework capabilities every starter composes the same way.
-//
-//   - REDIGO: strings (SET/GET), counters (INCR), expiry (EXPIRE/TTL) and the
-//     chunked pipeline, all self-asserted against a real Redis.
-//   - CUSTOMIZATION: a custom Driver bean overriding the bundled one, fed from
-//     the config file (driver.go); a discovery backend resolving an instance's
-//     address (discovery.go).
-//   - GOVERNANCE: a rate-limit rule pushed from conf/ratelimit.properties turns
-//     part of a burst away with ErrRateLimited (governance.go).
-//   - HEALTH + OBSERVABILITY: the pool's health.Indicator on the actuator's
-//     :9370, and OTel traces/metrics always on (exporter=none by default; the
-//     "otel" profile exports to Jaeger and scrapes /metrics).
-//
-// The app self-asserts every item and exits non-zero on failure.
+// Package main is starter-redigo's basic example: strings (SET/GET), counters
+// (INCR), expiry (EXPIRE/TTL) and the chunked pipeline against Redis.
+// Discovery, driver, governance and observability each live in their own
+// sibling example.
 package main
 
 import (
-	"errors"
+	"context"
 	"fmt"
-	"net/http"
-	"time"
 
 	"github.com/gomodule/redigo/redis"
-	"go-spring.org/cloud/governance/dataplane/outbound/chain"
 	gredis "go-spring.org/cloud/redis"
 	"go-spring.org/cloud/smoke"
-	"go-spring.org/cloud/smoke/telemetry"
-	"go-spring.org/log"
 	"go-spring.org/spring/gs"
-	_ "go-spring.org/starter-actuator" // aggregates the redigo health.Indicator
-	_ "go-spring.org/starter-otel"     // OTel providers on the process globals
-	_ "go-spring.org/starter-redigo"   // the starter under example
+	_ "go-spring.org/starter-redigo" // turns spring.redis.cache into a *gredis.Client
 )
 
-// Service autowires two redigo instances: "cache" is addressed from config,
-// "discovery" resolves its address through the discovery backend in
-// discovery.go.
 type Service struct {
-	Redis          *gredis.Client `autowire:"cache"`
-	DiscoveryRedis *gredis.Client `autowire:"discovery"`
+	Redis *gredis.Client `autowire:"cache"`
 }
 
 func main() {
-	svc := gs.Provide(&Service{}).As[gs.Rooter]()
-	smoke.Main(func() {
-		time.Sleep(500 * time.Millisecond)
-		runTest(svc.Interface().(*Service))
-	}, "curl http://127.0.0.1:9370/readyz; redis-cli get key")
+	gs.Provide(&Service{}).As[gs.Rooter]()
+	smoke.Run(runTest, "the redigo smoke runs once on startup and exits.")
 }
 
-// runTest walks the example's capabilities in order; fail exits non-zero.
-func runTest(s *Service) {
-	defer s.Redis.Close()
-	defer s.DiscoveryRedis.Close()
-	rateLimit(s.Redis)
-	// The token bucket starts empty (Guava semantics) and refills only while
-	// idle: the burst above drained it, so give the core INCR demo a second's
-	// worth of permits before it runs.
-	time.Sleep(time.Second)
-	redigo(s.Redis)
-	customDriver(s.Redis)
-	discoveryRoundTrip(s.DiscoveryRedis)
-	health()
-	observability()
-	// Returning is what stops the app: smoke.Main sends the SIGTERM.
+func runTest(ctx context.Context, ts *struct {
+	Service *Service `autowire:""`
+}) {
+	defer ts.Service.Redis.Close()
+	redigo(ctx, ts.Service.Redis)
 }
 
 // redigo exercises the client's own features against the "cache" instance.
-func redigo(c *gredis.Client) {
-	ctx := log.RootFields()
-
+func redigo(ctx context.Context, c *gredis.Client) {
 	// Strings: SET then GET.
 	if _, err := redis.String(c.NewCommand("SET", "key", "value").Result(ctx)); err != nil {
 		smoke.Fail("SET: %v", err)
@@ -149,78 +112,3 @@ func redigo(c *gredis.Client) {
 	}
 	fmt.Printf("redigo: chunked pipeline of %d SETs executed in order\n", len(keys))
 }
-
-// customDriver proves the Driver bean registered in driver.go is the one every
-// pool is built through: a PING and the pool's own counters both come off the
-// instance it assembled.
-func customDriver(c *gredis.Client) {
-	if _, err := c.NewCommand("PING").Result(log.RootFields()); err != nil {
-		smoke.Fail("PING: %v", err)
-	}
-	stats := c.Stats()
-	fmt.Printf("custom driver: PING OK, pool active=%d idle=%d\n", stats.Active, stats.Idle)
-}
-
-// discoveryRoundTrip proves the "discovery" instance dials the address the backend in
-// discovery.go handed out (its conf addr is a dummy), not one from config.
-func discoveryRoundTrip(dc *gredis.Client) {
-	ctx := log.RootFields()
-	if _, err := redis.String(dc.NewCommand("SET", "disc-key", "disc-value").Result(ctx)); err != nil {
-		smoke.Fail("discovery SET: %v", err)
-	}
-	dv, err := redis.String(dc.NewCommand("GET", "disc-key").Result(ctx))
-	if err != nil || dv != "disc-value" {
-		smoke.Fail("discovery GET: got=%q err=%v", dv, err)
-	}
-	fmt.Println("discovery: instance resolved via backend -> SET/GET OK")
-}
-
-// rateLimit proves the rate-limit rule in conf/ratelimit.properties governs the
-// "cache" instance: a burst of INCRs (the command the rule names) is partly
-// admitted and partly rejected, while a GET through the same pool is untouched.
-func rateLimit(c *gredis.Client) {
-	var admitted, rejected int
-	for range 15 {
-		_, err := redis.Int(c.NewCommand("INCR", "rl-counter").Result(log.RootFields()))
-		switch {
-		case err == nil:
-			admitted++
-		case errors.Is(err, chain.ErrRateLimited):
-			rejected++
-		default:
-			smoke.Fail("governance SET: %v", err)
-		}
-	}
-	if admitted == 0 || rejected == 0 {
-		smoke.Fail("rate limit ineffective: admitted=%d rejected=%d", admitted, rejected)
-	}
-	// The bucket starts empty and refills at 5/s while idle, so the first
-	// burst is mostly rejected; after a second's idle the stockpile is back
-	// and a second burst is partly admitted. That pair is what proves the
-	// rule governs INCR (and only INCR: a GET never trips it).
-	if _, err := c.NewCommand("GET", "rl-counter").Result(log.RootFields()); err != nil {
-		smoke.Fail("GET under a rate-limited service: %v", err)
-	}
-	fmt.Printf("governance: INCR rate limit admitted=%d rejected=%d, GET ungoverned\n", admitted, rejected)
-}
-
-// health proves the pool's health.Indicator is aggregated by the actuator.
-func health() {
-	const base = "http://127.0.0.1:9370"
-	smoke.Get(base + "/readyz").AssertStatus(http.StatusOK)
-	smoke.Get(base + "/health").AssertStatus(http.StatusOK)
-	fmt.Println("health: actuator probes UP (redigo health.Indicator aggregated)")
-}
-
-// observability proves the OTel providers are live: /metrics on the actuator
-// exposes the Go runtime metrics. Under the "otel" profile it also flushes the
-// batch processor and checks Jaeger.
-func observability() {
-	if err := telemetry.Verify("http://127.0.0.1:9370/metrics", "go_goroutine_count", "redigo-example"); err != nil {
-		smoke.Fail("%v", err)
-	}
-}
-
-// ----------------------------------------------------------------------------
-// Helpers
-// ----------------------------------------------------------------------------

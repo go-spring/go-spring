@@ -45,7 +45,8 @@ import (
 )
 
 const (
-	addr        = "127.0.0.1:8888"
+	// metricsAddr and metricsPath mirror the native Prometheus agent in
+	// conf/api.yaml, which is go-zero's own configuration, not a Go-Spring key.
 	metricsAddr = "127.0.0.1:9104"
 	metricsPath = "/metrics"
 	traceFile   = "traces/traces.json"
@@ -82,15 +83,16 @@ func greet(w http.ResponseWriter, r *http.Request) {
 }
 
 func main() {
-	smoke.Main(func() {
-		smoke.WaitReady("http://"+addr+"/greet", 8*time.Second)
-		runTest()
-	}, "curl 127.0.0.1:9104/metrics")
+	smoke.Run(runTest, "curl 127.0.0.1:9104/metrics")
 }
 
-func runTest() {
+// The parameter is what the self-test is given: the address the
+// spring.go-zero-rest entry listens on.
+func runTest(ctx context.Context, ts *struct {
+	Addr string `value:"${spring.go-zero-rest.addr}"`
+}) {
 	for i := 0; i < 3; i++ {
-		smoke.Get("http://" + addr + "/greet?name=world").AssertStatus(http.StatusOK)
+		smoke.Get("http://" + ts.Addr + "/greet?name=world").AssertStatus(http.StatusOK)
 	}
 	fmt.Println("calls: 3 GET /greet succeeded")
 
@@ -125,27 +127,24 @@ type spanRecord struct {
 }
 
 func checkTrace() {
-	for start := time.Now(); ; {
+	smoke.Retry(func() error {
 		body, err := os.ReadFile(traceFile)
-		if err == nil {
-			for _, line := range strings.Split(string(body), "\n") {
-				if strings.TrimSpace(line) == "" {
-					continue
-				}
-				var s spanRecord
-				if err := json.Unmarshal([]byte(line), &s); err != nil {
-					continue
-				}
-				if s.Name == "/greet" && s.SpanContext.TraceID != "" && s.SpanKind == 2 {
-					fmt.Println("tracing: the file batcher wrote the /greet server span")
-					return
-				}
+		if err != nil {
+			return err
+		}
+		for _, line := range strings.Split(string(body), "\n") {
+			if strings.TrimSpace(line) == "" {
+				continue
 			}
-			err = fmt.Errorf("no /greet server span yet")
+			var s spanRecord
+			if err := json.Unmarshal([]byte(line), &s); err != nil {
+				continue
+			}
+			if s.Name == "/greet" && s.SpanContext.TraceID != "" && s.SpanKind == 2 {
+				fmt.Println("tracing: the file batcher wrote the /greet server span")
+				return nil
+			}
 		}
-		if time.Since(start) > 15*time.Second {
-			smoke.Fail("tracing: %s: %v", traceFile, err)
-		}
-		time.Sleep(200 * time.Millisecond)
-	}
+		return fmt.Errorf("no /greet server span yet")
+	}, 15*time.Second, "tracing: /greet server span in "+traceFile)
 }

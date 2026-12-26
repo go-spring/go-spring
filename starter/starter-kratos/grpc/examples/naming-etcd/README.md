@@ -26,7 +26,7 @@ kratos.naming.etcd=127.0.0.1:2379
 docker compose up -d etcd ; go run .   # then watch etcdctl get --prefix /microservices/kratos-naming
 ```
 
-`smoke.Main` supports `-manual`, which keeps the app running for interactive checks:
+`smoke.Run` supports `-manual`, which keeps the app running for interactive checks:
 
 ```bash
 go run . -manual
@@ -38,4 +38,4 @@ go run . -manual
 ./check.sh
 ```
 
-Needs a real etcd. `check.sh` starts `docker-compose.yml`, runs the example, requires `SMOKE OK`, and asserts the etcd key `/microservices/kratos-naming` is gone after shutdown. It skips gracefully when docker is unavailable.
+Needs a real etcd. `check.sh` starts `docker-compose.yml`, runs the example, requires a zero exit, and asserts the etcd key `/microservices/kratos-naming` is gone after shutdown. It skips gracefully when docker is unavailable.

@@ -39,7 +39,6 @@ import (
 	"dubbo.apache.org/dubbo-go/v3/server"
 	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/cloud/smoke"
-	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	StarterDubbo "go-spring.org/starter-dubbo"
 	greet "go-spring.org/starter-dubbo/examples/discovery-zookeeper/idl/proto"
@@ -52,28 +51,10 @@ const (
 	group = "naming"
 )
 
-// smokeClient is the starter's *client.Client, captured when the container
-// wires the bean below. smoke.Main starts the check before wiring completes, so
-// dialClient waits for it. Exporting the bean as a Rooter is what makes an
-// otherwise uninjected bean get built at all.
-var smokeClient *client.Client
-
-type clientRef struct{}
-
-func dialClient() *client.Client {
-	smoke.Until(func() bool { return smokeClient != nil }, 30*time.Second, "starter client bean to be wired")
-	return smokeClient
-}
-
 func init() {
 	// The starter registers no service: the Server bean named after the entry
 	// registers the example's.
 	gs.Provide(func(asm *StarterDubbo.Assembly) StarterDubbo.Server { return &apiServer{asm: asm} }).Name("naming")
-
-	gs.Provide(func(cli *client.Client) *clientRef {
-		smokeClient = cli
-		return &clientRef{}
-	}).As[gs.Rooter]()
 }
 
 // apiServer registers this example's services on a server built by
@@ -111,21 +92,20 @@ func (p *GreetProvider) Greet(_ context.Context, req *greet.GreetRequest) (*gree
 }
 
 func main() {
-	smoke.Main(func() {
-		runTest()
-	}, "Follow the README commands in another terminal.")
+	smoke.Run(runTest, "Follow the README commands in another terminal.")
 }
 
 // runTest discovers the service through ZooKeeper and asserts a real call. The
 // consumer never names the server's address: client.WithClientRegistry gives it
 // the registry, and NewGreetService resolves greet.GreetService in the group
 // the provider registered under.
-func runTest() {
-	ctx := log.RootFields()
-	// Wiring constructs the client bean; smoke.Main starts this check just before
-	// that, so wait for it to appear. The client is built on the instance, so
-	// the file's registry and consumer defaults apply.
-	svc, err := greet.NewGreetService(dialClient(), client.WithGroup(group))
+//
+// It is given the starter's client bean, built on the instance so the
+// file's registry and consumer defaults apply to it.
+func runTest(ctx context.Context, ts *struct {
+	Client *client.Client `autowire:""`
+}) {
+	svc, err := greet.NewGreetService(ts.Client, client.WithGroup(group))
 	if err != nil {
 		smoke.Fail("resolve greet.GreetService from ZooKeeper: %v", err)
 	}
@@ -142,5 +122,4 @@ func runTest() {
 		smoke.Fail("discovered greeting: got %q want %q", rsp.Greeting, want)
 	}
 	fmt.Println("discovered call:", rsp.Greeting)
-
 }

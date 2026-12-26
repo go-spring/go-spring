@@ -34,10 +34,12 @@
 //     the default resilience+fault taxonomy is not enough; custom labels land in
 //     [Result.Buckets].
 //
-// The legacy [Run] entry point stays a one-liner for closed-loop loads; the
-// [Runner] builder is the full-featured path. It is example-grade tooling, not
-// production code: each example-load main wires one starter-specific [Op] and
-// hands it to [Run] or [New]().Driver(...).Run(...).
+// Every run goes through the [Runner] builder, [New]().Driver(...).Run(...),
+// so a run always has a place to register its assertions before it starts:
+// a run with no assertions has nothing to fail on, and [Result.Passed] is
+// true. It is example-grade tooling, not production code: each example-load
+// main wires one starter-specific [Op], asserts on the result and acts on
+// the verdict itself, since the harness never ends the process.
 package loadtest
 
 import (
@@ -56,12 +58,6 @@ import (
 // The context passed to it is the run's context: tagged as load-test traffic,
 // bounded by the run duration, and cancelled when the run stops.
 type Op func(ctx context.Context) error
-
-// Config controls a legacy closed-loop [Run].
-type Config struct {
-	Concurrency int           // number of worker goroutines
-	Duration    time.Duration // how long to drive load before stopping
-}
 
 // Error-bucket labels produced by [DefaultClassify]. A custom [Classify] may
 // return these or any other label; all labels land in [Result.Buckets] and
@@ -151,18 +147,6 @@ func DefaultClassify(err error) string {
 	default:
 		return BucketOther
 	}
-}
-
-// Run drives op as a closed-loop load across cfg.Concurrency workers for
-// cfg.Duration, then returns the aggregate [Result]. It is the legacy
-// one-liner; for open-loop, ramp, assertions or a custom driver use [New]().
-// Each op's context is tagged as load-test traffic (see [Runner.Propagator])
-// so downstream clients can recognise the synthetic load.
-func Run(ctx context.Context, cfg Config, op Op) *Result {
-	return New().
-		Driver(ClosedLoop{Concurrency: cfg.Concurrency}).
-		Duration(cfg.Duration).
-		Run(ctx, op)
 }
 
 // Print writes a human-readable report (driver, throughput, latency

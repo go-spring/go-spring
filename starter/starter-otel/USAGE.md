@@ -364,6 +364,11 @@ cd starter/starter-otel/examples/basic && ./check.sh
 
 ### 4.2 Verify spans land in a collector (real export drill)
 
+The runnable backend stacks live in
+[examples/observability-stack/](examples/observability-stack/): one emitter
+app is driven against Jaeger + Prometheus + Loki directly, an OTel Collector
+fan-out, Grafana LGTM (Tempo/Prometheus/Loki) and Elasticsearch/Kibana.
+
 Run an OTLP-collector that prints to console, point the app's trace exporter at it, generate
 traffic, observe spans:
 

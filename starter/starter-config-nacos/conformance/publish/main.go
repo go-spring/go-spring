@@ -27,6 +27,7 @@ import (
 	"github.com/nacos-group/nacos-sdk-go/v2/clients"
 	"github.com/nacos-group/nacos-sdk-go/v2/common/constant"
 	"github.com/nacos-group/nacos-sdk-go/v2/vo"
+	"go-spring.org/cloud/smoke"
 )
 
 func main() {
@@ -60,32 +61,23 @@ func main() {
 		fmt.Fprintln(os.Stderr, "client:", err)
 		os.Exit(1)
 	}
-	var ok bool
 	switch {
 	case len(args) == 2 && args[0] == "delete":
-		ok, err = untilConnected(func() (bool, error) {
+		ok := untilConnected("delete config", func() (bool, error) {
 			return cli.DeleteConfig(vo.ConfigParam{
 				DataId: args[1],
 				Group:  "DEFAULT_GROUP",
 			})
 		})
-		if err != nil {
-			fmt.Fprintln(os.Stderr, "delete:", err)
-			os.Exit(1)
-		}
 		fmt.Println("deleted:", ok)
 	case len(args) == 2:
-		ok, err = untilConnected(func() (bool, error) {
+		ok := untilConnected("publish config", func() (bool, error) {
 			return cli.PublishConfig(vo.ConfigParam{
 				DataId:  args[0],
 				Group:   "DEFAULT_GROUP",
 				Content: args[1],
 			})
 		})
-		if err != nil {
-			fmt.Fprintln(os.Stderr, "publish:", err)
-			os.Exit(1)
-		}
 		fmt.Println("published:", ok)
 	default:
 		fmt.Fprintln(os.Stderr, "usage: publish [--namespace <id>] <dataId> <content> | delete [--namespace <id>] <dataId>")
@@ -97,13 +89,12 @@ func main() {
 // gRPC client is created asynchronously: right after NewConfigClient returns,
 // a call fails with "client not connected, current status:STARTING", which
 // conformance/check.sh hits when it publishes as soon as Nacos accepts HTTP.
-func untilConnected(op func() (bool, error)) (bool, error) {
-	deadline := time.Now().Add(20 * time.Second)
-	for {
-		ok, err := op()
-		if err == nil || !time.Now().Before(deadline) {
-			return ok, err
-		}
-		time.Sleep(200 * time.Millisecond)
-	}
+func untilConnected(what string, op func() (bool, error)) bool {
+	var ok bool
+	smoke.Retry(func() error {
+		var err error
+		ok, err = op()
+		return err
+	}, 20*time.Second, what)
+	return ok
 }

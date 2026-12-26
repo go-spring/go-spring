@@ -23,11 +23,14 @@ import (
 	"time"
 
 	"go-spring.org/cloud/smoke"
-	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	StarterMail "go-spring.org/starter-mail"
 )
 
+// Package main is starter-mail's basic example: send one email through the
+// wired mailer and verify delivery through MailHog's HTTP API. Advanced topics
+// live in sibling examples: ../observability and ../governance.
+//
 // Service wires a single named mailer. Adding a second mailer would be a pure
 // config change plus another autowire field — no code edit to the starter.
 type Service struct {
@@ -36,16 +39,16 @@ type Service struct {
 
 func main() {
 	// `s` is not referenced by any other bean, so register it as a root object.
-	svrBean := gs.Provide(&Service{}).As[gs.Rooter]()
+	gs.Provide(&Service{}).As[gs.Rooter]()
 
-	smoke.Main(func() {
-		time.Sleep(time.Millisecond * 500)
-		runTest(svrBean.Interface().(*Service))
-	}, "Follow the README commands in another terminal.")
+	smoke.Run(runTest, "Follow the README commands in another terminal.")
 }
 
-func runTest(s *Service) {
-	ctx, cancel := context.WithTimeout(log.RootFields(), 10*time.Second)
+func runTest(ctx context.Context, ts *struct {
+	Service *Service `autowire:""`
+}) {
+	s := ts.Service
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 
 	// Send one HTML email with a plain-text alternative, an attachment, and
@@ -73,8 +76,6 @@ func runTest(s *Service) {
 	if total < 1 {
 		smoke.Fail("expected at least one delivered message, got %d", total)
 	}
-
-	verifyObservability()
 }
 
 // mailhogMessageCount reads the MailHog inbox through its v2 API and returns the

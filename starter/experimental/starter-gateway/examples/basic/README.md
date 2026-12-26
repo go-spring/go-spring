@@ -6,6 +6,7 @@ API gateway proxying and filters with starter-gateway.
 
 - **Reverse Proxy**: Forwards requests to backend upstream services
 - **Request Filter**: `addRequestHeader` filter injects the `X-From` header
+- **Lua Filter**: the `admin` route runs `scripts/guard.lua`, which denies the request unless it carries `X-Token: sesame`
 - **End-to-End Verification**: Starts an embedded backend and verifies the full proxy + filter pipeline
 
 ## Manual Testing

@@ -251,7 +251,7 @@ bean 型 token(从注入的 `Wrappers` map 解析,不走注册表):
 | Token | 行为 |
 |-------|------|
 | `jwt-auth(beanName)` | 同名 `FilterWrapper` bean 优先(调其 `Wrap`);否则按名查 `security.TokenValidator` bean,由网关包上必选的 Bearer 认证(缺失 → 401 裸 challenge;被拒 → 401 `invalid_token`;已验证身份挂到网关侧 context)。恰好一个非空参数。未知名字 → 编译错误并列出两种可接受形态。 |
-| `lua(beanName)` | 同一接缝,接 starter-lua-filter 的 Filter。 |
+| `lua(beanName)` | 同一接缝,接 `luafilter.New(script)` 构建的 `luafilter.Filter`(本模块里的纯库)。 |
 
 扩展点:
 

@@ -14,26 +14,19 @@
  * limitations under the License.
  */
 
-// Command example is starter-gorm-clickhouse's example: GORM AutoMigrate +
-// CRUD + batch insert, plus discovery, outbound rate-limit governance,
-// actuator health probes, and OTel always on with "otel" profile export to
-// Jaeger.
+// Package main is starter-gorm-clickhouse's basic example: GORM AutoMigrate,
+// CRUD and a batch insert against ClickHouse. Discovery, governance and
+// observability each live in their own sibling example.
 package main
 
 import (
-	"errors"
+	"context"
 	"fmt"
-	"net/http"
-	"time"
 
-	"go-spring.org/cloud/governance/dataplane/outbound/chain"
 	"go-spring.org/cloud/smoke"
-	"go-spring.org/cloud/smoke/telemetry"
 	"go-spring.org/spring/gs"
-	_ "go-spring.org/starter-actuator"
 	gormcore "go-spring.org/starter-gorm"
 	_ "go-spring.org/starter-gorm-clickhouse"
-	_ "go-spring.org/starter-otel"
 )
 
 type KV struct {
@@ -45,24 +38,19 @@ type KV struct {
 func (KV) TableName() string { return "kv" }
 
 type Service struct {
-	DB          *gormcore.DB `autowire:"primary"`
-	DiscoveryDB *gormcore.DB `autowire:"discovery"`
+	DB *gormcore.DB `autowire:"primary"`
 }
 
 func main() {
-	svrBean := gs.Provide(&Service{}).As[gs.Rooter]()
+	gs.Provide(&Service{}).As[gs.Rooter]()
 
-	smoke.Main(func() {
-		time.Sleep(500 * time.Millisecond)
-		runTest(svrBean.Interface().(*Service))
-	}, "curl http://127.0.0.1:9370/readyz")
+	smoke.Run(runTest, "the CRUD smoke runs once on startup and exits.")
 }
 
-func runTest(s *Service) {
-	clickhouseCRUD(s.DB)
-	discoveryAndGovernance(s.DiscoveryDB)
-	health()
-	observability()
+func runTest(ctx context.Context, ts *struct {
+	Service *Service `autowire:""`
+}) {
+	clickhouseCRUD(ts.Service.DB)
 }
 
 func clickhouseCRUD(db *gormcore.DB) {
@@ -110,47 +98,4 @@ func clickhouseCRUD(db *gormcore.DB) {
 		smoke.Fail("unexpected row count: %d", count)
 	}
 	fmt.Printf("gorm-clickhouse: version=%s count=%d (AutoMigrate/CRUD/Batch OK)\n", version, count)
-}
-
-func discoveryAndGovernance(db *gormcore.DB) {
-	var discVersion string
-	if err := db.Raw("SELECT version()").Scan(&discVersion).Error; err != nil {
-		smoke.Fail("discovery query: %v", err)
-	}
-	if discVersion == "" {
-		smoke.Fail("discovery empty version")
-	}
-	fmt.Printf("discovery: clickhouse resolved via backend -> version=%s\n", discVersion)
-
-	var admitted, rejected int
-	for range 15 {
-		var one int
-		err := db.Raw("SELECT 1").Scan(&one).Error
-		switch {
-		case err == nil:
-			admitted++
-		case errors.Is(err, chain.ErrRateLimited):
-			rejected++
-		default:
-			smoke.Fail("governance SELECT 1: %v", err)
-		}
-	}
-	if rejected == 0 {
-		smoke.Fail("rate limit ineffective: admitted=%d rejected=%d", admitted, rejected)
-	}
-	fmt.Printf("governance: rate limit admitted=%d rejected=%d\n", admitted+1, rejected)
-}
-
-func health() {
-	const base = "http://127.0.0.1:9370"
-	smoke.Get(base + "/health").AssertStatus(http.StatusOK)
-	smoke.Get(base + "/readyz").AssertStatus(http.StatusOK)
-	smoke.Get(base + "/startupz").AssertStatus(http.StatusOK)
-	fmt.Println("health: actuator probes UP (gorm health.Indicator aggregated)")
-}
-
-func observability() {
-	if err := telemetry.Verify("http://127.0.0.1:9370/metrics", "go_goroutine_count", "gorm-clickhouse-example"); err != nil {
-		smoke.Fail("%v", err)
-	}
 }

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Load test for starter-gorm-postgres. Spins up Postgres via docker-compose,
 # runs the example-load binary against it, and lets it self-exit after the load
-# window. Toggle fault.* in conf/app.properties to inject failures.
+# window.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"
 source "$(git rev-parse --show-toplevel)/scripts/smoke/lib.sh"

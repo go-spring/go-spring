@@ -16,36 +16,40 @@
 
 // Command example is starter-gateway's example: config-driven proxying and
 // filtering, plus the framework capabilities every starter composes the same
-// way (actuator health on :9370, OTel always on with "otel" profile export to
-// Jaeger).
+// way (actuator health on :9370, OTel always on with stdout traces and
+// Prometheus metrics).
 package main
 
 import (
+	"context"
 	"fmt"
 	"net"
 	"net/http"
-	"time"
 
 	"go-spring.org/cloud/smoke"
 	"go-spring.org/cloud/smoke/telemetry"
+	"go-spring.org/spring/gs"
 	_ "go-spring.org/starter-actuator"
-	_ "go-spring.org/starter-gateway"
+	gateway "go-spring.org/starter-gateway"
+	"go-spring.org/starter-gateway/luafilter"
 	_ "go-spring.org/starter-otel"
 )
 
-const (
-	backendAddr  = "127.0.0.1:19000"
-	gatewayBase  = "http://127.0.0.1:9440"
-	actuatorBase = "http://127.0.0.1:9370"
-)
+const backendAddr = "127.0.0.1:19000"
+
+func init() {
+	// The Lua filter is a plain library: the app builds it from a script and
+	// exports it as the FilterWrapper bean the "admin" route names in
+	// filters=lua(guard). Destroy closes the filter's Lua VMs on shutdown.
+	gs.Provide(func() (*luafilter.Filter, error) {
+		return luafilter.New("./scripts/guard.lua")
+	}).As[gateway.FilterWrapper]().Name("guard").Destroy((*luafilter.Filter).Close)
+}
 
 func main() {
 	startBackend()
 
-	smoke.Main(func() {
-		smoke.WaitReady(gatewayBase, 5*time.Second)
-		runTest()
-	}, "curl -i http://127.0.0.1:9440/api/echo")
+	smoke.Run(runTest, "curl -i http://127.0.0.1:9440/api/echo")
 }
 
 // startBackend runs a tiny HTTP upstream that reports the path it received and
@@ -62,40 +66,55 @@ func startBackend() {
 	go func() { _ = http.Serve(ln, mux) }()
 }
 
-func runTest() {
-	gatewayRoutes()
-	health()
-	observability()
+func runTest(ctx context.Context, ts *struct {
+	GatewayAddr  string `value:"${spring.gateway.server.addr}"`
+	ActuatorAddr string `value:"${spring.actuator.addr}"`
+}) {
+	gatewayRoutes("http://" + ts.GatewayAddr)
+	health("http://" + ts.ActuatorAddr)
+	observability("http://" + ts.ActuatorAddr)
 }
 
-func gatewayRoutes() {
+func gatewayRoutes(gatewayBase string) {
 	// Route under /api/** strips /api and injects X-From before forwarding.
-	resp := do(http.MethodGet, "/api/echo")
+	resp := do(gatewayBase, http.MethodGet, "/api/echo")
 	if resp.Status != http.StatusOK || resp.Body != "path=/echo from=gw" {
 		smoke.Fail("api route: status=%d body=%q", resp.Status, resp.Body)
 	}
 
 	// Unmatched path gets a clean 404 from the gateway itself.
-	if resp = do(http.MethodGet, "/nope"); resp.Status != http.StatusNotFound {
+	if resp = do(gatewayBase, http.MethodGet, "/nope"); resp.Status != http.StatusNotFound {
 		smoke.Fail("unmatched route: expected 404, got %d", resp.Status)
 	}
-	fmt.Println("gateway: /api/** routed (prefix stripped, X-From injected) and /nope 404 OK")
+	// The "admin" route runs the "guard" Lua filter first. Without the token the
+	// script denies the request, which never reaches the upstream; with it the
+	// request is proxied and carries the header the script set.
+	if resp = do(gatewayBase, http.MethodGet, "/admin"); resp.Status != http.StatusForbidden || resp.Body != "forbidden: bad token" {
+		smoke.Fail("admin without token: status=%d body=%q", resp.Status, resp.Body)
+	}
+	req, _ := http.NewRequest(http.MethodGet, gatewayBase+"/admin", nil)
+	req.Header.Set("X-Token", "sesame")
+	if resp = smoke.Do(req); resp.Status != http.StatusOK || resp.Body != "path=/admin from=" ||
+		resp.Header.Get("X-Lua-Filter") != "guard" {
+		smoke.Fail("admin with token: status=%d hdr=%q body=%q", resp.Status, resp.Header.Get("X-Lua-Filter"), resp.Body)
+	}
+	fmt.Println("gateway: /api/** routed (prefix stripped, X-From injected), /nope 404 and /admin guarded by the lua filter OK")
 }
 
-func health() {
+func health(actuatorBase string) {
 	smoke.Get(actuatorBase + "/readyz").AssertStatus(http.StatusOK)
 	smoke.Get(actuatorBase + "/health").AssertStatus(http.StatusOK)
 	fmt.Println("health: actuator probes UP on :9370")
 }
 
-func observability() {
+func observability(actuatorBase string) {
 	if err := telemetry.Verify(actuatorBase+"/metrics", "go_goroutine_count", "gateway-example"); err != nil {
 		smoke.Fail("%v", err)
 	}
 }
 
 // do sends a body-less request to the gateway and returns its answer.
-func do(method, path string) smoke.Resp {
+func do(gatewayBase, method, path string) smoke.Resp {
 	req, _ := http.NewRequest(method, gatewayBase+path, nil)
 	return smoke.Do(req)
 }

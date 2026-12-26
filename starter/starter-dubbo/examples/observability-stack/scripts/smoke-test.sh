@@ -8,16 +8,9 @@
 # provider, calls it, and prints the echoed value), then tears everything down.
 # Skipped gracefully when docker is unavailable.
 #
-# The app is the same for every backend "stack"; pick one by name:
-#
-#   scripts/smoke-test.sh               # 1-classic: Prometheus + Jaeger + Loki (direct, no collector)
-#   scripts/smoke-test.sh 2-collector   # OTel Collector fan-out -> Jaeger/Prometheus/Loki
-#   scripts/smoke-test.sh 3-lgtm        # OTel Collector -> Tempo/Prometheus/Loki (+correlation)
-#   scripts/smoke-test.sh 5-elastic     # OTel Collector -> Elasticsearch/Kibana
-#
-# Only which container owns :4317 / scrapes :9090 / tails ./logs changes —
-# that is the point of the example: instrumentation stays put, the backend is
-# pluggable.
+# This example uses one direct backend stack (Prometheus + Jaeger + Loki). The
+# alternative multi-backend stacks (OTel Collector fan-out, LGTM, Elastic) are
+# now maintained in starter-otel/examples/observability-stack.
 #
 # Verification is "endpoint + liveness" (not "data landed"): we assert the
 # provider's /metrics endpoint serves dubbo metrics, the RPC round-trips, the
@@ -29,48 +22,29 @@ set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 source "$(git rev-parse --show-toplevel)/scripts/smoke/lib.sh"
 
-STACK="${1:-1-classic}"
-if [ "${STACK}" = "1-classic" ]; then
-    smoke_require_docker
-else
-    STACK_DIR="${PWD}/stacks/${STACK}"
-    if [ ! -f "${STACK_DIR}/docker-compose.yml" ]; then
-        echo "unknown stack '${STACK}'. available: 1-classic $(ls -1 stacks | tr '\n' ' ')"
-        exit 2
-    fi
-    smoke_require_docker -f "${STACK_DIR}/docker-compose.yml" -p "starter-dubbo-observability-stack-${STACK}"
-fi
-echo "=== observability smoke test: stack '${STACK}' ==="
+smoke_require_docker
+echo "=== observability smoke test ==="
 
 provider_pid=""
 provider_bin=""
+consumer_bin=""
 smoke_cleanup() {
     rm -f "${SMOKE_OUT:-}"
     [ -n "${provider_pid}" ] && kill "${provider_pid}" 2>/dev/null || true
     [ -n "${provider_bin}" ] && rm -rf "$(dirname "${provider_bin}")" 2>/dev/null || true
+    [ -n "${consumer_bin}" ] && rm -rf "$(dirname "${consumer_bin}")" 2>/dev/null || true
     rm -rf ./logs 2>/dev/null || true
     [ -z "${SMOKE_COMPOSE_DOWN:-}" ] || compose down -v >/dev/null 2>&1 || true
 }
 
-# Create the log dir up front so Promtail's / the collector's bind-mount
-# attaches to a host-created directory (not one docker fabricates as root).
+# Create the log dir up front so Promtail's bind-mount attaches to a
+# host-created directory (not one docker fabricates as root).
 mkdir -p ./logs
 
 compose up -d
 
-# Wait for etcd (registry) and the OTLP ingress (Jaeger in 1-classic, the
-# collector in the other stacks). Loki is best-effort: Promtail buffers, and
-# log delivery is not asserted here. Elasticsearch is slow to warm up and the
-# collector depends on it being healthy, so the elastic stack gets a longer
-# runway before the OTLP ingress can accept.
-otlp_tries=30
-if [ "${STACK}" = "5-elastic" ]; then
-    echo "waiting for Elasticsearch to warm up (this can take a minute)..."
-    smoke_wait_tcp 127.0.0.1 9200 120
-    otlp_tries=120
-fi
+# Wait for etcd (registry) and the OTLP ingress (Jaeger directly owns :4317).
 smoke_wait_tcp 127.0.0.1 2379
-smoke_wait_tcp 127.0.0.1 4317 "${otlp_tries}" || { echo "OTLP ingress (:4317) not ready"; exit 1; }
 
 # Start the provider; it registers into etcd, serves Triple on :20000 and
 # exposes Prometheus metrics on :9090. Build to a temp binary and run it
@@ -78,7 +52,7 @@ smoke_wait_tcp 127.0.0.1 4317 "${otlp_tries}" || { echo "OTLP ingress (:4317) no
 # killed.
 provider_bin="$(mktemp -d)/provider"
 go build -o "${provider_bin}" ./provider
-"${provider_bin}" &
+"${provider_bin}" >./logs/provider.out 2>&1 &
 provider_pid=$!
 smoke_wait_tcp 127.0.0.1 20000
 smoke_wait_tcp 127.0.0.1 9090  || { echo "provider metrics port not ready"; exit 1; }
@@ -99,11 +73,19 @@ fi
 # needs no env-var overrides. The consumer makes one canonical call plus a
 # batch of further calls, so the observability backends receive real volume
 # (many spans, climbing counters, several log lines) rather than a single
-# sample. Capture stdout to assert on the echoed value — the consumer runs via
-# gs.Run, which exits 0 even if wiring fails, so the exit code alone is not a
-# reliable smoke signal.
+# sample. Capture stdout to assert on the echoed value. Built to a temp
+# binary like the provider — "go run" now and then reports the SIGTERM the
+# consumer sends itself as a failure. Its exit code is checked too.
 consumer_out="$(mktemp)"
-go run ./consumer 2>&1 | tee "${consumer_out}" || true
+consumer_bin="$(mktemp -d)/consumer"
+go build -o "${consumer_bin}" ./consumer
+rc=0
+"${consumer_bin}" 2>&1 | tee "${consumer_out}" || rc=$?
+if [ "${rc}" -ne 0 ]; then
+    echo "FAIL: consumer exited with code ${rc}"
+    rm -f "${consumer_out}"
+    exit 1
+fi
 
 # Assertion 2: the RPC round-tripped.
 if ! grep -q "Response from discovered provider: Hello, Dubbo-Go!" "${consumer_out}"; then
@@ -132,11 +114,9 @@ else
     echo "WARNING: curl not found — skipping request-volume assertion"
 fi
 
-# Assertion 4: the stack's backends are still up (none crashed).
-if compose ps --status exited -q 2>/dev/null | grep -q .; then
-    echo "FAIL: an observability backend container exited"
-    compose ps
-    exit 1
-fi
-echo "OK: stack '${STACK}' backends are up"
-echo "smoke test passed (stack: ${STACK})"
+# Assertion: logs are written and spans are exported to stdout.
+sleep 6
+ls ./logs/*.log >/dev/null 2>&1 || { echo "FAIL: logs dir holds no log file"; exit 1; }
+grep -q 'Greet' ./logs/provider.out || { echo "FAIL: provider stdout holds no trace span"; exit 1; }
+echo "OK: logs written to ./logs and traces exported to stdout"
+echo "smoke test passed"

@@ -18,10 +18,12 @@ package StarterGormMySQL
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/go-sql-driver/mysql"
 	"go-spring.org/cloud/actuator/health"
 	"go-spring.org/cloud/discovery"
 	"go-spring.org/cloud/governance/capability/ratelimit"
@@ -169,6 +171,58 @@ func mustLbManager(t *testing.T) *loadbalance.Manager {
 // TestBuildDiscoverySpec pins the discovery wiring: the client is seeded with a
 // live endpoint and armed with a per-endpoint opener, so gormcore can route each
 // governed round to the peer that round picked.
+// tlsRegistered reports whether the driver would find the TLS config called
+// name when it opens a connection. ParseDSN only stores the name; the lookup
+// happens when a connector is built.
+func tlsRegistered(name string) bool {
+	cfg, err := mysql.ParseDSN("tcp(127.0.0.1:3306)/?tls=" + name)
+	if err != nil {
+		return false
+	}
+	_, err = mysql.NewConnector(cfg)
+	return err == nil
+}
+
+// TestBuildTLSRegistration pins where build registers its TLS config: a spec
+// hands exactly one closer to the DB, which removes the entry, and a build
+// that fails after the config was built leaves no entry behind.
+func TestBuildTLSRegistration(t *testing.T) {
+	ctr := testCenter(t)
+	ctr.Directory = discovery.NewManager(map[string]discovery.Discovery{
+		"default": discovery.NewStaticDiscovery(discovery.Endpoint{Addr: "10.0.0.7:3306", Healthy: true}),
+	})
+	c := Config{User: "u", Password: "p", DB: "test"}
+	c.ServiceName = "mysql-cluster"
+	c.Discovery = "default"
+	c.TLS.Enabled = true
+
+	spec, err := build(context.Background(), c, ctr)
+	assert.Error(t, err).Nil("discovery build with TLS")
+	name := fmt.Sprintf("gstls_%d", tlsSeq.Load())
+	assert.That(t, tlsRegistered(name)).Equal(true)
+	assert.Number(t, len(spec.Closers)).Equal(1)
+	db, err := spec.OpenEndpoint("10.0.0.8:3306")
+	assert.Error(t, err).Nil("open endpoint while the config is registered")
+	_ = db.Close()
+	for _, closeFn := range spec.Closers {
+		closeFn()
+	}
+	assert.That(t, tlsRegistered(name)).Equal(false)
+
+	// Parsing the seed DSN is the one step after the registration that can
+	// fail. A seed address the DSN grammar cannot hold makes it fail; the
+	// registration must be undone. A fresh runtime: one service maps to one client.
+	ctr = testCenter(t)
+	ctr.Directory = discovery.NewManager(map[string]discovery.Discovery{
+		"default": discovery.NewStaticDiscovery(discovery.Endpoint{Addr: "a@b", Healthy: true}),
+	})
+	c.Discovery = "default"
+	_, err = build(context.Background(), c, ctr)
+	assert.Error(t, err).NotNil()
+	assert.String(t, err.Error()).Contains("parse seed DSN")
+	assert.That(t, tlsRegistered(fmt.Sprintf("gstls_%d", tlsSeq.Load()))).Equal(false)
+}
+
 func TestBuildDiscoverySpec(t *testing.T) {
 	ctr := testCenter(t)
 	ctr.Directory = discovery.NewManager(map[string]discovery.Discovery{

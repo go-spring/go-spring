@@ -1,29 +1,22 @@
 # starter-elasticsearch Example
 
-Elasticsearch client with starter-elasticsearch.
+Basic usage of starter-elasticsearch: connect to Elasticsearch, run HealthCheck
+and Index/Get/Search against the `docs` instance.
 
-## Features
-
-- **Cluster Connectivity**: Verify ES cluster connection via HealthCheck
-- **Index Operations**: Create index, write document, query document
-
-> Requires a running Elasticsearch service. `check.sh` starts ES via docker compose.
+> Requires a running Elasticsearch service. `check.sh` starts Elasticsearch via
+> docker compose.
 
 ## Manual Testing
 
 Start Elasticsearch first:
 ```bash
-# Start ES
 docker compose up -d
-
-# Run example (manual mode, keep running)
 cd starter/starter-elasticsearch/examples/basic
-go run . -manual
+go run .
 ```
 
-When it starts, the example prints the manual-mode banner and keeps running. While it runs, `curl http://127.0.0.1:9370/readyz` checks readiness. Without `-manual`, the self-test runs automatically, prints `SMOKE OK` when it passes, and exits.
-
-The service keeps running. Press `Ctrl+C` to exit.
+Without `-manual` the self-test runs automatically, prints `SMOKE OK` when it
+passes, and exits.
 
 ## Smoke Test
 
@@ -31,4 +24,6 @@ The service keeps running. Press `Ctrl+C` to exit.
 ./check.sh
 ```
 
-`check.sh` starts Elasticsearch via docker compose, runs the example and verifies operations, exit code 0 means pass.
+`check.sh` starts Elasticsearch via docker compose and runs the
+Index/Get/Search smoke. Sibling examples cover the other topics: `../discovery`,
+`../driver`, `../governance`, `../observability` and `../load`.

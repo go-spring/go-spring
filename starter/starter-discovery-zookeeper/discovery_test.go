@@ -17,6 +17,7 @@
 package StarterDiscoveryZookeeper
 
 import (
+	"context"
 	"encoding/json"
 	"testing"
 
@@ -67,7 +68,7 @@ func TestValuesToEndpoints(t *testing.T) {
 		// A malformed payload is skipped, not fatal to the snapshot.
 		"orders-bad": []byte("not-json"),
 	}
-	eps := valuesToEndpoints(newTestObserver(), vals)
+	eps := valuesToEndpoints(context.Background(), newTestObserver(), vals)
 
 	// Sorted by address, malformed entry dropped.
 	assert.That(t, len(eps)).Equal(2)
@@ -88,7 +89,7 @@ func TestValuesToEndpoints(t *testing.T) {
 func TestValuesToEndpointsDrainEncoding(t *testing.T) {
 	// The drain signal (weight omitted from the payload) reconstructs as 0 —
 	// the endpoint stays in the snapshot but load-balance picking excludes it.
-	eps := valuesToEndpoints(newTestObserver(), map[string][]byte{
+	eps := valuesToEndpoints(context.Background(), newTestObserver(), map[string][]byte{
 		"a": mustPayload(t, instanceValue{ServiceName: "orders", Addr: "10.0.0.1:8080", Weight: 0}),
 	})
 	assert.That(t, len(eps)).Equal(1)
@@ -102,7 +103,7 @@ func TestValuesToEndpointsScheme(t *testing.T) {
 	}
 	// The adapter restores the scheme onto each endpoint; narrowing is the
 	// consumer's job (Schema at construction, FilterByMetadata per read).
-	eps := valuesToEndpoints(newTestObserver(), vals)
+	eps := valuesToEndpoints(context.Background(), newTestObserver(), vals)
 	assert.That(t, len(eps)).Equal(2)
 	schemes := map[string]string{}
 	for _, e := range eps {

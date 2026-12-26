@@ -18,14 +18,14 @@
 // starters (config, discovery, lock): the ONE definition of how a REST config
 // and a clientset are obtained — in-cluster when no kubeconfig is given,
 // otherwise from the named file — together with the one seam every consumer
-// needs around that client: [UseGoSpringLogging], which routes client-go/klog
-// into the gs log pipeline.
+// needs around that client: client-go's klog output is routed into the gs log
+// pipeline at package init.
 //
-// It is a COMPONENT starter, not a leaf one: it registers no bean and importing
-// it is inert (it declares one log tag at package init, which produces no
-// output). A capability starter embeds [Settings] anonymously in its own config
-// block, calls [NewClientset] and [UseGoSpringLogging] from its own constructor,
-// and keeps owning its client.
+// It is a COMPONENT starter, not a leaf one: it registers no bean and starts no
+// goroutine; importing it only declares one log tag and installs the klog
+// bridge, neither of which produces output on its own. A capability starter
+// embeds [Settings] anonymously in its own config block, calls [NewClientset]
+// from its own constructor, and keeps owning its client.
 //
 // There is deliberately no probe helper: [NewClientset] does not dial, and the
 // first real API call is the reachability check — it also covers RBAC, which a

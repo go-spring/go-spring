@@ -9,11 +9,7 @@ set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"
 source "$(git rev-parse --show-toplevel)/scripts/smoke/lib.sh"
 smoke_run_go_example 40
-
-if ! grep -q "SMOKE OK" "${SMOKE_OUT}"; then
-    echo "ERROR: the example exited before reaching its final assertion" >&2
-    exit 1
-fi
+grep -qE '\|\|msg=|\[INFO\]|\[DEBUG\]' "${SMOKE_OUT}" || { echo "ERROR: no log line in output" >&2; exit 1; }
 
 for port in 18131; do
     if (exec 3<>"/dev/tcp/127.0.0.1/${port}") 2>/dev/null; then

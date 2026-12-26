@@ -216,9 +216,7 @@ func watchLoop(ctx context.Context, cli vaultClient, cs configSource,
 				log.String("trace_id", randutil.Hex(16)),
 				log.String("fingerprint", fpNew[:8]))...)
 			log.Info(rctx, starterTag, "vault secret changed, triggering refresh")
-			err := conf.Refresh(rctx, func(ctx context.Context) error {
-				return gs.RefreshProperties(ctx)
-			})
+			err := conf.Refresh(rctx, gs.RefreshProperties)
 			tracker.Triggered(cs.display, err)
 		}
 	}

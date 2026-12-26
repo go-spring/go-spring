@@ -26,6 +26,7 @@
 package gs_arg
 
 import (
+	"context"
 	"fmt"
 	"reflect"
 
@@ -58,7 +59,7 @@ func Tag(tag string) gs.Arg {
 // - For primitive types (int, string), it binds from configuration.
 // - For structs/interfaces, it wires dependencies from the container.
 // It returns an error if the type is neither bindable nor injectable.
-func (arg TagArg) GetArgValue(ctx gs.ArgContext, t reflect.Type) (reflect.Value, error) {
+func (arg TagArg) GetArgValue(ctx context.Context, a gs.ArgContext, t reflect.Type) (reflect.Value, error) {
 
 	// A Lazy-typed parameter receives its slot: the addressable argument value
 	// [Wire] fills with the handle and records for resolution after wiring. The
@@ -68,7 +69,7 @@ func (arg TagArg) GetArgValue(ctx gs.ArgContext, t reflect.Type) (reflect.Value,
 	// otherwise be bound from configuration.
 	if gs_lazy.IsLazy(t) {
 		v := reflect.New(t).Elem()
-		if err := ctx.Wire(v, arg.Tag); err != nil {
+		if err := a.Wire(ctx, v, arg.Tag); err != nil {
 			return reflect.Value{}, ArgErr(err, arg)
 		}
 		return v, nil
@@ -80,7 +81,7 @@ func (arg TagArg) GetArgValue(ctx gs.ArgContext, t reflect.Type) (reflect.Value,
 			arg.Tag = "${ROOT}"
 		}
 		v := reflect.New(t).Elem()
-		if err := ctx.Bind(v, arg.Tag); err != nil {
+		if err := a.Bind(ctx, v, arg.Tag); err != nil {
 			return reflect.Value{}, ArgErr(err, arg)
 		}
 		return v, nil
@@ -90,7 +91,7 @@ func (arg TagArg) GetArgValue(ctx gs.ArgContext, t reflect.Type) (reflect.Value,
 	// names the type and the tag, so it is returned as it is.
 	if typeutil.IsBeanInjectionTarget(t) {
 		v := reflect.New(t).Elem()
-		if err := ctx.Wire(v, arg.Tag); err != nil {
+		if err := a.Wire(ctx, v, arg.Tag); err != nil {
 			return reflect.Value{}, err
 		}
 		return v, nil
@@ -119,7 +120,7 @@ func Index(n int, arg gs.Arg) gs.Arg {
 // GetArgValue for IndexArg should never be called directly.
 // IndexArg is resolved by ArgList when assembling the function’s
 // argument list. If called, it panics to indicate incorrect usage.
-func (arg IndexArg) GetArgValue(ctx gs.ArgContext, t reflect.Type) (reflect.Value, error) {
+func (arg IndexArg) GetArgValue(ctx context.Context, a gs.ArgContext, t reflect.Type) (reflect.Value, error) {
 	panic(errutil.ErrUnimplementedMethod)
 }
 
@@ -151,7 +152,7 @@ func checkAssignable(v reflect.Value, t reflect.Type) (reflect.Value, error) {
 // GetArgValue returns the fixed value wrapped by ValueArg.
 // If the value is nil, it returns the zero value of the target type.
 // If the value’s type is not assignable to the target type, it returns an error.
-func (arg ValueArg) GetArgValue(ctx gs.ArgContext, t reflect.Type) (reflect.Value, error) {
+func (arg ValueArg) GetArgValue(ctx context.Context, a gs.ArgContext, t reflect.Type) (reflect.Value, error) {
 	if arg.v == nil {
 		return reflect.Zero(t), nil
 	}
@@ -250,7 +251,7 @@ func NewArgList(fnType reflect.Type, args []gs.Arg) (*ArgList, error) {
 
 // get resolves all arguments in the ArgList using the provided ArgContext.
 // It returns a slice of reflect.Value ready for invocation of the target function.
-func (r *ArgList) get(ctx gs.ArgContext) ([]reflect.Value, error) {
+func (r *ArgList) get(ctx context.Context, a gs.ArgContext) ([]reflect.Value, error) {
 
 	fnType := r.fnType
 	numIn := fnType.NumIn()
@@ -268,7 +269,7 @@ func (r *ArgList) get(ctx gs.ArgContext) ([]reflect.Value, error) {
 			t = fnType.In(idx)
 		}
 
-		v, err := arg.GetArgValue(ctx, t)
+		v, err := arg.GetArgValue(ctx, a, t)
 		if err != nil {
 			return nil, gs.WrapInjectErr("", err, "argument %d", idx)
 		}
@@ -317,20 +318,12 @@ func NewCallable(fn any, args []gs.Arg) (*Callable, error) {
 }
 
 // Call resolves all arguments and invokes the underlying function.
-func (r *Callable) Call(ctx gs.ArgContext) ([]reflect.Value, error) {
-	ret, err := r.argList.get(ctx)
+func (r *Callable) Call(ctx context.Context, a gs.ArgContext) ([]reflect.Value, error) {
+	ret, err := r.argList.get(ctx, a)
 	if err != nil {
 		return nil, err
 	}
 	return reflect.ValueOf(r.fn).Call(ret), nil
-}
-
-// Validate resolves every argument (running the same dependency and binding
-// checks as [Call]) without invoking the function. It is what lets the
-// container verify a wiring graph without constructing beans.
-func (r *Callable) Validate(ctx gs.ArgContext) error {
-	_, err := r.argList.get(ctx)
-	return err
 }
 
 // BindArg represents a bound function ready to be executed conditionally.
@@ -392,11 +385,11 @@ func (arg *BindArg) Condition(conditions ...gs.Condition) *BindArg {
 // GetArgValue executes the function if all conditions are met and returns the result.
 // It returns an invalid [reflect.Value] if conditions are not met. It also propagates
 // errors from the function or condition checks.
-func (arg *BindArg) GetArgValue(ctx gs.ArgContext, t reflect.Type) (reflect.Value, error) {
+func (arg *BindArg) GetArgValue(ctx context.Context, a gs.ArgContext, t reflect.Type) (reflect.Value, error) {
 
 	// Evaluate all conditions.
 	for _, c := range arg.conditions {
-		ok, err := ctx.Check(c)
+		ok, err := a.Check(ctx, c)
 		if err != nil {
 			return reflect.Value{}, ArgErr(err, arg)
 		} else if !ok {
@@ -405,7 +398,7 @@ func (arg *BindArg) GetArgValue(ctx gs.ArgContext, t reflect.Type) (reflect.Valu
 	}
 
 	// Execute the function.
-	out, err := arg.r.Call(ctx)
+	out, err := arg.r.Call(ctx, a)
 	if err != nil {
 		return reflect.Value{}, ArgErr(err, arg)
 	}

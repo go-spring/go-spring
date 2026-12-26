@@ -17,6 +17,8 @@
 package StarterGRPCServer
 
 import (
+	"context"
+
 	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/log"
 	"go-spring.org/spring/conf"
@@ -35,8 +37,8 @@ func init() {
 
 	// One server bean per configured entry, built by the [Server] bean of
 	// the same name.
-	gs.Module(gs.OnProperty("spring.grpc"), func(provider gs.BeanProvider, storage flatten.Storage) error {
-		return conf.BindEach(storage, "${spring.grpc:=}", func(name string, config Config) error {
+	gs.Module(gs.OnProperty("spring.grpc"), func(ctx context.Context, provider gs.BeanProvider, storage flatten.Storage) error {
+		return conf.BindEach(storage, "${spring.grpc}", func(name string, config Config) error {
 			provider.Provide(newServer,
 				gs.IndexArg(1, gs.ValueArg(name)),
 				gs.IndexArg(2, gs.ValueArg(config)),
