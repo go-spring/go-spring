@@ -1,0 +1,25 @@
+starter/DESIGN.md
+  s_016ebcc99f713b::t_12fcc434b6749c 313-319
+starter/DESIGN_CN.md
+  s_016ebcc99f713b::t_2fe794b19bc721 218-221
+starter/starter-lock-k8s/config.go
+  s_016ebcc99f713b::t_ec4b9f4e4897c5 28-31
+starter/starter-lock-memory/config.go
+  s_016ebcc99f713b::t_d552b293b38fde 23-27
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "19f09d67320b048272dd09df697ff1749d6791a6",
+  "prompts": {},
+  "sessions": {
+    "s_016ebcc99f713b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "69d0367e-dd09-4a48-8241-e8437f9bf86a",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
