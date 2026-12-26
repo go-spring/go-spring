@@ -1,0 +1,27 @@
+starter/starter-rabbitmq/consumer/README.md
+  s_626aee7ea6d8ec::t_d1431e078af130 43
+starter/starter-rabbitmq/consumer/README_CN.md
+  s_626aee7ea6d8ec::t_5872257d1b55a6 41
+starter/starter-rabbitmq/consumer/USAGE.md
+  s_626aee7ea6d8ec::t_f747b8092267ff 32-38
+starter/starter-rabbitmq/consumer/USAGE_CN.md
+  s_626aee7ea6d8ec::t_226c76520068ca 29-32
+starter/starter-rabbitmq/consumer/consumer.go
+  s_626aee7ea6d8ec::t_3f50eef4578cf5 106-111,147-150
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "a818d20c26000003090f513d04cd0568415c0e3d",
+  "prompts": {},
+  "sessions": {
+    "s_626aee7ea6d8ec": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "86dc2065-f46b-41fa-96c5-aa9f208b507f",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
