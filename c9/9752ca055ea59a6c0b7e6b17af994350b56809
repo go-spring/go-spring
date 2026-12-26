@@ -1,0 +1,21 @@
+starter/experimental/starter-session-redis/starter.go
+  s_f0aa207e60ba7d::t_2f5de3b6ec333b 38-39,42,44
+starter/experimental/starter-swagger/ui.go
+  s_f0aa207e60ba7d::t_2e45612213d9f3 61
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "c99752ca055ea59a6c0b7e6b17af994350b56809",
+  "prompts": {},
+  "sessions": {
+    "s_f0aa207e60ba7d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "748f2a34-39f6-4010-803a-dc5e2ecda54d",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
