@@ -1,0 +1,79 @@
+starter/starter-iotdb/README.md
+  s_67c4db34728462::t_8ac54c72337cea 103,105,112,122-125,142-147,158
+starter/starter-iotdb/README_CN.md
+  s_67c4db34728462::t_9e0b5c66459eef 95,97,104,113-115,129-132,140-141
+starter/starter-iotdb/USAGE.md
+  s_67c4db34728462::t_43ecdca974a271 28,130,211-212,226-232,265,305-307,329,342,350-352,386-391,398-399,446-449,482-484
+starter/starter-iotdb/USAGE_CN.md
+  s_67c4db34728462::t_a44183157d3e7d 23,124,198,209-213,240,290,303,311-313,344-347,394-395,425-427
+starter/starter-iotdb/client.go
+  s_67c4db34728462::t_803ab4f25ccff5 31,47,84,104-106,130-132,150-156,195-203,207,209-211
+starter/starter-iotdb/client_test.go
+  s_67c4db34728462::t_1945f810c20192 44,57,59-61,203,243,260,332
+starter/starter-iotdb/config.go
+  s_67c4db34728462::t_1e77ac12ed5ed2 25,55,58-59,61,63,65,126-131,140-144,146,169,172,183,208-209,223-224
+starter/starter-iotdb/config_test.go
+  s_67c4db34728462::t_625402583298b4 23,38,57,92,114,122,130,138,146,158,160,165,167,172,174,179,181-183,187,189,247,281
+starter/starter-iotdb/driver.go
+  s_67c4db34728462::t_e69b86a85be392 61-63,68,74,82-83,86-87,105-110,131-132
+starter/starter-iotdb/driver_test.go
+  s_67c4db34728462::t_4eaac00111851c 70,93-103
+starter/starter-iotdb/examples/basic/README.md
+  s_67c4db34728462::t_210f44db108fa4 71
+starter/starter-iotdb/examples/basic/README_CN.md
+  s_67c4db34728462::t_62cf0c48d972f9 66
+starter/starter-iotdb/examples/basic/conf/app.properties
+  s_67c4db34728462::t_35901b7b8c5b71 11
+starter/starter-iotdb/examples/basic/main.go
+  s_67c4db34728462::t_bcc1abcffd340b 152-153,160-161,163
+starter/starter-iotdb/examples/discovery/main.go
+  s_67c4db34728462::t_a738c7e41aadc1 75-76,84,90
+starter/starter-iotdb/examples/driver/main.go
+  s_67c4db34728462::t_8cf4c8d922c6e6 95-96,104,110
+starter/starter-iotdb/examples/governance/conf/app.properties
+  s_67c4db34728462::t_f30b2f4522adaf 8
+starter/starter-iotdb/examples/governance/main.go
+  s_67c4db34728462::t_ef430109a80d55 62,64
+starter/starter-iotdb/examples/load/conf/app.properties
+  s_67c4db34728462::t_541e4ae17077b4 6
+starter/starter-iotdb/examples/load/main.go
+  s_67c4db34728462::t_c18ac752114106 83,85
+starter/starter-iotdb/examples/observability/main.go
+  s_67c4db34728462::t_056ce895b305cc 78-79,87,93
+starter/starter-iotdb/go.mod
+  s_67c4db34728462::t_3a1dfe43e438c6 5-6,9-10
+starter/starter-iotdb/observe.go
+  s_67c4db34728462::t_39fee6e48b89d9 28,63-78,81
+starter/starter-iotdb/observe_test.go
+  s_67c4db34728462::t_566c0d70da8120 25,64-78
+starter/starter-iotdb/rows.go
+  s_67c4db34728462::t_6f0b99e58ef2f5 1-81
+starter/starter-iotdb/rows_test.go
+  s_67c4db34728462::t_65bcf23b7515b4 1-143
+starter/starter-iotdb/schema.json
+  s_67c4db34728462::t_c0f7a5dc6abeef 44,57,93,95-96,99-110,122-123,168-172
+starter/starter-iotdb/session.go
+  s_67c4db34728462::t_53a4f18dc8eea2 38,43-62,74
+starter/starter-iotdb/starter.go
+  s_67c4db34728462::t_54cbf4392d8c56 80-81,117-126
+starter/starter-iotdb/table.go
+  s_67c4db34728462::t_52d40b9eec9801 78,82-86
+starter/starter-iotdb/tree.go
+  s_67c4db34728462::t_966d36d981e66f 93,97-101
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "abc300b1acac56effb26b14d93b796f4201d16d4",
+  "prompts": {},
+  "sessions": {
+    "s_67c4db34728462": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c4178607-1ab7-4481-a671-3837a5ea118f",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
