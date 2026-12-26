@@ -1,0 +1,43 @@
+spring/conf/README.md
+  s_f0aa207e60ba7d::t_e365fa381c8aff 295-307
+spring/conf/README_CN.md
+  s_f0aa207e60ba7d::t_13e0e65dab687b 278
+starter/experimental/starter-gateway/README.md
+  s_f0aa207e60ba7d::t_450fc36a0e1f0d 14-18,144-147
+starter/experimental/starter-gateway/README_CN.md
+  s_f0aa207e60ba7d::t_8ed226b4049c7a 12-14,127-128
+starter/experimental/starter-gateway/USAGE.md
+  s_f0aa207e60ba7d::t_b2d8e5645f4718 156,171-172,209,229,298-302,308,316,321-328,330-331,333-334,354-357,376
+starter/experimental/starter-gateway/USAGE_CN.md
+  s_f0aa207e60ba7d::t_ee6fa34e11d1ba 153,167,204,224,292-294,298-299,304,309-317,320-321,341-343,362
+starter/experimental/starter-gateway/compile.go
+  s_f0aa207e60ba7d::t_cc73bc8e98e375 56-58,71-74,80-81,100-103,105-108,117-118,140,145-147,152-153,157,164-174,178-179,259-262,265-271,273-275,277-279,282-286,291,293-299,301-317,319-329,331-335,337-349
+starter/experimental/starter-gateway/compile_test.go
+  s_f0aa207e60ba7d::t_826539a0795069 28,51-57,59-66,74,77,80-81,89-138
+starter/experimental/starter-gateway/metrics.go
+  s_f0aa207e60ba7d::t_45f5741f7f642f 47,87,172-174,176-180,183
+starter/experimental/starter-gateway/proxy.go
+  s_f0aa207e60ba7d::t_69ba16e7b39864 78,81,84-85,87-89
+starter/experimental/starter-gateway/route.go
+  s_f0aa207e60ba7d::t_904338f8ab7cbd 25-29
+starter/experimental/starter-gateway/server.go
+  s_f0aa207e60ba7d::t_a706e75b174fbc 72-74
+starter/experimental/starter-gateway/starter.go
+  s_f0aa207e60ba7d::t_b6e9abed1b9dca 35-36
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "a724f02d166b6bcf08e2f17f8f704330a65f3ae5",
+  "prompts": {},
+  "sessions": {
+    "s_f0aa207e60ba7d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "748f2a34-39f6-4010-803a-dc5e2ecda54d",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
