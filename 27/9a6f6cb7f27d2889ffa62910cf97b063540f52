@@ -1,0 +1,29 @@
+cloud/smoke/smoke.go
+  s_016ebcc99f713b::t_c4419e2c4c92d4 119
+spring/gs/app.go
+  s_016ebcc99f713b::t_9254f3fcee14e7 33,127-140
+spring/gs/app_test.go
+  s_016ebcc99f713b::t_67ecbcb11ce5ad 25,331-350
+spring/gs/internal/gs_conf/cmd.go
+  s_016ebcc99f713b::t_bb03500a6ac53e 32-33,35,43-45,48,50,65,74,78,82,89
+spring/gs/internal/gs_conf/cmd_test.go
+  s_016ebcc99f713b::t_01e61957dec0dd 26,30,33,39,42,48,56,62,74,79,85,94,100,111,119,129,139
+spring/gs/internal/gs_conf/conf.go
+  s_016ebcc99f713b::t_b85f660d12556b 85
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "279a6f6cb7f27d2889ffa62910cf97b063540f52",
+  "prompts": {},
+  "sessions": {
+    "s_016ebcc99f713b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "69d0367e-dd09-4a48-8241-e8437f9bf86a",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
