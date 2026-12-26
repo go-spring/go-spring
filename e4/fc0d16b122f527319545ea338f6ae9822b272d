@@ -1,0 +1,105 @@
+CODING_GUIDELINES.md
+  s_626aee7ea6d8ec::t_e429957ad51bf5 239
+CODING_GUIDELINES_CN.md
+  s_626aee7ea6d8ec::t_d7a72b01f5edd6 227
+layout/internal/api/server/goframe-tcpsvr/server.go
+  s_626aee7ea6d8ec::t_d4dbfd561aac66 39-40,42
+starter/experimental/starter-transaction-at-gorm/examples/basic/main.go
+  s_626aee7ea6d8ec::t_1a0b26b66b1d1b 229-230
+starter/experimental/starter-webhook/examples/basic/main.go
+  s_626aee7ea6d8ec::t_a27b98732c2305 74
+starter/experimental/starter-xxljob/executor.go
+  s_626aee7ea6d8ec::t_623d40bc93b822 69-72,93-95,212
+starter/experimental/starter-xxljob/executor_test.go
+  s_626aee7ea6d8ec::t_bbf3b0f2c35a76 57
+starter/starter-config-etcd/examples/basic/main.go
+  s_626aee7ea6d8ec::t_8b48035adadcf1 68,72,81
+starter/starter-config-nacos/examples/basic/main.go
+  s_626aee7ea6d8ec::t_2c633d98433bcc 82,87-88
+starter/starter-discovery-etcd/registry.go
+  s_626aee7ea6d8ec::t_fc7b3932fbbe63 56,131,136,275
+starter/starter-discovery-etcd/registry_test.go
+  s_626aee7ea6d8ec::t_2683e372d1e88d 152,473
+starter/starter-discovery-etcd/starter.go
+  s_626aee7ea6d8ec::t_3a154e2a971f06 198
+starter/starter-go-zero/rest/examples/middleware/main.go
+  s_626aee7ea6d8ec::t_aae77e9f9c966f 117,123,127,135-136
+starter/starter-goframe/grpc/examples/basic/main.go
+  s_626aee7ea6d8ec::t_7a63072444ac39 112,121,131
+starter/starter-governance-consul/examples/basic/main.go
+  s_626aee7ea6d8ec::t_6358c71950f5a1 62,72-73,85,98,109
+starter/starter-governance-consul/starter.go
+  s_626aee7ea6d8ec::t_1a81193335f1f0 102,180,186,235
+starter/starter-governance-etcd/examples/basic/main.go
+  s_626aee7ea6d8ec::t_438ddf846b3294 62,72-73,85,98,109,118
+starter/starter-governance-etcd/starter.go
+  s_626aee7ea6d8ec::t_ccb8207ce3d9ce 285
+starter/starter-governance-k8s/examples/basic/main.go
+  s_626aee7ea6d8ec::t_5bb89456ebb801 70,80-81,93,106,117,122
+starter/starter-governance-k8s/starter.go
+  s_626aee7ea6d8ec::t_24d9749048171a 229
+starter/starter-governance-nacos/examples/basic/main.go
+  s_626aee7ea6d8ec::t_8b8a0203ffe451 63,73-74,86,99,112,121
+starter/starter-governance-nacos/starter.go
+  s_626aee7ea6d8ec::t_9863748a10b672 277
+starter/starter-http-client/driver.go
+  s_626aee7ea6d8ec::t_34a45ff085964d 83
+starter/starter-http-client/httpx/httpx.go
+  s_626aee7ea6d8ec::t_1164638a2b0228 166-172,221,241
+starter/starter-kratos/grpc/examples/observability/main.go
+  s_626aee7ea6d8ec::t_47fef3caf25951 172
+starter/starter-kratos/http/examples/observability/main.go
+  s_626aee7ea6d8ec::t_82390522434f81 153
+starter/starter-lock-consul/lock.go
+  s_626aee7ea6d8ec::t_3c395ecedd4a23 57,88,140,172,239,248
+starter/starter-lock-consul/lock_test.go
+  s_626aee7ea6d8ec::t_b80380c9eaef90 66,77,88
+starter/starter-lock-etcd/lock.go
+  s_626aee7ea6d8ec::t_67b7f0d396acfd 41,87,108,127,192,213
+starter/starter-lock-etcd/lock_test.go
+  s_626aee7ea6d8ec::t_2753e0dacfe7d8 50,66
+starter/starter-lock-k8s/examples/basic/main.go
+  s_626aee7ea6d8ec::t_5f4cd6effb5d77 91,93,100,119
+starter/starter-lock-k8s/lock.go
+  s_626aee7ea6d8ec::t_cbc01bb8605392 50,70,76,81,127
+starter/starter-lock-k8s/lock_test.go
+  s_626aee7ea6d8ec::t_758c3275541c43 37,126
+starter/starter-lock-redis/lock.go
+  s_626aee7ea6d8ec::t_fda142cfdc016d 128,152,295,309,323
+starter/starter-lock-redis/lock_test.go
+  s_626aee7ea6d8ec::t_197e0072422797 110
+starter/starter-mqtt/common/assembly.go
+  s_626aee7ea6d8ec::t_116a5ca34c07c6 124
+starter/starter-mqtt/consumer/consumer.go
+  s_626aee7ea6d8ec::t_a6f94f87f29c6e 94-96,101,103,154,167,191,193,221,326,340,389-390,396,406-407,410,434-437
+starter/starter-mqtt/consumer/driver.go
+  s_626aee7ea6d8ec::t_a1c18c20ab6e43 91
+starter/starter-nats/examples/basic/main.go
+  s_626aee7ea6d8ec::t_c2f00cb5763f48 92,110
+starter/starter-nats/examples/observability/main.go
+  s_626aee7ea6d8ec::t_1dd86fe1d07465 96,114
+starter/starter-otel/examples/basic/main.go
+  s_626aee7ea6d8ec::t_6b2f092666a555 99
+starter/starter-otel/examples/observability-stack/main.go
+  s_626aee7ea6d8ec::t_1e7f69059aad8a 59
+starter/starter-rocketmq/consumer/consumer.go
+  s_626aee7ea6d8ec::t_7f15c638b61faf 124-127,151-153,157
+starter/starter-rocketmq/consumer/consumer_test.go
+  s_626aee7ea6d8ec::t_50d583b7f0b007 23,25,27,33,94-180
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "e4fc0d16b122f527319545ea338f6ae9822b272d",
+  "prompts": {},
+  "sessions": {
+    "s_626aee7ea6d8ec": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "86dc2065-f46b-41fa-96c5-aa9f208b507f",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
