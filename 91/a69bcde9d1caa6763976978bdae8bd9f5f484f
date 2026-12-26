@@ -1,0 +1,127 @@
+go.work
+  s_43660b94d5d431::t_38864c33b99c8b 212-218
+starter/README.md
+  s_43660b94d5d431::t_136647e1a218e2 111
+starter/README_CN.md
+  s_43660b94d5d431::t_61160a48949a27 100
+starter/starter-gorm-postgresql/README.md
+  s_43660b94d5d431::t_10c73241606c70 1,5,11,16,19,27,36
+starter/starter-gorm-postgresql/README_CN.md
+  s_43660b94d5d431::t_38ad4b779f39bd 1,7,13,18,23,31,40
+starter/starter-gorm-postgresql/USAGE.md
+  s_43660b94d5d431::t_37dd167bb2fdef 1,41,58,74,95,112,132,143,159,213
+starter/starter-gorm-postgresql/USAGE_CN.md
+  s_43660b94d5d431::t_9a7aa65ea638d0 1,40,57,73,94,111,131,142,158,208
+starter/starter-gorm-postgresql/config.go
+  s_43660b94d5d431::t_c832126910e8ba 17
+starter/starter-gorm-postgresql/config_test.go
+  s_43660b94d5d431::t_1d17902f54ee5f 17
+starter/starter-gorm-postgresql/driver.go
+  s_43660b94d5d431::t_af9c2f033d5812 17
+starter/starter-gorm-postgresql/examples/basic/README.md
+  s_43660b94d5d431::t_8d0d5ee8a39a27 1,3,14
+starter/starter-gorm-postgresql/examples/basic/README_CN.md
+  s_43660b94d5d431::t_9a25c10587db70 1,3,13
+starter/starter-gorm-postgresql/examples/basic/check.sh
+  s_43660b94d5d431::t_16fa5ec33d258a 3,11
+starter/starter-gorm-postgresql/examples/basic/conf/app.properties
+  s_43660b94d5d431::t_82a91f098b7c02 1
+starter/starter-gorm-postgresql/examples/basic/docker-compose.yml
+  s_43660b94d5d431::t_e3a3ed09c33bad 4
+starter/starter-gorm-postgresql/examples/basic/go.mod
+  s_43660b94d5d431::t_5077a8296aaf9d 1,9,57
+starter/starter-gorm-postgresql/examples/basic/main.go
+  s_43660b94d5d431::t_845637f6620573 17,29,98
+starter/starter-gorm-postgresql/examples/discovery/README.md
+  s_43660b94d5d431::t_9df1d261e1596d 1
+starter/starter-gorm-postgresql/examples/discovery/README_CN.md
+  s_43660b94d5d431::t_cfc3f4c16ba6d7 1
+starter/starter-gorm-postgresql/examples/discovery/check.sh
+  s_43660b94d5d431::t_3e17856a5a6b11 3,12
+starter/starter-gorm-postgresql/examples/discovery/conf/app.properties
+  s_43660b94d5d431::t_d50cfd3d2b94b3 4
+starter/starter-gorm-postgresql/examples/discovery/docker-compose.yml
+  s_43660b94d5d431::t_c38aa42c55a3a1 4
+starter/starter-gorm-postgresql/examples/discovery/go.mod
+  s_43660b94d5d431::t_f902f68f6782f0 1,9,57
+starter/starter-gorm-postgresql/examples/discovery/main.go
+  s_43660b94d5d431::t_422a945b730485 17,33
+starter/starter-gorm-postgresql/examples/driver/README.md
+  s_43660b94d5d431::t_9ebe64e79a9862 1
+starter/starter-gorm-postgresql/examples/driver/README_CN.md
+  s_43660b94d5d431::t_1da8b79f73a80b 1
+starter/starter-gorm-postgresql/examples/driver/check.sh
+  s_43660b94d5d431::t_206af1985e1bed 3,12
+starter/starter-gorm-postgresql/examples/driver/conf/app.properties
+  s_43660b94d5d431::t_2db5af8efeb310 1
+starter/starter-gorm-postgresql/examples/driver/docker-compose.yml
+  s_43660b94d5d431::t_dc9da0dcaceb82 4
+starter/starter-gorm-postgresql/examples/driver/go.mod
+  s_43660b94d5d431::t_54ef0bcde10bf2 1,10,86
+starter/starter-gorm-postgresql/examples/driver/main.go
+  s_43660b94d5d431::t_108ee76456d3d2 18,31,63,66-67,79
+starter/starter-gorm-postgresql/examples/governance/README.md
+  s_43660b94d5d431::t_111162192427f6 1
+starter/starter-gorm-postgresql/examples/governance/README_CN.md
+  s_43660b94d5d431::t_768d4c3dcd666b 1
+starter/starter-gorm-postgresql/examples/governance/check.sh
+  s_43660b94d5d431::t_d3f26372260050 3,13
+starter/starter-gorm-postgresql/examples/governance/conf/app.properties
+  s_43660b94d5d431::t_c9c2841690de5b 1
+starter/starter-gorm-postgresql/examples/governance/docker-compose.yml
+  s_43660b94d5d431::t_5353cd52ee47ee 4
+starter/starter-gorm-postgresql/examples/governance/go.mod
+  s_43660b94d5d431::t_487af2587e01b0 1
+starter/starter-gorm-postgresql/examples/governance/main.go
+  s_43660b94d5d431::t_c9e4a03bb0c079 17,33
+starter/starter-gorm-postgresql/examples/load/README.md
+  s_43660b94d5d431::t_31b0788621973f 1,3
+starter/starter-gorm-postgresql/examples/load/check.sh
+  s_43660b94d5d431::t_3da79fd5dd403b 2
+starter/starter-gorm-postgresql/examples/load/conf/app.properties
+  s_43660b94d5d431::t_c4d0a5c7894f26 1
+starter/starter-gorm-postgresql/examples/load/docker-compose.yml
+  s_43660b94d5d431::t_8794ceb3a0256e 4
+starter/starter-gorm-postgresql/examples/load/go.mod
+  s_43660b94d5d431::t_e1c139850fe9f8 1
+starter/starter-gorm-postgresql/examples/load/main.go
+  s_43660b94d5d431::t_77cfab2b90bca6 17,33
+starter/starter-gorm-postgresql/examples/observability/README.md
+  s_43660b94d5d431::t_2f1cf1fe1b0677 1
+starter/starter-gorm-postgresql/examples/observability/README_CN.md
+  s_43660b94d5d431::t_29690276f3dbcd 1
+starter/starter-gorm-postgresql/examples/observability/check.sh
+  s_43660b94d5d431::t_05f64766fb241f 3,12
+starter/starter-gorm-postgresql/examples/observability/conf/app.properties
+  s_43660b94d5d431::t_c0a0f52e8f6253 1,15
+starter/starter-gorm-postgresql/examples/observability/docker-compose.yml
+  s_43660b94d5d431::t_d7e1b5d90b4f85 1-14
+starter/starter-gorm-postgresql/examples/observability/go.mod
+  s_43660b94d5d431::t_7ca35f202df1f3 1,10,86
+starter/starter-gorm-postgresql/examples/observability/main.go
+  s_43660b94d5d431::t_3e8929a601bf0d 35,71
+starter/starter-gorm-postgresql/go.mod
+  s_43660b94d5d431::t_5a9866bf7f11e4 1
+starter/starter-gorm-postgresql/starter.go
+  s_43660b94d5d431::t_c5762d118c3557 17-18,24,52,56,58,60,69,72,88-89,129,137,145,150,169,172,178,187,193-194,205,209
+starter/starter-gorm-postgresql/starter_test.go
+  s_43660b94d5d431::t_18c449b0d98df4 17
+starter/starter-gorm/health.go
+  s_43660b94d5d431::t_f37675b7564282 46
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "91a69bcde9d1caa6763976978bdae8bd9f5f484f",
+  "prompts": {},
+  "sessions": {
+    "s_43660b94d5d431": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b0031069-3c66-49bf-9881-4d3bff59992a",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
