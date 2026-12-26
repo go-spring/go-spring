@@ -1,0 +1,21 @@
+starter/starter-discovery-etcd/registry.go
+  s_016ebcc99f713b::t_196759b60661b1 181-185,435-440
+starter/starter-discovery-etcd/registry_test.go
+  s_016ebcc99f713b::t_5ad16ed9b1c275 108-130
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "b6e1f9f60ba4cd915b91a68e42565f3d3b410ff7",
+  "prompts": {},
+  "sessions": {
+    "s_016ebcc99f713b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "69d0367e-dd09-4a48-8241-e8437f9bf86a",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
