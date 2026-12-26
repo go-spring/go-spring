@@ -1,0 +1,49 @@
+starter/experimental/starter-milvus/USAGE.md
+  s_626aee7ea6d8ec::t_7627b195266256 165-166,171-175,201-204
+starter/experimental/starter-milvus/USAGE_CN.md
+  s_626aee7ea6d8ec::t_7a3ecbf3f311ea 162,167-168,170-171,193-195
+starter/experimental/starter-milvus/client.go
+  s_626aee7ea6d8ec::t_6aa8d8b55bd0cf 48-53,90-93,95-106,108-109,111,117,121-122,127-131
+starter/experimental/starter-milvus/health.go
+  s_626aee7ea6d8ec::t_a09f141ebd0ba0 22-27,29
+starter/experimental/starter-milvus/starter.go
+  s_626aee7ea6d8ec::t_84df55b1c7cc32 90-91
+starter/starter-elasticsearch/USAGE.md
+  s_626aee7ea6d8ec::t_54f53b5d0c3814 181-186
+starter/starter-elasticsearch/USAGE_CN.md
+  s_626aee7ea6d8ec::t_d9633fcef78f2b 185-188
+starter/starter-elasticsearch/client.go
+  s_626aee7ea6d8ec::t_6b47d3d0e34162 38,89-94,154-159,179-190,198,206-230
+starter/starter-elasticsearch/client_test.go
+  s_626aee7ea6d8ec::t_a1a5d725f3b836 26,39-43,106-134
+starter/starter-elasticsearch/driver.go
+  s_626aee7ea6d8ec::t_3cf7c8fda12bfa 26,34-57,142
+starter/starter-elasticsearch/health.go
+  s_626aee7ea6d8ec::t_d5fa1b4c297573 28-31,33
+starter/starter-s3/USAGE.md
+  s_626aee7ea6d8ec::t_852c191af731b1 236-240,351
+starter/starter-s3/USAGE_CN.md
+  s_626aee7ea6d8ec::t_22eb5305c78d67 217-220,321
+starter/starter-s3/client.go
+  s_626aee7ea6d8ec::t_980a74daef2938 73-77,149-153,167-177,179,234-236
+starter/starter-s3/driver.go
+  s_626aee7ea6d8ec::t_a395a99537ecd9 27,90-102,107
+starter/starter-s3/s3_test.go
+  s_626aee7ea6d8ec::t_3f230462311447 78-81,87-89,91
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "6921010a720b781f16e750afc521d59dd215bfd2",
+  "prompts": {},
+  "sessions": {
+    "s_626aee7ea6d8ec": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "86dc2065-f46b-41fa-96c5-aa9f208b507f",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
