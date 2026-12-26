@@ -1,0 +1,289 @@
+cloud/experimental/session/examples/basic/go.mod
+  s_84ccfeec4c2811::t_3bbe44532b4f93 9,43
+cloud/experimental/session/examples/basic/main.go
+  s_84ccfeec4c2811::t_49d77deb4c62fd 43
+cloud/security/README.md
+  s_84ccfeec4c2811::t_c31099baa1c859 59,173,176
+cloud/security/README_CN.md
+  s_84ccfeec4c2811::t_6d697cdda861d3 53,154,156
+go.work
+  s_84ccfeec4c2811::t_fb0667a6b076fc 43-46,241,252-258,359
+layout/conf/app.properties
+  s_84ccfeec4c2811::t_6162866d439276 35
+scripts/check-observability.sh
+  s_84ccfeec4c2811::t_82e4ddf94e64dd 403,759,774,784,914
+scripts/release-go-modules.sh
+  s_84ccfeec4c2811::t_98eb9db3f7f77a 62
+skills/gs/tools/new-starter.md
+  s_84ccfeec4c2811::t_67db2880c58da3 13
+starter/DESIGN.md
+  s_84ccfeec4c2811::t_ffdffbbfa17fa1 51,119,1174
+starter/DESIGN_CN.md
+  s_84ccfeec4c2811::t_dbefaad998e354 37,77,763
+starter/README.md
+  s_84ccfeec4c2811::t_d136db86873d9e 32,45,85
+starter/README_CN.md
+  s_84ccfeec4c2811::t_a551e2df8cdc79 28,41,76
+starter/experimental/starter-oauth2-authorization-server/examples/basic/README.md
+  s_84ccfeec4c2811::t_e5034fff42662c 11
+starter/experimental/starter-oauth2-authorization-server/examples/basic/README_CN.md
+  s_84ccfeec4c2811::t_69596d21937d26 10
+starter/experimental/starter-oauth2-authorization-server/examples/basic/go.mod
+  s_84ccfeec4c2811::t_2b0cecad21d550 10,45
+starter/experimental/starter-oauth2-client/README.md
+  s_84ccfeec4c2811::t_2daf05bb5503d8 46
+starter/experimental/starter-oauth2-client/README_CN.md
+  s_84ccfeec4c2811::t_258e71edeea063 30
+starter/experimental/starter-oauth2-client/examples/basic/go.mod
+  s_84ccfeec4c2811::t_f5e5ccde1a42ce 67,79
+starter/experimental/starter-oauth2-client/examples/governance/go.mod
+  s_84ccfeec4c2811::t_0db06c26147c1a 67,79
+starter/experimental/starter-oauth2-client/examples/observability/go.mod
+  s_84ccfeec4c2811::t_75ae3b452300f4 67,79
+starter/experimental/starter-oauth2-resourceserver/README.md
+  s_84ccfeec4c2811::t_a2961030b83069 141
+starter/experimental/starter-oauth2-resourceserver/README_CN.md
+  s_84ccfeec4c2811::t_29ff4f86ca1b17 127
+starter/experimental/starter-oauth2-resourceserver/examples/basic/conf/app.properties
+  s_84ccfeec4c2811::t_1cc7faae0ea647 1
+starter/experimental/starter-oauth2-resourceserver/examples/basic/go.mod
+  s_84ccfeec4c2811::t_efb8410bb0a195 10,46
+starter/experimental/starter-oauth2-resourceserver/examples/basic/main.go
+  s_84ccfeec4c2811::t_b4abe7649b658d 30
+starter/experimental/starter-session-redis/examples/basic/driver.go
+  s_84ccfeec4c2811::t_58b207e1f41454 25
+starter/experimental/starter-session-redis/examples/basic/main.go
+  s_84ccfeec4c2811::t_2e947e530363cd 30
+starter/experimental/starter-swagger/examples/basic/conf/app.properties
+  s_84ccfeec4c2811::t_813a0b299719db 1
+starter/experimental/starter-swagger/examples/basic/main.go
+  s_84ccfeec4c2811::t_de21f3352881a5 27
+starter/starter-bigcache/USAGE.md
+  s_84ccfeec4c2811::t_99d2f684c5430e 37
+starter/starter-bigcache/USAGE_CN.md
+  s_84ccfeec4c2811::t_c4c90908707114 32
+starter/starter-bigcache/examples/basic/httpsvr.go
+  s_84ccfeec4c2811::t_e4be5c90c38033 21
+starter/starter-grpc/client/examples/basic/README.md
+  s_84ccfeec4c2811::t_23387978cab23f 1,4
+starter/starter-grpc/client/examples/basic/README_CN.md
+  s_84ccfeec4c2811::t_2dd67fed9cdd3d 1,4
+starter/starter-grpc/client/examples/basic/go.mod
+  s_84ccfeec4c2811::t_421ddabf2dbc8e 1
+starter/starter-grpc/client/examples/discovery/README.md
+  s_84ccfeec4c2811::t_4c31362acf034f 1
+starter/starter-grpc/client/examples/discovery/README_CN.md
+  s_84ccfeec4c2811::t_e2395980e6e858 1
+starter/starter-grpc/client/examples/discovery/go.mod
+  s_84ccfeec4c2811::t_1321c217ee1645 1
+starter/starter-grpc/client/examples/governance/README.md
+  s_84ccfeec4c2811::t_47070e1bfb3910 1
+starter/starter-grpc/client/examples/governance/README_CN.md
+  s_84ccfeec4c2811::t_0e369b4bd79921 1
+starter/starter-grpc/client/examples/governance/go.mod
+  s_84ccfeec4c2811::t_160daaa4d6d770 1
+starter/starter-grpc/go.mod
+  s_84ccfeec4c2811::t_efeb195b384ce6 1,25,45-47
+starter/starter-grpc/server/README.md
+  s_84ccfeec4c2811::t_64cfa06d9ab5fa 1,8
+starter/starter-grpc/server/README_CN.md
+  s_84ccfeec4c2811::t_994bb73c153b64 1,7
+starter/starter-grpc/server/examples/basic/README.md
+  s_84ccfeec4c2811::t_17bd07bc7ac36a 1,38
+starter/starter-grpc/server/examples/basic/README_CN.md
+  s_84ccfeec4c2811::t_2dadb10e3441ce 1,35
+starter/starter-grpc/server/examples/basic/check.sh
+  s_84ccfeec4c2811::t_d4d81053d5694f 3
+starter/starter-grpc/server/examples/basic/go.mod
+  s_84ccfeec4c2811::t_7e63c4c572b5c9 1,31,37-41
+starter/starter-http/client/examples/basic/README.md
+  s_84ccfeec4c2811::t_e1add2bbbc678a 1
+starter/starter-http/client/examples/basic/README_CN.md
+  s_84ccfeec4c2811::t_f6d46d9fd30e52 1
+starter/starter-http/client/examples/basic/go.mod
+  s_84ccfeec4c2811::t_d9036c37e4f012 1,61,68,76-81
+starter/starter-http/client/examples/basic/idl/gen.sh
+  s_84ccfeec4c2811::t_660e3f4203d792 15
+starter/starter-http/client/examples/discovery/README.md
+  s_84ccfeec4c2811::t_fac25c817c5969 1
+starter/starter-http/client/examples/discovery/README_CN.md
+  s_84ccfeec4c2811::t_5616373b4b8b8c 1
+starter/starter-http/client/examples/discovery/go.mod
+  s_84ccfeec4c2811::t_0cb8208268fb3f 1,61,68,76-81
+starter/starter-http/client/examples/governance/README.md
+  s_84ccfeec4c2811::t_49504e5248cc91 1
+starter/starter-http/client/examples/governance/README_CN.md
+  s_84ccfeec4c2811::t_04c18827fba5be 1
+starter/starter-http/client/examples/governance/go.mod
+  s_84ccfeec4c2811::t_794693c0c7dfbb 1,61,68,76-81
+starter/starter-http/client/examples/load/README.md
+  s_84ccfeec4c2811::t_60e255fbcb112c 1,3
+starter/starter-http/client/examples/load/check.sh
+  s_84ccfeec4c2811::t_ac07056d82b468 2
+starter/starter-http/client/examples/load/go.mod
+  s_84ccfeec4c2811::t_cca19ab1b19272 1,37
+starter/starter-http/client/examples/observability/README.md
+  s_84ccfeec4c2811::t_2dc5525f4830af 1
+starter/starter-http/client/examples/observability/README_CN.md
+  s_84ccfeec4c2811::t_684a5620c3dd42 1
+starter/starter-http/client/examples/observability/go.mod
+  s_84ccfeec4c2811::t_a6d897a976019e 1,61,68,76-81
+starter/starter-http/client/httpx/README.md
+  s_84ccfeec4c2811::t_045bc97cf9f472 37,57
+starter/starter-http/client/httpx/README_CN.md
+  s_84ccfeec4c2811::t_64732aab9d0775 30,49
+starter/starter-http/go.mod
+  s_84ccfeec4c2811::t_6f88e8940464a6 1,11
+starter/starter-http/server/examples/basic/README.md
+  s_84ccfeec4c2811::t_2d30f8cf912c98 1,41
+starter/starter-http/server/examples/basic/README_CN.md
+  s_84ccfeec4c2811::t_0454a0787b353f 1,36
+starter/starter-http/server/examples/basic/check.sh
+  s_84ccfeec4c2811::t_99e4a148658496 3
+starter/starter-http/server/examples/basic/go.mod
+  s_84ccfeec4c2811::t_f854cc12642ae3 1,8,40,42
+starter/starter-luohua/examples/basic/go.mod
+  s_84ccfeec4c2811::t_bb1473515c9ccb 11,83
+starter/starter-ratelimit-redis/examples/basic/conf/app.properties
+  s_84ccfeec4c2811::t_08a3bdd0cd13e7 1
+starter/starter-ratelimit-redis/examples/basic/driver.go
+  s_84ccfeec4c2811::t_71d0e639f96961 24
+starter/starter-ratelimit-redis/examples/basic/main.go
+  s_84ccfeec4c2811::t_1459530ef5f0ac 31
+starter/starter-thrift/server/examples/basic/README.md
+  s_84ccfeec4c2811::t_e1f118619c539b 34
+starter/starter-thrift/server/examples/basic/README_CN.md
+  s_84ccfeec4c2811::t_2de85794ce4055 31
+starter/starter-thrift/server/examples/basic/go.mod
+  s_84ccfeec4c2811::t_f8386fe7a42cc3 1,33-37
+AI_COLLABORATION.md
+  s_84ccfeec4c2811::t_cb58870e83215e 51
+AI_COLLABORATION_CN.md
+  s_84ccfeec4c2811::t_2dd276952d6359 51
+KNOWN_ISSUES.md
+  s_84ccfeec4c2811::t_127b35b6a00b0a 11,17,166
+cloud/governance/capability/source/USAGE.md
+  s_84ccfeec4c2811::t_a8bbd56c93ecc6 207
+cloud/governance/dataplane/inbound/admission/README.md
+  s_84ccfeec4c2811::t_a8f7e51e49b526 178
+cloud/security/examples/basic/main.go
+  s_84ccfeec4c2811::t_fb14ff6cf7bc11 25,233
+layout/internal/api/server/grpcsvr/grpcsvr.go
+  s_84ccfeec4c2811::t_d13d6e82450edb 5,15
+layout/internal/api/server/httpsvr/httpsvr.go
+  s_84ccfeec4c2811::t_ba6477a0c9e2a8 12,24
+layout/internal/api/server/thriftsvr/thriftsvr.go
+  s_84ccfeec4c2811::t_84eb10e413f36e 15,23,34-35
+spring/gs/app.go
+  s_84ccfeec4c2811::t_bcd201c3d2e363 136
+spring/gs/http.go
+  s_84ccfeec4c2811::t_f4486cc1e6a77b 34
+starter/experimental/starter-oauth2-authorization-server/examples/basic/main.go
+  s_84ccfeec4c2811::t_fe2f1d32aad0ba 31,50
+starter/experimental/starter-session-redis/starter.go
+  s_84ccfeec4c2811::t_d9214f4b013055 38
+starter/starter-bigcache/examples/basic/main.go
+  s_84ccfeec4c2811::t_aadbc915caa0fd 31,218
+starter/starter-grpc/client/balancer.go
+  s_84ccfeec4c2811::t_f88d547fbc9d2a 299
+starter/starter-grpc/client/examples/basic/main.go
+  s_84ccfeec4c2811::t_172398d78ed3cb 17,31-32
+starter/starter-grpc/client/examples/discovery/main.go
+  s_84ccfeec4c2811::t_2bf4098b64779f 17-18,47-48
+starter/starter-grpc/client/examples/governance/main.go
+  s_84ccfeec4c2811::t_5e201821d6f1ca 17,39-40
+starter/starter-grpc/server/examples/basic/main.go
+  s_84ccfeec4c2811::t_40abfcd2fe4e8b 17,30-31
+starter/starter-http/client/README.md
+  s_84ccfeec4c2811::t_194271d599916c 1,5,19,25,37,62,136,141
+starter/starter-http/client/README_CN.md
+  s_84ccfeec4c2811::t_72f6179a32aebb 1,5,18,24,34,56,118,122
+starter/starter-http/client/USAGE.md
+  s_84ccfeec4c2811::t_4503b551e87127 1,5,43,55,152,162,200,256,333
+starter/starter-http/client/USAGE_CN.md
+  s_84ccfeec4c2811::t_8e794615105291 1,4,41,53,146,156,192,242,312
+starter/starter-http/client/config.go
+  s_84ccfeec4c2811::t_9dad004d104e1d 25,126,135
+starter/starter-http/client/driver.go
+  s_84ccfeec4c2811::t_e0633a57e774aa 25,74,77,80
+starter/starter-http/client/examples/basic/main.go
+  s_84ccfeec4c2811::t_f070d732e2eb23 17,28-29
+starter/starter-http/client/examples/discovery/main.go
+  s_84ccfeec4c2811::t_5521bf5c6e4066 17,30-31
+starter/starter-http/client/examples/governance/main.go
+  s_84ccfeec4c2811::t_16acfb64e60f46 17,33-34
+starter/starter-http/client/examples/load/main.go
+  s_84ccfeec4c2811::t_6da47e7398eff0 17,33
+starter/starter-http/client/examples/observability/main.go
+  s_84ccfeec4c2811::t_7b3c56035f50cc 17,30-31
+starter/starter-http/client/starter_test.go
+  s_84ccfeec4c2811::t_0378b40263a7fe 117
+starter/starter-http/server/README.md
+  s_84ccfeec4c2811::t_f4d0d962a2e526 1,11
+starter/starter-http/server/README_CN.md
+  s_84ccfeec4c2811::t_59403575ccff7d 1,9
+starter/starter-http/server/USAGE.md
+  s_84ccfeec4c2811::t_a54271edc75f9f 1,13
+starter/starter-http/server/USAGE_CN.md
+  s_84ccfeec4c2811::t_af7ed8f4de4814 1,12
+starter/starter-http/server/examples/basic/main.go
+  s_84ccfeec4c2811::t_3cafb8cfdc3d9b 17,32
+starter/starter-luohua/examples/basic/http_server_guarded_test.go
+  s_84ccfeec4c2811::t_99402f071ef31b 26,31
+starter/starter-thrift/server/README.md
+  s_84ccfeec4c2811::t_2b56d3c44316e9 8,15-16,25
+starter/starter-thrift/server/README_CN.md
+  s_84ccfeec4c2811::t_b584c424674cf5 7,14-15,24
+starter/starter-thrift/server/config.go
+  s_84ccfeec4c2811::t_13ee726d44b637 17
+starter/starter-thrift/server/config_test.go
+  s_84ccfeec4c2811::t_48388c0f6de16f 17
+starter/starter-thrift/server/doc.go
+  s_84ccfeec4c2811::t_2aede1443234b2 17,86
+starter/starter-thrift/server/examples/basic/main.go
+  s_84ccfeec4c2811::t_cb8ee3ef0d7e76 32-33,38,44-46
+starter/starter-thrift/server/server.go
+  s_84ccfeec4c2811::t_a15bdffe0427ff 17
+starter/starter-thrift/server/server_test.go
+  s_84ccfeec4c2811::t_8550b64ef1ba08 17
+starter/starter-thrift/server/starter.go
+  s_84ccfeec4c2811::t_97a384dadf2deb 17
+starter/starter-thrift/server/starter_test.go
+  s_84ccfeec4c2811::t_b97271baf4c6f9 17
+stdlib/httpclt/README.md
+  s_84ccfeec4c2811::t_3d5c7d3739f811 105,123,128
+stdlib/httpclt/README_CN.md
+  s_84ccfeec4c2811::t_8cd190d92b0cde 85,100,103
+website/cn/docs/1.getting-started/getting-started.md
+  s_84ccfeec4c2811::t_75b6535eefd868 52,121
+website/cn/docs/2.guides/02-ioc-container.md
+  s_84ccfeec4c2811::t_46dd9178c08fbe 83
+website/cn/docs/2.guides/05-http-server.md
+  s_84ccfeec4c2811::t_a81fe1ed90f7ee 24,104,167,218,274
+website/en/docs/1.getting-started/getting-started.md
+  s_84ccfeec4c2811::t_c02ed11ddc9488 52,120
+website/en/docs/2.guides/02-ioc-container.md
+  s_84ccfeec4c2811::t_7a81ed236b0aa4 83
+website/en/docs/2.guides/05-http-server.md
+  s_84ccfeec4c2811::t_7fc53cbdfbbfa7 27,112,175,226,282
+website/go-import/starter-grpc-server.md
+  s_84ccfeec4c2811::t_e7f4b8d8282a73 6,9
+website/go-import/starter-thrift.md
+  s_84ccfeec4c2811::t_32fc6dcf484c04 9
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "460fd484c0700a1996b57f6370a9c7c7bb0e9f82",
+  "prompts": {},
+  "sessions": {
+    "s_84ccfeec4c2811": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7df52ab6-8c88-44f2-9fef-0a77dff1607f",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
