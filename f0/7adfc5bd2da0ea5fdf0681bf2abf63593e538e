@@ -1,0 +1,25 @@
+starter/starter-discovery-zookeeper/discovery.go
+  s_016ebcc99f713b::t_7ed8f44cf8665f 199
+starter/starter-discovery-zookeeper/registry.go
+  s_016ebcc99f713b::t_726b72b3a34394 58-60,63,105-108,114,273,276-281,283-285,290-296,298,302-303,307,331-333,370-377
+starter/starter-discovery-zookeeper/registry_test.go
+  s_016ebcc99f713b::t_18c37202d888a3 69-73,81,87,115,131-144,146-147,149-154,156,186,201
+starter/starter-discovery-zookeeper/starter.go
+  s_016ebcc99f713b::t_7c9c37ccd03ff5 151,165,237-240,242,244,247,252,261,264
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "f07adfc5bd2da0ea5fdf0681bf2abf63593e538e",
+  "prompts": {},
+  "sessions": {
+    "s_016ebcc99f713b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "69d0367e-dd09-4a48-8241-e8437f9bf86a",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
