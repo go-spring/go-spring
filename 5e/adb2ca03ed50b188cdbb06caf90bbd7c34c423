@@ -1,0 +1,61 @@
+ARCHITECTURE.md
+  s_84ccfeec4c2811::t_1c2411ee7ab9d0 129-133,151
+ARCHITECTURE_CN.md
+  s_84ccfeec4c2811::t_87da1976e54d46 35
+cloud/experimental/batch/README.md
+  s_84ccfeec4c2811::t_199dcea6dd6ad1 2,6-18,33-35,37,78-209,219-223
+cloud/experimental/batch/README_CN.md
+  s_84ccfeec4c2811::t_6bc10be852bb9d 2,6,10-15,19,23-26,28,69-194,201-206
+cloud/experimental/batch/USAGE.md
+  s_84ccfeec4c2811::t_866cc01f74f01a 1,4,7,10-11,78,88,215
+cloud/experimental/batch/USAGE_CN.md
+  s_84ccfeec4c2811::t_9804798bd21f65 1,4,7,9-10,77,86,209
+cloud/experimental/batch/config.go
+  s_84ccfeec4c2811::t_05ca3be91b9d13 17,27,29,54
+cloud/experimental/batch/definition.go
+  s_84ccfeec4c2811::t_257c9c69da2a4e 17,27,29,44,48,51,65,83-84,92,97,109-110,115,121,123
+cloud/experimental/batch/examples/basic/README.md
+  s_84ccfeec4c2811::t_d0ab33f06c0e6f 1,3,14,22
+cloud/experimental/batch/examples/basic/README_CN.md
+  s_84ccfeec4c2811::t_21974c5c470614 1,3,14,22,30
+cloud/experimental/batch/examples/basic/check.sh
+  s_84ccfeec4c2811::t_372ee50fd1192e 3
+cloud/experimental/batch/examples/basic/go.mod
+  s_84ccfeec4c2811::t_f243d885d89ecf 1,44
+cloud/experimental/batch/examples/basic/main.go
+  s_84ccfeec4c2811::t_20ee65600234f2 17,143-144,150
+cloud/experimental/batch/launcher.go
+  s_84ccfeec4c2811::t_89117670163483 17,27,31,37,58,61,63,108-109,112,125,133,154,160,163,168,175,182
+cloud/experimental/batch/starter.go
+  s_84ccfeec4c2811::t_3c67dcb2c99be3 17-52,56-60,65-67,69-194
+go.work
+  s_84ccfeec4c2811::t_2b90e48528ff34 36
+starter/experimental/starter-batch-redis/README.md
+  s_84ccfeec4c2811::t_c855297687b95c 25,31-32
+starter/experimental/starter-batch-redis/README_CN.md
+  s_84ccfeec4c2811::t_357799f1425a25 24,30-31
+starter/experimental/starter-batch-redis/USAGE.md
+  s_84ccfeec4c2811::t_60475980e4346b 5,41,101,107,122,148,165,221,228,254,263,281,310
+starter/experimental/starter-batch-redis/USAGE_CN.md
+  s_84ccfeec4c2811::t_eadb5cd4f7f856 5,38,97,103,118,144,161,214,221,247,256,273,302
+starter/experimental/starter-batch-redis/config.go
+  s_84ccfeec4c2811::t_c5446ff132361c 21
+starter/experimental/starter-batch-redis/starter.go
+  s_84ccfeec4c2811::t_e9b52342536430 37
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "5eadb2ca03ed50b188cdbb06caf90bbd7c34c423",
+  "prompts": {},
+  "sessions": {
+    "s_84ccfeec4c2811": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7df52ab6-8c88-44f2-9fef-0a77dff1607f",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
