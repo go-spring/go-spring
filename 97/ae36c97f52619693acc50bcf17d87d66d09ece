@@ -1,0 +1,25 @@
+CODING_GUIDELINES.md
+  s_016ebcc99f713b::t_ec0babbf88ec6c 21
+CODING_GUIDELINES_CN.md
+  s_016ebcc99f713b::t_7096ae05451376 21
+starter/experimental/starter-transaction-seata-gorm/examples/basic/main.go
+  s_016ebcc99f713b::t_04bc4046893a49 96-98,102-105
+starter/experimental/starter-transaction-tcc/examples/basic/main.go
+  s_016ebcc99f713b::t_e8e10021bdc3a6 135
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "97ae36c97f52619693acc50bcf17d87d66d09ece",
+  "prompts": {},
+  "sessions": {
+    "s_016ebcc99f713b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "69d0367e-dd09-4a48-8241-e8437f9bf86a",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
