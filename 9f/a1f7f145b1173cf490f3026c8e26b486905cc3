@@ -1,0 +1,31 @@
+starter/experimental/starter-gateway/compile.go
+  s_626aee7ea6d8ec::t_5b45193cd69d71 91,188-189,250-255,258-266,268
+starter/experimental/starter-gateway/compile_test.go
+  s_626aee7ea6d8ec::t_742c2060888298 26,28,268-284
+starter/experimental/starter-gateway/starter.go
+  s_626aee7ea6d8ec::t_05092b7ac8a826 35-37,44-45
+starter/experimental/starter-gateway/README.md
+  s_626aee7ea6d8ec::t_ab2157cf588f65 170-173
+starter/experimental/starter-gateway/README_CN.md
+  s_626aee7ea6d8ec::t_269fe01d6705db 146-148
+starter/experimental/starter-gateway/USAGE.md
+  s_626aee7ea6d8ec::t_dbf33280b607ba 134,136-141,144-147,335-336,377
+starter/experimental/starter-gateway/USAGE_CN.md
+  s_626aee7ea6d8ec::t_193bb0000e462b 132,134-139,142-143,320-321,361
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "9fa1f7f145b1173cf490f3026c8e26b486905cc3",
+  "prompts": {},
+  "sessions": {
+    "s_626aee7ea6d8ec": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "86dc2065-f46b-41fa-96c5-aa9f208b507f",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
