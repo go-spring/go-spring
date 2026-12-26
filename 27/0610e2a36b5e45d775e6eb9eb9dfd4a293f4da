@@ -1,0 +1,25 @@
+CODING_GUIDELINES.md
+  s_be1150882e1195::t_5c82fe311c7dd1 200
+CODING_GUIDELINES_CN.md
+  s_be1150882e1195::t_4f3ca52c4e8d57 190
+cloud/redis/redis.go
+  s_be1150882e1195::t_27f875569cd00a 35,148-151,182-186,273-279,281-286,288-296
+cloud/redis/redis_test.go
+  s_be1150882e1195::t_894827a426d43e 177-201
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "270610e2a36b5e45d775e6eb9eb9dfd4a293f4da",
+  "prompts": {},
+  "sessions": {
+    "s_be1150882e1195": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9e5d3741-e69d-493b-8853-3286393a8fe6",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
