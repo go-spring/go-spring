@@ -1,0 +1,25 @@
+cloud/scheduling/observe.go
+  s_1b99ee458c701a::t_1ce199d6cd095b 189-191
+cloud/scheduling/scheduling_test.go
+  s_1b99ee458c701a::t_3f0610476148cd 22,72-73
+starter/starter-discovery-consul/registry.go
+  s_1b99ee458c701a::t_626c2a0bf055ea 172,276-278
+starter/starter-governance-consul/starter.go
+  s_1b99ee458c701a::t_0c22b62a6fa3ea 304
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "db3fab6dea41d7aeb7ead248167e0621c8de6779",
+  "prompts": {},
+  "sessions": {
+    "s_1b99ee458c701a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5e962a29-1676-48fc-aa29-13cd04415973",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
