@@ -1,0 +1,25 @@
+starter/experimental/starter-gateway/USAGE.md
+  s_f0aa207e60ba7d::t_5432f9c54b004e 323-324
+starter/experimental/starter-gateway/USAGE_CN.md
+  s_f0aa207e60ba7d::t_26fd606282abcb 310
+starter/experimental/starter-gateway/compile.go
+  s_f0aa207e60ba7d::t_e297d9dfc2e555 100-102,108-112,169-174,179-185,293-325,338-340,345-347,354-359,361-364,366-369,372-374,376-378,383,390-391,393,403
+starter/experimental/starter-gateway/compile_test.go
+  s_f0aa207e60ba7d::t_8df58de0973183 22-23,29-36,118-120,136-138,148-150,158-237
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "25bdc553acf0fb12565db8bc215cba957528d2f4",
+  "prompts": {},
+  "sessions": {
+    "s_f0aa207e60ba7d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "748f2a34-39f6-4010-803a-dc5e2ecda54d",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
