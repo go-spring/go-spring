@@ -1,0 +1,19 @@
+cloud/smoke/smoke.go
+  s_3ab9a8325799f8::t_87f14ceae5323c 327,357-360
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "79d99caa6fce64a98de3ef2df302d5a9194d3430",
+  "prompts": {},
+  "sessions": {
+    "s_3ab9a8325799f8": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c0ff1cb4-f730-46d5-b872-4c79d83901eb",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
