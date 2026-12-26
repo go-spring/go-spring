@@ -1,0 +1,63 @@
+contrib/conformance/discovery/consumer/main.go
+  s_1b99ee458c701a::t_16dcdca8651f5b 30,59
+contrib/conformance/discovery/multi/main.go
+  s_1b99ee458c701a::t_4febee74daf6ba 53-54,57,62
+contrib/conformance/e2e-http/consumer/main.go
+  s_1b99ee458c701a::t_c4f985c9e8bc59 61,72-73,82-83
+contrib/conformance/go.mod
+  s_1b99ee458c701a::t_a77dcc5e1b3ff7 8
+contrib/discovery/consul/consumer/main.go
+  s_1b99ee458c701a::t_dbc39cd6ecdb49 56,60,62,64,70,85
+gs/gs-console/main.go
+  s_1b99ee458c701a::t_47f869a1879f5d 120
+gs/gs-http-gen/examples/go/go.mod
+  s_1b99ee458c701a::t_ecf347562c901c 8
+gs/gs-http-gen/examples/go/go.sum
+  s_1b99ee458c701a::t_a1968b5f7106e8 74-75
+gs/gs-http-gen/examples/go/main.go
+  s_1b99ee458c701a::t_4db69b4adb4f54 31,86,109
+gs/gs/go.mod
+  s_1b99ee458c701a::t_925981c2bc22b0 7,13,16
+gs/gs/go.sum
+  s_1b99ee458c701a::t_208937f507dc35 1-2,11-12,15-16
+gs/gs/internal/claude/claude.go
+  s_1b99ee458c701a::t_a047219c251f85 35,227
+layout/internal/infra/repo/user/user_repo.go
+  s_1b99ee458c701a::t_19979f0de11284 14,67,102
+log/adapters/grpclog/grpclog.go
+  s_1b99ee458c701a::t_ef282d3dd5a504 232
+log/adapters/hclog/hclog.go
+  s_1b99ee458c701a::t_abb3d0f5d87b23 136
+log/adapters/logr/logr.go
+  s_1b99ee458c701a::t_f49f282119e52f 113,124
+log/adapters/logrus/logrus.go
+  s_1b99ee458c701a::t_62765fbce49904 98,114
+log/adapters/zap/zap.go
+  s_1b99ee458c701a::t_2b12fae88c742d 131
+log/adapters/zerolog/zerolog.go
+  s_1b99ee458c701a::t_1eb76656bf8090 165,200
+log/slog.go
+  s_1b99ee458c701a::t_9bd03e19671e7f 105
+scripts/check-ctx-root.sh
+  s_1b99ee458c701a::t_e8eb95439409d9 10,12,19,21-22,32-35
+spring/gs/internal/gs_app/app.go
+  s_1b99ee458c701a::t_b74a0593ee4981 211
+starter/starter-kitex/examples/observability/main.go
+  s_1b99ee458c701a::t_0b907028e3c39f 117
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "084a1bbde01245b2d2fe305f77c36debf7e55609",
+  "prompts": {},
+  "sessions": {
+    "s_1b99ee458c701a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5e962a29-1676-48fc-aa29-13cd04415973",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
