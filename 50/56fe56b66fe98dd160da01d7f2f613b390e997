@@ -1,0 +1,21 @@
+starter/experimental/starter-transaction-seata-gorm/config.go
+  s_016ebcc99f713b::t_c6bdd9cc2970aa 39-41
+starter/experimental/starter-transaction-seata-gorm/config_test.go
+  s_016ebcc99f713b::t_06973848faa909 66-68
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "5056fe56b66fe98dd160da01d7f2f613b390e997",
+  "prompts": {},
+  "sessions": {
+    "s_016ebcc99f713b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "69d0367e-dd09-4a48-8241-e8437f9bf86a",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
