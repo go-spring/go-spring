@@ -1,0 +1,25 @@
+starter/starter-kafka/producer/publisher.go
+  s_626aee7ea6d8ec::t_acbe7bc9c32b6d 128-132,152-154,173-190
+starter/starter-kafka/producer/publisher_test.go
+  s_626aee7ea6d8ec::t_39e21ec8887d6f 37-38,46-49,129-161
+starter/starter-rabbitmq/producer/publisher.go
+  s_626aee7ea6d8ec::t_6861b5c21b45a3 81-82,139-142,237-239,249-253,255-256,258-272
+starter/starter-rabbitmq/producer/publisher_test.go
+  s_626aee7ea6d8ec::t_a34caf350f9b68 90-92,100-103,116-148
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "de4b5c02a52bdb57d264953f3ee5fbb9bde84951",
+  "prompts": {},
+  "sessions": {
+    "s_626aee7ea6d8ec": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "86dc2065-f46b-41fa-96c5-aa9f208b507f",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
