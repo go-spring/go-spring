@@ -1,0 +1,41 @@
+cloud/scheduling/examples/basic/observability.go
+  s_43660b94d5d431::t_ba8b25ad118e7b 33-34
+starter/experimental/starter-mail/examples/basic/main.go
+  s_43660b94d5d431::t_adfe03442ee1fa 70,73-75
+starter/experimental/starter-mail/examples/observability/main.go
+  s_43660b94d5d431::t_b334510f84dc18 66-67,69-71
+starter/experimental/starter-mail/examples/observability/observability.go
+  s_43660b94d5d431::t_8878030bc68506 32-33
+starter/experimental/starter-oauth2-client/examples/observability/observability.go
+  s_43660b94d5d431::t_e473c8ed1a317d 32-33
+starter/experimental/starter-transaction-at-gorm/examples/basic/observability.go
+  s_43660b94d5d431::t_23371b9559f310 33-34
+starter/experimental/starter-transaction-tcc/examples/basic/observability.go
+  s_43660b94d5d431::t_18134de4675806 33-34
+starter/starter-bigcache/examples/basic/observability.go
+  s_43660b94d5d431::t_2bc819a3133511 34-35
+starter/starter-http-client/examples/observability/observability.go
+  s_43660b94d5d431::t_b87fa3f494e8af 33-34
+starter/starter-lock-consul/examples/basic/observability.go
+  s_43660b94d5d431::t_991e713c848992 32-33
+starter/starter-lock-etcd/examples/basic/observability.go
+  s_43660b94d5d431::t_ebf1b426b15ffd 32-33
+starter/starter-lock-redis/examples/basic/observability.go
+  s_43660b94d5d431::t_ee183958e59ffc 32-33
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "4b46902967b2dca0c034ab2dd0b4dc9a588c45a7",
+  "prompts": {},
+  "sessions": {
+    "s_43660b94d5d431": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b0031069-3c66-49bf-9881-4d3bff59992a",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
