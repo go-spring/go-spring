@@ -1,0 +1,19 @@
+starter/starter-goframe/examples/http-grpc/main.go
+  s_43660b94d5d431::t_1419a2dceaf6fc 34,91,115,140,143-144,147
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "6598fd1f88723c1560d5d6ef029bd00dfe34f2ed",
+  "prompts": {},
+  "sessions": {
+    "s_43660b94d5d431": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b0031069-3c66-49bf-9881-4d3bff59992a",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
