@@ -1,0 +1,29 @@
+starter/experimental/starter-xxljob/USAGE.md
+  s_016ebcc99f713b::t_8d31b7f150386f 127,129,133,136,139,142,144-146,242-244
+starter/experimental/starter-xxljob/USAGE_CN.md
+  s_016ebcc99f713b::t_3f2f903686a16b 121,123,127,130,133,136,138-140,232-234
+starter/experimental/starter-xxljob/executor.go
+  s_016ebcc99f713b::t_fd10aa786ca478 65-71,118,129-132,143-146,149-157,161-174
+starter/experimental/starter-xxljob/executor_test.go
+  s_016ebcc99f713b::t_4f3d6dff9dafc9 265-360
+starter/experimental/starter-xxljob/registry.go
+  s_016ebcc99f713b::t_f546cc43eeb4a8 37-41,43-50,52-54,64,69-82,84-86
+starter/experimental/starter-xxljob/starter.go
+  s_016ebcc99f713b::t_9774cfb1fb3aa2 48
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "f4559dc575071f0886c914f93cbd9a4856bd4323",
+  "prompts": {},
+  "sessions": {
+    "s_016ebcc99f713b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "69d0367e-dd09-4a48-8241-e8437f9bf86a",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
