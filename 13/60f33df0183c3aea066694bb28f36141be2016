@@ -1,0 +1,23 @@
+starter/starter-governance-etcd/config.go
+  s_016ebcc99f713b::t_7e675135c58b30 66-68
+starter/starter-governance-etcd/governance_test.go
+  s_016ebcc99f713b::t_c775e23e54e94a 21,28-29,148-169
+starter/starter-governance-etcd/starter.go
+  s_016ebcc99f713b::t_fa8c0fc14ff0c1 133,217-222,227-234
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "1360f33df0183c3aea066694bb28f36141be2016",
+  "prompts": {},
+  "sessions": {
+    "s_016ebcc99f713b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "69d0367e-dd09-4a48-8241-e8437f9bf86a",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
