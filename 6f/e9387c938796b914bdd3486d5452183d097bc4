@@ -1,0 +1,49 @@
+cloud/governance/dataplane/outbound/resilience/adapter_http.go
+  s_be1150882e1195::t_db8af1ea239154 29,73-74,76,83,90,95-97,103-105,107
+cloud/governance/dataplane/outbound/resilience/adapter_http_test.go
+  s_be1150882e1195::t_eb176010ef964c 31,63,80,92-124,127,142,163,187
+starter/experimental/starter-gateway/proxy.go
+  s_be1150882e1195::t_2db5c0697af51c 31,150-154
+starter/experimental/starter-oauth2-client/client.go
+  s_be1150882e1195::t_64bd2d132ca191 28,114-118
+starter/experimental/starter-oauth2-client/provider.go
+  s_be1150882e1195::t_c5f8725c54a120 28,94-98
+starter/starter-elasticsearch/client.go
+  s_be1150882e1195::t_276ff650fca97c 198
+starter/starter-governance-sentinel/examples/basic/main.go
+  s_be1150882e1195::t_d9e6d11f2dbb7e 41,84,86
+starter/starter-http/client/httpx/httpx.go
+  s_be1150882e1195::t_316764947602e1 315
+starter/starter-s3/client.go
+  s_be1150882e1195::t_f933d9c06ae616 159
+KNOWN_ISSUES.md
+  s_be1150882e1195::t_c4e764fc015de3 23
+cloud/governance/dataplane/outbound/resilience/README.md
+  s_be1150882e1195::t_1d0a54869efbbf 272
+cloud/governance/dataplane/outbound/resilience/README_CN.md
+  s_be1150882e1195::t_227e93f673297d 233
+starter/starter-governance-sentinel/README.md
+  s_be1150882e1195::t_c4181ea8d9be0a 67-68
+starter/starter-governance-sentinel/README_CN.md
+  s_be1150882e1195::t_2f188922da8e3b 65-66
+starter/starter-http/client/USAGE.md
+  s_be1150882e1195::t_a56c14c162f315 206
+starter/starter-http/client/USAGE_CN.md
+  s_be1150882e1195::t_517ceaa046ae33 197
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "6fe9387c938796b914bdd3486d5452183d097bc4",
+  "prompts": {},
+  "sessions": {
+    "s_be1150882e1195": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9e5d3741-e69d-493b-8853-3286393a8fe6",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
