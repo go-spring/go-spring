@@ -1,0 +1,33 @@
+cloud/security/oauth2_discovery.go
+  s_43660b94d5d431::t_37bfc9e91748c4 1-82
+cloud/security/oauth2_discovery_test.go
+  s_43660b94d5d431::t_8e08c18b388a85 1-113
+cloud/security/tls.go
+  s_43660b94d5d431::t_eda5d0a99f3a9e 22,92-109
+cloud/security/tls_test.go
+  s_43660b94d5d431::t_d6d641ce7c0c41 27,157-182
+starter/experimental/starter-oauth2-client/provider.go
+  s_43660b94d5d431::t_268a04b3f9dc22 111,113,116,119,122,125,132,136,143,147-148
+starter/experimental/starter-oauth2-resourceserver/jwks.go
+  s_43660b94d5d431::t_8ceec537e863c9 45,49,57-58
+starter/experimental/starter-oauth2-resourceserver/opaque.go
+  s_43660b94d5d431::t_3a73623c79b2b4 125,144
+starter/experimental/starter-oauth2-resourceserver/validator.go
+  s_43660b94d5d431::t_13c951aa9b619c 75-77,79-82
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "2702de9b25ce05e610ca34764f4df92930c3294c",
+  "prompts": {},
+  "sessions": {
+    "s_43660b94d5d431": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b0031069-3c66-49bf-9881-4d3bff59992a",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
