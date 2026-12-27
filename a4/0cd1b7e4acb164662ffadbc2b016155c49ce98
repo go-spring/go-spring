@@ -1,0 +1,25 @@
+cloud/governance/dataplane/outbound/observe/client_executor_test.go
+  s_7e1aafc1e8af7c::t_db336674a8efb2 121-122,222,249,299,323,358
+cloud/governance/dataplane/outbound/observe/client_test.go
+  s_7e1aafc1e8af7c::t_4654b0b11701d0 41-50,147,187,253
+cloud/governance/dataplane/outbound/observe/instruments.go
+  s_7e1aafc1e8af7c::t_4400ceb1630859 22,28-30,47-51,59-61,68-70,77-79,83-86,90-91,93,100-101,108
+cloud/governance/dataplane/outbound/observe/metrics.go
+  s_7e1aafc1e8af7c::t_906ad3b2c315bd 21,80-88,91-112,115-116,121,130-131,136-137,142,156,159
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "a40cd1b7e4acb164662ffadbc2b016155c49ce98",
+  "prompts": {},
+  "sessions": {
+    "s_7e1aafc1e8af7c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7341979e-bdcd-4c7d-b5b3-7a9a00703b53",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
