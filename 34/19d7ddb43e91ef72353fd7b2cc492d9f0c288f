@@ -1,0 +1,25 @@
+spring/README.md
+  s_5d027a2123a575::t_dc367e42ef970c 837
+spring/README_CN.md
+  s_5d027a2123a575::t_13b4327b635a55 706
+spring/gs/gs.go
+  s_5d027a2123a575::t_91be2c80ff6c1c 491,530
+spring/gs/gs_test.go
+  s_5d027a2123a575::t_bcc80c9e82b1be 28,163-182
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "3419d7ddb43e91ef72353fd7b2cc492d9f0c288f",
+  "prompts": {},
+  "sessions": {
+    "s_5d027a2123a575": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3ccf83c5-c715-4920-bee9-7183c93c4c98",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
