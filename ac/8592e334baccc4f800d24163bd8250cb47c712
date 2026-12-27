@@ -1,0 +1,29 @@
+contrib/DIRECTORY_CONVENTIONS.md
+  s_7e1aafc1e8af7c::t_d218c73e81eb71 29-31,43-44,47,83-84,88
+contrib/conformance/e2e-http/provider/conf/app.properties
+  s_7e1aafc1e8af7c::t_77b2a028ff9f57 13-15
+contrib/conformance/e2e-http/provider/main.go
+  s_7e1aafc1e8af7c::t_3b52338051276d 27,29,31,34-36,38-39,41-43,45,47-52,54
+scripts/check-examples.sh
+  s_7e1aafc1e8af7c::t_241c79a76e19c0 28-31,38-39
+starter/starter-kitex/examples/naming-consul/README.md
+  s_7e1aafc1e8af7c::t_2e714ad30df6b6 110-116
+starter/starter-kitex/examples/naming-consul/README_CN.md
+  s_7e1aafc1e8af7c::t_57157bd960b136 94-97
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "ac8592e334baccc4f800d24163bd8250cb47c712",
+  "prompts": {},
+  "sessions": {
+    "s_7e1aafc1e8af7c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7341979e-bdcd-4c7d-b5b3-7a9a00703b53",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
