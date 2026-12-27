@@ -1,0 +1,39 @@
+starter/starter-echo/examples/idl/README.md
+  s_7e1aafc1e8af7c::t_34ba2cdde45054 50-53
+starter/starter-echo/examples/idl/README_CN.md
+  s_7e1aafc1e8af7c::t_3508b1a12984bb 42-44
+starter/starter-gin/examples/idl/README.md
+  s_7e1aafc1e8af7c::t_ab2fe4f983c583 50-53
+starter/starter-gin/examples/idl/README_CN.md
+  s_7e1aafc1e8af7c::t_8c7d6695b6dcf7 41-43
+starter/starter-hertz/examples/idl/README.md
+  s_7e1aafc1e8af7c::t_8edcc9aa883b85 52-55
+starter/starter-hertz/examples/idl/README_CN.md
+  s_7e1aafc1e8af7c::t_65ee8d89721d11 44-46
+stdlib/httpsvr/README.md
+  s_7e1aafc1e8af7c::t_710416390ee993 57-58,117-119
+stdlib/httpsvr/README_CN.md
+  s_7e1aafc1e8af7c::t_5921f0e9c2d65b 54-55,91
+stdlib/httpsvr/errors.go
+  s_7e1aafc1e8af7c::t_09b4832823ce2d 45-46
+stdlib/httpsvr/handler.go
+  s_7e1aafc1e8af7c::t_9960f0daeedfe7 33-36
+stdlib/httpsvr/httpsvr_test.go
+  s_7e1aafc1e8af7c::t_349656e84c83ac 217-218
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "f253f2d008bbcbfd9a9469ac14919d9f6c981f1d",
+  "prompts": {},
+  "sessions": {
+    "s_7e1aafc1e8af7c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7341979e-bdcd-4c7d-b5b3-7a9a00703b53",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
