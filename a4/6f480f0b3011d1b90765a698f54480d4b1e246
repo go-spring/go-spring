@@ -1,0 +1,37 @@
+cloud/experimental/batch/chunk.go
+  s_7e1aafc1e8af7c::t_5f1ca89c6561ae 21,65-70,183,212-220,222
+cloud/experimental/batch/chunk_restart_test.go
+  s_7e1aafc1e8af7c::t_4aefbfd0b2f699 128
+cloud/experimental/batch/chunk_test.go
+  s_7e1aafc1e8af7c::t_cd1c7a784cd6e4 148
+cloud/experimental/transaction/at/coordinator.go
+  s_7e1aafc1e8af7c::t_59d16dd9f2b4bf 53-56,340,351,353,376-385
+cloud/experimental/transaction/coordinator.go
+  s_7e1aafc1e8af7c::t_2f43c1d064a3a8 220,297,299,322-331
+cloud/experimental/transaction/tcc/coordinator.go
+  s_7e1aafc1e8af7c::t_5f1d670821741b 231,323,325,348-357
+cloud/experimental/transaction/tcc/tcc.go
+  s_7e1aafc1e8af7c::t_98886ec946d74e 126-129
+cloud/experimental/transaction/tcc/tcc_test.go
+  s_7e1aafc1e8af7c::t_f460bbb030ada8 252,280
+cloud/experimental/transaction/transaction.go
+  s_7e1aafc1e8af7c::t_d42cb9767cab41 92-95
+cloud/experimental/transaction/transaction_test.go
+  s_7e1aafc1e8af7c::t_5c530b192d858b 151
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "a46f480f0b3011d1b90765a698f54480d4b1e246",
+  "prompts": {},
+  "sessions": {
+    "s_7e1aafc1e8af7c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7341979e-bdcd-4c7d-b5b3-7a9a00703b53",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
