@@ -1,0 +1,41 @@
+layout/internal/api/server/dubbosvr/handler.go
+  s_7e1aafc1e8af7c::t_166971b1343aa1 16-18
+layout/internal/api/server/goframe-grpcsvr/handler.go
+  s_7e1aafc1e8af7c::t_fa41a30a24bde2 16-18
+layout/internal/api/server/goframe-httpsvr/handler.go
+  s_7e1aafc1e8af7c::t_023de6dc437500 16-18
+layout/internal/api/server/gozero-restsvr/handler.go
+  s_7e1aafc1e8af7c::t_152a81c708d50b 16-18
+layout/internal/api/server/grpcsvr/handler.go
+  s_7e1aafc1e8af7c::t_bf914e508014f0 16-18
+layout/internal/api/server/kitex-grpcsvr/handler.go
+  s_7e1aafc1e8af7c::t_5f45c33dbaae1a 15-17
+layout/internal/api/server/kitex-thriftsvr/handler.go
+  s_7e1aafc1e8af7c::t_751e5807c066ba 15-17
+layout/internal/api/server/kratos-grpcsvr/handler.go
+  s_7e1aafc1e8af7c::t_7efc4de5db798d 16-18
+layout/internal/api/server/kratos-httpsvr/handler.go
+  s_7e1aafc1e8af7c::t_1813f043bf8b91 16-18
+layout/internal/api/server/thriftsvr/handler.go
+  s_7e1aafc1e8af7c::t_74cfe08fa1baf6 14-16
+layout/internal/api/server/thriftsvr/thriftsvr.go
+  s_7e1aafc1e8af7c::t_699427b0069af3 23-24,31,39
+layout/internal/api/server/trpcsvr/handler.go
+  s_7e1aafc1e8af7c::t_5216ec617885ad 16-18
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "b580cde194668b89d6c78748b89e51d3a26470a5",
+  "prompts": {},
+  "sessions": {
+    "s_7e1aafc1e8af7c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7341979e-bdcd-4c7d-b5b3-7a9a00703b53",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
