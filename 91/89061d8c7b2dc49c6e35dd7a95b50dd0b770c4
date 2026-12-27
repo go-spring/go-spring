@@ -1,0 +1,21 @@
+gs/gs-http-gen/lib/httpidl/listener.go
+  s_7e1aafc1e8af7c::t_b019d6af9ca252 34-37,52-56,193,216,225,228,235,238,258,290,326,336,345,388,409,412,416,429,433,459,463,481,485,489,497,501,505,508,512,527,560,590,649,664,688,691,697,700,706,709,725,728,734,737,743,746,756,760,764,812
+gs/gs-http-gen/lib/pathidl/parser.go
+  s_7e1aafc1e8af7c::t_7060792faa4619 83-86,99-103,213
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "9189061d8c7b2dc49c6e35dd7a95b50dd0b770c4",
+  "prompts": {},
+  "sessions": {
+    "s_7e1aafc1e8af7c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7341979e-bdcd-4c7d-b5b3-7a9a00703b53",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
