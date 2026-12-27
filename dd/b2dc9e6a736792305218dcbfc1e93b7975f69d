@@ -1,0 +1,25 @@
+spring/gs/internal/gs_core/injecting/injecting.go
+  s_7e1aafc1e8af7c::t_d2aae5db67005d 936-947
+stdlib/patchutil/README.md
+  s_7e1aafc1e8af7c::t_750c78447e1943 7-10
+stdlib/patchutil/README_CN.md
+  s_7e1aafc1e8af7c::t_51114ab33844d1 6-8
+stdlib/patchutil/patchutil.go
+  s_7e1aafc1e8af7c::t_2b55b88dc7cd45 19-22
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "ddb2dc9e6a736792305218dcbfc1e93b7975f69d",
+  "prompts": {},
+  "sessions": {
+    "s_7e1aafc1e8af7c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7341979e-bdcd-4c7d-b5b3-7a9a00703b53",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
