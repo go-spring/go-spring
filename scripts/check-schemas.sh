@@ -10,7 +10,7 @@
 #   bash scripts/check-schemas.sh -w   # 重新生成漂移的 schema
 #
 # 新增一个"配置不是单个结构体"的 starter 时，必须显式加入 MANUAL；漏登记会
-# 以 "no config struct binding found" 失败，而不是静默通过。
+# 以 "no conf.BindByBackend / conf.BindEach call and no starter.Component component found" 失败，而不是静默通过。
 set -uo pipefail
 
 cd "$(dirname "${BASH_SOURCE[0]}")/.." || exit 1
@@ -44,6 +44,17 @@ is_manual() {
 	return 1
 }
 
+# has_component_decl reports whether dir's non-test Go files contain a
+# starter.Component(...) call. MANUAL dirs usually have none; when one does,
+# gs-schema -json validates the declaration even though no schema is generated.
+has_component_decl() {
+	local d="$1" f
+	while IFS= read -r f; do
+		grep -q 'starter\.Component(' "$f" && return 0
+	done < <(find "$d" -maxdepth 1 -name '*.go' ! -name '*_test.go')
+	return 1
+}
+
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
 
@@ -55,6 +66,7 @@ fi
 
 checked=0
 skipped=0
+warned=0
 failed=0
 
 for schema in $(find starter -name schema.json | grep -v "/example" | sort); do
@@ -62,6 +74,16 @@ for schema in $(find starter -name schema.json | grep -v "/example" | sort); do
 
 	if is_manual "$dir"; then
 		skipped=$((skipped + 1))
+		# "Manual" means no generated schema; a Component declaration the dir
+		# carries is still validated by gs-schema -json (which runs
+		# checkComponent before returning the generated JSON).
+		if has_component_decl "$dir"; then
+			if ! out=$("$TMP/gs-schema" -dir "$dir" -json 2>&1 >/dev/null); then
+				echo "FAIL $dir"
+				echo "$out" | sed 's/^/  /'
+				failed=$((failed + 1))
+			fi
+		fi
 		continue
 	fi
 
@@ -85,10 +107,33 @@ for schema in $(find starter -name schema.json | grep -v "/example" | sort); do
 	fi
 done
 
+# Starter module directories without schema.json: gs-schema -json tells a real
+# starter (a Component declaration or recognised bindings) from an inert shared
+# or umbrella module. A real starter with no schema.json is surfaced as a
+# warning instead of being silently invisible; non-starter modules are skipped.
+while IFS= read -r mod; do
+	dir=$(dirname "$mod")
+	[ -f "$dir/schema.json" ] && continue
+	is_manual "$dir" && continue
+	find "$dir" -maxdepth 1 -name '*.go' ! -name '*_test.go' | grep -q . || continue
+	out=$("$TMP/gs-schema" -dir "$dir" -json 2>&1 >/dev/null)
+	rc=$?
+	if [[ $rc -eq 0 ]]; then
+		echo "WARN $dir: starter has no schema.json"
+		warned=$((warned + 1))
+	elif echo "$out" | grep -q 'no conf.BindByBackend / conf.BindEach call and no starter.Component component found'; then
+		skipped=$((skipped + 1))
+	else
+		echo "FAIL $dir"
+		echo "$out" | sed 's/^/  /'
+		failed=$((failed + 1))
+	fi
+done < <(find starter -name go.mod ! -path '*/examples/*' ! -path '*/example/*' | sort)
+
 if [[ $WRITE -eq 1 ]]; then
-	echo "regenerated $checked, manual skipped $skipped, failed $failed"
+	echo "regenerated $checked, manual skipped $skipped, warned $warned, failed $failed"
 else
-	echo "checked $checked, manual skipped $skipped, failed $failed"
+	echo "checked $checked, manual skipped $skipped, warned $warned, failed $failed"
 fi
 
 [[ $failed -eq 0 ]]

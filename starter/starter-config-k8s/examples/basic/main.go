@@ -42,8 +42,6 @@ import (
 	_ "go-spring.org/starter-config-k8s"
 )
 
-// Pool is the bean under test. It is registered as a root object so the
-// container creates it eagerly and binds its gs.Dync[PoolConfig] field.
 func main() {
 	pool := &Pool{}
 	// Print on every change so a manual run (-manual) can watch the hot-reload
@@ -51,6 +49,8 @@ func main() {
 	pool.Cfg.OnChanged(func(ctx context.Context, newVal, oldVal PoolConfig) {
 		fmt.Printf("pool config: %+v -> %+v\n", oldVal, newVal)
 	})
+	// Register Pool as a root object so the container creates it eagerly and
+	// binds its gs.Dync[PoolConfig] field.
 	gs.Provide(pool).As[gs.Rooter]()
 
 	smoke.Run(runTest)
@@ -69,7 +69,8 @@ func runTest(ctx context.Context, ts *struct {
 	cfg := p.Cfg.Value()
 	fmt.Printf("pool config: %+v\n", cfg)
 	log.Info(ctx, log.TagAppDef, "config-k8s example wired",
-		log.String("pool.config", fmt.Sprintf("%+v", cfg)))
+		log.Int("pool.max-idle", cfg.MaxIdle),
+		log.String("pool.max-conn-age", cfg.MaxConnAge.String()))
 
 	// A connection is stamped with the config it was dialed under and is
 	// reused while neither too old nor stale.

@@ -11,8 +11,8 @@ func init() {
 	gs.Provide(&GS_PROJECT_NAMEWebsocketController{})
 }
 
-// GS_PROJECT_NAMEWebsocketController composes order and user controllers so
-// connection handlers can delegate to protocol-agnostic business entrypoints.
+// GS_PROJECT_NAMEWebsocketController is this service's WebSocket controller;
+// connection handlers delegate to protocol-agnostic business entrypoints.
 type GS_PROJECT_NAMEWebsocketController struct{}
 
 // Echo reads each message from the connection and writes it back unchanged

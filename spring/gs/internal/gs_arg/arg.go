@@ -128,6 +128,34 @@ func (arg IndexArg) String() string {
 	return fmt.Sprintf("IndexArg(idx=%d)", arg.Idx)
 }
 
+// ContextArg represents an argument that injects the application's startup
+// context into a constructor parameter. It is explicit at the gs.Provide call
+// site because context.Context is not a bean and must not be injected
+// implicitly.
+type ContextArg struct{}
+
+// Context creates a ContextArg with no configuration.
+func Context() gs.Arg {
+	return ContextArg{}
+}
+
+// GetArgValue returns the startup context passed to the container refresh when
+// the target parameter can accept it as a context.Context.
+func (arg ContextArg) GetArgValue(ctx context.Context, _ gs.ArgContext, t reflect.Type) (reflect.Value, error) {
+	if ctx == nil {
+		return reflect.Value{}, ArgErr(errutil.Explain(nil, "no application startup context"), arg)
+	}
+	v := reflect.ValueOf(ctx)
+	if !v.Type().AssignableTo(t) {
+		return reflect.Value{}, ArgErr(errutil.Explain(nil, "ContextArg cannot bind startup context to parameter type %s", t), arg)
+	}
+	return v, nil
+}
+
+func (arg ContextArg) String() string {
+	return "ContextArg()"
+}
+
 // ValueArg represents a constant (fixed) value argument that does not need
 // any resolution or injection.
 type ValueArg struct {
@@ -275,6 +303,10 @@ func (r *ArgList) get(ctx context.Context, a gs.ArgContext) ([]reflect.Value, er
 		}
 		if v.IsValid() {
 			result = append(result, v)
+		} else if !variadic || idx < numIn-1 {
+			// Fixed parameters cannot be omitted: an argument whose
+			// condition is not met contributes the zero value of its type.
+			result = append(result, reflect.Zero(t))
 		}
 	}
 	return result, nil

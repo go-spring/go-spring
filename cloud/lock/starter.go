@@ -23,5 +23,5 @@ import (
 // The package's default [Observer] bean: an application that contributes its
 // own Observer takes precedence.
 func init() {
-	gs.Provide(NewOTelObserver).Condition(gs.OnMissingBean[Observer]()).Caller(1)
+	gs.Provide(NewOTelObserver).Condition(gs.OnMissingBean[Observer]())
 }

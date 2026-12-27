@@ -39,7 +39,18 @@ func GenHttp(currDir string) error {
 		return errutil.Explain(err, "create output dir %s", dir)
 	}
 
-	cmd := exec.Command("gs-http-gen", "--server", "--output", dir)
+	genPath := "gs-http-gen"
+	if exe, err := os.Executable(); err == nil {
+		if p := filepath.Join(filepath.Dir(exe), "gs-http-gen"); fileExists(p) {
+			genPath = p
+		}
+	}
+	cmd := exec.Command(genPath, "--server", "--output", dir)
 	cmd.Dir = filepath.Dir(dir)
 	return runcmd.Run(cmd, "Generating HTTP server code")
+}
+
+func fileExists(path string) bool {
+	_, err := os.Stat(path)
+	return err == nil
 }

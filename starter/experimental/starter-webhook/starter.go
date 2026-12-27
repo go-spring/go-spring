@@ -67,20 +67,18 @@ func init() {
 	// Register one webhook notifier per entry under "${spring.webhook}". The
 	// prefix names the implementation, so there is no `backend` discriminator:
 	// every entry is an instance. A gs.Module is used
-	// because the constructor takes the injected runtime alongside the config
-	// entry — its authorities arm each notifier's executor. Adding a second
-	// endpoint is a pure-config change. There is no default singleton — select
-	// one by name (e.g. autowire:"alert").
+	// because the constructor takes the injected traffic propagator and metrics
+	// factory alongside the config entry — its observer emits each delivery's
+	// signals. Adding a second endpoint is a pure-config change. There is no
+	// default singleton — select one by name (e.g. autowire:"alert").
 	//
 	// No destroy callback: each Send is a stateless HTTP request, so there is
 	// nothing to release at shutdown.
 	gs.Module(gs.OnProperty("spring.webhook"), func(ctx context.Context, r gs.BeanProvider, p flatten.Storage) error {
 		return conf.BindEach(p, "${spring.webhook}", func(name string, c Config) error {
-			r.Provide(newNotifier,
+			r.Provide(newNotifier, gs.IndexArg(0, gs.ContextArg()),
 				gs.IndexArg(1, gs.ValueArg(name)),
 				gs.IndexArg(2, gs.ValueArg(c)),
-				// The runtime is the family's sole injection point: it hands
-				// out the resilience/fault/loadbalance authorities.
 			).Name(name)
 			return nil
 		})
@@ -112,12 +110,8 @@ type Notifier struct {
 // A webhook delivery is emitted by this starter's own observer rather than
 // routed through the resilience executor (see [operation]) — a delivery has no
 // seam for one — so no runtime is injected here.
-func newNotifier(ctx *gs.ContextProvider, name string, c Config, prop traffic.Propagator, obsFactory observability.Metrics) (*Notifier, error) {
-
-	if _, _, err := buildPayload(c.Channel, &Notification{}, c.Secret, time.Now()); err != nil {
-		return nil, err
-	}
-	log.Debug(ctx.Context, log.TagAppDef, "creating webhook notifier", func() []log.Field {
+func newNotifier(ctx context.Context, name string, c Config, prop traffic.Propagator, obsFactory observability.Metrics) *Notifier {
+	log.Debug(ctx, log.TagAppDef, "creating webhook notifier", func() []log.Field {
 		return []log.Field{
 			log.String("url", netutil.RedactURL(c.URL)),
 			log.String("channel", c.Channel),
@@ -133,7 +127,7 @@ func newNotifier(ctx *gs.ContextProvider, name string, c Config, prop traffic.Pr
 		client: &http.Client{Timeout: c.Timeout},
 		obs:    obs,
 		prop:   prop,
-	}, nil
+	}
 }
 
 // Channel reports the payload format this notifier speaks.

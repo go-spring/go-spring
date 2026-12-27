@@ -10,8 +10,9 @@ everything below is go-spring's increment.
 
 **Activation**: blank-importing the package registers the `consul` config provider plus the
 change-to-refresh bridge (the `init()` in `starter.go`). It activates only when a `consul:` entry appears in
-`spring.config.import`; the import string is the *entire* configuration surface — the starter binds
-no `value:` tags of its own.
+`spring.config.import`; the import string carries the KV target and per-import knobs, while the
+full connection Settings bind from `spring.config.consul.*` when present — the starter binds no
+`value:` tags of its own.
 
 ---
 
@@ -178,6 +179,10 @@ Grammar (core split at `provider.go:84-92`, consul part at `parseSource` in `sta
 [optional:]consul:<host>:<port>/<kv-path>?format=..&scheme=..&token=..&datacenter=..
 ```
 
+When the loaded configuration has the fixed `spring.config.consul.*` block, the path is the KV
+path alone and the shared `Settings` block (address, `tls.*`, `namespace`, `ping`/`ping-timeout`,
+...) binds flat from that prefix; explicit query values still override the bound field.
+
 | Part | Type | Default | Behavior / interactions | Misconfiguration consequence |
 |------|------|---------|-------------------------|------------------------------|
 | `optional:` prefix | flag | absent | Core-layer semantics (`provider.go:85-88`): with it, a failed Get / missing key / empty value at **cold load** is skipped with a Warn log (`Load`'s optional-skip branches). ⚠ Does **not** cover parse errors, client-creation errors, or the watch-time refresh path. | Without it, a missing key or unreachable agent aborts startup (`consul kv <path> not found`). |
@@ -188,9 +193,8 @@ Grammar (core split at `provider.go:84-92`, consul part at `parseSource` in `sta
 | `token` | string | empty (anonymous) | Consul ACL token, sent with every request. ⚠ Inline in the import string it lands in config files/logs — no env-var or tokenFile fallback. | Wrong/insufficient token → 403 on Get; surfaces as `get consul kv %s failed`. |
 | `datacenter` | string | agent default | `QueryOptions.Datacenter` override for cold load and watch (cold-load `Get` and the watch `QueryOptions`). Part of the client cache key. | Unknown dc → error path same as above. |
 
-Clients are cached per `(address, scheme, token, datacenter)` tuple (`clientKey`);
-watches dedupe per client+kvPath. Two imports sharing a tuple share one client and two watch
-goroutines.
+Clients are cached per full connection `Settings` (`clientKey`); watches dedupe per
+client+kvPath. Imports sharing that block share one client and each gets its own watch goroutine.
 
 Precedence note: imported sources sit in the `StorageAppFile` layer (same as `app.properties`),
 below profile files, env and command line (`gs_conf/conf.go:27-41`) — env vars override Consul KV

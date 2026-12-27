@@ -64,7 +64,8 @@ _ = mgr.ApplyRateLimit(resilience.RateLimitSettings{Services: []resilience.RateL
 }}})
 exec := mgr.Wrap("orders", nil, resilience.TimeoutRetry{})
 
-client := &http.Client{Transport: resilience.NewRoundTripper(http.DefaultTransport, exec, "orders", nil)}
+prop := traffic.NewDefaultPropagator(traffic.DefaultBinding())
+client := &http.Client{Transport: resilience.NewRoundTripper(http.DefaultTransport, exec, "orders", prop, nil)}
 ```
 
 An algorithm name no provider exports is rejected when the document is applied,

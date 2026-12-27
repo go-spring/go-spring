@@ -186,7 +186,7 @@ gs.Run()
   │    │    → sqlserver.New(Config{Conn: sql.OpenDB(connector)})
   │    │    → OpenEndpoint(addr)：拷贝 msdsn.Config、替换 Host/Port，新建 connector + sql.OpenDB
   │    └─ 直连路径：sqlserver.Open(DSN)
-  ├─ DefaultDriver.CreateClient（按 ${driver} 选择）: gorm.Open → ApplyPool（连接池旋钮）→ observe
+  ├─ DefaultDriver.CreateClient（按 ${driver} 选择）: gorm.Open → applyPoolSQL（连接池旋钮）→ observe
   │      插件（db.system=microsoft.sql_server）+ resilience 回调（resource
   │      "gorm:sqlserver" + service-name/host）→ *DB bean，名为 <entry>
   ├─ ping 时启动探测：gormcore.HealthCheck（受 ping-timeout 约束）

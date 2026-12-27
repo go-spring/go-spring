@@ -39,8 +39,7 @@ func TestCoordinator_DrivesTCCWithoutTracer(t *testing.T) {
 	// With no TracerProvider installed the otel global is a no-op; the span
 	// helpers must still return a usable context and an end func that records the
 	// outcome without panicking — exercised here through a real cancel path.
-	coord, err := tcc.NewCoordinator()
-	assert.That(t, err).Nil()
+	coord := tcc.NewCoordinator()
 
 	var confirmed, cancelled []string
 	res, err := coord.Execute(context.Background(), tcc.Transaction{
@@ -75,11 +74,8 @@ func TestRecoveryRunner_ConfirmsPendingCommit(t *testing.T) {
 	var confirmed, cancelled []string
 	reg.Register("OrderService.Place", okParticipant("a", &confirmed, &cancelled))
 
-	coord, err := tcc.NewCoordinator()
-	if err == nil {
-		coord.Store = store
-	}
-	assert.That(t, err).Nil()
+	coord := tcc.NewCoordinator()
+	coord.Store = store
 	r := &recoveryRunner{
 		Store:    store,
 		Registry: reg,
@@ -94,11 +90,8 @@ func TestRecoveryRunner_ConfirmsPendingCommit(t *testing.T) {
 }
 
 func TestRecoveryRunner_NoOpWhenNothingPending(t *testing.T) {
-	coord, err := tcc.NewCoordinator()
-	if err == nil {
-		coord.Store = &transaction.MemoryStore{}
-	}
-	assert.That(t, err).Nil()
+	coord := tcc.NewCoordinator()
+	coord.Store = &transaction.MemoryStore{}
 	r := &recoveryRunner{
 		Store:    &transaction.MemoryStore{},
 		Registry: tcc.NewParticipantRegistry(),

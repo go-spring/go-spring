@@ -96,9 +96,9 @@ const (
 //	if errors.As(err, &ie) { ... }
 //
 // Inner, when set, lets the injected error surface as a familiar Go error:
-// context.DeadlineExceeded for [ErrorTimeout], syscall.ECONNRESET for
+// os.ErrDeadlineExceeded for [ErrorTimeout], syscall.ECONNRESET for
 // [ErrorReset], syscall.ECONNREFUSED for [ErrorRefused]. errors.Is(err,
-// context.DeadlineExceeded) then works as expected, so downstream classifiers
+// os.ErrDeadlineExceeded) then works as expected, so downstream classifiers
 // (e.g. the observe outcome mapping) label the call the same way a real
 // timeout would be labelled.
 type InjectedError struct {

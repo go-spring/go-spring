@@ -17,19 +17,114 @@
 package resilience
 
 import (
+	"context"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	"go-spring.org/cloud/discovery"
 	"go-spring.org/cloud/governance/dataplane/outbound/chain"
+	"go-spring.org/cloud/traffic"
 	"go-spring.org/stdlib/testing/assert"
 )
 
+// peerExec is a terminal executor that stamps peer onto the round, standing in
+// for the addressing layer above.
+type peerExec struct{ peer chain.Peer }
+
+func (e peerExec) Execute(ctx context.Context, _ chain.Operation, _ *chain.Recorder, fn chain.RoundFunc) error {
+	return fn(ctx, &chain.Round{Peer: e.peer})
+}
+
+func (peerExec) Close() error { return nil }
+
+// captureRT records what the transport under the round-tripper finally dialed.
+type captureRT struct {
+	urlHost string
+	host    string
+}
+
+func (c *captureRT) RoundTrip(req *http.Request) (*http.Response, error) {
+	c.urlHost, c.host = req.URL.Host, req.Host
+	return &http.Response{
+		StatusCode: http.StatusOK,
+		Header:     http.Header{},
+		Body:       io.NopCloser(strings.NewReader("")),
+	}, nil
+}
+
+func TestRoundTripperRoutesAttemptToRoundPeer(t *testing.T) {
+	base := &captureRT{}
+	peer := chain.NewPeer(discovery.Endpoint{Addr: "10.0.0.2:9200"}, nil)
+	rt := NewRoundTripper(base, peerExec{peer: peer}, "svc", traffic.NewDefaultPropagator(traffic.DefaultBinding()), nil)
+
+	req, err := http.NewRequest(http.MethodGet, "http://seed:9200/index/_search", nil)
+	assert.That(t, err).Nil()
+	resp, err := rt.RoundTrip(req)
+	assert.That(t, err).Nil()
+	_ = resp.Body.Close()
+
+	assert.That(t, base.urlHost).Equal("10.0.0.2:9200")
+	assert.That(t, base.host).Equal("10.0.0.2:9200")
+	// The original request is reused across attempts and must stay untouched.
+	assert.That(t, req.URL.Host).Equal("seed:9200")
+	assert.That(t, req.Host).Equal("seed:9200")
+}
+
+func TestRoundTripperKeepsHostWithoutPeer(t *testing.T) {
+	base := &captureRT{}
+	rt := NewRoundTripper(base, peerExec{}, "svc", traffic.NewDefaultPropagator(traffic.DefaultBinding()), nil)
+
+	req, err := http.NewRequest(http.MethodGet, "http://seed:9200/index/_search", nil)
+	assert.That(t, err).Nil()
+	resp, err := rt.RoundTrip(req)
+	assert.That(t, err).Nil()
+	_ = resp.Body.Close()
+
+	assert.That(t, base.urlHost).Equal("seed:9200")
+	assert.That(t, base.host).Equal("seed:9200")
+}
+
+// opCaptureExec captures the Operation declared for a call and runs it.
+type opCaptureExec struct {
+	op chain.Operation
+}
+
+func (e *opCaptureExec) Execute(ctx context.Context, op chain.Operation, _ *chain.Recorder, fn chain.RoundFunc) error {
+	e.op = op
+	return fn(ctx, &chain.Round{})
+}
+
+func (*opCaptureExec) Close() error { return nil }
+
+// TestRoundTripperDefaultOperationCarriesTrafficMetadata pins the default
+// operation: with no callFor, the adapter declares the standard HTTP operation
+// through chain.HTTPOp, so the system and traffic class reach governance rules.
+func TestRoundTripperDefaultOperationCarriesTrafficMetadata(t *testing.T) {
+	prop := traffic.NewDefaultPropagator(traffic.DefaultBinding())
+	exec := &opCaptureExec{}
+	rt := NewRoundTripper(&captureRT{}, exec, "svc", prop, nil)
+
+	req, err := http.NewRequest(http.MethodGet, "http://example.com/items", nil)
+	assert.That(t, err).Nil()
+	req = req.WithContext(prop.WithKind(req.Context(), traffic.KindLoadTest))
+	resp, err := rt.RoundTrip(req)
+	assert.That(t, err).Nil()
+	_ = resp.Body.Close()
+
+	assert.That(t, exec.op.Service).Equal("svc")
+	assert.That(t, exec.op.Request.System).Equal("http")
+	assert.That(t, exec.op.Request.Action).Equal("GET /items")
+	assert.That(t, exec.op.Request.Metadata["traffic"]).Equal(traffic.KindLoadTest.Label())
+}
+
 func TestRoundTripperNilExecIsPassThrough(t *testing.T) {
 	base := http.DefaultTransport
-	assert.That(t, NewRoundTripper(base, nil, "", nil) == base).True()
+	assert.That(t, NewRoundTripper(base, nil, "", traffic.NewDefaultPropagator(traffic.DefaultBinding()), nil) == base).True()
 }
 
 func TestRoundTripperRetriesOn5xx(t *testing.T) {
@@ -44,7 +139,7 @@ func TestRoundTripperRetriesOn5xx(t *testing.T) {
 	defer srv.Close()
 
 	e := newBuiltin(t, TimeoutRetry{Retry: Retry{MaxRetries: 3}})
-	client := &http.Client{Transport: NewRoundTripper(http.DefaultTransport, e, "svc", nil)}
+	client := &http.Client{Transport: NewRoundTripper(http.DefaultTransport, e, "svc", traffic.NewDefaultPropagator(traffic.DefaultBinding()), nil)}
 
 	resp, err := client.Get(srv.URL)
 	assert.Error(t, err).Nil()
@@ -65,7 +160,7 @@ func TestRoundTripperNon5xxDoesNotTrip(t *testing.T) {
 			defer srv.Close()
 
 			e := newBuiltin(t, BreakerPolicy{ErrorThreshold: 1, OpenDuration: time.Minute})
-			client := &http.Client{Transport: NewRoundTripper(http.DefaultTransport, e, "svc", nil)}
+			client := &http.Client{Transport: NewRoundTripper(http.DefaultTransport, e, "svc", traffic.NewDefaultPropagator(traffic.DefaultBinding()), nil)}
 
 			resp, err := client.Get(srv.URL)
 			assert.Error(t, err).Nil()
@@ -89,7 +184,7 @@ func TestRoundTripperCircuitOpenIsError(t *testing.T) {
 	defer srv.Close()
 
 	e := newBuiltin(t, BreakerPolicy{ErrorThreshold: 1, OpenDuration: time.Minute})
-	client := &http.Client{Transport: NewRoundTripper(http.DefaultTransport, e, "svc", nil)}
+	client := &http.Client{Transport: NewRoundTripper(http.DefaultTransport, e, "svc", traffic.NewDefaultPropagator(traffic.DefaultBinding()), nil)}
 
 	_, err := client.Get(srv.URL) // trips the breaker
 	assert.Error(t, err).NotNil()

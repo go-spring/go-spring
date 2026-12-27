@@ -210,6 +210,9 @@ func (m *Manager) GuardFor(id Identity, opts ...Option) (Guard, error) {
 		s.rate, s.rateKind = nil, ""
 	} else {
 		m.guards[s] = struct{}{}
+		if obs != nil {
+			obs.ObserveBulkhead(id.System, id.Service, s.bulkheadState)
+		}
 	}
 	return s, nil
 }

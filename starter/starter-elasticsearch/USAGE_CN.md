@@ -203,12 +203,12 @@ elasticsearch API（Index/Get/...）
       连接，只为填出一个起始 URL
   → dynamicTransport（RWMutex 间接层；包装体换入前直通 http.DefaultTransport）
   → resilience roundTripper，以 `operation` 为操作解析器：在 Execute 入口构造本次调用的
-      身份（db.system／db.operation + URL 路径）——一次调用一次声明，覆盖所有 attempt
+      身份（db.system／db.operation + URL 路径）——一次调用一次声明，覆盖所有 attempt；
+      每次 attempt 都会改写到本轮选中的 peer
           executor = emit(resilience(loadbalance(fault)))：每一轮先 Pick 一个 peer
           （排除本次调用已失败的 peer）并在轮末 settle；executor 的发射层（每次 Execute
           的 span + call 级/attempt 级两个 duration 直方图 + outcome 计数 + 访问日志）
           包住整个重试循环
-  → routedTransport：把 URL.Host 改写成该轮选中的 peer
   → http.DefaultTransport → 网络
 ```
 
@@ -220,11 +220,12 @@ elasticsearch API（Index/Get/...）
 - **操作在 Execute 入口构造，而非 executor 的逐 attempt base 层。** 放进 executor 内部的
   工厂会在每个 attempt 各跑一次；解析器每次调用只读一次，故发射的调用覆盖所有 attempt
   （含重试）。
-- **寻址在 executor 内，routing transport 在它下面。** 库的池只提供一个起始 URL；
-  `routedTransport` 把每个请求改写到本轮选中的 peer（`chain.RoundFrom`），所以重试会
-  重新 Pick、可能落到另一个节点——与其他出站 client 同一套接缝。走 discovery 的条目用
-  受治理的 `loadbalance.Chain`，静态地址列表用静态池，Cloud ID 则把选择留给库。正因如此
-  库自带的重试被钉死为关：治理重试是唯一重试，也正是负责重新寻址的那一层。
+- **寻址在 executor 内，round-tripper 拨向选中的 peer。** 库的池只提供一个起始 URL；
+  resilience round-tripper 把每次 attempt 改写到本轮选中的 peer（`chain.Run` 交给闭包的
+  peer），所以重试会重新 Pick、可能落到另一个节点——与其他出站 client 同一套接缝。走
+  discovery 的条目用受治理的 `loadbalance.Chain`，静态地址列表用静态池，Cloud ID 则把
+  选择留给库。正因如此库自带的重试被钉死为关：治理重试是唯一重试，也正是负责重新寻址的
+  那一层。
 - **不启用 elastic transport 自带的 OTel 插桩。**
   `elasticsearch.Config.Instrumentation` 过去装 `NewOtelInstrumentation`，会在 esapi 层
   每请求开一个 call 级 client span——同一调用第二个 span，与 resilience 层现在发射的那个
@@ -245,7 +246,7 @@ elasticsearch API（Index/Get/...）
 2. elastictransport 从池里选一个连接，只为填出起始 URL（其自带重试被钉死为关），然后把请求
    交给 dynamicTransport。
 3. resilience executor 打开一轮：寻址层 Pick 一个 peer（排除本次调用已失败的 peer），
-   `routedTransport` 把 `URL.Host` 改写到它上面，`operation` 解析器在 Execute 入口命名本次
+   round-tripper 把 `URL.Host` 改写到它上面，`operation` 解析器在 Execute 入口命名本次
    调用——span 名与 `db.statement` 是 `POST /demo-docs/_search`（其 URL 路径），`db.operation`
    是 `POST`（有界的那部分），`db.system` 是 `elasticsearch` [client.go]。
 4. resilience executor 以 service label 为作用域申请许可，例如

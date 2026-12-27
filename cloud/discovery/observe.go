@@ -21,7 +21,6 @@ import (
 	"sync"
 	"time"
 
-	"go-spring.org/log"
 	"go-spring.org/stdlib/errutil"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
@@ -54,8 +53,9 @@ var obsNow = time.Now
 // nothing.
 type Observer interface {
 	// Synced reports one background endpoint-cache sync. A successful sync
-	// advances this service's freshness clock; a failed one only counts.
-	Synced(service string, err error)
+	// advances this service's freshness clock; a failed one only counts. ctx is
+	// the syncing operation's context, the one the record is attributed to.
+	Synced(ctx context.Context, service string, err error)
 
 	// System and Center report this entry's identity — the values every reading
 	// and log line carries.
@@ -257,12 +257,11 @@ func StatusOf(err error) string {
 
 // Synced implements [Observer]. There is deliberately no span (a span per sync
 // would be noise) and the backend already logs failures itself.
-func (o *otelObserver) Synced(service string, err error) {
+func (o *otelObserver) Synced(ctx context.Context, service string, err error) {
 	if !o.live() {
 		return
 	}
 	o.register()
-	ctx := log.RootFields()
 	o.syncTotal.Add(ctx, 1, metric.WithAttributes(
 		o.attrs(
 			attribute.String("service", service),

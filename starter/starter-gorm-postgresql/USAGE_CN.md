@@ -149,7 +149,7 @@ gs.Run()
   │    └─ 服务发现（设了 service-name 且 mesh 关闭）：构建受治理的 loadbalance chain + resolver，
   │         取首个存活端点作为 SEED，在其 DSN 上 pgx.ParseConfig 一次，并把 OpenEndpoint(addr)
   │         交给 gormcore（每个端点一份配置拷贝 + stdlib.OpenDB；DialFunc 只承载本轮 connect 预算）
-  ├─ DefaultDriver.CreateClient（按 ${driver} 选择）：gormcore.Open：在 seed 上 gorm.Open -> ApplyPool（连接池旋钮）
+  ├─ DefaultDriver.CreateClient（按 ${driver} 选择）：gormcore.Open：在 seed 上 gorm.Open -> applyPoolSQL（连接池旋钮）
   │    -> observe 插件（db.system=postgresql）
   │       -> 治理：资源 "gorm:postgresql:<host|service-name>" 的 resilience/fault executor 回调
   │       -> *DB

@@ -26,7 +26,6 @@ import (
 	"os"
 	"time"
 
-	"github.com/gomodule/redigo/redis"
 	"go-spring.org/cloud/experimental/loadtest"
 	gredis "go-spring.org/cloud/redis"
 	"go-spring.org/cloud/smoke"
@@ -55,10 +54,10 @@ func runTest(ctx context.Context, ts *struct {
 	s := ts.Svc
 	op := func(ctx context.Context) error {
 		c := s.Redis
-		if _, err := c.NewCommand("SET", "load", "v").Result(ctx); err != nil {
+		if _, err := c.Set(ctx, "load", "v").Result(); err != nil {
 			return err
 		}
-		_, err := redis.String(c.NewCommand("GET", "load").Result(ctx))
+		_, err := c.Get(ctx, "load").Result()
 		return err
 	}
 	res := loadtest.New().

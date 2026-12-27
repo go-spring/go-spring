@@ -98,10 +98,12 @@
 //   - One zRPC server per process. go-zero's shutdown phase, logx and the
 //     metrics agent are process-wide, so the starter exposes one entry and no
 //     instance level.
-//   - A port conflict is found late, and as a panic. The address is not probed
-//     at construction; go-zero reports an address it cannot listen on by
-//     panicking out of Start. Go-Spring's runtime recovers the panic and shuts
-//     the application down, so the effect is a failed startup.
+//   - A port conflict is found late, and as a process panic. The address is
+//     not probed at construction; go-zero reports an address it cannot listen
+//     on by panicking out of Start, which runs in the goroutine Run spawned.
+//     Go-Spring's recover only wraps Run, so it cannot catch that panic: the
+//     process exits with the panic instead of following Go-Spring's shutdown
+//     path.
 //   - Shutdown is process-wide. zrpc.RpcServer has no per-server Stop; the
 //     starter runs proc.Shutdown, the same phase go-zero's signal handler runs.
 //   - A Server bean that returns NewInstance's result unchanged registers no

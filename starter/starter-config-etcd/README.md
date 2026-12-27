@@ -37,6 +37,21 @@ Declare the import in your configuration file using the provider syntax
 spring.config.import=optional:etcd:127.0.0.1:2379/gs-config-demo?format=properties
 ```
 
+The full shared `Settings` block (cluster `endpoints` list, `tls.*`,
+`dial-timeout`, `ping`/`ping-timeout`, ...) binds flat from the fixed
+`spring.config.etcd.*` properties; when that block is present the import URL
+carries only the key:
+
+```properties
+spring.config.etcd.endpoints=10.0.0.1:2379,10.0.0.2:2379
+spring.config.etcd.tls.enabled=true
+spring.config.etcd.tls.ca-file=/etc/certs/ca.pem
+spring.config.import=optional:etcd:gs-config-demo?format=properties
+```
+
+Explicit query values (e.g. `dialTimeout`) still override the bound field for that
+import. There is one connection block per backend kind.
+
 Query parameters:
 
 | Key            | Default                     | Description                                       |

@@ -150,10 +150,7 @@ func (p *endpointPool) poolFor(addr string) (*sql.DB, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := applyPoolSQL(db, p.pool); err != nil {
-		_ = db.Close()
-		return nil, err
-	}
+	applyPoolSQL(db, p.pool)
 
 	p.mu.Lock()
 	if p.closed {

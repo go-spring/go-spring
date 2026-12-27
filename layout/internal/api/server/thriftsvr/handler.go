@@ -11,10 +11,9 @@ import (
 )
 
 func init() {
-	// Export the composed controller as thrift.GS_PROJECT_NAMEService so the
-	// thrift server adapter (see thriftsvr.go) can gate on it and register it as
-	// the processor backend.
-	gs.Provide(&GS_PROJECT_NAMEController{}).As[thrift.GS_PROJECT_NAMEService]()
+	// Register the composed controller as a bean; the Server bean injects it by
+	// its own type and binds it as the processor backend.
+	gs.Provide(&GS_PROJECT_NAMEController{})
 }
 
 // GS_PROJECT_NAMEController composes the Thrift order and user controllers into a

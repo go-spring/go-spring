@@ -30,7 +30,7 @@
 // instrumentation, not span vocabulary, and it builds on this package's
 // duration buckets.
 //
-// The governed-call layer itself (`cloud/observability/attrs`)
+// The governed-call layer itself (`cloud/governance/dataplane/outbound/observe`)
 // builds on this package: it wraps [chain.Executor] and drives the guard's
 // Admit/Done pair, and it is the only half that knows about policy.
 //
@@ -54,7 +54,6 @@ package attrs
 
 import (
 	"context"
-	"slices"
 
 	"go.opentelemetry.io/otel/attribute"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
@@ -199,12 +198,10 @@ func SpanAttributesProcessor() sdktrace.SpanProcessor { return spanAttrsProcesso
 // is what makes two histograms comparable, and a drifted boundary is silent — the
 // metric still reports, it just can no longer be bucketed against its siblings.
 //
-// It returns a fresh copy on every call. A component whose durations live on a
-// different scale (cloud/scheduling's wake-up lag is the one such case today)
-// takes the copy, edits it, and keeps it local; it cannot retune every other
-// component's histograms by writing through this name.
-func DurationBuckets() []float64 { return slices.Clone(durationBuckets[:]) }
+// It returns the package's shared boundary slice, to be read not modified: a
+// component whose durations live on a different scale (cloud/scheduling's
+// wake-up lag is one such case) defines its own boundaries.
+func DurationBuckets() []float64 { return durationBuckets[:] }
 
-// durationBuckets is the single definition [DurationBuckets] hands out. An
-// array, not a slice literal, so passing it whole copies rather than aliases.
+// durationBuckets is the single definition [DurationBuckets] hands out.
 var durationBuckets = [14]float64{0.005, 0.01, 0.025, 0.05, 0.075, 0.1, 0.25, 0.5, 0.75, 1, 2.5, 5, 7.5, 10}

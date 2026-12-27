@@ -214,7 +214,8 @@ func TestHelloInvalidJSONBody(t *testing.T) {
 	resp, err := http.Post(baseURL+"/v1/hello", "application/json",
 		strings.NewReader(`{"message":`)) // truncated JSON
 	assert.Error(t, err).Nil()
-	assert.That(t, resp.StatusCode).Equal(http.StatusInternalServerError)
+	assert.That(t, resp.StatusCode).Equal(http.StatusBadRequest)
+	assert.That(t, resp.Header.Get("Content-Type")).Equal("application/json; charset=utf-8")
 	assert.String(t, getBody(t, resp)).Contains("json decode error")
 }
 

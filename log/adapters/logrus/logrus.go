@@ -20,7 +20,6 @@
 package logrusadapter
 
 import (
-	"context"
 	"slices"
 	"time"
 
@@ -96,7 +95,7 @@ func (h *hook) Levels() []logrus.Level {
 
 // Fire forwards one entry. The record inherits the entry's context (logrus's
 // WithContext), so context fields such as trace_id are injected when present;
-// an entry without one falls back to [context.Background]. The caller is
+// an entry without one starts an orphan root with [log.RootFields]. The caller is
 // recorded only when the logger has ReportCaller enabled.
 func (h *hook) Fire(e *logrus.Entry) error {
 	level := h.level(e.Level)
@@ -112,7 +111,7 @@ func (h *hook) Fire(e *logrus.Entry) error {
 	}
 	ctx := e.Context
 	if ctx == nil {
-		ctx = context.Background()
+		ctx = log.RootFields()
 	}
 	log.RecordAt(ctx, level, h.tag, file, line, fields...)
 	return nil

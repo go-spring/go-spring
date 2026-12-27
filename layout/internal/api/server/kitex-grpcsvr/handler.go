@@ -1,4 +1,4 @@
-// Package kitexgrpcsvr wires Kitex gRPC/protobuf handlers into a single
+// Package kitex_grpcsvr wires Kitex gRPC/protobuf handlers into a single
 // controller and registers it.
 package kitex_grpcsvr
 
@@ -12,10 +12,9 @@ import (
 )
 
 func init() {
-	// Export the composed controller as svc.GS_PROJECT_NAMEService. The server
-	// bean (see kitexgrpcsvr.go) gates on this interface bean, mirroring how the
-	// dubbo/grpc starters wire a generated service handler.
-	gs.Provide(&GS_PROJECT_NAMEController{}).As[svc.GS_PROJECT_NAMEService]()
+	// Register the composed controller as a bean; the Server bean injects it by
+	// its own type.
+	gs.Provide(&GS_PROJECT_NAMEController{})
 }
 
 // GS_PROJECT_NAMEController composes the Kitex gRPC/protobuf order and user

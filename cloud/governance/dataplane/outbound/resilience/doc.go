@@ -21,7 +21,7 @@
 // held for the client's lifetime; inbound requests run through
 // [go-spring.org/cloud/governance/dataplane/inbound/admission]'s per-instance [admission.Guard], which has its own
 // policy vocabulary and engine. There is no inbound manager, no inbound
-// [Driver] method and no inbound policy type here — the two directions do not
+// driver method and no inbound policy type here — the two directions do not
 // share a shape.
 //
 // The manager is container-free: it imports no IoC concept and holds no global.
@@ -31,9 +31,9 @@
 // (providing the manager as a bean, injecting it into the starters) lives in
 // starter.go.
 //
-// The BACKEND, unlike the policies, is not pushed: it is fixed at construction —
-// the [Driver] the container selected from ${spring.resilience.driver}, a
-// startup decision, since switching it drops every executor's state.
+// The executor shell, unlike the policies, is not pushed: a client builds it
+// at construction (see [Manager.Wrap]) and holds it for life; pushed documents
+// only move the state inside it.
 //
 // # A push reaches the executor shell
 //
@@ -109,7 +109,5 @@
 //	ratelimit.go                 the rate-limit document, resolution, stage and rule identity
 //	manager.go                   the runtime: the three published documents
 //	executor.go                  the chain node + its per-label state
-//	observe.go                   the executor's own state metrics
-//	adapter_run.go,              the outbound seams
-//	adapter_http.go
+//	adapter_http.go              the outbound HTTP seam
 package resilience

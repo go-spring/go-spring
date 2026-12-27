@@ -19,22 +19,8 @@ package main
 import (
 	"context"
 
-	"dubbo.apache.org/dubbo-go/v3/server"
-	"go-spring.org/spring/gs"
-	StarterDubbo "go-spring.org/starter-dubbo"
 	greet "go-spring.org/starter-dubbo/examples/discovery-nacos/idl"
 )
-
-func init() {
-	// The starter registers no service: the Server bean named after the entry registers the
-	// application's.
-	gs.Provide(func(asm *StarterDubbo.Assembly) StarterDubbo.Server { return &apiServer{asm: asm} }).Name("api")
-}
-
-// register owns the application services.
-func register(svr *server.Server) error {
-	return greet.RegisterGreetServiceHandler(svr, &GreetProvider{})
-}
 
 // GreetProvider implements the GreetServiceHandler interface generated from
 // greet.proto.

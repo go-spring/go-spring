@@ -59,15 +59,12 @@ var (
 )
 
 func init() {
-	gs.Provide(func() *Observer { return &Observer{} })
-	gs.Provide(func(o *Observer) StarterKratosHTTP.Server { return &apiServer{o} }).Name("api")
+	gs.Provide(func() StarterKratosHTTP.Server { return &apiServer{} }).Name("api")
 }
 
 // apiServer mounts this example's routes and middleware on a server built by
 // NewInstance.
-type apiServer struct {
-	o *Observer
-}
+type apiServer struct{}
 
 func (d *apiServer) Build(ctx context.Context, _ string, config StarterKratosHTTP.Config, _ *inbound.Runtime) (*StarterKratosHTTP.Instance, error) {
 	s, err := StarterKratosHTTP.NewInstance(config)
@@ -81,17 +78,12 @@ func (d *apiServer) Build(ctx context.Context, _ string, config StarterKratosHTT
 	s.HTTP.Route("/").GET(greetPath, func(c khttp.Context) error {
 		// kratos HTTP middleware runs through the handler.
 		_, err := c.Middleware(func(context.Context, any) (any, error) {
-			d.o.calls++
 			return nil, c.String(http.StatusOK, "pong")
 		})(c, nil)
 		return err
 	})
 	return s, nil
 }
-
-// Observer counts handler calls, proving the middleware chain reached the
-// business handler.
-type Observer struct{ calls int }
 
 func main() {
 	setup()

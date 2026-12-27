@@ -18,8 +18,7 @@ package StarterTransactionSaga
 
 // Config binds ${spring.transaction.saga}. It configures the bundled in-process
 // Saga coordinator contributed by this starter. The capability-level prefix
-// (spring.transaction, not spring.transaction.saga-memory) is intentional: a
-// future TCC/AT variant shares it.
+// (spring.transaction) is intentional: the TCC and AT starters share it.
 type Config struct {
 	// Enabled turns the starter's beans on. It defaults to true, so a blank import
 	// is enough; set it to false to import the module without contributing beans.

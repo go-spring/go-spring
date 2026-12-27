@@ -29,7 +29,7 @@ newPublisher
   4. 在管理器之上构建治理链，再在其上构建发布链（EnsureID + 压测标记）
 
 Close（gs destroy）
-  链头 Release(true)：先释放 executor，再以 1s 宽限断开连接。
+  链头 Release()：先释放 executor，再以 1s 宽限断开连接。
 ```
 
 启动连通性由 `ping` 控制（默认 false）：开启后构造期等待一次首次 broker

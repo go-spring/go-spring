@@ -41,7 +41,7 @@ directives); the Down halves are never executed (forward-only).
 | --- | --- | --- |
 | `spring.migration.<name>.enabled` | `true` | Set `false` to keep the config but skip the run. |
 | `spring.migration.<name>.db-ref` | (only bean) | The `*gormcore.DB` bean to migrate. Required when several exist. |
-| `spring.migration.<name>.dir` | — | Directory of goose SQL migrations (required). |
+| `spring.migration.<name>.dir` | — | Directory of goose SQL migrations (required, `expr:"$ != ''"`). |
 | `spring.migration.<name>.table` | `goose_db_version` | Version-table name. |
 | `spring.migration.<name>.allow-missing` | `false` | Permit gap-filling migrations below the highest applied version. |
 

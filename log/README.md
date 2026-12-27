@@ -243,8 +243,9 @@ Every level takes a required `msg` string followed by fields. The message must b
 string without formatting verbs** — variable data goes into structured fields, never into the
 message. Note that the field parameter takes two different forms:
 
-- `Trace` / `Debug` take a **lazy builder** `func() []Field` - the closure is not invoked (and
-  nothing is allocated) when the level is disabled; ideal for high-frequency debug logs
+- `Trace` / `Debug` take an **optional lazy builder** `func() []Field` (variadic: omit it, or
+  pass `nil`, when the call has no fields to add; only the first one is used) - the closure is not
+  invoked (and nothing is allocated) when the level is disabled; ideal for high-frequency debug logs
 - `Info` through `Fatal` take **ready-made fields** `...Field` - fields are constructed before
   the call
 
@@ -396,8 +397,9 @@ formatting, so there is no second place to configure.
 Libraries with their own logging interfaces reach this pipeline through a
 separate adapter module, so the core package depends only on the standard
 library. Each module converts that library's records into gs fields and hands
-them to `RecordAt`; filtering and formatting stay with the tag's configured
-logger, so one log config governs every source.
+them to `Record` (or `RecordAt` when the source supplies file/line);
+filtering and formatting stay with the tag's configured logger, so one log
+config governs every source.
 
 | Library | Module | Entry point |
 |---|---|---|
@@ -410,8 +412,8 @@ logger, so one log config governs every source.
 | [hclog](../log/adapters/hclog) | `go-spring.org/log/adapters/hclog` | `hclogadapter.Logger(tag)` |
 
 Context is inherited only where the source library has it: slog records carry
-a context, logrus entries expose `Entry.Context`, and logr/zap calls carry
-none — so trace_id is not injected for logr and zap records.
+a context and logrus entries expose `Entry.Context`; logr, zap, grpclog,
+hclog and zerolog calls carry none — so trace_id is not injected for them.
 
 ## Installation
 
@@ -508,6 +510,26 @@ logger.request.appenderRef[0].ref=file
 - `logger.yyy.appenderRef[n].ref` - name of a linked appender; multiple refs allowed
 - `logger.yyy.appenderRef[n].level` - optional per-appender level filter
 - `${property}` variable references are supported
+
+### Inline Configuration Expressions
+
+`RefreshConfig` also accepts an inline construction shorthand: a key ending in `!` has its value parsed as a `Type { field = value }` expression and flattened under that key (the `!` is stripped). It is shorthand for the `type` entry plus dotted keys:
+
+```go
+err := log.RefreshConfig(map[string]string{
+	"appender.console!":           "ConsoleAppender { layout = TextLayout {} }",
+	"logger.root.type":            "Logger",
+	"logger.root.level":           "INFO",
+	"logger.root.appenderRef.ref": "console",
+})
+// appender.console! expands to:
+//   appender.console.type        = ConsoleAppender
+//   appender.console.layout.type = TextLayout
+```
+
+- Only `log.RefreshConfig` expands `!` keys; `log.Refresh` and the application framework (`spring/gs` configuration) take already-flat keys.
+- Values may be quoted strings, identifiers, numbers, or nested `Type { ... }` expressions; duplicate expanded keys are rejected.
+- The same syntax works after flattening a JSON/YAML/properties file whose key ends in `!`.
 
 ### Common Settings
 

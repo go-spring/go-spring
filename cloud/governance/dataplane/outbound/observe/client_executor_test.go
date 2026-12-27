@@ -118,15 +118,13 @@ func withTracer(t *testing.T) *tracetest.InMemoryExporter {
 	return exp
 }
 
-// withMeter installs a manual reader as the global meter provider and drops the
-// memoized instrument set, so the signals a test drives resolve against this
-// provider rather than one an earlier test installed.
+// withMeter installs a manual reader as the global meter provider, so a Metrics
+// built while it is installed resolves its instruments against this provider.
 func withMeter(t *testing.T) *metric.ManualReader {
 	t.Helper()
 	rdr := metric.NewManualReader()
 	prev := otel.GetMeterProvider()
 	otel.SetMeterProvider(metric.NewMeterProvider(metric.WithReader(rdr)))
-	ResetInstruments()
 	t.Cleanup(func() {
 		_ = rdr.Shutdown(context.Background())
 		otel.SetMeterProvider(prev)
@@ -221,7 +219,7 @@ func TestRoundsAreRecordedPerAttempt(t *testing.T) {
 			}
 		}
 		return err
-	}}, "redis", "redis:cache", NewOTelMetrics())
+	}}, "redis", "redis:cache", mustMetrics(t))
 	op := chain.Operation{Request: chain.Request{Action: "get"}}
 	rec := &chain.Recorder{}
 	var i int
@@ -248,7 +246,7 @@ func TestRoundsAreRecordedPerAttempt(t *testing.T) {
 func TestProducedObservabilityReachesEverySignal(t *testing.T) {
 	exp := withTracer(t)
 	rdr := withMeter(t)
-	exec := WrapClientExecutor(oneRound, "redis", "redis:svc", NewOTelMetrics())
+	exec := WrapClientExecutor(oneRound, "redis", "redis:svc", mustMetrics(t))
 	op := dbOperation()
 	rec := &chain.Recorder{}
 
@@ -298,7 +296,7 @@ func TestProducedObservabilityReachesEverySignal(t *testing.T) {
 // edge on the other side.
 func TestDeclaredSpanKind(t *testing.T) {
 	exp := withTracer(t)
-	e := WrapClientExecutor(oneRound, "kafka", "kafka:svc", NewOTelMetrics())
+	e := WrapClientExecutor(oneRound, "kafka", "kafka:svc", mustMetrics(t))
 
 	declared := chain.Operation{
 		Request: chain.Request{Action: "publish"},
@@ -322,7 +320,7 @@ func TestDeclaredSpanKind(t *testing.T) {
 // report the layer's generic duration.
 func TestDeclaredOperationEmitsTwoGrains(t *testing.T) {
 	rdr := withMeter(t)
-	exec := WrapClientExecutor(twoAttempts, "redis", "svc", NewOTelMetrics())
+	exec := WrapClientExecutor(twoAttempts, "redis", "svc", mustMetrics(t))
 	op := dbOperation()
 
 	boom := errutil.Explain(nil, "transient")
@@ -357,7 +355,7 @@ func TestDeclaredOperationEmitsTwoGrains(t *testing.T) {
 // volume is visible next to served volume instead of being silently absent.
 func TestRejectedCallStillEmits(t *testing.T) {
 	rdr := withMeter(t)
-	exec := WrapClientExecutor(firstServedThenRejected(), "redis", "svc", NewOTelMetrics())
+	exec := WrapClientExecutor(firstServedThenRejected(), "redis", "svc", mustMetrics(t))
 	op := dbOperation()
 
 	// First call spends the burst; the second is rejected before running fn.

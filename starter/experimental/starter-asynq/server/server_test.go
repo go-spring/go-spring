@@ -21,7 +21,6 @@ import (
 	"testing"
 
 	"github.com/hibiken/asynq"
-	"go-spring.org/spring/gs"
 	"go-spring.org/starter-asynq/common"
 	"go-spring.org/stdlib/testing/assert"
 )
@@ -65,7 +64,7 @@ func (f *fakeDriver) RedisConnOpt(ctx context.Context, config Config) (asynq.Red
 // it is handed: the bundled DefaultDriver assembles the server, and so does an
 // application's own Driver, used as-is.
 func TestNewServerThroughDrivers(t *testing.T) {
-	cp := &gs.ContextProvider{Context: context.Background()}
+	cp := context.Background()
 
 	s, err := NewServer(cp, Config{ConnConfig: common.ConnConfig{Addr: "127.0.0.1:6379"}}, DefaultDriver{})
 	assert.Error(t, err).Nil()

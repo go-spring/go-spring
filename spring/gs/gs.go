@@ -31,9 +31,11 @@
 //     configuration properties and existing beans, enabling a starter-style
 //     auto-configuration system just like Spring Boot.
 //
-//  4. Early Registration: All beans and modules MUST be registered during package
-//     initialization (init() phase). This guarantees everything is registered before
-//     application startup, making the entire boot process predictable.
+//  4. Early Registration: All beans and modules must be registered before the
+//     application is created (before the first gs.Configure or gs.Run call),
+//     typically during package initialization (init()). This guarantees
+//     everything is registered before application startup, making the entire
+//     boot process predictable.
 //
 // Key Concepts mapping from Spring:
 //
@@ -175,6 +177,23 @@ func ValueArg(v any) Arg {
 	return gs_arg.Value(v)
 }
 
+// ContextArg creates an argument that injects the application's startup
+// context into a constructor parameter declared as context.Context. It is an
+// explicit opt-in: context.Context is not a bean, so an unmarked parameter is
+// not injected.
+//
+// The supplied context is the application's root context created at startup
+// (and cancelled on shutdown), carrying any startup-scope fields attached to
+// it. It is meant for constructor-time work; use gs.ValueArg to supply a
+// caller-owned context instead.
+//
+// Example:
+//
+//	gs.Provide(NewCenter, gs.ContextArg())
+func ContextArg() Arg {
+	return gs_arg.Context()
+}
+
 // IndexArg targets a specific constructor parameter by index
 // and provides the given Arg as its value.
 //
@@ -194,6 +213,8 @@ func IndexArg(n int, arg Arg) Arg {
 // BindArg creates an argument whose value is computed dynamically by a function.
 // It executes the function at bean creation time to get the actual argument value,
 // and supports attaching conditions that control whether the argument is accepted.
+// When a condition is not met, a variadic option is skipped and a fixed parameter
+// receives its zero value.
 //
 // Use cases:
 //   - Conditional bean creation based on runtime state
@@ -401,7 +422,9 @@ type (
 	Runner = gs_app.Runner
 
 	// Server defines the lifecycle of a long-running application server
-	// (e.g. HTTP, gRPC): Run blocks until stopped, Stop shuts it down.
+	// (e.g. HTTP, gRPC): Run blocks until stopped, Stop shuts it down. The
+	// container calls Stop on shutdown; Server cleanup belongs there, not in a
+	// Destroy hook.
 	Server = gs_app.Server
 
 	// ReadySignal lets a Server block until every server has finished
@@ -412,15 +435,12 @@ type (
 	// any server stops. A bean counts as one only by being exported as it
 	// (As[PreStopper]()), as with any other interface.
 	PreStopper = gs_app.PreStopper
-
-	// ContextProvider provides injectable access to the application's
-	// root context.
-	ContextProvider = gs_app.ContextProvider
 )
 
 // Provide registers a global bean definition.
-// It must be called during package initialization (init phase).
-// Calling it after application configuration has started will panic.
+// It must be called before the application is created (before the first
+// gs.Configure or gs.Run call), typically during package initialization
+// (init()). Calling it after the application has been created will panic.
 // It accepts either an existing instance or a constructor function.
 // The optional args are used to bind parameters for the constructor or to
 // provide explicit injection values.
@@ -436,8 +456,9 @@ type (
 //   - args: optional arguments for parameter binding
 //
 // Limitations:
-//   - MUST be called during init phase (before application startup)
-//   - Will panic if called after initialization is complete
+//   - MUST be called before the application is created (before the first
+//     gs.Configure or gs.Run call)
+//   - Will panic if called after the application has been created
 //   - An instance passed directly must be a reference type (pointer), not a value type
 //   - Constructor functions must have signature: func(...)bean or func(...)(bean, error)
 //
@@ -467,7 +488,7 @@ type (
 //	gs.Provide(&Logger{}).Name("default").InitMethod("Start")
 func Provide(objOrCtor any, args ...Arg) *gs_bean.BeanDefinition {
 	if inited {
-		panic("gs.Provide can only be called in init function")
+		panic("gs.Provide must be called before the application is created (before the first gs.Configure or gs.Run call)")
 	}
 	b := gs_bean.NewBean(objOrCtor, args...)
 	gs_init.AddBean(b)
@@ -487,7 +508,8 @@ type ModuleFunc = gs_init.ModuleFunc
 // properties before any bean is constructed.
 //
 // Limitations:
-//   - MUST be called during init phase (will panic otherwise)
+//   - MUST be called before the application is created (before the first
+//     gs.Configure or gs.Run call; will panic otherwise)
 //   - Condition is evaluated at module execution time, not registration time
 //   - Module functions cannot be called directly; they are managed by the framework
 //
@@ -505,7 +527,7 @@ type ModuleFunc = gs_init.ModuleFunc
 //	})
 func Module(c Condition, fn ModuleFunc) {
 	if inited {
-		panic("gs.Module can only be called in init function")
+		panic("gs.Module must be called before the application is created (before the first gs.Configure or gs.Run call)")
 	}
 	if fn == nil {
 		panic("gs.Module function cannot be nil")
@@ -521,7 +543,7 @@ func Module(c Condition, fn ModuleFunc) {
 // watch goroutines), which cannot use bean injection. It returns an error
 // when no app has started. The refresh runs on the application's own
 // context, bounded by its lifetime; ctx carries the trigger's fields — name
-// the trigger on it (e.g. with log.WithFields) so the whole round's logs say
+// the trigger on it (e.g. with log.RootFields) so the whole round's logs say
 // what it is about. ctx may be nil.
 func RefreshProperties(ctx context.Context) error {
 	return gs_app.RefreshProperties(ctx)

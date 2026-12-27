@@ -668,8 +668,7 @@ func (b *retryBudget) release() {
 }
 
 // Backoff returns the sleep before the retry following the (0-indexed) attempt-th
-// failure, applying exponential growth and jitter per p. Both engines call it so
-// the math cannot drift.
+// failure, applying exponential growth and jitter per p.
 //
 // The schedule grows [Retry.InitialInterval] by
 // [Retry.Multiplier] each step up to

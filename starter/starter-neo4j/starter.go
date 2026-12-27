@@ -66,7 +66,7 @@ func init() {
 			// → the single Driver bean (an error when more than one is registered — then
 			// name the one to use); set → that bean name, and naming a bean that does not
 			// exist fails loud.
-			r.Provide(newClient,
+			r.Provide(newClient, gs.IndexArg(0, gs.ContextArg()),
 				gs.IndexArg(1, gs.ValueArg(name)),
 				gs.IndexArg(2, gs.ValueArg(c)),
 				gs.IndexArg(3, gs.TagArg(c.Driver)),
@@ -127,9 +127,9 @@ func init() {
 // [NewClient] — so the client is assembled complete in one step, with the
 // resilience manager required: the container supplies it via the runtime, so a
 // runtime without one fails at construction.
-func newClient(ctx *gs.ContextProvider, name string, c Config, d Driver, runtime *outbound.Runtime) (*Client, error) {
+func newClient(cp context.Context, name string, c Config, d Driver, runtime *outbound.Runtime) (*Client, error) {
 	displayURI := netutil.RedactURL(c.URI)
-	log.Debug(ctx.Context, log.TagAppDef, "creating neo4j client", func() []log.Field {
+	log.Debug(cp, log.TagAppDef, "creating neo4j client", func() []log.Field {
 		return []log.Field{
 			log.String("uri", displayURI),
 			log.String("service_name", c.ServiceName),
@@ -138,9 +138,9 @@ func newClient(ctx *gs.ContextProvider, name string, c Config, d Driver, runtime
 
 	// d owns the assembly and returns the client complete. Under gs the Driver is
 	// never nil: the bundled DefaultDriver is registered unconditionally.
-	client, err := d.CreateClient(ctx.Context, name, c, runtime)
+	client, err := d.CreateClient(cp, name, c, runtime)
 	if err != nil {
-		log.Error(ctx.Context, log.TagAppDef, err, "neo4j: create client failed",
+		log.Error(cp, log.TagAppDef, err, "neo4j: create client failed",
 			log.String("uri", displayURI),
 			log.String("service_name", c.ServiceName))
 		return nil, errutil.Explain(err, "failed to create neo4j client")
@@ -155,17 +155,17 @@ func newClient(ctx *gs.ContextProvider, name string, c Config, d Driver, runtime
 	// what was just applied. Off by default (c.Ping): a server that is not up
 	// yet must not block startup.
 	if c.Ping {
-		vctx, cancel := context.WithTimeout(ctx.Context, c.PingTimeout)
+		vctx, cancel := context.WithTimeout(cp, c.PingTimeout)
 		defer cancel()
 		if err := HealthCheck(vctx, client); err != nil {
-			log.Error(ctx.Context, log.TagAppDef, err, "neo4j: verify connectivity failed",
+			log.Error(cp, log.TagAppDef, err, "neo4j: verify connectivity failed",
 				log.String("uri", displayURI),
 				log.String("service_name", c.ServiceName))
 			_ = client.Destroy()
 			return nil, errutil.Explain(err, "failed to verify neo4j connectivity: %s", displayURI)
 		}
 	}
-	log.Info(ctx.Context, log.TagAppDef, "create neo4j client success",
+	log.Info(cp, log.TagAppDef, "create neo4j client success",
 		log.String("uri", displayURI),
 		log.String("service_name", c.ServiceName))
 	return client, nil

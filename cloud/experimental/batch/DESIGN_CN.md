@@ -1,7 +1,7 @@
 # batch Design
 [English](DESIGN.md) | [中文](DESIGN_CN.md)
 
-`batch` 是 stdlib 层零依赖的批处理 / 短任务抽象。它让 Go 拿到 Spring Batch +
+`batch` 是 cloud/experimental 层的批处理 / 短任务抽象。它让 Go 拿到 Spring Batch +
 Spring Cloud Task 的**效果**——可重启的分块处理与一次性任务记录——但不复刻
 XML/注解 DSL。持久化后端(Redis / 数据库)由 starter 单独贡献
 `JobRepository` bean。

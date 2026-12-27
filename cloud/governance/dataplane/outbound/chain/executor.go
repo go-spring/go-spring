@@ -69,8 +69,10 @@ type Executor interface {
 	// record, a per-call pointer the chain fills as the call runs and the caller
 	// reads once Execute returns. It is REQUIRED and must be non-nil: the chain
 	// writes it unconditionally, and a caller that records nothing passes a
-	// zero [Recorder] rather than nil. Both travel explicitly so every link
-	// reads them from the signature rather than from the context.
+	// zero [Recorder] rather than nil. Both travel explicitly so a link reads
+	// them from the signature rather than from a context lookup; the only
+	// context keys this package uses are the per-call [Options] and the live
+	// [Round] for layers beneath fn.
 	//
 	// It returns the chain's rejection (rate limited, circuit open, bulkhead full
 	// — see the engine's sentinels) when the call is rejected before fn runs, or

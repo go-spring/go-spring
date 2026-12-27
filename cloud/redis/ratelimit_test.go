@@ -67,7 +67,6 @@ func (*stubTerm) Stats() connpool.PoolStats                             { return
 type lazyClient struct{ c *Client }
 
 func (s lazyClient) Get() *Client { return s.c }
-func (s lazyClient) IsSet() bool  { return s.c != nil }
 
 // TestOverLimitCacheServesDenialsFromMemory pins the over-limit cache: once
 // the store denies, denials within [overLimitCacheTTL] cost no Redis call,
@@ -163,7 +162,7 @@ func TestAllowSendsScriptForTheScope(t *testing.T) {
 	if len(stub.args) != 7 {
 		t.Fatalf("args = %v, want 7 words (sha, numkeys, key, rate, burst, now, n)", stub.args)
 	}
-	assert.String(t, stub.args[0].(string)).Equal(scriptSHA)
+	assert.String(t, stub.args[0].(string)).Equal(scriptSHA(tokenBucketScript))
 	assert.Number(t, stub.args[1].(int)).Equal(1) // one key
 	assert.String(t, stub.args[2].(string)).Equal("ratelimit:api")
 	assert.Number(t, stub.args[3].(float64)).Equal(2) // rate

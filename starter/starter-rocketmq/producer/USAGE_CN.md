@@ -27,7 +27,7 @@ newPublisher
   4. 在 producer 上构建治理链，再构建发布链（EnsureID + 压测标记）
 
 Close（gs destroy）
-  链头 Release(true)：producer 在 raw 尾部 Shutdown。
+  链头 Release()：producer 在 raw 尾部 Shutdown。
 ```
 
 ## 2. 发布路径

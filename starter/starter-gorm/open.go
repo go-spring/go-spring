@@ -51,8 +51,8 @@ type DB struct {
 // There is no Init hook and nothing patches the DB afterwards — governance is
 // applied HERE from the spec rather than by the wiring, so a DB cannot exist
 // half-assembled. The startup connectivity check is still a separate probe run
-// by the wiring (the package [Ping]), after Open returns, so the client is
-// complete before it is probed.
+// by [NewDB] ([HealthCheck]), after Open returns, so the client is complete
+// before it is probed.
 //
 // runtime is the container's composition root; it must carry a
 // [resilience.Manager] — the container always supplies one — so a hand-built DB
@@ -81,10 +81,7 @@ func open(spec Spec, runtime *outbound.Runtime) (*DB, error) {
 		_ = closeSQL(db)
 		return nil, errutil.Explain(err, "gorm pool")
 	}
-	if err := applyPoolSQL(sqlDB, spec.Pool); err != nil {
-		_ = closeSQL(db)
-		return nil, errutil.Explain(err, "gorm pool")
-	}
+	applyPoolSQL(sqlDB, spec.Pool)
 	o := &DB{
 		DB:           db,
 		engine:       spec.Engine,
@@ -134,10 +131,10 @@ func open(spec Spec, runtime *outbound.Runtime) (*DB, error) {
 	// Governance is applied in the constructor, not by the wiring, so the DB is
 	// complete the moment Open returns. The executor comes from the one place
 	// that composition lives ([outbound.Runtime.ExecutorFor]), which requires
-	// the center to carry a [resilience.Manager] — the container always supplies
-	// it — and panics on a nil center. The
+	// the runtime to carry a [resilience.Manager] — the container always supplies
+	// it — and panics on a nil runtime. The
 	// manager resolves the backing executor lazily, on each Execute, so this call
-	// order relative to the center's wiring is irrelevant, and the fault
+	// order relative to the runtime's wiring is irrelevant, and the fault
 	// injector is nil-safe (a transparent pass-through with no injector).
 	cbOpts := []gormresilience.Option{gormresilience.NoRetryWhen(spec.NoRetryWhen)}
 	o.exec = runtime.ExecutorFor(o.engine, o.serviceLabel, picker, spec.TimeoutRetry)
@@ -155,20 +152,16 @@ func open(spec Spec, runtime *outbound.Runtime) (*DB, error) {
 	return o, nil
 }
 
-// Destroy is the gs destroy method: closes the resilience executor (if applied),
-// runs the driver-registered teardown closers (stopping discovery watches,
-// deregistering TLS configs), then closes the underlying connection pool.
+// Destroy is the gs destroy method: closes the resilience executor,
+// runs the driver-registered teardown closers (deregistering TLS configs),
+// then closes the underlying connection pool.
 func (o *DB) Destroy() error {
-	if o.exec != nil {
-		_ = o.exec.Close()
-	}
+	_ = o.exec.Close()
 	if o.txExec != nil {
 		_ = o.txExec.Close()
 	}
 	for _, c := range o.closers {
-		if c != nil {
-			c()
-		}
+		c()
 	}
 	if o.router != nil {
 		return o.router.Close()

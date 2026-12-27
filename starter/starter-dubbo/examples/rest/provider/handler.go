@@ -20,9 +20,6 @@ import (
 	"context"
 
 	"dubbo.apache.org/dubbo-go/v3/protocol/rest/config"
-	"dubbo.apache.org/dubbo-go/v3/server"
-	"go-spring.org/spring/gs"
-	StarterDubbo "go-spring.org/starter-dubbo"
 	greet "go-spring.org/starter-dubbo/examples/rest/idl"
 )
 
@@ -78,20 +75,6 @@ func init() {
 			},
 		},
 	})
-}
-
-func init() {
-	// The starter registers no service: the Server bean named after the entry registers the
-	// application's.
-	gs.Provide(func(asm *StarterDubbo.Assembly) StarterDubbo.Server { return &apiServer{asm: asm} }).Name("api")
-}
-
-// register owns the application services. server.WithInterface publishes the
-// provider into etcd under the Java-style dotted interface name; the REST
-// server exposes it at the URL layout registered above (`GET /greet?name=...`).
-// Cross-language consumers do not need a Dubbo SDK, any HTTP client works.
-func register(svr *server.Server) error {
-	return svr.Register(&GreetProvider{}, nil, server.WithInterface(greet.GreetServiceInterface))
 }
 
 // GreetProvider implements the REST GreetService. dubbo-go reflects over its

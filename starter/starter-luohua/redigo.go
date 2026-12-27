@@ -43,8 +43,8 @@ type RedisDriver struct {
 	tag string
 }
 
-// CreateClient builds one redis pool per the luohua assembly contract. center
-// is the container's runtime (carrying the resilience/fault/
+// CreateClient builds one redis pool per the luohua assembly contract. runtime
+// is the container-injected runtime (carrying the resilience/fault/
 // loadbalance authorities and the discovery directory), handed down by
 // starter-redigo; it is forwarded verbatim to the standard assembly, as is
 // name — the pool's instance name.

@@ -97,37 +97,88 @@ func (l *ledger) snapshot() (available, frozen int) {
 // transaction driven by the coordinator the starter contributes.
 // ----------------------------------------------------------------------------
 
+// orderMethod is the logical method name the participants are registered under.
+// Execute records it on the transaction log so crash recovery can rebuild the
+// participants from the registry by name.
+const orderMethod = "OrderService.place"
+
+// orderIntent carries the per-call amounts into the registered participants:
+// the registry holds one participant set per method, while the self-test places
+// orders with different quantities.
+type orderIntent struct{ qty, cost int }
+
+type orderIntentKey struct{}
+
+func intentFrom(ctx context.Context) orderIntent {
+	it, _ := ctx.Value(orderIntentKey{}).(orderIntent)
+	return it
+}
+
+// txidFrom reads the transaction id Execute's context carries into each phase.
+func txidFrom(ctx context.Context) string {
+	id, _ := tcc.TransactionIDFromContext(ctx)
+	return id
+}
+
+// reservationFrom prefers the token Try returned — the reservation key — so a
+// recovery Confirm/Cancel (whose context carries no transaction id) still keys
+// the same reservation.
+func reservationFrom(ctx context.Context, tried any) string {
+	if id, ok := tried.(string); ok && id != "" {
+		return id
+	}
+	return txidFrom(ctx)
+}
+
 type OrderService struct {
-	Coord tcc.Coordinator `autowire:""`
+	Coord tcc.Coordinator          `autowire:""`
+	Reg   *tcc.ParticipantRegistry `autowire:""`
 
 	stock   *ledger
 	balance *ledger
 }
 
-func newOrderService() *OrderService {
-	return &OrderService{stock: newLedger(10), balance: newLedger(100)}
+// newOrderService registers the method's participants at wiring time: the
+// startup recovery Runner looks them up in the registry by the persisted Method.
+func newOrderService(reg *tcc.ParticipantRegistry) *OrderService {
+	s := &OrderService{stock: newLedger(10), balance: newLedger(100)}
+	reg.Register(orderMethod,
+		tcc.Participant{
+			Name: "ReserveStock",
+			Try: func(ctx context.Context) (any, error) {
+				id := txidFrom(ctx)
+				return id, s.stock.try(id, intentFrom(ctx).qty)
+			},
+			Confirm: func(ctx context.Context, tried any) error { return s.stock.confirm(reservationFrom(ctx, tried)) },
+			Cancel:  func(ctx context.Context, tried any) error { return s.stock.cancel(reservationFrom(ctx, tried)) },
+		},
+		tcc.Participant{
+			Name: "FreezeBalance",
+			Try: func(ctx context.Context) (any, error) {
+				id := txidFrom(ctx)
+				return id, s.balance.try(id, intentFrom(ctx).cost)
+			},
+			Confirm: func(ctx context.Context, tried any) error { return s.balance.confirm(reservationFrom(ctx, tried)) },
+			Cancel:  func(ctx context.Context, tried any) error { return s.balance.cancel(reservationFrom(ctx, tried)) },
+		},
+	)
+	return s
 }
 
 // place runs a two-participant TCC transaction: reserve `qty` stock and freeze
 // `cost` balance. If either Try fails, the coordinator cancels whatever was
 // tried, leaving both ledgers untouched.
 func (s *OrderService) place(ctx context.Context, txID string, qty, cost int) (tcc.Result, error) {
+	parts, ok := s.Reg.Lookup(orderMethod)
+	if !ok {
+		return tcc.Result{}, errutil.Explain(nil, "tcc: method %q is not registered", orderMethod)
+	}
+	ctx = tcc.WithTransactionID(ctx, txID)
+	ctx = context.WithValue(ctx, orderIntentKey{}, orderIntent{qty: qty, cost: cost})
 	return s.Coord.Execute(ctx, tcc.Transaction{
-		ID: txID,
-		Participants: []tcc.Participant{
-			{
-				Name:    "ReserveStock",
-				Try:     func(context.Context) (any, error) { return nil, s.stock.try(txID, qty) },
-				Confirm: func(context.Context, any) error { return s.stock.confirm(txID) },
-				Cancel:  func(context.Context, any) error { return s.stock.cancel(txID) },
-			},
-			{
-				Name:    "FreezeBalance",
-				Try:     func(context.Context) (any, error) { return nil, s.balance.try(txID, cost) },
-				Confirm: func(context.Context, any) error { return s.balance.confirm(txID) },
-				Cancel:  func(context.Context, any) error { return s.balance.cancel(txID) },
-			},
-		},
+		ID:           txID,
+		Method:       orderMethod,
+		Participants: parts,
 	})
 }
 

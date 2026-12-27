@@ -18,9 +18,10 @@
 // application to run leader election over a coordination.k8s.io/Lease, with no
 // external middleware.
 //
-// The starter exports a lock.Locker under "${spring.lock.<name>}"; business code
-// injects that interface and builds a lock.Election on top, exactly as it would
-// with the etcd/consul/redis backends — switching backend is a blank-import swap.
+// The starter exports a lock.Locker under "${spring.lock.<name>}"; the
+// application builds a lock.ElectionRunner over that interface as a
+// container-managed bean, exactly as it would with the etcd/consul/redis
+// backends — switching backend is a blank-import swap.
 //
 // Leader election needs a real cluster, which cannot be provided locally, so the
 // example is cluster-aware: when a kubeconfig (KUBECONFIG env) or in-cluster
@@ -31,9 +32,7 @@ package main
 
 import (
 	"context"
-	"fmt"
 	"os"
-	"syscall"
 	"time"
 
 	"go-spring.org/cloud/lock"
@@ -54,12 +53,6 @@ const (
 	leaderKey = "example-leader"
 )
 
-// ElectionDemo injects the Lease-backed Locker and runs a leader election on it.
-// It is registered as a root object only when a cluster is reachable (see main).
-type ElectionDemo struct {
-	Locker lock.Locker `autowire:"default"`
-}
-
 func main() {
 	kubeconfig := os.Getenv("KUBECONFIG")
 	_, inClusterErr := rest.InClusterConfig()
@@ -73,57 +66,32 @@ func main() {
 		return
 	}
 
-	demo := &ElectionDemo{}
+	elected := make(chan struct{}, 1)
 	// Configure declares one Lease-backed Locker named "default" (namespace
-	// "default"; kubeconfig is only set when running out-of-cluster) and
-	// registers the demo, which the container injects the Locker into.
-	//
-	// Run waits 500ms before it calls the test; the sleep keeps the election at
-	// 800ms, where it was.
+	// "default"; kubeconfig is only set when running out-of-cluster) and the
+	// ElectionRunner bean over it: the Runner starts the campaign during
+	// startup and the destroy hook waits for the lock to be released on
+	// shutdown.
 	smoke.Configure(func(app gs.App) {
 		app.Property("spring.lock."+lockName+".backend", "k8s")
 		app.Property("spring.lock."+lockName+".namespace", "default")
 		if kubeconfig != "" {
 			app.Property("spring.lock."+lockName+".kubeconfig", kubeconfig)
 		}
-		app.Provide(demo).As[gs.Rooter]()
+		app.Provide(func(l lock.Locker) (*lock.ElectionRunner, error) {
+			return lock.NewElectionRunner(lock.ElectionConfig{
+				Locker:           l,
+				Key:              leaderKey,
+				RetryInterval:    500 * time.Millisecond,
+				OnStartedLeading: func(context.Context) { elected <- struct{}{} },
+			})
+		}).As[gs.Runner]().Destroy((*lock.ElectionRunner).Stop)
 	}).Run(func(ctx context.Context) {
-		time.Sleep(300 * time.Millisecond)
-		demo.runElection(ctx)
+		select {
+		case <-elected:
+			log.Info(ctx, log.TagAppDef, "became leader over Lease", log.String("leader_key", leaderKey))
+		case <-time.After(10 * time.Second):
+			log.Warn(ctx, log.TagAppDef, "did not win leadership within timeout")
+		}
 	})
-}
-
-// runElection campaigns for leadership, logs the outcome, and self-terminates
-// once this instance becomes leader (or after a timeout), so the example is a
-// one-shot.
-func (d *ElectionDemo) runElection(ctx context.Context) {
-	if d.Locker == nil {
-		log.Error(ctx, log.TagAppDef, fmt.Errorf("locker was not injected"), "locker was not injected")
-		_ = syscall.Kill(os.Getpid(), syscall.SIGTERM)
-		return
-	}
-
-	elected := make(chan struct{}, 1)
-	e, err := lock.NewElection(lock.ElectionConfig{
-		Locker:           d.Locker,
-		Key:              leaderKey,
-		OnStartedLeading: func(context.Context) { elected <- struct{}{} },
-		RetryInterval:    500 * time.Millisecond,
-	})
-	if err != nil {
-		log.Error(ctx, log.TagAppDef, err, "election config")
-		return
-	}
-
-	runCtx, cancel := context.WithCancel(ctx)
-	go func() { _ = e.Run(runCtx) }()
-	defer cancel()
-
-	select {
-	case <-elected:
-		log.Info(ctx, log.TagAppDef, "became leader over Lease", log.String("leader_key", leaderKey), log.Any("is_leader", e.IsLeader()))
-	case <-time.After(10 * time.Second):
-		log.Warn(ctx, log.TagAppDef, "did not win leadership within timeout")
-	}
-	_ = syscall.Kill(os.Getpid(), syscall.SIGTERM)
 }

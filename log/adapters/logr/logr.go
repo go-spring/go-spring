@@ -21,7 +21,6 @@
 package logradapter
 
 import (
-	"context"
 	"time"
 
 	"github.com/go-logr/logr"
@@ -111,7 +110,7 @@ func (s *sink) Info(level int, msg string, kv ...any) {
 	if !s.Enabled(level) {
 		return
 	}
-	log.Record(context.Background(), s.level(level), s.tag, s.callerSkip(), s.fields(msg, kv)...)
+	log.Record(log.RootFields(), s.level(level), s.tag, s.callerSkip(), s.fields(msg, kv)...)
 }
 
 func (s *sink) Error(err error, msg string, kv ...any) {
@@ -122,7 +121,7 @@ func (s *sink) Error(err error, msg string, kv ...any) {
 	if err != nil {
 		fields = append(fields, log.Err(err))
 	}
-	log.Record(context.Background(), log.ErrorLevel, s.tag, s.callerSkip(), fields...)
+	log.Record(log.RootFields(), log.ErrorLevel, s.tag, s.callerSkip(), fields...)
 }
 
 func (s *sink) WithValues(kv ...any) logr.LogSink {

@@ -119,9 +119,6 @@ type LoginHandler struct {
 // redirect-uri whose path can serve as the callback, and a provider with a
 // UserInfo endpoint (identity is read there, see the package comment).
 func newLoginHandler(c RegistrationConfig, cl *Client, mgr *session.Manager) (*LoginHandler, error) {
-	if c.LoginPath == "" {
-		return nil, errutil.Explain(nil, "oauth2-client: login handler needs login-path")
-	}
 	cb, err := url.Parse(c.RedirectURI)
 	if err != nil || cb.Path == "" {
 		return nil, errutil.Explain(nil, "oauth2-client: registration %q needs a redirect-uri with a path to serve as its login callback", cl.ID())

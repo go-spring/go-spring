@@ -30,8 +30,8 @@
 //
 // Upstreams are either direct (http(s)://host:port) or discovery-backed
 // (lb://<service>), the latter reusing cloud/discovery + cloud/governance/dataplane/outbound/loadbalance.
-// Forwarding runs through cloud/governance/dataplane/outbound/resilience for retry/circuit-breaking, and the
-// gateway contributes /metrics to the actuator management port.
+// Forwarding runs through cloud/governance/dataplane/outbound/resilience for retry/circuit-breaking; its
+// metrics ride the OTel pipeline, exposed by starter-otel's Prometheus exporter on the actuator /metrics port.
 package StarterGateway
 
 import (

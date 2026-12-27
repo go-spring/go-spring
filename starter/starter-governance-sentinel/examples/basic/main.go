@@ -38,6 +38,7 @@ import (
 	"go-spring.org/cloud/governance/capability/ratelimit"
 	"go-spring.org/cloud/governance/dataplane/outbound/resilience"
 	"go-spring.org/cloud/smoke"
+	"go-spring.org/cloud/traffic"
 	StarterGovernanceSentinel "go-spring.org/starter-governance-sentinel"
 )
 
@@ -80,8 +81,9 @@ func runTest(ctx context.Context, ts *struct {
 	go func() { _ = srv.Serve(ln) }()
 	defer func() { _ = srv.Close() }()
 
+	prop := traffic.NewDefaultPropagator(traffic.DefaultBinding())
 	client := &http.Client{Transport: resilience.NewRoundTripper(
-		http.DefaultTransport, exec, "sentinel:example", nil)}
+		http.DefaultTransport, exec, "sentinel:example", prop, nil)}
 
 	var admitted, limited int
 	for range 3 {

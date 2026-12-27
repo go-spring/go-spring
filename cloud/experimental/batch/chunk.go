@@ -18,6 +18,7 @@ package batch
 
 import (
 	"context"
+	"errors"
 
 	"go-spring.org/cloud/governance/capability/matcher"
 	"go-spring.org/cloud/governance/capability/ratelimit"
@@ -61,9 +62,12 @@ type ChunkStep[I, O any] struct {
 	ChunkSize int
 
 	// Retry, when any field is set, wraps each chunk (read+process+write) in a
-	// retry/circuit-breaker via the resilience default driver, so a transient
-	// failure retries the chunk instead of failing the step. It is the retry node
-	// (see [resilience.Retry]); Ignored when Executor is set.
+	// retry via the resilience default driver, so a failure retries the chunk
+	// instead of failing the step. It is the retry node (see [resilience.Retry]);
+	// the policy applies to every error the chunk returns — setting Retry is the
+	// caller's statement that the chunk may be repeated — and an error that must
+	// not be repeated opts out by implementing Retryable() with false. Ignored
+	// when Executor is set.
 	Retry resilience.Retry
 
 	// Executor, when set, is used to guard each chunk instead of building one
@@ -176,7 +180,7 @@ func (s *ChunkStep[I, O]) Run(ctx context.Context, rc *StepContext) error {
 		// retries process+write rather than failing the step. Processing is a
 		// pure transform, so replaying it on retry is safe.
 		var written int64
-		writeChunk := func(ctx context.Context, _ *chain.Round) error {
+		writeChunk := func(ctx context.Context) error {
 			out := make([]O, 0, len(items))
 			for _, item := range items {
 				o, keep, err := s.process(ctx, item)
@@ -205,11 +209,17 @@ func (s *ChunkStep[I, O]) Run(ctx context.Context, rc *StepContext) error {
 			}
 			op := chain.NewOperation(ctx, prop)
 			op.Service = s.Name
-			err = exec.Execute(ctx, op, new(chain.Recorder), writeChunk)
+			// Declaring a non-zero Retry on the step is the caller's statement that
+			// the chunk may be repeated, so every error is retry-eligible unless the
+			// error itself opts out with Retryable() == false.
+			_, err = chain.Run(ctx, exec, op, func(ctx context.Context, _ chain.Peer) (struct{}, error) {
+				return struct{}{}, writeChunk(ctx)
+			}, chain.RetryOn(func(err error) bool {
+				var r resilience.Retryable
+				return !errors.As(err, &r) || r.Retryable()
+			}))
 		} else {
-			// No executor runs the chunk, so no loop opens a round: open a bare one so
-			// the fn still runs IN a round, as its signature promises.
-			err = writeChunk(ctx, new(chain.Recorder).NewRound())
+			err = writeChunk(ctx)
 		}
 		if err != nil {
 			return err

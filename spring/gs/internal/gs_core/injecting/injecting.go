@@ -418,14 +418,18 @@ func (c *Injector) getBean(ctx context.Context, t reflect.Type, tag WireTag, own
 	}
 	if len(foundBeans) == 0 {
 		if tag.nullable {
-			log.Info(ctx, gs.BeanWireTag, "bean not found (nullable)",
-				log.String("owner", owner), log.String("type", t.String()), log.String("tag", tag.String()),
-				log.Strings("candidates", beanNames(c.beansByType[t])))
+			if gs.BeanWireLogEnabled() {
+				log.Info(ctx, gs.BeanWireTag, "bean not found (nullable)",
+					log.String("owner", owner), log.String("type", t.String()), log.String("tag", tag.String()),
+					log.Strings("candidates", beanNames(c.beansByType[t])))
+			}
 			return nil, nil
 		}
-		log.Info(ctx, gs.BeanWireTag, "bean not found",
-			log.String("owner", owner), log.String("type", t.String()), log.String("tag", tag.String()),
-			log.Strings("candidates", beanNames(c.beansByType[t])))
+		if gs.BeanWireLogEnabled() {
+			log.Info(ctx, gs.BeanWireTag, "bean not found",
+				log.String("owner", owner), log.String("type", t.String()), log.String("tag", tag.String()),
+				log.Strings("candidates", beanNames(c.beansByType[t])))
+		}
 		return nil, errutil.Explain(nil, "%s", c.explainMissing(ctx, t, tag.beanName, stack))
 	}
 
@@ -438,16 +442,20 @@ func (c *Injector) getBean(ctx context.Context, t reflect.Type, tag WireTag, own
 	//      only one of them exists at runtime.
 	if len(foundBeans) > 1 {
 		names := beanNames(foundBeans)
-		log.Info(ctx, gs.BeanWireTag, "bean ambiguity",
-			log.String("owner", owner), log.String("type", t.String()), log.String("tag", tag.String()),
-			log.Strings("candidates", names))
+		if gs.BeanWireLogEnabled() {
+			log.Info(ctx, gs.BeanWireTag, "bean ambiguity",
+				log.String("owner", owner), log.String("type", t.String()), log.String("tag", tag.String()),
+				log.Strings("candidates", names))
+		}
 		return nil, explainAmbiguous(foundBeans, t, tag)
 	}
 
 	b := foundBeans[0]
-	log.Info(ctx, gs.BeanWireTag, "bean matched",
-		log.String("owner", owner), log.String("type", t.String()), log.String("tag", tag.String()),
-		log.Strings("candidates", beanNames(c.beansByType[t])), log.String("bean", b.String()))
+	if gs.BeanWireLogEnabled() {
+		log.Info(ctx, gs.BeanWireTag, "bean matched",
+			log.String("owner", owner), log.String("type", t.String()), log.String("tag", tag.String()),
+			log.Strings("candidates", beanNames(c.beansByType[t])), log.String("bean", b.String()))
+	}
 	if err := c.wireBean(ctx, b, stack); err != nil {
 		return nil, err
 	}
@@ -509,9 +517,11 @@ func (c *Injector) getBeans(ctx context.Context, t reflect.Type, tags []WireTag,
 				for _, i := range matched {
 					names = append(names, beans[i].String())
 				}
-				log.Info(ctx, gs.BeanWireTag, "bean ambiguity",
-					log.String("owner", stack.owner()), log.String("type", t.String()), log.String("tag", item.String()),
-					log.Strings("candidates", names))
+				if gs.BeanWireLogEnabled() {
+					log.Info(ctx, gs.BeanWireTag, "bean ambiguity",
+						log.String("owner", stack.owner()), log.String("type", t.String()), log.String("tag", item.String()),
+						log.Strings("candidates", names))
+				}
 				var found []*gs_bean.BeanDefinition
 				for _, i := range matched {
 					found = append(found, beans[i])
@@ -577,14 +587,18 @@ func (c *Injector) getBeans(ctx context.Context, t reflect.Type, tags []WireTag,
 	// Handle the case where no beans were found
 	if len(beans) == 0 {
 		if nullable {
-			log.Info(ctx, gs.BeanWireTag, "beans collected",
-				log.String("owner", stack.owner()), log.String("type", t.String()), log.String("tag", toWireString(tags)),
-				log.Bool("nullable", true), log.Strings("candidates", candidates))
+			if gs.BeanWireLogEnabled() {
+				log.Info(ctx, gs.BeanWireTag, "beans collected",
+					log.String("owner", stack.owner()), log.String("type", t.String()), log.String("tag", toWireString(tags)),
+					log.Bool("nullable", true), log.Strings("candidates", candidates))
+			}
 			return nil, nil
 		}
-		log.Info(ctx, gs.BeanWireTag, "beans not found",
-			log.String("owner", stack.owner()), log.String("type", t.String()), log.String("tag", toWireString(tags)),
-			log.Strings("candidates", candidates))
+		if gs.BeanWireLogEnabled() {
+			log.Info(ctx, gs.BeanWireTag, "beans not found",
+				log.String("owner", stack.owner()), log.String("type", t.String()), log.String("tag", toWireString(tags)),
+				log.Strings("candidates", candidates))
+		}
 		if len(tags) > 0 {
 			return nil, errutil.Explain(nil, "%s, collection tags %q", c.explainMissing(ctx, t.Elem(), "", stack), toWireString(tags))
 		}
@@ -604,9 +618,11 @@ func (c *Injector) getBeans(ctx context.Context, t reflect.Type, tags []WireTag,
 			return nil, err
 		}
 	}
-	log.Info(ctx, gs.BeanWireTag, "beans collected",
-		log.String("owner", stack.owner()), log.String("type", t.String()), log.String("tag", toWireString(tags)),
-		log.Strings("candidates", candidates), log.Strings("beans", beanNames(beans)))
+	if gs.BeanWireLogEnabled() {
+		log.Info(ctx, gs.BeanWireTag, "beans collected",
+			log.String("owner", stack.owner()), log.String("type", t.String()), log.String("tag", toWireString(tags)),
+			log.Strings("candidates", candidates), log.Strings("beans", beanNames(beans)))
+	}
 	return beans, nil
 }
 
@@ -774,9 +790,11 @@ func (c *Injector) wireBean(ctx context.Context, b *gs_bean.BeanDefinition, stac
 	for _, s := range b.GetDependsOn() {
 		dependsOn = append(dependsOn, beanIDString(s))
 	}
-	log.Info(ctx, gs.BeanWireTag, "wire bean",
-		log.String("bean", b.String()), log.Int("depth", len(stack.beanStack)),
-		log.Strings("path", stack.path()), log.Strings("depends_on", dependsOn))
+	if gs.BeanWireLogEnabled() {
+		log.Info(ctx, gs.BeanWireTag, "wire bean",
+			log.String("bean", b.String()), log.Int("depth", len(stack.beanStack)),
+			log.Strings("path", stack.path()), log.Strings("depends_on", dependsOn))
+	}
 
 	// Mark the bean as currently being created
 	b.SetStatus(gs_bean.StatusCreating)
@@ -784,11 +802,15 @@ func (c *Injector) wireBean(ctx context.Context, b *gs_bean.BeanDefinition, stac
 	// Wire all dependent beans before creating the current bean
 	for _, s := range b.GetDependsOn() {
 		found := c.findBeans(ctx, s)
-		// An unmet DependsOn is not an error today, so it is logged: a typo
-		// in the bean id would otherwise drop the dependency silently.
-		log.Info(ctx, gs.BeanWireTag, "depends on resolved",
-			log.String("owner", b.String()), log.String("bean_id", beanIDString(s)),
-			log.Strings("beans", beanNames(found)))
+		if gs.BeanWireLogEnabled() {
+			log.Info(ctx, gs.BeanWireTag, "depends on resolved",
+				log.String("owner", b.String()), log.String("bean_id", beanIDString(s)),
+				log.Strings("beans", beanNames(found)))
+		}
+		if len(found) == 0 {
+			err := errutil.Explain(nil, "depends on %s: no matching bean is registered", s.String())
+			return gs.WrapInjectErr(b.String(), err)
+		}
 		for _, d := range found {
 			if err := c.wireBean(ctx, d, stack); err != nil {
 				return err
@@ -926,18 +948,23 @@ func (c *Injector) wireStruct(ctx context.Context, b *gs_bean.BeanDefinition, v 
 		ft := t.Field(i)
 		fv := v.Field(i)
 
-		// Patch unexported fields so they can be set via reflection
-		if !fv.CanInterface() {
-			fv = patchutil.PatchValue(fv)
-		}
-
-		fieldPath := opt.Path + "." + ft.Name
-
 		// Look for "autowire" or "inject" tags
 		tag, ok := ft.Tag.Lookup("autowire")
 		if !ok {
 			tag, ok = ft.Tag.Lookup("inject")
 		}
+		_, hasValue := ft.Tag.Lookup("value")
+
+		// An unexported field is supported when it carries a wiring tag or is
+		// an anonymous embedded struct (supported but not recommended — prefer
+		// exported fields). Only those need the read-only flag cleared; other
+		// unexported fields are left untouched and skipped below anyway.
+		if !fv.CanInterface() && (ok || hasValue || (ft.Anonymous && ft.Type.Kind() == reflect.Struct)) {
+			fv = patchutil.PatchValue(fv)
+		}
+
+		fieldPath := opt.Path + "." + ft.Name
+
 		if ok {
 			if err := c.autowire(ctx, fv, tag, stack, "field "+ft.Name); err != nil {
 				return gs.WrapInjectErr(b.String(), err, "field %s", ft.Name)
@@ -1112,8 +1139,8 @@ func (s *Stack) getSortedDestroyers(ctx context.Context) ([]func(), error) {
 			fnValue := reflect.ValueOf(fn)
 			out := fnValue.Call([]reflect.Value{v})
 			if len(out) > 0 && !out[0].IsNil() {
-				log.Record(ctx, log.ErrorLevel, log.TagAppDef, 2,
-					log.Err(fmt.Errorf("%v", out[0].Interface())), log.Msgf("%v", out[0].Interface()))
+				err := out[0].Interface().(error)
+				log.Error(ctx, log.TagAppDef, err, err.Error())
 			}
 		}
 	}

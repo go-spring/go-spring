@@ -37,11 +37,12 @@ func init() {
 	// and later edits compile lazily per route on the request that reaches them.
 	// Discovery runs inside the backend (loaders have no resources), so there is
 	// no destroy half to register.
-	gs.Provide(newRouteTable,
-		// The runtime is the family's sole injection point: it hands
-		// out the resilience/loadbalance authorities and the discovery directory.
-		gs.IndexArg(3, gs.TagArg("")), // required limiter factory
-	).Name("gateway.route-table").
+	//
+	// The runtime is injected by type — the family's sole injection point,
+	// handing out the resilience/loadbalance authorities and the discovery
+	// directory — as is the required limiter factory.
+	gs.Provide(newRouteTable, gs.ContextArg()).
+		Name("gateway.route-table").
 		Init((*RouteTable).Init)
 
 	// The listen-port server, wired into graceful drain as a gs.Server. Named
@@ -64,10 +65,8 @@ func init() {
 	gs.Provide(newGatewayHealth).
 		Name("gateway.health").
 		Condition(gs.OnProperty("spring.gateway.health").HavingValue("true").MatchIfMissing())
-}
 
-// The self-contained filter factories (implementations in filter.go).
-func init() {
+	// The self-contained filter factories (implementations in filter.go).
 	RegisterFilter("stripPrefix", stripPrefixFilter)
 	RegisterFilter("prefixPath", prefixPathFilter)
 	RegisterFilter("addRequestHeader", headerFilter(reqHeader, headerAdd))

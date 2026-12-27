@@ -61,8 +61,8 @@ func NewResource(serviceName string) (*resource.Resource, error) {
 // exporter. The exporter is looked up by name in the span-exporter registry;
 // the built-in names (otlp-grpc, otlp-http, stdout) are registered by subpackages
 // the starter registers, and applications may add their own via
-// RegisterSpanExporter. Endpoint is required for the otlp exporters; an empty
-// endpoint falls back to the exporter's own default (localhost:4317 / :4318).
+// RegisterSpanExporter. Endpoint is optional; an empty endpoint falls back to
+// the exporter's own default (localhost:4317 / :4318).
 func NewTracerProvider(cfg TraceConfig, res *resource.Resource) (*sdktrace.TracerProvider, error) {
 	if cfg.SamplerRatio <= 0 {
 		return nil, errutil.Explain(nil,
@@ -159,8 +159,9 @@ func NewPropagator(spec string) (propagation.TextMapPropagator, error) {
 
 // TraceConfig configures the shared TracerProvider under
 // ${spring.observability.trace}. Exporter selects the span backend; Endpoint is
-// required for the otlp exporters. SamplerRatio drives a ParentBased ratio
-// sampler (>=1 always, <=0 never). Empty/zero values keep OTel SDK defaults.
+// optional, and an empty endpoint falls back to the exporter's own default.
+// SamplerRatio drives a ParentBased ratio sampler (>=1 always samples, (0,1)
+// samples by ratio; non-positive is rejected by NewTracerProvider).
 type TraceConfig struct {
 	Enable       bool    `value:"${enable:=true}"`
 	Exporter     string  `value:"${exporter:=otlp-grpc}"` // otlp-grpc|otlp-http|stdout|none

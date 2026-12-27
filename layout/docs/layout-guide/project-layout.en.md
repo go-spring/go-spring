@@ -38,5 +38,5 @@ The top-level skeleton below applies to every Go-Spring single-service project. 
 
 ### Notes
 
-- **`main.go` vs `internal/init.go`**: `main.go` only imports `internal/...` to trigger the registration chain, starts the IoC container, and drives the lifecycle. Actual route / job / consumer registration happens in each layer's `init.go` via side-effect imports. `main.go` carries no business assembly code.
+- **`main.go` vs `internal/init.go`**: `main.go` only imports `internal/...` to trigger the registration chain, starts the IoC container, and drives the lifecycle. Actual route / job / consumer registration is triggered by the side-effect imports in `internal/init.go`. `main.go` carries no business assembly code.
 - **IDL generated artifacts**: `idl/` holds only protocol contract sources (`.thrift` / `.proto` / HTTP IDL). Generated Go code (stubs, clients, models) is written back to `idl/<protocol>/gen/` and managed alongside its source. It does not land in `internal/`. Business code imports `idl/<protocol>/gen/...` to consume the generated code; hand-editing the generated files is forbidden.

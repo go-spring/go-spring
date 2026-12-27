@@ -19,6 +19,7 @@ package scheduling_test
 import (
 	"bytes"
 	"context"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -68,6 +69,8 @@ func TestRunCarriesItsOwnTraceID(t *testing.T) {
 
 	first, second := renderFields(log.CarriedFields(runs[0])), renderFields(log.CarriedFields(runs[1]))
 	assert.String(t, first).Contains("trace_id=")
+	assert.String(t, first).Contains("job=traced")
+	assert.Number(t, strings.Count(first, "job=")).Equal(1)
 	assert.That(t, first != second).True("two runs must not share a trace_id")
 }
 

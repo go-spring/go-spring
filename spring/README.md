@@ -396,6 +396,7 @@ Available parameter types:
 | Parameter Wrapper | Purpose | Usage Scenario |
 |-----------|------|---------|
 | `gs.TagArg("${key}")` | Extract value from configuration and inject | Need configuration value directly as constructor parameter |
+| `gs.ContextArg()` | Inject the application startup context into a `context.Context` parameter | Constructor needs the startup context for construction-time work |
 | `gs.ValueArg(val)` | Inject fixed value | Know the parameter value definitely, no need to get from container |
 | `gs.IndexArg(i, arg)` | Specify injection by parameter position | Need to skip certain parameters, or customize injection for specific parameters |
 | `gs.BindArg(fn, args...)` | Inject after processing via function | Need conversion or custom processing for injected values |
@@ -456,9 +457,9 @@ func (c *DataSourceConfig) ReplicaDB() *sql.DB {
 }
 
 func init() {
-	// Mark as configuration class via .Configuration(),
+	// Mark as configuration class via .Configuration(gs.Configuration{}),
 	// framework automatically scans and registers all sub-beans
-	gs.Provide(&DataSourceConfig{}).Configuration()
+	gs.Provide(&DataSourceConfig{}).Configuration(gs.Configuration{})
 }
 ```
 
@@ -827,13 +828,13 @@ more than one bean — a client plus its health indicator, say.
 ### Assembly & Injection Internals (contributor notes)
 
 - `gs.Provide(objOrCtor, args...)` takes a constructor `func(...)bean` or `func(...)(bean, error)`. **An interface is a legal bean type** (`typeutil.IsBeanType` is true for `chan` / `func` / `interface` / pointer-to-struct), even though the `gs.Provide` doc comment says "must be a reference type".
-- Constructor parameters are built with `Arg` helpers: `gs.TagArg("name")` by name, `gs.TagArg("")` by type, `gs.TagArg("?")` nullable, `gs.ValueArg(v)` a fixed value, `gs.IndexArg(n, arg)` by position (also how a variadic is injected), `gs.BindArg(fn)` dynamic.
-- **When a ctor's first parameter is `*gs.ContextProvider`, every parameter after it must be written as an explicit `gs.IndexArg(1, ...)`.** A bare `TagArg` / `ValueArg` binds to index 0 (the ctx) and blows up at startup (`cannot assign type string to type *gs_app.ContextProvider`, or `property "spring.xxx" is not a simple value`); a single bare `ValueArg` also blows up (`gs_arg.NewArgList` binds by position and does not skip the ctx). Anything like `newClient(cp, name, c)` inside a `gs.Module` loop is written this way.
+- Constructor parameters are built with `Arg` helpers: `gs.TagArg("name")` by name, `gs.TagArg("")` by type, `gs.TagArg("?")` nullable, `gs.ValueArg(v)` a fixed value, `gs.ContextArg()` the application startup context, `gs.IndexArg(n, arg)` by position (also how a variadic is injected), `gs.BindArg(fn)` dynamic.
+- **When a ctor's first parameter is `context.Context`, mark it with `gs.ContextArg()` (or `gs.ValueArg(ctx)` for a caller-owned context), and write every parameter after it as an explicit `gs.IndexArg(1, ...)`.** A bare `TagArg` / `ValueArg` binds to index 0 (the ctx) and blows up at startup; a single bare `ValueArg` also blows up (`gs_arg.NewArgList` binds by position and does not skip the ctx). A `context.Context` parameter without a marker is not injected. Anything like `newClient(ctx, name, c)` inside a `gs.Module` loop is written this way.
 - `gs.Module(c gs.Condition, fn)` takes any condition — `gs.OnProperty`, `gs.And(...)`, `gs.Not(...)`, or `nil` for always — the same type `.Condition(...)` takes. The condition is evaluated before the module body runs, so a module never has to re-check a property by hand.
 - Func-type arg injection: `gs.TagArg("?")` → a single nullable bean (nil when absent, zero value kept, two beans = ambiguity); `[]SomeFuncType` → a collection (empty slice / name-sorted); a map collection `map[string]Iface` with `?` gets an **empty, non-nil map**, so the discriminant must tolerate both an empty map and nil. `gs.IndexArg(n, gs.TagArg("?"))` may appear alone and is not rejected as "indexed / non-indexed mixed".
 - A struct field with a tag on the ctor's **return** value is autowired by gs (not only a direct `gs.Provide(&Struct{})`); untagged ctor parameters bind by type, tagged fields are filled afterwards.
 - gs instantiates only **root-reachable** beans (the sole root = `*gs_app.App`, collecting `[]Rooter` / `[]Runner` / `[]Server` by type). A bean with no `.As[Rooter/Runner/Server]()` and no injector has its ctor / Init **never run** (dead in prod; unit tests pass because they construct manually). Init order is **Rooter before Runner**; order with `.DependsOn(gs.BeanIDFor[T]())`. Triage signal: no `.As[T]()` and no injector found by grep.
-- `gs.Provide` may only be called during init (before `gs.Run()` flips `inited`; also inside `main`, but a package-var initializer panics); `gs.Configure` (which sets `inited=true` internally) must come **after** `gs.Provide`.
+- `gs.Provide` / `gs.Module` must be called before the application is created — before the first `gs.Configure`, `gs.Run`, `gs.RunTest` or `gs.ListenAndServe` call (typically in `init()`, but also allowed in `main()`). Creating the application flips `inited`: once `gs.Configure(...)` has been called, global registration is closed and you must register through `app.Provide` in the configuration callback instead.
 - `gs.Provide` returns `*gs_bean.BeanDefinition` (`spring/gs/internal/`): an external package can receive it and chain `.Condition()` / `.Name()` / `.As[T]()` / `.SetFileLine()`, but **cannot name that type in a signature** — so a helper cannot return it. `gs.Provide` records `Caller(2)` as the debug file:line, so a helper would point at itself; use `b.SetFileLine(file, line)` + `runtime.Caller(1)` to point back at the app.
 - The `autowire` tag may be a `${...}` config expression (resolved to a bean name at wiring, with `:=` defaults). `autowire:""` is by type; `autowire:"<name>"` by name.
 - Conditions (`OnMissingBean`) are evaluated **after all modules are registered**: cross-starter "default yields" is reliable and independent of init order — but a yielder that does **not export** that interface type cannot see the other, and its default silently takes over.

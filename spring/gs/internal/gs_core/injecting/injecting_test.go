@@ -1263,15 +1263,17 @@ func TestLazyTypeEdges(t *testing.T) {
 	})
 }
 
-// TestMain keeps the wiring decision trace (Info, on by default) out of the
-// test output; tests that assert on it swap log.Stdout back in.
+// TestMain keeps the log output out of the test output; tests that assert on
+// it swap log.Stdout back in, and turn on the decision trace via
+// GS_BEAN_WIRE_LOG where they assert on it.
 func TestMain(m *testing.M) {
 	log.Stdout = io.Discard
 	os.Exit(m.Run())
 }
 
 // captureWireLog routes the default console appender into a buffer for the
-// duration of the test, so the bean wiring decision trace can be asserted.
+// duration of the test. Decision lines only appear when the test also sets
+// GS_BEAN_WIRE_LOG (see enableWireLog).
 func captureWireLog(t *testing.T) *bytes.Buffer {
 	t.Helper()
 	var buf bytes.Buffer
@@ -1279,6 +1281,12 @@ func captureWireLog(t *testing.T) *bytes.Buffer {
 	log.Stdout = &buf
 	t.Cleanup(func() { log.Stdout = old })
 	return &buf
+}
+
+// enableWireLog turns on the detailed bean decision trace for one test.
+func enableWireLog(t *testing.T) {
+	t.Helper()
+	t.Setenv(gs.BeanWireLogEnv, "1")
 }
 
 // findLine returns the first captured line containing every key.
@@ -1302,7 +1310,27 @@ type wireLogHolder struct {
 
 func TestWiringDecisionLog(t *testing.T) {
 
+	t.Run("off by default", func(t *testing.T) {
+		t.Setenv(gs.BeanWireLogEnv, "")
+		buf := captureWireLog(t)
+		r := New(flatten.NewProperties(nil))
+		holder := objectBean(&wireLogHolder{})
+		beans := []*gs_bean.BeanDefinition{
+			holder,
+			objectBean(&FilterImpl{}).Name("my_filter").As[Filter](),
+		}
+		assert.Error(t, refresh(r, beans)).Nil()
+		out := buf.String()
+
+		// The phase lines stay at Info, but the per-bean decisions are off.
+		assert.String(t, out).Contains("wiring beans")
+		assert.String(t, out).Contains("wiring beans complete")
+		assert.That(t, strings.Contains(out, "bean matched")).False()
+		assert.That(t, strings.Contains(out, "wire bean")).False()
+	})
+
 	t.Run("success trace", func(t *testing.T) {
+		enableWireLog(t)
 		buf := captureWireLog(t)
 		r := New(flatten.NewProperties(nil))
 		holder := objectBean(&wireLogHolder{})
@@ -1338,6 +1366,7 @@ func TestWiringDecisionLog(t *testing.T) {
 	})
 
 	t.Run("failure trace", func(t *testing.T) {
+		enableWireLog(t)
 		buf := captureWireLog(t)
 		r := New(flatten.NewProperties(nil))
 		inner := objectBean(&InnerService{})
@@ -1365,6 +1394,7 @@ func TestWiringDecisionLog(t *testing.T) {
 func TestWiringDecisionLogLazyAndDependsOn(t *testing.T) {
 
 	t.Run("lazy slot keeps its owner", func(t *testing.T) {
+		enableWireLog(t)
 		buf := captureWireLog(t)
 		holder := objectBean(&lazyByTypeHolder{})
 		beans := []*gs_bean.BeanDefinition{
@@ -1379,7 +1409,8 @@ func TestWiringDecisionLogLazyAndDependsOn(t *testing.T) {
 		assert.String(t, line).Contains("bean=lazy_target(")
 	})
 
-	t.Run("unmet depends on is logged", func(t *testing.T) {
+	t.Run("unmet depends on fails", func(t *testing.T) {
+		enableWireLog(t)
 		buf := captureWireLog(t)
 		holder := objectBean(&wireLogHolder{}).Name("holder").
 			DependsOn(gs.BeanID{Name: "no_such_bean", Type: reflect.TypeFor[*Filter]()})
@@ -1387,7 +1418,10 @@ func TestWiringDecisionLogLazyAndDependsOn(t *testing.T) {
 			holder,
 			objectBean(&FilterImpl{}).Name("my_filter").As[Filter](),
 		}
-		assert.Error(t, New(flatten.NewProperties(nil)).Refresh(context.Background(), beans, beans)).Nil()
+		err := New(flatten.NewProperties(nil)).Refresh(context.Background(), beans, beans)
+		assert.Error(t, err).Matches("no matching bean is registered")
+		assert.String(t, err.Error()).Contains("holder()")
+		assert.String(t, err.Error()).Contains("no_such_bean")
 
 		line := findLine(t, buf.String(), "depends on resolved", "owner=holder()", "bean_id=no_such_bean")
 		assert.String(t, line).Contains("beans=[]")

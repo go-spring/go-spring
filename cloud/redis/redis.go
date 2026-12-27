@@ -15,9 +15,9 @@
  */
 
 // Package redis is the redis family's shared client: the ONE governed command
-// implementation the redigo starter exposes, so the
-// behavior (interceptor composition, identity declaration, miss semantics)
-// exists once and cannot drift between drivers.
+// implementation the redis-family starters expose, so the behavior (interceptor
+// composition, identity declaration, miss semantics) exists once and cannot
+// drift between drivers.
 //
 // The split of labor: this package owns the command path — the interceptor
 // chains, the operation identity, the executor loop, the batch builder. A
@@ -32,6 +32,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
 	"time"
 
 	"go-spring.org/cloud/governance/dataplane/outbound"
@@ -144,10 +145,10 @@ type Terminal interface {
 	Stats() connpool.PoolStats
 
 	// Close releases the driver resources the terminal runs on — the raw
-	// client, its pool, any samplers — after the last command. It is the
-	// recycle half of the seam: the resources a starter's driver built to
-	// execute rounds are released by the same object that owns them.
-	// [Client.Close] calls it before the executor releases.
+	// client, its pool, any samplers. It is the recycle half of the seam: the
+	// resources a starter's driver built to execute rounds are released by the
+	// same object that owns them. [Client.Close] calls it at most once, before
+	// the executor releases; after Close, every acquire must fail fast.
 	Close() error
 }
 
@@ -161,6 +162,7 @@ type Client struct {
 	Commands
 
 	exec         chain.Executor     // the executor every command runs under; nil runs bare (tests)
+	system       string             // the system word on the executor and each operation's db.system
 	serviceLabel string             // the service key exec scopes limiter/breaker state by
 	prop         traffic.Propagator // the process traffic convention, read when an operation is built
 	terminal     Terminal           // the starter's per-round execution seam
@@ -178,6 +180,11 @@ type Client struct {
 	// batch interceptors as they register (see [Client.UseBatch]) — the batch
 	// counterpart of cmdHandler, never rebuilt on the Flush path.
 	batchHandler BatchHandler
+
+	// closeOnce makes Close idempotent for every terminal, including a custom
+	// driver whose own Close is not.
+	closeOnce sync.Once
+	closeErr  error
 }
 
 // ClientConfig is the per-instance wiring a starter hands the family
@@ -185,20 +192,24 @@ type Client struct {
 // runtime-supplied halves — the executor, the traffic convention, the pool
 // observer — the constructor pulls from rt itself.
 type ClientConfig struct {
-	// System is the system word that scopes this client's spans and metrics
-	// ("redis", "redigo").
+	// System is the system word that scopes this client's spans, metrics and
+	// access log ("redis", "redigo"): it is both the executor's system label
+	// and the db.system of every operation this client declares.
 	System string
 
 	// Service is the service label: the governance scope (limiter, breaker,
 	// the timeout/retry document's rules) and the pool-metrics identity.
 	Service string
 
-	// Picker is the endpoint selection the governed rounds address through;
-	// nil means no addressing stage (a fixed single endpoint).
+	// Picker is the endpoint selection the governed rounds and [Client.Probe]
+	// address through; it must be non-nil (a fixed-address client supplies a
+	// static pool from cloud/governance/dataplane/outbound/loadbalance).
 	Picker loadbalance.Picker
 
-	// Pool is the instance's shared pool block; [NewClient] registers its
-	// metrics (see there).
+	// Pool is the instance's shared pool block. [NewClient] reads nothing from
+	// it: pool metrics are registered under [ClientConfig.Service] when the
+	// runtime carries a pool observer, and the field is carried for drivers that
+	// map the block onto a native pool.
 	Pool connpool.Settings
 
 	// The embedded [resilience.TimeoutRetry] is the instance's static
@@ -218,6 +229,7 @@ type ClientConfig struct {
 func NewClient(rt *outbound.Runtime, cfg ClientConfig, terminal Terminal) *Client {
 	c := &Client{
 		exec:         rt.ExecutorFor(cfg.System, cfg.Service, cfg.Picker, cfg.TimeoutRetry),
+		system:       cfg.System,
 		serviceLabel: cfg.Service,
 		prop:         rt.Traffic,
 		terminal:     terminal,
@@ -264,20 +276,30 @@ func (c *Client) UseBatch(i ...BatchInterceptor) {
 // first (raw client, pool, samplers), then the resilience executor. A
 // starter's Close/Destroy — its bean destroy method — delegates here; there
 // is no separate per-starter teardown order to keep straight.
+//
+// The client is a shared bean: the container closes it once through the bean's
+// destroy hook, and application code must not call Close. After Close every
+// command fails fast with the terminal's closed error (the built-in drivers
+// return [connpool.ErrPoolClosed] wrapped as a ResourceError). Close is
+// idempotent: repeated or concurrent calls run the teardown once and return
+// the same result.
 func (c *Client) Close() error {
-	// An addressing surface that registered itself outside the client — a
-	// discovery-routed load-balance chain — is detached here, so a rebuilt
-	// client can take the service label again.
-	if r, ok := c.picker.(interface{ Release() }); ok {
-		r.Release()
-	}
-	err := c.terminal.Close()
-	if c.exec != nil {
-		if e := c.exec.Close(); err == nil {
-			err = e
+	c.closeOnce.Do(func() {
+		// An addressing surface that registered itself outside the client — a
+		// discovery-routed load-balance chain — is detached here, so a rebuilt
+		// client can take the service label again.
+		if r, ok := c.picker.(interface{ Release() }); ok {
+			r.Release()
 		}
-	}
-	return err
+		err := c.terminal.Close()
+		if c.exec != nil {
+			if e := c.exec.Close(); err == nil {
+				err = e
+			}
+		}
+		c.closeErr = err
+	})
+	return c.closeErr
 }
 
 // Stats reports the live accounting of the underlying connection pool. It is
@@ -405,7 +427,7 @@ func (c *Client) operation(ctx context.Context, b *CmdBase) chain.Operation {
 	if len(args) > 0 {
 		stmt = fmt.Sprintf("%s %v", cmd, args[0])
 	}
-	op := chain.DBOp(ctx, c.prop, "redis", strings.ToLower(cmd), stmt)
+	op := chain.DBOp(ctx, c.prop, c.system, strings.ToLower(cmd), stmt)
 	op.Service = c.serviceLabel
 	op.Request.Action = cmd
 	op.Observe.Log.Tag = accessTag
@@ -420,7 +442,7 @@ func (c *Client) operation(ctx context.Context, b *CmdBase) chain.Operation {
 // literal "pipeline" and it declares no detail — which levels its success log
 // at Info.
 func (c *Client) pipelineOperation(ctx context.Context) chain.Operation {
-	op := chain.DBOp(ctx, c.prop, "redis", "pipeline", "")
+	op := chain.DBOp(ctx, c.prop, c.system, "pipeline", "")
 	op.Service = c.serviceLabel
 	op.Observe.Log.Tag = accessTag
 	return op

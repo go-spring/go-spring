@@ -104,15 +104,12 @@ func (r *zkRegistry) Close() {
 // center connection; the ensemble was already probed when conn was built)
 // with c's base path. events is the connection's event channel (the second
 // return of zk.Connect), the session-change signal monitorSession waits on.
-// It does NOT close conn — the owner (zkCenter) does.
+// It does NOT close conn — the backend's bean destructor does.
 func newZookeeperRegistry(bgCtx context.Context, c ZookeeperConfig, conn *zk.Conn, events <-chan zk.Event, obs registration.Observer) (*zkRegistry, error) {
-	if conn == nil {
-		return nil, errutil.Explain(nil, "discovery-zookeeper: nil zookeeper connection")
-	}
 	r := &zkRegistry{
 		conn:        conn,
 		events:      events,
-		basePath:    strings.TrimRight(c.BasePath, "/"),
+		basePath:    normalizeBasePath(c.BasePath),
 		acl:         zk.WorldACL(zk.PermAll),
 		backoffBase: time.Second,
 		backoffCap:  time.Minute,

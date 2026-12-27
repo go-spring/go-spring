@@ -36,17 +36,9 @@ func act(v any) func(context.Context) (any, error) {
 	return func(context.Context) (any, error) { return v, nil }
 }
 
-// transientErr is a retryable failure: retry is a whitelist, so a test that
-// expects another attempt must return an error that opts in.
-type transientErr struct{}
-
-func (transientErr) Error() string   { return "transient" }
-func (transientErr) Retryable() bool { return true }
-
 func TestExecute_AllStepsCommit(t *testing.T) {
 	var order []string
-	coord, err := transaction.NewCoordinator()
-	assert.That(t, err).Nil()
+	coord := transaction.NewCoordinator()
 
 	saga := transaction.Saga{
 		ID: "s1",
@@ -71,8 +63,7 @@ func TestExecute_AllStepsCommit(t *testing.T) {
 func TestExecute_CompensatesInReverseOnFailure(t *testing.T) {
 	var order []string
 	failB := errutil.Explain(nil, "b failed")
-	coord, err := transaction.NewCoordinator()
-	assert.That(t, err).Nil()
+	coord := transaction.NewCoordinator()
 
 	saga := transaction.Saga{
 		ID: "s2",
@@ -99,8 +90,7 @@ func TestExecute_CompensatesInReverseOnFailure(t *testing.T) {
 
 func TestExecute_CompensationFailureIsReported(t *testing.T) {
 	failComp := errutil.Explain(nil, "restore failed")
-	coord, err := transaction.NewCoordinator()
-	assert.That(t, err).Nil()
+	coord := transaction.NewCoordinator()
 
 	saga := transaction.Saga{
 		ID: "s3",
@@ -122,8 +112,7 @@ func TestExecute_CompensationFailureIsReported(t *testing.T) {
 }
 
 func TestExecute_IrreversibleStepDuringRollback(t *testing.T) {
-	coord, err := transaction.NewCoordinator()
-	assert.That(t, err).Nil()
+	coord := transaction.NewCoordinator()
 
 	saga := transaction.Saga{
 		ID: "s4",
@@ -142,8 +131,7 @@ func TestExecute_IrreversibleStepDuringRollback(t *testing.T) {
 
 func TestExecute_RetriesActionUnderPolicy(t *testing.T) {
 	attempts := 0
-	coord, err := transaction.NewCoordinator()
-	assert.That(t, err).Nil()
+	coord := transaction.NewCoordinator()
 
 	saga := transaction.Saga{
 		ID: "s5",
@@ -155,7 +143,7 @@ func TestExecute_RetriesActionUnderPolicy(t *testing.T) {
 				Action: func(context.Context) (any, error) {
 					attempts++
 					if attempts < 3 {
-						return nil, transientErr{}
+						return nil, errutil.Explain(nil, "transient")
 					}
 					return "ok", nil
 				},
@@ -172,15 +160,12 @@ func TestExecute_RetriesActionUnderPolicy(t *testing.T) {
 
 func TestExecute_StorePersistenceLifecycle(t *testing.T) {
 	store := &transaction.MemoryStore{}
-	coord, err := transaction.NewCoordinator()
-	if err == nil {
-		coord.Store = store
-	}
-	assert.That(t, err).Nil()
+	coord := transaction.NewCoordinator()
+	coord.Store = store
 
 	// Committed saga: log is deleted after success.
 	ok := transaction.Saga{ID: "done", Steps: []transaction.Step{{Name: "a", Action: act(1)}}}
-	_, err = coord.Execute(context.Background(), ok)
+	_, err := coord.Execute(context.Background(), ok)
 	assert.Error(t, err).Nil()
 	_, err = store.Load(context.Background(), transaction.ModeSaga, "done")
 	assert.Error(t, err).Is(transaction.ErrLogNotFound)
@@ -205,14 +190,13 @@ func TestExecute_SpansEveryPhase(t *testing.T) {
 	otel.SetTracerProvider(tp)
 	t.Cleanup(func() { otel.SetTracerProvider(prev) })
 
-	coord, err := transaction.NewCoordinator()
-	assert.That(t, err).Nil()
+	coord := transaction.NewCoordinator()
 
 	saga := transaction.Saga{ID: "s6", Steps: []transaction.Step{
 		{Name: "a", Action: act(1), Compensate: func(context.Context, any) error { return nil }},
 		{Name: "b", Action: func(context.Context) (any, error) { return nil, errutil.Explain(nil, "boom") }},
 	}}
-	_, err = coord.Execute(context.Background(), saga)
+	_, err := coord.Execute(context.Background(), saga)
 	assert.Error(t, err).NotNil()
 
 	// a.Action, b.Action, then a.Compensate — each in its own standard span.
@@ -234,14 +218,13 @@ func TestGlobalTransactional_RunsRegisteredSaga(t *testing.T) {
 			Compensate: func(context.Context, any) error { compensated = true; return nil }},
 		transaction.Step{Name: "b", Action: func(context.Context) (any, error) { return nil, errutil.Explain(nil, "boom") }},
 	)
-	coord, err := transaction.NewCoordinator()
-	assert.That(t, err).Nil()
+	coord := transaction.NewCoordinator()
 	decorator := transaction.GlobalTransactional(coord, reg)
 
 	ctx := transaction.WithSagaID(context.Background(), "order-42")
 	// The target must not run: it is replaced by the registered saga.
 	targetRan := false
-	err = decorator(ctx, "OrderService.Place", func(context.Context) error {
+	err := decorator(ctx, "OrderService.Place", func(context.Context) error {
 		targetRan = true
 		return nil
 	})
@@ -252,13 +235,12 @@ func TestGlobalTransactional_RunsRegisteredSaga(t *testing.T) {
 
 func TestGlobalTransactional_PassthroughWhenUnregistered(t *testing.T) {
 	reg := transaction.NewStepRegistry()
-	coord, err := transaction.NewCoordinator()
-	assert.That(t, err).Nil()
+	coord := transaction.NewCoordinator()
 	decorator := transaction.GlobalTransactional(coord, reg)
 
 	ran := false
 	var v string
-	err = decorator(context.Background(), "Unknown.Method", func(context.Context) error {
+	err := decorator(context.Background(), "Unknown.Method", func(context.Context) error {
 		ran = true
 		v = "target"
 		return nil
@@ -292,17 +274,14 @@ func (s *spyStore) Save(ctx context.Context, log transaction.Log) error {
 
 func TestExecute_PersistsInProgressBeforeActionThenClears(t *testing.T) {
 	store := &spyStore{}
-	coord, err := transaction.NewCoordinator()
-	if err == nil {
-		coord.Store = store
-	}
-	assert.That(t, err).Nil()
+	coord := transaction.NewCoordinator()
+	coord.Store = store
 
 	saga := transaction.Saga{ID: "p1", Method: "Svc.Do", Steps: []transaction.Step{
 		{Name: "a", Action: act("ra"), Compensate: func(context.Context, any) error { return nil }},
 		{Name: "b", Action: act("rb"), Compensate: func(context.Context, any) error { return nil }},
 	}}
-	_, err = coord.Execute(context.Background(), saga)
+	_, err := coord.Execute(context.Background(), saga)
 	assert.Error(t, err).Nil()
 
 	// Two steps => four running Saves: intent(a), confirm(a), intent(b), confirm(b).
@@ -359,11 +338,8 @@ func TestRecover_CompensatesInProgressThenCompletedInReverse(t *testing.T) {
 	})).Nil()
 
 	var order []string
-	coord, err := transaction.NewCoordinator()
-	if err == nil {
-		coord.Store = store
-	}
-	assert.That(t, err).Nil()
+	coord := transaction.NewCoordinator()
+	coord.Store = store
 	saga := transaction.Saga{ID: "r1", Method: "Svc.Do", Steps: []transaction.Step{
 		{Name: "a", Action: act("ra"), Compensate: func(_ context.Context, r any) error { order = append(order, "!a:"+r.(string)); return nil }},
 		{Name: "b", Action: act("rb"), Compensate: func(_ context.Context, r any) error { order = append(order, "!b:"+r.(string)); return nil }},
@@ -388,11 +364,8 @@ func TestRecover_CompensatesInProgressThenCompletedInReverse(t *testing.T) {
 
 func TestRecover_NoLogIsNoOp(t *testing.T) {
 	store := &transaction.MemoryStore{}
-	coord, err := transaction.NewCoordinator()
-	if err == nil {
-		coord.Store = store
-	}
-	assert.That(t, err).Nil()
+	coord := transaction.NewCoordinator()
+	coord.Store = store
 	res, err := coord.Recover(context.Background(), transaction.Saga{ID: "missing"})
 	assert.Error(t, err).Nil()
 	assert.That(t, res.Status).Equal(transaction.StatusCommitted)
@@ -404,11 +377,8 @@ func TestRecover_TerminalSnapshotIsIdempotent(t *testing.T) {
 	assert.Error(t, store.Save(ctx, transaction.Log{ID: "t1", Mode: transaction.ModeSaga, Status: int(transaction.StatusCompensated)})).Nil()
 
 	compensated := false
-	coord, err := transaction.NewCoordinator()
-	if err == nil {
-		coord.Store = store
-	}
-	assert.That(t, err).Nil()
+	coord := transaction.NewCoordinator()
+	coord.Store = store
 	saga := transaction.Saga{ID: "t1", Steps: []transaction.Step{
 		{Name: "a", Action: act("ra"), Compensate: func(context.Context, any) error { compensated = true; return nil }},
 	}}
@@ -420,9 +390,8 @@ func TestRecover_TerminalSnapshotIsIdempotent(t *testing.T) {
 }
 
 func TestRecover_WithoutStoreErrors(t *testing.T) {
-	coord, err := transaction.NewCoordinator()
-	assert.That(t, err).Nil()
-	_, err = coord.Recover(context.Background(), transaction.Saga{ID: "x"})
+	coord := transaction.NewCoordinator()
+	_, err := coord.Recover(context.Background(), transaction.Saga{ID: "x"})
 	assert.Error(t, err).NotNil()
 }
 
@@ -431,11 +400,8 @@ func TestRecover_WithoutStoreErrors(t *testing.T) {
 // with its own results, and the shared store must stay race-free.
 func TestExecute_ConcurrentSagasOnSharedStore(t *testing.T) {
 	store := &transaction.MemoryStore{}
-	coord, err := transaction.NewCoordinator()
-	if err == nil {
-		coord.Store = store
-	}
-	assert.That(t, err).Nil()
+	coord := transaction.NewCoordinator()
+	coord.Store = store
 
 	const n = 16
 	var wg sync.WaitGroup
@@ -513,11 +479,8 @@ func TestRecover_CompensationFailureIsTerminalAndIdempotent(t *testing.T) {
 	})).Nil()
 
 	calls := 0
-	coord, err := transaction.NewCoordinator()
-	if err == nil {
-		coord.Store = store
-	}
-	assert.That(t, err).Nil()
+	coord := transaction.NewCoordinator()
+	coord.Store = store
 	saga := transaction.Saga{ID: "f1", Steps: []transaction.Step{
 		{Name: "a", Action: act("ra"),
 			Compensate: func(context.Context, any) error { calls++; return errutil.Explain(nil, "restore broke") }},
@@ -581,11 +544,8 @@ func (o *recordingMetrics) Outcome(_ context.Context, model, status string) {
 
 func TestMetricsObserverSeam(t *testing.T) {
 	metrics := &recordingMetrics{}
-	coord, err := transaction.NewCoordinator()
-	if err == nil {
-		coord.Metrics = metrics
-	}
-	assert.That(t, err).Nil()
+	coord := transaction.NewCoordinator()
+	coord.Metrics = metrics
 
 	saga := transaction.Saga{ID: "s", Steps: []transaction.Step{
 		{Name: "a", Action: act(1), Compensate: func(context.Context, any) error { return nil }},

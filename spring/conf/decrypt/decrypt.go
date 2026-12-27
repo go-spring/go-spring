@@ -24,7 +24,7 @@
 //	password={cipher}<ciphertext>
 //
 // is decrypted right before it is bound, so application code and downstream
-// starters only ever see the plaintext. The marker may also name the driver
+// starters only ever see the plaintext. The marker names the driver
 // explicitly - password=ENC(aes:<ciphertext>) - so several decryption schemes
 // can coexist in one configuration file. Plain (unwrapped) values pass through
 // untouched, so enabling the feature has no effect on configuration that does
@@ -33,7 +33,7 @@
 // The decryptor is pluggable through a driver registry that mirrors the
 // conf provider/converter registries (panic on empty/nil/duplicate). A
 // symmetric AES-GCM driver ("aes") ships built in; a company can register its
-// own driver — an asymmetric scheme or a cloud KMS client — and select it with
+// own driver — an asymmetric scheme or a cloud KMS client — and select it by
 // naming it in the marker without forking conf.
 //
 // The decryption key itself never lives in a configuration file: the built-in

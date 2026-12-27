@@ -37,7 +37,7 @@ import (
 // The lifecycle tests below open a real gorm.DB through a hand-rolled fake
 // dialector backed by a minimal database/sql driver (a Pinger-only Conn). That
 // keeps this module dependency-free while exercising the full shared chain:
-// gorm.Open → ApplyPool → wrapper (+ observe plugin) →
+// gorm.Open → applyPoolSQL → wrapper (+ observe plugin) →
 // governance (resilience callbacks) → Destroy.
 
 // fakeConnector adapts the fake driver to database/sql.

@@ -40,5 +40,5 @@ func init() {
 
 	// The package's default ObserverFactory bean: an application that
 	// contributes its own factory takes precedence.
-	gs.Provide(NewOTelObserverFactory).Condition(gs.OnMissingBean[ObserverFactory]()).Caller(1)
+	gs.Provide(NewOTelObserverFactory).Condition(gs.OnMissingBean[ObserverFactory]())
 }

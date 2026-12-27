@@ -112,7 +112,7 @@ key/group 下管理 Go-Spring 自家出向客户端与业务侧治理,封装的 
 或在应用/公司基线侧挂薄拦截器接入 `inbound.Runtime`,对 GS 侵入最低)。
 
 - **端口必须由用户显式配置，不设默认值。** addr 字段 tag 写作 `value:"${addr}"` 并使用 `expr:"$ != ''"`，条目不写 addr 就在配置绑定期报错。module 按族存在性激活（`gs.OnProperty("spring.<框架>")`），server bean 唯一的门槛就是条目存在。pprof server 除外，使用统一默认端口 `:6060`。
-  同一进程内的两个 server starter 不得共用端口，由应用分配互不冲突的地址。Contributor 类（§2.3）刻意**不**开端口 —— 它们挂载到应用已运行的 server 上。
+  同一进程内的两个 server starter 不得共用端口，由应用分配互不冲突的地址。Contributor 类（§2.2）刻意**不**开端口 —— 它们挂载到应用已运行的 server 上。
 - **提前监听,就绪信号后再 serve。** `Run(ctx, sig)` 先立即绑定监听器,让端口冲突在
   启动期就暴露,再阻塞在 `<-sig.TriggerAndWait()` 之后才 `Serve`。这样保证端口在
   Go-Spring 报告就绪前已绑定,但所有 bean 装配完成前不对外提供流量。
@@ -367,8 +367,9 @@ key/group 下管理 Go-Spring 自家出向客户端与业务侧治理,封装的 
   - `observe.go` —— 交给框架唯一发射点的 operation 声明(本 starter 的 `Metric`
     前缀、有界属性、无界 detail、access `LogTag`);发射点本身在
     `cloud/governance/dataplane/outbound/resilience`(见 §3)。
-  - `health.go` —— health indicator 构造函数,放在 starter 根包里(单函数子包不值那个
-    import 代价)。组件没有可探测项时不建此文件(bigcache,见 §3)。
+  - `health.go` —— 探针有自己逻辑时(如直调 raw client)的 health indicator 构造函数,放在
+    starter 根包里(单函数子包不值那个 import 代价);探针只是 `Ping` 这类公开方法时,直接在
+    `starter.go` 内构造 indicator。组件没有可探测项时不建此文件(bigcache,见 §3)。
   这一划分与生态内既有 client starter(redigo、gorm-*、mongodb、elasticsearch、
   neo4j……)现遵循的关注点边界一致,新增 starter 应照抄。§4 清单第 4 条引用此骨架。
 - **构造期钉死的传输层要加一层可变的间接，且只保护对过载敏感的那条路径。** 当被封装的 SDK 在构造期
@@ -384,19 +385,21 @@ key/group 下管理 Go-Spring 自家出向客户端与业务侧治理,封装的 
 - **库交付具体类型的客户端，掏空成链条。** 当被包装的库既没有
   hook/plugin 点、又交回具体 struct（bigcache、gocql、nats.go、
   go-mail、amqp091、franz-go、rocketmq-client-go）时，单纯包装改不了行为——
-  所以 starter 的客户端嵌入一个 `Inner*` 接口（带 ctx 的命令面，加
-  `Release(releaseRaw bool) error`），并把原始实例作为只读把手导出。默认链
-  三层、每层一职：身份层（`Obs*`：经 `chain.WithOperation` 声明操作
-  ——所有客户端都有）、治理层（`Guard*`：在 resilience executor 下执行调用，
-  executor 的构造/使用/关闭全在层内——只有被治理的 RPC 类客户端有；bigcache
-  的进程内缓存没有）、适配层（`Raw*`：丢掉库不收的 ctx，做线上调用）。三条
-  规矩：(1) `Release` 把标记原样下传，每层先释放自己的资源——只有适配层对
-  标记行动（关实例），外壳的 `Close`（即 gs destroy 回调）就是链头的
-  `Release(true)`；(2) 链条重组走包裹链头——`c.Inner = myLayer{c.Inner}`，
+  所以 starter 的客户端嵌入一个 `Inner*` 接口（带 ctx 的命令面；客户端级链另加
+  `Release() error`），并把原始实例作为只读把手导出。默认链
+  三层、每层一职：身份/观测层（`Obs*`——只有自己发射 per-call 信号的客户端才
+  有，如 bigcache；受治理的客户端在治理层声明 `chain.Operation`）、治理层
+  （`Guard*`：在 resilience executor 下执行调用，executor 的构造/使用/关闭全在
+  层内——只有被治理的 RPC 类客户端有；bigcache 的进程内缓存没有）、适配层
+  （`Raw*`：丢掉库不收的 ctx，做线上调用）。三条规矩：(1) 对客户端级链，`Release` 逐层拆链：
+  每层先释放自己的资源再拆下一层，只有适配层关闭实例；外壳的 `Close`（即 gs
+  destroy 回调）就是链头的 `Release()`。per-call 链（cassandra 的 query/batch
+  链）没有 `Release()` 也没有链头：各层不持有调用之外的资源，共享的 executor 和
+  session 由外壳的 `Close` 直接关闭；(2) 链条重组走包裹链头——`c.Inner = myLayer{c.Inner}`，
   层改写的 key 正是身份层声明的，治理照常保护下层；(3) per-delivery 的消费
   路径不上链：其流水线（提取 trace → 声明 → 进 executor 执行）与链条由外向
   内的组合方向相反，保留在外壳上的融合 wrapper。三种已验证形状：平铺命令面
-  （nats、mail）、链条挂在每条查询上的 builder（cassandra）、
+  （nats、mail）、链条挂在每条查询上的 builder（cassandra，per-call 链，无 `Release`）、
   工厂/注册表实体 + per-producer 链（rocketmq）；bean 原先是裸客户端 + 包级
   `sync.Map` 守卫注册表的（kafka、rabbitmq），包装实体把两者一并取代。若库
   交付的是接口或 hook（gorm、mongodb、redigo、neo4j、pulsar、
@@ -674,9 +677,10 @@ key/group 下管理 Go-Spring 自家出向客户端与业务侧治理,封装的 
   （`db.client.operation.duration`,绝不是 `redis.command.duration`）。框架现在有**唯一
   一个发射点**,落在 resilience 链上;client 侧 starter 靠**声明**每个操作是什么来喂它
   （唯一的例外是上面那个进程内组件,它自己发射）。
-  client starter 声明 `chain.WithOperation(ctx, chain.Operation{...})` ——
-  操作的 `Name`、`Metric` 前缀（`db.client`、`messaging.client`）、有界的 `Attrs`、
-  无界的 `Detail` 与 `LogTag` —— 再把调用路由进 resilience executor。观测层
+  client starter 声明一个 `chain.Operation`（用 `chain.DBOp` / `chain.MessagingOp` /
+  `chain.HTTPOp` 构造，或直接写字面量），带上操作的 `Name`、`Metric` 前缀
+  （`db.client`、`messaging.client`）、有界的 `Attrs`、无界的 `Detail` 与 `LogTag`，
+  再把调用路由进 resilience executor。观测层
   （`cloud/observability/attrs/client.go` 的 `wrappedClientExecutor.Execute`,
   由治理中心组装在 executor 外面）就按这份
   声明发射:调用 span、`<prefix>.operation.duration`（调用级,含重试与退避）、
@@ -728,8 +732,8 @@ key/group 下管理 Go-Spring 自家出向客户端与业务侧治理,封装的 
     组件的普通应用日志（写在 `log.TagAppDef` 下）不算。
   各族的键清单是机械的,落在 `scripts/check-observability.sh` 里,它就是执行面 ——
   族规列出每个成员必须有的东西,清单之外一律不管。它的各节,以及**登记而非关闭**的缺口:
-  - *族* —— DB。成员**声明**（本族的 `Metric` 前缀与本族的有界属性键,经
-    `chain.WithOperation`）并把调用路由进 executor;族规查这份声明,并查它**没有**
+  - *族* —— DB。成员**声明**（本族的 `Metric` 前缀与本族的有界属性键,经它的
+    `chain.Operation`）并把调用路由进 executor;族规查这份声明,并查它**没有**
     退回自建 span（`otel.Tracer`）或自建时长/在途仪器。RPC 族本轮**未迁移**
     —— 它的成员仍自建 span 与仪器,规则照旧。
   - *仅可观测* —— **对 executor 缝不友好**、不应被强行接入的组件,允许它们只实现可观测:

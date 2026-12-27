@@ -57,7 +57,6 @@ func (g *Generator) Gen(config *generator.Config) error {
 		}
 	}
 
-	// ...
 	if err = g.genConfig(config, spec); err != nil {
 		return errutil.Explain(err, "generate config file error")
 	}

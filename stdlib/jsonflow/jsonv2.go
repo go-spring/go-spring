@@ -15,10 +15,10 @@
  */
 
 // Package jsonflow is the framework's streaming JSON layer, built on Go 1.26's
-// encoding/json/v2 + encoding/json/jsontext. It is the single JSON boundary
-// for the codebase: drop-in Marshal/Unmarshal helpers, generic Encode/Decode
-// streaming helpers for hand-written or generated encoders/decoders, and a
-// JSONEncoder/JSONDecoder seam for values that own their wire format.
+// encoding/json/v2 + encoding/json/jsontext. It provides drop-in
+// Marshal/Unmarshal helpers, generic Encode/Decode streaming helpers for
+// hand-written or generated encoders/decoders, and a JSONEncoder/JSONDecoder
+// seam for values that own their wire format.
 package jsonflow
 
 import (

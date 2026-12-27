@@ -18,7 +18,7 @@
 // Client wrapper bean (enqueue producer) and its Destroy. It is fully assembled
 // by [NewClient] — there is no Init hook. An enqueue's identity is [operation],
 // also here — a declaration only — the signals (span, duration metrics, access
-// log) are emitted by the resilience layer.
+// log) are emitted by the executor's observe layer.
 
 package StarterAsynqClient
 
@@ -66,11 +66,11 @@ type Client struct {
 // observer emits the span, metrics and access log from the declared operation
 // while rate limiting, breaking and retrying follow the pushed rules.
 func NewClient(connOpt asynq.RedisConnOpt, addr string, defaults resilience.TimeoutRetry, runtime *outbound.Runtime) *Client {
-	service := label.ServiceLabel("asynq", addr)
+	service := label.ServiceLabel(asynqSystem, addr)
 	return &Client{
 		Client:       asynq.NewClient(connOpt),
 		serviceLabel: service,
-		exec:         runtime.ExecutorFor("asynq", service, nil, defaults),
+		exec:         runtime.ExecutorFor(asynqSystem, service, nil, defaults),
 		prop:         runtime.Traffic,
 	}
 }
@@ -78,9 +78,7 @@ func NewClient(connOpt asynq.RedisConnOpt, addr string, defaults resilience.Time
 // Destroy closes the producer and releases the governance executor.
 func (o *Client) Destroy() error {
 	err := o.Client.Close()
-	if o.exec != nil {
-		_ = o.exec.Close()
-	}
+	_ = o.exec.Close()
 	return err
 }
 

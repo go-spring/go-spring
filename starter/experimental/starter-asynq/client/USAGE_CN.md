@@ -1,7 +1,7 @@
 # starter-asynq/client 使用说明 — 参考手册
 
 详细使用参考。概览：[README_CN.md](README_CN.md)。文中行为都已对照 client 包源码核验
-（`starter.go`、`client.go`、`driver.go`、`config.go`、`health.go`）。**asynq 自身的语义——
+（`starter.go`、`client.go`、`driver.go`、`config.go`）。**asynq 自身的语义——
 任务类型、重试、调度、队列——见 [asynq 官方文档](https://github.com/hibiken/asynq)**；
 本文只写 go-spring 的增量（装配、观测、健康检查）。
 
@@ -36,7 +36,7 @@ gs.Run()
 
 - **driver 只构造**：内置 `DefaultDriver` 只从 `Config` 构建 `asynq.RedisConnOpt`；
   自定义 `Driver` 只替换本方向的连接组装。
-- **健康检查每次用新建的 Redis 客户端发 Redis 自己的 `PING`**（health.go），验证可达性不与
+- **健康检查每次用新建的 Redis 客户端发 Redis 自己的 `PING`**（starter.go），验证可达性不与
   producer/worker 生命周期耦合，也不依赖任何 asynq 队列被登记过。
 
 ### 1.3 一次入队逐层走读

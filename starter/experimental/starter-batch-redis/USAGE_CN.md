@@ -145,15 +145,14 @@ import starter-redigo + cloud/experimental/batch + starter-batch-redis
   ├─ redigo: gs.Module(OnProperty("spring.redis"), BindByBackend) → *gredis.Client bean "cache"
   ├─ batch-redis: gs.Module(OnProperty("spring.batch-repository"), BindByBackend)
   │     └─ 每个条目 <name>: Provide(newRedisRepository, ValueArg(c), TagArg(<client>))
-  │                        .Name(<name>).As[batch.JobRepository]()   starter.go:64-67
+  │                        .Name(redis.<name>).As[batch.JobRepository]()   starter.go:83-86
   └─ batch: Launcher + Server bean，OnBean[JobDefinition]() 门控
 
 gs.Run()
-  ├─ 配置绑定：${spring.batch-repository.<name>} → Config（client / key-prefix / ttl）
-  ├─ fail-fast #1：client=="" → 启动报错 "instance %q missing required property"
-  │                （starter.go:57-60——绝不静默回退默认 client）
+  ├─ 配置绑定：${spring.batch-repository.<name>} → Config（client / key-prefix / ttl）；
+  │                空 client → 绑定期校验报错（Config.Client expr）
   ├─ 装配：TagArg(c.Client) 按名注入 *gredis.Client（repository 与 redis 实例的
-  │         接缝；starter.go:62-64）
+  │         接缝；starter.go:83-86）
   ├─ Launcher.Init：pickRepository 解析 spring.batch.repository（cloud/experimental/batch/launcher.go:163-184）；
   │         名字不存在 → fail-fast；0 个 repo → 回退内存（有日志）；
   │         >1 个且未命名 → fail-fast "name one explicitly"
@@ -207,7 +206,7 @@ gs.Run()
 | Key | 类型 | 默认 | 行为 / 联动 | 配错后果 |
 |-----|------|------|------------|----------|
 | `<name>.backend` | string | — | 必须为 `redis`,标记该条目归本 starter 所有。 | 缺失/为空 → **启动失败**(`conf.BindByBackend` 要求必填);其他值 → 条目被跳过。 |
-| `<name>.client` | string | — | **必填**。`spring.redis.<client>` 下 `*gredis.Client` bean 的名字；由 `gs.TagArg` 注入（starter.go:64）。⚠ 联动：redigo 侧必须存在同名实例。 | 空 → 启动失败 "missing required property"（fail-fast，starter.go:57-60）；错名 → 容器 bean 查找报错。 |
+| `<name>.client` | string | — | **必填**（`expr:"$ != ''"`）。`spring.redis.<client>` 下 `*gredis.Client` bean 的名字；由 `gs.TagArg` 注入（starter.go:64）。⚠ 联动：redigo 侧必须存在同名实例。 | 空 → 绑定期校验报错；错名 → 容器 bean 查找报错。 |
 | `<name>.key-prefix` | string | "" | 前置到 `job:`/`steps:`/`seq`。多个应用共用一个 Redis 时用不同前缀隔离。⚠ 改前缀会孤儿化旧历史——续跑变成全新开始。 | 前缀冲突 → 跨应用互相续跑、数据损坏。 |
 | `<name>.ttl` | duration | 0 | `>0` → 每次写入追加并**刷新** EXPIRE，长 step 靠刷新保活（`redisrepo.go:113-121`）。0 永久保留（重启窗口不设限）。 | 过小 → 记录中途过期：过期后重启从头重放。 |
 
@@ -279,7 +278,7 @@ PHASE=2 go run .   # 新进程，同一 (name, params) → 续跑；打印
 
 | 症状 | 可能原因 | 处置 |
 |------|----------|------|
-| 启动失败 "instance %q missing required property %q" | `spring.batch-repository.<name>.client` 为空 | 补上；刻意没有默认 client（starter.go:53-60）。 |
+| 启动失败：`client` 绑定期校验报错 | `spring.batch-repository.<name>.client` 为空 | 补上；刻意没有默认 client。 |
 | 启动失败 "no batch.JobRepository bean of that name" | `spring.batch.repository` 拼错，或 batch-repository 条目未注册 | 检查 OnProperty 激活 key 拼写（`spring.batch-repository`，带连字符）。 |
 | 启动失败 "N batch.JobRepository beans present but spring.batch.repository is empty" | 导入多个 repository starter 且未命名 | 用 `spring.batch.repository` 指名（launcher.go:183-185）。 |
 | 重启后全部重放 | key-prefix 改过、ttl 过期、或参数变了（新实例） | 保持 prefix/参数稳定；重启窗口不设限用 ttl=0。 |

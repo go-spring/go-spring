@@ -79,15 +79,11 @@ type Cache struct {
 // doing its job — the keys the layer rewrites are the keys the observation
 // layer counts — which is usually the point of adding it.
 //
-// Release tears the chain down, layer by layer, and releaseRaw picks how far
-// down: every layer takes away its OWN resources and passes the flag to the
-// layer under it unchanged, and only the instance layer at the bottom acts on
-// the flag — closing the raw cache when it is set. Release(false) is the
-// shallow release — every layer's own cleanup, the instance left running;
-// Release(true) is the full teardown, and [Cache.Close] is nothing but the
-// head's Release(true). A custom layer therefore owns its cleanup — embedding
-// the head you found inherits a Release that already covers the rest of the
-// chain.
+// Release tears the chain down, layer by layer: every layer takes away its OWN
+// resources and tears down the layer under it, and the instance layer at the
+// bottom closes the raw cache. [Cache.Close] is nothing but the head's
+// Release(). A custom layer therefore owns its cleanup — embedding the head you
+// found inherits a Release that already covers the rest of the chain.
 type InnerCache interface {
 	// Get returns the value stored under key, or the raw cache's miss sentinel.
 	Get(ctx context.Context, key string) ([]byte, error)
@@ -95,9 +91,9 @@ type InnerCache interface {
 	Set(ctx context.Context, key string, entry []byte) error
 	// Delete removes key from the cache.
 	Delete(ctx context.Context, key string) error
-	// Release releases the layer's own resources, then hands releaseRaw to the
-	// layer under it.
-	Release(releaseRaw bool) error
+	// Release releases this layer's own resources, then tears down the layer under
+	// it.
+	Release() error
 }
 
 // RawCache adapts the raw bigcache instance to [InnerCache]: it is the tail of
@@ -110,14 +106,9 @@ type RawCache struct{ raw *bigcache.BigCache }
 // NewRawCache wraps a raw bigcache instance as the [InnerCache] tail of a chain.
 func NewRawCache(raw *bigcache.BigCache) *RawCache { return &RawCache{raw: raw} }
 
-// Release closes the raw cache — and only with releaseRaw: the instance layer
-// has no resource of its own, so the shallow release is a no-op and the
-// instance keeps running. It is where a chain's teardown bottoms out; like
-// bigcache's own close it is not idempotent (see [Cache.Close]).
-func (r *RawCache) Release(releaseRaw bool) error {
-	if !releaseRaw {
-		return nil
-	}
+// Release closes the raw cache. It is where a chain's teardown bottoms out;
+// like bigcache's own close it is not idempotent (see [Cache.Close]).
+func (r *RawCache) Release() error {
 	return r.raw.Close()
 }
 
@@ -146,11 +137,10 @@ type ObsCache struct {
 // read its Len()/Stats()/Capacity(), which [InnerCache] does not carry, so it
 // is passed explicitly).
 //
-// Building one registers, so an assembly that replaces a still-live head over
-// the same instance MUST release that head first — [ObsCache.Release] with
-// releaseRaw false is exactly that — or the instance is reported twice. The
-// standard reorganization does not hit this: wrapping the current head adds a
-// layer without building another ObsCache.
+// Building one registers under instanceName; a later registration for the same
+// instance replaces this one, and the observer ends every registration at
+// shutdown. Wrapping the current head adds a layer without building another
+// ObsCache.
 //
 // The error is a rejected argument (an empty instanceName) — never the layers,
 // which are only held, never touched here.
@@ -167,13 +157,11 @@ func NewObsCacheWith(next InnerCache, raw *bigcache.BigCache, instanceName strin
 	return &ObsCache{obs: newStatObserverWith(raw, instanceName, obs), next: next}, nil
 }
 
-// Release hands the same releaseRaw to the layer under it: every layer
-// self-cleans, and only the instance layer at the bottom acts on it to close
-// the instance. This layer's statistics registration is not its to release —
-// a replacement head's registration replaces it, and the observer ends every
-// registration at shutdown.
-func (o *ObsCache) Release(releaseRaw bool) error {
-	return o.next.Release(releaseRaw)
+// Release tears down the layer under it. This layer's statistics registration
+// is not its to release — a replacement head's registration replaces it, and
+// the observer ends every registration at shutdown.
+func (o *ObsCache) Release() error {
+	return o.next.Release()
 }
 
 func (o *ObsCache) Get(ctx context.Context, key string) ([]byte, error) {
@@ -254,13 +242,11 @@ func (c *Cache) Set(ctx context.Context, key string, entry []byte) error {
 // Delete removes key from the cache through the chain.
 func (c *Cache) Delete(ctx context.Context, key string) error { return c.chain.Delete(ctx, key) }
 
-// Close tears the cache down through its chain — the head's Release(true),
-// layer by layer, observability registration first, raw cache last — because a
-// close that skipped the chain would leave the gauge registration pinning a
-// dead cache. It is also the gs destroy method, registered on the bean.
-// bigcache's close is not idempotent (it closes a channel), so calling it
-// twice panics.
-func (c *Cache) Close() error { return c.chain.Release(true) }
+// Close tears the cache down through its chain — the head's Release(): the
+// observability layer forwards and the raw cache closes at the tail. It is also
+// the gs destroy method, registered on the bean. bigcache's close is not
+// idempotent (it closes a channel), so calling it twice panics.
+func (c *Cache) Close() error { return c.chain.Release() }
 
 // The methods below delegate to the raw cache. They exist because the raw cache
 // is an unexported field, so nothing is promoted: every method the raw

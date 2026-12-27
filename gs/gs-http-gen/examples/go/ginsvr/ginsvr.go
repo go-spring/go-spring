@@ -22,7 +22,6 @@ import (
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"go-spring.org/gs-http-gen/lib/pathidl"
 	"go-spring.org/stdlib/httpsvr"
 )
 
@@ -92,30 +91,32 @@ func NewGinServer(addr string) *GinServer {
 	return &GinServer{Server: svr, engine: engine}
 }
 
-// ToGinPath converts a pathidl-style pattern into
-// a Gin-compatible routing path.
-//
-// Examples:
-//
-//	"/users/{id}"      -> "/users/:id"
-//	"/files/{*path}"   -> "/files/*path"
+// ToGinPath converts the generated brace-style pattern into a Gin-compatible
+// routing path: /users/{id} -> /users/:id, /files/{path...} -> /files/*path.
 func ToGinPath(pattern string) string {
-	path, _ := pathidl.Parse(pattern)
 	var sb strings.Builder
-	for _, s := range path {
-		sb.WriteString("/")
-		switch s.Type {
-		case pathidl.Static:
-			sb.WriteString(s.Value)
-		case pathidl.Param:
-			sb.WriteString(":")
-			sb.WriteString(s.Value)
-		case pathidl.Wildcard:
-			sb.WriteString("*")
-			sb.WriteString(s.Value)
+	for {
+		i := strings.IndexByte(pattern, '{')
+		if i < 0 {
+			sb.WriteString(pattern)
+			return sb.String()
 		}
+		sb.WriteString(pattern[:i])
+		j := strings.IndexByte(pattern[i:], '}')
+		if j < 0 {
+			sb.WriteString(pattern[i:])
+			return sb.String()
+		}
+		name := pattern[i+1 : i+j]
+		if strings.HasSuffix(name, "...") {
+			sb.WriteString("*")
+			sb.WriteString(strings.TrimSuffix(name, "..."))
+		} else {
+			sb.WriteString(":")
+			sb.WriteString(name)
+		}
+		pattern = pattern[i+j+1:]
 	}
-	return sb.String()
 }
 
 // HandleFunc registers an HTTP route using Gin

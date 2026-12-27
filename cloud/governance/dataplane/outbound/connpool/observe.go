@@ -132,7 +132,7 @@ func (r *otelObserver) RegisterPool(pool string, status func() PoolStats) {
 	if err != nil {
 		// Instrument registration already succeeded at construction; a
 		// callback failure here means the meter is broken for everyone —
-		// report the pool as unobserved rather than fail the client.
+		// leave the pool unobserved rather than fail the client.
 		return
 	}
 	r.mu.Lock()

@@ -77,7 +77,9 @@ func NewServerStarter(name string, instance *Instance) *ServerStarter {
 
 // Run starts the kratos.App once Go-Spring signals readiness and parks until
 // Stop cancels it. A server that exited because it was shut down is a normal
-// end, not a failure; kratos may surface that as http.ErrServerClosed.
+// end, not a failure. The pinned kratos and kratos-transport versions swallow
+// http.ErrServerClosed in their own transport Start, so the IsServerClosed
+// guard below is defensive in case a future version surfaces it.
 func (s *ServerStarter) Run(ctx context.Context, sig gs.ReadySignal) error {
 	<-sig.TriggerAndWait()
 	log.Info(ctx, serverTag, "kratos ws server starting",
@@ -98,5 +100,3 @@ func (s *ServerStarter) Stop(ctx context.Context) error {
 		log.String("name", s.name), log.String("addr", s.instance.Addr))
 	return s.instance.App.Stop()
 }
-
-var _ gs.Server = (*ServerStarter)(nil)

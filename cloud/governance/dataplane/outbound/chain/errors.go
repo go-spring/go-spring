@@ -324,12 +324,10 @@ func CallErrorType(ctx context.Context, err error) ErrorType {
 
 // IsNetError reports whether err is — or wraps — a [net.Error]: a transport-level
 // condition (a failed dial, a broken connection, a network timeout) another
-// attempt may survive. It is the shared retry predicate for clients whose
-// failures reach the caller as Go's own error shapes (redigo,
-// memcache), so their adapters hand it to [RetryOn] instead of each re-declaring
-// the same errors.As walk:
-//
-//	RetryOn(IsNetError)
+// attempt may survive. It is the default retry predicate for clients whose
+// failures reach the caller as Go's own error shapes (redigo, memcache):
+// [newOptions] installs it as the default retryOn, without each adapter
+// re-declaring the same errors.As walk.
 //
 // A client whose driver carries its OWN error vocabulary (cassandra, milvus,
 // neo4j, ...) writes its own predicate instead — only the adapter knows which

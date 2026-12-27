@@ -2,8 +2,7 @@
 
 概览见 [README_CN.md](README_CN.md)。所有行为声明均经源码核对（starter 的
 `starter.go` / `config.go` / `recovery.go` / `starter_test.go`）、可运行的
-[examples/basic/](examples/basic/)（`bash examples/basic/check.sh`）与 [example-otel/](example-otel/)
-（docker-compose 起 Jaeger），以及被封装的协调器
+[examples/basic/](examples/basic/)（`bash examples/basic/check.sh`），以及被封装的协调器
 [`go-spring.org/cloud/experimental/transaction/tcc`](../../../cloud/experimental/transaction/tcc)
 （`tcc.go` / `coordinator.go` / `global.go` / `store.go`）；tracing 部分为
 [`cloud/experimental/transaction/observe.go`](../../../cloud/experimental/transaction/observe.go)。
@@ -211,7 +210,7 @@ spring.transaction.tcc.enabled=true
 # starter-transaction-gorm 并设 spring.transaction.tcc.store=gorm 才真正生效。
 spring.transaction.tcc.recover-on-start=true
 
-# --- 可观测（starter-otel）—— 完整可用副本见 example-otel/conf ---------------
+# --- 可观测（starter-otel，可选）----------------------------------------------
 spring.observability.enable=true
 spring.observability.service-name=tcc-demo
 spring.observability.trace.exporter=otlp-grpc
@@ -239,9 +238,6 @@ rollback path OK: Cancelled - tcc: participant FreezeBalance Try: insufficient
 
 ```bash
 bash examples/basic/check.sh          # 随仓冒烟：跑两条路径、自断言、退出码 0
-# trace 变体：
-docker compose -f example-otel/docker-compose.yml up -d   # Jaeger :4317/:16686
-cd example-otel && go run .    # 断言 span 到达 Jaeger 后自退出
 ```
 
 ---
@@ -296,8 +292,8 @@ gs.Run()
 的 `Participant.Retry`）。
 
 值得知道的设计取舍：在飞日志的持久化错误被有意吞掉（"failing the whole operation on a
-log write would be worse than a gap in the log"，coordinator.go）；重试复用
-`resilience.Policy`（"default" executor），使 TCC 相位重试与出站 resilience 共用一套旋钮。
+log write would be worse than a gap in the log"，coordinator.go）；重试使用 participant 的
+`Retry` 字段（`resilience.Retry`），通过每阶段的 resilience executor 执行。
 
 ---
 
@@ -375,8 +371,6 @@ go run ./examples/basic/ | grep -E 'commit path OK|rollback path OK'
 
 - Trace（需 starter-otel）：每相位一个 span，`tcc.try <participant>` / `tcc.confirm <…>` /
   `tcc.cancel <…>`，属性 `tcc.id`、`tcc.participant`、`tcc.phase`；失败以 error 状态记录。
-  [example-otel](example-otel/) 端到端验证了这条链（`docker compose up -d` 后 `go run .`，
-  程序查询 Jaeger API 断言服务 `transaction-tcc-otel-example` 的 trace 存在）。
 - 日志：tag `AppDef`；`tcc coordinator created metrics=…` 与 `tcc recovery: …` 系列。
 - 无 metrics、无健康指标（见 §6）。
 
@@ -401,7 +395,7 @@ go run ./examples/basic/ | grep -E 'commit path OK|rollback path OK'
 |------|------|
 | 配置 key 总数 | 3（全 bool、全默认开） |
 | 其中必填 | 0 |
-| quickstart 前置外部依赖 | 0（仅 example-otel 需 Jaeger） |
+| quickstart 前置外部依赖 | 0 |
 | "注意/坑" 条数 | 5 |
 
 设计嫌疑清单（审计台账；保留原有，新增在后）：

@@ -164,6 +164,27 @@ func TestValueArg(t *testing.T) {
 	})
 }
 
+func TestContextArg(t *testing.T) {
+	t.Run("binds the startup context", func(t *testing.T) {
+		type key struct{}
+		startup := context.WithValue(context.Background(), key{}, "startup")
+		v, err := Context().GetArgValue(startup, nil, reflect.TypeFor[context.Context]())
+		assert.That(t, err).Nil()
+		assert.That(t, v.Interface().(context.Context).Value(key{})).Equal("startup")
+	})
+
+	t.Run("rejects a parameter that cannot accept a context", func(t *testing.T) {
+		_, err := Context().GetArgValue(context.Background(), nil, reflect.TypeFor[string]())
+		assert.Error(t, err).Matches("ContextArg cannot bind startup context to parameter type string")
+	})
+
+	t.Run("requires a non-nil context", func(t *testing.T) {
+		var missing context.Context
+		_, err := Context().GetArgValue(missing, nil, reflect.TypeFor[context.Context]())
+		assert.Error(t, err).Matches("no application startup context")
+	})
+}
+
 func TestArgList_New(t *testing.T) {
 
 	t.Run("invalid function type", func(t *testing.T) {
@@ -359,6 +380,48 @@ func TestArgList_Get(t *testing.T) {
 		assert.That(t, "test2").Equal(values[2].Interface().(string))
 	})
 
+	t.Run("conditional BindArg fills zero value for fixed parameter", func(t *testing.T) {
+		fnType := reflect.TypeFor[func(s *http.Server) string]()
+		arg := Bind(func() *http.Server { return &http.Server{Addr: ":9090"} })
+		arg.Condition(gs_cond.OnFunc("test", func(_ context.Context, _ gs.ConditionContext) (bool, error) {
+			return false, nil
+		}))
+		argList, err := NewArgList(fnType, []gs.Arg{arg})
+		assert.That(t, err).Nil()
+
+		m := gsmock.NewManager()
+		c := gs.NewArgContextMockImpl(m)
+		c.MockCheck().Handle(func(_ context.Context, cond gs.Condition) (bool, error) {
+			return cond.Matches(context.Background(), nil)
+		})
+
+		values, err := argList.get(context.Background(), c)
+		assert.That(t, err).Nil()
+		assert.That(t, len(values)).Equal(1)
+		assert.That(t, values[0].IsNil()).True()
+	})
+
+	t.Run("conditional BindArg is skipped for variadic parameter", func(t *testing.T) {
+		fnType := reflect.TypeFor[func(opts ...string) string]()
+		skipped := Bind(func() string { return "skipped" })
+		skipped.Condition(gs_cond.OnFunc("test", func(_ context.Context, _ gs.ConditionContext) (bool, error) {
+			return false, nil
+		}))
+		argList, err := NewArgList(fnType, []gs.Arg{skipped, Value("kept")})
+		assert.That(t, err).Nil()
+
+		m := gsmock.NewManager()
+		c := gs.NewArgContextMockImpl(m)
+		c.MockCheck().Handle(func(_ context.Context, cond gs.Condition) (bool, error) {
+			return cond.Matches(context.Background(), nil)
+		})
+
+		values, err := argList.get(context.Background(), c)
+		assert.That(t, err).Nil()
+		assert.That(t, len(values)).Equal(1)
+		assert.That(t, values[0].Interface().(string)).Equal("kept")
+	})
+
 	t.Run("error when getting arg value", func(t *testing.T) {
 		fnType := reflect.TypeFor[func(a int, b string)]()
 		args := []gs.Arg{
@@ -444,6 +507,32 @@ func TestCallable_New(t *testing.T) {
 }
 
 func TestCallable_Call(t *testing.T) {
+
+	t.Run("conditional BindArg on fixed parameter passes zero value", func(t *testing.T) {
+		fn := func(s *http.Server) string {
+			if s == nil {
+				return "nil"
+			}
+			return s.Addr
+		}
+		arg := Bind(func() *http.Server { return &http.Server{Addr: ":9090"} })
+		arg.Condition(gs_cond.OnFunc("test", func(_ context.Context, _ gs.ConditionContext) (bool, error) {
+			return false, nil
+		}))
+		callable, err := NewCallable(fn, []gs.Arg{arg})
+		assert.That(t, err).Nil()
+
+		m := gsmock.NewManager()
+		c := gs.NewArgContextMockImpl(m)
+		c.MockCheck().Handle(func(_ context.Context, cond gs.Condition) (bool, error) {
+			return cond.Matches(context.Background(), nil)
+		})
+
+		v, err := callable.Call(context.Background(), c)
+		assert.That(t, err).Nil()
+		assert.That(t, len(v)).Equal(1)
+		assert.That(t, "nil").Equal(v[0].Interface().(string))
+	})
 
 	t.Run("error in get arg value", func(t *testing.T) {
 		fn := func(a int, b string) (string, error) {

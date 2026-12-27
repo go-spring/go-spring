@@ -22,33 +22,36 @@ package main
 import (
 	"context"
 	"fmt"
-	"net"
 	"net/http"
-	"os"
 
+	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/cloud/smoke"
+	"go-spring.org/spring/gs"
 	_ "go-spring.org/starter-discovery-nacos"
+	StarterHTTPServer "go-spring.org/starter-http/server"
 )
 
-const addr = "127.0.0.1:9480"
+func init() {
+	gs.Provide(func() StarterHTTPServer.Server { return apiServer{} }).Name("api")
+}
+
+// apiServer mounts this provider's route on a server built by NewInstance.
+type apiServer struct{}
+
+func (apiServer) Build(ctx context.Context, name string, config StarterHTTPServer.Config,
+	runtime *inbound.Runtime) (*StarterHTTPServer.Instance, error) {
+	s, err := StarterHTTPServer.NewInstance(config)
+	if err != nil {
+		return nil, err
+	}
+	s.ServeMux.HandleFunc("/greet", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = fmt.Fprintf(w, `{"servedBy":"e2e-http","addr":%q}`, config.Addr)
+	})
+	return s, nil
+}
 
 func main() {
-	mux := http.NewServeMux()
-	mux.HandleFunc("/greet", func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		_, _ = fmt.Fprintf(w, `{"servedBy":"e2e-http","addr":%q}`, addr)
-	})
-
-	ln, err := net.Listen("tcp", addr)
-	if err != nil {
-		fmt.Fprintln(os.Stderr, "listen:", err)
-		os.Exit(1)
-	}
-	go func() {
-		_ = http.Serve(ln, mux)
-	}()
-	fmt.Println("HTTP_LISTENING", addr)
-
 	// Nothing to assert here, the consumer calls this provider. Block until
 	// the application stops, so that Main keeps it running.
 	smoke.Run(func(ctx context.Context) { <-ctx.Done() })

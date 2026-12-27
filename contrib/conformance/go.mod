@@ -5,6 +5,7 @@ go 1.27
 require (
 	github.com/cloudwego/kitex v0.16.4
 	github.com/zeromicro/go-zero v1.11.0
+	go-spring.org/log v0.1.4
 	go-spring.org/spring v1.3.4
 	google.golang.org/grpc v1.86.0
 	google.golang.org/protobuf v1.36.12
@@ -74,7 +75,6 @@ require (
 	github.com/titanous/json5 v1.0.0 // indirect
 	github.com/twitchyliquid64/golang-asm v0.15.1 // indirect
 	go-spring.org/gs-mock v0.0.9 // indirect
-	go-spring.org/log v0.1.4 // indirect
 	go-spring.org/stdlib v0.1.7 // indirect
 	go.opentelemetry.io/auto/sdk v1.2.1 // indirect
 	go.opentelemetry.io/otel v1.47.0 // indirect

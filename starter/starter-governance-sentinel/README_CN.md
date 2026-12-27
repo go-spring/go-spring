@@ -62,7 +62,8 @@ _ = mgr.ApplyRateLimit(resilience.RateLimitSettings{Services: []resilience.RateL
 }}})
 exec := mgr.Wrap("orders", nil, resilience.TimeoutRetry{})
 
-client := &http.Client{Transport: resilience.NewRoundTripper(http.DefaultTransport, exec, "orders", nil)}
+prop := traffic.NewDefaultPropagator(traffic.DefaultBinding())
+client := &http.Client{Transport: resilience.NewRoundTripper(http.DefaultTransport, exec, "orders", prop, nil)}
 ```
 
 没有任何 provider 导出的算法名会在文档校验时被拒绝，拼错不会拖到第一次调用才暴露。

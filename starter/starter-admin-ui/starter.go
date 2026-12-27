@@ -159,7 +159,7 @@ func (s *Server) Run(ctx context.Context, sig gs.ReadySignal) error {
 
 	// Trigger readiness (participate in the aggregate) but do NOT block on
 	// the returned channel: the dashboard should be reachable during startup
-	// so operators can watch the transition, just like the actuator.
+	// so operators can watch the transition.
 	_ = sig.TriggerAndWait()
 
 	go s.pollLoop(pollCtx)

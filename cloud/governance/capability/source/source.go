@@ -140,7 +140,7 @@ type Source[T any] interface {
 	// The context is the change's own: it carries whatever the source named the
 	// change with (its coordinates, the change's trace_id), so the consumer logs
 	// what it did about the change against the same identity. A source that has
-	// nothing to say about a delivery passes [context.Background].
+	// nothing to say about a delivery passes [log.RootFields].
 	//
 	// cb has no error return because it never sees a bad document: validation is
 	// part of committing, not of consuming. Adapters push only what [Parse]

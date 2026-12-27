@@ -32,9 +32,9 @@ import (
 // layers it over the rest of the chain, so clients get an already-observed
 // executor and never wrap one themselves.
 //
-// The shared instruments are resolved at this point — the first resolve time,
-// not package init — so an SDK installed after this package's init still
-// receives the spans and records. The tracer is not held at all; see
+// The shared instruments are resolved lazily on first use — not at package
+// init or at this construction — so an SDK installed after this package's init
+// still receives the spans and records. The tracer is not held at all; see
 // [observingExecutor.Execute].
 func WrapClientExecutor(next chain.Executor, system, service string, m Metrics) chain.Executor {
 	return &observingExecutor{

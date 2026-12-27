@@ -15,15 +15,15 @@
  */
 
 // Package StarterLockConsul integrates Consul as a distributed-lock backend
-// for the [lock.Locker] abstraction in stdlib/lock.
+// for the [lock.Locker] abstraction in cloud/lock.
 //
 // Blank-importing this starter registers one [lock.Locker] bean — named by the
 // instance's own name — for every "spring.lock.<name>" entry whose
 // `backend` is "consul", each backed by its own *api.Client. Because the bean
 // type is the neutral [lock.Locker] interface and the name carries no backend,
 // switching between Redis, etcd and Consul backends is a blank-import swap plus
-// one config value change, with no application-code change — this is the
-// Contributor archetype from starter/DESIGN.md §2.3.
+// one config value change, with no application-code change — the Contributor
+// archetype.
 // Leader election on top of any Locker is available via [lock.NewElection].
 package StarterLockConsul
 
@@ -57,7 +57,7 @@ func init() {
 			return err
 		}
 		for name, c := range claimed {
-			r.Provide(newLocker, gs.IndexArg(1, gs.ValueArg(c))).
+			r.Provide(newLocker, gs.IndexArg(0, gs.ContextArg()), gs.IndexArg(1, gs.ValueArg(c))).
 				Name(name).
 				As[lock.Locker]().
 				Destroy((*lockerBean).Close)
@@ -95,7 +95,7 @@ type lockerBean struct {
 // imported the global OTel providers are no-ops, so it adds negligible
 // overhead. The locker is exported as lock.Locker by the registration's
 // As[lock.Locker]().
-func newLocker(ctx *gs.ContextProvider, c Config, obs lock.Observer) (*lockerBean, error) {
+func newLocker(ctx context.Context, c Config, obs lock.Observer) (*lockerBean, error) {
 	inner, err := newConsulLocker(ctx, c)
 	if err != nil {
 		return nil, err

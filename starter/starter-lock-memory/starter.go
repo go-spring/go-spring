@@ -65,7 +65,7 @@ func init() {
 			return err
 		}
 		for name, one := range claimed {
-			r.Provide(newLocker, gs.IndexArg(1, gs.ValueArg(one))).
+			r.Provide(newLocker, gs.IndexArg(0, gs.ContextArg()), gs.IndexArg(1, gs.ValueArg(one))).
 				Name(name).
 				As[lock.Locker]().
 				Destroy((*lockerBean).Close)
@@ -120,10 +120,10 @@ type lockerBean struct {
 // imported the global OTel providers are no-ops, so it adds negligible
 // overhead. The locker is exported as lock.Locker by the registration's
 // As[lock.Locker]().
-func newLocker(ctx *gs.ContextProvider, c Config, obs lock.Observer) (*lockerBean, error) {
+func newLocker(ctx context.Context, c Config, obs lock.Observer) (*lockerBean, error) {
 	inner := &memoryLocker{MemoryLocker: lock.NewMemoryLocker()}
 	if c.Ping {
-		pctx, cancel := context.WithTimeout(ctx.Context, c.PingTimeout)
+		pctx, cancel := context.WithTimeout(ctx, c.PingTimeout)
 		defer cancel()
 		if err := inner.Probe(pctx); err != nil {
 			return nil, err

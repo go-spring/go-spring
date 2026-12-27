@@ -50,7 +50,7 @@ type demo struct {
 }
 
 // 一个 service 只有一条 chain；每次 Pick 读取当前 selection。
-chain, err := d.Center.LoadBalance.Chain(ctx,
+chain, err := d.Center.LoadBalance.Chain(
     func(context.Context) ([]discovery.Endpoint, error) {
         return []discovery.Endpoint{{Addr: "10.0.0.1:8080", Healthy: true, Weight: 1}}, nil
     }, "demo:service")
@@ -175,6 +175,11 @@ services:                      # 按服务覆盖，按列表顺序首个匹配�
 文档内容就是该根自己的配置——省略的 key 保持零值，什么都不绑定就什么都不配置。每个根有自己的文档类型
 （`loadbalance.Settings`、`resilience.TimeoutRetrySettings`、`resilience.RateLimitSettings`、
 `resilience.BreakerSettings`、`admission.Settings`、`fault.Document`），放在自己的 dataId 上。
+
+`consistent_hash` 与 `zone-aware` 的路由输入来自调用方而不是文档：应用在调用前用
+`chain.WithOptions(ctx, chain.Options{HashKey: k})` 绑定亲和 key、或用 `chain.Options{Zone: z}`
+绑定 zone，负载均衡 executor 每轮读取它。starter 不会替调用方派生 key。没有绑 key 时
+`consistent_hash` 退化为 round_robin，没有绑 zone 时 `zone-aware` 直通给底层策略。
 
 ---
 

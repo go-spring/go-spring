@@ -59,18 +59,14 @@ var (
 )
 
 func init() {
-	gs.Provide(func() *Observer { return &Observer{} })
-
 	// Middleware is installed on the native transport server inside the
 	// Server bean; kratos applies it to every method matching "/*".
-	gs.Provide(func(o *Observer) StarterKratosGRPC.Server { return &apiServer{o} }).Name("api")
+	gs.Provide(func() StarterKratosGRPC.Server { return &apiServer{} }).Name("api")
 }
 
 // apiServer registers this example's services and middleware on a server built
 // by NewInstance.
-type apiServer struct {
-	o *Observer
-}
+type apiServer struct{}
 
 func (d *apiServer) Build(ctx context.Context, _ string, config StarterKratosGRPC.Config, _ *inbound.Runtime) (*StarterKratosGRPC.Instance, error) {
 	s, err := StarterKratosGRPC.NewInstance(config)
@@ -81,18 +77,13 @@ func (d *apiServer) Build(ctx context.Context, _ string, config StarterKratosGRP
 		tracing.Server(),
 		metrics.Server(metrics.WithRequests(requests), metrics.WithSeconds(seconds)),
 	)
-	helloworld.Register(s.GRPC, echoImpl{observer: d.o})
+	helloworld.Register(s.GRPC, echoImpl{})
 	return s, nil
 }
 
-// Observer counts handler calls, proving the middleware chain reached the
-// business handler.
-type Observer struct{ calls int }
+type echoImpl struct{}
 
-type echoImpl struct{ observer *Observer }
-
-func (e echoImpl) Greet(context.Context, *wrapperspb.StringValue) (*wrapperspb.StringValue, error) {
-	e.observer.calls++
+func (echoImpl) Greet(context.Context, *wrapperspb.StringValue) (*wrapperspb.StringValue, error) {
 	return wrapperspb.String("pong"), nil
 }
 

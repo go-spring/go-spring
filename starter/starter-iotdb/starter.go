@@ -52,7 +52,7 @@ func init() {
 	gs.Module(gs.OnProperty("spring.iotdb"), func(ctx context.Context, r gs.BeanProvider, p flatten.Storage) error {
 		p = flatten.WithoutMapKeys(p, "spring.iotdb", []string{"default-driver"})
 		return conf.BindEach(p, "${spring.iotdb}", func(name string, c Config) error {
-			r.Provide(newClient,
+			r.Provide(newClient, gs.IndexArg(0, gs.ContextArg()),
 				gs.IndexArg(1, gs.ValueArg(name)),
 				gs.IndexArg(2, gs.ValueArg(c)),
 				gs.IndexArg(3, gs.TagArg(c.Driver)),
@@ -76,14 +76,14 @@ func init() {
 // set, probes it once so that misconfiguration or an unreachable server fails
 // startup. The probe is off by default so a server that is not up yet does not
 // block startup.
-func newClient(ctx *gs.ContextProvider, name string, c Config, d Driver, runtime *outbound.Runtime) (*Client, error) {
+func newClient(ctx context.Context, name string, c Config, d Driver, runtime *outbound.Runtime) (*Client, error) {
 	address := clientTarget(c, runtime)
 	if runtime != nil && runtime.UsesDiscovery(c.ServiceName) && (c.Host != "" || len(c.NodeURLs) > 0) {
-		log.Warn(ctx.Context, log.TagAppDef, "iotdb: host/node-urls is ignored for an instance with a service-name: RPC endpoints are resolved via service discovery",
+		log.Warn(ctx, log.TagAppDef, "iotdb: host/node-urls is ignored for an instance with a service-name: RPC endpoints are resolved via service discovery",
 			log.String("instance", name),
 			log.String("service_name", c.ServiceName))
 	}
-	log.Debug(ctx.Context, log.TagAppDef, "creating iotdb client", func() []log.Field {
+	log.Debug(ctx, log.TagAppDef, "creating iotdb client", func() []log.Field {
 		return []log.Field{
 			log.String("instance", name),
 			log.String("model", c.Model),
@@ -91,24 +91,24 @@ func newClient(ctx *gs.ContextProvider, name string, c Config, d Driver, runtime
 		}
 	})
 
-	cl, err := d.CreateClient(ctx.Context, name, c, runtime)
+	cl, err := d.CreateClient(ctx, name, c, runtime)
 	if err != nil {
-		log.Error(ctx.Context, log.TagAppDef, err, "iotdb create client failed", log.String("address", address))
+		log.Error(ctx, log.TagAppDef, err, "iotdb create client failed", log.String("address", address))
 		return nil, errutil.Explain(err, "failed to create iotdb client")
 	}
 	if cl == nil {
 		return nil, errutil.Explain(nil, "iotdb driver returned a nil client")
 	}
 	if c.Ping {
-		pctx, cancel := context.WithTimeout(ctx.Context, c.PingTimeout)
+		pctx, cancel := context.WithTimeout(ctx, c.PingTimeout)
 		defer cancel()
 		if err := HealthCheck(pctx, cl); err != nil {
-			log.Error(ctx.Context, log.TagAppDef, err, "iotdb: startup probe failed", log.String("address", address))
+			log.Error(ctx, log.TagAppDef, err, "iotdb: startup probe failed", log.String("address", address))
 			_ = cl.Destroy()
 			return nil, errutil.Explain(err, "failed to reach iotdb at %s", address)
 		}
 	}
-	log.Info(ctx.Context, log.TagAppDef, "create iotdb client success",
+	log.Info(ctx, log.TagAppDef, "create iotdb client success",
 		log.String("instance", name),
 		log.String("model", c.Model),
 		log.String("address", address))

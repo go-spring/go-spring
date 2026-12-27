@@ -3,8 +3,9 @@
 [English](README.md) | [中文](README_CN.md)
 
 `patchutil` 提供一个反射工具，用于清掉 `reflect.Value` 内部的 read-only
-标记，从而给未导出字段赋值。它为框架内部无法修改目标类型的接缝处而生，
-**仅供框架内部工具与测试使用**。
+标记，从而给未导出字段赋值。容器用它对带 `autowire`/`inject`/`value` 标签或
+匿名嵌入的未导出字段做装配——这属于支持能力，但不推荐，优先把字段导出。它依赖
+`reflect.Value` 的内部布局，因此具有 Go 版本敏感性。
 
 ## 使用方式
 

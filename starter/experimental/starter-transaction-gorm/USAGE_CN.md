@@ -127,7 +127,7 @@ spring.gorm.main.db=demo
 
 # --- Saga durable store（本 starter 的激活 key）-------------------------------
 # 必须恰为 "gorm" 这个 Store 才会注册
-# （OnProperty ... HavingValue("gorm")，无 MatchIfMissing —— starter.go:49-51）。
+# （OnProperty ... HavingValue("gorm")，无 MatchIfMissing —— starter.go:72-74）。
 # 设置后，saga starter 的内存默认 Store 让位（OnMissingBean），coordinator 与
 # 恢复 Runner 转而消费它。
 spring.transaction.saga.store=gorm
@@ -169,9 +169,10 @@ import starter-gorm-mysql + starter-transaction-saga + starter-transaction-gorm
         │
 gs.Run()
   ├─ 配置绑定: ${spring.transaction.gorm} → gormConfig（1 个 value tag）
-  ├─ *gormcore.DB 注入 newGormStore 构造函数第二个参数
+  ├─ *gormcore.DB 注入 newGormStore 构造函数第二个参数：
+  │  由 spring.transaction.gorm.db-ref 指名；为空时取唯一的 *gormcore.DB
   ├─ store 构造: db.AutoMigrate(&transactionLogRow{}) —— 建 transaction_logs 表，
-  │  失败即 fail-fast（bean 报错）                          (starter.go:57-60)
+  │  失败即 fail-fast（bean 报错）                          (starter.go:80-84)
   ├─ 顺序: durable Store 抢下 saga starter 的 OnMissingBean 槽位，
   │  newCoordinator 消费它（内存默认根本不会构造）
   ├─ 恢复 Runner.Run(): Store.List() → 逐条按 method 名从 registry 重建步骤
@@ -179,7 +180,7 @@ gs.Run()
   └─ 你的 Rooter/Runner bean 在装配之后运行
 ```
 
-构造期日志：`gorm saga store created`（tag `AppDef`）。
+构造期日志：`create gorm transaction store success`（tag `AppDef`）。
 
 ### 2.2 一次失败的 saga —— 逐层走读（含持久化时点）
 
@@ -216,14 +217,15 @@ gs.Run()
 
 ## 3. 逐 key 行为参考
 
-对本模块执行 `grep -rhoE 'value:"[^"]+"' --include='*.go'` 得**零个** tag；下表的
-激活 key 是 bean *条件*属性（grep 不可见），因其是打开本 Store 的唯一方式而收录。
-本模块现已**不持有任何 value-tag key**——绑定但从未读取的死键
-`spring.transaction.gorm.db` 已删除；`*gormcore.DB` 按类型注入，因此必须是应用里唯一的 gorm 库。
+对本模块执行 `grep -rhoE 'value:"[^"]+"' --include='*.go'` 得一个 tag
+（`spring.transaction.gorm.db-ref`）；下表的激活 key 是 bean *条件*属性（grep 不可见），
+因其是打开本 Store 的唯一方式而收录。绑定但从未读取的死键
+`spring.transaction.gorm.db` 已删除；`*gormcore.DB` 由 `db-ref` 选实例，为空时按类型注入。
 
 | Key | 类型 | 默认值 | 行为 / 联动 | 配错后果 |
 |-----|------|--------|-------------|----------|
-| `spring.transaction.saga.store` | string | （未设） | **激活 key**（条件属性，非 value tag）。必须恰为 `gorm`——`OnProperty ... HavingValue("gorm")`，无 `MatchIfMissing`（starter.go:49-51）。 | 其他值/未设 → 本 Store 不注册，saga starter 的内存默认继续生效：无 `transaction_logs` 表、**无崩溃恢复**，且无任何告警。 |
+| `spring.transaction.saga.store` | string | （未设） | **激活 key**（条件属性，非 value tag）。必须恰为 `gorm`——`OnProperty ... HavingValue("gorm")`，无 `MatchIfMissing`（starter.go:72-74）。 | 其他值/未设 → 本 Store 不注册，saga starter 的内存默认继续生效：无 `transaction_logs` 表、**无崩溃恢复**，且无任何告警。 |
+| `spring.transaction.gorm.db-ref` | string | （唯一 `*gormcore.DB`） | 存放 `transaction_logs` 的 `*gormcore.DB` bean 名（即 `spring.gorm.<name>` 的 `<name>`）。作为构造参数第二位的 bean tag；为空时回落到按类型注入（要求只有一个 `*gormcore.DB`）。 | 名字未注册 → 装配失败并列出已知 bean；有多个 `*gormcore.DB` 又未配 → bean ambiguity 列出候选；两种情况都启动失败、不迁移。 |
 
 决定本 Store 所喂机制的父 starter key（文档在
 [starter-transaction-saga](../starter-transaction-saga)，此处列出因其改变本 Store 的可
@@ -286,12 +288,12 @@ SELECT id, method, status, in_progress, done, results FROM transaction_logs;
 
 | 症状 | 可能原因 | 处置 |
 |------|----------|------|
-| 没有 `transaction_logs` 表、什么都不持久化 | `spring.transaction.saga.store` 未设或不为 `gorm`——内存默认 Store 生效 | 恰设为 `gorm`；开机确认 `gorm saga store created` 日志。 |
-| 启动报 `auto-migrate transaction_logs failed` | 注入的 `*gormcore.DB` 无 DDL 权限或连不上 | 授权 DDL / 修 driver starter 的 DSN（starter.go:57-60）。 |
+| 没有 `transaction_logs` 表、什么都不持久化 | `spring.transaction.saga.store` 未设或不为 `gorm`——内存默认 Store 生效 | 恰设为 `gorm`；开机确认 `create gorm transaction store success` 日志。 |
+| 启动报 `auto-migrate transaction_logs failed` | 注入的 `*gormcore.DB` 无 DDL 权限或连不上 | 授权 DDL / 修 driver starter 的 DSN（starter.go:80-84）。 |
 | 崩溃 saga 不恢复，日志 `no steps registered for method` | 步骤未在装配期注册（在 Runner 里注册，或 method 改名） | 在 bean 构造里以 `GlobalTransactional` 记录时的*同一* method 名注册（recovery.go:56-63）。 |
 | Compensate 拿到 `float64` 而非 `int`，或 `map[string]any` 而非 struct | 恢复时的 JSON 往返：结果以其 JSON 形态回来（store.go:52-57） | Action 结果保持 JSON 友好（id、token、标量）；in-progress 步骤恢复时恒为 nil 结果。 |
 | 恢复的 saga 补偿了从未跑过的步骤 | ——不会发生：恢复以日志的 `done` + `in_progress` 为界（单测核验） | 若观察到，是真 bug——上报。 |
-| 多个 `*gormcore.DB` 实例：启动报 bean ambiguity | 不存在实例选择 key（原有死键 `db` 已删除）；Store 按类型注入 `*gormcore.DB` | 只保留一个 gorm 库，或为它单写一个 starter 包装来指名用哪个。 |
+| 多个 `*gormcore.DB` 实例：启动报 bean ambiguity | 未配 `spring.transaction.gorm.db-ref`，Store 回落到按类型注入，匹配到多个候选 | 把 `spring.transaction.gorm.db-ref` 设成报错里列出的任一 bean 名（`spring.gorm.<name>` 的 `<name>`）。 |
 | 表里终态行越积越多 | 设计如此：compensated/failed 行保留供检查；只有 committed saga 被删 | 按自己的节奏清理已审计的终态行；把它们当审计痕迹。 |
 | 恢复吞掉 DB 错误 | `List()` 失败只记日志并返回 nil（recovery.go:51-54）；`persistRunning` 错误按设计吞掉 | 监控 DB 与 `AppDef` 日志；别把沉默当成功。 |
 
@@ -301,7 +303,7 @@ SELECT id, method, status, in_progress, done, results FROM transaction_logs;
 
 | 指标 | 数值 |
 |--------|------|
-| 配置 key 总数 | 0 个 value tag + 1 个激活条件 key（原死键 `db` tag 已删） |
+| 配置 key 总数 | 1 个 value tag（`db-ref`）+ 1 个激活条件 key |
 | 其中必填 | 1（`spring.transaction.saga.store=gorm`） |
 | quickstart 前置外部依赖数 | 1（gorm driver starter 背后的数据库） |
 | "注意/坑" 条数 | 6 |
@@ -310,8 +312,8 @@ SELECT id, method, status, in_progress, done, results FROM transaction_logs;
 
 - 激活需要一个额外属性，而本家族其他 starter 均空导入即激活——不对称换来显式
   Store 选择；可辩护但应明说。
-- ~~`spring.transaction.gorm.db` 绑定但从未使用~~——已解决：死键删除（多实例
-  选择仍未实现；前缀保留给未来的 Store 选项）。
+- ~~`spring.transaction.gorm.db` 绑定但从未使用~~——已解决：死键换成
+  `spring.transaction.gorm.db-ref`，多库时用它选 `*gormcore.DB`（为空回落唯一库）。
 - **没有 example/、也没有把 saga + gorm store 全链路接起来的集成冒烟**（只有 store
   单测）→ 补 example/；本文的工程示例仅做过代码级核验。
 - `persistRunning` 按设计吞掉 store 错误（进展 > 日志完整性）——saga 中途的

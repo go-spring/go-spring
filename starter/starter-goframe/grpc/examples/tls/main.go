@@ -89,14 +89,12 @@ func (s *greetingService) Greet(_ context.Context, req *wrapperspb.StringValue) 
 	return wrapperspb.String("Hi, " + req.GetValue()), nil
 }
 
-// The shape generated gRPC code uses: a grpc.ServiceDesc plus a method handler
-// that decodes the request and calls the service.
 const (
 	addr = "127.0.0.1:18444"
 )
 
 func main() {
-	if _, err := certs.Write("certs", certs.Options{RogueCA: true}); err != nil {
+	if _, err := certs.Write("certs", certs.Options{}); err != nil {
 		smoke.Fail("write certificates: %v", err)
 	}
 	fmt.Println("certificates written to certs/")

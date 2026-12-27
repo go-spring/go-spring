@@ -32,8 +32,9 @@ framework binds each tag to the most specific configured logger and rebinds atom
 	)
 
 The message must be a constant string without formatting verbs: put variable data into
-structured fields, never format it into the message. Trace and Debug take a lazy field
-builder so level-disabled call sites allocate nothing:
+structured fields, never format it into the message. Trace and Debug take an optional lazy field
+generator (variadic `func() []Field`; omit it when the call has no fields; only the first one is
+used) so level-disabled call sites allocate nothing:
 
 	log.Debug(ctx, TagRequestIn, "login success", func() []log.Field {
 		return []log.Field{log.String("user_id", "10001")}

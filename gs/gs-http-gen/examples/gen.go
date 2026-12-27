@@ -49,21 +49,18 @@ func init() {
 }
 
 func main() {
-	languages := []string{"go"}
-	for _, lang := range languages {
-		outDir := filepath.Join(lang, "proto")
-		_ = os.RemoveAll(outDir)
-		_ = os.Mkdir(outDir, os.ModePerm)
-		config := &generator.Config{
-			IDLSrcDir:    "idl",
-			OutputDir:    outDir,
-			EnableServer: true,
-			EnableClient: true,
-			GoPackage:    "proto",
-			ToolVersion:  version.ToolVersion,
-		}
-		if err := gen.Gen(lang, config); err != nil {
-			panic(err)
-		}
+	outDir := filepath.Join("go", "proto")
+	_ = os.RemoveAll(outDir)
+	_ = os.Mkdir(outDir, os.ModePerm)
+	config := &generator.Config{
+		IDLSrcDir:    "idl",
+		OutputDir:    outDir,
+		EnableServer: true,
+		EnableClient: true,
+		GoPackage:    "proto",
+		ToolVersion:  version.ToolVersion,
+	}
+	if err := gen.Gen("go", config); err != nil {
+		panic(err)
 	}
 }

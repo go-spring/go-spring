@@ -26,10 +26,6 @@ import (
 	"go-spring.org/stdlib/netutil"
 )
 
-// instance is the instance this process advertises to the Nacos registry. It is
-// the local write-side value built from RegistrationConfig in Server.Run; the
-// crash-safety contract every discovery starter follows lives in starter/DESIGN
-
 // nacosRegistry publishes instances to a Nacos naming service. Instances are
 // registered as ephemeral, so the Nacos SDK keeps them alive with its own
 // background heartbeat and Nacos drops them automatically if the process dies
@@ -46,7 +42,8 @@ type nacosRegistry struct {
 
 // newNacosRegistry returns a registry writing through client (the shared
 // center client; the server was already probed when client was built) with
-// c's group/cluster. It does NOT close client — the owner (nacosCenter) does.
+// c's group/cluster. It does NOT close client — the backend's bean destructor
+// does.
 func newNacosRegistry(c NacosConfig, client namingClient, obs registration.Observer) *nacosRegistry {
 	return &nacosRegistry{client: client, group: c.Group, cluster: c.Cluster, obs: obs}
 }
@@ -73,8 +70,8 @@ func (r *nacosRegistry) Register(ctx context.Context, reg discovery.Instance) er
 	// Nacos treats weight 0 as "receive no traffic", so an explicit 0 is the
 	// drain signal and passes through untouched.
 	weight := float64(normalizeWeight(reg.Weight))
-	return registration.RegisterAttempt(ctx, r.obs, reg.ServiceName, registration.ReasonInitial, func(context.Context) error {
-		ok, err := r.client.RegisterInstance(ctx, vo.RegisterInstanceParam{
+	return registration.RegisterAttempt(ctx, r.obs, reg.ServiceName, registration.ReasonInitial, func(actx context.Context) error {
+		ok, err := r.client.RegisterInstance(actx, vo.RegisterInstanceParam{
 			Ip:          host,
 			Port:        port,
 			ServiceName: reg.ServiceName,
@@ -105,8 +102,8 @@ func (r *nacosRegistry) Deregister(ctx context.Context, reg discovery.Instance) 
 	if err != nil {
 		return errutil.Explain(err, "discovery-nacos: deregister %q", reg.ServiceName)
 	}
-	return registration.DeregisterAttempt(ctx, r.obs, reg.ServiceName, func(context.Context) error {
-		ok, err := r.client.DeregisterInstance(ctx, vo.DeregisterInstanceParam{
+	return registration.DeregisterAttempt(ctx, r.obs, reg.ServiceName, func(actx context.Context) error {
+		ok, err := r.client.DeregisterInstance(actx, vo.DeregisterInstanceParam{
 			Ip:          host,
 			Port:        port,
 			ServiceName: reg.ServiceName,
@@ -141,8 +138,8 @@ func (r *nacosRegistry) UpdateWeight(ctx context.Context, reg discovery.Instance
 	// Weight 0 is the drain signal and passes through — Nacos natively treats
 	// 0 as "receive no traffic".
 	w := float64(normalizeWeight(weight))
-	return registration.WeightChange(ctx, r.obs, reg.ServiceName, func(context.Context) error {
-		ok, err := r.client.UpdateInstance(ctx, vo.UpdateInstanceParam{
+	return registration.WeightChange(ctx, r.obs, reg.ServiceName, func(actx context.Context) error {
+		ok, err := r.client.UpdateInstance(actx, vo.UpdateInstanceParam{
 			Ip:          host,
 			Port:        port,
 			ServiceName: reg.ServiceName,
@@ -196,6 +193,3 @@ func instanceMetadata(reg discovery.Instance) map[string]string {
 	}
 	return md
 }
-
-// splitAddr splits a "host:port" advertised address into a host and numeric
-// port, returning an explanatory error on either malformation.

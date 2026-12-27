@@ -203,7 +203,7 @@ Rationale (from the source comments, verified):
 - **discovery/LB sits below resilience**: "a retry re-picks a fresh endpoint and the breaker keys
   on the logical service name" (httpx.go:32-34). The breaker therefore counts logical calls, and a
   retry lands on a different instance after an instance-level failure.
-- **resilience wraps the balanced transport**: `resilience.NewRoundTripper(base, exec, service, nil)`
+- **resilience wraps the balanced transport**: `resilience.NewRoundTripper(base, exec, service, prop, nil)`
   — the service label is `label.ServiceLabel("http", ServiceName, Addr)` (httpx.go:342-347),
   the same label the policy is resolved under, so limiter/breaker state and the driver's rule names
   agree with the governance rule that armed them. One label per client: the host rewrite to a picked

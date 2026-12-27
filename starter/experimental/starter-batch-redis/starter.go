@@ -52,7 +52,6 @@ import (
 	"go-spring.org/spring/conf"
 	"go-spring.org/spring/gs"
 	"go-spring.org/spring/starter"
-	"go-spring.org/stdlib/errutil"
 	"go-spring.org/stdlib/flatten"
 )
 
@@ -72,14 +71,6 @@ func init() {
 			return err
 		}
 		for name, c := range claimed {
-			// Fail fast: silently defaulting to some arbitrary *gredis.Client
-			// would hide a misconfiguration that only surfaces the first time
-			// the batch runner tries to persist progress, potentially in
-			// production. Refusing to boot is safer.
-			if c.Client == "" {
-				return errutil.Explain(nil, "batch-redis: instance %q missing required property %q",
-					name, "spring.batch-repository."+name+".client")
-			}
 			log.Debug(ctx, log.TagAppDef, "creating batch redis repository", func() []log.Field {
 				return []log.Field{
 					log.String("name", name),
@@ -89,9 +80,7 @@ func init() {
 			})
 			// TagArg injects the *gredis.Client bean by name — this is the
 			// seam that ties the JobRepository to a specific redis instance.
-			r.Provide(newRedisRepository,
-				gs.IndexArg(1, gs.ValueArg(c)),
-				gs.IndexArg(2, gs.TagArg(c.Client))).
+			r.Provide(newRedisRepository, gs.ValueArg(c), gs.TagArg(c.Client)).
 				Name(beanQualifier + "." + name).
 				As[batch.JobRepository]()
 		}

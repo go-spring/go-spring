@@ -3,8 +3,8 @@
 # Smoke test for starter-transaction-seata-gorm. Brings up MySQL and a
 # seata-server (the TC) via docker compose, runs the example — which drives
 # AT commit/rollback and TCC confirm/cancel against the real TC, self-asserts
-# the outcomes, prints "== SEATA SMOKE OK ==" and exits — then tears the
-# containers down. Skipped gracefully when docker is unavailable.
+# the outcomes, and exits (smoke.Run prints the success marker) — then tears
+# the containers down. Skipped gracefully when docker is unavailable.
 #
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"
@@ -31,5 +31,6 @@ if [ "${rc}" -ne 0 ]; then
     compose logs seata 2>/dev/null | tail -40 >&2 || true
     exit "${rc}"
 fi
+grep -q "SMOKE OK" "${SMOKE_OUT}" || { echo "ERROR: expected success marker not found in output" >&2; exit 1; }
 echo "== OK =="
 exit 0

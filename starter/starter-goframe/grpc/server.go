@@ -79,7 +79,8 @@ var _ gs.Server = (*ServerStarter)(nil)
 
 // Run starts serving once Go-Spring signals readiness. grpcx.Server.Start is
 // non-blocking (it binds the listener and spawns Serve in a goroutine), so Run
-// blocks on done until Stop is called.
+// blocks on done until Stop is called. Run has no error path: grpcx reports
+// bind and registration failures through its logger, which exits the process.
 //
 // Note: grpcx.Start serves through grpcx.Run, which also installs grpcx's own
 // gproc shutdown handler. That handler stops the native server directly, beside

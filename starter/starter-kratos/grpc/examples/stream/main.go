@@ -178,18 +178,12 @@ func runTest(ctx context.Context, ts *struct {
 		return stream.RecvMsg(new(wrapperspb.StringValue))
 	}, 8*time.Second, "server to become ready")
 
-	serverStream(ctx, ts.Addr)
+	serverStream(ctx, conn)
 	clientStream(ctx, conn)
 	bidiStream(ctx, conn)
-
 }
 
-func serverStream(ctx context.Context, addr string) {
-	conn, err := grpc.NewClient(addr, grpc.WithTransportCredentials(insecure.NewCredentials()))
-	if err != nil {
-		smoke.Fail("dial: %v", err)
-	}
-	defer conn.Close()
+func serverStream(ctx context.Context, conn *grpc.ClientConn) {
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 

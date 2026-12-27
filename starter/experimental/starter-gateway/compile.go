@@ -83,7 +83,7 @@ type RouteTable struct {
 
 	// serverAddr mirrors spring.gateway.server.addr (empty when unset) so Init
 	// can warn about routes that will never be served — the server bean is
-	// conditionally registered on that key (gateway.go).
+	// conditionally registered on that key (starter.go).
 	serverAddr string `value:"${spring.gateway.server.addr:=}"`
 
 	// Wrappers holds bean-backed filters (jwt-auth, lua) collected by name. It is
@@ -193,17 +193,12 @@ type routeEntry struct {
 // whose lookups miss, and any lb:// upstream then fails to compile with the
 // label it could not resolve).
 //
-// center is the runtime bean — the sole injection point, which also
-// carries the discovery directory; it is nil when governance is not imported
-// (gs autowires a missing bean as nil) and its authorities are normalized here
-// to fresh unarmed ones — a nil *Manager panics on its first method call, so
-// doing it once at assembly keeps every other method free of nil branches, and
-// an unarmed authority is exactly "governance off".
-//
-// The error is the load-balancing authority's: with no factory bean contributed
-// to the fallback there is nothing to reject, but it is reported at startup
-// rather than swallowed.
-func newRouteTable(ctx *gs.ContextProvider, o Observer,
+// runtime is the required container composition root — the sole injection
+// point, which also carries the discovery directory. Its authorities are
+// normalized here to fresh unarmed ones when no manager is configured, so the
+// table's other methods stay free of nil branches and an unarmed authority is
+// exactly "governance off".
+func newRouteTable(ctx context.Context, o Observer,
 	runtime *outbound.Runtime, factories *ratelimit.Factory) (*RouteTable, error) {
 	if factories == nil {
 		return nil, errutil.Explain(nil, "gateway: route table requires a non-nil ratelimit.Factory")
@@ -215,7 +210,7 @@ func newRouteTable(ctx *gs.ContextProvider, o Observer,
 		lbMgr = loadbalance.NewManager(loadbalance.NewFactory([]loadbalance.Provider{loadbalance.NewBuiltinProvider()}), nil, loadbalance.ManagerConfig{})
 	}
 	return &RouteTable{
-		ctx:       ctx.Context,
+		ctx:       ctx,
 		obs:       o,
 		disc:      runtime.Directory,
 		ctr:       runtime,

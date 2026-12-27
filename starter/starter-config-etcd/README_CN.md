@@ -34,6 +34,19 @@ import _ "go-spring.org/starter-config-etcd"
 spring.config.import=optional:etcd:127.0.0.1:2379/gs-config-demo?format=properties
 ```
 
+完整的共享 `Settings`（集群 `endpoints` 列表、`tls.*`、`dial-timeout`、
+`ping`/`ping-timeout` 等）从固定的 `spring.config.etcd.*` 属性平铺绑定；存在该块时
+import URL 只写 key：
+
+```properties
+spring.config.etcd.endpoints=10.0.0.1:2379,10.0.0.2:2379
+spring.config.etcd.tls.enabled=true
+spring.config.etcd.tls.ca-file=/etc/certs/ca.pem
+spring.config.import=optional:etcd:gs-config-demo?format=properties
+```
+
+该条 import 的显式查询参数（如 `dialTimeout`）仍会覆盖绑定的字段；每种后端只有一套连接配置。
+
 查询参数：
 
 | 参数           | 默认值                     | 说明                                              |

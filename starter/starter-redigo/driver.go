@@ -58,8 +58,9 @@ import (
 //     DefaultDriver), then customize the returned Client via the public API
 //     (e.g. [gredis.Client.Use]).
 //   - REPLACE: build the Client entirely your own way and return it through
-//     [gredis.NewClient]; you own what the standard assembly would have done,
-//     including any teardown of resources you built.
+//     [gredis.NewClient]; you own what the standard assembly would have done —
+//     including its [gredis.ClientConfig.Picker], which [gredis.Client.Probe]
+//     requires — and any teardown of resources you built.
 //
 // runtime is the container's runtime — the family's one injection
 // point — carrying resilience, fault, loadbalance and the discovery directory.

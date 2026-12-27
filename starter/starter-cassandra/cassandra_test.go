@@ -121,7 +121,6 @@ func (f *fakeTail) MapScan(context.Context, map[string]any) error { panic("unexp
 func (f *fakeTail) MapScanCAS(context.Context, map[string]any) (bool, error) {
 	panic("unexpected")
 }
-func (f *fakeTail) Release(bool) error { return nil }
 
 // opName reads the db.operation attribute of an operation the guarded layer
 // passed explicitly to the executor.
@@ -406,7 +405,6 @@ func (f *fakeBatchTail) ExecCAS(context.Context, ...any) (bool, *gocql.Iter, err
 func (f *fakeBatchTail) MapExecCAS(context.Context, map[string]any) (bool, *gocql.Iter, error) {
 	panic("unexpected")
 }
-func (f *fakeBatchTail) Release(bool) error { return nil }
 
 // TestBatchGuarded proves a batch is one governed call: the identity "batch"
 // reaches the executor explicitly, a rejection never runs the batch, and the

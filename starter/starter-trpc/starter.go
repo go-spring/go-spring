@@ -57,7 +57,7 @@ func init() {
 		}
 		gs.RegisterStopper("trpc-plugins", func(context.Context) error { return closePlugins() })
 
-		r.Provide(newServer,
+		r.Provide(newServer, gs.IndexArg(0, gs.ContextArg()),
 			gs.IndexArg(1, gs.ValueArg(c)),
 			gs.IndexArg(2, gs.TagArg("trpc")),
 		).Condition(gs.OnBean[Server]()).Name("trpc")
@@ -66,10 +66,10 @@ func init() {
 }
 
 // newServer builds the gs.Server through the [Server] bean named "trpc".
-func newServer(ctx *gs.ContextProvider, config Config, server Server, runtime *inbound.Runtime) (gs.Server, error) {
-	instance, err := server.Build(ctx.Context, "trpc", config, runtime)
+func newServer(ctx context.Context, config Config, server Server, runtime *inbound.Runtime) (gs.Server, error) {
+	instance, err := server.Build(ctx, "trpc", config, runtime)
 	if err != nil {
-		log.Error(ctx.Context, log.TagAppDef, err, "trpc create server failed")
+		log.Error(ctx, log.TagAppDef, err, "trpc create server failed")
 		return nil, errutil.Explain(err, "trpc: create server")
 	}
 	if instance == nil {

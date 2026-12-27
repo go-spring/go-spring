@@ -182,7 +182,9 @@ nacos 治理规则源现已独立为 `go-spring.org/starter-governance-nacos` �
 核心文法（provider.go:74-104）：`[optional:]<provider>:<path>`——先剥 `optional:` 前缀，
 再取 provider 名，第一个 `:` 之后的全部是 path。`nacos` 的 path 形如
 `<host>:<port>/<dataId>?<query>`（按 `nacos://` URL 解析，starter.go:149）。每个 import
-条目一个 dataId；多条 import 在 `spring.config.import` 里并列。
+条目一个 dataId；多条 import 在 `spring.config.import` 里并列。加载的配置里存在固定的
+`spring.config.nacos.*` 块时，path 只写 `<dataId>`，共享 `Settings`（集群 `server` 列表、
+`tls.*`、`scheme`、`context-path` 等）从该前缀平铺绑定；显式查询参数仍覆盖对应字段。
 
 | 部分 / 参数 | 类型 | 默认值 | 行为与联动 | 配错后果 |
 |---|---|---|---|---|
@@ -196,7 +198,8 @@ nacos 治理规则源现已独立为 `go-spring.org/starter-governance-nacos` �
 | `timeoutMs` | uint64 | `5000` | 每个 source 的 SDK 请求超时（starter.go:183）。非数字在解析期被拒。 | 过小 → 慢 Nacos 下启动抖动。 |
 | `retryMs` | int | `2000` | `ListenConfig` 失败后的安装重试间隔（starter.go:167），毫秒且 ≥ 1。非数字或 ≤ 0 在解析期被拒。 | 过大 → 安装瞬时失败后热更空窗更久。 |
 
-⚠ **没有** `endpoint` 参数，也没有集群/地址列表形态——server 永远是单个 `host:port`。
+老式 URL 形态里**没有** `endpoint` 参数、authority 只能是单个 `host:port`；集群地址、TLS
+及其它共享 `Settings` 字段通过 `spring.config.nacos.*` 块配置。
 
 ### 3.2 治理属性 key（已移出）
 

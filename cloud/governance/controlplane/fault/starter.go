@@ -18,8 +18,6 @@ package fault
 
 import (
 	"go-spring.org/cloud/governance/capability/source"
-	serverfault "go-spring.org/cloud/governance/dataplane/inbound/fault"
-	clientfault "go-spring.org/cloud/governance/dataplane/outbound/fault"
 	"go-spring.org/spring/gs"
 )
 
@@ -28,7 +26,7 @@ import (
 // data-plane packages.
 //
 // The source is INJECTED, not configured here. The framework ships the Source
-// implementations (file, http, push), but which transport a deployment uses —
+// implementations (file, push), but which transport a deployment uses —
 // a local file, a config center, a control-plane stream — is owned by whoever
 // owns the deployment's configuration, and is wired by that company-level source
 // starter. A root does not ship its own transport modules: doing so would make
@@ -45,19 +43,14 @@ func init() {
 	// provides its own Source[Document] (the condition runs after modules).
 	gs.Provide(func() source.Source[Document] {
 		return source.NewPushSource(Document{}, "default")
-	}).Condition(gs.OnMissingBean[source.Source[Document]]()).Caller(1)
+	}).Condition(gs.OnMissingBean[source.Source[Document]]())
 
 	// The CENTER is constructor-injected: gs hands it the two authority beans and
 	// this root's source, and [NewCenter] arms it on the spot. A bad document
 	// never reaches it — the source adapter rejects what conf.Bind's expr
 	// tags refused, failing startup there. It is exported as a root so gs constructs
-	// it even when nothing injects it: no other bean holds it — the runtime only
-	// DependsOn it, deliberately.
-	gs.Provide(func(cp *gs.ContextProvider, client *clientfault.Manager, server *serverfault.Manager,
-		src source.Source[Document]) (*Center, error) {
-		return NewCenter(cp.Context, client, server, src)
-	}).
+	// it even when nothing injects it: no other bean holds or depends on it.
+	gs.Provide(NewCenter, gs.ContextArg()).
 		Name("faultCenter").
-		As[gs.Rooter]().As[source.Reporter]().
-		Caller(1)
+		As[gs.Rooter]().As[source.Reporter]()
 }

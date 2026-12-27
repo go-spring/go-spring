@@ -24,7 +24,6 @@ import (
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	"go-spring.org/stdlib/errutil"
-	"go-spring.org/stdlib/randutil"
 )
 
 // The registration core: the ONE server that owns this process's publication
@@ -119,13 +118,13 @@ func (s *Server) Run(ctx context.Context, sig gs.ReadySignal) error {
 // discovery removes it while in-flight requests keep being served (the
 // lossless-drain sequence).
 func (s *Server) PreStop(ctx context.Context) {
-	s.deregister()
+	s.deregister(ctx)
 }
 
 // Stop deregisters as a fallback should PreStop not have run. Deregister is
 // idempotent, so repeat calls are no-ops.
 func (s *Server) Stop(ctx context.Context) error {
-	s.deregister()
+	s.deregister(ctx)
 	return nil
 }
 
@@ -154,12 +153,12 @@ func (s *Server) UpdateWeight(ctx context.Context, weight int) error {
 // that is already gone, say - must not hold the shutdown open.
 const deregisterTimeout = 5 * time.Second
 
-// deregister removes the instance from every center. The drain is a path of
-// its own: it roots itself, so it carries its own trace_id rather than
-// inheriting the shutdown context's, and every center shares its one deadline.
-func (s *Server) deregister() {
-	ctx, cancel := context.WithTimeout(log.RootFields(append(instanceFields(s.inst),
-		log.String("trace_id", randutil.Hex(16)))...), deregisterTimeout)
+// deregister removes the instance from every center. It carries the shutdown
+// context's values through, tags it with the instance identity, and bounds the
+// whole sweep with one deadline shared by all centers.
+func (s *Server) deregister(ctx context.Context) {
+	ctx = log.WithFields(ctx, instanceFields(s.inst)...)
+	ctx, cancel := context.WithTimeout(ctx, deregisterTimeout)
 	defer cancel()
 	for _, r := range s.Registries {
 		if err := r.Deregister(ctx, s.inst); err != nil {

@@ -101,8 +101,8 @@ kubectl edit configmap app-config           # change demo.message; the field hot
 
 - The provider reads the object once at startup, flattens its `data` entries
   into properties, and installs a namespaced, name-scoped informer.
-- Every add/update/delete on the object triggers a full application property
-  refresh, re-running the provider and propagating new values to bound
+- Every add/update/delete on the object after the informer's initial LIST snapshot
+  triggers a full application property refresh, re-running the provider and propagating new values to bound
   `gs.Dync` fields. The refresh reaches the framework through the
   process-level `gs.RefreshProperties(ctx)` facade — no autowired refresher.
 - The controller's `Close` — the provider lifecycle hook the runtime calls on

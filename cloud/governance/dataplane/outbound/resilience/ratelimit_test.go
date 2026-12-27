@@ -111,15 +111,17 @@ func TestRateCountersAreReleasedWithTheirRules(t *testing.T) {
 			func(context.Context, *chain.Round) error { return nil })
 	}
 	assert.That(t, run()).Nil() // materializes the counter
-	assert.That(t, store.closed).Equal(0)
+	// Apply closed the probe counter it built to validate the rule; the live
+	// counter is still open.
+	assert.That(t, store.closed).Equal(1)
 
 	assert.That(t, m.ApplyRateLimit(resilience.RateLimitSettings{})).Nil()
-	assert.That(t, store.closed).Equal(1) // the removed rule's counter was released
+	assert.That(t, store.closed).Equal(2) // the removed rule's counter was released
 
 	assert.That(t, m.ApplyRateLimit(svcRule("svc", p))).Nil()
 	assert.That(t, run()).Nil()
 	assert.Error(t, m.Close()).Nil()
-	assert.That(t, store.closed).Equal(2) // destroy released the live counter
+	assert.That(t, store.closed).Equal(4) // apply's probe plus the live counter at close
 }
 
 // TestApplyRateLimitRejectsUnknownLimiterKind pins the apply-time check: a rule

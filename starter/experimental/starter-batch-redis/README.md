@@ -50,8 +50,9 @@ spring.batch-repository.jobs.ttl=168h
 spring.batch.repository=redis.jobs
 ```
 
-The `client` property is **required**. Booting without it fails fast — the
-starter refuses to silently default to some arbitrary Redis instance.
+The `client` property is **required** (`expr:"$ != ''"`). Config binding rejects
+an empty value at startup — the starter refuses to silently default to some
+arbitrary Redis instance.
 
 ### 3. Inject `batch.JobRepository`
 

@@ -17,7 +17,6 @@
 package StarterTransactionSeata
 
 import (
-	"github.com/seata/seata-go/pkg/client"
 	"github.com/seata/seata-go/pkg/datasource/sql"
 	execconfig "github.com/seata/seata-go/pkg/datasource/sql/exec/config"
 	remoteconfig "github.com/seata/seata-go/pkg/remoting/config"
@@ -38,10 +37,11 @@ import (
 // by the time the bean exists, every seata-go package an application calls
 // (tm.WithGlobalTx, the seata-at-mysql driver, tcc.NewTCCServiceProxy) is
 // ready. The TM/RM remoting connects lazily — getty dials on first request —
-// so with this starter alone an unreachable TC surfaces on the first global
-// transaction. An AT datasource (starter-transaction-seata-gorm) is different:
-// seata-go registers it with the TC when it opens, so there the TC must be up
-// at startup and its absence fails the datasource's construction.
+// so with this starter alone (and no TCC resource) an unreachable TC surfaces
+// on the first global transaction. An AT datasource (starter-transaction-seata-gorm)
+// and a TCC resource (registered by this starter's gs.Runner) are different:
+// both contact the TC during startup, so there the TC must be up at startup and
+// its absence fails construction or the Run.
 //
 // Business code never holds a Client: the starter exports it as a gs.Rooter so
 // the container constructs it at startup (its constructor is the init), and
@@ -50,9 +50,7 @@ import (
 //	err := tm.WithGlobalTx(ctx, &tm.GtxConfig{Name: "PlaceOrder", Timeout: time.Minute}, func(ctx context.Context) error {
 //		return db.WithContext(ctx).Transaction(func(tx *gorm.DB) error { ... })
 //	})
-type Client struct {
-	cfg *client.Config
-}
+type Client struct{}
 
 // newClient initialises seata-go from the bound configuration. It mirrors
 // seata-go's own client.initRmClient/initTmClient/initDatasource sequence with
@@ -90,5 +88,5 @@ func newClient(c Config) (*Client, error) {
 	sql.InitXA(cfg.ClientConfig.XaConfig)
 	tm.InitTm(cfg.ClientConfig.TmConfig)
 	sql.Init()
-	return &Client{cfg: cfg}, nil
+	return &Client{}, nil
 }

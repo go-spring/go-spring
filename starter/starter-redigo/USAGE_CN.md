@@ -161,7 +161,7 @@ import starter-redigo
   └─ 任一 spring.redis.* key 存在时 gs.Module(OnProperty("spring.redis")) 触发
         └─ conf.BindByBackend("${spring.redis}", "redigo") → 每个 backend=redigo 的 <name> 一份 Config
               ├─ Provide(newClient).Name(<name>).Destroy((*gredis.Client).Close)
-              │    ctor 参数：ContextProvider、Config（IndexArg 1）
+              │    ctor 参数：ContextArg()、Config（IndexArg 1）
               └─ health 时 → Provide 名为 "redigo:<name>" 的 health.Indicator
 
 gs.Run()

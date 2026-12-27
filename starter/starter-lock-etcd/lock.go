@@ -24,7 +24,6 @@ import (
 
 	"go-spring.org/cloud/lock"
 	"go-spring.org/log"
-	"go-spring.org/spring/gs"
 	StarterEtcd "go-spring.org/starter-etcd"
 	"go-spring.org/stdlib/errutil"
 	"go.etcd.io/etcd/client/v3/concurrency"
@@ -43,13 +42,13 @@ type etcdLocker struct {
 	closeOnce sync.Once
 }
 
-// newEtcdLocker builds an StarterEtcd.Client from c and returns a Locker that
+// newEtcdLocker builds a StarterEtcd.Client from c and returns a Locker that
 // mints one session per acquisition. With Ping set it fails fast when the
 // cluster is unreachable within DialTimeout, so a misconfigured application
 // never boots with a silently broken lock backend; with Ping off (the default)
 // construction skips the probe.
-func newEtcdLocker(ctx *gs.ContextProvider, c Config) (*etcdLocker, error) {
-	log.Debug(ctx.Context, log.TagAppDef, "creating etcd locker", func() []log.Field {
+func newEtcdLocker(ctx context.Context, c Config) (*etcdLocker, error) {
+	log.Debug(ctx, log.TagAppDef, "creating etcd locker", func() []log.Field {
 		return []log.Field{
 			log.Strings("endpoints", c.Endpoints),
 			log.String("key_prefix", c.KeyPrefix),
@@ -62,7 +61,7 @@ func newEtcdLocker(ctx *gs.ContextProvider, c Config) (*etcdLocker, error) {
 
 	cli, err := StarterEtcd.New(c.Settings)
 	if err != nil {
-		log.Error(ctx.Context, log.TagAppDef, err, "lock-etcd: create client failed")
+		log.Error(ctx, log.TagAppDef, err, "lock-etcd: create client failed")
 		return nil, errutil.Explain(err, "lock-etcd: failed to create etcd client")
 	}
 
@@ -71,20 +70,20 @@ func newEtcdLocker(ctx *gs.ContextProvider, c Config) (*etcdLocker, error) {
 		// the credentials and TLS material work, so a bad configuration surfaces
 		// at boot instead of on the first Acquire. The probe honors the ctx it
 		// is given; the budget is this instance's own `ping-timeout`.
-		pctx, cancel := context.WithTimeout(ctx.Context, c.PingTimeout)
+		pctx, cancel := context.WithTimeout(ctx, c.PingTimeout)
 		defer cancel()
 		if err := cli.Probe(pctx); err != nil {
-			log.Error(ctx.Context, log.TagAppDef, err, "lock-etcd: startup probe failed", log.String("endpoint", c.Endpoints[0]))
+			log.Error(ctx, log.TagAppDef, err, "lock-etcd: startup probe failed", log.String("endpoint", c.Endpoints[0]))
 			_ = cli.Close()
 			return nil, err
 		}
 	}
 
-	log.Info(ctx.Context, log.TagAppDef, "create etcd locker success", log.Strings("endpoints", c.Endpoints))
+	log.Info(ctx, log.TagAppDef, "create etcd locker success", log.Strings("endpoints", c.Endpoints))
 	return &etcdLocker{
 		client:    cli,
 		keyPrefix: c.KeyPrefix,
-		ctx:       ctx.Context,
+		ctx:       ctx,
 		// etcd manages lease keep-alive and blocking acquire internally, so only
 		// TTL is a meaningful starter-level default here; renew/retry stay at the
 		// lock package's per-call defaults.

@@ -23,7 +23,6 @@ bean 构造之前安装为 OTel 进程全局对象(见 §2.1)。
 demo/
 ├── go.mod
 ├── main.go
-├── loghook.go
 ├── router.go
 └── conf/
     └── app.properties
@@ -38,7 +37,6 @@ require (
     go-spring.org/starter-echo     latest
     go-spring.org/starter-actuator latest   // 探针 + /metrics 挂载
     go-spring.org/starter-otel     latest
-    go.opentelemetry.io/otel       v1.45.x  // 仅当直接触碰 OTel API(loghook.go)
 )
 ```
 
@@ -48,7 +46,6 @@ require (
 package main
 
 import (
-    _ "demo/loghook"
     _ "demo/router"
 
     "go-spring.org/spring/gs"
@@ -60,7 +57,7 @@ import (
 func main() { gs.Run() }
 ```
 
-**loghook.go** —— trace↔log 关联刻意由应用自己接(starter-otel 不随包提供 installer,见 §6):
+**可选:自定义日志钩子** —— starter-otel 在 setup 阶段默认安装标准 trace↔log 钩子(`log.FieldsFromContext` 为 nil 时填入,从 context 抬出当前 span 的 `trace_id`/`span_id`)。想要其他关联策略的应用在自己的 `init` 里赋值即可;starter 不会覆盖已有的钩子:
 
 ```go
 package loghook
@@ -409,7 +406,7 @@ bean 与 port 无关地贡献(starter.go:213-222)。再去掉 starter-actuator i
 
 ### 4.4 日志↔trace 关联演练
 
-装上 §1 的 `loghook.go` 后:
+默认钩子由 starter-otel 安装:
 
 ```bash
 curl -s :8002/hello/world >/dev/null
@@ -437,7 +434,7 @@ curl -s :8002/hello/world >/dev/null
 | 启动失败:prometheus scrape server 绑定报错 | `metrics.port` > 0 且端口占用(抓取 server 在 `Run` 里绑定,因此启动失败) | 腾端口、换端口,或设 0 走 actuator 挂载。 |
 | `/metrics` 也在 :9464 应答,只想走 actuator | 默认 `metrics.port=9464` 会起独立 server,即使 actuator 挂载存在 | 设 `spring.observability.metrics.port=0`。 |
 | `/metrics` 哪都不在、无日志 | `port=0` 且进程内没链入 starter-actuator(或没配 `spring.actuator.addr`)——无人收集的 endpoint bean 就是不被装配 | 引入 starter-actuator(并配 `spring.actuator.addr`)或改用正端口 `metrics.port`。 |
-| 跨服务链路在本跳断开、日志丢 trace_id | trace 支柱关闭(`trace.enable=false`/`none`)同时不装传播器、无有效 span context | 保持 trace 开启(传播器是横切关注点——§6 嫌疑 5),并装 log.FieldsFromContext 钩子(§1)。 |
+| 跨服务链路在本跳断开、日志丢 trace_id | trace 支柱关闭(`trace.enable=false`/`none`)同时不装传播器、无有效 span context | 保持 trace 开启(传播器是横切关注点——§6 嫌疑 5);钩子默认已装,trace 关闭时没有有效 span 可读。 |
 | SIGTERM 后停机挂住 | stopper 的 context 是 `WithoutCancel`(gs/stopper.go:92);collector 连接打结会拖住 flush | 修 collector 可达性/TLS;导出超时由 OTLP exporter 自身决定。 |
 | 后端里所有服务都叫 `go-spring-app` | `service-name` 与 `spring.application.name` 都没设 | 设其一;回落是静默的。 |
 

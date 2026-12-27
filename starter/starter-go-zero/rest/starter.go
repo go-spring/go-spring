@@ -45,7 +45,7 @@ func init() {
 		if err := conf.Bind(p, &c, "${spring.go-zero-rest}"); err != nil {
 			return err
 		}
-		r.Provide(newServer,
+		r.Provide(newServer, gs.IndexArg(0, gs.ContextArg()),
 			gs.IndexArg(1, gs.ValueArg(c)),
 			gs.IndexArg(2, gs.TagArg("go-zero-rest")),
 		).Name("go-zero-rest")
@@ -55,10 +55,10 @@ func init() {
 
 // newServer builds the gs.Server through the [Server] bean named
 // "go-zero-rest".
-func newServer(ctx *gs.ContextProvider, c Config, server Server, runtime *inbound.Runtime) (gs.Server, error) {
-	instance, err := server.Build(ctx.Context, "go-zero-rest", c, runtime)
+func newServer(ctx context.Context, c Config, server Server, runtime *inbound.Runtime) (gs.Server, error) {
+	instance, err := server.Build(ctx, "go-zero-rest", c, runtime)
 	if err != nil {
-		log.Error(ctx.Context, log.TagAppDef, err, "go-zero rest create server failed")
+		log.Error(ctx, log.TagAppDef, err, "go-zero rest create server failed")
 		return nil, errutil.Explain(err, "go-zero rest: create server")
 	}
 	if instance == nil {

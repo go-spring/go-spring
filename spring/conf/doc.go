@@ -43,6 +43,6 @@ Load a configuration source into a flat property map, then bind it:
 Custom file formats, configuration sources, type converters, decryption schemes, and validation
 rules all plug in through Register* functions. See the package README for the full guide (tag
 syntax, supported types, value resolution, property-level decryption, validation, loading, and
-extension points): https://github.com/go-spring/spring
+extension points): https://github.com/go-spring/go-spring/blob/main/spring/conf/README.md
 */
 package conf

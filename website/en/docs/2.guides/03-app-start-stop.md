@@ -325,11 +325,10 @@ without requiring a separate configuration file.
 
 ### Initialize the IoC Container
 
-Before the container starts, Go-Spring first registers some built-in Beans:
-
-- `ContextProvider`: used to obtain the application's root context.
-- `gs.RefreshProperties(ctx)`: the package-level facade that triggers a dynamic
-  configuration refresh (no injection needed).
+Go-Spring registers the package-level facade `gs.RefreshProperties(ctx)` that
+triggers a dynamic configuration refresh (no injection needed). The application
+startup context is not registered as a bean; constructors take it explicitly
+with `gs.ContextArg()` when they need it.
 
 Then the container recursively traverses the dependency graph starting from Root Beans, creates Beans on demand, and completes dependency injection.
 After injection is complete, the container collects all Beans that implement the `Runner` and `Server` interfaces for execution in subsequent phases.
@@ -491,31 +490,27 @@ func (s *MyServer) Stop() error {
 Note that the Ready signal should be triggered after `Listen` succeeds.
 If Ready is triggered before listening on the port, the application may declare readiness early while the actual port is not yet open, causing external requests to fail.
 
-## Inject Root Context
+## Use the Application Startup Context
 
 We strongly recommend binding the lifecycle of the entire application to a root context.
-Business code should preferably derive contexts from the root context instead of directly using `context.Background()`.
 When the application shuts down, this context is canceled and triggers all logic listening to `ctx.Done()`.
-
-The `ContextProvider` object can be injected through a struct field or constructor.
+The startup context is not a bean: lifecycle callbacks (`Runner.Run`, `Server.Run`, `PreStop`, `Stop`)
+receive it as a parameter, and a constructor takes it explicitly with `gs.ContextArg()`.
 
 ```go
-type MyService struct {
-    CtxProvider *gs.ContextProvider `autowire:""`
+func NewMyService(ctx context.Context) *MyService {
+    // during construction: logs, startup probes, timeouts
+    return &MyService{}
 }
 
-func (s *MyService) DoWork() {
-    ctx := s.CtxProvider.Context
-
-    select {
-    case <-ctx.Done():
-        // The application is shutting down; stop accepting new tasks.
-        return
-    default:
-        // Process normally.
-    }
-}
+gs.Provide(NewMyService, gs.ContextArg())
 ```
+
+`gs.ContextArg()` marks only the constructor parameter; there is no field or
+dynamic injection for it. Use `gs.ValueArg(ctx)` when the caller wants to
+provide its own context (tests, or a derived/cancelled context). The context is
+meant for constructor-time work; for shutdown signals use the context passed to
+the lifecycle callbacks instead of storing the constructor one.
 
 ## Refresh Dynamic Configuration
 

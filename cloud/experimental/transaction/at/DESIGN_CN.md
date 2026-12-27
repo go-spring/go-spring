@@ -1,9 +1,9 @@
 # at Design
 [English](DESIGN.md) | [中文](DESIGN_CN.md)
 
-`at` 是 AT(Automatic Transaction)在零依赖 stdlib 层的实现。它让 Go 拿到
+`at` 是 AT(Automatic Transaction)在 cloud/experimental 层的实现。它让 Go 拿到
 Seata AT 的效果——由资源侧捕获的 before-image 自动派生 undo / rollback——
-且不把任何 SQL / ORM 知识拉进 stdlib。姊妹模式 Saga、TCC 分别在
+且不把任何 SQL / ORM 知识拉进事务层。姊妹模式 Saga、TCC 分别在
 [`cloud/experimental/transaction`](../DESIGN.md) 与 [`cloud/experimental/transaction/tcc`](../tcc/DESIGN.md)。
 
 ## 1. 职责与边界
@@ -31,14 +31,13 @@ Seata AT 的效果——由资源侧捕获的 before-image 自动派生 undo / r
 - **`GlobalAT` aspect。** 不像 Saga `GlobalTransactional` / TCC `GlobalTCC`
   要注册步骤——AT 没手写步骤:branch 从资源 interceptor 自动注册。aspect
   只负责 begin / resolve + 注入 XID。
-- **`Observer` 缝隙**,starter 接 otel 不进 stdlib。
-- **`RetryPolicy = resilience.Policy` 别名**——二阶段重试与出站韧性共用
-  同一套配置。
+- **标准 OTel span**——每个 branch phase 经父包 span helper 开 span。
+- **`Retry = resilience.Retry` 别名**——二阶段重试复用出站韧性的重试计划。
 
 ## 3. 约束
 
 - **`Branch.Commit` / `Branch.Rollback` 必须幂等。** 崩溃 / 重试都可能重放,
-  rollback 更是可能对已还原的行再来一次。`RetryPolicy` 就是这个契约的兜底。
+  rollback 更是可能对已还原的行再来一次。`Retry` 就是这个契约的兜底。
 - **Rollback 按登记顺序倒着来**——与 Saga / TCC 反向约定一致——后 register
   的 branch 先 undo。
 - **`take` 让 resolve 单发。** Commit / Rollback 都会原子摘掉 XID 的 branch

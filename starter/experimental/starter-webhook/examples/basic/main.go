@@ -17,7 +17,7 @@
 // Package main is the self-contained example for starter-webhook: it starts
 // a local HTTP receiver that stands in for a chat-platform webhook, sends a
 // notification through the starter, and asserts the payload that arrives on
-// the wire. No docker needed — the smoke test is just `go run .`.
+// the wire. No docker needed — check.sh builds and runs it.
 package main
 
 import (
@@ -59,7 +59,7 @@ func main() {
 	srv := &http.Server{Addr: receiverAddr, Handler: mux, ReadHeaderTimeout: 5 * time.Second}
 	go func() { _ = srv.ListenAndServe() }()
 
-	// Here `s` is not referenced by any other object,
+	// Service is not referenced by any other object,
 	// so we need to register it as a root object.
 	gs.Provide(&Service{}).As[gs.Rooter]()
 

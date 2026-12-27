@@ -16,8 +16,8 @@
 
 // Package traffic answers one question for the whole process — "who sent this
 // request, and what kind of traffic is it?" — and carries go-spring's way of
-// answering it: a label in the [context.Context], ferried across HTTP headers,
-// gRPC metadata and message properties, so every hop in a call chain sees the
+// answering it: a label in the [context.Context], ferried across HTTP headers
+// and message properties, so every hop in a call chain sees the
 // same classification.
 //
 // The vocabulary is open. go-spring names the three kinds a chain commonly

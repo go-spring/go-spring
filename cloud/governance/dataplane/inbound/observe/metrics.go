@@ -18,6 +18,7 @@ package observe
 
 import (
 	"context"
+	"sync"
 	"time"
 
 	"go-spring.org/cloud/observability/attrs"
@@ -77,12 +78,17 @@ func NewOTelMetrics() (Metrics, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &otelMetrics{ins: ins}, nil
+	return &otelMetrics{ins: ins, ops: map[string]*opServerInstrumentSet{}}, nil
 }
 
 // otelMetrics is the default [Metrics].
 type otelMetrics struct {
 	ins *serverInstrumentSet
+
+	// ops memoizes one [opServerInstrumentSet] per metric prefix, owned by this
+	// Metrics bean like ins so a later construction resolves fresh instruments.
+	mu  sync.Mutex
+	ops map[string]*opServerInstrumentSet
 }
 
 // Active implements [Metrics].
@@ -90,7 +96,7 @@ func (o *otelMetrics) Active(ctx context.Context, r Request, delta int64) {
 	if r.Operation == "" {
 		return
 	}
-	serverOperationInstruments(r.Operation).active.Add(ctx, delta,
+	o.operationInstruments(r.Operation).active.Add(ctx, delta,
 		metric.WithAttributes(serverLabels(r.Attrs, "", nil)...))
 }
 
@@ -117,7 +123,7 @@ func (o *otelMetrics) Request(ctx context.Context, r Request) {
 	// family's — `<prefix>.request.duration` / `<prefix>.active_requests` —
 	// because a server's signal is a request, and those are the names every
 	// dashboard already reads.
-	serverOperationInstruments(r.Operation).duration.Record(ctx, r.Duration.Seconds(),
+	o.operationInstruments(r.Operation).duration.Record(ctx, r.Duration.Seconds(),
 		metric.WithAttributes(serverLabels(r.Attrs, r.Status, r.ResponseAttrs)...))
 }
 

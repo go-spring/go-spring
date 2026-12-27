@@ -139,22 +139,23 @@ func testSyncAgeClimbs(t *testing.T, rdr sdkmetric.Reader) {
 	obsNow = func() time.Time { return now }
 	t.Cleanup(func() { obsNow = prev })
 
-	o.Synced(svc, nil)
+	ctx := context.Background()
+	o.Synced(ctx, svc, nil)
 	assert.InDelta(t, 0, mustAge(t, rdr, key), 0.001, "a fresh sync has no age")
 
 	// The watch dies: 90 seconds pass with a failed sync in between.
 	now = base.Add(90 * time.Second)
-	o.Synced(svc, errutil.Explain(nil, "watch closed"))
+	o.Synced(ctx, svc, errutil.Explain(nil, "watch closed"))
 	assert.InDelta(t, 90, mustAge(t, rdr, key), 0.001,
 		"a failed sync must not reset the freshness clock")
 
 	// Another failure later: the age keeps climbing rather than stalling.
 	now = base.Add(150 * time.Second)
-	o.Synced(svc, errutil.Explain(nil, "watch closed"))
+	o.Synced(ctx, svc, errutil.Explain(nil, "watch closed"))
 	assert.InDelta(t, 150, mustAge(t, rdr, key), 0.001, "age must keep growing while stale")
 
 	// The watch comes back: freshness is restored.
-	o.Synced(svc, nil)
+	o.Synced(ctx, svc, nil)
 	assert.InDelta(t, 0, mustAge(t, rdr, key), 0.001, "a successful sync restores freshness")
 
 	// Both outcomes are counted, so a failing stretch is visible as a rate.

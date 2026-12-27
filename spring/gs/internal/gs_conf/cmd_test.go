@@ -113,6 +113,18 @@ func TestSplitCmdArgs(t *testing.T) {
 		assert.That(t, p).Nil()
 	})
 
+	t.Run("key trimmed around equals", func(t *testing.T) {
+		os.Args = []string{"test", "-D", " name =go-spring"}
+
+		p, _, err := SplitCmdArgs()
+		assert.That(t, err).Nil()
+		v, ok := p.Get("name")
+		assert.That(t, ok).True()
+		assert.That(t, v).Equal("go-spring")
+		_, ok = p.Get("name ")
+		assert.That(t, ok).False()
+	})
+
 	t.Run("custom prefix with spaces", func(t *testing.T) {
 		os.Args = []string{"test", "-D", "database.url=localhost:3306"}
 

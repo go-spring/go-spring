@@ -16,7 +16,7 @@
 
 // Package StarterLockEtcd wires an etcd-backed distributed lock into
 // Go-Spring. Blank-importing the package registers one [lock.Locker] bean per
-// entry under "${spring.lock}", each owning its own etcdstarter.Client. Every
+// entry under "${spring.lock}", each owning its own StarterEtcd.Client. Every
 // acquired lock runs on a fresh concurrency.Session so its lease and Lost()
 // channel are independent from other holds.
 //
@@ -56,7 +56,7 @@ func init() {
 			return err
 		}
 		for name, one := range claimed {
-			r.Provide(newLocker, gs.IndexArg(1, gs.ValueArg(one))).
+			r.Provide(newLocker, gs.IndexArg(0, gs.ContextArg()), gs.IndexArg(1, gs.ValueArg(one))).
 				Name(name).
 				As[lock.Locker]().
 				Destroy((*lockerBean).Close)
@@ -95,7 +95,7 @@ type lockerBean struct {
 // imported the global OTel providers are no-ops, so it adds negligible
 // overhead. The locker is exported as lock.Locker by the registration's
 // As[lock.Locker]().
-func newLocker(ctx *gs.ContextProvider, c Config, obs lock.Observer) (*lockerBean, error) {
+func newLocker(ctx context.Context, c Config, obs lock.Observer) (*lockerBean, error) {
 	inner, err := newEtcdLocker(ctx, c)
 	if err != nil {
 		return nil, err

@@ -90,7 +90,7 @@ func TestProviderTypeSymmetry(t *testing.T) {
 	tmp := t.TempDir()
 
 	// file-watch rejects a directory.
-	if _, err := fw.Load(context.Background(), false, tmp); err == nil {
+	if _, err := fw.Load(context.Background(), false, tmp, nil); err == nil {
 		t.Fatalf("file-watch on a directory must error")
 	}
 
@@ -99,12 +99,12 @@ func TestProviderTypeSymmetry(t *testing.T) {
 	if err := os.WriteFile(file, []byte("v"), 0o644); err != nil {
 		t.Fatalf("write: %v", err)
 	}
-	if _, err := ct.Load(context.Background(), false, file); err == nil {
+	if _, err := ct.Load(context.Background(), false, file, nil); err == nil {
 		t.Fatalf("configtree on a file must error")
 	}
 
 	// optional:true tolerates a missing path for both providers.
-	if m, err := ct.Load(context.Background(), true, filepath.Join(tmp, "nope")); err != nil || m != nil {
+	if m, err := ct.Load(context.Background(), true, filepath.Join(tmp, "nope"), nil); err != nil || m != nil {
 		t.Fatalf("optional missing configtree: m=%v err=%v", m, err)
 	}
 }

@@ -3,12 +3,12 @@
 # Smoke test for starter-discovery-nacos. Two parts:
 #
 #   1. Unit tests — the offline verification (addr fail-fast). The
-#      stdlib/discovery Registry seam itself is covered in that package.
+#      cloud/discovery Registry seam itself is covered in that package.
 #   2. End-to-end boot — starts a Nacos standalone server via docker compose,
 #      boots the example (which registers, reads the naming service back, prints
-#      the instance, then SIGTERMs itself so the deregister-on-shutdown path
-#      runs), and checks the example saw its own registration. Skipped gracefully
-#      without docker.
+#      the instance, then returns; smoke.Run sends SIGTERM so the
+#      deregister-on-shutdown path runs), and checks the example saw its own
+#      registration. Requires docker; check-examples.sh fails when it is missing.
 #
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"

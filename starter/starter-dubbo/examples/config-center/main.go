@@ -119,6 +119,4 @@ func runTest(ctx context.Context, ts *struct {
 	}
 	fmt.Println("reply:", reply)
 
-	// The marker check.sh greps; check.sh additionally greps the exported
-	// service URL for group=center-group, which is what proves the center won.
 }

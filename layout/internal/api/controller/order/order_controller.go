@@ -22,7 +22,7 @@ func (c *OrderController) CreateOrder(ctx context.Context, req *proto.CreateOrde
 		Errmsg: proto.ErrCode_name[proto.ErrCode_ErrOk],
 	}
 
-	order, err := c.OrderService.CreateOrder(converter.FromCreateOrderReq(req))
+	order, err := c.OrderService.CreateOrder(ctx, converter.FromCreateOrderReq(req))
 	if err != nil {
 		resp.Errno = proto.ErrCode_PARAM_ERROR
 		resp.Errmsg = err.Error()
@@ -39,7 +39,7 @@ func (c *OrderController) PayOrder(ctx context.Context, req *proto.PayOrderReq) 
 		Errno:  proto.ErrCode_ErrOk,
 		Errmsg: proto.ErrCode_name[proto.ErrCode_ErrOk],
 	}
-	order, err := c.OrderService.PayOrder(req.Id)
+	order, err := c.OrderService.PayOrder(ctx, req.Id)
 	if err != nil {
 		resp.Errno = proto.ErrCode_PARAM_ERROR
 		resp.Errmsg = err.Error()
@@ -55,7 +55,7 @@ func (c *OrderController) ShipOrder(ctx context.Context, req *proto.ShipOrderReq
 		Errno:  proto.ErrCode_ErrOk,
 		Errmsg: proto.ErrCode_name[proto.ErrCode_ErrOk],
 	}
-	order, err := c.OrderService.ShipOrder(req.Id)
+	order, err := c.OrderService.ShipOrder(ctx, req.Id)
 	if err != nil {
 		resp.Errno = proto.ErrCode_PARAM_ERROR
 		resp.Errmsg = err.Error()

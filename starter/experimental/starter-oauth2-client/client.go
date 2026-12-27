@@ -16,6 +16,7 @@
 package StarterOAuth2Client
 
 import (
+	"context"
 	"io"
 	"net/http"
 	"net/url"
@@ -25,8 +26,8 @@ import (
 	"go-spring.org/cloud/governance/dataplane/outbound/chain"
 	"go-spring.org/cloud/governance/dataplane/outbound/resilience"
 	"go-spring.org/cloud/security"
+	"go-spring.org/cloud/traffic"
 	"go-spring.org/log"
-	"go-spring.org/spring/gs"
 	"golang.org/x/oauth2"
 	"golang.org/x/oauth2/clientcredentials"
 )
@@ -64,8 +65,8 @@ type Client struct {
 // newClient assembles the client. runtime is the governance plane the
 // transports' executors are read from; a nil runtime yields unprotected
 // transports, which is what a standalone (non-container) call gets.
-func newClient(ctx *gs.ContextProvider, id string, c RegistrationConfig, p *Provider, runtime *outbound.Runtime) (*Client, error) {
-	log.Debug(ctx.Context, log.TagAppDef, "creating oauth2 client", func() []log.Field {
+func newClient(ctx context.Context, id string, c RegistrationConfig, p *Provider, runtime *outbound.Runtime) (*Client, error) {
+	log.Debug(ctx, log.TagAppDef, "creating oauth2 client", func() []log.Field {
 		return []log.Field{
 			log.String("registration", id),
 			log.String("provider", p.ID()),
@@ -110,7 +111,11 @@ func newClient(ctx *gs.ContextProvider, id string, c RegistrationConfig, p *Prov
 	}
 	service := label.ServiceLabel("oauth2", id)
 	exec := executorFor(runtime, service, c.TimeoutRetry)
-	rt := resilience.NewRoundTripper(base, exec, service, nil)
+	var prop traffic.Propagator
+	if runtime != nil {
+		prop = runtime.Traffic
+	}
+	rt := resilience.NewRoundTripper(base, exec, service, prop, nil)
 	if closer, ok := rt.(io.Closer); ok {
 		cl.closer = closer
 	}

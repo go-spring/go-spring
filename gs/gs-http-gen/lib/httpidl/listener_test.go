@@ -30,7 +30,7 @@ func TestListener(t *testing.T) {
 	fileName := "testdata/success/http.idl"
 	b, err := os.ReadFile(fileName)
 	require.Error(t, err).Nil()
-	doc, _, err := ParseIDL(b)
+	doc, err := ParseIDL(b)
 	require.Error(t, err).Nil()
 	b, err = os.ReadFile("testdata/success/http.formated.idl")
 	require.Error(t, err).Nil()
@@ -45,7 +45,7 @@ func TestListener(t *testing.T) {
 }
 
 func TestParseIDLRejectsDuplicateTopLevelName(t *testing.T) {
-	_, _, err := ParseIDL([]byte(`
+	_, err := ParseIDL([]byte(`
 type User {
     required string name
 }
@@ -59,7 +59,7 @@ type User {
 }
 
 func TestParseIDLRejectsDuplicateRPCName(t *testing.T) {
-	_, _, err := ParseIDL([]byte(`
+	_, err := ParseIDL([]byte(`
 type Req {
     required string id
 }

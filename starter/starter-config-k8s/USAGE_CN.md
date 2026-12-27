@@ -163,8 +163,8 @@ provider 都跑在生命周期第 2 步、先于 starter 的原因。app 启动�
 2. 创建命名空间限定、`metadata.name=` field selector 圈定单对象的
    SharedInformerFactory，resync 周期为 0（纯事件驱动；`watch.go`），按 kind
    挂在 ConfigMaps 或 Secrets 上。
-3. Add/Update/Delete 三个 handler 全部汇入 `k8sCtrl.trigger`
-   （`watch.go`）。
+3. Add/Update/Delete 三个 handler 全部汇入 `k8sCtrl.trigger`（`watch.go`）；
+   informer 初次 LIST 快照产生的 Add 事件会跳过，因为 `Load` 已经读过这份状态。
 4. watch 建立是 best-effort：handler 注册或 cache 同步失败时遗忘该 id（后续 Load 可
    重试），只损失该对象的热刷新——静态快照仍会加载（`watch.go`）。
 5. 启动完成后，每个事件调用 `gs.RefreshProperties(ctx)` → 全量

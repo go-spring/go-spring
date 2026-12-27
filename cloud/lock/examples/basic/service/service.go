@@ -15,68 +15,57 @@
  */
 
 // Package service consumes the configured locker exactly as production code
-// would: it injects lock.Locker by the instance name from configuration and
-// runs one pass of the lock demo — a guarded critical section, a contended
-// TryAcquire that correctly skips, and one leader-election handover.
+// would: it injects lock.Locker by the instance name from configuration,
+// declares a container-managed leader election over it, and runs one pass of
+// the lock demo — a guarded critical section and a contended TryAcquire that
+// correctly skips.
 package service
 
 import (
 	"context"
-	"fmt"
-	"os"
-	"syscall"
 	"time"
 
 	"go-spring.org/cloud/lock"
-	"go-spring.org/cloud/smoke"
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	"go-spring.org/stdlib/errutil"
 )
 
-// Demo injects the "memory.demo" lock instance declared in conf/app.properties (the
-// bean name is backend-qualified, the gorm "<dialect>.<instance>" pattern). The
-// bean is the observe-wrapped MemoryLocker; from here it is just a Locker.
+// Demo injects the "demo" lock instance declared in conf/app.properties
+// (spring.lock.demo.backend=memory; the bean name is the entry name). The bean
+// is the observe-wrapped MemoryLocker; from here it is just a Locker.
 type Demo struct {
 	Locker lock.Locker `autowire:"demo"`
 }
 
-// demoRunner adapts Demo's single pass into a gs.Runner: it executes the demo
-// steps once, in order, then returns; with no server to keep alive the
-// application exits when the runner finishes.
-type demoRunner struct{ d *Demo }
-
-func (r demoRunner) Run(ctx context.Context) error {
-	err := r.d.pass(ctx)
-	// A runner finishing does not stop an application that may still be
-	// shutting down servers; this demo has nothing else to do, so terminate
-	// the process gracefully once the pass is done (the family pattern for
-	// one-shot starter examples).
-	go func() {
-		time.Sleep(100 * time.Millisecond)
-		_ = syscall.Kill(os.Getpid(), syscall.SIGTERM)
-	}()
-	return err
-}
-
-func init() {
-	gs.Provide(func() *Demo {
-		return &Demo{} // Locker is field-autowired from the "demo" bean
-	})
-	gs.Provide(func(d *Demo) demoRunner {
-		return demoRunner{d: d}
-	}).As[gs.Runner]()
-}
-
-// pass executes the demo steps once, in order.
-func (d *Demo) pass(ctx context.Context) error {
+// Run executes the demo steps once, in order; gs calls it during startup as a
+// Runner.
+func (d *Demo) Run(ctx context.Context) error {
 	if err := d.criticalSection(ctx); err != nil {
 		return err
 	}
-	if err := d.contendedSkip(ctx); err != nil {
-		return err
-	}
-	return d.electionHandover(ctx)
+	return d.contendedSkip(ctx)
+}
+
+func init() {
+	// The demo bean runs its single pass during startup as a Runner.
+	gs.Provide(func() *Demo {
+		return &Demo{} // Locker is field-autowired from the "demo" bean
+	}).As[gs.Runner]()
+
+	// The election is a container-managed bean: the Runner starts the campaign
+	// on the demo Locker and the destroy hook waits for the lock to be released
+	// on shutdown.
+	gs.Provide(func(d *Demo) (*lock.ElectionRunner, error) {
+		return lock.NewElectionRunner(lock.ElectionConfig{
+			Locker: d.Locker,
+			Key:    "leaders/reporter",
+			OnStartedLeading: func(ctx context.Context) {
+				// Leader work runs for the term; ctx is cancelled on loss or shutdown.
+				<-ctx.Done()
+			},
+		})
+	}).As[gs.Runner]().Destroy((*lock.ElectionRunner).Stop)
 }
 
 // criticalSection takes the lock, does the work under it, releases it.
@@ -117,49 +106,4 @@ func (d *Demo) contendedSkip(ctx context.Context) error {
 	}
 	log.Info(ctx, log.TagAppDef, "demo: contended TryAcquire correctly skipped")
 	return nil
-}
-
-// electionHandover runs one full cycle: a candidate becomes leader, stops,
-// and a second candidate takes the freed key over.
-func (d *Demo) electionHandover(ctx context.Context) error {
-	first, err := lock.NewElection(lock.ElectionConfig{
-		Locker:        d.Locker,
-		Key:           "leaders/reporter",
-		RetryInterval: 50 * time.Millisecond,
-		OnStartedLeading: func(ctx context.Context) {
-			<-ctx.Done() // honour the term context
-		},
-		OnStoppedLeading: func() {},
-	})
-	if err != nil {
-		return err
-	}
-	electCtx, stop := context.WithCancel(ctx)
-	go func() { _ = first.Run(electCtx) }()
-	waitLeader(first, true)
-	log.Info(ctx, log.TagAppDef, "demo: first candidate became leader")
-
-	stop()
-	waitLeader(first, false)
-
-	second, err := lock.NewElection(lock.ElectionConfig{
-		Locker:           d.Locker,
-		Key:              "leaders/reporter",
-		RetryInterval:    50 * time.Millisecond,
-		OnStartedLeading: func(context.Context) {},
-		OnStoppedLeading: func() {},
-	})
-	if err != nil {
-		return err
-	}
-	go func() { _ = second.Run(ctx) }()
-	waitLeader(second, true)
-	log.Info(ctx, log.TagAppDef, "demo: leadership handed over to the second candidate")
-	return nil
-}
-
-// waitLeader blocks until e.IsLeader() == want or the deadline passes.
-func waitLeader(e *lock.Election, want bool) {
-	smoke.Until(func() bool { return e.IsLeader() == want }, 3*time.Second,
-		fmt.Sprintf("isLeader=%v", want))
 }

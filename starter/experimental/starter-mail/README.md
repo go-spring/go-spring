@@ -96,9 +96,9 @@ API.
   implementation, so every entry is an instance and is bound directly
   (`conf.BindEach`): there is no family-wide default bucket
   and no per-key fallback.
-* **Opt-in startup probe**: a missing host or an unknown auth/TLS mode still
-  fails fast at startup; an unreachable server is caught by the probe only when
-  `ping=true` — otherwise it surfaces on the first send.
+* **Opt-in startup probe**: config binding rejects a missing host or an
+  unknown auth/TLS mode at startup; an unreachable server is caught by the
+  probe only when `ping=true` — otherwise it surfaces on the first send.
 
 ## Authentication and TLS
 

@@ -115,7 +115,7 @@ func TestMain(m *testing.M) {
 	}
 	// Install globally so grpclog.Component loggers (which dispatch through
 	// DepthLoggerV2) reach this adapter in the depth tests.
-	grpclog.SetLoggerV2(New(testInfoTag))
+	Install(testInfoTag)
 	os.Exit(m.Run())
 }
 

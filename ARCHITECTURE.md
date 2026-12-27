@@ -558,8 +558,8 @@ Every component in the ecosystem must meet a stability baseline of five:
   `OnMissingBean` for it — `OnMissingBean` is reserved for capabilities with a
   real default implementation.
 - `ModuleFunc`'s parameter is fixed as `(ctx, r, p)`; `BeanProvider` only has
-  `Provide`, which takes no context — a bean picks its own through a
-  `ContextProvider` — and there is no imperative by-name bean lookup; every
+  `Provide`, which takes no context — a bean binds its constructor context
+  explicitly with `gs.ContextArg()` — and there is no imperative by-name bean lookup; every
   by-name injection goes through the ctor's `TagArg`.
 
 ### 6.9 The `experimental/` directory

@@ -17,14 +17,14 @@
 // Package StarterMigrationGoose runs [goose] schema migrations at startup over
 // any gorm *gormcore.DB. Goose owns the algorithm (versioning, checksums,
 // transactions, dialect quirks); this starter only owns the wiring: config keys,
-// the IoC lifecycle and the gorm-been -> *sql.DB bridge.
+// the IoC lifecycle and the gorm DB -> *sql.DB bridge.
 //
 // It is enabled only when configured:
 //
 //	import _ "go-spring.org/starter-migration-goose"
 //
 //	spring.migration.app.db-ref=app        # name of the *gormcore.DB bean
-//	spring.migration.app.dir=./sql         # V<version>__<name>.sql files
+//	spring.migration.app.dir=./sql         # <version>_<name>.sql files (e.g. 00001_init.sql)
 //
 // A [gs.Runner] executes after every bean is wired but before any server
 // serves, so tables exist before the first request. A migration failure

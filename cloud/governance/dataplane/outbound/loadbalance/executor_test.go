@@ -67,7 +67,7 @@ func TestRoundPicksAndSettlesOutcome(t *testing.T) {
 	m := newManager(t)
 	err := m.Apply(ctx, Settings{Selection: Selection{Balancer: balancer.RoundRobin, RequestFailures: 1, SuspendDuration: time.Hour, MaxEjectionPercent: 100}})
 	assert.That(t, err).Nil()
-	c := mustChain(t, m, ctx, staticSource(eps("a")...), "demo:service")
+	c := mustChain(t, m, staticSource(eps("a")...), "demo:service")
 
 	var gotAddr string
 	var called bool
@@ -101,7 +101,7 @@ func TestRoundPicksAndSettlesOutcome(t *testing.T) {
 func TestFailedPeerIsExcludedFromNextRound(t *testing.T) {
 	ctx := context.Background()
 	m := newManager(t)
-	c := mustChain(t, m, ctx, staticSource(eps("a", "b")...), "demo:service")
+	c := mustChain(t, m, staticSource(eps("a", "b")...), "demo:service")
 	exec := Wrap(c, nil)
 
 	boom := errors.New("boom")
@@ -137,7 +137,7 @@ func TestFailedPeerIsExcludedFromNextRound(t *testing.T) {
 func TestNoEndpointsRefusesTheRound(t *testing.T) {
 	ctx := context.Background()
 	m := newManager(t)
-	c := mustChain(t, m, ctx, staticSource(), "demo:service")
+	c := mustChain(t, m, staticSource(), "demo:service")
 
 	rec := new(chain.Recorder)
 	called := false
@@ -160,7 +160,7 @@ func TestNoEndpointsRefusesTheRound(t *testing.T) {
 func TestLoopRecordInheritsStagedPeerAddr(t *testing.T) {
 	ctx := context.Background()
 	m := newManager(t)
-	c := mustChain(t, m, ctx, staticSource(eps("a")...), "demo:service")
+	c := mustChain(t, m, staticSource(eps("a")...), "demo:service")
 
 	rec := new(chain.Recorder)
 	_ = withLoop(rec, func() error {
@@ -180,7 +180,7 @@ func TestRoundRoutesByAffinityKey(t *testing.T) {
 	m := newManager(t)
 	err := m.Apply(ctx, Settings{Selection: Selection{Balancer: balancer.ConsistentHash}})
 	assert.That(t, err).Nil()
-	c := mustChain(t, m, ctx, staticSource(eps("a", "b", "c")...), "demo:service")
+	c := mustChain(t, m, staticSource(eps("a", "b", "c")...), "demo:service")
 	exec := Wrap(c, nil)
 
 	withKey := func(k string) context.Context {

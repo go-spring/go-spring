@@ -15,7 +15,7 @@
  */
 
 // Command examples/tls serves one Triple server over mutual TLS. The
-// certificates are generated at startup (certs.go), so nothing secret is
+// certificates are generated at startup by cloud/smoke/certs, so nothing secret is
 // committed and nothing expires.
 //
 // TLS is not a starter key: conf/dubbogo.yaml carries dubbo-go's native

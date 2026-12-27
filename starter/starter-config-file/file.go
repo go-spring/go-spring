@@ -56,7 +56,7 @@ func (c *fileWatchCtrl) Reports() []refresh.Report { return c.tracker.Reports() 
 // (format detected by extension via the shared conf reader registry) and
 // installs a watcher on its parent directory that triggers an application
 // property refresh on change.
-func (c *fileWatchCtrl) Load(ctx context.Context, optional bool, source string) (map[string]string, error) {
+func (c *fileWatchCtrl) Load(ctx context.Context, optional bool, source string, _ flatten.Storage) (map[string]string, error) {
 	path := source
 	if path == "" {
 		err := errutil.Explain(nil, "file-watch: missing path")

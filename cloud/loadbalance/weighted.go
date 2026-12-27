@@ -68,9 +68,9 @@ const maxWeight = 1 << 20
 // effectiveWeight returns the weight the SWRR algorithm runs on: the declared
 // weight, bounded by [maxWeight]; an unset or invalid (<= 0) value falls back to
 // 1 — the "all instances equal" default. Note weight 0 as a drain signal is
-// handled earlier by [Pool.Pick], which filters drained endpoints for every
-// strategy; what reaches here as 0 is an unnormalized snapshot, treated as
-// default.
+// handled earlier by the outbound loadbalance pool's Pick, which filters
+// drained endpoints for every strategy; what reaches here as 0 is an
+// unnormalized snapshot, treated as default.
 func effectiveWeight(ep discovery.Endpoint) int {
 	if ep.Weight <= 0 {
 		return 1

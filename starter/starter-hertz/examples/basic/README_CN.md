@@ -2,8 +2,8 @@
 
 [English](README.md) | [中文](README_CN.md)
 
-最简单的形态：一个配置实例、一个 `Server` bean、两条路由。监听由 starter 拥有；bean 在它拿到的引擎上挂
-路由。没有第二个实例，没有中间件，没有 TLS。
+最简单的形态：一个配置实例、一个 `Server` bean、两条路由。监听由 starter 拥有；bean 用 NewInstance 建出引擎并
+在上面挂路由。没有第二个实例，没有中间件，没有 TLS。
 
 ## 功能
 

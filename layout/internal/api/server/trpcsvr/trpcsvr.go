@@ -14,13 +14,13 @@ import (
 )
 
 func init() {
-	// The starter registers the server only when a Server bean exists: this
-	// package provides it, named after the family, and it injects this
-	// service's controller itself. A process that only calls tRPC services
-	// drops this package (see conf/app.properties).
+	// The starter builds its server from the Server bean named "trpc" (the
+	// family name): this package provides it and injects this service's
+	// controller itself. A process that only calls tRPC services drops this
+	// package (see conf/app.properties).
 	gs.Provide(func(ctrl *GS_PROJECT_NAMEController) StarterTRPC.Server {
 		return &apiServer{ctrl: ctrl}
-	}).Name("api")
+	}).Name("trpc")
 }
 
 // apiServer is this service's Server bean: the standard assembly

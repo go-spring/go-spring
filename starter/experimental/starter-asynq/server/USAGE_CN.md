@@ -1,7 +1,7 @@
 # starter-asynq/server 使用说明 — 参考手册
 
 详细使用参考。概览：[README_CN.md](README_CN.md)。文中行为都已对照 server 包源码核验
-（`starter.go`、`server.go`、`driver.go`、`config.go`、`health.go`）。**asynq 自身的语义——
+（`starter.go`、`server.go`、`driver.go`、`config.go`）。**asynq 自身的语义——
 任务类型、重试、调度、队列——见 [asynq 官方文档](https://github.com/hibiken/asynq)**；
 本文只写 go-spring 的增量（装配、生命周期、健康检查）。
 
@@ -44,7 +44,7 @@ gs.Run()
   处理权留在 gs。
 - **handler 错误/panic 归 asynq**：server 刻意不装 ErrorHandler/recover 包装——handler
   内的错误与 panic 由 asynq 恢复并重试，starter 不把自己的上报塞进热路径。
-- **健康检查每次用新建的 Redis 客户端发 Redis 自己的 `PING`**（health.go），验证可达性不与
+- **健康检查每次用新建的 Redis 客户端发 Redis 自己的 `PING`**（starter.go），验证可达性不与
   producer/worker 生命周期耦合，也不依赖任何 asynq 队列被登记过。
 
 ### 1.3 一次任务逐层走读（取任务 → 执行）

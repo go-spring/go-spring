@@ -362,6 +362,6 @@ rolled back` INFO，且 `SELECT COUNT(*) FROM at_undo_log` → 0。
 - 二阶段失败语义不对称：commit 失败=清理失败（数据一致），rollback 失败=可能不一致、
   需要告警（at.go:176-182）——但 starter 除 span error 状态外没有暴露区分两者的
   指标/告警钩子。
-- 核心 coordinator 有 `RetryPolicy`（`at.WithRetry`）但 starter 未接任何配置——二阶段
+- 核心 coordinator 有 `Retry` 字段（`AtCoordinator.Retry`）但 starter 未接任何配置——二阶段
   重试经属性不可达。
 - undo-log 增长监控完全留给用户（无 undo-log 数量指标）。

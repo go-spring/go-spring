@@ -21,7 +21,7 @@ import (
 	"os"
 	"testing"
 
-	"go-spring.org/gs-mock/internal/assert"
+	"go-spring.org/stdlib/testing/assert"
 )
 
 func TestMockgen(t *testing.T) {
@@ -37,8 +37,8 @@ func TestMockgen(t *testing.T) {
 		})
 
 		b, err := os.ReadFile("./testdata/all_default/output.txt")
-		assert.Nil(t, err)
-		assert.Equal(t, stdOut.(*bytes.Buffer).String(), string(b))
+		assert.That(t, err).Nil()
+		assert.That(t, stdOut.(*bytes.Buffer).String()).Equal(string(b))
 	})
 
 	// Test package name conflict scenario

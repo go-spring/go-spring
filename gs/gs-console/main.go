@@ -111,16 +111,13 @@ func runServer(parent context.Context, addr string, explicitAddr, noOpen bool, v
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 
-	if parent == nil {
-		parent = context.Background()
-	}
 	ctx, stop := signal.NotifyContext(parent, os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
 	go func() {
 		<-ctx.Done()
 		log.Printf("[INFO] gs-console shutting down")
-		shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		shutdownCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 		defer cancel()
 		_ = srv.Shutdown(shutdownCtx)
 	}()

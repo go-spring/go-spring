@@ -52,7 +52,7 @@ type Service struct {
 }
 
 func main() {
-	// Here `s` is not referenced by any other object,
+	// Service is not referenced by any other object,
 	// so we need to register it as a root object.
 	gs.Provide(&Service{}).As[gs.Rooter]()
 

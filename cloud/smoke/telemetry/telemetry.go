@@ -14,10 +14,6 @@
  * limitations under the License.
  */
 
-// Package smoke holds the small observability self-assertions shared by
-// starter examples. It is example-only glue — never imported by starters or
-// application code — so thirty-odd examples do not each carry a copy of the
-// Prometheus scrape poll and Jaeger trace lookup.
 // Package telemetry is the observability half of a smoke test: it checks the
 // metrics an example exposes and the traces it emitted, either through the
 // OpenTelemetry SDK's in-memory exporters or through a Jaeger query endpoint.

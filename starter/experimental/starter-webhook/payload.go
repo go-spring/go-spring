@@ -26,10 +26,8 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
-	"fmt"
 	"net/url"
 	"strconv"
-	"strings"
 	"time"
 
 	"go-spring.org/stdlib/errutil"
@@ -119,17 +117,9 @@ func slackBody(n *Notification) []byte {
 	return marshal(map[string]any{"text": n.Title + "\n" + n.Text})
 }
 
-// marshal never fails on map[string]any of strings; on the impossible failure
-// it returns a fallback body naming the error.
+// marshal encodes a payload built from strings and maps, which json.Marshal
+// cannot fail on.
 func marshal(v any) []byte {
-	b, err := json.Marshal(v)
-	if err != nil {
-		return []byte(fmt.Sprintf(`{"title":"marshal error","text":%q}`, err.Error()))
-	}
+	b, _ := json.Marshal(v)
 	return b
-}
-
-// plainText renders the notification for logs.
-func plainText(n *Notification) string {
-	return strings.TrimSpace(n.Title + " " + n.Text)
 }

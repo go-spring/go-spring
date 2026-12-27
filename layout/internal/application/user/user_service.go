@@ -2,6 +2,8 @@
 package user
 
 import (
+	"context"
+
 	"GS_PROJECT_MODULE/internal/application/user/assembler"
 	"GS_PROJECT_MODULE/internal/application/user/dto"
 	userrepo "GS_PROJECT_MODULE/internal/infra/repo/user"
@@ -20,8 +22,8 @@ type UserService struct {
 }
 
 // GetUser retrieves a user by ID. Returns error if not found.
-func (s *UserService) GetUser(userID int64) (*dto.UserDTO, error) {
-	user, err := s.UserRepo.FindByID(userID)
+func (s *UserService) GetUser(ctx context.Context, userID int64) (*dto.UserDTO, error) {
+	user, err := s.UserRepo.FindByID(ctx, userID)
 	if err != nil {
 		return nil, errutil.Stack(err, "GetUser(%d)", userID)
 	}
@@ -29,9 +31,9 @@ func (s *UserService) GetUser(userID int64) (*dto.UserDTO, error) {
 }
 
 // RegisterUser creates a new user and returns the registered user DTO.
-func (s *UserService) RegisterUser(req *dto.CreateUserReq) (*dto.UserDTO, error) {
+func (s *UserService) RegisterUser(ctx context.Context, req *dto.CreateUserReq) (*dto.UserDTO, error) {
 	user := assembler.ToEntity(req)
-	if err := s.UserRepo.Save(user); err != nil {
+	if err := s.UserRepo.Save(ctx, user); err != nil {
 		return nil, errutil.Stack(err, "RegisterUser save")
 	}
 	return assembler.ToDTO(user), nil

@@ -40,11 +40,13 @@
 // a context carries either an in-process coordinator's XID or Seata's.
 //
 // This is a Contributor-archetype starter (see starter/DESIGN.md §2.3): it
-// opens no port and starts no server; the TC is reached lazily on the first
-// global transaction, so an unreachable TC surfaces then, not at startup —
-// unless an AT datasource is opened (starter-transaction-seata-gorm), whose
-// registration with the TC is synchronous and fails startup when the TC is
-// down.
+// opens no port and starts no server. The TM/RM remoting connects lazily on
+// the first global transaction, so an unreachable TC surfaces then — except
+// two startup paths that contact the TC synchronously: an AT datasource opened
+// by starter-transaction-seata-gorm registers itself with the TC on open, and
+// every rm.TwoPhaseInterface bean is registered by this starter's gs.Runner
+// during startup. Both fail startup when the TC is down; each RM registration
+// waits up to seata-go's default 30s request timeout.
 package StarterTransactionSeata
 
 import (
@@ -114,13 +116,10 @@ func (r *tccRunner) Run(ctx context.Context) error {
 	return nil
 }
 
-// registerTCCResource hands one TwoPhaseInterface to seata-go: the proxy
-// parses the resource (method names, parameters) and registers it with the
-// TC's RM.
+// registerTCCResource hands one TwoPhaseInterface to seata-go:
+// NewTCCServiceProxy parses the resource (method names, parameters) and
+// registers it with the TC's RM.
 func registerTCCResource(svc rm.TwoPhaseInterface) error {
-	proxy, err := tcc.NewTCCServiceProxy(svc)
-	if err != nil {
-		return err
-	}
-	return proxy.RegisterResource()
+	_, err := tcc.NewTCCServiceProxy(svc)
+	return err
 }

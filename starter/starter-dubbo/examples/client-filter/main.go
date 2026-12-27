@@ -49,7 +49,6 @@ import (
 )
 
 const (
-	addr = "127.0.0.1:20007"
 	// echoInterface is the classic-Dubbo interface name used by both sides.
 	echoInterface = "com.example.EchoService"
 	// filterName is registered by the code and selected by consumer.filter in
@@ -112,22 +111,23 @@ func (p *EchoProvider) Reference() string { return echoInterface }
 // and asserts both the reply and the filter's record.
 func runTest(ctx context.Context, ts *struct {
 	Cli  *client.Client `autowire:""`
-	Gate *gate          `autowire:"gate"`
+	Gate *gate          `autowire:""`
 	// Depending on the setup bean is what orders the test after it: building
 	// that bean is what registers the filter.
 	Setup *filterSetup `autowire:""`
+	Addr  string       `value:"${spring.dubbo.server.api.addr}"`
 }) {
 
 	// The provider is served by this same process. A direct-URL Dial connects
 	// immediately, and dubbo-go cannot build an invoker chain before the
 	// listener exists, so wait for the listener, then dial once.
-	smoke.WaitPort(addr, 30*time.Second)
+	smoke.WaitPort(ts.Addr, 30*time.Second)
 	conn, err := ts.Cli.Dial(echoInterface,
-		client.WithURL("dubbo://"+addr),
+		client.WithURL("dubbo://"+ts.Addr),
 		client.WithProtocolDubbo(),
 	)
 	if err != nil {
-		smoke.Fail("dial %s: %v", addr, err)
+		smoke.Fail("dial %s: %v", ts.Addr, err)
 	}
 
 	var reply string
@@ -150,7 +150,7 @@ func runTest(ctx context.Context, ts *struct {
 }
 
 func init() {
-	gs.Provide(&gate{}).Name("gate")
+	gs.Provide(&gate{})
 
 	// Registering the extension is the whole setup: it captures the injected
 	// bean, and the consumer.filter key in the native file selects it.

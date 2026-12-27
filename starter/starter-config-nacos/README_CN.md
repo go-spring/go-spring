@@ -35,6 +35,19 @@ import _ "go-spring.org/starter-config-nacos"
 spring.config.import=optional:nacos:127.0.0.1:8848/gs-config-demo?group=DEFAULT_GROUP&format=properties
 ```
 
+完整的共享 `Settings`（集群 `server` 列表、`tls.*`、`scheme`、`context-path`、
+`grpc-port`、SDK 日志/缓存目录等）从固定的 `spring.config.nacos.*` 属性平铺绑定；
+存在该块时 import URL 只写 dataId：
+
+```properties
+spring.config.nacos.server=10.0.0.1:8848,10.0.0.2:8848
+spring.config.nacos.tls.enabled=true
+spring.config.nacos.tls.ca-file=/etc/certs/ca.pem
+spring.config.import=optional:nacos:gs-config-demo?group=DEFAULT_GROUP
+```
+
+该条 import 的显式查询参数（如 `namespace`）仍会覆盖绑定的字段；每种后端只有一套连接配置。
+
 查询参数：
 
 | 参数         | 默认值           | 说明                                     |

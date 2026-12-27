@@ -14,8 +14,8 @@
  * limitations under the License.
  */
 
-// Package session defines a framework-agnostic, zero-dependency abstraction for
-// server-side HTTP sessions — the Spring Session equivalent expressed in Go
+// Package session defines the abstraction for server-side HTTP sessions — the
+// Spring Session equivalent expressed in Go
 // idioms rather than a port of its @EnableRedisHttpSession machinery.
 //
 // A stateful web / SSO deployment needs a session's attributes to survive across

@@ -142,7 +142,7 @@ func (r *Runtime) DiscoveryChain(ctx context.Context, system, backendLabel, serv
 	if err != nil {
 		return nil, err
 	}
-	return r.LoadBalance.Chain(ctx, resolver, service)
+	return r.LoadBalance.Chain(resolver, service)
 }
 
 // DiscoveryResolver is the first half of [Runtime.DiscoveryChain] for a client

@@ -16,7 +16,7 @@
 
 // driver.go is the "construction seam" concept of this starter: the discovery
 // dial seam that client construction (newClient in starter.go) owns. Unlike
-// unlike the redis starter there is no Driver abstraction here — the seam is the
+// the redis starter there is no Driver abstraction here — the seam is the
 // discovery dial: newPickChain builds a resolver-backed endpoint picker and
 // starter.go feeds its picks into the per-connection dial.
 
@@ -40,5 +40,5 @@ func newPickChain(ctx context.Context, c Config, runtime *outbound.Runtime) (*lo
 	if err != nil {
 		return nil, err
 	}
-	return runtime.LoadBalance.Chain(ctx, resolver, serviceLabel(c))
+	return runtime.LoadBalance.Chain(resolver, serviceLabel(c))
 }

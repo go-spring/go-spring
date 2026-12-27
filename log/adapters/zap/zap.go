@@ -20,7 +20,6 @@
 package zapadapter
 
 import (
-	"context"
 	"fmt"
 	"math"
 	"slices"
@@ -129,7 +128,7 @@ func (c *core) Write(ent zapcore.Entry, fs []zapcore.Field) error {
 	}
 	out = append(out, c.fields...)
 	out = appendFields(out, fs)
-	log.RecordAt(context.Background(), c.level(ent.Level), c.tag, file, line, out...)
+	log.RecordAt(log.RootFields(), c.level(ent.Level), c.tag, file, line, out...)
 	return nil
 }
 

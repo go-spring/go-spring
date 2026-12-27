@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-// Package balancer is the endpoint-selection ALGORITHM layer: the [Balancer]
+// Package loadbalance is the endpoint-selection ALGORITHM layer: the [Balancer]
 // contract, its per-request routing input ([PickInfo]) and the built-in
 // strategies (round-robin, random, weighted, least-conn, p2c, consistent hash,
 // and the zone-aware filter). A strategy is a pure chooser over a candidate
@@ -46,9 +46,9 @@ const (
 	P2C            = "p2c"
 )
 
-// ErrNoEndpoints is returned by a [Balancer] or [Pool] when the candidate set is
-// empty — no endpoints were discovered, none survived the selector, or every
-// endpoint was excluded as disabled or drained.
+// ErrNoEndpoints is returned by a [Balancer] or a pool when the candidate set
+// is empty — no endpoints were discovered, none survived the selector, or
+// every endpoint was excluded as disabled or drained.
 var ErrNoEndpoints = errors.New("loadbalance: no available endpoints")
 
 // PickInfo carries the per-request inputs a [Balancer] may route on. Every field

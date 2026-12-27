@@ -109,7 +109,7 @@ spring.redis.cache.addr=127.0.0.1:6379
 
 # --- session store --------------------------------------------------------------
 spring.session.web.backend=redis                      # 必填；选择本 starter
-spring.session.web.client=cache                        # 必填；为空 fail-fast
+spring.session.web.client=cache                        # 必填（expr）；为空绑定期报错
 spring.session.web.key-prefix=starter-session-redis:examples/basic/:
 ```
 
@@ -180,7 +180,7 @@ HTTP 相关（cookie 名/路径/Secure/SameSite、空闲超时）都在 Manager 
 | Key | 类型 | 默认值 | 行为 / 联动 | 配错后果 |
 |-----|------|--------|-------------|----------|
 | `backend` | string | — | **必填**。实现选择器，此处只能是 `redis`。它是条目的值而非 key 的一部分，因此同一张 `spring.session` 表可服务所有会话后端。 | 缺失 → 启动报 `backend is required`；其它值 → 本 starter 忽略该条目。 |
-| `client` | string | — | **必填**。`spring.redis.<client>` 下的 `*gredis.Client` bean 名，注册前检查。`TagArg(c.Client)` 即 store 与 redis 实例的接线 seam。 | 空 → 启动失败并点名实例与 `spring.session.<name>.client`；拼错 → 启动期装配失败。 |
+| `client` | string | — | **必填**（`expr:"$ != ''"`）。`spring.redis.<client>` 下的 `*gredis.Client` bean 名，由 expr 标签在绑定期校验。`TagArg(c.Client)` 即 store 与 redis 实例的接线 seam。 | 空 → 绑定期校验报错并带 key 路径；拼错 → 启动期装配失败。 |
 | `key-prefix` | string | `session:` | 拼在每个 session id 前再进 Redis，让共享一个 Redis 的多应用键空间不冲突。 | 跨应用共享前缀 → session 跨应用泄漏（同 cookie 值可互相解析）。 |
 
 ⚠ 这就是全部配置面：三个 key。其余（cookie、过期、序列化）要么是 `session.Options`
@@ -251,7 +251,7 @@ go test ./...               # 只覆盖接线/契约；不需要 Redis
 | 症状 | 可能原因 | 处置 |
 |------|----------|------|
 | 启动报 `backend is required` | `spring.session.<name>` 条目缺 `backend` | 设 `spring.session.<name>.backend=redis`（或你本来想要的后端）。 |
-| 启动报 `session-redis: instance "<n>" missing required property "spring.session.<n>.client"` | 实例缺 `client` | 把 `spring.session.<n>.client` 设为既有 `spring.redis.<client>` 条目的名字。 |
+| 启动报 `client` 绑定期校验错误 | 实例缺 `client` | 把 `spring.session.<n>.client` 设为既有 `spring.redis.<client>` 条目的名字。 |
 | 启动期装配 `*gredis.Client` 失败 | `client` 拼错 | 改名对齐 `spring.redis.<client>` 条目。 |
 | 无关应用之间 session 串了 | 同一 Redis 上 `key-prefix` 相同（或都用默认 `session:`） | 每个应用独立 `key-prefix`。 |
 | session 永不过期 | `Options` 的 `IdleTimeout` 为 0/负 → Redis "永不过期" | 设正的 `IdleTimeout`。 |

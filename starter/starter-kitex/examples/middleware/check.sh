@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 #
-# Smoke test for starter-kitex. Runs the example, which self-asserts a real
-# kitex client call and exits non-zero on failure. No external service is
-# needed.
+# Smoke test for starter-kitex examples/middleware. Runs the example, which
+# self-asserts a real kitex client call through the middleware chain and exits
+# non-zero on failure. No external service is needed.
 #
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"

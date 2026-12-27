@@ -186,6 +186,9 @@ func (s *ServerStarter) Run(ctx context.Context, sig gs.ReadySignal) error {
 
 	select {
 	case err := <-errCh:
+		if err == nil {
+			return nil
+		}
 		log.Error(ctx, serverTag, err, "dubbo server failed",
 			log.String("name", s.name), log.String("addr", s.instance.Addr))
 		return errutil.Explain(err, "dubbo: serve server %q", s.name)

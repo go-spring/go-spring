@@ -1,7 +1,7 @@
 # tcc Design
 [English](DESIGN.md) | [中文](DESIGN_CN.md)
 
-`tcc` is TCC (Try / Confirm / Cancel) in the zero-dependency stdlib layer,
+`tcc` is TCC (Try / Confirm / Cancel) in the cloud/experimental layer,
 kept in its own subpackage precisely because its failure semantics differ from
 Saga: Try phases *reserve* rather than commit, and a global decision (commit
 or rollback) is made only after every Try succeeds. Saga lives in the parent
@@ -15,8 +15,8 @@ or rollback) is made only after every Try succeeds. Saga lives in the parent
 - Persist the transaction log via `Store` so a crash between phases resumes
   cleanly: forward from `StatusConfirming`, backward from `StatusTrying` /
   `StatusCancelling`.
-- Expose an `Observer` seam so a starter can attach otel spans per phase
-  without stdlib importing otel.
+- Open standard OTel spans per phase through the parent package's span
+  helpers.
 - Refuse participant business logic. The three phases are the caller's
   functions; the coordinator only sequences and retries them.
 - Refuse to solve the three classic TCC hazards across process boundaries —
@@ -39,10 +39,10 @@ or rollback) is made only after every Try succeeds. Saga lives in the parent
   of `@GlobalTransactional(type = TCC)`. Business code registers a method's
   participants once at wiring time; the interceptor looks them up by joinpoint
   method name, keeping un-declared methods transparent.
-- **`Observer` seam** for otel spans (nil disables observation).
-- **`RetryPolicy = resilience.Policy` alias** — reused so TCC phase retries
-  and outbound resilience share one config surface. Recommended non-zero for
-  Confirm/Cancel; the contract requires them to eventually succeed.
+- **Standard OTel spans** opened through the parent package's span helpers.
+- **`Retry = resilience.Retry` alias** — reused so TCC phase retries use the
+  outbound resilience retry schedule. Recommended non-zero for Confirm/Cancel;
+  the contract requires them to eventually succeed.
 - **Decision-log-driven recovery.** Recovery reads the persisted `Status`:
   `StatusConfirming` (decision was commit) => forward Confirm; anything else
   in-flight => backward Cancel. This makes the coordinator idempotent under
@@ -51,7 +51,7 @@ or rollback) is made only after every Try succeeds. Saga lives in the parent
 ## 3. Constraints
 
 - **Confirm and Cancel must be idempotent.** A crash-driven retry will replay
-  them. `RetryPolicy` for these phases is the safety net.
+  them. `Retry` for these phases is the safety net.
 - **Cancel must tolerate a nil result** (empty rollback). Try may have crashed
   before recording a value; the participant must key its reservation by the
   transaction id so it can detect "nothing to release" and no-op.

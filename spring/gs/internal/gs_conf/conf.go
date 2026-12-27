@@ -59,8 +59,8 @@ import (
 type AppConfig struct {
 	Properties *flatten.Properties
 	// Layered is the most recently refreshed merged configuration storage.
-	// Refresh is callable from any goroutine, so it is swapped atomically to
-	// avoid a torn snapshot for concurrent readers. Nil until Refresh is called.
+	// Refresh swaps it atomically (it may be called from any goroutine);
+	// callers normally use the Storage Refresh returns. Nil until Refresh runs.
 	Layered atomic.Pointer[flatten.LayeredStorage]
 }
 
@@ -75,7 +75,7 @@ func NewAppConfig() *AppConfig {
 // The context carries the refresh's cancellation and trace, and is passed
 // through to the configuration providers.
 func (c *AppConfig) Refresh(ctx context.Context) (flatten.Storage, error) {
-	log.Debug(ctx, log.TagAppDef, "refreshing configuration", nil)
+	log.Debug(ctx, log.TagAppDef, "refreshing configuration")
 
 	if err := loadDotEnv(); err != nil {
 		return nil, errutil.Explain(err, "load .env file failed")
@@ -122,7 +122,7 @@ func (c *AppConfig) Refresh(ctx context.Context) (flatten.Storage, error) {
 			return nil, errutil.Explain(err, "load profile config files %v failed", activeProfiles)
 		}
 	}
-	log.Debug(ctx, log.TagAppDef, "configuration refresh complete", nil)
+	log.Debug(ctx, log.TagAppDef, "configuration refresh complete")
 
 	c.Layered.Store(l)
 	return l, nil
@@ -226,7 +226,7 @@ func loadFileImports(ctx context.Context, l *flatten.LayeredStorage, p *flatten.
 		if err != nil {
 			return errutil.Explain(err, "resolve import path %s failed", source)
 		}
-		c, err := conf.Load(ctx, str)
+		c, err := conf.Load(ctx, str, l)
 		if err != nil {
 			return errutil.Explain(err, "load import file %s failed", str)
 		}

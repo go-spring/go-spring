@@ -19,9 +19,11 @@ package gs_conf
 import (
 	"context"
 	"os"
+	"sync"
 	"testing"
 
 	"go-spring.org/spring/conf"
+	"go-spring.org/stdlib/flatten"
 	"go-spring.org/stdlib/testing/assert"
 )
 
@@ -29,6 +31,19 @@ func clean() {
 	os.Args = nil
 	os.Clearenv()
 }
+
+// storageEchoProvider returns a property read from the configuration storage
+// handed to Load.
+type storageEchoProvider struct{}
+
+func (storageEchoProvider) Load(_ context.Context, _ bool, _ string, storage flatten.Storage) (map[string]string, error) {
+	v, _ := storage.Value("spring.remote.server")
+	return map[string]string{"remote.value": v}, nil
+}
+
+func (storageEchoProvider) Close() {}
+
+var registerStorageEcho sync.Once
 
 func TestAppConfig(t *testing.T) {
 	clean()
@@ -237,6 +252,28 @@ func TestAppConfig(t *testing.T) {
 		assert.That(t, config.DbHost).Equal("imported-host")
 		assert.That(t, config.DbPort).Equal("3306")
 		assert.That(t, config.DbUser).Equal("admin")
+	})
+
+	t.Run("import provider receives loaded properties", func(t *testing.T) {
+		t.Cleanup(clean)
+		registerStorageEcho.Do(func() {
+			conf.RegisterProvider("storage-echo-test", storageEchoProvider{})
+		})
+		tmpDir := t.TempDir()
+		appProps := tmpDir + "/app.properties"
+		err := os.WriteFile(appProps, []byte("spring.remote.server=127.0.0.1:8848\nspring.config.import=storage-echo-test:x"), 0644)
+		assert.That(t, err).Nil()
+
+		_ = os.Setenv("GS_SPRING_APP_CONFIG_DIR", tmpDir)
+		p, err := NewAppConfig().Refresh(context.Background())
+		assert.That(t, err).Nil()
+
+		var config struct {
+			Remote string `value:"${remote.value}"`
+		}
+		err = conf.Bind(p, &config)
+		assert.That(t, err).Nil()
+		assert.That(t, config.Remote).Equal("127.0.0.1:8848")
 	})
 
 	t.Run("import file not exist", func(t *testing.T) {

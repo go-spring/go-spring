@@ -45,7 +45,7 @@ func init() {
 type apiServer struct{}
 
 func (apiServer) Build(ctx context.Context, name string, config StarterGRPCServer.Config,
-	runtime *inbound.Runtime) (*StarterGRPCServer.Instance, error) {
+	_ *inbound.Runtime) (*StarterGRPCServer.Instance, error) {
 	s, err := StarterGRPCServer.NewInstance(config)
 	if err != nil {
 		return nil, err

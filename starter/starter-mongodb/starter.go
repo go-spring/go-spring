@@ -56,7 +56,7 @@ func init() {
 			// is no family-wide fallback) and resolved against the center's
 			// discovery directory. The runtime is the family's sole injection
 			// point (see the per-arg note below).
-			r.Provide(newClient,
+			r.Provide(newClient, gs.IndexArg(0, gs.ContextArg()),
 				gs.IndexArg(1, gs.ValueArg(c)),
 				// The runtime is the family's sole injection point: it hands
 				// out the resilience/fault/loadbalance authorities.
@@ -97,16 +97,15 @@ func init() {
 // runtime is the bundle the container injects — the family's sole injection
 // point. The resilience executor is read from it; its loadbalance authority
 // additionally binds the dial-time pick chain this constructor builds.
-func newClient(ctx *gs.ContextProvider, c Config, runtime *outbound.Runtime) (*Client, error) {
+func newClient(ctx context.Context, c Config, runtime *outbound.Runtime) (*Client, error) {
 	displayURI := netutil.RedactURL(c.URI)
-	log.Debug(ctx.Context, log.TagAppDef, "creating mongodb client", func() []log.Field {
+	log.Debug(ctx, log.TagAppDef, "creating mongodb client", func() []log.Field {
 		return []log.Field{
 			log.String("uri", displayURI),
 			log.String("service_name", c.ServiceName),
 		}
 	})
 
-	// Resolve the entry's ${discovery} label against the center's directory. The
 	opts := options.Client().ApplyURI(c.URI)
 	if c.ConnectTimeout > 0 {
 		opts.SetConnectTimeout(c.ConnectTimeout)
@@ -131,7 +130,7 @@ func newClient(ctx *gs.ContextProvider, c Config, runtime *outbound.Runtime) (*C
 	}
 	tlsCfg, err := c.TLS.BuildClient()
 	if err != nil {
-		log.Error(ctx.Context, log.TagAppDef, err, "mongodb: build TLS failed",
+		log.Error(ctx, log.TagAppDef, err, "mongodb: build TLS failed",
 			log.String("uri", displayURI),
 			log.String("service_name", c.ServiceName))
 		return nil, errutil.Explain(err, "mongodb: build TLS")
@@ -145,9 +144,9 @@ func newClient(ctx *gs.ContextProvider, c Config, runtime *outbound.Runtime) (*C
 	var baseDial dialFunc
 	var chain *loadbalance.Chain
 	if runtime.UsesDiscovery(c.ServiceName) {
-		chain, err = newPickChain(ctx.Context, c, runtime)
+		chain, err = newPickChain(ctx, c, runtime)
 		if err != nil {
-			log.Error(ctx.Context, log.TagAppDef, err, "mongodb: build discovery resolver failed",
+			log.Error(ctx, log.TagAppDef, err, "mongodb: build discovery resolver failed",
 				log.String("uri", displayURI),
 				log.String("service_name", c.ServiceName))
 			return nil, err
@@ -179,7 +178,7 @@ func newClient(ctx *gs.ContextProvider, c Config, runtime *outbound.Runtime) (*C
 	raw, err := mongo.Connect(opts)
 	if err != nil {
 		err = netutil.RedactURLInError(err, c.URI)
-		log.Error(ctx.Context, log.TagAppDef, err, "mongodb: connect failed",
+		log.Error(ctx, log.TagAppDef, err, "mongodb: connect failed",
 			log.String("uri", displayURI),
 			log.String("service_name", c.ServiceName))
 		return nil, errutil.Explain(err, "mongodb: create client")
@@ -197,18 +196,18 @@ func newClient(ctx *gs.ContextProvider, c Config, runtime *outbound.Runtime) (*C
 	// Off by default (c.Ping): a server that is not up yet must not block
 	// startup, so this runs only when explicitly requested.
 	if c.Ping {
-		pingCtx, cancel := context.WithTimeout(ctx.Context, c.PingTimeout)
+		pingCtx, cancel := context.WithTimeout(ctx, c.PingTimeout)
 		defer cancel()
 		if err := HealthCheck(pingCtx, w); err != nil {
 			err = netutil.RedactURLInError(err, c.URI)
-			log.Error(ctx.Context, log.TagAppDef, err, "mongodb: ping failed",
+			log.Error(ctx, log.TagAppDef, err, "mongodb: ping failed",
 				log.String("uri", displayURI),
 				log.String("service_name", c.ServiceName))
 			_ = w.Destroy()
 			return nil, errutil.Explain(err, "mongodb: ping %s", displayURI)
 		}
 	}
-	log.Info(ctx.Context, log.TagAppDef, "init mongodb client success",
+	log.Info(ctx, log.TagAppDef, "init mongodb client success",
 		log.String("uri", displayURI),
 		log.String("service_name", c.ServiceName))
 	return w, nil

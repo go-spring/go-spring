@@ -106,26 +106,33 @@ Consul 还是内存实现，行为一致。刻意不复用 etcd/consul 原生选
 行为可推理。
 
 ```go
-elect := lock.NewElection(lock.ElectionConfig{
-    Locker: locker,
-    Key:    "leaders/reporter",
-    TTL:    15 * time.Second,
-    OnStartedLeading: func(ctx context.Context) {
-        // leader 工作；丢失领导权时 ctx 被取消——请响应它并及时返回
-        <-ctx.Done()
-    },
-    OnStoppedLeading: func() { /* 清理 */ },
-})
-
-// 阻塞直到 ctx 结束；放到后台 goroutine / 注册为 Runner
-err := elect.Run(ctx)
+// 把选举声明为容器托管的 bean：Runner 在启动期开始竞选，destroy 钩子等待
+// 关机时锁被释放。
+gs.Provide(func(l lock.Locker) (*lock.ElectionRunner, error) {
+    return lock.NewElectionRunner(lock.ElectionConfig{
+        Locker: l,
+        Key:    "leaders/reporter",
+        TTL:    15 * time.Second,
+        OnStartedLeading: func(ctx context.Context) {
+            // leader 工作；丢失领导权时 ctx 被取消——请响应它并及时返回
+            <-ctx.Done()
+        },
+        OnStoppedLeading: func() { /* 清理 */ },
+    })
+}).As[gs.Runner]().Destroy((*lock.ElectionRunner).Stop)
 ```
 
+- `ElectionRunner.Run` 在独立 goroutine 上启动阻塞的 `Election.Run` 循环并立即
+  返回，因此竞选在启动期开始而不阻塞启动；`Stop` 等循环返回，保证退出前领导期
+  工作已停下、锁已释放。让权由应用 context 被取消驱动；回调是通知，`IsLeader()`
+  是瞬时查询。
+- 不在容器里（测试、一次性工具）时，直接调 `NewElection`，在自己的 goroutine
+  上跑它的 `Run(ctx)`。
 - `IsLeader()` 报告当前是否为 leader。
 - 丢失租约时：先取消任期 ctx，再等 `OnStartedLeading` 返回，然后解锁——顺序固定——
   之后重新竞选。`RetryInterval` 同时决定 follower 重新竞选的节奏。
-- `NewElection` 在缺少 `Locker`/`Key` 时返回 error：配置错误的选举永远选不出
-  leader，直接快速失败。
+- `NewElection` 与 `NewElectionRunner` 在缺少 `Locker`/`Key` 时返回 error：配置
+  错误的选举永远选不出 leader，直接快速失败。
 
 ## 后端
 
@@ -215,4 +222,5 @@ cd cloud/lock/examples/basic && go run .
 它按真实应用的形态接线：locker 由配置（"spring.lock.demo" + `backend=memory`）经
 starter-lock-memory 注入，业务代码只注入 `lock.Locker`、不知道后端是谁——把
 blank import 换成任一后端 starter，同一份代码就跑在 Redis/etcd 上。演示覆盖受保护
-临界区、竞争时 TryAcquire 跳过、一次 leader 任期交接，跑完自动退出。
+临界区、竞争时 TryAcquire 跳过、一个容器托管的选主 bean 成为 leader，随后经优雅
+关机退出。

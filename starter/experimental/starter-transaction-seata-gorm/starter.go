@@ -88,9 +88,9 @@ func init() {
 		// needed.
 		return conf.BindEach(p, "${spring.transaction.seata.datasource}", func(name string, c Config) error {
 			beanName := "seata." + name
-			r.Provide(func(ctx *gs.ContextProvider, runtime *outbound.Runtime, client *seataclient.Client) (*gormcore.DB, error) {
-				return newDB(ctx.Context, c, runtime, client)
-			}).Name(beanName).Destroy((*gormcore.DB).Destroy)
+			r.Provide(func(ctx context.Context, runtime *outbound.Runtime, client *seataclient.Client) (*gormcore.DB, error) {
+				return newDB(ctx, c, runtime, client)
+			}, gs.ContextArg()).Name(beanName).Destroy((*gormcore.DB).Destroy)
 
 			if c.Health {
 				r.Provide(func(w *gormcore.DB) *health.Indicator {
@@ -105,7 +105,7 @@ func init() {
 // newDB assembles the governed client for one entry: the seata-at-mysql
 // driver under a gorm mysql dialector, the entry's pool, and the retry guard
 // that keeps a statement inside a global transaction to one attempt. The
-// The Client parameter is injected for ordering — the seata client's sql.Init
+// Client parameter is injected for ordering — the seata client's sql.Init
 // registers the driver before the datasource opens — and is not called.
 func newDB(ctx context.Context, c Config, runtime *outbound.Runtime, _ *seataclient.Client) (*gormcore.DB, error) {
 	log.Debug(ctx, log.TagAppDef, "creating seata at gorm client", func() []log.Field {

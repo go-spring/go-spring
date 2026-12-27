@@ -14,10 +14,11 @@
  * limitations under the License.
  */
 
-// Command example runs a minimal go-spring service blank-importing
+// Command example runs a minimal go-spring service importing
 // starter-luohua: luohua provides the company SSO validator, error catalog and
-// log baseline, and the app wires routes on top exactly as with any starter.
-// The app self-asserts its routes over HTTP and exits non-zero on failure.
+// span-attribute baseline, and the app wires routes on top exactly as with any
+// starter. The app self-asserts its routes over HTTP and exits non-zero on
+// failure.
 package main
 
 import (
@@ -44,32 +45,30 @@ type Controller struct {
 	Messages  i18n.MessageSource       `autowire:""`
 }
 
-func (c *Controller) Router() func(e *gin.Engine) {
-	return func(e *gin.Engine) {
-		// Open endpoint: mint a luohua token for the demo.
-		e.GET("/token", func(ctx *gin.Context) {
-			tok, err := c.SSO.Issue("demo-user", "acme", []string{StarterLuohua.AuthorityOrdersRead}, time.Hour)
-			if err != nil {
-				ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
-				return
-			}
-			ctx.JSON(http.StatusOK, gin.H{"token": tok})
-		})
+func (c *Controller) Router(e *gin.Engine) {
+	// Open endpoint: mint a luohua token for the demo.
+	e.GET("/token", func(ctx *gin.Context) {
+		tok, err := c.SSO.Issue("demo-user", "acme", []string{StarterLuohua.AuthorityOrdersRead}, time.Hour)
+		if err != nil {
+			ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+			return
+		}
+		ctx.JSON(http.StatusOK, gin.H{"token": tok})
+	})
 
-		// Protected group: luohua's validator behind the example's own gin
-		// security adapter (security_gin.go).
-		auth := e.Group("/api", ginAuthenticate(c.Validator, true),
-			ginAuthorize(StarterLuohua.AuthorityOrdersRead))
-		auth.GET("/orders", func(ctx *gin.Context) {
-			id, _ := security.FromContext(ctx.Request.Context())
-			subject := ""
-			if id != nil {
-				subject = id.Principal.Subject
-			}
-			msg, _ := c.Messages.Message(ctx.Request.Context(), "luohua.orders.denied")
-			ctx.JSON(http.StatusOK, gin.H{"subject": subject, "note": msg})
-		})
-	}
+	// Protected group: luohua's validator behind the example's own gin
+	// security adapter (security_gin.go).
+	auth := e.Group("/api", ginAuthenticate(c.Validator, true),
+		ginAuthorize(StarterLuohua.AuthorityOrdersRead))
+	auth.GET("/orders", func(ctx *gin.Context) {
+		id, _ := security.FromContext(ctx.Request.Context())
+		subject := ""
+		if id != nil {
+			subject = id.Principal.Subject
+		}
+		msg, _ := c.Messages.Message(ctx.Request.Context(), "luohua.orders.denied")
+		ctx.JSON(http.StatusOK, gin.H{"subject": subject, "note": msg})
+	})
 }
 
 func init() {

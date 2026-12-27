@@ -1,7 +1,7 @@
 # at
 [English](README.md) | [中文](README_CN.md)
 
-`at` is the zero-dependency abstraction for AT (Automatic Transaction) — the
+`at` is the abstraction for AT (Automatic Transaction) — the
 Go-idiomatic equivalent of Seata AT. Unlike Saga or TCC, business code writes
 only the forward SQL; a resource-side interceptor captures a before-image for
 each statement, and rollback restores rows from those images automatically.
@@ -15,8 +15,8 @@ each statement, and rollback restores rows from those images automatically.
 - `GlobalLock` interface + bundled `MemoryGlobalLock` for write-write isolation
   (`ErrLockConflict` on conflict); a distributed deployment supplies a shared
   backend.
-- `Observer` seam for otel spans (nil disables observation).
-- `RetryPolicy = resilience.Policy` alias for second-phase retries.
+- Standard OTel spans per branch phase (via the parent package's span helpers).
+- `Retry = resilience.Retry` alias for second-phase retries.
 - `GlobalAT(coord)` decorator — the AT `@GlobalTransactional` equivalent; no
   per-method registry needed.
 

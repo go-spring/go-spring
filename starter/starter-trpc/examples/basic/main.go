@@ -56,7 +56,7 @@ type apiServer struct {
 	hits *Counter
 }
 
-func (d *apiServer) Build(ctx context.Context, name string, config StarterTRPC.Config, runtime *inbound.Runtime) (*StarterTRPC.Instance, error) {
+func (d *apiServer) Build(ctx context.Context, name string, config StarterTRPC.Config, _ *inbound.Runtime) (*StarterTRPC.Instance, error) {
 	s, err := StarterTRPC.NewInstance()
 	if err != nil {
 		return nil, err

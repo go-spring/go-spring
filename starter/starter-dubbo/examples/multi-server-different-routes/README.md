@@ -27,8 +27,8 @@ spring.dubbo.server.dubbo.protocol=dubbo
 ```
 
 ```go
-gs.Provide(func(asm *StarterDubbo.Assembly) StarterDubbo.Server { return &triServer{asm} }).Name("tri")
-gs.Provide(func(asm *StarterDubbo.Assembly) StarterDubbo.Server { return &dubboServer{asm} }).Name("dubbo")
+gs.Provide(func(asm *StarterDubbo.Assembly) StarterDubbo.Server { return &triServer{asm: asm} }).Name("tri")
+gs.Provide(func(asm *StarterDubbo.Assembly) StarterDubbo.Server { return &dubboServer{asm: asm} }).Name("dubbo")
 ```
 
 A `Server` bean never branches on the `name` it is handed (`scripts/check-driver-name.sh`

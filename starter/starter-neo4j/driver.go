@@ -119,12 +119,12 @@ func (DefaultDriver) CreateClient(ctx context.Context, name string, config Confi
 		}
 	}
 
-	auth := neo4j.NoAuth()
+	creds := neo4j.NoAuth()
 	if config.Username != "" {
-		auth = neo4j.BasicAuth(config.Username, config.Password, config.Realm)
+		creds = neo4j.BasicAuth(config.Username, config.Password, config.Realm)
 	}
 	var tlsErr error
-	client, err := neo4j.NewDriverWithContext(config.URI, auth, func(conf *neo4j.Config) {
+	client, err := neo4j.NewDriverWithContext(config.URI, creds, func(conf *neo4j.Config) {
 		conf.MaxConnectionPoolSize = config.MaxConnectionPoolSize
 		conf.MaxConnectionLifetime = config.MaxConnectionLifetime
 		// The three legs below are NOT configurable: the driver's defaults,

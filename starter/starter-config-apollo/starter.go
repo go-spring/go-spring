@@ -136,24 +136,19 @@ type configSource struct {
 	format    string
 }
 
-// redactSource masks credentials in a source string so the
-// remainder is safe to print. Everything user-visible — parse errors, log
-// fields — must carry the redacted form; the raw form never reaches output.
-func redactSource(source string) string { return netutil.RedactURL(source) }
-
 // parseSource parses a source of the form
 // <host>:<port>/<namespace>?appId=..&cluster=..&secret=..&format=..
 func parseSource(source string) (configSource, error) {
 	u, err := url.Parse("apollo://" + source)
 	if err != nil {
-		return configSource{}, errutil.Explain(netutil.RedactURLInError(err, "apollo://"+source), "invalid apollo source %q", redactSource(source))
+		return configSource{}, errutil.Explain(netutil.RedactURLInError(err, "apollo://"+source), "invalid apollo source %q", netutil.RedactURL(source))
 	}
 	if u.Host == "" {
-		return configSource{}, errutil.Explain(nil, "missing apollo server address in %q", redactSource(source))
+		return configSource{}, errutil.Explain(nil, "missing apollo server address in %q", netutil.RedactURL(source))
 	}
 	ns := strings.TrimPrefix(u.Path, "/")
 	if ns == "" {
-		return configSource{}, errutil.Explain(nil, "missing namespace in %q", redactSource(source))
+		return configSource{}, errutil.Explain(nil, "missing namespace in %q", netutil.RedactURL(source))
 	}
 	q := u.Query()
 	cs := configSource{
@@ -165,7 +160,7 @@ func parseSource(source string) (configSource, error) {
 		format:    q.Get("format"),
 	}
 	if cs.appID == "" {
-		return configSource{}, errutil.Explain(nil, "missing appId in %q", redactSource(source))
+		return configSource{}, errutil.Explain(nil, "missing appId in %q", netutil.RedactURL(source))
 	}
 	if cs.cluster == "" {
 		cs.cluster = "default"
@@ -226,8 +221,8 @@ func (c *apolloCtrl) clientFor(ctx context.Context, cs configSource) (apolloClie
 // Load implements conf/provider.Provider. It fetches the namespace content,
 // parses it according to the declared format, and installs a change listener
 // that triggers an application property refresh.
-func (c *apolloCtrl) Load(ctx context.Context, optional bool, source string) (map[string]string, error) {
-	display := redactSource(source)
+func (c *apolloCtrl) Load(ctx context.Context, optional bool, source string, _ flatten.Storage) (map[string]string, error) {
+	display := netutil.RedactURL(source)
 	cs, err := parseSource(source)
 	if err != nil {
 		c.tracker.Record(display, "", err)
@@ -353,7 +348,7 @@ type apolloListener struct {
 }
 
 func (l *apolloListener) OnChange(ev *agstorage.ChangeEvent) {
-	if l.ctx != nil && l.ctx.Err() != nil {
+	if l.ctx.Err() != nil {
 		return
 	}
 	// agollo hands the listener no change revision, so the namespace is the

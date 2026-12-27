@@ -100,6 +100,14 @@ services:
 Documents carry no capability prefix: the dataId in the `data-id` table already
 identifies the root, so the document's content is that root's own config.
 
+`consistent_hash` and `zone-aware` read their routing input from the caller, not
+from this document: the application binds `chain.WithOptions(ctx,
+chain.Options{HashKey: k})` for affinity or `chain.Options{Zone: z}` for locality
+before the call, and the load-balancing executor reads it on each round. A
+starter never derives a key on the caller's behalf. Without a bound key
+`consistent_hash` falls back to round-robin, and without a zone `zone-aware`
+passes through to the underlying strategy.
+
 ### 4. Run
 
 The initial `GetConfig` seeds each snapshot at startup. An explicitly

@@ -75,7 +75,7 @@ var cacheKey = cacheKeyType{}
 
 // getCache retrieves the Cache attached to the given context, if any.
 func getCache(ctx context.Context) (*Cache, bool) {
-	cache, ok := ctx.Value(&cacheKey).(*Cache)
+	cache, ok := ctx.Value(cacheKey).(*Cache)
 	return cache, ok
 }
 
@@ -132,7 +132,7 @@ func Init(ctx context.Context) (_ context.Context, cancel func()) {
 		return ctx, func() {}
 	}
 	m := &Cache{values: make(map[any]any)}
-	return context.WithValue(ctx, &cacheKey, m), m.Clear
+	return context.WithValue(ctx, cacheKey, m), m.Clear
 }
 
 // TypedKey represents a strongly typed cache key.

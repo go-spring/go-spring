@@ -23,7 +23,7 @@ type KitexGrpcOrderController struct {
 // and maps the result back to a Kitex OrderResp.
 func (c *KitexGrpcOrderController) CreateOrder(ctx context.Context, req *svc.CreateOrderReq) (*svc.OrderResp, error) {
 	resp := &svc.OrderResp{}
-	o, err := c.OrderService.CreateOrder(converter.FromKitexGrpcCreateOrderReq(req))
+	o, err := c.OrderService.CreateOrder(ctx, converter.FromKitexGrpcCreateOrderReq(req))
 	if err != nil {
 		resp.Code = 1
 		resp.Message = err.Error()
@@ -36,7 +36,7 @@ func (c *KitexGrpcOrderController) CreateOrder(ctx context.Context, req *svc.Cre
 // PayOrder handles the payment request for an order.
 func (c *KitexGrpcOrderController) PayOrder(ctx context.Context, req *svc.PayOrderReq) (*svc.OrderResp, error) {
 	resp := &svc.OrderResp{}
-	o, err := c.OrderService.PayOrder(req.ID)
+	o, err := c.OrderService.PayOrder(ctx, req.ID)
 	if err != nil {
 		resp.Code = 1
 		resp.Message = err.Error()
@@ -49,7 +49,7 @@ func (c *KitexGrpcOrderController) PayOrder(ctx context.Context, req *svc.PayOrd
 // ShipOrder handles the shipment request for an order.
 func (c *KitexGrpcOrderController) ShipOrder(ctx context.Context, req *svc.ShipOrderReq) (*svc.OrderResp, error) {
 	resp := &svc.OrderResp{}
-	o, err := c.OrderService.ShipOrder(req.ID)
+	o, err := c.OrderService.ShipOrder(ctx, req.ID)
 	if err != nil {
 		resp.Code = 1
 		resp.Message = err.Error()

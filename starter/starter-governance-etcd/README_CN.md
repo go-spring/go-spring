@@ -81,6 +81,11 @@ services:
 
 文档不带能力前缀：`key` 表里的地址已经标识了根，文档内容就是该根自己的配置。
 
+`consistent_hash` 与 `zone-aware` 的路由输入来自调用方而不是这份文档：应用在调用前用
+`chain.WithOptions(ctx, chain.Options{HashKey: k})` 绑定亲和 key、或用 `chain.Options{Zone: z}`
+绑定 zone，负载均衡 executor 每轮读取它。starter 不会替调用方派生 key。没有绑 key 时
+`consistent_hash` 退化为 round_robin，没有绑 zone 时 `zone-aware` 直通给底层策略。
+
 ### 4. 运行
 
 启动时每个根各做一次初始 `Get` 填充快照。显式配置的 key 必须存在——缺失或无法解析的文档会让启动失败；

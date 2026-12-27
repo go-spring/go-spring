@@ -56,8 +56,7 @@ func (d *apiServer) Build(ctx context.Context, name string, config StarterHTTPSe
 	if err != nil {
 		return nil, err
 	}
-	hmac, remote, oidc, opaque := d.hmac, d.remote, d.oidc, d.opaque
-	for name, v := range map[string]security.TokenValidator{"hmac": hmac, "remote": remote, "oidc": oidc, "opaque": opaque} {
+	for name, v := range map[string]security.TokenValidator{"hmac": d.hmac, "remote": d.remote, "oidc": d.oidc, "opaque": d.opaque} {
 		sub := http.NewServeMux()
 		// /<entry>/me echoes the authenticated subject — reaching it means
 		// the bearer token already verified in the Authenticate middleware.

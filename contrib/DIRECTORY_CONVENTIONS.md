@@ -12,8 +12,6 @@ one single-process, self-asserting example per capability under
 thrift, protobuf and generic examples; go-zero has rest, websocket and zrpc) —
 and `contrib/` keeps only what is not a framework tour:
 
-- **discovery/** — a provider-registration tour across registry backends,
-  exercised with kitex IDL.
 - **conformance/** — two-process e2e probes against Go-Spring's own adapters,
   plus the cross-starter contract tests under `conformance/starters`.
 
@@ -28,25 +26,25 @@ Triple app against four MTL backend stacks) merged into
 `starter-dubbo/examples/observability-stack`, whose `stacks/` now holds the
 alternative backends; `observability-gorm/` (starter-otel + starter-gorm-mysql,
 asserting GORM db spans and operation metrics) folded into the `otel` profile of
-`starter-gorm-mysql/examples/basic/discovery.go`. `trpc-go/` had been extracted whole into
+`starter-gorm-mysql/examples/basic/discovery.go`; `discovery/consul` folded
+into `starter-kitex/examples/naming-consul` (its protobuf dual-transport note
+moved to that example's README) and was deleted. `trpc-go/` had been extracted whole into
 `starter/starter-trpc` earlier.
 
 ## 1. Grouping
 
 ```
 contrib/
-├── discovery/              # grouped by registry backend
-│   └── <backend>/          # consul
 └── conformance/            # two-process e2e probes (discovery, e2e-http) + starter contract tests
 ```
 
 ## 2. Project layout (a two-process project)
 
-`discovery/<backend>` follows the consumer/provider layout below; `conformance`
-has no per-project split but the same `conf/app.properties` + `check.sh` shape.
+`conformance` projects follow the consumer/provider layout below, with the same
+`conf/app.properties` + `check.sh` shape.
 
 ```
-contrib/discovery/<backend>/
+contrib/<theme>/<project>/
 ├── README.md               # English (canonical)
 ├── README_CN.md            # Chinese translation
 ├── .gitignore              # optional
@@ -72,7 +70,8 @@ contrib/discovery/<backend>/
 ### Standard files
 
 - `README.md` + `README_CN.md` — every project ships both; English is canonical.
-- `provider/main.go` & `consumer/main.go` — entrypoints, both driven by `gs.Run()`.
+- `provider/main.go` & `consumer/main.go` — entrypoints. Long-lived providers call
+  `gs.Run()`; short-lived probes drive their assertion through `smoke.Run()`.
 - `provider/conf/app.properties` & `consumer/conf/app.properties` — config lives
   in properties, not hard-coded in `main()`. Server vs client role is set here.
 - `scripts/smoke-test.sh` — the standard smoke test name across all projects.
@@ -81,17 +80,12 @@ contrib/discovery/<backend>/
 
 ## 3. Naming conventions
 
-- **Module path**: `go-spring.org/<theme>/<variant>` (e.g.
-  `go-spring.org/discovery/consul`, `go-spring.org/observability`).
+- **Module path**: `go-spring.org/<theme>/<variant>` (or a single
+  `go-spring.org/<theme>` module).
 - **Smoke test**: always `scripts/smoke-test.sh`.
 - **Codegen script**: `gen.sh`, normally under `idl/`.
 
-## 4. Deviations by design
-
-- **discovery/** — grouped by backend rather than protocol; uses kitex IDL
-  (`idl/echo/...`) with hand-wired `provider/server.go`.
-
-## 5. What NOT to add
+## 4. What NOT to add
 
 contrib projects exist only for **smoke testing + integration demonstration**.
 Do not add deployment scaffolding (`build.sh`, `bootstrap.sh`, extra `script/`

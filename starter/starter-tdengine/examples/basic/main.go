@@ -32,8 +32,7 @@ type Service struct {
 }
 
 func main() {
-	// Here `s` is not referenced by any other object,
-	// so we need to register it as a root object.
+	// Register the service as a root object so the container injects it.
 	gs.Provide(&Service{}).As[gs.Rooter]()
 
 	smoke.Run(runTest)

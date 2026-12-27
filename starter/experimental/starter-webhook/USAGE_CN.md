@@ -138,10 +138,8 @@ import starter-webhook
 
 gs.Run()
   ├─ 配置绑定：conf.BindEach("${spring.webhook}") → spring.webhook.<name>.* → Config
-  │   （每个条目；value tag，url 经 expr 必填）
+  │   （每个条目；value tag，url 与 channel 经 expr 校验）
   ├─ newNotifier：
-  │    ├─ 用空 Notification 干跑一次 buildPayload——校验 channel 取值、
-  │    │   （dingtalk/feishu）签名可用性，全程无网络请求
   │    ├─ obs := observability.NewOperationObserver("webhook",
   │    │      label.ServiceLabel("webhook", c.Channel, name)) ——本 starter 自带的
   │    │      发射器；不注入治理中心（投递没有 executor 接缝）
@@ -198,11 +196,11 @@ span 都会被度量——没有调用侧需要记得的括号。starter 不再�
 把错误返回给调用方。⚠ DingTalk/Feishu 有些失败以 HTTP 200 + 错误 body 返回——
 `post` 只检查状态码，这类响应当作成功（见 §6 嫌疑）。
 
-### 2.3 启动干跑能拦住什么（拦不住什么）
+### 2.3 启动期校验能拦住什么（拦不住什么）
 
-`newNotifier` 在装配前用空 Notification 构建一次 payload。这能校验 channel 枚举与
-secret 参与签名的可用性——全程无网络。它拦不住错误 URL、过期 access token、错误
-secret（签名会被计算，但接收方不校验）。这些都在首次 Send 时暴露。
+`Config` 在绑定期通过 `expr` 标签校验 `url`（非空）与 `channel`（枚举），早于
+`newNotifier` 执行。它拦不住错误 URL 格式、过期 access token、错误 secret（签名会被
+计算，但接收方不校验）。这些都在首次 Send 时暴露。
 
 ---
 
@@ -216,7 +214,7 @@ wrapper-field tag）。前缀即实现名，因此每个条目都是一个实例
 | Key | 类型 | 默认值 | 行为 / 联动 | 配错后果 |
 |-----|------|--------|-------------|----------|
 | `url` | string | — | **必填**（`expr:"$ != ''"`）。POST 目标；dingtalk 通常带 `access_token` query。 | 缺失/为空 → 绑定期校验报错。格式错 → 首次 Send 报 `webhook: invalid url`。 |
-| `channel` | string | generic | `generic`\|`dingtalk`\|`feishu`\|`wecom`\|`slack`；决定 payload 构建器、签名方案，以及 resilience 标签第三段。 | 未知值 → 启动期经干跑 buildPayload 报错（报错文案见 §2.2）。 |
+| `channel` | string | generic | `generic`\|`dingtalk`\|`feishu`\|`wecom`\|`slack`；决定 payload 构建器、签名方案，以及 resilience 标签第三段。 | 未知值 → 绑定期校验报错（expr）。 |
 | `secret` | string | — | DingTalk 加签（SEC...）或 Feishu 签名密钥；generic/wecom/slack **忽略**。 | ⚠ 配在错误渠道被静默忽略——未签名消息在 Send 时被接收方拒绝。 |
 | `timeout` | duration | 5s | 约束一次 POST（`http.Client.Timeout`）。 | 过小 → 慢平台出现客户端超时；executor（按治理策略）可能重试放大负载。 |
 
@@ -265,8 +263,8 @@ starter 自身没有可热切换的东西；配好治理规则源后，改规则
 
 examples/basic/ 的 generic receiver 也能当 slack/wecom/feishu 的 payload 检查器：切换
 `channel` 后 Send，对照 §2.2 的构建器断言收到的 JSON 形状（feishu/wecom 的
-`msg_type`/`content`，slack 的 `text`）。未知 channel 取值必须在启动期失败——
-那正是干跑在工作。
+`msg_type`/`content`，slack 的 `text`）。未知 channel 取值会在启动期经
+`Config.Channel` 的 expr 校验失败。
 
 ---
 
@@ -274,7 +272,7 @@ examples/basic/ 的 generic receiver 也能当 slack/wecom/feishu 的 payload �
 
 | 症状 | 可能原因 | 处置 |
 |------|----------|------|
-| 启动中止 "unknown channel" | `channel` 拼写错误 | generic/dingtalk/feishu/wecom/slack 之一。 |
+| 启动中止：`channel` 绑定期校验报错 | `channel` 拼写错误 | generic/dingtalk/feishu/wecom/slack 之一。 |
 | 启动中止：url 绑定报错 | 缺 `spring.webhook.<name>.url` | 补上——expr tag 必填。 |
 | 首次 Send 报 "invalid url" | URL 格式错（空格、scheme 错等） | 设计上无启动网络探测；修 URL。 |
 | DingTalk 拒收：sign 不匹配 | secret 错误/轮换，或时钟偏移 >1 小时（签名内时间戳） | 重新复制加签 secret；校准主机时钟。 |
@@ -300,5 +298,4 @@ examples/basic/ 的 generic receiver 也能当 slack/wecom/feishu 的 payload �
   已知渠道解析 body，要么修正注释。
 - 新增：无内建 retry，尽管 webhook 是典型的 at-least-once 场景——retry 只存在于
   治理策略中，容易被漏配。
-- 新增：`plainText`（payload.go:129）发送路径未使用——死辅助函数，建议删除。
 

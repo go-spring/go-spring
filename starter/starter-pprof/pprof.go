@@ -92,7 +92,7 @@ func (s *SimplePProfServer) Stop(ctx context.Context) error { return s.svr.Shutd
 // registers the standard pprof handlers, wraps them with the configured
 // authentication guard, and warns when the endpoints would be reachable
 // off-host without any authentication.
-func NewSimplePProfServer(ctx *gs.ContextProvider, c Config) *SimplePProfServer {
+func NewSimplePProfServer(ctx context.Context, c Config) *SimplePProfServer {
 	mux := http.NewServeMux()
 
 	// Register pprof handlers
@@ -104,7 +104,7 @@ func NewSimplePProfServer(ctx *gs.ContextProvider, c Config) *SimplePProfServer 
 
 	guard := security.Guard{Token: c.Token, Username: c.Username, Password: c.Password}
 	if !guard.Enabled() && !netutil.IsLoopback(c.Address) {
-		log.Warn(ctx.Context, log.TagAppDef, "pprof server listening without authentication; set ${spring.pprof.token} or ${spring.pprof.username}/${spring.pprof.password}",
+		log.Warn(ctx, log.TagAppDef, "pprof server listening without authentication; set ${spring.pprof.token} or ${spring.pprof.username}/${spring.pprof.password}",
 			log.String("addr", c.Address))
 	}
 

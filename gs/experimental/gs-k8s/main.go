@@ -79,9 +79,11 @@ func main() {
 		case "--force":
 			force = true
 		case "--verbose":
-			// already consumed by peelVerbosity
+			verbosity++
 		default:
-			// skip unknown flags
+			if n, ok := parseVerboseFlag(args[i]); ok {
+				verbosity += n
+			}
 		}
 	}
 
@@ -213,8 +215,8 @@ func peelVerbosity(args []string) []string {
 		case a == "--verbose":
 			verbosity++
 		case strings.HasPrefix(a, "--verbose="):
-			n, err := strconv.Atoi(a[len("--verbose="):])
-			if err != nil {
+			n, ok := parseVerboseFlag(a)
+			if !ok {
 				return args[i:]
 			}
 			verbosity += n
@@ -225,4 +227,13 @@ func peelVerbosity(args []string) []string {
 		}
 	}
 	return args[i:]
+}
+
+// parseVerboseFlag parses --verbose=N and reports whether a is that form.
+func parseVerboseFlag(a string) (int, bool) {
+	n, err := strconv.Atoi(strings.TrimPrefix(a, "--verbose="))
+	if err != nil || !strings.HasPrefix(a, "--verbose=") {
+		return 0, false
+	}
+	return n, true
 }

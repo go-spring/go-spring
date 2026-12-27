@@ -47,14 +47,14 @@ var ctxKey ctxKeyType
 // GetRequestContext retrieves the RequestContext stored in ctx.
 // It returns nil if no RequestContext is present.
 func GetRequestContext(ctx context.Context) RequestContext {
-	rc, _ := ctx.Value(&ctxKey).(RequestContext)
+	rc, _ := ctx.Value(ctxKey).(RequestContext)
 	return rc
 }
 
 // WithRequestContext returns a new context derived from ctx
 // that carries the given RequestContext.
 func WithRequestContext(ctx context.Context, c RequestContext) context.Context {
-	return context.WithValue(ctx, &ctxKey, c)
+	return context.WithValue(ctx, ctxKey, c)
 }
 
 // SimpleContext is a minimal RequestContext implementation

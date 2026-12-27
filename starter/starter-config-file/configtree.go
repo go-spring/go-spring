@@ -26,6 +26,7 @@ import (
 	"go-spring.org/cloud/actuator/refresh"
 	"go-spring.org/log"
 	"go-spring.org/stdlib/errutil"
+	"go-spring.org/stdlib/flatten"
 )
 
 // configTreeCtrl is the "configtree" provider: a directory of scalar key
@@ -48,7 +49,7 @@ func (c *configTreeCtrl) Reports() []refresh.Report { return c.tracker.Reports()
 // keyed by its dotted relative path and valued by its trimmed raw content, and
 // installs a watcher on every directory in the tree so any change triggers an
 // application property refresh.
-func (c *configTreeCtrl) Load(ctx context.Context, optional bool, source string) (map[string]string, error) {
+func (c *configTreeCtrl) Load(ctx context.Context, optional bool, source string, _ flatten.Storage) (map[string]string, error) {
 	path := source
 	if path == "" {
 		err := errutil.Explain(nil, "configtree: missing path")

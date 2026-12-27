@@ -22,8 +22,8 @@ import (
 	"testing"
 
 	"go-spring.org/gs-mock/gsmock"
-	"go-spring.org/gs-mock/internal/assert"
 	"go-spring.org/stdlib/errutil"
+	"go-spring.org/stdlib/testing/assert"
 )
 
 type Request struct {
@@ -46,8 +46,8 @@ func TestFuncMock(t *testing.T) {
 	// Test case: Unmocked - should return default value
 	{
 		resp, err := Get(t.Context(), &Request{})
-		assert.Nil(t, err)
-		assert.Equal(t, resp.Message, "9:xxx")
+		assert.That(t, err).Nil()
+		assert.That(t, resp.Message).Equal("9:xxx")
 	}
 
 	// Test case: When && Return - should return mocked value when condition is met
@@ -62,8 +62,8 @@ func TestFuncMock(t *testing.T) {
 			})
 
 		resp, err := Get(ctx, &Request{Value: 5})
-		assert.Nil(t, err)
-		assert.Equal(t, resp.Message, "1:abc")
+		assert.That(t, err).Nil()
+		assert.That(t, resp.Message).Equal("1:abc")
 
 		gsmock.Func22(Get, r).
 			When(func(ctx context.Context, req *Request) bool {
@@ -74,12 +74,12 @@ func TestFuncMock(t *testing.T) {
 			})
 
 		resp, err = Get(ctx, &Request{Value: 10})
-		assert.Nil(t, err)
-		assert.Equal(t, resp.Message, "3:xyz")
+		assert.That(t, err).Nil()
+		assert.That(t, resp.Message).Equal("3:xyz")
 
 		resp, err = Get(ctx, &Request{Value: 15})
-		assert.Nil(t, err)
-		assert.Equal(t, resp.Message, "9:xxx")
+		assert.That(t, err).Nil()
+		assert.That(t, resp.Message).Equal("9:xxx")
 	}
 
 	// Test case: Handle - should handle all calls with the provided function
@@ -91,8 +91,8 @@ func TestFuncMock(t *testing.T) {
 			})
 
 		resp, err := Get(ctx, &Request{Value: 5})
-		assert.Nil(t, err)
-		assert.Equal(t, resp.Message, "6:xyz")
+		assert.That(t, err).Nil()
+		assert.That(t, resp.Message).Equal("6:xyz")
 	}
 
 	// Test case: Invalid Handle - should fall back to default implementation when handle is nil
@@ -101,8 +101,8 @@ func TestFuncMock(t *testing.T) {
 		gsmock.Func22(Get, r).Handle(nil)
 
 		resp, err := Get(ctx, &Request{})
-		assert.Nil(t, err)
-		assert.Equal(t, resp.Message, "9:xxx")
+		assert.That(t, err).Nil()
+		assert.That(t, resp.Message).Equal("9:xxx")
 	}
 
 	// Test case: Mock that returns an error
@@ -117,8 +117,8 @@ func TestFuncMock(t *testing.T) {
 			})
 
 		resp, err := Get(ctx, &Request{Value: 7})
-		assert.Equal(t, err, context.DeadlineExceeded)
-		assert.Nil(t, resp)
+		assert.That(t, err).Equal(context.DeadlineExceeded)
+		assert.That(t, resp).Nil()
 	}
 }
 
@@ -142,8 +142,8 @@ func TestMethodMock(t *testing.T) {
 	// Test case: Unmocked - should return default value
 	{
 		resp, err := c1.Get(t.Context(), &Request{})
-		assert.Nil(t, err)
-		assert.Equal(t, resp.Message, "9:xxx")
+		assert.That(t, err).Nil()
+		assert.That(t, resp.Message).Equal("9:xxx")
 	}
 
 	// Test case: When && Return - should return mocked value when condition is met
@@ -166,12 +166,12 @@ func TestMethodMock(t *testing.T) {
 			})
 
 		resp, err := c1.Get(ctx, &Request{Value: 5})
-		assert.Nil(t, err)
-		assert.Equal(t, resp.Message, "1:abc")
+		assert.That(t, err).Nil()
+		assert.That(t, resp.Message).Equal("1:abc")
 
 		resp, err = c2.Get(ctx, &Request{Value: 5})
-		assert.Nil(t, err)
-		assert.Equal(t, resp.Message, "3:xyz")
+		assert.That(t, err).Nil()
+		assert.That(t, resp.Message).Equal("3:xyz")
 	}
 
 	// Test case: Handle - should handle all calls with the provided function
@@ -183,8 +183,8 @@ func TestMethodMock(t *testing.T) {
 			})
 
 		resp, err := c1.Get(ctx, &Request{Value: 5})
-		assert.Nil(t, err)
-		assert.Equal(t, resp.Message, "6:xyz")
+		assert.That(t, err).Nil()
+		assert.That(t, resp.Message).Equal("6:xyz")
 	}
 
 	// Test case: Invalid Handle - should fall back to default implementation when handle is nil
@@ -193,8 +193,8 @@ func TestMethodMock(t *testing.T) {
 		gsmock.Func32((*Client).Get, r).Handle(nil)
 
 		resp, err := c1.Get(ctx, &Request{})
-		assert.Nil(t, err)
-		assert.Equal(t, resp.Message, "9:xxx")
+		assert.That(t, err).Nil()
+		assert.That(t, resp.Message).Equal("9:xxx")
 	}
 
 	// Test case: Method mock that returns an error
@@ -209,8 +209,8 @@ func TestMethodMock(t *testing.T) {
 			})
 
 		resp, err := c1.Get(ctx, &Request{Value: 5})
-		assert.Equal(t, err, context.Canceled)
-		assert.Nil(t, resp)
+		assert.That(t, err).Equal(context.Canceled)
+		assert.That(t, resp).Nil()
 	}
 }
 
@@ -269,12 +269,12 @@ func TestInterfaceMock(t *testing.T) {
 			})
 
 		resp, err := c.Query(&Request{Value: 5})
-		assert.Nil(t, err)
-		assert.Equal(t, resp.Message, "1:abc")
+		assert.That(t, err).Nil()
+		assert.That(t, resp.Message).Equal("1:abc")
 
 		resp, err = c.Query(&Request{Value: 10})
-		assert.Nil(t, err)
-		assert.Equal(t, resp.Message, "3:xyz")
+		assert.That(t, err).Nil()
+		assert.That(t, resp.Message).Equal("3:xyz")
 
 		assert.Panic(t, func() {
 			_, _ = c.Query(&Request{Value: 15})
@@ -290,8 +290,8 @@ func TestInterfaceMock(t *testing.T) {
 			})
 
 		resp, err := c.Query(&Request{Value: 5})
-		assert.Nil(t, err)
-		assert.Equal(t, resp.Message, "6:xyz")
+		assert.That(t, err).Nil()
+		assert.That(t, resp.Message).Equal("6:xyz")
 	}
 
 	// Test case: Invalid Handle - should panic when handle is nil and no other mock matches
@@ -383,7 +383,7 @@ func TestConcurrentDifferentManagers(t *testing.T) {
 				})
 
 			resp, err := c.Query(&Request{Value: k})
-			assert.Nil(t, err)
+			assert.That(t, err).Nil()
 			if resp == nil {
 				t.Errorf("Expected non-nil response for manager %d", k)
 			}

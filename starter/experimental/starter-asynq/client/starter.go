@@ -27,6 +27,7 @@ import (
 	"go-spring.org/spring/conf"
 	"go-spring.org/spring/gs"
 	"go-spring.org/spring/starter"
+	"go-spring.org/starter-asynq/common"
 	"go-spring.org/stdlib/flatten"
 )
 
@@ -58,7 +59,7 @@ func init() {
 			// unset → the single Driver bean (an error when more than one is
 			// registered — then name the one to use); set → that bean name, and
 			// naming a bean that does not exist fails loud.
-			r.Provide(newClient,
+			r.Provide(newClient, gs.IndexArg(0, gs.ContextArg()),
 				gs.IndexArg(1, gs.ValueArg(c)),
 				gs.IndexArg(2, gs.TagArg(c.Driver)),
 				// The runtime is the family's sole injection point: it hands
@@ -67,13 +68,18 @@ func init() {
 
 			// Health indicator sends Redis's own PING, unless disabled.
 			if c.Health {
-				r.Provide(func(ctx *gs.ContextProvider, d Driver) (*health.Indicator, error) {
-					connOpt, err := d.RedisConnOpt(ctx.Context, c)
+				r.Provide(func(ctx context.Context, d Driver) (*health.Indicator, error) {
+					connOpt, err := d.RedisConnOpt(ctx, c)
 					if err != nil {
 						return nil, err
 					}
-					return newHealth(name, connOpt), nil
-				}, gs.IndexArg(1, gs.TagArg(c.Driver))).Name("asynq-client:" + name)
+					return &health.Indicator{
+						Name: "asynq-client:" + name,
+						Probe: func(pctx context.Context) error {
+							return common.Ping(pctx, connOpt, name)
+						},
+					}, nil
+				}, gs.IndexArg(0, gs.ContextArg()), gs.IndexArg(1, gs.TagArg(c.Driver))).Name("asynq-client:" + name)
 			}
 			return nil
 		})
@@ -89,8 +95,8 @@ func init() {
 // The runtime is required: the container supplies it, and [NewClient] reads the
 // resilience authority and traffic convention off it — a runtime without them
 // fails at construction, never a graceful downgrade.
-func newClient(ctx *gs.ContextProvider, c Config, d Driver, runtime *outbound.Runtime) (*Client, error) {
-	connOpt, err := d.RedisConnOpt(ctx.Context, c)
+func newClient(ctx context.Context, c Config, d Driver, runtime *outbound.Runtime) (*Client, error) {
+	connOpt, err := d.RedisConnOpt(ctx, c)
 	if err != nil {
 		return nil, err
 	}

@@ -70,7 +70,7 @@ type Center = source.Root[Document]
 // given: the document's run id is the drill id of both directions.
 func NewCenter(ctx context.Context, client *clientfault.Manager, server *serverfault.Manager,
 	src source.Source[Document]) (*Center, error) {
-	return source.Arm(ctx, "fault", src, func(ctx context.Context, doc Document) error {
+	return source.Arm(ctx, "fault", src, func(_ context.Context, doc Document) error {
 		if doc.RunID != "" {
 			doc.Client.RunID = doc.RunID
 			doc.Server.RunID = doc.RunID

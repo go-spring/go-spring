@@ -49,9 +49,9 @@ spring.session.web.client=cache
 spring.session.web.key-prefix=myapp:session:
 ```
 
-`backend` and `client` are **required**. Booting without `backend` fails with
-`backend is required`; booting without `client` fails fast — the starter
-refuses to silently default to some arbitrary Redis instance.
+`backend` and `client` are **required** and validated by their `expr` tags at
+config binding; booting without `client` fails at startup — the starter refuses
+to silently default to some arbitrary Redis instance.
 
 ### 3. Inject the store and mount the session middleware
 

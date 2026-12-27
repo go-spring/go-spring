@@ -43,7 +43,7 @@ var global struct {
 }
 
 // LoggerInfo describes a configured logger and its effective level range,
-// as reported to operational tooling (e.g. an actuator "loggers" endpoint).
+// as reported to operational tooling.
 type LoggerInfo struct {
 	Name  string
 	Level string
@@ -70,6 +70,11 @@ func Loggers() []LoggerInfo {
 // RefreshConfig loads logging configuration from a flat map.
 // It first expands inline expressions, then converts the result
 // into a flatten.Storage and delegates to Refresh.
+//
+// A key ending in "!" holds an inline construction expression of the form
+// "Type { field = value }": the "!" is stripped and the expression is flattened
+// under that key ("<key>.type" plus the fields). Other keys pass through
+// unchanged; see [expr.Parse] for the expression grammar.
 func RefreshConfig(m map[string]string) error {
 	m, err := parseExpr(m)
 	if err != nil {

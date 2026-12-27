@@ -67,10 +67,10 @@ type Consumer struct {
 // newConsumer assembles one inbound instance: the push consumer (unstarted
 // until Run) via the optional Driver bean, then the inbound handle over the
 // connection's service label.
-func newConsumer(ctx *gs.ContextProvider, name string, c ConsumerConfig, d Driver,
+func newConsumer(ctx context.Context, name string, c ConsumerConfig, d Driver,
 	handler messaging.Handler, runtime *inbound.Runtime, mw messaging.Middleware) (*Consumer, error) {
 
-	pc, err := d.CreatePushConsumer(ctx.Context, name, c.ConnConfig, runtime,
+	pc, err := d.CreatePushConsumer(ctx, name, c.ConnConfig, runtime,
 		consumer.WithGroupName(c.Group))
 	if err != nil {
 		return nil, err
@@ -78,7 +78,7 @@ func newConsumer(ctx *gs.ContextProvider, name string, c ConsumerConfig, d Drive
 	// The startup probe belongs to the direction bean, not the driver: it runs
 	// only after the driver has returned the complete client. A failed probe
 	// closes the client the driver just created.
-	if err := common.Probe(ctx.Context, c.ConnConfig); err != nil {
+	if err := common.Probe(ctx, c.ConnConfig); err != nil {
 		_ = pc.Shutdown()
 		return nil, err
 	}

@@ -75,9 +75,6 @@ type Client struct {
 	// stack by construction without a per-call switch.
 	raw *minio.Client
 
-	// cfg is the connection config, retained for the resilience service label.
-	cfg Config
-
 	// dyn is the [DynamicTransport] the driver installed as the client's
 	// transport; [NewClient] swaps the declaration+resilience transport into it
 	// and [Client.Probe] routes around it. Never nil: a client whose transport
@@ -142,7 +139,6 @@ func NewClient(client *minio.Client, dyn *DynamicTransport, cfg Config, runtime 
 	}
 	c := &Client{
 		Client:       client,
-		cfg:          cfg,
 		dyn:          dyn,
 		serviceLabel: label.ServiceLabel("s3", cfg.Endpoint),
 	}
@@ -156,7 +152,7 @@ func NewClient(client *minio.Client, dyn *DynamicTransport, cfg Config, runtime 
 	}
 	c.exec = runtime.ExecutorFor("s3", c.serviceLabel, nil, cfg.TimeoutRetry)
 	c.prop = runtime.Traffic
-	c.transport = resilience.NewRoundTripper(dyn.Base(), c.exec, c.serviceLabel,
+	c.transport = resilience.NewRoundTripper(dyn.Base(), c.exec, c.serviceLabel, c.prop,
 		func(req *http.Request) chain.Operation {
 			return operation(req.Context(), c.prop, req.Method, req.URL.Path)
 		})

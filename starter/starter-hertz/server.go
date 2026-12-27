@@ -99,7 +99,7 @@ func (s *ServerStarter) Run(ctx context.Context, sig gs.ReadySignal) error {
 			log.String("name", s.name), log.String("addr", s.instance.Addr))
 		return errutil.Explain(err, "hertz: serve server %q", s.name)
 	}
-	log.Debug(ctx, serverTag, "hertz server stopped", nil)
+	log.Debug(ctx, serverTag, "hertz server stopped")
 	return nil
 }
 

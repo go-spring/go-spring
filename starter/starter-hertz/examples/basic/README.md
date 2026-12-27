@@ -3,7 +3,7 @@
 [English](README.md) | [中文](README_CN.md)
 
 The simplest shape: one configured instance, one `Server` bean, two routes. The starter owns the
-listener; the bean mounts the routes on the engine it is handed. No second instance, no middleware,
+listener; the bean builds the engine with NewInstance and mounts the routes on it. No second instance, no middleware,
 no TLS.
 
 ## Features

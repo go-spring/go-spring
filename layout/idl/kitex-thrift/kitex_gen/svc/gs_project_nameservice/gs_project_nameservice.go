@@ -235,6 +235,14 @@ func newGS_PROJECT_NAMEServiceUpgradeUserResult() interface{} {
 	return svc.NewGS_PROJECT_NAMEServiceUpgradeUserResult()
 }
 
+// RegisterService registers handler on svr with this service's ServiceInfo.
+func RegisterService(svr any, handler svc.GS_PROJECT_NAMEService) error {
+	// TODO: return svr.(server.Server).RegisterService(NewServiceInfo(), handler)
+	_ = svr
+	_ = handler
+	return nil
+}
+
 // NewServer is the entry point mirrored from kitex_gen: in a real build it
 // takes a svc.GS_PROJECT_NAMEService handler plus server.Option values and
 // returns a *server.Server bound to NewServiceInfo(). The template keeps the

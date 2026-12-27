@@ -42,6 +42,7 @@ import (
 	runtimemetrics "go.opentelemetry.io/contrib/instrumentation/runtime"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/sdk/resource"
+	oteltrace "go.opentelemetry.io/otel/trace"
 )
 
 func init() {
@@ -113,6 +114,22 @@ func setup(ctx context.Context, r gs.BeanProvider, p flatten.Storage) error {
 	if !cfg.Enable {
 		log.Info(ctx, log.TagAppDef, "observability disabled; skipping OTel setup")
 		return nil
+	}
+
+	// Trace↔log correlation: lift the active span's trace_id/span_id onto every
+	// record. Filled only when the application has not installed its own hook,
+	// so a custom strategy assigned in init or before gs.Run wins.
+	if log.FieldsFromContext == nil {
+		log.FieldsFromContext = func(ctx context.Context) []log.Field {
+			sc := oteltrace.SpanContextFromContext(ctx)
+			if !sc.IsValid() {
+				return nil
+			}
+			return []log.Field{
+				log.String("trace_id", sc.TraceID().String()),
+				log.String("span_id", sc.SpanID().String()),
+			}
+		}
 	}
 
 	log.Debug(ctx, log.TagAppDef, "setting up OTel", func() []log.Field {

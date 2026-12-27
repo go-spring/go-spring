@@ -37,7 +37,7 @@ type Config struct {
 	// ride the fleet and which header marks synthetic load) onto luohua's.
 	Propagate PropagateConfig `value:"${propagate:=}"`
 
-	// Observability sets the per-log/span fields luohua expects on context.
+	// Observability sets the context fields luohua surfaces as span attributes.
 	Observability ObservabilityConfig `value:"${observability:=}"`
 }
 
@@ -81,10 +81,10 @@ type PropagateConfig struct {
 	Headers []string `value:"${headers:=}"`
 }
 
-// ObservabilityConfig sets which context fields luohua surfaces on every log
-// line, under ${spring.luohua.observability}.
+// ObservabilityConfig sets which context fields luohua surfaces on every span,
+// under ${spring.luohua.observability}.
 type ObservabilityConfig struct {
-	// Fields are the context keys luohua reads into each log event (e.g.
-	// tenant, user). An empty list keeps go-spring's defaults (trace_id only).
+	// Fields are the context keys luohua attaches to each span (e.g. tenant,
+	// user). An empty list leaves them to whatever else is configured.
 	Fields []string `value:"${fields:=}"`
 }

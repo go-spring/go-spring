@@ -67,10 +67,12 @@ sessions) stays at seata-go's own default.
 
 AT intercepts SQL in the driver, so the datasource must be opened on Seata's
 driver — that is [starter-transaction-seata-gorm](../starter-transaction-seata-gorm)
-(MySQL). With only this starter imported, the TC is reached lazily: an
-unreachable TC surfaces on the first global transaction, not at startup. An
-AT datasource is different — seata-go registers it with the TC on open — so
-with that starter imported the TC must be up at startup.
+(MySQL). With only this starter imported and no TCC resource, the TC is reached
+lazily: an unreachable TC surfaces on the first global transaction, not at
+startup. Two paths contact the TC during startup instead: an AT datasource
+registers itself with the TC on open, and every `rm.TwoPhaseInterface` bean is
+registered by this starter's `gs.Runner` — both fail startup when the TC is
+down (each RM registration waits up to seata-go's default 30s request timeout).
 
 ## Relation to the in-process coordinators
 

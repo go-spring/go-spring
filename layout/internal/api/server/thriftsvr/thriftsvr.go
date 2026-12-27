@@ -20,15 +20,15 @@ func init() {
 	// and binds no processor: this package provides the Server bean that binds
 	// this service's processor on the "api" entry. It is a bean, so it injects
 	// this service's handler itself.
-	gs.Provide(func(handler thrift.GS_PROJECT_NAMEService) StarterThriftServer.Server {
-		return &apiServer{handler: handler}
+	gs.Provide(func(ctrl *GS_PROJECT_NAMEController) StarterThriftServer.Server {
+		return &apiServer{ctrl: ctrl}
 	}).Name("api")
 }
 
 // apiServer is this service's Server bean: the standard assembly
 // NewInstance builds, then this service's processor bound on it.
 type apiServer struct {
-	handler thrift.GS_PROJECT_NAMEService
+	ctrl *GS_PROJECT_NAMEController
 }
 
 func (d *apiServer) Build(ctx context.Context, name string, config StarterThriftServer.Config, runtime *inbound.Runtime) (*StarterThriftServer.Instance, error) {
@@ -36,6 +36,6 @@ func (d *apiServer) Build(ctx context.Context, name string, config StarterThrift
 	if err != nil {
 		return nil, err
 	}
-	s.Processor = thrift.NewGS_PROJECT_NAMEServiceProcessor(d.handler)
+	s.Processor = thrift.NewGS_PROJECT_NAMEServiceProcessor(d.ctrl)
 	return s, nil
 }

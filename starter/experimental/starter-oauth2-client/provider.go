@@ -25,6 +25,7 @@ import (
 	"go-spring.org/cloud/governance/dataplane/outbound"
 	"go-spring.org/cloud/governance/dataplane/outbound/resilience"
 	"go-spring.org/cloud/security"
+	"go-spring.org/cloud/traffic"
 	"go-spring.org/log"
 	"go-spring.org/stdlib/errutil"
 	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
@@ -90,9 +91,13 @@ func newProvider(id string, c ProviderConfig, runtime *outbound.Runtime) (*Provi
 	// registration that happen to share a name never share a breaker.
 	service := label.ServiceLabel("oauth2-provider", id)
 	exec := executorFor(runtime, service, resilience.TimeoutRetry{})
-	rt := resilience.NewRoundTripper(base, exec, service, nil)
+	var prop traffic.Propagator
+	if runtime != nil {
+		prop = runtime.Traffic
+	}
+	rt := resilience.NewRoundTripper(base, exec, service, prop, nil)
 	p.client = &http.Client{Transport: rt}
-	p.tokenCtx = context.WithValue(log.RootFields(), oauth2.HTTPClient, p.client)
+	p.tokenCtx = p.tokenContext(log.RootFields())
 	if closer, ok := rt.(io.Closer); ok {
 		p.closer = closer
 	}

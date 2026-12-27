@@ -53,3 +53,14 @@ func TestMountBadPattern(t *testing.T) {
 	assert.That(t, err).NotNil()
 	assert.That(t, strings.Contains(err.Error(), `convert pattern ""`)).True()
 }
+
+func TestColonPattern(t *testing.T) {
+	tests := map[string]string{
+		"/greet/{name}":         "/greet/:name",
+		"/files/{path...}":      "/files/*path",
+		"/api/{ver}/users/{id}": "/api/:ver/users/:id",
+	}
+	for in, want := range tests {
+		assert.String(t, colonPattern(in)).Equal(want)
+	}
+}

@@ -148,6 +148,11 @@ pick.Complete(ctx, err)
 pick, _ = pool.Pick(ctx, loadbalance.PickInfo{Zone: "us-east-1a,us-east-1"})
 ```
 
+经客户端 starter 调用时应用拿不到 `PickInfo`：选路发生在治理 executor 里，每轮从
+`chain.WithOptions(ctx, chain.Options{HashKey: ..., Zone: ...})` 填入 `HashKey` 与 `Zone`
+（见 `dataplane/outbound/chain`）。应用在这里绑定；未绑 key 时 `consistent_hash` 退化为轮询，
+未绑 zone 时 `zone-aware` 过滤器直通给底层策略。
+
 ## Tracker：离群摘除
 
 `Tracker` 解决 discovery 看不到的故障形态：实例还注册着、健康检查也过，但
@@ -179,7 +184,7 @@ pick, _ = pool.Pick(ctx, loadbalance.PickInfo{Zone: "us-east-1a,us-east-1"})
 // mgr 是注入进来的 *loadbalance.Manager;nil 表示进程里没有治理
 var pick loadbalance.PickResult
 if mgr != nil {
-	chain, err := mgr.Chain(ctx, resolver, "http:user-svc") // 跟随该 service 的 Selection
+	chain, err := mgr.Chain(resolver, "http:user-svc") // 跟随该 service 的 Selection
 	if err != nil {
 		return err
 	}

@@ -91,7 +91,10 @@ func (s *OrderService) Place(ctx context.Context, txID string) (tcc.Result, erro
 
 ```go
 func RegisterOrder(reg *tcc.ParticipantRegistry) {
-    reg.Register("OrderService.Place", reserveStock, freezeBalance)
+    reg.Register("OrderService.Place",
+        tcc.Participant{Name: "reserve-stock", Try: reserveStock, Confirm: confirmStock, Cancel: cancelStock},
+        tcc.Participant{Name: "freeze-balance", Try: freezeBalance, Confirm: confirmBalance, Cancel: cancelBalance},
+    )
 }
 
 place := tcc.GlobalTCC(coord, reg)

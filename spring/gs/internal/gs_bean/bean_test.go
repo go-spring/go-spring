@@ -402,7 +402,7 @@ func TestBeanDefinition(t *testing.T) {
 		bean := makeBean(v.Type(), v, nil, "test")
 		assert.That(t, bean.GetConfiguration()).Nil()
 
-		bean.Configuration()
+		bean.Configuration(Configuration{})
 		assert.That(t, bean.GetConfiguration()).NotNil()
 		assert.That(t, bean.GetConfiguration().Includes).Nil()
 		assert.That(t, bean.GetConfiguration().Excludes).Nil()

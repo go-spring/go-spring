@@ -176,11 +176,6 @@ func runTest(ctx context.Context, ts *struct {
 		}
 	}
 	fmt.Println("json api reports both instances UP with build metadata and declared catalog")
-
-	// The starter must still serve when Instances is unreachable — verify by
-	// pointing one instance to a closed port and re-fetching. We can't
-	// reconfigure at runtime cleanly, so just confirm the process is still
-	// alive after a normal run and shut down gracefully.
 }
 
 // statusOf performs a request with an optional bearer token and returns the

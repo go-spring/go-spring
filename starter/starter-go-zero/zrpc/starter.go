@@ -45,7 +45,7 @@ func init() {
 		if err := conf.Bind(p, &c, "${spring.go-zero-zrpc}"); err != nil {
 			return err
 		}
-		r.Provide(newServer,
+		r.Provide(newServer, gs.IndexArg(0, gs.ContextArg()),
 			gs.IndexArg(1, gs.ValueArg(c)),
 			gs.IndexArg(2, gs.TagArg("go-zero-zrpc")),
 		).Name("go-zero-zrpc")
@@ -55,10 +55,10 @@ func init() {
 
 // newServer builds the gs.Server through the [Server] bean named
 // "go-zero-zrpc".
-func newServer(ctx *gs.ContextProvider, c Config, server Server, runtime *inbound.Runtime) (gs.Server, error) {
-	instance, err := server.Build(ctx.Context, "go-zero-zrpc", c, runtime)
+func newServer(ctx context.Context, c Config, server Server, runtime *inbound.Runtime) (gs.Server, error) {
+	instance, err := server.Build(ctx, "go-zero-zrpc", c, runtime)
 	if err != nil {
-		log.Error(ctx.Context, log.TagAppDef, err, "go-zero zrpc create server failed")
+		log.Error(ctx, log.TagAppDef, err, "go-zero zrpc create server failed")
 		return nil, errutil.Explain(err, "go-zero zrpc: create server")
 	}
 	if instance == nil {

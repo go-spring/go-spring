@@ -133,14 +133,20 @@ func (c *k8sCtrl) ensureWatch(ctx context.Context, client k8sClient, cs configSo
 		return
 	}
 
-	handler := cache.ResourceEventHandlerFuncs{
+	handler := cache.ResourceEventHandlerDetailedFuncs{
 		// Stamp each trigger with the change's identity (which object, which
 		// resourceVersion) so the refresh records logged and metered by
 		// conf.Refresh carry what this round is about. The
 		// resourceVersion doubles as the refresh identifier: it advances on
 		// every write to the object, so two refreshes from the same object are
 		// distinguishable. UpdateFunc stamps the new object's version.
-		AddFunc: func(obj any) {
+		AddFunc: func(obj any, isInInitialList bool) {
+			// The informer's initial LIST replays existing objects as Add
+			// events; Load already read that snapshot, so only later adds are
+			// changes worth refreshing.
+			if isInInitialList {
+				return
+			}
 			c.trigger(id, cs.display, obj, "added")
 		},
 		UpdateFunc: func(_, newObj any) {

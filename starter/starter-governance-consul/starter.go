@@ -97,7 +97,7 @@ func init() {
 		for _, pl := range plans {
 			governanceRoots[pl.root](r, pl.root, pl.key, pl.optional)
 		}
-		r.Provide(newConsulHub, gs.IndexArg(1, gs.ValueArg(c))).Name("governance-consul.hub")
+		r.Provide(newConsulHub, gs.IndexArg(0, gs.ContextArg()), gs.IndexArg(1, gs.ValueArg(c))).Name("governance-consul.hub")
 		return nil
 	})
 }
@@ -151,9 +151,9 @@ func planRoots(c transportConfig, p flatten.Storage) ([]rootPlan, error) {
 }
 
 func provideConsulSource[T any](r gs.BeanProvider, root, key string, optional bool) {
-	r.Provide(func(cp *gs.ContextProvider, hub *consulHub) (*ConsulSource[T], error) {
-		return newConsulSource[T](cp.Context, hub, key, optional)
-	}).
+	r.Provide(func(cp context.Context, hub *consulHub) (*ConsulSource[T], error) {
+		return newConsulSource[T](cp, hub, key, optional)
+	}, gs.ContextArg()).
 		Name("governance-consul." + root).
 		Init((*ConsulSource[T]).Init).
 		Destroy((*ConsulSource[T]).Close).
@@ -175,13 +175,13 @@ type consulHub struct {
 	format     string
 }
 
-func newConsulHub(cp *gs.ContextProvider, c transportConfig) (*consulHub, error) {
+func newConsulHub(cp context.Context, c transportConfig) (*consulHub, error) {
 	cli, err := StarterConsul.New(c.Settings)
 	if err != nil {
 		return nil, errutil.Explain(err, "governance consul source: create client for %s failed", c.Address)
 	}
 	if c.Ping {
-		ctx, cancel := context.WithTimeout(cp.Context, c.PingTimeout)
+		ctx, cancel := context.WithTimeout(cp, c.PingTimeout)
 		defer cancel()
 		if err := cli.Probe(ctx); err != nil {
 			return nil, errutil.Explain(err, "governance consul source: startup probe failed")
@@ -197,7 +197,6 @@ type ConsulSource[T any] struct {
 	hub       *consulHub
 	key       string
 	format    string
-	doc       string
 	lastIndex uint64
 	cancel    context.CancelFunc
 
@@ -238,7 +237,7 @@ func newConsulSource[T any](seedCtx context.Context, hub *consulHub, key string,
 	if meta != nil && meta.LastIndex > idx {
 		idx = meta.LastIndex
 	}
-	return &ConsulSource[T]{hub: hub, key: key, format: format, doc: doc, lastIndex: idx, PushSource: ps}, nil
+	return &ConsulSource[T]{hub: hub, key: key, format: format, lastIndex: idx, PushSource: ps}, nil
 }
 
 // Init starts the blocking-query watch (the gs bean lifecycle hook).
@@ -301,7 +300,7 @@ func (s *ConsulSource[T]) watch(ctx context.Context) {
 		}
 		lastIndex = meta.LastIndex
 		if pair == nil {
-			log.Warn(ctx, starterTag, "consul governance key deleted; keeping last good config", log.String("key", s.key))
+			log.Warn(ctx, starterTag, "consul governance key deleted; keeping last good config")
 			continue
 		}
 		s.apply(ctx, string(pair.Value), strconv.FormatUint(meta.LastIndex, 10))
@@ -315,7 +314,6 @@ func (s *ConsulSource[T]) apply(ctx context.Context, data, version string) {
 			log.String("trace_id", randutil.Hex(16)))
 		return
 	}
-	s.doc = data
 	if reflect.DeepEqual(s.Snapshot().Value, cfg) {
 		return
 	}

@@ -196,8 +196,8 @@ ctx = log.WithFields(appCtx, log.CarriedFields(reqCtx)...)
 每个级别都要求一个 `msg` 字符串参数，后面跟字段。消息必须是**不带格式化动词的常量字符串**——
 变量一律进结构化字段，绝不拼进消息。注意字段参数的形式分两档：
 
-- `Trace` / `Debug` 接收**惰性构造函数** `func() []Field`——级别禁用时闭包不执行、零分配，
-  适合高频调试日志
+- `Trace` / `Debug` 接收**可选的惰性构造函数** `func() []Field`（变参：本次无字段可省略不传，
+  也可传 `nil`；只取第一个，其余忽略）——级别禁用时闭包不执行、零分配，适合高频调试日志
 - `Info` ~ `Fatal` 接收**现成字段** `...Field`——调用前字段已构造
 
 ```go
@@ -326,8 +326,8 @@ func main() {
 ## 第三方适配
 
 带自有日志接口的库通过独立的适配模块接入本管道，核心包只依赖标准库。
-各适配模块把来源库的记录转换为 gs 字段后交给 `RecordAt`；过滤和格式化仍由
-tag 所配置的 logger 决定，一套日志配置同时管所有来源。
+各适配模块把来源库的记录转换为 gs 字段后交给 `Record`（来源自带 file/line 时
+用 `RecordAt`）；过滤和格式化仍由 tag 所配置的 logger 决定，一套日志配置同时管所有来源。
 
 | 库 | 模块 | 入口 |
 |---|---|---|
@@ -340,7 +340,7 @@ tag 所配置的 logger 决定，一套日志配置同时管所有来源。
 | [hclog](../log/adapters/hclog) | `go-spring.org/log/adapters/hclog` | `hclogadapter.Logger(tag)` |
 
 context 只在来源库自带时才继承：slog 记录带 context，logrus 的 entry 有
-`Entry.Context`，logr/zap 的调用不带 —— 因此 logr 与 zap 记录不会注入 trace_id。
+`Entry.Context`，logr、zap、grpclog、hclog、zerolog 的调用不带 —— 因此这些来源的记录不会注入 trace_id。
 
 ## 安装
 
@@ -435,6 +435,26 @@ logger.request.appenderRef[0].ref=file
 - `logger.yyy.appenderRef[n].ref` - 关联的输出器名称，可关联多个
 - `logger.yyy.appenderRef[n].level` - 该输出器可选的级别过滤
 - 支持 `${property}` 变量引用
+
+### 内联配置表达式
+
+`RefreshConfig` 还支持内联构造写法：键名以 `!` 结尾时，其值会被解析成 `Type { field = value }` 表达式并展开到该键下（去掉 `!`），等价于写 `type` 和点号键：
+
+```go
+err := log.RefreshConfig(map[string]string{
+	"appender.console!":           "ConsoleAppender { layout = TextLayout {} }",
+	"logger.root.type":            "Logger",
+	"logger.root.level":           "INFO",
+	"logger.root.appenderRef.ref": "console",
+})
+// appender.console! 展开为：
+//   appender.console.type        = ConsoleAppender
+//   appender.console.layout.type = TextLayout
+```
+
+- 只有 `log.RefreshConfig` 会展开 `!` 键；`log.Refresh` 和应用框架（`spring/gs` 配置）接收的是已经扁平的键。
+- 值可以是带引号的字符串、标识符、数字或嵌套的 `Type { ... }` 表达式；展开后出现重复键会报错。
+- 对 JSON/YAML/properties 文件解析出的 map，只要键以 `!` 结尾，同样适用。
 
 ### 常用配置项
 

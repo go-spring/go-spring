@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-// Command example is starter-gateway's example: config-driven proxying and
+// Package main is starter-gateway's example: config-driven proxying and
 // filtering, plus the framework capabilities every starter composes the same
 // way (actuator health on :9370, OTel always on with stdout traces and
 // Prometheus metrics).

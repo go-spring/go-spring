@@ -109,7 +109,7 @@ func newCheckCmd() *cobra.Command {
 		printDriftTable(drifts)
 		fmt.Printf("\n[ERROR] %d version drift(s) from versions.yaml\n", len(drifts))
 		// Non-zero exit for check scripts. SilenceUsage keeps cobra from printing usage.
-		return errutil.Explain(fmt.Errorf("version drift detected"), "bomtool check")
+		return errutil.Explain(nil, "bomtool check: version drift detected")
 	}
 	return c
 }

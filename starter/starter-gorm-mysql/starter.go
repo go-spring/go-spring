@@ -74,7 +74,7 @@ func init() {
 			return err
 		}
 		for name, c := range claimed {
-			r.Provide(newClient,
+			r.Provide(newClient, gs.IndexArg(0, gs.ContextArg()),
 				gs.IndexArg(1, gs.ValueArg(name)),
 				gs.IndexArg(2, gs.ValueArg(c)),
 				gs.IndexArg(3, gs.TagArg(c.Driver)),
@@ -99,8 +99,8 @@ var tlsSeq atomic.Uint64
 // newClient is the gs entry for one configured instance: it dispatches to the
 // Driver bean the entry's ${driver} key selects (the bundled DefaultDriver
 // when unset), then runs the opt-in startup ping on the assembled DB.
-func newClient(ctx *gs.ContextProvider, name string, c Config, d Driver, runtime *outbound.Runtime) (*gormcore.DB, error) {
-	db, err := d.CreateClient(ctx.Context, name, c, runtime)
+func newClient(ctx context.Context, name string, c Config, d Driver, runtime *outbound.Runtime) (*gormcore.DB, error) {
+	db, err := d.CreateClient(ctx, name, c, runtime)
 	if err != nil {
 		return nil, err
 	}
@@ -108,7 +108,7 @@ func newClient(ctx *gs.ContextProvider, name string, c Config, d Driver, runtime
 		return nil, errutil.Explain(nil, "gorm: driver %s returned a nil db", name)
 	}
 	if c.Ping {
-		if err := gormcore.StartupPing(ctx.Context, db, c.PingTimeout); err != nil {
+		if err := gormcore.StartupPing(ctx, db, c.PingTimeout); err != nil {
 			_ = db.Destroy()
 			return nil, errutil.Explain(err, "failed to create gorm client")
 		}
@@ -131,11 +131,15 @@ func build(ctx context.Context, c Config, runtime *outbound.Runtime) (gormcore.S
 		return gormcore.Spec{}, errutil.Explain(nil, "gorm mysql: one of addr or service-name must be set")
 	}
 
+	// Mesh mode wins over a configured service-name: the sidecar owns
+	// discovery+LB, so the configured Addr is dialed as-is.
+	useDiscovery := runtime.UsesDiscovery(c.ServiceName)
+
 	// When in-process discovery owns the address, a configured addr can never
 	// take effect — say so instead of dropping it silently. (In mesh mode the
 	// sidecar owns discovery, so it is the service-name that is ignored; that
 	// is the documented, shared-config case and stays quiet.)
-	if runtime.UsesDiscovery(c.ServiceName) && c.Addr != "" {
+	if useDiscovery && c.Addr != "" {
 		log.Warn(ctx, log.TagAppDef, "gorm mysql: addr is ignored for an instance with a service-name: the address is resolved via service discovery",
 			log.String("addr", c.Addr),
 			log.String("service_name", c.ServiceName))
@@ -164,9 +168,6 @@ func build(ctx context.Context, c Config, runtime *outbound.Runtime) (gormcore.S
 	dsn := c.DSN()
 
 	service := label.ServiceLabel("gorm:mysql", c.ServiceName, c.Addr)
-	// Mesh mode wins over a configured service-name: the sidecar owns
-	// discovery+LB, so the configured Addr is dialed as-is.
-	useDiscovery := runtime.UsesDiscovery(c.ServiceName)
 	var (
 		picker       *loadbalance.Chain
 		resolver     discovery.Resolver

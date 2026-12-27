@@ -71,12 +71,10 @@ type PageIter interface {
 // (embed the head you are handed to inherit the methods you do not care about)
 // and return your layer wrapping it. The wrapper is held by the client, so
 // every statement that client creates carries it. The chain under the layer
-// keeps doing its job — the executor still protects every call.
-//
-// Release follows the chain protocol: every layer takes away its OWN
-// resources and passes the flag to the layer under it. A query holds no
-// resource, so every layer's Release is a pass-through — the instance the
-// chain bottoms out in is the SESSION, released by [Client.Close].
+// keeps doing its job — the executor still protects every call. The chain is
+// per-call and its layers hold no resources of their own, so it has no
+// Release; the session — the instance every query bottoms out in — is
+// released by [Client.Close].
 type InnerQuery interface {
 	// Exec executes the statement synchronously.
 	Exec(ctx context.Context) error
@@ -95,9 +93,6 @@ type InnerQuery interface {
 	// MapScanCAS executes a light-weight transaction and scans the first row
 	// into a map.
 	MapScanCAS(ctx context.Context, m map[string]any) (bool, error)
-	// Release releases the layer's own resources, then hands releaseRaw to
-	// the layer under it.
-	Release(releaseRaw bool) error
 }
 
 // Query is the statement handle every Client.Query/Bind call returns: its
@@ -351,19 +346,13 @@ func (q *Query) MapScanCAS(ctx context.Context, m map[string]any) (bool, error) 
 // outward-in.
 //
 // It holds no resource of its own beyond the driver statement: the session —
-// the instance every statement bottoms out in — is released by [Client.Close],
-// which is why its Release is a pass-through (see [InnerQuery]).
+// the instance every statement bottoms out in — is released by [Client.Close].
 type RawQuery struct {
 	raw *gocql.Query
 }
 
 // NewRawQuery wraps a driver statement as the [InnerQuery] tail of its chain.
 func NewRawQuery(raw *gocql.Query) *RawQuery { return &RawQuery{raw: raw} }
-
-// Release is the protocol's pass-through: a query holds no resource; the
-// session — the instance every query bottoms out in — is released by
-// [Client.Close].
-func (r *RawQuery) Release(bool) error { return nil }
 
 func (r *RawQuery) Exec(ctx context.Context) error {
 	return r.raw.WithContext(ctx).Exec()
@@ -435,11 +424,6 @@ func (g *GuardQuery) op(ctx context.Context, kind string) chain.Operation {
 	o.Service = g.service
 	return o
 }
-
-// Release hands releaseRaw to the layer under it — the executor is shared by
-// every query of the client and closed with the session (see [Client.Close]),
-// so this layer has nothing of its own to take away.
-func (g *GuardQuery) Release(releaseRaw bool) error { return g.next.Release(releaseRaw) }
 
 func (g *GuardQuery) Exec(ctx context.Context) error {
 	_, err := chain.Run(ctx, g.exec, g.op(ctx, "exec"),

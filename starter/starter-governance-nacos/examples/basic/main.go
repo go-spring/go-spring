@@ -70,8 +70,8 @@ func main() {
 // selectionChain builds the demo service's selection chain once. The manager
 // owns one chain per service, so the chain is created at startup and polled for
 // the selection a pushed document resolves to.
-func selectionChain(ctx context.Context, center *outbound.Runtime) (*govlb.Chain, error) {
-	return center.LoadBalance.Chain(ctx,
+func selectionChain(center *outbound.Runtime) (*govlb.Chain, error) {
+	return center.LoadBalance.Chain(
 		func(context.Context) ([]discovery.Endpoint, error) {
 			return []discovery.Endpoint{{Addr: "10.0.0.1:8080", Healthy: true, Weight: 1}}, nil
 		}, "demo:service")
@@ -83,7 +83,7 @@ func selectionChain(ctx context.Context, center *outbound.Runtime) (*govlb.Chain
 func runTest(ctx context.Context, ts *struct {
 	Center *outbound.Runtime `autowire:""`
 }) {
-	chain, err := selectionChain(ctx, ts.Center)
+	chain, err := selectionChain(ts.Center)
 	if err != nil {
 		smoke.Fail("build selection chain failed: %v", err)
 	}

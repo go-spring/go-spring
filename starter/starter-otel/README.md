@@ -169,21 +169,16 @@ section for Pod-annotation and `ServiceMonitor` scrape samples.
 
 ## Trace ↔ Log Correlation
 
-`starter-otel` does **not** install a trace↔log hook itself. The
-`log.FieldsFromContext` seam in `go-spring.org/log` is a single process-wide
-hook point — too narrow to cover the range of correlation strategies an app
-might want — so the starter leaves it to the application to own. Installing the
-canonical hook (stamp every record with the active span's `trace_id`/`span_id`)
-is a few lines:
+`starter-otel` installs a trace↔log hook by default during setup: the
+`log.FieldsFromContext` seam in `go-spring.org/log` is filled with the canonical
+hook that stamps every record with the active span's `trace_id`/`span_id` (when
+the context carries no valid span it contributes nothing). The hook is
+process-wide, so an application that wants a different correlation strategy
+simply assigns its own in `init` — the starter fills the hook only when it is
+still nil:
 
 ```go
-import (
-	"context"
-
-	"go-spring.org/log"
-	"go.opentelemetry.io/otel/trace"
-)
-
+// Optional override; starter-otel installs this canonical hook by default.
 func installLogCorrelation() {
 	log.FieldsFromContext = func(ctx context.Context) []log.Field {
 		sc := trace.SpanContextFromContext(ctx)
@@ -198,8 +193,8 @@ func installLogCorrelation() {
 }
 ```
 
-Call it once at startup; then a request's logs join its trace with no
-per-call-site code:
+With the default (or your override) in place, a request's logs join its trace
+with no per-call-site code:
 
 ```go
 log.Info(ctx, tag, "handling request")
@@ -207,7 +202,7 @@ log.Info(ctx, tag, "handling request")
 ```
 
 The hook is a no-op when the context carries no valid span, so uninstrumented
-code paths pay nothing. The [examples/basic/](examples/basic/) installs this hook itself.
+code paths pay nothing. The [examples/basic/](examples/basic/) relies on the default hook.
 
 ## Connecting Multiple Backends
 
@@ -231,7 +226,7 @@ Jaeger on `:4317`) you may point `endpoint` at it directly; for Prometheus use
 See [examples/basic/](examples/basic/) for a runnable, self-asserting smoke test: importing
 `starter-otel` + `starter-actuator` and configuring `${spring.observability}`
 once is enough to (1) correlate a request's logs to its trace via `trace_id`
-(the examples/basic/ installs the `log.FieldsFromContext` hook itself) and (2) serve
+(starter-otel installs the default `log.FieldsFromContext` hook) and (2) serve
 otel's Prometheus `/metrics` on the actuator management port — with no
 external services (tracing uses the stdout exporter, metrics scrape
 in-process).

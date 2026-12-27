@@ -62,7 +62,7 @@ context 是一棵以 `Start` ctx 为根的树：每任务一个 loop ctx（cance
 | API | 作用 |
 | --- | --- |
 | `NewScheduler()` | 创建调度器；`Start` 之前什么都不跑。每次触发（运行或跳过）都由包内置的指标与日志上报（见下）。 |
-| `NewJob(name, trigger, run, opts...)` | 构造 `Job`：名字、运行函数、触发器、执行选项（及经 `.WithLock` 挂上的分布式锁）的注册包。空名字/nil 运行/nil 触发器返回错误。 |
+| `NewJob(name, trigger, run, opts...)` | 构造 `Job`：名字、运行函数、触发器、执行选项（及经 `.WithLock` 挂上的分布式锁）的注册包。空名字/nil 运行/nil 触发器 panic（编程错误，与触发器构造器一致）。 |
 | `Schedule(job)` | 注册一个 `Job`（`Start` 前后都行）；返回的 cancel 停止并移除该任务。拒绝重名或已停止的调度器。 |
 | `FixedRate(d, opts...)` | 每隔 d 触发，锚定上次**计划**时间，不累积漂移。 |
 | `FixedDelay(d, opts...)` | 上次运行**完成**后再隔 d 触发；天然不重叠，并发策略对它无效。 |
@@ -140,7 +140,7 @@ job 就是具体类型 `*Job` 的 bean——没有接口、不用 `.As[T]()`、P
 通常传你自己结构体的绑定方法，这样 job 的依赖由容器解析：
 
 ```go
-func NewCleanupJob(db *gormcore.DB) (*scheduling.Job, error) {
+func NewCleanupJob(db *gormcore.DB) *scheduling.Job {
     svc := &CleanupService{db: db}
     return scheduling.NewJob("cleanup", scheduling.FixedRate(5*time.Minute), svc.Cleanup)
 }
@@ -151,9 +151,9 @@ func main() {
 }
 ```
 
-`NewJob` 对空名字、nil 运行函数、nil 触发器返回错误，非正时长或坏的 cron 在触发器
-构造函数里就失败——都发生在接线期，错误在启动时暴露，而不是成为一个静默永不触发的
-job。重名是 job 唯一一件自己无法知道的事，由 `Server.Run` 在发出就绪信号前检查。
+`NewJob` 对空名字、nil 运行函数、nil 触发器直接 panic，触发器构造器对非正时长或
+nil 触发器 panic；坏的 cron 由 `ParseCron` 返回错误——都发生在接线期，编程错误在
+启动时暴露，而不是成为一个静默永不触发的 job。重名是 job 唯一一件自己无法知道的事，由 `Server.Run` 在发出就绪信号前检查。
 
 多副本去重：把 `lock.Locker` bean（来自 `starter-lock-{redis,etcd,consul}`）注入
 job 的构造函数，直接传给 `WithLock`。每次触发抢锁，输者跳过这一次：严格的最大并发
@@ -169,10 +169,10 @@ job 的构造函数，直接传给 `WithLock`。每次触发抢锁，输者跳�
 
 - panic 的 job 杀不死 loop：panic 转成错误按 `panic` 状态上报，且该错误包着 `ErrJobPanicked`，用 `errors.Is` 就能把它和「跑完返回了错误」区分开。
 - `Stop` 确定性排空：loop 返回、在跑任务完成，之后调度器才算停。
-- 配置错误 fail-fast：`NewJob` 对空名字/nil 运行/nil 触发器返回错误；
-  `Schedule` 拒绝重名；`FixedRate`/`FixedDelay`/`After`/`WithInitialDelay`/
-  `WithJitter` 遇非正时长 panic；`DailyWindow` 遇 nil 触发器或跨出一天的窗口
-  panic。
+- 编程错误 fail-fast：`NewJob` 对空名字/nil 运行/nil 触发器 panic；
+  `FixedRate`/`FixedDelay`/`After`/`WithInitialDelay`/`WithJitter` 遇非正时长
+  panic；`DailyWindow` 遇 nil 触发器或跨出一天的窗口 panic；`ParseCron` 对畸形
+  表达式返回错误；`Schedule` 拒绝重名。
 - 每个进程的调度器独立——这不是分布式调度器；副本协同由 `WithLock` 层叠加。
 
 ## 设计说明
@@ -184,8 +184,8 @@ job 的构造函数，直接传给 `WithLock`。每次触发抢锁，输者跳�
   `http:` 标签），不是任务本身；任务健康由 `scheduling.runs` 的 outcome 加 lag
   指标覆盖。完整理由落在 `cloud/governance/README.md`。
 - `NewScheduler` 返回导出的具体类型 `*Scheduler`（字段全私有）——`Scheduler`
-  接口已删。`NewJob` 返回 `(*Job, error)`（返回错误而非 panic），`Schedule(j *Job)`
-  是唯一的注册形态；`Job` 接口已删。判据是「多组件可互换才立抽象层」——别给
+  接口已删。`NewJob` 返回 `*Job`，对非法编程入参 panic（与触发器构造器一致；
+  `ParseCron` 仍返回 error），`Schedule(j *Job)` 是唯一的注册形态；`Job` 接口已删。判据是「多组件可互换才立抽象层」——别给
   单实现加接口。
 - job bean 的启动条件是 `gs.OnBean[*Job]()`（指针类型）。写 `Job` 值类型条件
   永不满足（已踩过）；`AsJob` / `Runnable` 已删（方法值天然是 func），也无需

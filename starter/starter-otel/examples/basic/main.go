@@ -22,9 +22,8 @@
 //     not a separate metrics port - starter-otel contributes its Prometheus
 //     scrape handler as an endpoint.Endpoint and the actuator mounts it.
 //  2. A log line written inside a span carries that span's trace_id/span_id,
-//     so a log can be correlated with its trace - the example installs the
-//     log.FieldsFromContext hook itself (starter-otel no longer ships an
-//     opinionated installer for this narrow seam).
+//     so a log can be correlated with its trace - starter-otel installs the
+//     canonical log.FieldsFromContext hook by default.
 package main
 
 import (
@@ -41,7 +40,6 @@ import (
 	_ "go-spring.org/starter-actuator"
 	_ "go-spring.org/starter-otel"
 	"go.opentelemetry.io/otel"
-	"go.opentelemetry.io/otel/trace"
 )
 
 // tag routes the demo log line as a business log so it is easy to spot in the
@@ -52,32 +50,7 @@ var tag = log.RegisterBizTag("example", "")
 // the same log pipeline, under their own tag.
 var tagSlog = log.RegisterAppTag("slog", "")
 
-// installLogCorrelation wires trace ↔ log correlation for this example by
-// installing log.FieldsFromContext, the hook go-spring's log module calls on
-// every record to lift structured fields off the context. starter-otel no
-// longer ships this installer - the seam is a single process-wide point, too
-// narrow to cover the range of correlation strategies apps may want - so the
-// app owns it. This example installs the canonical trace_id/span_id hook.
-func installLogCorrelation() {
-	log.FieldsFromContext = func(ctx context.Context) []log.Field {
-		sc := trace.SpanContextFromContext(ctx)
-		if !sc.IsValid() {
-			return nil
-		}
-		return []log.Field{
-			log.String("trace_id", sc.TraceID().String()),
-			log.String("span_id", sc.SpanID().String()),
-		}
-	}
-}
-
 func main() {
-	// starter-otel no longer ships a trace↔log hook installer (the single
-	// log.FieldsFromContext seam is too narrow to pick one strategy for every
-	// app), so this example installs the canonical trace_id/span_id hook itself
-	// to keep demonstrating log↔trace correlation.
-	installLogCorrelation()
-
 	// Make this package the backend for the standard slog track: libraries
 	// logging through slog now join the same pipeline and context fields.
 	slog.SetDefault(slog.New(log.SlogHandler(tagSlog)))
@@ -93,8 +66,8 @@ func main() {
 func runTest(ctx context.Context, ts *struct {
 	ActuatorAddr string `value:"${spring.actuator.addr}"`
 }) {
-	// (1) Trace ↔ log correlation. Start a span, then confirm the log hook
-	// this example installed lifts the span's trace_id/span_id off the context.
+	// (1) Trace ↔ log correlation. Start a span, then confirm starter-otel's
+	// default log hook lifts the span's trace_id/span_id off the context.
 	// Emitting a real log line proves the same ids render in the log output.
 	ctx, span := otel.Tracer("example").Start(ctx, "demo-request")
 	log.Info(ctx, tag, "handling demo request")

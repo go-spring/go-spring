@@ -38,9 +38,7 @@ func init() {
 		As[AuthorizationStore]().
 		Condition(enabled, gs.OnMissingBean[AuthorizationStore]())
 
-	gs.Provide(func(c Config) (*ConfigClientRegistry, error) {
-		return NewConfigClientRegistry(c.Clients)
-	}, gs.IndexArg(0, gs.TagArg("${spring.security.oauth2.authorizationserver}"))).
+	gs.Provide(NewConfigClientRegistry, gs.TagArg("${spring.security.oauth2.authorizationserver.clients}")).
 		Name("oauth2-authorization-server.clients").
 		As[ClientRegistry]().
 		Condition(enabled, gs.OnMissingBean[ClientRegistry]())
@@ -52,6 +50,7 @@ func init() {
 	// TokenCustomizer) are nullable-injected ("?") rather than backed by no-op
 	// default beans.
 	gs.Provide(NewAuthServer,
+		gs.IndexArg(0, gs.ContextArg()),
 		gs.IndexArg(1, gs.TagArg("${spring.security.oauth2.authorizationserver}")),
 		gs.IndexArg(4, gs.TagArg("?")),
 		gs.IndexArg(5, gs.TagArg("?")),

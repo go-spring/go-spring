@@ -49,7 +49,6 @@ type Project struct {
 	Meta  *MetaInfo
 	Files map[string]Document
 	Reqs  map[string]RequestMeta
-	Funcs map[string]ValidateFunc
 }
 
 // ParseDir scans the specified directory for IDL files (*.idl) and a meta.json file.
@@ -101,7 +100,6 @@ func loadProject(dir string) (Project, error) {
 	p := Project{
 		Files: make(map[string]Document),
 		Reqs:  make(map[string]RequestMeta),
-		Funcs: make(map[string]ValidateFunc),
 	}
 
 	entries, err := os.ReadDir(dir)
@@ -140,13 +138,12 @@ func loadProject(dir string) (Project, error) {
 			return Project{}, errutil.Explain(err, "read file %s error", fileName)
 		}
 
-		doc, validateFuncs, err := ParseIDL(b)
+		doc, err := ParseIDL(b)
 		if err != nil {
 			return Project{}, errutil.Explain(err, "parse file %s error", fileName)
 		}
 		p.Files[e.Name()] = doc
 
-		// ...
 		for _, r := range doc.RPCs {
 			encoding := EncodingJSON
 			if strings.HasPrefix(r.ContentType, "application/x-www-form-urlencoded") {
@@ -154,15 +151,6 @@ func loadProject(dir string) (Project, error) {
 			}
 			p.Reqs[r.Request] = RequestMeta{
 				Encoding: encoding,
-			}
-		}
-
-		// record validate func
-		for name, f := range validateFuncs {
-			if v, ok := p.Funcs[name]; !ok {
-				p.Funcs[name] = f
-			} else if v.ParamType != f.ParamType {
-				return Project{}, errutil.Explain(nil, "validate func %s is defined multiple times", name)
 			}
 		}
 	}
@@ -460,20 +448,17 @@ func processRPCPaths(p Project) error {
 					continue
 				}
 				if _, ok := params[f.Binding.Field]; !ok {
-					err = errutil.Explain(nil, "path parameter %s not found in request type %s", f.Binding.Field, rpc.Request)
-					return err
+					return errutil.Explain(nil, "path parameter %s not found in request type %s", f.Binding.Field, rpc.Request)
 				}
 				if !f.Required {
-					err = errutil.Explain(nil, "path parameter %s must required in request type %s", f.Name, rpc.Request)
-					return err
+					return errutil.Explain(nil, "path parameter %s must required in request type %s", f.Name, rpc.Request)
 				}
 				params[f.Binding.Field] = f.Name
 			}
 
 			for k, s := range params {
 				if s == "" {
-					err = errutil.Explain(nil, "path parameter %s not found in request type %s", k, rpc.Request)
-					return err
+					return errutil.Explain(nil, "path parameter %s not found in request type %s", k, rpc.Request)
 				}
 			}
 

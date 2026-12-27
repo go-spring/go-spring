@@ -25,7 +25,7 @@ import (
 func fakeGSAppenders() {
 	err := log.RefreshConfig(map[string]string{
 		"logger.root.type":  "DiscardLogger",
-		"logger.root.level": "warn",
+		"logger.root.level": "info",
 	})
 
 	if err != nil {

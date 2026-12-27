@@ -180,8 +180,8 @@ func (x Commands) MGet(ctx context.Context, keys ...string) *Cmd[[]any] {
 // error the server reports.
 func (x Commands) MSet(ctx context.Context, args ...any) *Cmd[string] {
 	c := x.newCmd("MSET", args...)
-	c.keyPos = KeyPosEvery(len(args), 0, 2)
-	c.writeKeyPos = KeyPosEvery(len(args), 0, 2)
+	keyPos := KeyPosEvery(len(args), 0, 2)
+	c.keyPos, c.writeKeyPos = keyPos, keyPos
 	return NewCmd[string](ctx, c)
 }
 
@@ -192,8 +192,8 @@ func (x Commands) MSetEX(ctx context.Context, pairs ...any) *CmdMSetEX {
 	argv = append(argv, len(pairs)/2)
 	argv = append(argv, pairs...)
 	c := x.newCmd("MSETEX", argv...)
-	c.keyPos = KeyPosEvery(len(argv), 1, 2)
-	c.writeKeyPos = KeyPosEvery(len(argv), 1, 2)
+	keyPos := KeyPosEvery(len(argv), 1, 2)
+	c.keyPos, c.writeKeyPos = keyPos, keyPos
 	return &CmdMSetEX{Cmd: NewCmd[string](ctx, c)}
 }
 
@@ -201,8 +201,8 @@ func (x Commands) MSetEX(ctx context.Context, pairs ...any) *CmdMSetEX {
 // protocol error the server reports.
 func (x Commands) MSetNX(ctx context.Context, args ...any) *Cmd[int64] {
 	c := x.newCmd("MSETNX", args...)
-	c.keyPos = KeyPosEvery(len(args), 0, 2)
-	c.writeKeyPos = KeyPosEvery(len(args), 0, 2)
+	keyPos := KeyPosEvery(len(args), 0, 2)
+	c.keyPos, c.writeKeyPos = keyPos, keyPos
 	return NewCmd[int64](ctx, c)
 }
 

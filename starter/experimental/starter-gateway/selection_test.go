@@ -57,7 +57,7 @@ func TestClientIP(t *testing.T) {
 // computed on the proxy path.
 func TestSelectionHashKeyAffinity(t *testing.T) {
 	mgr := mustLbManager(t)
-	chain, err := mgr.Chain(context.Background(), gatewaySource(t, "10.0.0.1:80", "10.0.0.2:80"), gatewayLabel("orders"))
+	chain, err := mgr.Chain(gatewaySource(t, "10.0.0.1:80", "10.0.0.2:80"), gatewayLabel("orders"))
 	assert.Error(t, err).Nil()
 
 	pickFor := func(clientIP string) string {

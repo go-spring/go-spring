@@ -63,7 +63,7 @@ func init() {
 			// key: unset → the single Driver bean (an error when more than one is
 			// registered — then name the one to use); set → that bean name, and naming a
 			// bean that does not exist fails loud.
-			r.Provide(newClient,
+			r.Provide(newClient, gs.IndexArg(0, gs.ContextArg()),
 				gs.IndexArg(1, gs.ValueArg(name)),
 				gs.IndexArg(2, gs.ValueArg(c)),
 				gs.IndexArg(3, gs.TagArg(c.Driver)),
@@ -96,19 +96,19 @@ func init() {
 // point; the ctor hands it to the driver, which passes it to [NewClient]. The
 // resilience manager is required — the container supplies it via the runtime —
 // so a runtime without one fails at construction.
-func newClient(ctx *gs.ContextProvider, name string, c Config, d Driver, runtime *outbound.Runtime) (*Client, error) {
+func newClient(cp context.Context, name string, c Config, d Driver, runtime *outbound.Runtime) (*Client, error) {
 	addr := dsnAddr(c.DSN)
 
-	log.Debug(ctx.Context, log.TagAppDef, "creating tdengine client", func() []log.Field {
+	log.Debug(cp, log.TagAppDef, "creating tdengine client", func() []log.Field {
 		return []log.Field{log.String("dsn_addr", addr)}
 	})
 
 	// d owns client assembly (the injected Driver — the company's, or the
 	// bundled default — never nil under gs) and returns the Client complete:
 	// identity, governance and pool metrics are all applied while it is built.
-	cl, err := d.CreateClient(ctx.Context, name, c, runtime)
+	cl, err := d.CreateClient(cp, name, c, runtime)
 	if err != nil {
-		log.Error(ctx.Context, log.TagAppDef, err, "tdengine create client failed", log.String("dsn_addr", addr))
+		log.Error(cp, log.TagAppDef, err, "tdengine create client failed", log.String("dsn_addr", addr))
 		return nil, errutil.Explain(err, "failed to create tdengine client")
 	}
 	if cl == nil {
@@ -121,15 +121,15 @@ func newClient(ctx *gs.ContextProvider, name string, c Config, d Driver, runtime
 	// abandons the client, so release what was just applied. Off by default
 	// (c.Ping): a server that is not up yet must not block startup.
 	if c.Ping {
-		pctx, cancel := context.WithTimeout(ctx.Context, c.PingTimeout)
+		pctx, cancel := context.WithTimeout(cp, c.PingTimeout)
 		defer cancel()
 		if err = HealthCheck(pctx, cl); err != nil {
-			log.Error(ctx.Context, log.TagAppDef, err, "tdengine: startup ping failed", log.String("dsn_addr", addr))
+			log.Error(cp, log.TagAppDef, err, "tdengine: startup ping failed", log.String("dsn_addr", addr))
 			_ = cl.Destroy()
 			return nil, errutil.Explain(err, "failed to reach tdengine at %s", addr)
 		}
 	}
-	log.Info(ctx.Context, log.TagAppDef, "create tdengine client success", log.String("dsn_addr", addr))
+	log.Info(cp, log.TagAppDef, "create tdengine client success", log.String("dsn_addr", addr))
 	return cl, nil
 }
 

@@ -41,7 +41,7 @@ func init() {
 	// collide across them.
 	gs.Module(gs.OnProperty("spring.gin"), func(ctx context.Context, provider gs.BeanProvider, storage flatten.Storage) error {
 		return conf.BindEach(storage, "${spring.gin}", func(name string, config Config) error {
-			provider.Provide(newServer,
+			provider.Provide(newServer, gs.IndexArg(0, gs.ContextArg()),
 				gs.IndexArg(1, gs.ValueArg(name)),
 				gs.IndexArg(2, gs.ValueArg(config)),
 				gs.IndexArg(3, gs.TagArg(name)),
@@ -53,11 +53,11 @@ func init() {
 
 // newServer builds the entry's gs.Server through the [Server] bean named after
 // the entry.
-func newServer(ctx *gs.ContextProvider, name string, config Config, server Server,
+func newServer(ctx context.Context, name string, config Config, server Server,
 	runtime *inbound.Runtime) (gs.Server, error) {
-	instance, err := server.Build(ctx.Context, name, config, runtime)
+	instance, err := server.Build(ctx, name, config, runtime)
 	if err != nil {
-		log.Error(ctx.Context, log.TagAppDef, err, "gin create server failed")
+		log.Error(ctx, log.TagAppDef, err, "gin create server failed")
 		return nil, errutil.Explain(err, "gin: create server")
 	}
 	if instance == nil {

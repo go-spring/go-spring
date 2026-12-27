@@ -4,7 +4,7 @@ go 1.27
 
 require (
 	github.com/gin-gonic/gin v1.12.0
-	go-spring.org/gs-http-gen v0.0.0
+	go-spring.org/log v0.1.4
 	go-spring.org/stdlib v0.1.7
 )
 
@@ -43,5 +43,3 @@ require (
 	golang.org/x/text v0.41.0 // indirect
 	google.golang.org/protobuf v1.36.11 // indirect
 )
-
-replace go-spring.org/gs-http-gen => ../../

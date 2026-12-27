@@ -186,12 +186,12 @@ func statusOf(ev event) string {
 // recordLog writes the per-fire access line. The status drives the level: a
 // panic or a failed run at Error, an ordinary fire — and a swallowed one, which
 // is routine under multi-replica de-duplication — at Debug.
-// ctx is the fire's context; it carries the trace_id startRun gave the run,
-// so the access line and the run's own logs can be read together.
+// ctx is the fire's context; it already carries the job name from the task
+// loop and the trace_id startRun gave the run, so the access line and the run's
+// own logs can be read together without repeating either.
 func recordLog(ctx context.Context, ev event) {
 	status := statusOf(ev)
 	fields := []log.Field{
-		log.String("job", ev.Name),
 		log.String("status", status),
 	}
 	switch status {

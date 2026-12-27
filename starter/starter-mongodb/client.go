@@ -177,7 +177,7 @@ func (c *Client) WithTransaction(ctx context.Context, fn func(context.Context) (
 // Destroy releases the call chain (the guarded layer closes its executor) and
 // disconnects the raw client. It is the gs destroy method.
 func (c *Client) Destroy() error {
-	_ = c.chain.Release(true)
+	_ = c.chain.Release()
 	return c.raw.Disconnect(log.RootFields())
 }
 

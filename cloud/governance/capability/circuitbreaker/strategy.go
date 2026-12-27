@@ -14,11 +14,11 @@
  * limitations under the License.
  */
 
-// strategy.go holds the four counting strategies behind the breaker (see
-// [Strategy]): consecutive failures, error count, error rate, and slow calls.
-// The Breaker (breaker.go) owns the open/half-open switching; each strategy owns
-// what "failing enough" means for its own counting scheme and is built from a
-// [Spec] by newCountingStrategy.
+// strategy.go holds the five counting strategies behind the breaker (see
+// [Strategy]): consecutive failures, error count, error rate, slow calls, and
+// smooth error rate. The Breaker (breaker.go) owns the open/half-open
+// switching; each strategy owns what "failing enough" means for its own
+// counting scheme and is built from a [Spec] by newCountingStrategy.
 
 package circuitbreaker
 
@@ -29,9 +29,8 @@ import (
 
 // countingStrategy is one strategy behind the breaker: it folds completed
 // outcomes into its own counters and reports when the failure threshold is
-// met. The Breaker owns the open/half-open switching; each strategy owns what
-// "failing enough" means for its own counting scheme. Exactly one strategy runs
-// per breaker — strategies do not stack (see [Spec]).
+// met. Exactly one strategy runs per breaker — strategies do not stack (see
+// [Spec]).
 type countingStrategy interface {
 	// record folds one completed outcome into the strategy's counters and
 	// reports whether the circuit should open.

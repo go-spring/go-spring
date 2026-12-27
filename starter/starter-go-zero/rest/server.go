@@ -96,13 +96,13 @@ func (s *ServerStarter) Run(ctx context.Context, sig gs.ReadySignal) error {
 	<-sig.TriggerAndWait()
 	log.Info(ctx, serverTag, "go-zero rest server starting",
 		log.String("name", s.instance.Name), log.String("addr", s.instance.Addr))
-	errCh := make(chan struct{})
+	startDone := make(chan struct{})
 	go func() {
 		s.instance.REST.Start()
-		close(errCh)
+		close(startDone)
 	}()
 	select {
-	case <-errCh:
+	case <-startDone:
 		return nil
 	case <-s.done:
 		return nil

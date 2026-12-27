@@ -4,7 +4,7 @@
 
 ## 功能验证
 
-- **Trace ↔ Log 关联**：创建 Span 后，日志携带 trace_id/span_id--示例自行安装 `log.FieldsFromContext` 钩子（starter-otel 不再为此缝隙提供安装器）
+- **Trace ↔ Log 关联**：创建 Span 后，日志携带 trace_id/span_id--由 starter-otel 默认安装 `log.FieldsFromContext` 钩子
 - **Span 导出**：Span 正确记录并导出到配置的 exporter
 
 ## 手动验证

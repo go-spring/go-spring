@@ -1,8 +1,7 @@
 # starter-asynq/client Usage — Reference
 
 Detailed usage reference. Overview: [README.md](README.md). All behavior claims are verified
-against the client package source (`starter.go`, `client.go`, `driver.go`, `config.go`,
-`health.go`). **Asynq's own semantics — task types, retries, scheduling, queues — are
+against the client package source (`starter.go`, `client.go`, `driver.go`, `config.go`). **Asynq's own semantics — task types, retries, scheduling, queues — are
 [asynq's documentation](https://github.com/hibiken/asynq)**; everything below is go-spring's
 increment (assembly, observability, health).
 
@@ -39,7 +38,7 @@ gs.Run()
   `asynq.RedisConnOpt` from `Config`; a company `Driver` replaces only this side's
   connection assembly.
 - **Health probes via a fresh Redis client per check**, sending Redis's own `PING`
-  (health.go), so it verifies reachability without coupling to the producer/worker
+  (starter.go), so it verifies reachability without coupling to the producer/worker
   lifecycle or requiring any asynq queue to have been registered.
 
 ### 1.3 One enqueue, layer by layer

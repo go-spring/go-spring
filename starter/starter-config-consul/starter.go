@@ -23,6 +23,7 @@ package StarterConfigConsul
 
 import (
 	"context"
+	"fmt"
 	"net/url"
 	"path/filepath"
 	"strconv"
@@ -90,54 +91,88 @@ func (c *consulCtrl) Close() {
 	}
 }
 
+// settingsPrefix is the fixed property block for the consul config provider's
+// connection settings (the shared [StarterConsul.Settings], bound flat).
+const settingsPrefix = "spring.config.consul"
+
 // configSource holds the parsed components of a consul provider source string.
+// The connection settings live in the shared [StarterConsul.Settings] block;
+// legacy sources map their URL fields onto it, while a source loaded with a
+// [settingsPrefix] block in configuration binds the whole block (every field,
+// including TLS) and takes only the KV path from the URL.
 type configSource struct {
-	address    string
-	scheme     string
-	kvPath     string
-	token      string
-	datacenter string
-	format     string
-	retryMs    int
+	StarterConsul.Settings
+	kvPath  string
+	format  string
+	retryMs int
 	// display is the redacted source string identifying the row in the
 	// refresh report; set by Load.
 	display string
 }
 
-// redactSource masks credentials in a source string so the
-// remainder is safe to print. Everything user-visible — parse errors, log
-// fields — must carry the redacted form; the raw form never reaches output.
-func redactSource(source string) string { return netutil.RedactURL(source) }
-
-// parseSource parses a provider source of the form
+// parseSource parses a provider source. The legacy form is
 // <host>:<port>/<kv-path>?format=..&token=..&datacenter=..&scheme=..&retryMs=..
-func parseSource(source string) (configSource, error) {
-	u, err := url.Parse("consul://" + source)
+//
+// When storage carries the [settingsPrefix] block, the part before `?` is the
+// KV path alone and the connection Settings are bound from that block;
+// explicit query values still override their settings field.
+func parseSource(source string, storage flatten.Storage) (configSource, error) {
+	pathPart, query, _ := strings.Cut(source, "?")
+	q, err := url.ParseQuery(query)
 	if err != nil {
-		return configSource{}, errutil.Explain(netutil.RedactURLInError(err, "consul://"+source), "invalid consul source %q", redactSource(source))
-	}
-	if u.Host == "" {
-		return configSource{}, errutil.Explain(nil, "missing consul server address in %q", redactSource(source))
-	}
-	kvPath := strings.TrimPrefix(u.Path, "/")
-	if kvPath == "" {
-		return configSource{}, errutil.Explain(nil, "missing kv path in %q", redactSource(source))
+		return configSource{}, errutil.Explain(netutil.RedactURLInError(err, source), "invalid consul source %q", netutil.RedactURL(source))
 	}
 
-	q := u.Query()
-	cs := configSource{
-		address:    u.Host,
-		scheme:     q.Get("scheme"),
-		kvPath:     kvPath,
-		token:      q.Get("token"),
-		datacenter: q.Get("datacenter"),
-		format:     q.Get("format"),
+	var cs configSource
+	if storage != nil && storage.Exists(settingsPrefix) {
+		if err := conf.Bind(storage, &cs.Settings, "${"+settingsPrefix+"}"); err != nil {
+			return configSource{}, errutil.Explain(err, "bind consul settings %q failed", settingsPrefix)
+		}
+		kvPath, err := url.PathUnescape(strings.TrimPrefix(pathPart, "/"))
+		if err != nil {
+			return configSource{}, errutil.Explain(err, "invalid consul source %q", netutil.RedactURL(source))
+		}
+		if kvPath == "" {
+			return configSource{}, errutil.Explain(nil, "missing kv path in %q", netutil.RedactURL(source))
+		}
+		cs.kvPath = kvPath
+		if q.Has("scheme") {
+			cs.Scheme = q.Get("scheme")
+		}
+		if q.Has("token") {
+			cs.Token = q.Get("token")
+		}
+		if q.Has("datacenter") {
+			cs.Datacenter = q.Get("datacenter")
+		}
+	} else {
+		u, err := url.Parse("consul://" + source)
+		if err != nil {
+			return configSource{}, errutil.Explain(netutil.RedactURLInError(err, "consul://"+source), "invalid consul source %q", netutil.RedactURL(source))
+		}
+		if u.Host == "" {
+			return configSource{}, errutil.Explain(nil, "missing consul server address in %q", netutil.RedactURL(source))
+		}
+		kvPath := strings.TrimPrefix(u.Path, "/")
+		if kvPath == "" {
+			return configSource{}, errutil.Explain(nil, "missing kv path in %q", netutil.RedactURL(source))
+		}
+		q = u.Query()
+		cs.Address = u.Host
+		cs.Scheme = q.Get("scheme")
+		cs.kvPath = kvPath
+		cs.Token = q.Get("token")
+		cs.Datacenter = q.Get("datacenter")
 	}
-	if cs.scheme == "" {
-		cs.scheme = "http"
+	if cs.Address == "" {
+		return configSource{}, errutil.Explain(nil, "missing consul server address in %q", netutil.RedactURL(source))
 	}
+	if cs.Scheme == "" {
+		cs.Scheme = "http"
+	}
+	cs.format = q.Get("format")
 	if cs.format == "" {
-		if ext := strings.TrimPrefix(filepath.Ext(kvPath), "."); ext != "" {
+		if ext := strings.TrimPrefix(filepath.Ext(cs.kvPath), "."); ext != "" {
 			cs.format = ext
 		} else {
 			cs.format = "properties"
@@ -147,17 +182,16 @@ func parseSource(source string) (configSource, error) {
 	if v := q.Get("retryMs"); v != "" {
 		n, err := strconv.Atoi(v)
 		if err != nil || n <= 0 {
-			return configSource{}, errutil.Explain(nil, "invalid retryMs in %q", redactSource(source))
+			return configSource{}, errutil.Explain(nil, "invalid retryMs in %q", netutil.RedactURL(source))
 		}
 		cs.retryMs = n
 	}
 	return cs, nil
 }
 
-// clientKey builds a cache key for a client: one Consul KV handle per
-// (address, scheme, token, datacenter).
+// clientKey builds a cache key for a client from its connection settings.
 func clientKey(cs configSource) string {
-	return cs.address + "|" + cs.scheme + "|" + cs.token + "|" + cs.datacenter
+	return fmt.Sprintf("%+v", cs.Settings)
 }
 
 // clientFor returns a cached KV handle for the source, creating one if
@@ -172,20 +206,15 @@ func (c *consulCtrl) clientFor(ctx context.Context, cs configSource) (consulClie
 		return cli, nil
 	}
 
-	raw, err := StarterConsul.New(StarterConsul.Settings{
-		Address:    cs.address,
-		Scheme:     cs.scheme,
-		Token:      cs.token,
-		Datacenter: cs.datacenter,
-	})
+	raw, err := StarterConsul.New(cs.Settings)
 	if err != nil {
-		return nil, errutil.Explain(err, "create consul client for %s failed", cs.address)
+		return nil, errutil.Explain(err, "create consul client for %s failed", cs.Address)
 	}
 	log.Info(ctx, starterTag, "create consul client success",
-		log.String("address", cs.address),
+		log.String("address", cs.Address),
 		log.String("kv_path", cs.kvPath),
 		log.String("format", cs.format),
-		log.String("datacenter", cs.datacenter),
+		log.String("datacenter", cs.Datacenter),
 	)
 	c.clients[key] = raw
 	return raw, nil
@@ -195,9 +224,9 @@ func (c *consulCtrl) clientFor(ctx context.Context, cs configSource) (consulClie
 // from a Consul KV path, parses it according to the declared format, and
 // installs a blocking-query watcher that triggers an application property
 // refresh on change.
-func (c *consulCtrl) Load(ctx context.Context, optional bool, source string) (map[string]string, error) {
-	display := redactSource(source)
-	cs, err := parseSource(source)
+func (c *consulCtrl) Load(ctx context.Context, optional bool, source string, storage flatten.Storage) (map[string]string, error) {
+	display := netutil.RedactURL(source)
+	cs, err := parseSource(source, storage)
 	if err != nil {
 		c.watch.tracker.Record(display, "", err)
 		log.Error(ctx, starterTag, err, "parse consul source failed",
@@ -208,10 +237,10 @@ func (c *consulCtrl) Load(ctx context.Context, optional bool, source string) (ma
 
 	log.Debug(ctx, starterTag, "loading consul config", func() []log.Field {
 		return []log.Field{
-			log.String("address", cs.address),
+			log.String("address", cs.Address),
 			log.String("kv_path", cs.kvPath),
 			log.String("format", cs.format),
-			log.String("datacenter", cs.datacenter),
+			log.String("datacenter", cs.Datacenter),
 		}
 	})
 
@@ -219,10 +248,10 @@ func (c *consulCtrl) Load(ctx context.Context, optional bool, source string) (ma
 	if err != nil {
 		c.watch.tracker.Record(display, "", err)
 		log.Error(ctx, starterTag, err, "create consul client failed",
-			log.String("address", cs.address),
+			log.String("address", cs.Address),
 			log.String("kv_path", cs.kvPath),
 			log.String("format", cs.format),
-			log.String("datacenter", cs.datacenter),
+			log.String("datacenter", cs.Datacenter),
 		)
 		return nil, err
 	}
@@ -246,7 +275,7 @@ func (c *consulCtrl) Load(ctx context.Context, optional bool, source string) (ma
 // observed (0 when unknown), which the caller seeds the watcher with so the
 // watch resumes from exactly there.
 func loadFromClient(ctx context.Context, cli consulClient, cs configSource, optional bool) (map[string]string, uint64, error) {
-	pair, meta, err := cli.Get(ctx, cs.kvPath, &api.QueryOptions{Datacenter: cs.datacenter})
+	pair, meta, err := cli.Get(ctx, cs.kvPath, &api.QueryOptions{Datacenter: cs.Datacenter})
 	var since uint64
 	if meta != nil {
 		since = meta.LastIndex
@@ -254,69 +283,69 @@ func loadFromClient(ctx context.Context, cli consulClient, cs configSource, opti
 	if err != nil {
 		if optional {
 			log.Warn(ctx, starterTag, "skip optional config get kv failed",
-				log.String("address", cs.address),
+				log.String("address", cs.Address),
 				log.String("kv_path", cs.kvPath),
 				log.String("format", cs.format),
-				log.String("datacenter", cs.datacenter),
+				log.String("datacenter", cs.Datacenter),
 				log.Err(err))
 			return nil, since, nil
 		}
 		log.Error(ctx, starterTag, err, "get consul kv failed",
-			log.String("address", cs.address),
+			log.String("address", cs.Address),
 			log.String("kv_path", cs.kvPath),
 			log.String("format", cs.format),
-			log.String("datacenter", cs.datacenter))
+			log.String("datacenter", cs.Datacenter))
 		return nil, since, errutil.Explain(err, "get consul kv %s failed", cs.kvPath)
 	}
 	if pair == nil {
 		if optional {
 			log.Warn(ctx, starterTag, "skip optional config kv not found",
-				log.String("address", cs.address),
+				log.String("address", cs.Address),
 				log.String("kv_path", cs.kvPath),
 				log.String("format", cs.format),
-				log.String("datacenter", cs.datacenter))
+				log.String("datacenter", cs.Datacenter))
 			return nil, since, nil
 		}
 		err := errutil.Explain(nil, "consul kv %s not found", cs.kvPath)
 		log.Error(ctx, starterTag, err, "consul kv not found",
-			log.String("address", cs.address),
+			log.String("address", cs.Address),
 			log.String("kv_path", cs.kvPath),
 			log.String("format", cs.format),
-			log.String("datacenter", cs.datacenter))
+			log.String("datacenter", cs.Datacenter))
 		return nil, since, err
 	}
 	if len(pair.Value) == 0 {
 		if optional {
 			log.Warn(ctx, starterTag, "skip optional config kv is empty",
-				log.String("address", cs.address),
+				log.String("address", cs.Address),
 				log.String("kv_path", cs.kvPath),
 				log.String("format", cs.format),
-				log.String("datacenter", cs.datacenter))
+				log.String("datacenter", cs.Datacenter))
 			return nil, since, nil
 		}
 		err := errutil.Explain(nil, "consul kv %s is empty", cs.kvPath)
 		log.Error(ctx, starterTag, err, "consul kv is empty",
-			log.String("address", cs.address),
+			log.String("address", cs.Address),
 			log.String("kv_path", cs.kvPath),
 			log.String("format", cs.format),
-			log.String("datacenter", cs.datacenter))
+			log.String("datacenter", cs.Datacenter))
 		return nil, since, err
 	}
 
 	m, err := reader.Read(cs.format, pair.Value)
 	if err != nil {
 		log.Error(ctx, starterTag, err, "parse consul kv failed",
-			log.String("address", cs.address),
+			log.String("address", cs.Address),
 			log.String("kv_path", cs.kvPath),
 			log.String("format", cs.format),
-			log.String("datacenter", cs.datacenter))
+			log.String("datacenter", cs.Datacenter))
 		return nil, since, errutil.Explain(err, "parse consul kv %s as %s failed", cs.kvPath, cs.format)
 	}
 
 	log.Info(ctx, starterTag, "load consul config success",
-		log.String("address", cs.address),
+		log.String("address", cs.Address),
 		log.String("kv_path", cs.kvPath),
 		log.String("format", cs.format),
-		log.String("datacenter", cs.datacenter))
+		log.String("datacenter", cs.Datacenter))
 	return flatten.Flatten(m), since, nil
 }

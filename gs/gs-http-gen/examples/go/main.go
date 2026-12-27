@@ -17,7 +17,6 @@
 package main
 
 import (
-	"context"
 	"examples/ginsvr"
 	"examples/proto"
 	"examples/server"
@@ -29,6 +28,7 @@ import (
 	"runtime"
 	"time"
 
+	"go-spring.org/log"
 	"go-spring.org/stdlib/httpsvr"
 )
 
@@ -59,11 +59,11 @@ func main() {
 	_ = os.Unsetenv("_")
 	_ = os.Unsetenv("TERM")
 	_ = os.Unsetenv("TERM_SESSION_ID")
-	TestManager()
-	TestStream()
+	runManager()
+	runStream()
 }
 
-func TestManager() {
+func runManager() {
 	svr := ginsvr.NewGinServer(":9191")
 	for _, r := range proto.Routers(&server.ManagerServer{}, ginsvr.NewGinRequestContext) {
 		svr.HandleFunc(r)
@@ -83,10 +83,10 @@ func TestManager() {
 	}
 	resp.Body.Close()
 	fmt.Println(string(b))
-	svr.Shutdown(context.Background())
+	svr.Shutdown(log.RootFields())
 }
 
-func TestStream() {
+func runStream() {
 	svr := httpsvr.NewSimpleServer(":9191")
 	for _, r := range proto.Routers(&server.ManagerServer{}, httpsvr.NewSimpleContext) {
 		svr.Route(r)
@@ -106,5 +106,5 @@ func TestStream() {
 	}
 	resp.Body.Close()
 	fmt.Print(string(b))
-	svr.Shutdown(context.Background())
+	svr.Shutdown(log.RootFields())
 }

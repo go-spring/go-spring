@@ -104,7 +104,7 @@ func (o *Client) Insert(ctx context.Context, tablet *client.Tablet) error {
 	}
 	op := operation(ctx, o.prop, "insert", "")
 	return o.chain.Run(ctx, op, func(attemptCtx context.Context) error {
-		if err := checkContext(attemptCtx); err != nil {
+		if err := attemptCtx.Err(); err != nil {
 			return err
 		}
 		sess, err := o.pool.acquire()
@@ -130,7 +130,7 @@ func (o *Client) Exec(ctx context.Context, sql string) error {
 	}
 	op := operation(ctx, o.prop, "exec", sql)
 	return o.chain.Run(ctx, op, func(attemptCtx context.Context) error {
-		if err := checkContext(attemptCtx); err != nil {
+		if err := attemptCtx.Err(); err != nil {
 			return err
 		}
 		sess, err := o.pool.acquire()
@@ -161,7 +161,7 @@ func (o *Client) Query(ctx context.Context, sql string, fn func(*Rows) error) er
 	op := operation(ctx, o.prop, "query", sql)
 	var result queryResult
 	err := o.chain.Run(ctx, op, func(attemptCtx context.Context) error {
-		if err := checkContext(attemptCtx); err != nil {
+		if err := attemptCtx.Err(); err != nil {
 			return err
 		}
 		sess, err := o.pool.acquire()
@@ -203,7 +203,7 @@ func (o *Client) Query(ctx context.Context, sql string, fn func(*Rows) error) er
 // Destroy releases the governance executor and closes the pool. It is the gs
 // destroy method.
 func (o *Client) Destroy() error {
-	err := o.chain.Release(true)
+	err := o.chain.Release()
 	o.pool.close()
 	return err
 }

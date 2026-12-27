@@ -141,7 +141,7 @@ import starter-mail
 
 gs.Run()
   ├─ 配置绑定：conf.BindEach("${spring.mail}") → spring.mail.<name>.* → Config
-  │   （每个条目；value tag，host 由 errutil.RequireField 强制）
+  │   （每个条目；value tag，host / auth-type / tls.mode 由 expr 标签校验）
   ├─ newMailer：解析 auth（仅 username 非空时）→ TLS mode → mail.NewClient
   ├─ 探测（ping=true 时）：client.DialWithContext（受 timeout 约束）后 Close
   │     └─ host/port/auth/TLS 配错 ⇒ 启动报错，拒绝拉起（源码注释：
@@ -207,16 +207,16 @@ span、指标与访问日志**全都活在** `Send` 路由经过的那个执行�
 
 | Key | 类型 | 默认值 | 行为 / 联动 | 配错后果 |
 |-----|------|--------|-------------|----------|
-| `host` | string | — | **必填**（newMailer 里 `errutil.RequireField`）。无 localhost 兜底。 | 缺失 → 启动即失败，报必填字段错误。 |
+| `host` | string | — | **必填**（`expr:"$ != ''"`）。无 localhost 兜底。 | 缺失/为空 → 绑定期校验报错。 |
 | `port` | int | 587 | 传给 `mail.WithPort`。 | ⚠ 465 不配 `tls.mode=tls` → 对隐式 TLS 服务器说明文 → 启动拨号失败；587 配 `tls.mode=tls` 同理失败。 |
 | `username` | string | — | 非空则开启 SMTP 认证并使用 `password`；空 ⇒ `WithSMTPAuth(SMTPAuthNoAuth)`（匿名）。 | 只配 password 不配 username 会被静默忽略。 |
 | `password` | string | — | 仅 username 非空时生效。 | 密码错误 → 启动拨号失败（ping=true 时）。 |
-| `auth-type` | string | auto | `auto`\|`plain`\|`login`\|`cram-md5`（parseAuthType，大小写不敏感；接受 `crammd5` 别名）。仅 username 非空时读取。 | 未知值 → 启动报错并列出合法值。 |
+| `auth-type` | string | auto | `auto`\|`plain`\|`login`\|`cram-md5`（parseAuthType，大小写不敏感；接受 `crammd5` 别名）。仅 username 非空时读取。 | 未知值 → 绑定期校验报错（expr）。 |
 | `from` | string | — | 默认发件人；逐消息的 `Message.From` 可覆盖。 | 空 from + 消息不带 From → Send 时报错（非启动期）。 |
 | `timeout` | duration | 10s | 同时约束启动探测（ping=true 时）与每次发送的拨号（`WithTimeout` + 探测 context）。 | 过小 → 慢中继上出现伪启动/发送超时。 |
 | `ping` | bool | false | 可选启动探测：`DialWithContext` 后 `Close`，host/port/auth/TLS 错则中止启动 [starter.go:171-180]。 | true → 三元组错则中止启动；false → 首次 Send 才暴露。 |
 | `ping-timeout` | duration | `1500ms` | `ping` 启动探测的预算：一次拨号 + TLS 握手 + 鉴权 + 一个最简请求。只在握手确实慢时调大；服务端没起来应该关 `ping`，而不是拉长等待。 | 太小 → 握手慢的后端启动失败；太大 → 后端宕机时启动缓慢。 |
-| `tls.mode` | string | starttls | `starttls`（空值同义，强制升级）\| `tls`/`ssl`（隐式 TLS）\| `none`（明文，仅测试）。未知 → 启动报错。 | 生产用 `none` 会明文送凭据；mode 与 port 不匹配 → 启动期拨号失败。 |
+| `tls.mode` | string | starttls | `starttls`（强制升级）\| `tls`（隐式 TLS）\| `none`（明文，仅测试）；大小写不敏感。未知 → 绑定期校验报错（expr）。 | 生产用 `none` 会明文送凭据；mode 与 port 不匹配 → 启动期拨号失败。 |
 | `tls.insecure-skip-verify` | bool | false | 为 true 时安装 `InsecureSkipVerify` 的 TLS 配置（ServerName=host）。 | 仅测试可用；生产等于接受伪造证书——静默 MITM 暴露。 |
 
 `value:"${tls}"` 子结构绑定意味着 `tls.*` key 也在同一实例前缀下
@@ -274,8 +274,8 @@ status Error。span 由 resilience 发射点（执行器链上的唯一发射点
 | 症状 | 可能原因 | 处置 |
 |------|----------|------|
 | 启动中止："startup dial ... failed" | host/port 错误、服务未起、或 TLS mode 与端口不匹配 | 修好三元组（port ↔ tls.mode ↔ 服务器能力）；报错里带 host:port。 |
-| 启动中止："unknown tls mode / auth-type" | 枚举值拼写错误 | 用 starttls\|tls\|none 与 auto\|plain\|login\|cram-md5（大小写不敏感）。 |
-| 启动中止：required field host | 缺 `spring.mail.<name>.host` | 补上；没有 localhost 默认值。 |
+| 启动中止：`tls.mode` / `auth-type` 绑定期校验报错 | 枚举值拼写错误 | 用 starttls\|tls\|none 与 auto\|plain\|login\|cram-md5（大小写不敏感）。 |
+| 启动中止：`host` 绑定期校验报错 | 缺 `spring.mail.<name>.host` | 补上；没有 localhost 默认值。 |
 | Send 报 "no From address" | 配置 `from` 与 `Message.From` 皆空 | 任设其一（消息侧优先）。 |
 | Send 报 "message has no recipients" | `To` 为空 | To 必填；只有 Cc/Bcc 不够。 |
 | 启动正常、之后 "send failed" | 中继重启 / 凭据过期 / timeout 过小 | 调大 `timeout`；探测只证明启动期健康——见 §6 嫌疑。 |

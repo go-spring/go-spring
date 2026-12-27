@@ -31,7 +31,7 @@ type Service struct {
 }
 
 func main() {
-	// Here `s` is not referenced by any other object,
+	// Service is not referenced by any other object,
 	// so we need to register it as a root object.
 	gs.Provide(&Service{}).As[gs.Rooter]()
 
@@ -40,7 +40,7 @@ func main() {
 
 // runTest exercises the Cassandra round trip: create keyspace and table,
 // insert through the resilience-guarded Exec helper, read back through the
-// embedded session's query path.
+// client's Query helper.
 func runTest(ctx context.Context, ts *struct {
 	Service *Service `autowire:""`
 }) {

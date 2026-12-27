@@ -193,6 +193,9 @@ Core grammar (provider.go:74-104): `[optional:]<provider>:<path>` — `optional:
 then the provider name, then everything after the first `:` is the path. For `nacos` the path is
 `<host>:<port>/<dataId>?<query>` (parsed as a `nacos://` URL, starter.go:149). One dataId
 per import entry; list multiple imports space/comma-separated in `spring.config.import`.
+When the loaded configuration has the fixed `spring.config.nacos.*` block, the path is
+`<dataId>` alone and the shared `Settings` block (cluster `server` list, `tls.*`, `scheme`,
+`context-path`, ...) binds flat from that prefix; explicit query values still override it.
 
 | Part / param | Type | Default | Behavior / interactions | Misconfiguration consequence |
 |---|---|---|---|---|
@@ -206,8 +209,9 @@ per import entry; list multiple imports space/comma-separated in `spring.config.
 | `timeoutMs` | uint64 | `5000` | SDK request timeout per source (starter.go:183). Non-numeric rejected at parse. | Too low → flaky startup against a slow Nacos. |
 | `retryMs` | int | `2000` | Install-retry interval after a failed `ListenConfig` (starter.go:167), in ms and ≥ 1. Non-numeric or ≤ 0 rejected at parse. | Too large → a transient install failure keeps hot-reload off for longer. |
 
-⚠ There is **no** `endpoint` query param and no cluster/address-list form — server is always a
-single `host:port`.
+In the legacy URL form there is **no** `endpoint` query param and the authority is a single
+`host:port`; the `spring.config.nacos.*` block is how cluster addresses, TLS, and the other
+shared `Settings` fields are configured.
 
 ### 3.2 Governance property keys (moved out)
 

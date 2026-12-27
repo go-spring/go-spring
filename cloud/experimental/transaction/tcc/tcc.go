@@ -14,8 +14,8 @@
  * limitations under the License.
  */
 
-// Package tcc defines a framework-agnostic, zero-dependency abstraction for the
-// TCC (Try / Confirm / Cancel) distributed-transaction pattern. It is the
+// Package tcc defines the TCC (Try / Confirm / Cancel) distributed-transaction
+// abstraction. It is the
 // Go-idiomatic equivalent of Seata TCC, reached without replicating Seata's
 // TC/TM/RM roles or requiring bytecode/proxy magic.
 //
@@ -123,7 +123,10 @@ type Participant struct {
 
 	// Retry optionally governs retrying this participant's phases. The zero value
 	// means a single attempt. A non-zero policy is recommended for Confirm/Cancel,
-	// which the TCC contract requires to eventually succeed.
+	// which the TCC contract requires to eventually succeed. A non-zero policy
+	// applies to every error a phase returns: setting Retry is the caller's
+	// statement that the phase may be repeated. An error that must not be repeated
+	// opts out by implementing Retryable() with false.
 	Retry Retry
 }
 

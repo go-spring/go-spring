@@ -33,6 +33,12 @@ func main() {
   injected there are preserved; an entry without a context falls back to
   `context.Background()`, so nothing is injected.
 
+## Note: the hook is additive
+
+`Hook` is a logrus hook, so logrus still writes each entry to its own
+`Out` after the hook runs. To route output only to gs, call
+`logger.SetOutput(io.Discard)` in addition to `AddHook`.
+
 ## Note: two levels filter
 
 logrus drops a record by its own logger level **before** the hook runs. If gs

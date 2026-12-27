@@ -72,7 +72,6 @@ type Executor struct {
 	srv       *http.Server
 	listening atomic.Bool
 	ip        string // this host's outbound address, for registration
-	once      sync.Once
 
 	// baseCtx is the executor's lifetime context (the application ctx), parent
 	// of every triggered job's cancellation scope.
@@ -90,7 +89,7 @@ func (e *Executor) RegisterHandler(name string, fn TaskFunc) {
 
 // newExecutor builds the executor with the handler registry and callback
 // server routes.
-func newExecutor(ctx *gs.ContextProvider, name string, c Config) (*Executor, error) {
+func newExecutor(ctx context.Context, name string, c Config) (*Executor, error) {
 	e := &Executor{
 		cfg:          c,
 		instanceName: name,
@@ -98,7 +97,7 @@ func newExecutor(ctx *gs.ContextProvider, name string, c Config) (*Executor, err
 		running:      map[int64][]*runEntry{},
 	}
 	if ctx != nil {
-		e.baseCtx = ctx.Context
+		e.baseCtx = ctx
 	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("/run", e.handleRun)
@@ -130,9 +129,7 @@ func (e *Executor) Run(ctx context.Context, sig gs.ReadySignal) error {
 		_ = ln.Close()
 		return nil
 	}
-	if sig != nil {
-		sig.TriggerAndWait()
-	}
+	sig.TriggerAndWait()
 	err = e.srv.Serve(ln)
 	if errutil.IsServerClosed(err) {
 		return nil
@@ -173,17 +170,15 @@ func (e *Executor) cancelRunning() {
 	}
 }
 
-// prepare resolves the outbound IP once (for registration) and ensures the
-// log dir exists.
+// prepare resolves the outbound IP (for registration) and ensures the log dir
+// exists.
 func (e *Executor) prepare() error {
-	var err error
-	e.once.Do(func() {
-		e.ip, err = outboundIP()
-		if err == nil {
-			err = ensureLogDir(e.cfg.LogDir)
-		}
-	})
-	return err
+	ip, err := outboundIP()
+	if err != nil {
+		return err
+	}
+	e.ip = ip
+	return ensureLogDir(e.cfg.LogDir)
 }
 
 // runEntry is one running task, tracked under its jobId so /kill and
@@ -398,5 +393,3 @@ func writeTriggerResponse(w http.ResponseWriter, code int, msg string) {
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(TriggerResponse{Code: code, Msg: msg})
 }
-
-var _ = log.TagAppDef

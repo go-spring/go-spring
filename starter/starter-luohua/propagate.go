@@ -40,10 +40,8 @@ type headerKey string
 // carryHeader is the single place that turns a context into a header value and
 // back; the propagator and the log hook agree on this namespace.
 func carryHeader(ctx context.Context, name string) string {
-	if v, _ := ctx.Value(headerKey(name)).(string); v != "" {
-		return v
-	}
-	return ""
+	v, _ := ctx.Value(headerKey(name)).(string)
+	return v
 }
 
 func putCarriedHeader(ctx context.Context, name, value string) context.Context {
@@ -83,7 +81,7 @@ func (luohuaPropagator) Inject(ctx context.Context, carrier propagation.TextMapC
 }
 
 // Extract reads every configured header from carrier into ctx, then attaches
-// the ones luohua surfaces to the context as log fields and span attributes
+// the ones luohua surfaces to the context as span attributes
 // (see [annotate]). Extraction is the point where these values enter the
 // process, so it is also the point where the rest of the call tree can be given
 // them -- no global hook and no per-instrumentation cooperation.

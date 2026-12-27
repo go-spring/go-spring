@@ -24,7 +24,6 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/gomodule/redigo/redis"
 	gredis "go-spring.org/cloud/redis"
 	"go-spring.org/cloud/smoke"
 	"go-spring.org/spring/gs"
@@ -43,28 +42,27 @@ func main() {
 func runTest(ctx context.Context, ts *struct {
 	Service *Service `autowire:""`
 }) {
-	defer ts.Service.Redis.Close()
 	redigo(ctx, ts.Service.Redis)
 }
 
 // redigo exercises the client's own features against the "cache" instance.
 func redigo(ctx context.Context, c *gredis.Client) {
 	// Strings: SET then GET.
-	if _, err := redis.String(c.NewCommand("SET", "key", "value").Result(ctx)); err != nil {
+	if _, err := c.Set(ctx, "key", "value").Result(); err != nil {
 		smoke.Fail("SET: %v", err)
 	}
-	v, err := redis.String(c.NewCommand("GET", "key").Result(ctx))
+	v, err := c.Get(ctx, "key").Result()
 	if err != nil || v != "value" {
 		smoke.Fail("GET: got=%q err=%v", v, err)
 	}
 
 	// Counter: reset then increment three times.
-	if _, err := c.NewCommand("DEL", "counter").Result(ctx); err != nil {
+	if _, err := c.Del(ctx, "counter").Result(); err != nil {
 		smoke.Fail("DEL counter: %v", err)
 	}
-	var n int
+	var n int64
 	for range 3 {
-		if n, err = redis.Int(c.NewCommand("INCR", "counter").Result(ctx)); err != nil {
+		if n, err = c.Incr(ctx, "counter").Result(); err != nil {
 			smoke.Fail("INCR: %v", err)
 		}
 	}
@@ -73,13 +71,13 @@ func redigo(ctx context.Context, c *gredis.Client) {
 	}
 
 	// Expiry: EXPIRE then TTL.
-	if _, err := redis.String(c.NewCommand("SET", "ttl-key", "ttl-value").Result(ctx)); err != nil {
+	if _, err := c.Set(ctx, "ttl-key", "ttl-value").Result(); err != nil {
 		smoke.Fail("SET ttl-key: %v", err)
 	}
-	if _, err := c.NewCommand("EXPIRE", "ttl-key", 30).Result(ctx); err != nil {
+	if _, err := c.Expire(ctx, "ttl-key", 30).Result(); err != nil {
 		smoke.Fail("EXPIRE: %v", err)
 	}
-	ttl, err := redis.Int(c.NewCommand("TTL", "ttl-key").Result(ctx))
+	ttl, err := c.TTL(ctx, "ttl-key").Result()
 	if err != nil || ttl <= 0 || ttl > 30 {
 		smoke.Fail("TTL out of range: ttl=%d err=%v", ttl, err)
 	}
@@ -97,17 +95,15 @@ func redigo(ctx context.Context, c *gredis.Client) {
 	if err := pl.Flush(ctx); err != nil {
 		smoke.Fail("pipeline flush: %v", err)
 	}
-	delArgs := make([]any, len(keys))
 	for i, st := range sets {
 		if got, err := st.Result(); err != nil || got != "OK" {
 			smoke.Fail("pipeline SET %d: got=%q err=%v", i, got, err)
 		}
-		if got, err := redis.String(c.NewCommand("GET", keys[i]).Result(ctx)); err != nil || got != fmt.Sprintf("v%d", i) {
+		if got, err := c.Get(ctx, keys[i]).Result(); err != nil || got != fmt.Sprintf("v%d", i) {
 			smoke.Fail("pipeline GET %d out of order: got=%q err=%v", i, got, err)
 		}
-		delArgs[i] = keys[i]
 	}
-	if _, err := c.NewCommand("DEL", delArgs...).Result(ctx); err != nil {
+	if _, err := c.Del(ctx, keys...).Result(); err != nil {
 		smoke.Fail("pipeline cleanup: %v", err)
 	}
 	fmt.Printf("redigo: chunked pipeline of %d SETs executed in order\n", len(keys))

@@ -24,9 +24,9 @@ import (
 // ReadySignalImpl coordinates readiness for all servers.
 // Each server gets a single-use ServerReadySignal via Add.
 type ReadySignalImpl struct {
-	wg sync.WaitGroup
-	ch chan struct{}
-	b  atomic.Bool
+	wg          sync.WaitGroup
+	ch          chan struct{}
+	intercepted atomic.Bool
 }
 
 // NewReadySignal creates and returns a new ReadySignalImpl instance.
@@ -44,7 +44,7 @@ func (c *ReadySignalImpl) Add() *ServerReadySignal {
 
 // Intercepted returns true if any server signal has been intercepted.
 func (c *ReadySignalImpl) Intercepted() bool {
-	return c.b.Load()
+	return c.intercepted.Load()
 }
 
 // Wait blocks until all server signals are triggered or intercepted.
@@ -72,6 +72,6 @@ func (s *ServerReadySignal) TriggerAndWait() <-chan struct{} {
 
 // Intercept marks the signal as intercepted and releases this server's ready wait.
 func (s *ServerReadySignal) Intercept() {
-	s.c.b.Store(true)
+	s.c.intercepted.Store(true)
 	s.o.Do(s.c.wg.Done)
 }

@@ -74,7 +74,7 @@ func TestUnservedRuleIsJustData(t *testing.T) {
 	})
 	assert.Error(t, err).Nil()
 
-	_, err = m.Chain(context.Background(), staticSource(eps("a")...), "unserved")
+	_, err = m.Chain(staticSource(eps("a")...), "unserved")
 	assert.Error(t, err).NotNil()
 }
 
@@ -93,7 +93,7 @@ func TestChainBuildsFromScratchOnChange(t *testing.T) {
 	m := newManager(t)
 	m.Apply(context.Background(), Settings{Selection: Selection{Balancer: balancer.LeastConn, DialFailures: 2, SuspendDuration: 30}})
 
-	c := mustChain(t, m, context.Background(), staticSource(eps("a", "b")...), "demo:service")
+	c := mustChain(t, m, staticSource(eps("a", "b")...), "demo:service")
 
 	// Built before any push, but with the selection already in force.
 	base := c.cur.Load()
@@ -116,7 +116,7 @@ func TestChainRebuildDropsObservedFailures(t *testing.T) {
 	m := newManager(t)
 	m.Apply(context.Background(), Settings{Selection: Selection{Balancer: balancer.RoundRobin, RequestFailures: 1, SuspendDuration: time.Hour}})
 
-	c := mustChain(t, m, context.Background(), staticSource(eps("a", "b")...), "demo:service")
+	c := mustChain(t, m, staticSource(eps("a", "b")...), "demo:service")
 	base := c.cur.Load()
 
 	c.cur.Load().Complete(context.Background(), discovery.Endpoint{Addr: "a"}, errChainBoom)
@@ -141,7 +141,7 @@ func TestChainRebuildClosesReplacedTracker(t *testing.T) {
 	m := newManager(t)
 	m.Apply(context.Background(), Settings{Selection: Selection{Balancer: balancer.RoundRobin, RequestFailures: 1, SuspendDuration: time.Hour}})
 
-	c := mustChain(t, m, context.Background(), staticSource(eps("a", "b")...), "demo:service")
+	c := mustChain(t, m, staticSource(eps("a", "b")...), "demo:service")
 	old := c.cur.Load()
 	c.cur.Load().Complete(context.Background(), discovery.Endpoint{Addr: "a"}, errChainBoom)
 	assert.Number(t, old.tracker.suspendedCountLocked()).Equal(1)
@@ -159,7 +159,7 @@ func TestChainCompleteSettlesOnThePickingGeneration(t *testing.T) {
 	m := newManager(t)
 	m.Apply(context.Background(), Settings{Selection: Selection{Balancer: balancer.RoundRobin, RequestFailures: 1, SuspendDuration: time.Hour}})
 
-	c := mustChain(t, m, context.Background(), staticSource(eps("a")...), "demo:service")
+	c := mustChain(t, m, staticSource(eps("a")...), "demo:service")
 	old := c.cur.Load()
 	pick, err := c.Pick(context.Background(), balancer.PickInfo{}, nil)
 	assert.Error(t, err).Nil()
@@ -182,8 +182,8 @@ func TestChainCompleteSettlesOnThePickingGeneration(t *testing.T) {
 func TestChainRebuildIsDrivenByTheChangedService(t *testing.T) {
 	m := newManager(t)
 
-	a := mustChain(t, m, context.Background(), staticSource(eps("a")...), "svc:a")
-	b := mustChain(t, m, context.Background(), staticSource(eps("b")...), "svc:b")
+	a := mustChain(t, m, staticSource(eps("a")...), "svc:a")
+	b := mustChain(t, m, staticSource(eps("b")...), "svc:b")
 	aBase, bBase := a.cur.Load(), b.cur.Load()
 
 	m.Apply(context.Background(), Settings{Rules: []Rule{{Service: "svc:b", Selection: Selection{Balancer: balancer.LeastConn}}}})
@@ -204,7 +204,7 @@ func TestChainRebuildIsDrivenByTheChangedService(t *testing.T) {
 // generation stays in force and keeps serving.
 func TestChainUnknownStrategyKeepsLastGood(t *testing.T) {
 	m := newManager(t)
-	c := mustChain(t, m, context.Background(), staticSource(eps("a")...), "demo:service")
+	c := mustChain(t, m, staticSource(eps("a")...), "demo:service")
 
 	assert.Error(t, m.Apply(context.Background(), Settings{Selection: Selection{Balancer: balancer.LeastConn}})).Nil()
 	assert.That(t, c.Selection().Balancer).Equal(balancer.LeastConn)
@@ -226,9 +226,9 @@ func TestChainUnknownStrategyKeepsLastGood(t *testing.T) {
 func TestChainRejectsASecondRegistration(t *testing.T) {
 	m := newManager(t)
 
-	mustChain(t, m, context.Background(), staticSource(eps("a")...), "demo:service")
+	mustChain(t, m, staticSource(eps("a")...), "demo:service")
 
-	_, err := m.Chain(context.Background(), staticSource(eps("b")...), "demo:service")
+	_, err := m.Chain(staticSource(eps("b")...), "demo:service")
 	assert.Error(t, err).Matches("already has a chain")
 }
 
@@ -238,11 +238,11 @@ func TestChainRejectsASecondRegistration(t *testing.T) {
 func TestChainReleaseFreesTheLabel(t *testing.T) {
 	m := newManager(t)
 
-	c := mustChain(t, m, context.Background(), staticSource(eps("a")...), "demo:service")
+	c := mustChain(t, m, staticSource(eps("a")...), "demo:service")
 	c.Release()
 	c.Release() // idempotent
 
-	c2 := mustChain(t, m, context.Background(), staticSource(eps("b")...), "demo:service")
+	c2 := mustChain(t, m, staticSource(eps("b")...), "demo:service")
 	assert.That(t, m.chains["demo:service"] == c2).True()
 
 	// The released generation still answers its holder: release ends the
@@ -257,7 +257,7 @@ func TestChainReleaseFreesTheLabel(t *testing.T) {
 // rebuild never leaves the chain without one.
 func TestChainSwapIsLive(t *testing.T) {
 	m := newManager(t)
-	c := mustChain(t, m, context.Background(), staticSource(eps("a")...), "demo:service")
+	c := mustChain(t, m, staticSource(eps("a")...), "demo:service")
 	base := c.cur.Load()
 
 	m.Apply(context.Background(), Settings{Selection: Selection{Balancer: balancer.LeastConn}})
@@ -276,7 +276,7 @@ func TestChainSwapIsLive(t *testing.T) {
 // ends on the last selection applied.
 func TestChainConcurrentPickAndRebuild(t *testing.T) {
 	m := newManager(t)
-	c := mustChain(t, m, context.Background(), staticSource(eps("a", "b")...), "demo:service")
+	c := mustChain(t, m, staticSource(eps("a", "b")...), "demo:service")
 	base := c.cur.Load()
 
 	stop := make(chan struct{})
@@ -324,7 +324,7 @@ func TestChainConcurrentPickAndRebuild(t *testing.T) {
 // content leaves the service where it was rebuilds nothing.
 func TestChainRebuildsOnThePushNotTheRequest(t *testing.T) {
 	m := newManager(t)
-	c := mustChain(t, m, context.Background(), staticSource(eps("a")...), "demo:service")
+	c := mustChain(t, m, staticSource(eps("a")...), "demo:service")
 	base := c.cur.Load()
 
 	for i := range 5 {
@@ -355,7 +355,7 @@ func TestChainMetadataMatchNarrowsCandidates(t *testing.T) {
 	m := newManager(t)
 	m.Apply(context.Background(), Settings{Selection: Selection{Balancer: balancer.RoundRobin, MetadataMatch: versionPrefix("v2.")}})
 
-	c := mustChain(t, m, context.Background(), versionedSource(), "svc:x")
+	c := mustChain(t, m, versionedSource(), "svc:x")
 	for range 4 {
 		pick, err := c.Pick(context.Background(), balancer.PickInfo{}, nil)
 		assert.Error(t, err).Nil()
@@ -370,7 +370,7 @@ func TestChainMetadataMatchNarrowsCandidates(t *testing.T) {
 // in-place mutation.
 func TestChainMetadataMatchChangeRebuilds(t *testing.T) {
 	m := newManager(t)
-	c := mustChain(t, m, context.Background(), versionedSource(), "svc:x")
+	c := mustChain(t, m, versionedSource(), "svc:x")
 	base := c.cur.Load()
 
 	m.Apply(context.Background(), Settings{Selection: Selection{Balancer: balancer.RoundRobin, MetadataMatch: versionPrefix("v2.")}})
@@ -394,7 +394,7 @@ func TestChainMetadataMatchMatchingNothingFailsLoudly(t *testing.T) {
 	m := newManager(t)
 	m.Apply(context.Background(), Settings{Selection: Selection{Balancer: balancer.RoundRobin, MetadataMatch: versionPrefix("v9.")}})
 
-	c := mustChain(t, m, context.Background(), versionedSource(), "svc:x")
+	c := mustChain(t, m, versionedSource(), "svc:x")
 	_, err := c.Pick(context.Background(), balancer.PickInfo{}, nil)
 	assert.Error(t, err).Is(balancer.ErrNoEndpoints)
 }
@@ -431,7 +431,7 @@ func TestChainServesRealTrafficAcrossARebuild(t *testing.T) {
 
 	var hits atomic.Int64
 	m := newManager(t)
-	c := mustChain(t, m, context.Background(),
+	c := mustChain(t, m,
 		staticSource(discovery.Endpoint{Addr: upstream.Listener.Addr().String(), Healthy: true}),
 		"demo:service",
 	)
@@ -496,9 +496,9 @@ func TestApplyRejectsWholeDocument(t *testing.T) {
 	m := newManager(t)
 	src := staticSource(eps("a")...)
 	ctx := context.Background()
-	mustChain(t, m, ctx, src, "redis:cache")
-	mustChain(t, m, ctx, src, "gorm:db")
-	mustChain(t, m, ctx, src, "x")
+	mustChain(t, m, src, "redis:cache")
+	mustChain(t, m, src, "gorm:db")
+	mustChain(t, m, src, "x")
 
 	// A well-formed settings: the base strategy stated in the default, plus rules
 	// that name real strategies with the parameters those strategies own.

@@ -24,10 +24,6 @@ package redis
 
 import (
 	"context"
-	"crypto/sha1"
-	"encoding/hex"
-	"strconv"
-	"strings"
 	"sync/atomic"
 	"time"
 
@@ -69,23 +65,13 @@ redis.call('EXPIRE', KEYS[1], ttl)
 return allowed
 `
 
-// scriptSHA is the EVALSHA handle of [tokenBucketScript], the SHA1 hex Redis
-// itself defines as a script's identity.
-var scriptSHA = func() string {
-	sum := sha1.Sum([]byte(tokenBucketScript))
-	return hex.EncodeToString(sum[:])
-}()
-
 // LazyClient is the deferred client the store resolves on every charge. The DI
 // framework's gs.Lazy[*Client] satisfies it — which is what lets the provider be
 // constructed before the client whose own governance needs it — while declaring
-// the two methods here keeps this package independent of the DI framework.
+// the accessor here keeps this package independent of the DI framework.
 type LazyClient interface {
 	// Get returns the client once wiring has filled the slot.
 	Get() *Client
-	// IsSet reports whether wiring has filled the slot yet. A charge that runs
-	// before then (only the startup probe can) must say so, not guess nil.
-	IsSet() bool
 }
 
 // RateLimitProvider is the driver-free half: it owns the algorithm and speaks
@@ -112,9 +98,7 @@ var _ ratelimit.Provider = (*RateLimitProvider)(nil)
 // provider (the store rides the governed path), so the provider must be
 // constructible before the client exists: the container hands a
 // gs.Lazy[*Client], filled once wiring completes, and each charge resolves the
-// client then. A nil lazy client is rejected here; a charge that sees it
-// unfilled — only the startup probe can run that early — skips the charge,
-// since no ledger exists yet.
+// client then. A nil lazy client is rejected here.
 //
 // The store's traffic rides the client's FULL governed path — timeout,
 // breaker, span, the lot: the store is a real downstream, and its health
@@ -215,24 +199,10 @@ func (l *rateLimitLimiter) Allow(ctx context.Context, policy ratelimit.Policy, n
 			burst = 1
 		}
 	}
-	// The lazy client is unfilled only while wiring runs, which only the startup
-	// probe can reach: there is no ledger yet, so the charge is skipped — like a
-	// nil limiter — rather than reported as a store failure (which DenyOnFailure
-	// would turn into a boot outage).
-	if !l.f.Client.IsSet() {
-		return true, nil
-	}
 	client := l.f.Client.Get()
 	key := l.f.Prefix + l.scope
 	args := []any{policy.RateLimit, float64(burst), time.Now().UnixMilli(), n}
-	reply, err := client.NewCommand("EVALSHA", append([]any{scriptSHA, 1, key}, args...)...).Result(ctx)
-	if err != nil && strings.Contains(err.Error(), "NOSCRIPT") {
-		reply, err = client.NewCommand("EVAL", append([]any{tokenBucketScript, 1, key}, args...)...).Result(ctx)
-	}
-	if err != nil {
-		return false, err
-	}
-	granted, err := toInt64(reply)
+	granted, err := Eval[int64](ctx, client, tokenBucketScript, []string{key}, args...).Result()
 	if err != nil {
 		return false, err
 	}
@@ -241,19 +211,4 @@ func (l *rateLimitLimiter) Allow(ctx context.Context, policy ratelimit.Policy, n
 		return false, nil
 	}
 	return true, nil
-}
-
-// toInt64 converts the drivers' integer replies (both hand back int64 for a
-// Lua integer; be liberal about the neighbors).
-func toInt64(reply any) (int64, error) {
-	switch v := reply.(type) {
-	case int64:
-		return v, nil
-	case int:
-		return int64(v), nil
-	case string:
-		return strconv.ParseInt(v, 10, 64)
-	default:
-		return 0, errutil.Explain(nil, "redis: rate-limit script replied %T, want integer", reply)
-	}
 }

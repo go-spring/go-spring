@@ -806,7 +806,7 @@ func init() {
 
 In addition, `BindArg` supports conditional control:
 when a condition is met, the corresponding Option is created and passed to the constructor;
-if the condition is not met, that position is skipped directly and no argument is passed.
+if the condition is not met, that position is skipped directly and no argument is passed; for a fixed parameter rather than a variadic one, the zero value of that parameter type is passed instead.
 
 ```go
 func init() {
@@ -1136,6 +1136,8 @@ func init() {
 
 In the example above, although `B` does not directly depend on `A`, the `.DependsOn()` method ensures that `A` is initialized before `B`.
 
+If a dependency declared by `DependsOn` matches no Bean, wiring fails with an error instead of skipping it silently.
+
 If both indirectly related Beans define destruction methods, the container also executes destruction in the reverse order when exiting:
 it destroys the dependent Bean first, then the depended-on Bean.
 
@@ -1328,7 +1330,7 @@ func init() {
 	// Register the configuration class.
 	// After Configuration is enabled, the container automatically scans methods on this object
 	// and registers return values of methods that meet the rules as Beans.
-	gs.Provide(new(DatabaseConfiguration)).Configuration()
+	gs.Provide(new(DatabaseConfiguration)).Configuration(gs.Configuration{})
 }
 ```
 
@@ -1339,7 +1341,7 @@ These Beans can use parameters already injected into the configuration class, an
 
 You may wonder how the `Configuration` pattern works:
 
-1. First, register the configuration class as a normal Bean in the container, and mark it as a configuration class through `.Configuration()`.
+1. First, register the configuration class as a normal Bean in the container, and mark it as a configuration class through `.Configuration(gs.Configuration{})`.
 2. During the parsing phase, the container traverses all registered Beans and filters out Beans for which the `Configuration` pattern is enabled.
 3. It then scans all public methods of the configuration class and filters them according to `Includes` and `Excludes` rules.
 4. For methods that meet the criteria, the container automatically registers their return values as independent child Beans and adds them to the Bean list.
@@ -1719,10 +1721,14 @@ The container exits completely only after all callbacks finish.
 #### Wiring Decision Log
 
 Bean wiring happens once, at startup. Turning on Debug logging after a problem shows up means
-reproducing it, and the moment is gone. So the container records **every decision** — which Beans
-conditions dropped at registration, and which candidate each injection point picked at wiring — at
-`INFO` level under the dedicated tag `_app_bean_wire`, on by default with no configuration.
-After the fact, the log alone shows how each Bean was selected:
+reproducing it, and the moment is gone. So the container always logs the two phase lines of wiring
+(`wiring beans` / `wiring beans complete`) at `INFO`, and records **every decision** — which Beans
+conditions dropped at registration, and which candidate each injection point picked at wiring — under
+the dedicated tag `_app_bean_wire`. The decision lines are off by default; setting the environment
+variable `GS_BEAN_WIRE_LOG=1` (also `true`, `on`, `yes`, case-insensitive) turns them on at `INFO`
+level without raising the global log level to DEBUG or TRACE. With the switch on, the log alone shows
+how each Bean was selected; with it off, every row below except `wiring beans` /
+`wiring beans complete` is not emitted at all (the finest internal steps still use `TRACE`):
 
 | Message | Meaning | Key fields |
 |---------|---------|------------|
@@ -1730,7 +1736,7 @@ After the fact, the log alone shows how each Bean was selected:
 | `module skipped` | a module condition failed, so none of its Beans register | `module`, `condition` |
 | `wiring beans` / `wiring beans complete` | wiring phase start / end | `root_beans`, `total_beans`, `beans_wired` |
 | `wire bean` | construction of a Bean starts | `bean`, `depth`, `path` (dependency chain from the root), `depends_on` |
-| `depends on resolved` | which Beans an explicit `DependsOn` resolved to (may be empty) | `owner`, `bean_id`, `beans` |
+| `depends on resolved` | which Beans an explicit `DependsOn` resolved to (must match at least one Bean) | `owner`, `bean_id`, `beans` |
 | `bean matched` | a single-value injection point selected a Bean (`gs.Lazy` slots resolve at the end; `owner` is still the Bean holding the slot) | `owner` (who is injecting), `type`, `tag`, `candidates` (every Bean registered for the type), `bean` (the one selected) |
 | `beans collected` | a collection injection point gathered a set of Beans | `owner`, `type`, `tag`, `candidates`, `beans` (in final order) |
 | `bean not found` | no Bean for an injection point | `owner`, `type`, `tag`, `candidates` (empty means nothing registered for the type, non-empty means the name filter dropped them all) |
@@ -1745,7 +1751,7 @@ symptom, filter its lines by `owner=<that Bean>`, and compare `candidates` with 
 `bean matched` / `beans collected` line. That tells you whether no candidate was registered, the
 name filter removed the wrong one, or two mutually exclusive candidates both exist.
 
-To keep the trace in a separate file, route the tag to its own logger (see [Logging](./04-logging.md)):
+To keep the trace in a separate file, set `GS_BEAN_WIRE_LOG=1` and route the tag to its own logger (see [Logging](./04-logging.md)):
 
 ```properties
 logger.wire.type = FileLogger

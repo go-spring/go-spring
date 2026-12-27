@@ -87,9 +87,8 @@ type serviceEntry struct {
 	seeded bool
 }
 
-// Close stops the background blocking queries. It is NOT a bean destructor
-// (nothing in the container calls it); tests use it to release goroutines.
-// After Close, Resolve still serves the last cached snapshot.
+// Close stops the background blocking queries. The backend's bean destructor
+// calls it; after Close, Resolve still serves the last cached snapshot.
 func (d *consulDiscovery) Close() {
 	if d != nil && d.bgCancel != nil {
 		d.bgCancel()
@@ -135,13 +134,13 @@ func (d *consulDiscovery) Resolve(ctx context.Context, name string) ([]discovery
 	if !e.seeded {
 		eps, err := d.fetch(ctx, name, d.tag)
 		if err != nil {
-			d.obs.Synced(name, err)
+			d.obs.Synced(ctx, name, err)
 			return nil, errutil.Explain(err, "discovery-consul: query %q failed", name)
 		}
 		e.eps, e.seeded = eps, true
 		// The seed is this service's first confirmed snapshot; reporting it
 		// starts the freshness clock before any watch event arrives.
-		d.obs.Synced(name, nil)
+		d.obs.Synced(ctx, name, nil)
 		go d.watchLoop(name, e)
 	}
 	return e.eps, nil
@@ -162,7 +161,7 @@ func (d *consulDiscovery) watchLoop(name string, e *serviceEntry) {
 			if d.bgCtx.Err() != nil {
 				return
 			}
-			d.obs.Synced(name, err)
+			d.obs.Synced(d.bgCtx, name, err)
 			log.Warn(d.bgCtx, starterTag, "discovery-consul: watch failed (keeping stale snapshot; retrying)",
 				log.String("system", d.obs.System()),
 				log.String("center", d.obs.Center()),
@@ -196,7 +195,7 @@ func (d *consulDiscovery) watchLoop(name string, e *serviceEntry) {
 		e.mu.Lock()
 		e.eps = eps
 		e.mu.Unlock()
-		d.obs.Synced(name, nil)
+		d.obs.Synced(d.bgCtx, name, nil)
 	}
 }
 

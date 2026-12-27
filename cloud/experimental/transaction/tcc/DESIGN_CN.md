@@ -1,7 +1,7 @@
 # tcc Design
 [English](DESIGN.md) | [中文](DESIGN_CN.md)
 
-`tcc` 是零依赖 stdlib 层的 TCC(Try / Confirm / Cancel)。它单独放在子包,
+`tcc` 是 cloud/experimental 层的 TCC(Try / Confirm / Cancel)。它单独放在子包,
 正是因为失败语义与 Saga 不同:Try 阶段是**预留**而非提交,全 Try 成功后才
 做全局决策(commit / rollback)。Saga 在父包 [`transaction`](../DESIGN.md);
 AT 在 [`transaction/at`](../at/DESIGN.md)。
@@ -12,7 +12,7 @@ AT 在 [`transaction/at`](../at/DESIGN.md)。
   Confirm;若有失败,记录 rollback 决策,逆序 Cancel 已 try 的 participant。
 - 通过 `Store` 持久化事务日志,让阶段间崩溃能干净续跑:`StatusConfirming`
   前向恢复,`StatusTrying` / `StatusCancelling` 后向恢复。
-- 暴露 `Observer` 缝隙 —— starter 接 otel,stdlib 不 import otel。
+- 每阶段经父包 span helper 开标准 OTel span。
 - 拒绝写业务。三个阶段是调用方的函数;coordinator 只做序列化 + 重试。
 - 拒绝跨进程解决 TCC 三大问题——幂等、空回滚、防悬挂是 participant 义务,
   在包 doc 里明确要求。
@@ -29,9 +29,9 @@ AT 在 [`transaction/at`](../at/DESIGN.md)。
 - **`ParticipantRegistry` + `GlobalTCC`。** 显式、无反射的
   `@GlobalTransactional(type = TCC)`:业务在 wiring 期注册;interceptor 按
   joinpoint 方法名查。未注册方法透明放行。
-- **`Observer` 缝隙**——每阶段一 span(nil 关闭)。
-- **`RetryPolicy = resilience.Policy` 别名**——TCC 阶段重试与出站韧性共用
-  一套配置。Confirm / Cancel 因契约"最终必成功",建议非零策略。
+- **标准 OTel span**——每阶段经父包 span helper 开 span。
+- **`Retry = resilience.Retry` 别名**——TCC 阶段重试复用出站韧性的重试计划。
+  Confirm / Cancel 因契约"最终必成功",建议非零策略。
 - **决策日志驱动恢复。** Recovery 读 `Status`:`StatusConfirming`(决策 =
   commit)= 前向 Confirm;其他 in-flight = 后向 Cancel。任意崩溃点都能幂等
   地续跑。
@@ -39,7 +39,7 @@ AT 在 [`transaction/at`](../at/DESIGN.md)。
 ## 3. 约束
 
 - **Confirm / Cancel 必须幂等。** 崩溃驱动的重试会重放。这些阶段的
-  `RetryPolicy` 是安全网。
+  `Retry` 是安全网。
 - **Cancel 必须容忍 nil result**(空回滚)。Try 可能在记录结果前崩溃;
   participant 用 transaction id 给预留做 key,自己识别"没东西可释放"就
   no-op。

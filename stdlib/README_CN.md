@@ -37,7 +37,7 @@
 |--------|-------------|
 | [jsonflow](./jsonflow/) | JSON 流式处理工具包 |
 | [flatten](./flatten/) | 嵌套数据结构扁平化为平铺 key 路径 |
-| [patchutil](./patchutil/) | 补丁处理工具 |
+| [patchutil](./patchutil/) | 修改未导出结构体字段的 unsafe 辅助（仅限受控内部工具） |
 
 ### 集合与泛型
 
@@ -55,7 +55,7 @@
 | [errutil](./errutil/) | 错误处理工具：错误包装、栈追踪捕获、构造器前置条件 |
 | [ctxcache](./ctxcache/) | 基于 Context 的请求级缓存工具 |
 | [fileutil](./fileutil/) | 文件系统工具 |
-| [funcutil](./funcutil/) | 函数工具：延迟求值、偏函数应用等 |
+| [funcutil](./funcutil/) | 函数名称与源码位置辅助 |
 
 ### 消息与校验
 
@@ -73,7 +73,7 @@
 | [md5util](./md5util/) | MD5 哈希便捷工具 |
 | [mathutil](./mathutil/) | 数学数值工具，含防溢出算术 |
 | [bufutil](./bufutil/) | 有界缓冲工具，旁路拷贝永不阻塞主流程 |
-| [typeutil](./typeutil/) | 类型反射和转换工具 |
+| [typeutil](./typeutil/) | 供容器与绑定代码使用的类型反射谓词 |
 
 ### 测试
 

@@ -30,7 +30,7 @@ newPublisher
      (EnsureID + load-test marking) over it
 
 Close (gs destroy)
-  the chain head's Release(true): the executor goes, then the connection drains,
+  the chain head's Release(): the executor goes, then the connection drains,
   letting in-flight subscriptions finish before the socket closes.
 ```
 

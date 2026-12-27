@@ -65,11 +65,12 @@ import (
 	"go-spring.org/stdlib/flatten"
 	"go-spring.org/stdlib/randutil"
 	clientv3 "go.etcd.io/etcd/client/v3"
-	// The centers that consume what these sources feed: gs registers beans in
-	// package init(), and Go's import graph is the component scan — without
-	// these imports the roots do not exist in the binary and the sources feed
-	// nobody. `controlplane/fault` is imported non-blank for fault.Document.
 )
+
+// The centers that consume what these sources feed: gs registers beans in
+// package init(), and Go's import graph is the component scan — without
+// these imports the roots do not exist in the binary and the sources feed
+// nobody. `controlplane/fault` is imported non-blank for fault.Document.
 
 var starterTag = log.RegisterAppTag("governance", "etcd")
 
@@ -128,7 +129,7 @@ func init() {
 		// One client per process, shared by every root's source; the sources
 		// only own their watch. gs destroys the sources before the hub, so no
 		// watch outlives the client.
-		r.Provide(newEtcdHub, gs.IndexArg(1, gs.ValueArg(c))).Name("governance-etcd.hub").Destroy((*etcdHub).Close)
+		r.Provide(newEtcdHub, gs.IndexArg(0, gs.ContextArg()), gs.IndexArg(1, gs.ValueArg(c))).Name("governance-etcd.hub").Destroy((*etcdHub).Close)
 		return nil
 	})
 }
@@ -186,9 +187,9 @@ func planRoots(c transportConfig, p flatten.Storage) ([]rootPlan, error) {
 // document at a derived key means "not configured", not a startup error); the
 // shared hub is injected.
 func provideEtcdSource[T any](r gs.BeanProvider, root, key string, optional bool) {
-	r.Provide(func(cp *gs.ContextProvider, hub *etcdHub) (*EtcdSource[T], error) {
-		return newEtcdSource[T](cp.Context, hub, key, optional)
-	}).
+	r.Provide(func(cp context.Context, hub *etcdHub) (*EtcdSource[T], error) {
+		return newEtcdSource[T](cp, hub, key, optional)
+	}, gs.ContextArg()).
 		Name("governance-etcd." + root).
 		Init((*EtcdSource[T]).Init).
 		Destroy((*EtcdSource[T]).Close).
@@ -217,13 +218,13 @@ type etcdHub struct {
 // cluster fails startup here, once per process. With Ping off (the default)
 // construction stays lazy like the SDK's: no key is read until a source seeds
 // its snapshot.
-func newEtcdHub(cp *gs.ContextProvider, c transportConfig) (*etcdHub, error) {
+func newEtcdHub(cp context.Context, c transportConfig) (*etcdHub, error) {
 	cli, err := StarterEtcd.New(c.Settings)
 	if err != nil {
 		return nil, errutil.Explain(err, "governance etcd source: create client for %v failed", c.Endpoints)
 	}
 	if c.Ping {
-		pctx, cancel := context.WithTimeout(cp.Context, c.PingTimeout)
+		pctx, cancel := context.WithTimeout(cp, c.PingTimeout)
 		defer cancel()
 		if err := cli.Probe(pctx); err != nil {
 			_ = cli.Close()
@@ -325,8 +326,7 @@ func (s *EtcdSource[T]) Init() error {
 }
 
 // Close stops the watch stream. The client belongs to the hub and is closed
-// there, after every source has been destroyed. Implements the optional-close
-// contract the root's center probes for on Destroy.
+// there, after every source has been destroyed.
 func (s *EtcdSource[T]) Close() error {
 	if s.cancel != nil { // never initialized
 		s.cancel()
@@ -336,9 +336,8 @@ func (s *EtcdSource[T]) Close() error {
 
 // apply parses one delivered value and, when the rules actually changed,
 // pushes it. The caller drops byte-equal re-deliveries; bad values push
-// nothing. The stream ctx already carries the key field; the delivery only
-// mints its trace_id on top — one delivery is one path, and it continues into
-// the center that applies it, so the trace_id is the one both lines carry.
+// nothing. The stream ctx already carries the key field; the error line adds
+// a trace_id of its own, while the pushed snapshot keeps the stream ctx as is.
 func (s *EtcdSource[T]) apply(ctx context.Context, data, version string) {
 	cfg, err := source.Parse[T](s.key, []byte(data), s.format)
 	if err != nil {

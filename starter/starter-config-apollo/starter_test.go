@@ -29,6 +29,7 @@ import (
 	agstorage "github.com/apolloconfig/agollo/v4/storage"
 	"go-spring.org/cloud/actuator/refresh"
 	"go-spring.org/spring/gs"
+	"go-spring.org/stdlib/netutil"
 	"go-spring.org/stdlib/testing/assert"
 )
 
@@ -168,7 +169,7 @@ func TestCloseReleasesClientAndLoadRearms(t *testing.T) {
 	c, err := newCtrlWithFake(source, fake)
 	assert.That(t, err).Nil()
 
-	if _, err = c.Load(context.Background(), false, source); err != nil {
+	if _, err = c.Load(context.Background(), false, source, nil); err != nil {
 		t.Fatalf("Load: %v", err)
 	}
 	assert.Number(t, fake.listens).Equal(1)
@@ -186,7 +187,7 @@ func TestCloseReleasesClientAndLoadRearms(t *testing.T) {
 	assert.That(t, err).Nil()
 	c.clients[clientKey(cs)] = fake
 
-	if _, err = c.Load(context.Background(), false, source); err != nil {
+	if _, err = c.Load(context.Background(), false, source, nil); err != nil {
 		t.Fatalf("Load after Close: %v", err)
 	}
 	assert.Number(t, fake.listens).Equal(2)
@@ -200,7 +201,7 @@ func TestCloseCancelsOldWatchGeneration(t *testing.T) {
 	oldClient := &fakeApolloClient{content: "a=1\n"}
 	c, err := newCtrlWithFake(source, oldClient)
 	assert.That(t, err).Nil()
-	if _, err = c.Load(context.Background(), false, source); err != nil {
+	if _, err = c.Load(context.Background(), false, source, nil); err != nil {
 		t.Fatalf("Load: %v", err)
 	}
 	assert.Number(t, len(oldClient.listeners)).Equal(1)
@@ -219,7 +220,7 @@ func TestCloseCancelsOldWatchGeneration(t *testing.T) {
 	c.mu.Lock()
 	c.clients[clientKey(cs)] = newClient
 	c.mu.Unlock()
-	if _, err = c.Load(context.Background(), false, source); err != nil {
+	if _, err = c.Load(context.Background(), false, source, nil); err != nil {
 		t.Fatalf("Load after Close: %v", err)
 	}
 	assert.Number(t, len(newClient.listeners)).Equal(1)
@@ -248,7 +249,7 @@ func TestCloseCancelsOldWatchGeneration(t *testing.T) {
 func TestLoadProperties(t *testing.T) {
 	c, err := newCtrlWithFake("127.0.0.1:8080/application?appId=demo", &fakeApolloClient{content: "greeting=hello\nnum=42\n"})
 	assert.That(t, err).Nil()
-	m, err := c.Load(context.Background(), false, "127.0.0.1:8080/application?appId=demo")
+	m, err := c.Load(context.Background(), false, "127.0.0.1:8080/application?appId=demo", nil)
 	assert.That(t, err).Nil()
 	assert.That(t, m["greeting"]).Equal("hello")
 	assert.That(t, m["num"]).Equal("42")
@@ -262,11 +263,11 @@ func TestLoadOptionalSkipsOnMissingNamespace(t *testing.T) {
 	c, err := newCtrlWithFake(src, &fakeApolloClient{})
 	assert.That(t, err).Nil()
 
-	m, err := c.Load(context.Background(), true, src)
+	m, err := c.Load(context.Background(), true, src, nil)
 	assert.That(t, err).Nil()
 	assert.That(t, len(m)).Equal(0)
 
-	_, err = c.Load(context.Background(), false, src)
+	_, err = c.Load(context.Background(), false, src, nil)
 	assert.That(t, err).NotNil()
 }
 
@@ -275,7 +276,7 @@ func TestLoadOptionalSkipsOnMissingNamespace(t *testing.T) {
 func TestLoadParseErrorPropagates(t *testing.T) {
 	c, err := newCtrlWithFake("127.0.0.1:8080/app.json?appId=demo", &fakeApolloClient{content: "{not-json"})
 	assert.That(t, err).Nil()
-	_, err = c.Load(context.Background(), false, "127.0.0.1:8080/app.json?appId=demo")
+	_, err = c.Load(context.Background(), false, "127.0.0.1:8080/app.json?appId=demo", nil)
 	assert.That(t, err).NotNil()
 }
 
@@ -287,7 +288,7 @@ func TestListenerRegisteredOncePerSource(t *testing.T) {
 	c, err := newCtrlWithFake(src, fake)
 	assert.That(t, err).Nil()
 	for i := 0; i < 2; i++ {
-		_, err = c.Load(context.Background(), false, src)
+		_, err = c.Load(context.Background(), false, src, nil)
 		assert.That(t, err).Nil()
 	}
 	assert.That(t, fake.listens).Equal(1)
@@ -296,10 +297,8 @@ func TestListenerRegisteredOncePerSource(t *testing.T) {
 // TestListenerChangeFiresRefresh pins the listener seam: OnChange runs the
 // refresh inline and OnNewestChange stays a no-op (agollo dispatches both on a
 // real change; refreshing in both would double-fire a full property refresh).
-// Both must be harmless no-ops before the app has started rather than a nil
-// dereference.
 func TestListenerChangeFiresRefresh(t *testing.T) {
-	l := &apolloListener{tracker: refresh.NewTracker("config"), source: "test"}
+	l := &apolloListener{ctx: context.Background(), tracker: refresh.NewTracker("config"), source: "test"}
 	l.OnChange(&agstorage.ChangeEvent{})
 	l.OnNewestChange(&agstorage.FullChangeEvent{})
 }
@@ -313,20 +312,20 @@ func TestLoadRecordsRefreshReport(t *testing.T) {
 	c, err := newCtrlWithFake(src, fake)
 	assert.That(t, err).Nil()
 
-	m, err := c.Load(context.Background(), false, src)
+	m, err := c.Load(context.Background(), false, src, nil)
 	assert.That(t, err).Nil()
 
 	reps := c.Reports()
 	assert.That(t, len(reps)).Equal(1)
 	r := reps[0]
 	assert.That(t, r.Item).Equal("config")
-	assert.That(t, r.Source).Equal(redactSource(src))
+	assert.That(t, r.Source).Equal(netutil.RedactURL(src))
 	assert.That(t, strings.Contains(r.Source, "s3cret")).False()
 	assert.That(t, r.Version).Equal(refresh.MapVersion(m))
 	assert.That(t, r.State).Equal(refresh.StateReady)
 
 	// A source that fails to parse is recorded as failed.
-	_, err = c.Load(context.Background(), false, "127.0.0.1:8080/application")
+	_, err = c.Load(context.Background(), false, "127.0.0.1:8080/application", nil)
 	assert.That(t, err).NotNil()
 	reps = c.Reports()
 	assert.That(t, len(reps)).Equal(2)

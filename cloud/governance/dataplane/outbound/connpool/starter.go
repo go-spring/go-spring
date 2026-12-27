@@ -27,5 +27,5 @@ import (
 // NewOTelObserver would collide in a process that links the two.
 func init() {
 	gs.Provide(NewOTelObserver).As[Observer]().As[gs.PreStopper]().Name("connpool.observer").
-		Condition(gs.OnMissingBean[Observer]()).Caller(1)
+		Condition(gs.OnMissingBean[Observer]())
 }

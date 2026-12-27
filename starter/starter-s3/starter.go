@@ -60,7 +60,7 @@ func init() {
 			// is selected by the entry's ${driver} key: unset → the single Driver bean
 			// (an error when more than one is registered — then name the one to use); set
 			// → that bean name, and naming a bean that does not exist fails loud.
-			r.Provide(newClient,
+			r.Provide(newClient, gs.IndexArg(0, gs.ContextArg()),
 				gs.IndexArg(1, gs.ValueArg(name)),
 				gs.IndexArg(2, gs.ValueArg(c)),
 				gs.IndexArg(3, gs.TagArg(c.Driver)),
@@ -97,8 +97,8 @@ func init() {
 // driver, which applies it in the constructor. The resilience manager is
 // required — the container supplies it via the runtime — so a runtime without
 // one fails at construction rather than degrading.
-func newClient(ctx *gs.ContextProvider, name string, c Config, d Driver, runtime *outbound.Runtime) (*Client, error) {
-	log.Debug(ctx.Context, log.TagAppDef, "creating s3 client", func() []log.Field {
+func newClient(cp context.Context, name string, c Config, d Driver, runtime *outbound.Runtime) (*Client, error) {
+	log.Debug(cp, log.TagAppDef, "creating s3 client", func() []log.Field {
 		return []log.Field{
 			log.String("endpoint", c.Endpoint),
 			log.String("region", c.Region),
@@ -109,9 +109,9 @@ func newClient(ctx *gs.ContextProvider, name string, c Config, d Driver, runtime
 	// into the driver, so the client is assembled complete — a custom Driver's
 	// client is governed too, without the Driver having to know where the
 	// beans came from.
-	client, err := d.CreateClient(ctx.Context, name, c, runtime)
+	client, err := d.CreateClient(cp, name, c, runtime)
 	if err != nil {
-		log.Error(ctx.Context, log.TagAppDef, err, "s3 create client failed")
+		log.Error(cp, log.TagAppDef, err, "s3 create client failed")
 		return nil, errutil.Explain(err, "failed to create s3 client")
 	}
 	if client == nil {
@@ -129,14 +129,14 @@ func newClient(ctx *gs.ContextProvider, name string, c Config, d Driver, runtime
 	// release what was just applied. Off by default (c.Ping): an endpoint that is not up yet must not
 	// block startup.
 	if c.Ping {
-		pctx, cancel := context.WithTimeout(ctx.Context, c.PingTimeout)
+		pctx, cancel := context.WithTimeout(cp, c.PingTimeout)
 		defer cancel()
 		if err := client.Probe(pctx); err != nil {
-			log.Error(ctx.Context, log.TagAppDef, err, "s3: startup probe failed")
+			log.Error(cp, log.TagAppDef, err, "s3: startup probe failed")
 			_ = client.Destroy()
 			return nil, errutil.Explain(err, "failed to reach s3 endpoint %s", c.Endpoint)
 		}
 	}
-	log.Info(ctx.Context, log.TagAppDef, "init s3 client success", log.String("endpoint", c.Endpoint))
+	log.Info(cp, log.TagAppDef, "create s3 client success", log.String("endpoint", c.Endpoint))
 	return client, nil
 }

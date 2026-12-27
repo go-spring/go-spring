@@ -1,7 +1,7 @@
 # tcc
 [English](README.md) | [中文](README_CN.md)
 
-`tcc` 是 TCC(Try / Confirm / Cancel)分布式事务的零依赖抽象——Go 惯用法版
+`tcc` 是 TCC(Try / Confirm / Cancel)分布式事务抽象——Go 惯用法版
 Seata TCC。面向短、强一致的事务:Try 阶段预留资源但不暴露最终结果,全局
 Confirm / Cancel 决定去留。
 
@@ -18,9 +18,9 @@ Confirm / Cancel 决定去留。
   `StatusTrying` / `StatusCancelling` 后向恢复。
 - `Store` 缝隙持久化决策日志;内建 `MemoryStore`;持久化后端由 starter 贡献
   bean。
-- `Observer` 缝隙接 otel(stdlib 不 import otel)。
+- 标准 OTel span(经父包 span helper)。
 - `ParticipantRegistry` + `GlobalTCC(coord, reg)` 切面形态——按方法名匹配。
-- `RetryPolicy = resilience.Policy` 别名,复用出站韧性配置;Confirm / Cancel
+- `Retry = resilience.Retry` 别名,复用出站韧性重试计划;Confirm / Cancel
   按 TCC 契约"最终必须成功",推荐设非零策略。
 
 ## 用法
@@ -34,6 +34,7 @@ import (
 
     "go-spring.org/cloud/experimental/transaction"
     "go-spring.org/cloud/experimental/transaction/tcc"
+    "go-spring.org/log"
 )
 
 func main() {
@@ -59,7 +60,7 @@ coord.Store = &transaction.MemoryStore{}
         },
     }
 
-    res, err := coord.Execute(context.Background(), tx)
+    res, err := coord.Execute(log.RootFields(), tx)
     fmt.Println(res.Status, err) // Committed <nil>
 }
 ```

@@ -18,6 +18,7 @@ package StarterConfigEtcd
 
 import (
 	"context"
+	"strings"
 	"sync"
 	"time"
 
@@ -34,8 +35,7 @@ import (
 
 // watchCore owns the whole watch side of the provider: the watch generation
 // context, the dedup set, the watch loops, and the change-to-refresh bridge.
-// etcdCtrl embeds it and contributes the client cache and the load path; the
-// shared mutex also guards that client cache.
+// etcdCtrl embeds it and contributes the client cache and the load path.
 type watchCore struct {
 	mu      sync.Mutex
 	tracker *refresh.Tracker
@@ -44,7 +44,7 @@ type watchCore struct {
 
 	// ctx is the watch generation: Close cancels it — stopping every watch
 	// goroutine — and mints the next generation right away, so a registration
-	// after Close always finds a live one
+	// after Close always finds a live one.
 	ctx    context.Context
 	cancel context.CancelFunc
 	// wg tracks this generation's watch goroutines; Close waits on it before
@@ -63,7 +63,7 @@ func newWatchCore() watchCore {
 	}
 }
 
-// stop cancels the watch generation and clears the dedup set. The controller's
+// Close cancels the watch generation and clears the dedup set. The controller's
 // Close calls it and then closes the clients on its own side.
 func (w *watchCore) Close() {
 	w.mu.Lock()
@@ -111,12 +111,12 @@ func (w *watchCore) registerWatch(cli etcdClient, cs configSource, optional bool
 	}, goutil.InheritCancel)
 }
 
-// sourceFields names the key a watch generation is bound to. The same tuple
-// goes on the generation's context (the loop's own lines) and on the root each
-// change event mints for itself.
+// sourceFields names the key a watch generation is bound to. Each log line of
+// the watch — its registration, loop warnings, and the root minted for a
+// change event — carries this tuple explicitly.
 func sourceFields(cs configSource) []log.Field {
 	return []log.Field{
-		log.String("endpoint", cs.endpoint),
+		log.String("endpoint", strings.Join(cs.Endpoints, ",")),
 		log.String("key", cs.key),
 	}
 }

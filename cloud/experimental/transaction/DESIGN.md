@@ -2,7 +2,7 @@
 [English](DESIGN.md) | [中文](DESIGN_CN.md)
 
 `transaction` supplies the Saga abstraction — the eventual-consistency form of
-distributed transaction — in the framework-agnostic cloud layer. It replaces
+distributed transaction — in the cloud/experimental layer. It replaces
 Seata Saga and Spring's `@GlobalTransactional` at the *effect* level: an
 ordered list of compensable steps whose failures roll back in reverse. TCC and
 AT live in the `tcc` and `at` subpackages, chosen because each pattern has
@@ -36,15 +36,15 @@ different failure semantics and it is honest to keep them separate.
   steps once at wiring time; the interceptor looks them up by joinpoint method
   name. This keeps un-declared methods transparent (proceed through) and
   avoids reflecting into business function bodies.
-- **`Observer` seam** — a starter opens one span per step phase (action /
-  compensate). Nil disables observation entirely.
-- **`RetryPolicy = resilience.Policy` alias** — deliberate reuse of the same
-  knob set (`MaxRetries`, `Timeout`, ...) so saga step retries and outbound
-  resilience share one config surface instead of duplicating retry logic.
+- **Standard OTel spans** — the package opens one span per step phase (action /
+  compensate) through `BeginSagaSpan`; metrics are the only observer seam
+  (`MetricsObserver`).
+- **`Retry = resilience.Retry` alias** — deliberate reuse of the retry schedule
+  so saga step retries use the same retry vocabulary as outbound resilience.
 
 ## 3. Constraints
 
-- **Compensate must be idempotent.** It is retried per `RetryPolicy` and, after
+- **Compensate must be idempotent.** It is retried per `Retry` and, after
   crash recovery, replayed against a resource that may already be in the
   compensated state. A nil `Compensate` marks the step irreversible: reaching
   it during rollback is recorded as `StatusCompensationFailed` so the operator

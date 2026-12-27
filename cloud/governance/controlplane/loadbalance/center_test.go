@@ -101,7 +101,7 @@ func selectionChain(t *testing.T, m *kloadbalance.Manager, service string) *kloa
 	src := func(context.Context) ([]discovery.Endpoint, error) {
 		return []discovery.Endpoint{{Addr: "10.0.0.1:8080", Healthy: true, Weight: 1}}, nil
 	}
-	c, err := m.Chain(context.Background(), src, service)
+	c, err := m.Chain(src, service)
 	if err != nil {
 		t.Fatalf("chain for %q: %v", service, err)
 	}

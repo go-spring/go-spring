@@ -25,7 +25,6 @@ import (
 	"fmt"
 	"net/http"
 
-	"github.com/gomodule/redigo/redis"
 	gredis "go-spring.org/cloud/redis"
 	"go-spring.org/cloud/smoke"
 	"go-spring.org/cloud/smoke/telemetry"
@@ -48,17 +47,17 @@ func runTest(ctx context.Context, ts *struct {
 	Service *Service `autowire:""`
 }) {
 	c := ts.Service.Redis
-	defer c.Close()
-	if _, err := redis.String(c.NewCommand("SET", "obs-key", "obs-value").Result(ctx)); err != nil {
+	if _, err := c.Set(ctx, "obs-key", "obs-value").Result(); err != nil {
 		smoke.Fail("SET: %v", err)
 	}
-	v, err := redis.String(c.NewCommand("GET", "obs-key").Result(ctx))
+	v, err := c.Get(ctx, "obs-key").Result()
 	if err != nil || v != "obs-value" {
 		smoke.Fail("GET: got=%q err=%v", v, err)
 	}
 	// DBSIZE carries no statement detail, so its success emits at Info and the
-	// run output carries the redigo access log line.
-	if _, err := redis.Int(c.NewCommand("DBSIZE").Result(ctx)); err != nil {
+	// run output carries the redigo access log line. It has no typed command
+	// method yet, so this shows the NewCmd escape hatch for a raw command.
+	if _, err := gredis.NewCmd[int64](ctx, c.NewCommand("DBSIZE")).Result(); err != nil {
 		smoke.Fail("DBSIZE: %v", err)
 	}
 

@@ -99,3 +99,30 @@ func TestGoStillRecovers(t *testing.T) {
 	}, InheritCancel)
 	s.Wait() // returning at all proves the panic was recovered
 }
+
+// TestSetOnPanicIfDefault pins the takeover contract: a higher layer fills the
+// slot only while it still holds the package default, and leaves an
+// application-installed hook untouched.
+func TestSetOnPanicIfDefault(t *testing.T) {
+	old := OnPanic
+	t.Cleanup(func() { OnPanic = old })
+
+	OnPanic = defaultOnPanic
+	installed := false
+	if !SetOnPanicIfDefault(func(context.Context, PanicInfo) { installed = true }) {
+		t.Fatal("default OnPanic should be replaceable")
+	}
+	ReportPanic(context.Background(), "boom")
+	if !installed {
+		t.Fatal("installed hook was not called")
+	}
+
+	called := false
+	if SetOnPanicIfDefault(func(context.Context, PanicInfo) { called = true }) {
+		t.Fatal("a non-default OnPanic must not be replaced")
+	}
+	ReportPanic(context.Background(), "boom")
+	if !installed || called {
+		t.Fatal("the existing hook should still be the installed one")
+	}
+}

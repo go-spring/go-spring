@@ -23,5 +23,5 @@ import (
 // The family's default [MetricsObserver] bean: an application that contributes
 // its own observer takes precedence.
 func init() {
-	gs.Provide(NewMetricsOTelObserver).Condition(gs.OnMissingBean[MetricsObserver]()).Caller(1)
+	gs.Provide(NewMetricsOTelObserver).Condition(gs.OnMissingBean[MetricsObserver]())
 }

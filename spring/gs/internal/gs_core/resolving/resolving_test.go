@@ -197,6 +197,7 @@ func TestResolving(t *testing.T) {
 	})
 
 	t.Run("condition not match is logged on the bean wire tag", func(t *testing.T) {
+		t.Setenv(gs.BeanWireLogEnv, "1")
 		var buf bytes.Buffer
 		old := log.Stdout
 		log.Stdout = &buf
@@ -292,7 +293,7 @@ func TestResolving(t *testing.T) {
 			assert.That(t, b.GetName()).Equal("ServeMux-2")
 		}
 		{
-			b := r.Provide(&TestBean{Value: 1}).Configuration().Name("TestBean")
+			b := r.Provide(&TestBean{Value: 1}).Configuration(gs_bean.Configuration{}).Name("TestBean")
 			assert.That(t, b.GetName()).Equal("TestBean")
 		}
 		{

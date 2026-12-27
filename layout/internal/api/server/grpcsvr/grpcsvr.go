@@ -28,8 +28,8 @@ func init() {
 // apiServer is this service's Server bean: the standard assembly
 // NewInstance builds, then this service's controller registered on
 // it. Interceptors and other grpc.ServerOptions go here too — call
-// Config.ServerOptions, append yours, build the *grpc.Server and wrap it with
-// StarterGRPCServer.NewServer.
+// Config.ServerOptions, append yours, build the *grpc.Server and pass it to
+// StarterGRPCServer.NewInstance.
 type apiServer struct {
 	ctrl *GS_PROJECT_NAMEController
 }

@@ -91,10 +91,6 @@ type server struct {
 	// obs publishes this guard's bulkhead state. The manager injects one for
 	// every guard it builds; a standalone [New] resolves its own (nil disables).
 	obs Observer
-
-	// observeOnce guards this instance's own state registration (see
-	// observe.go): registered lazily on the first Admit.
-	observeOnce sync.Once
 }
 
 // newRate builds the counter for scope, or nil when the policy configures no
@@ -159,7 +155,6 @@ func (s *server) closeLocal() {
 // Admit runs the pre-handler stages in their fixed order — bulkhead, rate
 // limit, fault — and returns this request's judgment.
 func (s *server) Admit(ctx context.Context, req chain.Request) (Result, Done) {
-	s.readyObserve()
 	s.mu.Lock()
 	st, rate := s.st, s.rate
 	s.mu.Unlock()
@@ -186,8 +181,6 @@ func (s *server) Admit(ctx context.Context, req chain.Request) (Result, Done) {
 	rateAllowed := true
 	if rate != nil {
 		allowed, rateErr := rate.Allow(ctx, st.rate, 1)
-		// A store failure is not an inbound decision: allow the request rather
-		// than turning an unreachable counter backend into an outage.
 		if rateErr == nil {
 			rateAllowed = allowed
 		}

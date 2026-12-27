@@ -122,6 +122,12 @@ func peelVerbosity(args []string, verbosity *int) []string {
 		switch {
 		case a == "--verbose":
 			*verbosity++
+		case strings.HasPrefix(a, "--verbose="):
+			n, err := strconv.Atoi(a[len("--verbose="):])
+			if err != nil {
+				return args[i:]
+			}
+			*verbosity += n
 		case len(a) >= 2 && a[0] == '-' && strings.Trim(a[1:], "v") == "":
 			*verbosity += len(a) - 1
 		default:

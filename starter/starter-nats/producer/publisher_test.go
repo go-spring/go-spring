@@ -57,6 +57,7 @@ type recordingExec struct {
 	op     chain.Operation
 	reject error
 	ran    bool
+	closed bool
 }
 
 func (e *recordingExec) Execute(ctx context.Context, op chain.Operation, _ *chain.Recorder, fn chain.RoundFunc) error {
@@ -68,12 +69,20 @@ func (e *recordingExec) Execute(ctx context.Context, op chain.Operation, _ *chai
 	return fn(ctx, &chain.Round{})
 }
 
-func (e *recordingExec) Close() error { return nil }
+func (e *recordingExec) Close() error { e.closed = true; return nil }
 
 // TestGovernedConnRunsThroughExecutor proves a publish goes through the
 // connection's chain seam and declares the identity a governance rule matches
 // on: the service label and the `send <topic>` action reach the executor, and
 // the tail publishes exactly once.
+func TestGovernedConnReleaseClosesExecutor(t *testing.T) {
+	exec := &recordingExec{}
+	g := newGovernedConn(&fakeTail{}, exec, testProp, "nats:svc")
+
+	assert.Error(t, g.Release()).Nil()
+	assert.That(t, exec.closed).True()
+}
+
 func TestGovernedConnRunsThroughExecutor(t *testing.T) {
 	exec := &recordingExec{}
 	tail := &fakeTail{}
@@ -118,7 +127,7 @@ func (f *fakeTail) RequestGuarded(context.Context, string, []byte, time.Duration
 	return nil, f.err
 }
 
-func (f *fakeTail) Release(bool) error { return nil }
+func (f *fakeTail) Release() error { return nil }
 
 // TestChainPassThrough proves the no-observer stance: a chain with no observer
 // attached runs the call inline and returns its result unchanged.
@@ -182,7 +191,7 @@ func (t *injectTail) Publish(ctx context.Context, topic string, msg *messaging.M
 func (*injectTail) RequestGuarded(context.Context, string, []byte, time.Duration) (*nats.Msg, error) {
 	panic("unexpected")
 }
-func (*injectTail) Release(bool) error { return nil }
+func (*injectTail) Release() error { return nil }
 
 // newInstrumentedPublisher returns a Publisher over one fake tail. The
 // publisher owns the chain — identity over governance over the injecting tail,

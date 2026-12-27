@@ -26,7 +26,6 @@ import (
 	"github.com/hashicorp/consul/api"
 	"go-spring.org/cloud/lock"
 	"go-spring.org/log"
-	"go-spring.org/spring/gs"
 	StarterConsul "go-spring.org/starter-consul"
 	"go-spring.org/stdlib/errutil"
 )
@@ -55,7 +54,6 @@ type consulLocker struct {
 	monitorRetryTime time.Duration
 	defaults         lock.DefaultOptions
 	ctx              context.Context
-	closeOnce        sync.Once
 }
 
 // newConsulLocker builds a locker plus its api.Client from a bound Config,
@@ -63,8 +61,8 @@ type consulLocker struct {
 // fast when the agent is unreachable within Settings.Timeout, so a
 // misconfigured application never boots with a silently broken lock backend;
 // with Ping off (the default) construction skips the probe.
-func newConsulLocker(ctx *gs.ContextProvider, c Config) (*consulLocker, error) {
-	log.Debug(ctx.Context, log.TagAppDef, "creating consul locker", func() []log.Field {
+func newConsulLocker(ctx context.Context, c Config) (*consulLocker, error) {
+	log.Debug(ctx, log.TagAppDef, "creating consul locker", func() []log.Field {
 		return []log.Field{
 			log.String("address", c.Address),
 			log.String("key_prefix", c.KeyPrefix),
@@ -73,7 +71,7 @@ func newConsulLocker(ctx *gs.ContextProvider, c Config) (*consulLocker, error) {
 
 	cli, err := StarterConsul.New(c.Settings)
 	if err != nil {
-		log.Error(ctx.Context, log.TagAppDef, err, "lock-consul: create client failed", log.String("address", c.Address))
+		log.Error(ctx, log.TagAppDef, err, "lock-consul: create client failed", log.String("address", c.Address))
 		return nil, errutil.Explain(err, "lock-consul: create client for %s failed", c.Address)
 	}
 
@@ -85,7 +83,7 @@ func newConsulLocker(ctx *gs.ContextProvider, c Config) (*consulLocker, error) {
 	l := &consulLocker{
 		client:           cli,
 		keyPrefix:        kp,
-		ctx:              ctx.Context,
+		ctx:              ctx,
 		monitorRetries:   c.MonitorRetries,
 		monitorRetryTime: c.MonitorRetryTime,
 		// Consul manages session renewal internally and blocks in its own acquire
@@ -100,15 +98,15 @@ func newConsulLocker(ctx *gs.ContextProvider, c Config) (*consulLocker, error) {
 		// reachable and the token is valid; whether the token may lock is
 		// authorization, which surfaces on first use — the examples/basic/ smoke covers
 		// the real lock path. The budget is this instance's own `ping-timeout`.
-		pctx, cancel := context.WithTimeout(ctx.Context, c.PingTimeout)
+		pctx, cancel := context.WithTimeout(ctx, c.PingTimeout)
 		defer cancel()
 		if err := cli.Probe(pctx); err != nil {
-			log.Error(ctx.Context, log.TagAppDef, err, "lock-consul: startup probe failed", log.String("address", c.Address))
+			log.Error(ctx, log.TagAppDef, err, "lock-consul: startup probe failed", log.String("address", c.Address))
 			return nil, errutil.Explain(err, "lock-consul: startup probe failed: %s", c.Address)
 		}
 	}
 
-	log.Info(ctx.Context, log.TagAppDef, "create consul locker success", log.String("address", c.Address))
+	log.Info(ctx, log.TagAppDef, "create consul locker success", log.String("address", c.Address))
 	return l, nil
 }
 
@@ -174,9 +172,8 @@ func (l *consulLocker) TryAcquire(ctx context.Context, key string, opts ...lock.
 
 // Close is idempotent. The api.Client has no Close method; held handles keep
 // their own sessions alive on their own goroutines, so there is nothing to
-// tear down here except guarding the once-only contract.
+// tear down here.
 func (l *consulLocker) Close() error {
-	l.closeOnce.Do(func() {})
 	return nil
 }
 
@@ -265,9 +262,6 @@ func (h *consulLock) Unlock(_ context.Context) error { return h.release() }
 // release is the once-only unlock shared by the caller and the lost-lock
 // watcher.
 func (h *consulLock) release() error {
-	if h.al == nil { // bare test handles carry no SDK lock
-		return nil
-	}
 	var out error
 	h.once.Do(func() {
 		if err := h.al.Unlock(); err != nil && !errors.Is(err, api.ErrLockNotHeld) {

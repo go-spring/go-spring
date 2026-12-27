@@ -151,7 +151,7 @@ gs.Run()
   │         resolve the first live endpoint as the SEED, parse pgx.ParseConfig(DSN over the seed),
   │         and hand gormcore an OpenEndpoint(addr) opener (one pgx config copy + stdlib.OpenDB per
   │         endpoint; the pgx DialFunc only carries the round's connect budget)
-  ├─ DefaultDriver.CreateClient (selected by ${driver}): gormcore.Open: gorm.Open over the seed -> ApplyPool (pool knobs)
+  ├─ DefaultDriver.CreateClient (selected by ${driver}): gormcore.Open: gorm.Open over the seed -> applyPoolSQL (pool knobs)
   │    -> observe plugin (db.system=postgresql) -> governance: resilience/fault executor callbacks
   │       on resource "gorm:postgresql:<host|service-name>" -> *DB bean
   ├─ if ping: startup probe: gormcore.HealthCheck (bounded by ping-timeout)

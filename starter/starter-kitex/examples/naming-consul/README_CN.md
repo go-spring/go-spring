@@ -91,3 +91,7 @@ CONSUL_ADDR=127.0.0.1:8500 go run . -manual
 - **registry 需要可达地址。** `NewConsulRegister` 会对监听地址安装 TCP 健康检查。回环地址只在
   Consul 与宿主同网络命名空间时可用。
 - **调用方视图有缓存。** Kitex 约每 5s 刷新一次缓存解析；在这个窗口内，调用仍可能打到刚停掉的实例。
+- **一个 protobuf 提供方，两种传输。** 服务定义改用 protobuf 时，同一个 Kitex server 在同一个端口上
+  同时支持 KitexProtobuf（Kitex 自己的负载 + TTHeader，默认）与 gRPC（HTTP/2 上的 protobuf）：
+  server 按连接嗅探协议，调用方每次调用用 `client.WithTransportProtocol` 选择传输。提供方代码
+  不变——Server bean 仍是 `NewInstance(config)` + `RegisterService`。

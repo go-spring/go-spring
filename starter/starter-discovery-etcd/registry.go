@@ -129,9 +129,6 @@ func (r *etcdRegistry) stopHold(h *hold) {
 // client; the cluster was already probed when cli was built) with c's prefix
 // and TTL. It does NOT close cli — the owner (etcdBackend) does.
 func newEtcdRegistry(ctx context.Context, c EtcdConfig, cli registryKV, obs registration.Observer) (*etcdRegistry, error) {
-	if cli == nil {
-		return nil, errutil.Explain(nil, "discovery-etcd: nil etcd client")
-	}
 	return &etcdRegistry{
 		ctx:         ctx,
 		client:      cli,

@@ -17,12 +17,11 @@ package StarterOAuth2Client
 
 import (
 	"context"
-	"crypto/rand"
 	"crypto/subtle"
-	"encoding/base64"
 	"time"
 
 	"go-spring.org/stdlib/errutil"
+	"go-spring.org/stdlib/randutil"
 	"golang.org/x/oauth2"
 )
 
@@ -73,10 +72,7 @@ func (c *Client) BeginAuthorization(scopes ...string) (*Authorization, error) {
 	if c.oauth.Endpoint.AuthURL == "" {
 		return nil, errNoAuthEndpoint
 	}
-	state, err := randomURLSafe(16)
-	if err != nil {
-		return nil, errutil.Explain(err, "oauth2-client: generate state")
-	}
+	state := randutil.URLSafe(16)
 	verifier := oauth2.GenerateVerifier()
 	cfg := c.oauth
 	if len(scopes) > 0 {
@@ -148,13 +144,4 @@ func paramOptions(m map[string]string) []oauth2.AuthCodeOption {
 		opts = append(opts, oauth2.SetAuthURLParam(k, v))
 	}
 	return opts
-}
-
-// randomURLSafe returns n random bytes, URL-safe base64 encoded.
-func randomURLSafe(n int) (string, error) {
-	b := make([]byte, n)
-	if _, err := rand.Read(b); err != nil {
-		return "", err
-	}
-	return base64.RawURLEncoding.EncodeToString(b), nil
 }

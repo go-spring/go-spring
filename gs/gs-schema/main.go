@@ -436,7 +436,8 @@ func collectDocs(pkgs []*packages.Package) map[types.Object]string {
 // catalogItem is one starter's entry in the static component catalog. For a
 // starter that has adopted starter.Component the identity comes from the
 // declaration; otherwise the name is the directory and the claims/config types
-// are derived from the bindings, so the catalog still covers the whole repo.
+// are derived from the bindings, so the catalog covers every starter directory
+// that ships a schema.json.
 type catalogItem struct {
 	Dir      string   `json:"dir"`
 	Name     string   `json:"name"`
@@ -461,7 +462,7 @@ func writeCatalog(root string, w io.Writer) error {
 		if !d.IsDir() {
 			return nil
 		}
-		if d.Name() == "example" {
+		if d.Name() == "example" || d.Name() == "examples" {
 			return filepath.SkipDir
 		}
 		if _, err := os.Stat(filepath.Join(p, "schema.json")); err != nil {
@@ -575,13 +576,11 @@ func findBindings(p *packages.Package) []binding {
 					}
 					out = append(out, binding{prefix: stripPrefix(prefix), mode: "root", typ: ft.Params().At(1).Type()})
 				case "Bind":
-					// conf.Bind(p, "${prefix}", &Config{}) or conf.Bind(p, &cfg, "${prefix}")
+					// conf.Bind(p, &cfg, "${prefix}")
 					if len(call.Args) < 3 {
 						return true
 					}
-					if prefix, ok := unquote(call.Args[1]); ok {
-						out = appendBindingExpr(out, p, stripPrefix(prefix), "root", call.Args[2])
-					} else if prefix, ok := unquote(call.Args[2]); ok {
+					if prefix, ok := unquote(call.Args[2]); ok {
 						out = appendBindingExpr(out, p, stripPrefix(prefix), "root", call.Args[1])
 					}
 				case "Provide":

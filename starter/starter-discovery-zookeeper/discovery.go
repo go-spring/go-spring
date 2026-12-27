@@ -127,8 +127,8 @@ func (d *zkDiscovery) entry(name string) *serviceEntry {
 // Resolve returns the current instance set for name. An ephemeral znode's
 // existence is the health signal: ZooKeeper deletes it when the registry's
 // session dies, so everything found is live. The first call pays the seed
-// fetch (bounded by ctx) and starts the background watcher; later calls read
-// the cache.
+// fetch (an SDK call unbounded by ctx) and starts the background watcher;
+// later calls read the cache.
 func (d *zkDiscovery) Resolve(ctx context.Context, name string) ([]discovery.Endpoint, error) {
 	e := d.entry(name)
 	e.mu.Lock()
@@ -136,13 +136,13 @@ func (d *zkDiscovery) Resolve(ctx context.Context, name string) ([]discovery.End
 	if !e.seeded {
 		eps, err := d.fetch(ctx, d.servicePath(name))
 		if err != nil {
-			d.obs.Synced(name, err)
+			d.obs.Synced(ctx, name, err)
 			return nil, errutil.Explain(err, "discovery-zookeeper: list %q failed", name)
 		}
 		e.eps, e.seeded = eps, true
 		// The seed is this service's first confirmed snapshot; reporting it
 		// starts the freshness clock before any watch event arrives.
-		d.obs.Synced(name, nil)
+		d.obs.Synced(ctx, name, nil)
 		go d.watchLoop(name, e)
 	}
 	eps := e.eps
@@ -202,7 +202,7 @@ func (d *zkDiscovery) watchLoop(name string, e *serviceEntry) {
 			// Ensemble unreachable (or the directory gone): keep the stale
 			// snapshot and retry arming later. Reported so the stale window is
 			// visible rather than only living inside this retry loop.
-			d.obs.Synced(name, err)
+			d.obs.Synced(d.bgCtx, name, err)
 			log.Warn(d.bgCtx, starterTag, "discovery-zookeeper: arm watch failed (keeping stale snapshot; retrying)",
 				log.String("system", d.obs.System()),
 				log.String("center", d.obs.Center()),
@@ -242,7 +242,7 @@ func (d *zkDiscovery) fetchWatches(name string, e *serviceEntry) []<-chan zk.Eve
 	path := d.servicePath(name)
 	children, _, err := d.conn.Children(path)
 	if err != nil {
-		d.obs.Synced(name, err)
+		d.obs.Synced(d.bgCtx, name, err)
 		log.Warn(d.bgCtx, starterTag, "discovery-zookeeper: list failed (keeping stale snapshot)",
 			log.String("system", d.obs.System()),
 			log.String("center", d.obs.Center()),
@@ -270,7 +270,7 @@ func (d *zkDiscovery) fetchWatches(name string, e *serviceEntry) []<-chan zk.Eve
 		evs = append(evs, ev)
 	}
 	if readErr != nil {
-		d.obs.Synced(name, readErr)
+		d.obs.Synced(d.bgCtx, name, readErr)
 		log.Warn(d.bgCtx, starterTag, "discovery-zookeeper: refresh failed (keeping stale snapshot)",
 			log.String("system", d.obs.System()),
 			log.String("center", d.obs.Center()),
@@ -286,7 +286,7 @@ func (d *zkDiscovery) fetchWatches(name string, e *serviceEntry) []<-chan zk.Eve
 	e.mu.Lock()
 	e.eps = eps
 	e.mu.Unlock()
-	d.obs.Synced(name, nil)
+	d.obs.Synced(d.bgCtx, name, nil)
 	return evs
 }
 

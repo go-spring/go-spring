@@ -47,7 +47,7 @@ func HealthCheck(ctx context.Context, c *Client) error {
 	if c == nil || c.pool == nil {
 		return errutil.Explain(nil, "iotdb: nil client")
 	}
-	if err := checkContext(ctx); err != nil {
+	if err := ctx.Err(); err != nil {
 		return err
 	}
 	if _, ok := ctx.Deadline(); !ok {

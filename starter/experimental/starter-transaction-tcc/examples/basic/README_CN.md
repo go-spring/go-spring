@@ -7,6 +7,7 @@
 - **提交路径**：Try → Confirm，两个服务数据一致
 - **回滚路径**：Try → Cancel，数据恢复到事务前状态
 - **事务协调**：Coordinator 管理 TCC 各阶段
+- **崩溃恢复注册**：participants 按逻辑 `Method` 注册进 starter 提供的 `ParticipantRegistry`，`Execute` 同时记录该 `Method`，启动恢复扫描才能按名重建中断的事务
 
 ## 手动验证
 

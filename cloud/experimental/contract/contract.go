@@ -19,7 +19,7 @@
 // produce) drives both ends of a service-to-service call.
 //
 //   - On the provider side [VerifyHandler] replays every contract against the
-//     real handler (or [Verify] against a live server's base URL) and asserts
+//     real handler (or [VerifyURL] against a live server's base URL) and asserts
 //     the response matches — the provider cannot drift from the agreement
 //     without a test failure.
 //   - On the consumer side [StubServer] turns the same contracts into a stub

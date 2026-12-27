@@ -18,6 +18,7 @@ package observe
 
 import (
 	"context"
+	"sync"
 	"time"
 
 	"go-spring.org/cloud/governance/dataplane/outbound/chain"
@@ -76,21 +77,48 @@ type Fault struct {
 	Delay  time.Duration
 }
 
-// NewOTelMetrics returns the default OTel-backed [Metrics]. It is registered as
-// the process's default bean.
-func NewOTelMetrics() Metrics { return otelMetrics{} }
+// NewOTelMetrics resolves the outbound instruments and returns the default
+// OTel-backed [Metrics]. It is registered as the process's default bean.
+func NewOTelMetrics() (Metrics, error) {
+	ins, err := buildClientInstruments()
+	if err != nil {
+		return nil, err
+	}
+	return &otelMetrics{client: ins, ops: map[string]*opInstrumentSet{}}, nil
+}
 
 // otelMetrics is the default [Metrics].
-type otelMetrics struct{}
+type otelMetrics struct {
+	client *clientInstrumentSet
+
+	// ops memoizes one [opInstrumentSet] per metric prefix, owned by this Metrics
+	// bean like client so a later construction resolves fresh instruments.
+	mu  sync.Mutex
+	ops map[string]*opInstrumentSet
+}
+
+// operationInstruments returns the instrument set for a metric prefix, building
+// it on first use. It holds no per-call state — the system/service/operation
+// labels travel with each record.
+func (o *otelMetrics) operationInstruments(prefix string) *opInstrumentSet {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	if s, ok := o.ops[prefix]; ok {
+		return s
+	}
+	s := buildOpInstrumentSet(prefix)
+	o.ops[prefix] = s
+	return s
+}
 
 // Inflight implements [Metrics].
-func (otelMetrics) Inflight(ctx context.Context, c Call, delta int64) {
-	operationInstruments(c.Operation).active.Add(ctx, delta,
+func (o *otelMetrics) Inflight(ctx context.Context, c Call, delta int64) {
+	o.operationInstruments(c.Operation).active.Add(ctx, delta,
 		metric.WithAttributes(callLabels(c.Target, c.Attrs, "", "")...))
 }
 
 // Call implements [Metrics].
-func (otelMetrics) Call(ctx context.Context, c Call, status string, errorType chain.ErrorType, d time.Duration) {
+func (o *otelMetrics) Call(ctx context.Context, c Call, status string, errorType chain.ErrorType, d time.Duration) {
 	calls := []attribute.KeyValue{
 		attribute.String("system", c.System),
 		attribute.String("service", c.Service),
@@ -99,19 +127,19 @@ func (otelMetrics) Call(ctx context.Context, c Call, status string, errorType ch
 	if errorType != "" {
 		calls = append(calls, attribute.String("resilience.error_type", string(errorType)))
 	}
-	clientInstruments().calls.Add(ctx, 1, metric.WithAttributes(calls...))
-	operationInstruments(c.Operation).duration.Record(ctx, d.Seconds(),
+	o.client.calls.Add(ctx, 1, metric.WithAttributes(calls...))
+	o.operationInstruments(c.Operation).duration.Record(ctx, d.Seconds(),
 		metric.WithAttributes(callLabels(c.Target, c.Attrs, status, errorType)...))
 }
 
 // Attempt implements [Metrics].
-func (otelMetrics) Attempt(ctx context.Context, c Call, status string, errorType chain.ErrorType, d time.Duration) {
-	operationInstruments(c.Operation).attempts.Record(ctx, d.Seconds(),
+func (o *otelMetrics) Attempt(ctx context.Context, c Call, status string, errorType chain.ErrorType, d time.Duration) {
+	o.operationInstruments(c.Operation).attempts.Record(ctx, d.Seconds(),
 		metric.WithAttributes(callLabels(c.Target, c.Attrs, status, errorType)...))
 }
 
 // Fault implements [Metrics].
-func (otelMetrics) Fault(ctx context.Context, c Call, f Fault) {
+func (o *otelMetrics) Fault(ctx context.Context, c Call, f Fault) {
 	base := []attribute.KeyValue{
 		attribute.String("system", c.System),
 		attribute.String("service", c.Target),
@@ -125,10 +153,10 @@ func (otelMetrics) Fault(ctx context.Context, c Call, f Fault) {
 		if f.Status > 0 {
 			labels = append(labels, attribute.Int("status", f.Status))
 		}
-		clientInstruments().faultInjected.Add(ctx, 1, metric.WithAttributes(labels...))
+		o.client.faultInjected.Add(ctx, 1, metric.WithAttributes(labels...))
 	}
 	if f.Delay > 0 {
-		clientInstruments().faultDelayed.Add(ctx, 1, metric.WithAttributes(base...))
+		o.client.faultDelayed.Add(ctx, 1, metric.WithAttributes(base...))
 	}
 }
 

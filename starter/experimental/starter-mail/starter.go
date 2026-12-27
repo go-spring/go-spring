@@ -48,7 +48,7 @@ func init() {
 	// default singleton — select one by name (e.g. autowire:"notify").
 	gs.Module(gs.OnProperty("spring.mail"), func(ctx context.Context, r gs.BeanProvider, p flatten.Storage) error {
 		return conf.BindEach(p, "${spring.mail}", func(name string, c Config) error {
-			r.Provide(newMailer,
+			r.Provide(newMailer, gs.IndexArg(0, gs.ContextArg()),
 				gs.IndexArg(1, gs.ValueArg(name)),
 				gs.IndexArg(2, gs.ValueArg(c)),
 				// The runtime is the family's sole injection point: it hands
@@ -59,21 +59,18 @@ func init() {
 	})
 }
 
-// newMailer builds a Mailer from config. It fails fast on a missing host or an
-// unknown auth/TLS mode, and (when Ping is enabled) probes the server once at
-// startup so a misconfiguration surfaces at boot rather than on the first send.
+// newMailer builds a Mailer from config. The container has already validated
+// Host, AuthType and TLS.Mode through the Config expr tags; when Ping is
+// enabled the constructor probes the server once at startup so a connectivity
+// problem surfaces at boot rather than on the first send.
 //
-// center is the runtime the container injects — the family's sole
-// injection point; the ctor hands it to the chain's governance layer, which
-// builds its executor from it, so the mailer is assembled complete in one step.
+// runtime is the container-injected runtime — the family's sole injection
+// point; the ctor hands it to the chain's governance layer, which builds its
+// executor from it, so the mailer is assembled complete in one step.
 // The resilience manager is required: the container supplies it via the
 // runtime, so a runtime without one fails at construction.
-func newMailer(ctx *gs.ContextProvider, name string, c Config, runtime *outbound.Runtime) (*Mailer, error) {
-	if err := errutil.RequireField("mail", "host", c.Host); err != nil {
-		return nil, err
-	}
-
-	log.Debug(ctx.Context, log.TagAppDef, "creating mailer", func() []log.Field {
+func newMailer(ctx context.Context, name string, c Config, runtime *outbound.Runtime) (*Mailer, error) {
+	log.Debug(ctx, log.TagAppDef, "creating mailer", func() []log.Field {
 		return []log.Field{
 			log.String("host", c.Host),
 			log.Int("port", c.Port),
@@ -104,15 +101,15 @@ func newMailer(ctx *gs.ContextProvider, name string, c Config, runtime *outbound
 		opts = append(opts, mail.WithSMTPAuth(mail.SMTPAuthNoAuth))
 	}
 
+	// Config.TLS.Mode's expr restricts the value to starttls|tls|none; every
+	// branch below is reachable through the container.
 	switch strings.ToLower(c.TLS.Mode) {
-	case "", "starttls":
+	case "starttls":
 		opts = append(opts, mail.WithTLSPolicy(mail.TLSMandatory))
-	case "tls", "ssl":
+	case "tls":
 		opts = append(opts, mail.WithSSL())
 	case "none":
 		opts = append(opts, mail.WithTLSPolicy(mail.NoTLS))
-	default:
-		return nil, errutil.Explain(nil, "mail: unknown tls mode %q (want starttls|tls|none)", c.TLS.Mode)
 	}
 	if c.TLS.InsecureSkipVerify {
 		opts = append(opts, mail.WithTLSConfig(&tls.Config{
@@ -131,7 +128,7 @@ func newMailer(ctx *gs.ContextProvider, name string, c Config, runtime *outbound
 	if c.Ping {
 		// The probe is a raw dial outside governance, so the deadline travels
 		// in the ctx: this instance's own `ping-timeout`, not a number of our own.
-		pctx, cancel := context.WithTimeout(ctx.Context, c.PingTimeout)
+		pctx, cancel := context.WithTimeout(ctx, c.PingTimeout)
 		defer cancel()
 		if err := client.DialWithContext(pctx); err != nil {
 			return nil, errutil.Explain(err, "mail: startup dial to %s:%d failed", c.Host, c.Port)
@@ -141,16 +138,17 @@ func newMailer(ctx *gs.ContextProvider, name string, c Config, runtime *outbound
 		}
 	}
 
-	log.Info(ctx.Context, log.TagAppDef, "create mailer success", log.String("host", c.Host), log.Int("port", c.Port))
-	// The chain owns everything, one statement per layer: identity over
-	// governance over the raw adapter. Governance is applied HERE, while the
-	// mailer is built, so a *Mailer cannot exist half-assembled; a hand-built
-	// mailer must supply a [outbound.Runtime] over a [resilience.Manager], since
-	// the center is required to carry one — [outbound.Runtime.ExecutorFor] panics
-	// otherwise, never a graceful downgrade.
+	log.Info(ctx, log.TagAppDef, "create mailer success", log.String("host", c.Host), log.Int("port", c.Port))
+	// The chain owns everything: governance over the raw adapter. Governance is
+	// applied HERE, while the mailer is built, so the bean cannot exist
+	// half-assembled; a caller that wires the chain by hand through
+	// [NewGuardMailer] must supply a [outbound.Runtime] over a
+	// [resilience.Manager], since the runtime is required to carry one —
+	// [outbound.Runtime.ExecutorFor] panics otherwise, never a graceful
+	// downgrade.
 	raw := NewRawMailer(client, c.From)
 	guard := NewGuardMailer(raw, name, c.Host, c.TimeoutRetry, runtime)
-	return &Mailer{Client: client, from: c.From, chain: NewObsMailer(guard)}, nil
+	return &Mailer{Client: client, from: c.From, chain: guard}, nil
 }
 
 // parseAuthType maps the config string onto a go-mail SMTP auth mechanism.
@@ -165,6 +163,8 @@ func parseAuthType(s string) (mail.SMTPAuthType, error) {
 	case "cram-md5", "crammd5":
 		return mail.SMTPAuthCramMD5, nil
 	default:
+		// Unreachable through the container: Config.AuthType's expr rejects
+		// every other value. Kept so the mapping never silently falls back.
 		return "", errutil.Explain(nil, "mail: unknown auth-type %q (want auto|plain|login|cram-md5)", s)
 	}
 }

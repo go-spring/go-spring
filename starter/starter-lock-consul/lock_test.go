@@ -85,7 +85,7 @@ func TestDisabledRenewIsRejected(t *testing.T) {
 // leaderCh that never fires.
 func TestConsulLockHandleAccessors(t *testing.T) {
 	leaderCh := make(chan struct{})
-	h := newConsulLock(context.Background(), nil, "jobs", "tok-1", leaderCh)
+	h := &consulLock{key: "jobs", token: "tok-1", leaderCh: leaderCh}
 	assert.That(t, h.Key()).Equal("jobs")
 	assert.That(t, h.Token()).Equal("tok-1")
 	select {

@@ -142,7 +142,7 @@ func (DefaultDriver) CreateClient(ctx context.Context, name string, config Confi
 	cfg := newElasticsearchConfig(config, dyn, true)
 	// The library's own pool stands over the seeded addresses. It still hands
 	// each request a starting URL, but the governance stack rewrites it onto the
-	// peer the addressing stage picked for the round (see [routedTransport]), so
+	// peer the round picked (see [resilience.NewRoundTripper]), so
 	// its selection and dead-node bookkeeping no longer decide the destination.
 	client, err := elasticsearch.NewClient(cfg)
 	if err != nil {

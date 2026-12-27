@@ -25,7 +25,6 @@ actuator port, and OTLP traces to a collector. File tree:
 demo/
 ├── go.mod
 ├── main.go
-├── loghook.go
 ├── router.go
 └── conf/
     └── app.properties
@@ -40,7 +39,6 @@ require (
     go-spring.org/starter-echo     latest
     go-spring.org/starter-actuator latest   // probes + /metrics mount
     go-spring.org/starter-otel     latest
-    go.opentelemetry.io/otel       v1.45.x  // only if you touch the OTel API directly (loghook.go)
 )
 ```
 
@@ -50,7 +48,6 @@ require (
 package main
 
 import (
-    _ "demo/loghook"
     _ "demo/router"
 
     "go-spring.org/spring/gs"
@@ -62,8 +59,10 @@ import (
 func main() { gs.Run() }
 ```
 
-**loghook.go** — trace↔log correlation is deliberately app-owned (starter-otel does not ship an
-installer; see §6):
+**Optional: custom log hook** — starter-otel installs the canonical trace↔log hook by default
+during setup (`log.FieldsFromContext` is filled when nil, lifting the active span's
+`trace_id`/`span_id`). An application that wants another correlation strategy assigns it in its
+own `init`; the starter leaves an existing hook untouched:
 
 ```go
 package loghook
@@ -427,7 +426,7 @@ contributed regardless of port (starter.go:213-222). Then remove the starter-act
 
 ### 4.4 Log↔trace correlation drill
 
-With the §1 `loghook.go` installed:
+With the default hook installed by starter-otel:
 
 ```bash
 curl -s :8002/hello/world >/dev/null
@@ -456,7 +455,7 @@ curl -s :8002/hello/world >/dev/null
 | Boot fails: prometheus scrape server bind error | `metrics.port` > 0 and the port is in use (the scrape server listens in its `Run`, so the error fails startup) | Free the port, change it, or set 0 and mount via actuator. |
 | `/metrics` answers on :9464 too, wanted actuator-only | Default `metrics.port=9464` starts the dedicated server even when the actuator mount exists | Set `spring.observability.metrics.port=0`. |
 | `/metrics` is nowhere, no log | `port=0` but starter-actuator is not linked into the process (or `spring.actuator.addr` unset) — the uncollected endpoint bean is simply unwired | Import starter-actuator (and set `spring.actuator.addr`) or use a positive `metrics.port`. |
-| Cross-service traces break at this hop, logs lose trace_id | trace pillar off (`trace.enable=false`/`none`) also skips propagator installation and you have no valid span context | Keep tracing enabled (propagator is cross-cutting — §6 suspect 5) and install the log.FieldsFromContext hook (§1). |
+| Cross-service traces break at this hop, logs lose trace_id | trace pillar off (`trace.enable=false`/`none`) also skips propagator installation and you have no valid span context | Keep tracing enabled (propagator is cross-cutting — §6 suspect 5); the log hook is installed by default and has no valid span to read while tracing is off. |
 | Shutdown hangs after SIGTERM | Stopper context is `WithoutCancel` (gs/stopper.go:92); a wedged collector holds the flush | Fix collector reachability/TLS; export timeouts are the OTLP exporter's own. |
 | All services named `go-spring-app` in the backend | Neither `service-name` nor `spring.application.name` set | Set one; the fallback is silent. |
 

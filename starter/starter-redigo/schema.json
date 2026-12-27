@@ -25,7 +25,7 @@
       },
       "discovery": {
         "default": "",
-        "description": "Discovery is the name of the discovery backend that resolves ServiceName (its bean name, \"\u003cbackend\u003e.\u003cname\u003e\", registered by a discovery starter). Empty means unset: no discovery backend is wired, and the entry must not route by service-name alone. There is no family-wide fallback; an entry that routes by service-name names its backend here.",
+        "description": "Discovery is the name of the discovery backend that resolves ServiceName (its bean name, the configured entry's \u003cname\u003e, registered by a discovery starter). Empty means unset: no discovery backend is wired, and the entry must not route by service-name alone. There is no family-wide fallback; an entry that routes by service-name names its backend here.",
         "type": "string"
       },
       "driver": {
@@ -122,12 +122,12 @@
       },
       "scheme": {
         "default": "",
-        "description": "Scheme narrows discovery to endpoints of one transport scheme (e.g. \"tls\", \"https\"). Empty (the default) returns every scheme; set it when a service exposes both plain and secure instances and this client should reach only one. Only consulted when ServiceName is set. Field layout matches starter-redigo.",
+        "description": "Scheme narrows discovery to endpoints of one transport scheme (e.g. \"tls\", \"https\"). Empty (the default) returns every scheme; set it when a service exposes both plain and secure instances and this client should reach only one. Only consulted when ServiceName is set.",
         "type": "string"
       },
       "service-name": {
         "default": "",
-        "description": "ServiceName routes the entry through service discovery (and load balancing) instead of a fixed address. Empty means direct addressing; when set, the Discovery name must identify a registered backend bean or assembly fails. Mesh mode ignores it: the sidecar owns discovery+LB (see [go-spring.org/cloud/governance.Runtime.UsesDiscovery]).",
+        "description": "ServiceName routes the entry through service discovery (and load balancing) instead of a fixed address. Empty means direct addressing; when set, the Discovery name must identify a registered backend bean or assembly fails. Mesh mode ignores it: the sidecar owns discovery+LB (see [go-spring.org/cloud/governance/dataplane/outbound.Runtime.UsesDiscovery]).",
         "type": "string"
       },
       "timeout": {

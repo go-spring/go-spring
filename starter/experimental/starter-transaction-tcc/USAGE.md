@@ -2,8 +2,7 @@
 
 Detailed usage reference. Overview: [README.md](README.md). All behavior claims are verified
 against the starter source (`starter.go`, `config.go`, `recovery.go`, `starter_test.go`), the
-runnable [examples/basic/](examples/basic/) (`bash examples/basic/check.sh`) and [example-otel/](example-otel/)
-(Jaeger via docker-compose), and the wrapped coordinator in
+runnable [examples/basic/](examples/basic/) (`bash examples/basic/check.sh`), and the wrapped coordinator in
 [`go-spring.org/cloud/experimental/transaction/tcc`](../../../cloud/experimental/transaction/tcc)
 (`tcc.go`, `coordinator.go`, `global.go`, `store.go`); tracing via
 [`cloud/experimental/transaction/observe.go`](../../../cloud/experimental/transaction/observe.go).
@@ -196,7 +195,7 @@ spring.transaction.tcc.enabled=true
 # spring.transaction.tcc.store=gorm to make it meaningful.
 spring.transaction.tcc.recover-on-start=true
 
-# --- observability (starter-otel) — full working copy: example-otel/conf ------
+# --- observability (starter-otel, optional) -----------------------------------
 spring.observability.enable=true
 spring.observability.service-name=tcc-demo
 spring.observability.trace.exporter=otlp-grpc
@@ -225,9 +224,6 @@ was released by Cancel.
 
 ```bash
 bash examples/basic/check.sh          # shipped smoke: runs both paths, self-asserts, exit 0
-# trace variant:
-docker compose -f example-otel/docker-compose.yml up -d   # Jaeger :4317/:16686
-cd example-otel && go run .    # asserts spans reach Jaeger, self-exits
 ```
 
 ---
@@ -289,8 +285,8 @@ Confirm/Cancel to eventually succeed (give them a non-zero `Participant.Retry`).
 
 Design rationale worth knowing: persistence errors during the in-flight log writes are
 intentionally swallowed ("failing the whole operation on a log write would be worse than a gap
-in the log", coordinator.go); retries reuse `resilience.Policy` via a "default" executor so TCC
-phase retries and outbound resilience share one knob set.
+in the log", coordinator.go); retries use the participant's `Retry` field
+(`resilience.Retry`) through a per-phase resilience executor.
 
 ---
 
@@ -371,9 +367,7 @@ your own exported `transaction.Store` bean; the in-memory default steps aside vi
 
 - Traces (needs starter-otel): spans `tcc.try <participant>` / `tcc.confirm <…>` /
   `tcc.cancel <…>` per phase, attributes `tcc.id`, `tcc.participant`, `tcc.phase`; failures
-  recorded with error status. [example-otel](example-otel/) proves the chain end-to-end against
-  Jaeger (`docker compose up -d`, then `go run .` — it queries Jaeger's API and asserts traces
-  for service `transaction-tcc-otel-example`).
+  recorded with error status.
 - Logs: tag `AppDef`; lines `tcc coordinator created metrics=…` and the `tcc recovery: …`
   family.
 - No metrics, no health indicator (see §6).
@@ -399,7 +393,7 @@ your own exported `transaction.Store` bean; the in-memory default steps aside vi
 |--------|-------|
 | Config keys | 3 (all bool, all default-on) |
 | Required | 0 |
-| Quickstart external deps | 0 (Jaeger only for example-otel) |
+| Quickstart external deps | 0 |
 | "Watch out" entries | 5 |
 
 Design suspects (audit ledger; originals kept, new ones added):

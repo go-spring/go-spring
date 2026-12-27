@@ -195,7 +195,7 @@ gs.Run()
   │    │      + OpenEndpoint(addr)：Options 拷贝、Addr=[addr] → ch.OpenDB
   │    │      → clickhouse.New(Config{Conn: ch.OpenDB(opts)})
   │    └─ 直连路径：clickhouse.Open(DSN)              （无 TLS、无 discovery）
-  ├─ DefaultDriver.CreateClient（按 ${driver} 选择）: gorm.Open → ApplyPool（连接池旋钮）→ observe
+  ├─ DefaultDriver.CreateClient（按 ${driver} 选择）: gorm.Open → applyPoolSQL（连接池旋钮）→ observe
   │      插件（db.system=clickhouse）+ resilience 回调（resource
   │      "gorm:clickhouse" + service-name/addr）→ *DB bean，名为 <entry>
   ├─ ping 时启动探测：gormcore.HealthCheck（受 ping-timeout 约束）

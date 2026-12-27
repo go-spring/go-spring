@@ -17,7 +17,7 @@
 // Command example is starter-echo's idl example: the routes, their parameter
 // binding and their validation all come from idl/greet.idl, compiled by
 // gs-http-gen into framework-agnostic routers. The application implements the
-// generated GreetService and mounts the routers with starter-echo's idl
+// generated GreetService and mounts the routers with starter-echo's router
 // package; no handler parses a parameter or checks a rule by hand. It calls
 // its own routes once up and exits non-zero on a wrong answer.
 package main
@@ -41,10 +41,6 @@ import (
 
 func init() {
 	gs.Provide(func() StarterEcho.Server { return apiServer{} }).Name("api")
-
-	// A request the IDL rejects is the caller's mistake: answer it 400 with a
-	// JSON body instead of the default 500 plain text, and keep 500 for the rest.
-	httpsvr.ErrorHandler = httpsvr.JSONErrorHandler
 }
 
 // apiServer mounts this example's routes on a server built by NewInstance.

@@ -171,6 +171,13 @@ pick.Complete(ctx, err)
 pick, _ = pool.Pick(ctx, loadbalance.PickInfo{Zone: "us-east-1a,us-east-1"})
 ```
 
+Through a client starter the application never holds a `PickInfo`: the pick runs
+inside the governance executor, which fills `HashKey` and `Zone` on each round
+from `chain.WithOptions(ctx, chain.Options{HashKey: ..., Zone: ...})` (see
+`dataplane/outbound/chain`). Bind an option there; an unbound key makes
+`consistent_hash` fall back to round-robin, and an unbound zone makes the
+`zone-aware` filter pass through to the underlying strategy.
+
 ## Tracker: outlier suspension
 
 The `Tracker` covers the failure mode discovery cannot see: an instance that
@@ -211,7 +218,7 @@ chain under it:
 // mgr is the injected *loadbalance.Manager; nil means no governance is present.
 var pick loadbalance.PickResult
 if mgr != nil {
-	chain, err := mgr.Chain(ctx, resolver, "http:user-svc") // follows the service
+	chain, err := mgr.Chain(resolver, "http:user-svc") // follows the service
 	if err != nil {
 		return err
 	}

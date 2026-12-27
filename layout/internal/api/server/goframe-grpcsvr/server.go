@@ -2,7 +2,6 @@
 // lifecycle. It provides the Server bean that registers the composed
 // controller on the "api" instance; the framework starter owns the native
 // server and drives startup and graceful shutdown.
-
 package goframe_grpcsvr
 
 import (

@@ -21,7 +21,7 @@ type KitexGrpcUserController struct {
 // and maps the result back to a Kitex UserResp.
 func (c *KitexGrpcUserController) RegisterUser(ctx context.Context, req *svc.RegisterUserReq) (*svc.UserResp, error) {
 	resp := &svc.UserResp{}
-	u, err := c.UserService.RegisterUser(converter.FromKitexGrpcRegisterUserReq(req))
+	u, err := c.UserService.RegisterUser(ctx, converter.FromKitexGrpcRegisterUserReq(req))
 	if err != nil {
 		resp.Code = 1
 		resp.Message = err.Error()

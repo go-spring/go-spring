@@ -25,6 +25,7 @@ import (
 	"testing"
 
 	"go-spring.org/stdlib/errutil"
+	"go-spring.org/stdlib/flatten"
 	"go-spring.org/stdlib/testing/assert"
 )
 
@@ -158,4 +159,24 @@ func TestModuleNilFunction(t *testing.T) {
 	assert.Panic(t, func() {
 		Module(nil, nil)
 	}, "gs.Module function cannot be nil")
+}
+
+// TestGlobalRegistrationClosedAfterConfigure locks the rule behind the
+// inited gate: creating an application (here via gs.Configure) closes global
+// registration, and the panic says when, not "only in init function".
+func TestGlobalRegistrationClosedAfterConfigure(t *testing.T) {
+	oldInited := inited
+	inited = false
+	defer func() {
+		inited = oldInited
+	}()
+
+	Configure(func(App) {})
+
+	assert.Panic(t, func() {
+		Provide(&GlobalService{})
+	}, "must be called before the application is created")
+	assert.Panic(t, func() {
+		Module(nil, func(context.Context, BeanProvider, flatten.Storage) error { return nil })
+	}, "must be called before the application is created")
 }

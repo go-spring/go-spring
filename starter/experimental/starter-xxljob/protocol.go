@@ -21,8 +21,6 @@
 
 package StarterXXLJob
 
-import "time"
-
 // TriggerParam is the /run request body the admin POSTs to the executor when a
 // job fires.
 type TriggerParam struct {
@@ -93,7 +91,3 @@ type handlerResult struct {
 	code int    // 200 / 500
 	msg  string // error detail, empty on success
 }
-
-// now is a tiny indirection over time.Now so tests can pin the clock if
-// needed without touching the protocol structs.
-var now = time.Now

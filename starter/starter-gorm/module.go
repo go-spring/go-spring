@@ -31,8 +31,7 @@ import (
 
 // Spec is the per-instance result of a dialect's Build: everything [NewDB] needs
 // beyond the dialect's own literal labels. Closers are run on teardown (and on
-// open failure) to release driver-scoped state such as discovery watches and
-// registered TLS configs.
+// open failure) to release driver-scoped state such as registered TLS configs.
 type Spec struct {
 	// Engine is the dialect's db.system ("mysql", "postgresql", ...), the
 	// observability and governance name of the client.
@@ -121,13 +120,11 @@ func StartupPing(ctx context.Context, db *DB, timeout time.Duration) error {
 	return nil
 }
 
-// runClosers runs the driver-registered teardown hooks, tolerating nils, so an
-// entry that fails to assemble releases exactly the driver-scoped state its
-// dialect had already acquired (discovery watches, registered TLS configs).
+// runClosers runs the driver-registered teardown hooks, so an entry that fails
+// to assemble releases exactly the driver-scoped state its dialect had already
+// acquired (registered TLS configs).
 func runClosers(closers []func()) {
 	for _, closer := range closers {
-		if closer != nil {
-			closer()
-		}
+		closer()
 	}
 }

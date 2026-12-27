@@ -19,6 +19,7 @@ package StarterHTTPClient
 import (
 	"context"
 	"net/http"
+	"strings"
 	"testing"
 
 	"go-spring.org/cloud/discovery"
@@ -55,7 +56,7 @@ func TestDefaultDriverAssembles(t *testing.T) {
 	if _, err := loadbalanceplane.NewCenter(context.Background(), runtime.LoadBalance, source.NewPushSource(loadbalance.Settings{})); err != nil {
 		t.Fatal(err)
 	}
-	rt, _, err := assembleTransport(&gs.ContextProvider{Context: context.Background()}, "x", Config{Addr: "10.0.0.1:8080"}, nil, DefaultDriver{}, runtime)
+	rt, _, err := assembleTransport(context.Background(), "x", Config{Addr: "10.0.0.1:8080"}, nil, DefaultDriver{}, runtime)
 	if err != nil {
 		t.Fatalf("assembleTransport with DefaultDriver failed: %v", err)
 	}
@@ -108,7 +109,7 @@ func TestCustomDriverUsed(t *testing.T) {
 	if _, err := loadbalanceplane.NewCenter(context.Background(), runtime.LoadBalance, source.NewPushSource(loadbalance.Settings{})); err != nil {
 		t.Fatal(err)
 	}
-	rt, _, err := assembleTransport(&gs.ContextProvider{Context: context.Background()}, "x", Config{Addr: "10.0.0.1:8080"}, nil, drv, runtime)
+	rt, _, err := assembleTransport(context.Background(), "x", Config{Addr: "10.0.0.1:8080"}, nil, drv, runtime)
 	if err != nil {
 		t.Fatalf("assembleTransport failed: %v", err)
 	}
@@ -238,8 +239,22 @@ func TestDriverSelectionIsPerEntry(t *testing.T) {
 }
 
 // TestDuplicateTargetsRejected proves two entries claiming the same target fail
-// wiring instead of one silently shadowing the other.
+// with the duplicate-target error instead of one silently shadowing the other.
 func TestDuplicateTargetsRejected(t *testing.T) {
+	_, err := newDispatchTransport([]*route{
+		{target: "10.0.0.1:8080", rt: recordingRT{tag: "one"}},
+		{target: "10.0.0.1:8080", rt: recordingRT{tag: "two"}},
+	})
+	if err == nil {
+		t.Fatal("expected two entries targeting the same address to fail")
+	}
+	if !strings.Contains(err.Error(), `two entries resolve to the same target "10.0.0.1:8080"`) {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	// Through the starter wiring the duplicate entries leave the dispatch
+	// transport unwired (RunTest swallows constructor errors, so the direct
+	// call above is what pins the reason).
 	gs.Configure(func(app gs.App) {
 		app.Property("spring.http-client.one.addr", "10.0.0.1:8080")
 		app.Property("spring.http-client.two.addr", "10.0.0.1:8080")
@@ -247,7 +262,7 @@ func TestDuplicateTargetsRejected(t *testing.T) {
 		DT *dispatchTransport `autowire:"?"`
 	}) {
 		if ts.DT != nil {
-			t.Fatal("expected the duplicate target to fail wiring")
+			t.Fatal("expected the duplicate target to leave the dispatch transport unwired")
 		}
 	})
 }

@@ -28,11 +28,13 @@ import (
 	"testing"
 
 	"go-spring.org/spring/conf"
+	"go-spring.org/stdlib/flatten"
+	"go-spring.org/stdlib/goutil"
 	"go-spring.org/stdlib/testing/assert"
 )
 
 func init() {
-	Provide(func(ctx *ContextProvider) *GlobalService {
+	Provide(func() *GlobalService {
 		return &GlobalService{}
 	})
 }
@@ -41,13 +43,34 @@ type GlobalService struct {
 	Name string `value:"${name:=global}"`
 }
 
+// contextArgProbe receives the startup context through a marked constructor
+// parameter.
+type contextArgProbe struct {
+	got context.Context
+}
+
+// TestContextArgInjectsStartupContext proves a constructor explicitly bound
+// with ContextArg receives the application root context.
+func TestContextArgInjectsStartupContext(t *testing.T) {
+	probe := &contextArgProbe{}
+	Configure(func(g App) {
+		g.Provide(func(ctx context.Context) *contextArgProbe {
+			probe.got = ctx
+			return probe
+		}, ContextArg()).As[Rooter]()
+	}).RunTest(t, func(*struct{}) {
+		assert.That(t, probe.got != nil).True()
+		assert.That(t, probe.got.Err()).Nil()
+	})
+}
+
 // closeRecorderProvider is a config provider that only counts its Close calls,
 // used to prove the runtime releases providers on shutdown.
 type closeRecorderProvider struct {
 	closes atomic.Int32
 }
 
-func (p *closeRecorderProvider) Load(ctx context.Context, optional bool, source string) (map[string]string, error) {
+func (p *closeRecorderProvider) Load(ctx context.Context, optional bool, source string, _ flatten.Storage) (map[string]string, error) {
 	return nil, nil
 }
 
@@ -183,6 +206,23 @@ func (s *failingAfterReadyServer) Run(ctx context.Context, sig ReadySignal) erro
 
 func (s *failingAfterReadyServer) Stop(context.Context) error { return nil }
 
+// ctxWatcherServer records the application root context a server receives, so
+// tests can observe cancellation without injecting a context bean.
+type ctxWatcherServer struct {
+	ready chan struct{}
+	ctx   context.Context
+}
+
+func (s *ctxWatcherServer) Run(ctx context.Context, sig ReadySignal) error {
+	<-sig.TriggerAndWait()
+	s.ctx = ctx
+	close(s.ready)
+	<-ctx.Done()
+	return nil
+}
+
+func (s *ctxWatcherServer) Stop(context.Context) error { return nil }
+
 // TestRunExitsOnServerFailureAfterReady proves that a server failing once the
 // application is ready ends the process with status 1. The failure goes
 // through the same shutdown as a termination signal, and a zero status there
@@ -217,16 +257,17 @@ func TestRunTestReportsServerFailureAfterReady(t *testing.T) {
 
 	t.Run("server failure", func(t *testing.T) {
 		svr := &failingAfterReadyServer{ready: make(chan struct{}), fail: make(chan struct{})}
+		watcher := &ctxWatcherServer{ready: make(chan struct{})}
 		Configure(func(g App) {
 			g.Provide(func() Server { return svr })
-		}).RunTest(t, func(ts *struct {
-			Ctx *ContextProvider `autowire:""`
-		}) {
+			g.Provide(func() Server { return watcher })
+		}).RunTest(t, func(*struct{}) {
+			<-watcher.ready
 			close(svr.fail)
 			// The shutdown the failure starts cancels the root context only
 			// after the cause is recorded; returning before that would let
 			// RunTest's own shutdown be recorded as a clean stop.
-			<-ts.Ctx.Context.Done()
+			<-watcher.ctx.Done()
 		})
 		assert.That(t, errors.Is(reported, errServerAfterReady)).True()
 	})
@@ -234,12 +275,13 @@ func TestRunTestReportsServerFailureAfterReady(t *testing.T) {
 	t.Run("no failure", func(t *testing.T) {
 		reported = nil
 		svr := &failingAfterReadyServer{ready: make(chan struct{}), fail: make(chan struct{})}
+		watcher := &ctxWatcherServer{ready: make(chan struct{})}
 		Configure(func(g App) {
 			g.Provide(func() Server { return svr })
-		}).RunTest(t, func(ts *struct {
-			Ctx *ContextProvider `autowire:""`
-		}) {
-			assert.Error(t, ts.Ctx.Context.Err()).Nil()
+			g.Provide(func() Server { return watcher })
+		}).RunTest(t, func(*struct{}) {
+			<-watcher.ready
+			assert.Error(t, watcher.ctx.Err()).Nil()
 		})
 		assert.Error(t, reported).Nil()
 	})
@@ -347,4 +389,17 @@ func TestArgs(t *testing.T) {
 	t.Setenv("GS_ARGS_PREFIX", "-P")
 	os.Args = []string{"prog", "-P", "spring.a=1", "-D", "keep"}
 	assert.That(t, Args()).Equal([]string{"-D", "keep"})
+}
+
+// TestInstallPanicLoggingKeepsApplicationHook proves gs does not overwrite a
+// goutil.OnPanic hook the application installed itself.
+func TestInstallPanicLoggingKeepsApplicationHook(t *testing.T) {
+	old := goutil.OnPanic
+	t.Cleanup(func() { goutil.OnPanic = old })
+
+	called := false
+	goutil.OnPanic = func(context.Context, goutil.PanicInfo) { called = true }
+	installPanicLogging()
+	goutil.ReportPanic(context.Background(), "boom")
+	assert.That(t, called).True()
 }

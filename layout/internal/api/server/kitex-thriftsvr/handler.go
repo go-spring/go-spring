@@ -1,4 +1,4 @@
-// Package kitexthriftsvr wires Kitex/Thrift handlers into a single controller
+// Package kitex_thriftsvr wires Kitex/Thrift handlers into a single controller
 // and registers it.
 package kitex_thriftsvr
 
@@ -12,10 +12,9 @@ import (
 )
 
 func init() {
-	// Export the composed controller as svc.GS_PROJECT_NAMEService. The server
-	// bean (see kitexthriftsvr.go) gates on this interface bean, mirroring how the
-	// dubbo/grpc starters wire a generated service handler.
-	gs.Provide(&GS_PROJECT_NAMEController{}).As[svc.GS_PROJECT_NAMEService]()
+	// Register the composed controller as a bean; the Server bean injects it by
+	// its own type.
+	gs.Provide(&GS_PROJECT_NAMEController{})
 }
 
 // GS_PROJECT_NAMEController composes the Kitex/Thrift order and user controllers

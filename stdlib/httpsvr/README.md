@@ -54,8 +54,8 @@ func main() {
 | `RequestObject` (interface) | `Bind(*http.Request) error` + `Validate() error` |
 | `ReadRequest(r, obj)` | Decode body (JSON or form by Content-Type) then `Bind` then `Validate` |
 | `ReadBody` (var) | Overridable body reader, default 10 MiB cap |
-| `ErrorHandler` (var) | Overridable error reporter, default 500 + message |
-| `JSONErrorHandler` | Drop-in `ErrorHandler`: 400 JSON for a request `ReadRequest` rejected, 500 JSON otherwise |
+| `ErrorHandler` (var) | Overridable error reporter, defaults to `JSONErrorHandler` |
+| `JSONErrorHandler` | Default `ErrorHandler`: 400 JSON for a request `ReadRequest` rejected, 500 JSON otherwise |
 | `RequestError` / `IsRequestError` | The type `ReadRequest` returns, and its test |
 | `HandleJSON[Req, Resp]` | Generic JSON handler wrapper |
 | `HandleStream[Req, Resp, T]` + `Event[T]` | SSE handler wrapper; `Resp` must be `*Event[T]` |
@@ -114,8 +114,9 @@ application can enforce a smaller cap without wrapping `HandleJSON`.
   implement `http.Flusher` and reports a 500 through `ErrorHandler`
   otherwise — wrapping writers must not hide flushing.
 
-Errors surface through the overridable `ErrorHandler`, so an application can
-switch to a JSON error envelope, again without wrapping `HandleJSON`.
+Errors surface through the overridable `ErrorHandler` (by default
+`JSONErrorHandler`: 400 JSON for a request error, 500 JSON otherwise), so an
+application can change the error envelope without wrapping `HandleJSON`.
 
 ## Where cross-cutting concerns live
 

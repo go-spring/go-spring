@@ -49,10 +49,8 @@ func (f *fakeMailer) Send(_ context.Context, msgs ...*Message) error {
 	return nil
 }
 
-func (f *fakeMailer) Release(releaseRaw bool) error {
-	if releaseRaw {
-		f.released = true
-	}
+func (f *fakeMailer) Release() error {
+	f.released = true
 	return nil
 }
 
@@ -70,8 +68,8 @@ func (b bccLayer) Send(ctx context.Context, msgs ...*Message) error {
 	return b.InnerMailer.Send(ctx, msgs...)
 }
 
-// newChainMailer builds a Mailer whose chain bottoms out in tail — identity
-// and governance layers real (executor from an unarmed manager, governance off).
+// newChainMailer builds a Mailer whose chain bottoms out in tail — governance
+// layer real (executor from an unarmed manager, governance off).
 func newChainMailer(t *testing.T, tail InnerMailer) *Mailer {
 	t.Helper()
 	fact, err := ratelimit.NewFactory([]ratelimit.Provider{ratelimit.NewLocalProvider()})
@@ -94,7 +92,7 @@ func newChainMailer(t *testing.T, tail InnerMailer) *Mailer {
 	}
 	raw := NewRawMailer(nil, "")
 	guard := NewGuardMailer(raw, "hot", "", resilience.TimeoutRetry{}, ctr)
-	return &Mailer{chain: NewObsMailer(&GuardMailer{exec: guard.exec, next: tail, prop: guard.prop})}
+	return &Mailer{chain: &GuardMailer{exec: guard.exec, next: tail, prop: guard.prop}}
 }
 
 // TestNormalSendErrorIsPermanentAnswer pins the classification the guard hands
@@ -130,7 +128,7 @@ func TestMailerWrapperRewritesMessages(t *testing.T) {
 	assert.That(t, got.Bcc[0]).Equal("audit@example.com")
 }
 
-// TestChainRelease pins the teardown: Close is the head's Release(true) and
+// TestChainRelease pins the teardown: Close is the head's Release() and
 // reaches the tail through the layers.
 func TestChainRelease(t *testing.T) {
 	fake := &fakeMailer{}

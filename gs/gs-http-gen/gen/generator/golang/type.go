@@ -167,11 +167,11 @@ func formDecoder(fieldName string, typeName string, typeKind []TypeKind, formNam
 	case TypeKindFloatPtr:
 		return fmt.Sprintf("formutil.DecodeFloatPtr[%s]", strings.TrimPrefix(typeName, "*"))
 	case TypeKindString:
-		return fmt.Sprintf("formutil.DecodeString")
+		return "formutil.DecodeString"
 	case TypeKindStringPtr:
-		return fmt.Sprintf("formutil.DecodeStringPtr")
+		return "formutil.DecodeStringPtr"
 	case TypeKindBytes:
-		return fmt.Sprintf("formutil.DecodeBytes")
+		return "formutil.DecodeBytes"
 	case TypeKindEnumAsString, TypeKindEnumAsStringPtr, TypeKindStructPtr, TypeKindMap:
 		return fmt.Sprintf("formutil.DecodeJSON[%s]", typeName)
 	default:
@@ -208,7 +208,7 @@ func decodeFormValue(fieldName string, typeName string, typeKind []TypeKind, for
 func genValidateExpr(receiverType, fieldName, fieldType string, expr validate.Expr) (string, error) {
 	receiverType = strings.TrimSuffix(receiverType, "Body") // todo
 
-	// 对于结构体而言，只应当验证字段非空，其内部字段的验证应当由自己完成
+	// For a struct, only the field non-emptiness is validated here; its own fields are validated by the struct itself.
 	fieldType, pointer := strings.CutPrefix(fieldType, "*")
 	dollar := "x." + fieldName
 	if pointer {

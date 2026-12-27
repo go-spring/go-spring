@@ -171,7 +171,7 @@ gs.Run()
   │    └─ 服务发现（设了 service-name 且 mesh 关闭）：构建受治理的 loadbalance chain + resolver，
   │         取首个存活端点作为 SEED，在其上打开 gorm，并把 OpenEndpoint(addr) 交给 gormcore
   │         （每个端点一个 mysql.NewConnector + sql.OpenDB）
-  ├─ DefaultDriver.CreateClient（按 ${driver} 选择）：gormcore.Open：在 seed 上 gorm.Open -> ApplyPool（每个端点池同样套用）
+  ├─ DefaultDriver.CreateClient（按 ${driver} 选择）：gormcore.Open：在 seed 上 gorm.Open -> applyPoolSQL（每个端点池同样套用）
   │    -> observe 插件（db.system=mysql）
   │       -> 治理：资源 "gorm:mysql:<addr|service-name>" 的 resilience/fault executor 回调
   │       -> *DB

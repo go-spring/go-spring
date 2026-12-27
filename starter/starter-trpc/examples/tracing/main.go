@@ -47,7 +47,7 @@ func init() {
 // apiServer registers this example's services on a server built by NewInstance.
 type apiServer struct{}
 
-func (apiServer) Build(ctx context.Context, name string, config StarterTRPC.Config, runtime *inbound.Runtime) (*StarterTRPC.Instance, error) {
+func (apiServer) Build(ctx context.Context, name string, config StarterTRPC.Config, _ *inbound.Runtime) (*StarterTRPC.Instance, error) {
 	s, err := StarterTRPC.NewInstance()
 	if err != nil {
 		return nil, err

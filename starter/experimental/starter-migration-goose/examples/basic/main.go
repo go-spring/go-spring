@@ -66,7 +66,10 @@ func runTest(ctx context.Context, ts *struct {
 
 	// Guarantee 2 — idempotency: a second goose provider over the same database
 	// and the same directory applies nothing.
-	sqlDB, _ := app.DB.DB.DB()
+	sqlDB, err := app.DB.DB.DB()
+	if err != nil {
+		smoke.Fail("idempotency: DB(): %v", err)
+	}
 	provider, err := goose.NewProvider("", sqlDB, os.DirFS("./sql"),
 		goose.WithStore(mustStore(goose.DialectSQLite3)))
 	if err != nil {

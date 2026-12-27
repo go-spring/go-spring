@@ -30,13 +30,9 @@ import (
 func init() {
 	gs.Provide(func() source.Source[kloadbalance.Settings] {
 		return source.NewPushSource(kloadbalance.Settings{}, "default")
-	}).Condition(gs.OnMissingBean[source.Source[kloadbalance.Settings]]()).Caller(1)
+	}).Condition(gs.OnMissingBean[source.Source[kloadbalance.Settings]]())
 
-	gs.Provide(func(cp *gs.ContextProvider, mgr *kloadbalance.Manager,
-		src source.Source[kloadbalance.Settings]) (*Center, error) {
-		return NewCenter(cp.Context, mgr, src)
-	}).
+	gs.Provide(NewCenter, gs.ContextArg()).
 		Name("selectionCenter").
-		As[gs.Rooter]().As[source.Reporter]().
-		Caller(1)
+		As[gs.Rooter]().As[source.Reporter]()
 }

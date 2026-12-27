@@ -3,8 +3,8 @@
 
 `gs-http-gen` is an external `gs` tool in the tooling layer of the
 four-layer stack (stdlib → spring → starter → gs). It generates HTTP
-server and multi-language client code, plus OpenAPI documents,
-from a project's IDL (Interface Definition Language) files.
+server and client code in Go, plus OpenAPI documents, from a project's
+IDL (Interface Definition Language) files.
 
 ## 1. Responsibilities & Boundaries
 
@@ -13,7 +13,7 @@ from a project's IDL (Interface Definition Language) files.
   - Go data models + validation
   - HTTP route binding (regular + streaming/SSE)
   - Server-side handlers scaffolding
-  - Client-side stubs in Go / PHP / Java (configurable via `--language`)
+  - Client-side stubs in Go (`--language`; the seam allows more languages)
   - OpenAPI 3.0 (`--openapi`) documents
 - Only owns HTTP. Every other protocol lives in its own generator
   (gRPC / Thrift / etc.); each protocol's IDL lives in its own
@@ -50,6 +50,7 @@ from a project's IDL (Interface Definition Language) files.
   purpose-built so the emitted handlers stay idiomatic Go.
 - **Client codegen in multiple languages, server codegen only in Go.**
   Cross-team consumers commonly need PHP/Java clients but implement
-  services in Go; the surface is asymmetric on purpose.
-- **Docs are a separate mode, not always-on.** Emitting `.yaml` alongside
-  every `--server` build would pollute PR diffs; users opt in.
+  services in Go; the generator seam is ready for more languages, and
+  today only the Go generator is registered.
+- **Docs are a separate mode, not always-on.** Emitting `openapi.json`
+  alongside every `--server` build would pollute PR diffs; users opt in.

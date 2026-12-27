@@ -4,8 +4,9 @@
 package user
 
 import (
-	"GS_PROJECT_MODULE/internal/domain/user"
 	"context"
+
+	"GS_PROJECT_MODULE/internal/domain/user"
 	"encoding/json"
 	"errors"
 	"strconv"
@@ -63,8 +64,7 @@ func cacheKey(userID int64) string {
 }
 
 // FindByID retrieves a user by ID, using Redis as a read-through cache.
-func (r *Repo) FindByID(userID int64) (*user.User, error) {
-	ctx := context.Background()
+func (r *Repo) FindByID(ctx context.Context, userID int64) (*user.User, error) {
 	key := cacheKey(userID)
 
 	// 1. Try cache.
@@ -77,7 +77,7 @@ func (r *Repo) FindByID(userID int64) (*user.User, error) {
 
 	// 2. Fall back to the database.
 	var po userPO
-	if err := r.DB.First(&po, userID).Error; err != nil {
+	if err := r.DB.WithContext(ctx).First(&po, userID).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, errutil.Explain(nil, "user %d not found", userID)
 		}
@@ -92,13 +92,13 @@ func (r *Repo) FindByID(userID int64) (*user.User, error) {
 }
 
 // Save stores a user, assigns an auto-increment ID, and invalidates the cache.
-func (r *Repo) Save(u *user.User) error {
+func (r *Repo) Save(ctx context.Context, u *user.User) error {
 	po := fromDomain(u)
-	if err := r.DB.Create(po).Error; err != nil {
+	if err := r.DB.WithContext(ctx).Create(po).Error; err != nil {
 		return errutil.Stack(err, "save user")
 	}
 	u.ID = po.ID
 	// Invalidate any stale cache entry (best-effort).
-	_, _ = r.Redis.Del(context.Background(), cacheKey(u.ID)).Result()
+	_, _ = r.Redis.Del(ctx, cacheKey(u.ID)).Result()
 	return nil
 }

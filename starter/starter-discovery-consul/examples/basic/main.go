@@ -42,27 +42,24 @@ import (
 )
 
 func main() {
-	gs.Provide(NewVerifyRunner).As[gs.Rooter]()
+	gs.Provide(&verifyRunner{}).As[gs.Rooter]()
 	smoke.Run(runTest)
 }
 
-// VerifyRunner resolves this process's own registration back through the
+// verifyRunner resolves this process's own registration back through the
 // discovery backend derived from the ${spring.discovery.main} entry.
-type VerifyRunner struct {
+type verifyRunner struct {
 	// backend is the backend bean named "main" — the entry it was
 	// configured from.
 	backend discovery.Discovery `autowire:"main"`
 }
 
-// NewVerifyRunner builds the verify runner.
-func NewVerifyRunner() *VerifyRunner { return &VerifyRunner{} }
-
 // runTest is given the verify runner; it polls the discovery backend until
 // the discovery server (which registers on app readiness) has published this
-// instance, prints what it found, then stops the app so the example
-// self-terminates.
+// instance, prints what it found, and returns; smoke.Run then sends SIGTERM so
+// the example shuts down gracefully (and deregisters).
 func runTest(ctx context.Context, ts *struct {
-	Runner *VerifyRunner `autowire:""`
+	Runner *verifyRunner `autowire:""`
 }) {
 	v := ts.Runner
 	d := v.backend
@@ -80,5 +77,5 @@ func runTest(ctx context.Context, ts *struct {
 	for _, e := range eps {
 		fmt.Printf("discovered endpoint=%s weight=%d metadata=%v\n", e.Addr, e.Weight, e.Metadata)
 	}
-	// One-shot: stop the app so the example terminates (and deregisters).
+	// One-shot: returning lets smoke.Run shut the app down (and deregister).
 }

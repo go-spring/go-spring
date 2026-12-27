@@ -149,15 +149,14 @@ import starter-redigo + cloud/experimental/batch + starter-batch-redis
   ├─ redigo: gs.Module(OnProperty("spring.redis"), BindByBackend) → *gredis.Client bean "cache"
   ├─ batch-redis: gs.Module(OnProperty("spring.batch-repository"), BindByBackend)
   │     └─ per entry <name>: Provide(newRedisRepository, ValueArg(c), TagArg(<client>))
-  │                        .Name(<name>).As[batch.JobRepository]()   starter.go:64-67
+  │                        .Name(redis.<name>).As[batch.JobRepository]()   starter.go:83-86
   └─ batch: Launcher + Server beans, gated OnBean[JobDefinition]()
 
 gs.Run()
-  ├─ config bind: ${spring.batch-repository.<name>} → Config (client / key-prefix / ttl)
-  ├─ fail-fast #1: client=="" → boot error "instance %q missing required property"
-  │                (starter.go:57-60 — no silent default client)
+  ├─ config bind: ${spring.batch-repository.<name>} → Config (client / key-prefix / ttl);
+  │                empty client → bind-time validation error (Config.Client expr)
   ├─ wiring: TagArg(c.Client) injects the named *gredis.Client (the seam that ties the
-  │           repository to a redis instance; starter.go:62-64)
+  │           repository to a redis instance; starter.go:83-86)
   ├─ Launcher.Init: pickRepository resolves spring.batch.repository (cloud/experimental/batch/launcher.go:163-184);
   │           unknown name → fail-fast; 0 repos → memory fallback (logged);
   │           >1 repo and no name → fail-fast "name one explicitly"
@@ -214,7 +213,7 @@ single hash deliberately: Save/Find/List are one round-trip each (`redisrepo.go:
 | Key | Type | Default | Behavior / interactions | Misconfiguration consequence |
 |-----|------|---------|-------------------------|------------------------------|
 | `<name>.backend` | string | — | Must be `redis`; marks the entry as owned by this starter. | Missing/empty → **boot fails** (`conf.BindByBackend` requires it); another value → entry is skipped. |
-| `<name>.client` | string | — | **Required.** Name of the `*gredis.Client` bean under `spring.redis.<client>`; injected by `gs.TagArg` (starter.go:64). ⚠ coupled: the redigo instance must exist under exactly this name. | Empty → boot fails "missing required property" (fail-fast, starter.go:57-60); wrong name → container error on bean lookup. |
+| `<name>.client` | string | — | **Required** (`expr:"$ != ''"`). Name of the `*gredis.Client` bean under `spring.redis.<client>`; injected by `gs.TagArg` (starter.go:64). ⚠ coupled: the redigo instance must exist under exactly this name. | Empty → bind-time validation error; wrong name → container error on bean lookup. |
 | `<name>.key-prefix` | string | "" | Prepended to `job:`/`steps:`/`seq` keys. Use to keep multiple apps sharing one Redis disjoint. ⚠ changing it orphans prior history — restart-resume then starts fresh. | Colliding prefixes between apps → cross-app resume corruption. |
 | `<name>.ttl` | duration | 0 | `>0` → EXPIRE applied and **refreshed** on every write, so long-running steps stay alive (`redisrepo.go:113-121`). 0 keeps records forever (open-ended restart windows). | Too small → records expire mid-run: a restart after expiry reprocesses from scratch. |
 
@@ -287,7 +286,7 @@ starter-redigo respectively — this starter contributes neither an indicator no
 
 | Symptom | Likely cause | Fix |
 |---------|--------------|-----|
-| Boot fails "instance %q missing required property %q" | `spring.batch-repository.<name>.client` empty | Set it; there is deliberately no default client (starter.go:53-60). |
+| Boot fails a bind-time validation error on `client` | `spring.batch-repository.<name>.client` empty | Set it; there is deliberately no default client. |
 | Boot fails "no batch.JobRepository bean of that name" | `spring.batch.repository` typo'd or the batch-repository entry didn't register | Check the OnProperty activation key spelling (`spring.batch-repository`, hyphenated). |
 | Boot fails "N batch.JobRepository beans present but spring.batch.repository is empty" | several repository starters imported, none named | Name one via `spring.batch.repository` (launcher.go:183-185). |
 | Restart reprocesses everything | key-prefix changed, ttl expired the records, or params changed (new instance) | Keep prefix/params stable; ttl=0 for open-ended restart windows. |

@@ -81,7 +81,7 @@ func (s *treeSession) exec(sql string) error {
 
 // query runs a query through the tree session and returns its result set.
 func (s *treeSession) query(ctx context.Context, sql string) (dataSet, error) {
-	if err := checkContext(ctx); err != nil {
+	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
 	ds, err := s.ops.ExecuteQueryStatement(sql, queryTimeout(ctx))
@@ -93,7 +93,7 @@ func (s *treeSession) query(ctx context.Context, sql string) (dataSet, error) {
 
 // ping uses the tree session's own connection check, which accepts a context.
 func (s *treeSession) ping(ctx context.Context) error {
-	if err := checkContext(ctx); err != nil {
+	if err := ctx.Err(); err != nil {
 		return err
 	}
 	return s.ops.Ping(ctx)

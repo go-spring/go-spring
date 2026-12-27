@@ -1,8 +1,7 @@
 # starter-asynq/server Usage — Reference
 
 Detailed usage reference. Overview: [README.md](README.md). All behavior claims are verified
-against the server package source (`starter.go`, `server.go`, `driver.go`, `config.go`,
-`health.go`). **Asynq's own semantics — task types, retries, scheduling, queues — are
+against the server package source (`starter.go`, `server.go`, `driver.go`, `config.go`). **Asynq's own semantics — task types, retries, scheduling, queues — are
 [asynq's documentation](https://github.com/hibiken/asynq)**; everything below is go-spring's
 increment (assembly, lifecycle, health).
 
@@ -49,7 +48,7 @@ gs.Run()
   ErrorHandler/recover wrapper — errors and panics inside a handler are asynq's to
   recover and retry, so the starter keeps its own reporting out of the hot path.
 - **Health probes via a fresh Redis client per check**, sending Redis's own `PING`
-  (health.go), so it verifies reachability without coupling to the producer/worker
+  (starter.go), so it verifies reachability without coupling to the producer/worker
   lifecycle or requiring any asynq queue to have been registered.
 
 ### 1.3 One task, layer by layer (dequeue → run)

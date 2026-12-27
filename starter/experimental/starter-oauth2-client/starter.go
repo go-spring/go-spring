@@ -71,9 +71,7 @@ func init() {
 			r.Provide(newProvider,
 				gs.IndexArg(0, gs.ValueArg(id)),
 				gs.IndexArg(1, gs.ValueArg(c)),
-				// The runtime is the family's sole injection point.
-				gs.IndexArg(2, gs.TagArg("")),
-			).Name(id).Destroy(destroyProvider)
+			).Name(id).Destroy((*Provider).close)
 			return nil
 		})
 	})
@@ -86,11 +84,10 @@ func init() {
 	gs.Module(gs.OnProperty("spring.security.oauth2.client.registration"), func(ctx context.Context, r gs.BeanProvider, p flatten.Storage) error {
 		return conf.BindEach(p, "${spring.security.oauth2.client.registration}", func(id string, c RegistrationConfig) error {
 			r.Provide(newClient,
+				gs.IndexArg(0, gs.ContextArg()),
 				gs.IndexArg(1, gs.ValueArg(id)),
 				gs.IndexArg(2, gs.ValueArg(c)),
 				gs.IndexArg(3, gs.TagArg(c.Provider)),
-				// The runtime is the family's sole injection point.
-				gs.IndexArg(4, gs.TagArg("")),
 			).Name(id).Destroy(destroyClient).As[oauth2.TokenSource]()
 
 			// A registration with login-path is also a login provider: a
@@ -101,16 +98,12 @@ func init() {
 				r.Provide(newLoginHandler,
 					gs.IndexArg(0, gs.ValueArg(c)),
 					gs.IndexArg(1, gs.TagArg(id)),
-					gs.IndexArg(2, gs.TagArg("")),
 				).Name(id)
 			}
 			return nil
 		})
 	})
 }
-
-// destroyProvider releases the executor behind the provider's endpoint client.
-func destroyProvider(p *Provider) error { return p.close() }
 
 // destroyClient releases the resilience executor behind the client's business
 // transport. A public client holds none, so the hook does nothing.

@@ -36,7 +36,6 @@ import (
 	"go-spring.org/cloud/messaging"
 	"go-spring.org/cloud/traffic"
 	"go-spring.org/log"
-	"go-spring.org/spring/gs"
 	"go-spring.org/starter-kafka/common"
 	"go.opentelemetry.io/otel/trace"
 )
@@ -84,21 +83,21 @@ func (p *Publisher) SetPublishWrapper(wrap func(InnerPublisher) InnerPublisher) 
 // direction bean so the raw client stays direction-neutral: observe → rate
 // limit/breaker → fault over the raw adapter, with the picker nil (Kafka owns
 // addressing).
-func NewPublisher(ctx *gs.ContextProvider, name string, c PublisherConfig, d Driver, runtime *outbound.Runtime) (*Publisher, error) {
-	raw, err := d.CreatePublisherClient(ctx.Context, name, c, runtime)
+func NewPublisher(ctx context.Context, name string, c PublisherConfig, d Driver, runtime *outbound.Runtime) (*Publisher, error) {
+	raw, err := d.CreatePublisherClient(ctx, name, c, runtime)
 	if err != nil {
 		return nil, err
 	}
 	// The driver only constructs; the startup probe belongs to this bean's
 	// construction path, after the client is complete.
-	if err := common.Probe(ctx.Context, raw, c.ConnConfig); err != nil {
+	if err := common.Probe(ctx, raw, c.ConnConfig); err != nil {
 		return nil, err
 	}
 	pub := &Publisher{kafka: raw, prop: runtime.Traffic}
 	serviceLabel := common.ServiceLabel(c.Brokers)
 	pub.chain = newGovernedKafka(newRawKafka(raw),
 		runtime.ExecutorFor("kafka", serviceLabel, nil, c.TimeoutRetry), pub.prop, serviceLabel)
-	log.Info(ctx.Context, log.TagAppDef, "create kafka publisher success", log.String("name", name), log.String("brokers", c.Brokers))
+	log.Info(ctx, log.TagAppDef, "create kafka publisher success", log.String("name", name), log.String("brokers", c.Brokers))
 	pub.publish = messaging.PublishChain(pub.produceSync, messaging.EnsureID, messaging.LoadTest(pub.prop))
 	return pub, nil
 }
@@ -126,10 +125,10 @@ func (p *Publisher) ProduceSync(ctx context.Context, recs ...*kgo.Record) kgo.Pr
 func (p *Publisher) Ping(ctx context.Context) error { return p.kafka.Ping(ctx) }
 
 // Close tears the client down through the chain protocol: the head's
-// Release(true) reaches the raw layer, which flushes buffered produce records
+// Release() reaches the raw layer, which flushes buffered produce records
 // (so in-flight messages are not dropped on shutdown) and closes the client.
 // It is the gs destroy method.
-func (p *Publisher) Close() error { return p.chain.Release(true) }
+func (p *Publisher) Close() error { return p.chain.Release() }
 
 // InnerPublisher is the seam a client's synchronous produces run through.
 // franz-go delivers a concrete client and its hooks only observe (they do not
@@ -150,15 +149,14 @@ func (p *Publisher) Close() error { return p.chain.Release(true) }
 // meaningless.
 //
 // Release follows the chain protocol: [Publisher.Close] is the head's
-// Release(true); the raw layer flushes and closes the client only when
-// releaseRaw is true.
+// Release(); the raw layer flushes and closes the client.
 type InnerPublisher interface {
 	// ProduceSync produces recs synchronously, blocking until the broker
 	// acknowledges.
 	ProduceSync(ctx context.Context, recs ...*kgo.Record) kgo.ProduceResults
-	// Release releases the layer's own resources, then hands releaseRaw to
-	// the layer under it.
-	Release(releaseRaw bool) error
+	// Release releases this layer's own resources, then tears down the layer under
+	// it.
+	Release() error
 }
 
 // rawKafka is the adapter layer: it makes the synchronous produce on the raw
@@ -170,12 +168,8 @@ type rawKafka struct{ cl *kgo.Client }
 // newRawKafka wraps a raw client as the chain's tail.
 func newRawKafka(cl *kgo.Client) *rawKafka { return &rawKafka{cl: cl} }
 
-// Release flushes and closes the raw client when releaseRaw is true; a
-// partial-depth release leaves it untouched.
-func (r *rawKafka) Release(releaseRaw bool) error {
-	if !releaseRaw {
-		return nil
-	}
+// Release flushes buffered produce records and closes the raw client.
+func (r *rawKafka) Release() error {
 	ctx, cancel := context.WithTimeout(log.RootFields(), flushTimeout)
 	defer cancel()
 	flushErr := r.cl.Flush(ctx)
@@ -212,9 +206,15 @@ func newGovernedKafka(next InnerPublisher, exec chain.Executor, prop traffic.Pro
 	return &governedKafka{next: next, exec: exec, prop: prop, service: service}
 }
 
-// Release hands releaseRaw to the layer under it — this layer holds no
-// resource.
-func (g *governedKafka) Release(releaseRaw bool) error { return g.next.Release(releaseRaw) }
+// Release tears down the layer under it, then closes the executor this layer
+// owns.
+func (g *governedKafka) Release() error {
+	err := g.next.Release()
+	if g.exec != nil {
+		_ = g.exec.Close()
+	}
+	return err
+}
 
 // ProduceSync runs the produce through the chain and returns its results. A
 // failure — a wire error returned by the tail — is captured so its status is

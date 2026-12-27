@@ -26,7 +26,6 @@
 // EXPLICITLY as the operation argument to [chain.Executor.Execute], so the
 // resilience layer inside the executor — the single emitter — names the span,
 // the db.client.* metrics and the access log from it. It emits nothing itself.
-// and the access log from it. It emits nothing itself.
 
 package StarterMilvus
 
@@ -84,15 +83,15 @@ func (s *guardSlot) load() (InnerCall, traffic.Propagator) {
 // [Client.SetCallWrapper].
 //
 // Release follows the chain protocol; [Client.Destroy] is the head's
-// Release(true).
+// Release().
 type InnerCall interface {
 	// Unary opens a unary call declared as op, with invoke doing the RPC.
 	Unary(ctx context.Context, op chain.Operation, invoke func(context.Context) error) error
 	// Stream opens a stream declared as op, with invoke opening it.
 	Stream(ctx context.Context, op chain.Operation, invoke func(context.Context) (grpc.ClientStream, error)) (grpc.ClientStream, error)
-	// Release releases the layer's own resources, then hands releaseRaw to the
-	// layer under it.
-	Release(releaseRaw bool) error
+	// Release releases this layer's own resources, then tears down the layer under
+	// it.
+	Release() error
 }
 
 // RawCall is the adapter layer at the tail: it runs invoke with the context the
@@ -104,7 +103,7 @@ func NewRawCall() *RawCall { return &RawCall{} }
 
 // Release is the protocol's pass-through: the connection is closed by
 // [Client.Destroy], not the chain.
-func (r *RawCall) Release(bool) error { return nil }
+func (r *RawCall) Release() error { return nil }
 
 // Unary opens the call with the per-round context.
 func (r *RawCall) Unary(ctx context.Context, _ chain.Operation, invoke func(context.Context) error) error {
@@ -148,11 +147,10 @@ func (g *GuardCall) Stream(ctx context.Context, op chain.Operation, invoke func(
 	}, milvusOptions...)
 }
 
-// Release releases the layer under it, then closes the executor this layer owns
-// when the teardown is full.
-func (g *GuardCall) Release(releaseRaw bool) error {
-	err := g.next.Release(releaseRaw)
-	if releaseRaw && g.exec != nil {
+// Release tears down the layer under it, then closes the executor this layer owns.
+func (g *GuardCall) Release() error {
+	err := g.next.Release()
+	if g.exec != nil {
 		_ = g.exec.Close()
 	}
 	return err

@@ -102,7 +102,7 @@ gs.Run()
   └─ SIGTERM: rides the framework's graceful server drain
 ```
 
-Note the ctor shape: two args (`ctx *gs.ContextProvider`, `c Config`) bound via
+Note the ctor shape: two args (`ctx context.Context`, `c Config`) bound via `gs.ContextArg()` and
 `gs.IndexArg(1, gs.TagArg(...))` — a zero-config blank import still gets defaults bound.
 
 ### 2.2 One request, step by step

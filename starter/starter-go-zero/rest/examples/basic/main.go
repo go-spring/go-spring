@@ -15,9 +15,9 @@
  */
 
 // Command example is the go-zero/rest example: one configured server, mounted
-// through the application's Server bean. The starter registers nothing, so
-// the Server bean owns the routes. The app self-asserts with a real HTTP
-// client and exits non-zero on failure.
+// through the application's Server bean. The starter registers no routes, so
+// the Server bean owns them. The app self-asserts with a real HTTP client and
+// exits non-zero on failure.
 package main
 
 import (

@@ -1,5 +1,12 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "db-ref": {
+      "default": "",
+      "description": "DBRef names the *gormcore.DB bean whose database stores the transaction log. When empty and exactly one *gormcore.DB bean exists, that one is used; when empty and several exist it is a fail-fast error (naming avoids writing the log into the wrong database).",
+      "type": "string"
+    }
+  },
   "title": "spring.transaction.gorm",
   "type": "object"
 }

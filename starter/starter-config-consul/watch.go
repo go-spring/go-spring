@@ -110,15 +110,14 @@ func (w *watchCore) registerWatch(cli consulClient, cs configSource, optional bo
 	}, goutil.InheritCancel)
 }
 
-// sourceFields names the KV entry a watch generation is bound to. The same
-// tuple goes on the generation's context (the loop's own lines) and on the
-// root each change event mints for itself, so both name it without
-// interpolating it.
+// sourceFields names the KV entry a watch generation is bound to. Each log line
+// of the watch — its registration, loop warnings, and the root minted for a
+// change event — carries this tuple explicitly.
 func sourceFields(cs configSource) []log.Field {
 	return []log.Field{
-		log.String("address", cs.address),
+		log.String("address", cs.Address),
 		log.String("kv_path", cs.kvPath),
-		log.String("datacenter", cs.datacenter),
+		log.String("datacenter", cs.Datacenter),
 	}
 }
 
@@ -168,7 +167,7 @@ func watchLoop(ctx context.Context, cli consulClient, cs configSource, optional 
 		// clock, so WaitTime cannot cut it — is cut here and falls into the
 		// retry path below.
 		q := &api.QueryOptions{
-			Datacenter: cs.datacenter,
+			Datacenter: cs.Datacenter,
 			WaitIndex:  lastIndex,
 			WaitTime:   5 * time.Minute,
 		}

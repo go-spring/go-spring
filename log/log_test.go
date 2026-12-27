@@ -99,9 +99,9 @@ func TestLog(t *testing.T) {
 		}
 	}
 
-	// not print
-	log.Trace(ctx, TagRequestOut, "hello world", nil)
-	log.Debug(ctx, TagRequestOut, "hello world", nil)
+	// not print; the lazy builder may be omitted
+	log.Trace(ctx, TagRequestOut, "hello world")
+	log.Debug(ctx, TagRequestOut, "hello world")
 
 	// print
 	log.Info(ctx, TagDefault, "hello world")
@@ -123,7 +123,7 @@ func TestLog(t *testing.T) {
 		return nil
 	})
 
-	// print
+	// print; a nil builder is also tolerated
 	log.Trace(ctx, TagRequestOut, "hello world", nil)
 	log.Debug(ctx, TagRequestOut, "hello world", nil)
 

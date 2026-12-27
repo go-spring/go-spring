@@ -1,7 +1,7 @@
 # tcc
 [English](README.md) | [中文](README_CN.md)
 
-`tcc` is the zero-dependency abstraction for the TCC (Try / Confirm / Cancel)
+`tcc` is the abstraction for the TCC (Try / Confirm / Cancel)
 distributed-transaction pattern — the Go-idiomatic equivalent of Seata TCC. It
 targets short, strongly-consistent transactions where a Try phase reserves
 resources without exposing final results, and a global Confirm or Cancel
@@ -20,11 +20,11 @@ Sibling patterns Saga and AT live in [`cloud/experimental/transaction`](../READM
   backward from `StatusTrying` / `StatusCancelling`.
 - `Store` seam persists the decision log; bundled `MemoryStore` for tests;
   durable backend is a starter-supplied bean.
-- `Observer` seam for otel spans without stdlib depending on otel.
+- Standard OTel spans via the parent package's span helpers.
 - `ParticipantRegistry` + `GlobalTCC(coord, reg)` aspect — the AOP form,
   keyed by method name.
-- `RetryPolicy = resilience.Policy` alias reuses the outbound resilience
-  knob set; recommended non-zero for Confirm/Cancel since the TCC contract
+- `Retry = resilience.Retry` alias reuses the outbound resilience retry
+  schedule; recommended non-zero for Confirm/Cancel since the TCC contract
   requires them to eventually succeed.
 
 ## Usage
@@ -38,6 +38,7 @@ import (
 
     "go-spring.org/cloud/experimental/transaction"
     "go-spring.org/cloud/experimental/transaction/tcc"
+    "go-spring.org/log"
 )
 
 func main() {
@@ -63,7 +64,7 @@ coord.Store = &transaction.MemoryStore{}
         },
     }
 
-    res, err := coord.Execute(context.Background(), tx)
+    res, err := coord.Execute(log.RootFields(), tx)
     fmt.Println(res.Status, err) // Committed <nil>
 }
 ```

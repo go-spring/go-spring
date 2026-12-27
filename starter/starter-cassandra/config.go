@@ -133,11 +133,13 @@ type Config struct {
 	// TLS configures client-to-server TLS (security shared block).
 	TLS security.TLSConfig `value:"${tls}"`
 
-	// Ping enables the startup connectivity probe: when true the constructor
-	// pings the backend once and fails startup if it is unreachable, surfacing
-	// misconfiguration early. Default is false: a backend that is not up yet
-	// must not block the application from starting; connectivity problems
-	// surface on first use instead. Set true to restore fail-fast behaviour.
+	// Ping enables an explicit startup connectivity probe: when true the
+	// constructor runs HealthCheck once, bounded by PingTimeout, and fails
+	// startup if the cluster is unreachable. Default is false. Note that
+	// gocql's NewSession already connects and discovers the protocol while
+	// the session is being built (bounded by ConnectTimeout), so an
+	// unreachable cluster fails or blocks construction regardless of Ping;
+	// Ping adds a bounded, starter-owned health query on top of that.
 	Ping bool `value:"${ping:=false}"`
 
 	// PingTimeout bounds the startup probe run by Ping. The 1500ms default

@@ -22,11 +22,11 @@
 // shutdown (through the discovery registration core), while the same bean serves as
 // the consumer-side discovery backend cited by its name.
 //
-// To make the mechanism visible without an external client, a goroutine resolves
+// To make the mechanism visible without an external client, the test resolves
 // the just-registered instance back through the discovery backend, prints what
-// it found, then SIGTERMs the app so the example self-terminates (exercising
-// the deregister-on-shutdown path). It needs a reachable ZooKeeper at the
-// configured address; check.sh starts one in Docker.
+// it found, and returns; smoke.Run then sends SIGTERM so the example
+// self-terminates (exercising the deregister-on-shutdown path). It needs a
+// reachable ZooKeeper at the configured address; check.sh starts one in Docker.
 package main
 
 import (
@@ -47,25 +47,22 @@ import (
 const serviceName = "orders"
 
 func main() {
-	gs.Provide(NewVerifyRunner).As[gs.Rooter]()
+	gs.Provide(&verifyRunner{}).As[gs.Rooter]()
 	smoke.Run(runTest)
 }
 
-// VerifyRunner resolves this process's own registration back through the
+// verifyRunner resolves this process's own registration back through the
 // zookeeper discovery backend "main", proving the register→discover
 // loop end to end.
-type VerifyRunner struct {
+type verifyRunner struct {
 	// backend is the backend bean named "main" — the named entry it
 	// was configured from.
 	backend discovery.Discovery `autowire:"main"`
 }
 
-// NewVerifyRunner builds the verify runner.
-func NewVerifyRunner() *VerifyRunner { return &VerifyRunner{} }
-
 // runTest polls the discovery backend until this instance (which registers
 // on app readiness) is published — 30s at most, then the run fails — and
-// prints what it found; returning stops the app so the example
+// prints what it found; returning lets smoke.Run send SIGTERM so the example
 // self-terminates.
 func runTest(ctx context.Context, ts *struct {
 	Backend discovery.Discovery `autowire:"main"`
@@ -85,5 +82,5 @@ func runTest(ctx context.Context, ts *struct {
 	for _, e := range eps {
 		fmt.Printf("discovered endpoint=%s weight=%d metadata=%v\n", e.Addr, e.Weight, e.Metadata)
 	}
-	// One-shot: stop the app so the example terminates (and deregisters).
+	// One-shot: returning lets smoke.Run shut the app down (and deregister).
 }

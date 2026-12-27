@@ -95,9 +95,8 @@ func AsSuccess(sentinel error) RunOption {
 }
 
 // AsSuccessIf is [AsSuccess] for a class of errors: pred answers whether err is
-// a normal outcome. It exists because some clients express "the server answered
-// definitively" as a family of values (an SMTP permanent failure, a Cypher
-// client error) that no single sentinel matches.
+// a normal outcome. It exists for clients whose normal outcomes form a family
+// that no single sentinel matches.
 //
 // The contract is the same as [AsSuccess]: a matched error is returned verbatim
 // but counts as neither a breaker failure nor a retry trigger. pred is only

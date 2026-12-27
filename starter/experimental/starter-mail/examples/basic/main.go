@@ -36,7 +36,7 @@ type Service struct {
 }
 
 func main() {
-	// `s` is not referenced by any other bean, so register it as a root object.
+	// Service is not referenced by any other bean, so register it as a root object.
 	gs.Provide(&Service{}).As[gs.Rooter]()
 
 	smoke.Run(runTest)

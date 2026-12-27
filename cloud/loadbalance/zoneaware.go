@@ -24,10 +24,10 @@ import (
 )
 
 // NewZoneAware wraps delegate so picks prefer endpoints in the caller's zone.
-// It is a filter, not a strategy: [Factory.Create] applies it after building
-// the strategy the selection names, which is what lets a rule state its
-// balancer only once. delegate must be non-nil — a wiring contract, not a
-// runtime condition.
+// It is a filter, not a strategy: the outbound loadbalance `Factory.Create`
+// applies it after building the strategy the selection names, which is what
+// lets a rule state its balancer only once. delegate must be non-nil — a wiring
+// contract, not a runtime condition.
 func NewZoneAware(delegate Balancer) *ZoneAwareBalancer {
 	return &ZoneAwareBalancer{delegate: delegate}
 }

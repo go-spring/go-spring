@@ -16,7 +16,7 @@ type UserController struct {
 
 // RegisterUser creates a new user and returns the registration result.
 func (c *UserController) RegisterUser(ctx context.Context, req *proto.RegisterUserReq) *proto.RegisterUserResp {
-	user, err := c.UserService.RegisterUser(converter.FromRegisterUserReq(req))
+	created, err := c.UserService.RegisterUser(ctx, converter.FromRegisterUserReq(req))
 	if err != nil {
 		return &proto.RegisterUserResp{
 			Errno:  proto.ErrCode_PARAM_ERROR,
@@ -27,7 +27,7 @@ func (c *UserController) RegisterUser(ctx context.Context, req *proto.RegisterUs
 	return &proto.RegisterUserResp{
 		Errno:  proto.ErrCode_ErrOk,
 		Errmsg: proto.ErrCode_name[proto.ErrCode_ErrOk],
-		Data:   converter.ToProtoUser(user, req.Email),
+		Data:   converter.ToProtoUser(created, req.Email),
 	}
 }
 

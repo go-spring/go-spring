@@ -15,8 +15,8 @@
  */
 
 // Package StarterDiscoveryEtcd adapts etcd as a service registry. Each
-// ${spring.discovery.<name>} entry becomes ONE backend bean named
-// "etcd.<name>" serving both sides of the naming idiom: the write side (a
+// ${spring.discovery.<name>} entry becomes ONE backend bean named after the
+// instance (e.g. "main") serving both sides of the naming idiom: the write side (a
 // discovery.Registry collected by the discovery registration core, which registers
 // this instance once the app is ready and deregisters it on shutdown) and the
 // read side (a discovery.Discovery consumers cite by the bean's name). Blank-
@@ -81,7 +81,7 @@ func init() {
 			if !c.Enabled {
 				continue
 			}
-			r.Provide(newEtcdBackend,
+			r.Provide(newEtcdBackend, gs.IndexArg(0, gs.ContextArg()),
 				gs.IndexArg(1, gs.ValueArg(c)),
 				gs.IndexArg(2, gs.ValueArg(name)),
 			).Name(name).
@@ -125,8 +125,8 @@ const obsSystem = "etcd"
 //     every backend's registry (across all backends) and drives them through
 //     one publication lifecycle.
 //   - discovery.Discovery — the read side. Consumers cite this bean by its
-//     name ("etcd.<name>") through their discovery key; the bean is lazy, so
-//     an app that never cites it pays nothing for the read half.
+//     name (the instance name) through their discovery key; the bean is lazy,
+//     so an app that never cites it pays nothing for the read half.
 //
 // Read and write share the entry's key-prefix, so they can never diverge.
 type etcdBackend struct {
@@ -155,29 +155,23 @@ type etcdBackend struct {
 // newEtcdBackend builds the client and, when Ping is set, probes the cluster.
 // The probe is the fail-fast: a misconfigured or unreachable cluster fails
 // startup here, once per entry. With Ping off (the default) construction skips
-// the probe so a cluster that is not up yet does not entry startup.
+// the probe so a cluster that is not up yet does not block startup.
 //
 // ctx is the application's context: the entry's logs, its startup probe and
 // the lifetime context of its watch loops all derive from it.
-func newEtcdBackend(ctx *gs.ContextProvider, c EtcdConfig, name string, discFactory discovery.ObserverFactory, regFactory registration.ObserverFactory) (*etcdBackend, error) {
-	if discFactory == nil {
-		return nil, errutil.Explain(nil, "discovery: observer factory is required")
-	}
-	if regFactory == nil {
-		return nil, errutil.Explain(nil, "registration: observer factory is required")
-	}
+func newEtcdBackend(ctx context.Context, c EtcdConfig, name string, discFactory discovery.ObserverFactory, regFactory registration.ObserverFactory) (*etcdBackend, error) {
 	if len(c.Endpoints) == 0 {
 		return nil, errutil.Explain(nil, "discovery-etcd: endpoints is required")
 	}
 	cli, err := StarterEtcd.New(c.Settings)
 	if err != nil {
-		log.Error(ctx.Context, starterTag, err, "create etcd client failed", log.Strings("endpoints", c.Endpoints))
+		log.Error(ctx, starterTag, err, "create etcd client failed", log.Strings("endpoints", c.Endpoints))
 		return nil, errutil.Explain(err, "discovery-etcd: failed to create etcd client")
 	}
 	if c.Ping {
 		// The probe honors the ctx it is given; the budget is this entry's own
 		// `ping-timeout`, never a number of the starter's own.
-		pctx, cancel := context.WithTimeout(ctx.Context, c.PingTimeout)
+		pctx, cancel := context.WithTimeout(ctx, c.PingTimeout)
 		defer cancel()
 		if err := cli.Probe(pctx); err != nil {
 			_ = cli.Close()
@@ -195,12 +189,12 @@ func newEtcdBackend(ctx *gs.ContextProvider, c EtcdConfig, name string, discFact
 		_ = cli.Close()
 		return nil, err
 	}
-	reg, err := newEtcdRegistry(ctx.Context, c, kv, regObs)
+	reg, err := newEtcdRegistry(ctx, c, kv, regObs)
 	if err != nil {
 		_ = cli.Close()
 		return nil, err
 	}
-	bgCtx, bgCancel := context.WithCancel(ctx.Context)
+	bgCtx, bgCancel := context.WithCancel(ctx)
 	return &etcdBackend{
 		reg:      reg,
 		disc:     &etcdDiscovery{client: kv, keyPrefix: c.KeyPrefix, bgCtx: bgCtx, entries: map[string]*serviceEntry{}, obs: obs},
@@ -213,9 +207,6 @@ func newEtcdBackend(ctx *gs.ContextProvider, c EtcdConfig, name string, discFact
 
 // Close releases the entry's client. It is the bean destructor.
 func (b *etcdBackend) Close() error {
-	if b == nil || b.cli == nil {
-		return nil
-	}
 	// Retire the watch loops before the client they read through goes away, so
 	// they exit on their lifetime signal rather than reading a closed client.
 	b.bgCancel()

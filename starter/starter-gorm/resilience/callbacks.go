@@ -17,8 +17,8 @@
 // Package gormresilience is the shared gorm resilience adapter. It replaces
 // gorm's standard create/query/update/delete/row/raw callback processors with
 // wrappers that run each operation under one [chain.Executor], so every
-// gorm dialect starter (mysql, postgres, clickhouse, sqlserver) shares one
-// implementation instead of copy-pasting the ~100-line callback chain each.
+// gorm dialect starter (mysql, postgres, clickhouse, sqlite, sqlserver) shares
+// one implementation instead of copy-pasting the ~100-line callback chain each.
 //
 // It is the gorm seam of resilience: the same backend-neutral chain.Executor that
 // other adapters drive through a redis.Hook, an http.RoundTripper or a grpc
@@ -47,12 +47,6 @@ type callbackProcessor interface {
 	Replace(string, func(*gorm.DB)) error
 }
 
-// ApplyCallbacks replaces gorm's six standard processors with wrappers that run
-// each operation under exec, scoped to service. A [gorm.ErrRecordNotFound] from
-// the op is treated as success; resilience rejections (ErrRateLimited /
-// ErrCircuitOpen / ErrBulkheadFull) surface on tx.Error so the caller sees them.
-// It is a no-op for any processor gorm has not registered (Get returns nil).
-//
 // Option configures the wrappers [ApplyCallbacks] installs.
 type Option func(*callbackConfig)
 
@@ -100,9 +94,7 @@ func ApplyCallbacks(db *gorm.DB, exec chain.Executor, service string, opFor func
 	}
 	var cfg callbackConfig
 	for _, o := range opts {
-		if o != nil {
-			o(&cfg)
-		}
+		o(&cfg)
 	}
 	// The dialect's own error translator answers "is this a constraint verdict"
 	// without gorm's global TranslateError: we call Translate for CLASSIFICATION

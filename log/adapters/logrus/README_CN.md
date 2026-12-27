@@ -30,6 +30,11 @@ func main() {
 - 记录的 context 取自 `Entry.Context`，其中注入的上下文字段（trace_id）会保留；
   没有 context 的 entry 回退到 `context.Background()`，不注入任何字段。
 
+## 注意：Hook 是附加的
+
+`Hook` 是 logrus 的 hook，hook 执行后 logrus 仍会把记录写到自己的 `Out`。如果只想
+输出到 gs，除 `AddHook` 外还要调用 `logger.SetOutput(io.Discard)`。
+
 ## 注意：两级过滤
 
 logrus 在 hook 运行**之前**就按自己的 logger 级别丢弃记录。如果希望只由 gs 决定保留哪些

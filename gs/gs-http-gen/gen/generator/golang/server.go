@@ -92,7 +92,7 @@ func Routers(server {{.Service}}Service, fn httpsvr.NewRequestContext) []httpsvr
 		{{- range $r := $tmpRPCs }}
 			{
 				Method:  "{{$r.Method}}",
-				Pattern: "{{$r.Path}}",
+				Pattern: "{{$r.Pattern}}",
 				{{- if $r.SSE }}
 					Handler: func(w http.ResponseWriter, r *http.Request) {
 						ctx := httpsvr.WithRequestContext(r.Context(), fn(r, w))

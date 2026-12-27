@@ -56,8 +56,6 @@ scripts/git-history-audit/reports/
 /starter/*/examples/basic/basic
 /starter/*/examples/basic/example
 /starter/*/examples/middleware/middleware
-/starter/*/examples/multi-server-default-driver/multi-server-default-driver
-/starter/*/examples/multi-server-named-driver/multi-server-named-driver
 /starter/*/examples/observability/observability
 /starter/*/examples/stream/stream
 /starter/*/examples/tls/tls

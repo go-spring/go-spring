@@ -20,9 +20,9 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
-	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -127,8 +127,7 @@ func newOpaqueValidator(c OpaqueConfig) (*OpaqueValidator, error) {
 		return nil, errutil.Explain(err, "oauth2-resourceserver: tls")
 	}
 	// Claim names and the timeout default here, not only in the property
-	// tags, so a validator built directly (a test, a hand-assembled app)
-	// behaves like a bound one.
+	// tags, so a validator built directly (a test) behaves like a bound one.
 	if c.SubjectClaim == "" {
 		c.SubjectClaim = "sub"
 	}
@@ -188,23 +187,23 @@ func (v *OpaqueValidator) Validate(ctx context.Context, token string) (*security
 // in the URL, so it stays out of access logs.
 func (v *OpaqueValidator) introspect(ctx context.Context, token string) (map[string]any, error) {
 	form := url.Values{"token": {token}, "token_type_hint": {"access_token"}}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, v.cfg.IntrospectionURI, strings.NewReader(form.Encode()))
+	switch v.style {
+	case authStylePost:
+		form.Set("client_id", v.cfg.ClientID)
+		form.Set("client_secret", v.cfg.ClientSecret)
+	case authStyleNone:
+		form.Set("client_id", v.cfg.ClientID)
+	}
+	body := form.Encode()
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, v.cfg.IntrospectionURI, strings.NewReader(body))
 	if err != nil {
 		return nil, errutil.Explain(err, "oauth2-resourceserver: build introspection request")
 	}
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	req.Header.Set("Accept", "application/json")
-	switch v.style {
-	case authStyleHeader:
+	if v.style == authStyleHeader {
 		req.SetBasicAuth(url.QueryEscape(v.cfg.ClientID), url.QueryEscape(v.cfg.ClientSecret))
-	case authStylePost:
-		form.Set("client_id", v.cfg.ClientID)
-		form.Set("client_secret", v.cfg.ClientSecret)
-	default:
-		form.Set("client_id", v.cfg.ClientID)
 	}
-	req.Body = io.NopCloser(strings.NewReader(form.Encode()))
-	req.ContentLength = int64(len(form.Encode()))
 	resp, err := v.client.Do(req)
 	if err != nil {
 		return nil, errutil.Explain(errIntrospectionFailed, "oauth2-resourceserver: call %s", v.cfg.IntrospectionURI)
@@ -293,16 +292,7 @@ func cloneAuth(a *security.Authentication) *security.Authentication {
 // or an array) carries at least one of the wanted audiences.
 func audienceAcceptedIn(aud any, want []string) bool {
 	for _, got := range claimStrings(aud) {
-		if contains(want, got) {
-			return true
-		}
-	}
-	return false
-}
-
-func contains(list []string, s string) bool {
-	for _, e := range list {
-		if e == s {
+		if slices.Contains(want, got) {
 			return true
 		}
 	}

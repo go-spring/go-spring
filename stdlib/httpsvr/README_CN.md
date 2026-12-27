@@ -51,8 +51,8 @@ func main() {
 | `RequestObject`（接口） | `Bind(*http.Request) error` + `Validate() error` |
 | `ReadRequest(r, obj)` | 先解码 body（按 Content-Type 选 JSON / form），再 `Bind`，再 `Validate` |
 | `ReadBody`（var） | 可覆写的 body 读取，默认上限 10 MiB |
-| `ErrorHandler`（var） | 可覆写的错误出口，默认 500 + 错误信息 |
-| `JSONErrorHandler` | 现成的 `ErrorHandler`：请求被 `ReadRequest` 拒绝回 400 JSON，否则 500 JSON |
+| `ErrorHandler`（var） | 可覆写的错误出口，默认 `JSONErrorHandler` |
+| `JSONErrorHandler` | 默认 `ErrorHandler`：请求被 `ReadRequest` 拒绝回 400 JSON，否则 500 JSON |
 | `RequestError` / `IsRequestError` | `ReadRequest` 返回的错误类型及其判定 |
 | `HandleJSON[Req, Resp]` | 泛型 JSON handler 包装 |
 | `HandleStream[Req, Resp, T]` + `Event[T]` | SSE handler 包装；`Resp` 须为 `*Event[T]` |
@@ -88,7 +88,7 @@ Body 读取经可覆写的 `ReadBody`（默认上限 10 MiB），应用可下调
 - `HandleJSON[Req, Resp]` 是泛型 JSON handler 包装，写 `application/json` 并初始化 `ctxcache`。`Content-Type` 在 handler 执行前就已设置，业务 handler 不会忘设。
 - `HandleStream[Req, Resp]` + `Event[T]` 提供 SSE，支持 `id` / `event` / `retry` 字段。它要求 `http.ResponseWriter` 实现 `http.Flusher`，否则经 `ErrorHandler` 报 500——包装 writer 时不能丢失 Flusher。
 
-错误出口统一走可覆写的 `ErrorHandler`，应用可改用 JSON 错误体格式，同样无需包装 `HandleJSON`。
+错误出口统一走可覆写的 `ErrorHandler`（默认 `JSONErrorHandler`：请求错误 400 JSON，其余 500 JSON），应用可更改错误体格式，同样无需包装 `HandleJSON`。
 
 ## 横切能力的归属
 

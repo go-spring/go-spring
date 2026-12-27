@@ -51,14 +51,9 @@ func main() {
 func runTest(ctx context.Context, ts *struct {
 	Backend discovery.Discovery `autowire:"main"`
 }) {
-	d := ts.Backend
-	if d == nil {
-		smoke.Fail("MISSING_BACKEND")
-	}
-
 	balancer := loadbalance.NewRoundRobin()
 	smoke.Retry(func() error {
-		eps, err := d.Resolve(context.Background(), serviceName)
+		eps, err := ts.Backend.Resolve(ctx, serviceName)
 		if err != nil {
 			return err
 		}
@@ -69,8 +64,8 @@ func runTest(ctx context.Context, ts *struct {
 		if err != nil {
 			return err
 		}
-		body, err := get(ep.Addr)
-		balancer.Complete(context.Background(), ep, err)
+		body, err := get(ctx, ep.Addr)
+		balancer.Complete(ctx, ep, err)
 		if err != nil {
 			return err
 		}
@@ -79,8 +74,8 @@ func runTest(ctx context.Context, ts *struct {
 	}, 30*time.Second, "resolve and call "+serviceName)
 }
 
-func get(addr string) (string, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+func get(ctx context.Context, addr string) (string, error) {
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://"+addr+"/greet", nil)
 	if err != nil {

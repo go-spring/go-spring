@@ -109,7 +109,7 @@ spring.redis.cache.addr=127.0.0.1:6379
 
 # --- session store -------------------------------------------------------------
 spring.session.web.backend=redis                      # required; selects this starter
-spring.session.web.client=cache                        # required; fail-fast when empty
+spring.session.web.client=cache                        # required (expr); bind-time error when empty
 spring.session.web.key-prefix=starter-session-redis:examples/basic/:
 ```
 
@@ -255,7 +255,7 @@ behavior; that is what `examples/basic/check.sh` is for.
 | Symptom | Likely cause | Fix |
 |---------|--------------|-----|
 | Boot fails `backend is required` | `spring.session.<name>` entry without `backend` | Set `spring.session.<name>.backend=redis` (or the backend you intended). |
-| Boot fails `session-redis: instance "<n>" missing required property "spring.session.<n>.client"` | instance without `client` | Set `spring.session.<n>.client` to the name of an existing `spring.redis.<client>` entry. |
+| Boot fails a bind-time validation error on `client` | instance without `client` | Set `spring.session.<n>.client` to the name of an existing `spring.redis.<client>` entry. |
 | Boot fails wiring `*gredis.Client` | `client` typo | Fix the name to match a `spring.redis.<client>` entry. |
 | Sessions shared across unrelated apps | same `key-prefix` (or default `session:`) on one Redis | Distinct `key-prefix` per app. |
 | Sessions never expire | `IdleTimeout` 0/negative on `Options` maps to Redis "no expiry" | Set a positive `IdleTimeout`. |

@@ -56,29 +56,25 @@ const (
 // obsNow reads the wall clock. A variable so tests can advance time.
 var obsNow = time.Now
 
-// Observer reports one configured registration entry: the publish, deregister
-// and weight operations of that entry and the "is this instance published"
-// gauge they feed. It is a layer the entry owns — created by the entry's
-// constructor, closed by its destructor — so the state it accumulates lives
-// exactly as long as the entry that produced it, and two entries in one process
-// cannot contaminate each other. Each observer resolves its own instrument set
-// at construction; only the state is per entry.
-//
-// The two axes of that identity travel with every reading: system names the
-// backend implementation ("etcd", "nacos", ...), center names the configured
-// entry (${spring.discovery.<name>}, claimed by its `backend`). Both are needed for more than
-// bookkeeping: one process routinely publishes the same service into several
-// centers at once (the discovery core drives every configured registry), so
-// without center the readings of two clusters would be one indistinguishable
-// series.
 // Observer reports one configured registry entry's WRITE side: publish,
 // deregister and weight-change operations, each wrapped in a span and counted
 // with its outcome, plus the gauge of currently registered instances. The read
-// side is the discovery package's observer; the two planes are independent.
+// side is the discovery package's observer; the two planes are independent. A
+// nil Observer reports nothing.
 //
-// The two axes of the entry's identity travel with every reading: system names
-// the backend implementation, center names the configured entry. A nil Observer
-// reports nothing.
+// It is a layer the entry owns — created by the entry's constructor, closed by
+// its destructor — so the state it accumulates lives exactly as long as the
+// entry that produced it, and two entries in one process cannot contaminate
+// each other. Each observer resolves its own instrument set at construction;
+// only the state is per entry.
+//
+// The two axes of that identity travel with every reading: system names the
+// backend implementation ("etcd", "nacos", ...), center names the configured
+// entry (${spring.discovery.<name>}, claimed by its `backend`). Both are needed
+// for more than bookkeeping: one process routinely publishes the same service
+// into several centers at once (the discovery core drives every configured
+// registry), so without center the readings of two clusters would be one
+// indistinguishable series.
 type Observer interface {
 	// RegisterAttempt records one publish attempt, labelled with reason, and
 	// moves the published gauge to whether it succeeded.

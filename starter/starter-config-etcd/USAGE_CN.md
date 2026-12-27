@@ -169,8 +169,10 @@ etcd 治理规则源现已独立为 `go-spring.org/starter-governance-etcd` 模�
 | `username` / `password` | string | 空 | 缓存客户端上的 etcd [鉴权](https://etcd.io/docs/v3.5/op-guide/authentication/)凭证；参与客户端缓存 key，不同凭证得到不同客户端。 | 开鉴权的集群缺凭证 → Get 失败 → 启动失败（optional 则跳过）。⚠ 明文出现在 import 串里，日志/sources 可见。 |
 | `dialTimeout` | duration | `5s` | `time.ParseDuration` 语法（`2s`、`500ms`）。仅客户端拨号超时——Get 本身固定用 5s context。 | 非 duration → 加载期 `invalid dialTimeout`。过低 → 慢网络下建客户端失败。 |
 
-多条 import 组合：`spring.config.import` 接受列表；重叠 key 后者覆盖前者。每条各自拿客户端
-（按 endpoint/凭证）与各自的 watcher（按 client+key 去重）。
+多条 import 组合：`spring.config.import` 接受列表；重叠 key 后者覆盖前者。加载的配置里存在固定的
+`spring.config.etcd.*` 块时，path 只写 key，共享 `Settings`（集群 `endpoints` 列表、`tls.*`、
+`dial-timeout`、`ping`/`ping-timeout` 等）从该前缀平铺绑定；显式查询参数仍覆盖对应字段。
+每条 import 各拿客户端（按完整 Settings）与各自的 watcher（按 client+key 去重）。
 
 ### 3.2 治理属性面——已移出
 
@@ -178,8 +180,9 @@ etcd 治理规则源现已独立为 `go-spring.org/starter-governance-etcd` 模�
 
 ### 3.3 本 starter 没有的 key
 
-无 `enabled` 开关（激活即 import 条目的存在性）、无 TLS key、无 endpoints 列表、
-无 watch 前缀、无刷新间隔（刷新是事件驱动的）。见第 6 节。
+无 `enabled` 开关（激活即 import 条目的存在性）、无 watch 前缀、无刷新间隔（刷新是事件驱动的）。
+老式 URL 形态没有 TLS key 与 endpoints 列表；完整共享 `Settings`（集群 endpoints、`tls.*`、ping 等）
+在存在 `spring.config.etcd.*` 块时从该固定前缀绑定。见第 6 节。
 
 ---
 
@@ -257,7 +260,8 @@ etcdctl put gs-config-demo "demo.message=v2"    # 不重启；gs.Dync 字段翻�
 
 设计嫌疑清单：
 
-- source 串只支持单 endpoint，无地址列表与 TLS 选项——生产 etcd 集群三者都需要 → 集群
+- 老式 URL 形态只支持单 endpoint、无 TLS 选项；生产 etcd 集群请设置 `spring.config.etcd.*` 的
+  共享 `Settings`（endpoints 列表、`tls.*`、ping）→ 集群
   source 支持候选。
 - watch 错误不上报：watch 断掉即静默配置滞留，无指标与健康信号（4.5 演练可复现）→
   可观测性增量候选。

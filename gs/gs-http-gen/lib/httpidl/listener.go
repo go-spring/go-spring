@@ -31,10 +31,14 @@ import (
 	"go-spring.org/stdlib/hashutil"
 )
 
+// parseError marks a semantic IDL error raised by panicking out of an ANTLR
+// walk; the recover in ParseIDL returns its error without the [PANIC] stack noise.
+type parseError struct{ error }
+
 // ParseIDL runs the parsing pipeline for a single IDL input.
-func ParseIDL(data []byte) (doc Document, funcs map[string]ValidateFunc, err error) {
+func ParseIDL(data []byte) (doc Document, err error) {
 	if data = bytes.TrimSpace(data); len(data) == 0 {
-		return Document{}, nil, nil
+		return Document{}, nil
 	}
 
 	e := &ErrorListener{
@@ -45,7 +49,11 @@ func ParseIDL(data []byte) (doc Document, funcs map[string]ValidateFunc, err err
 	defer func() {
 		if r := recover(); r != nil {
 			doc = Document{}
-			err = errutil.Explain(nil, "[PANIC]: %v\n%s", r, debug.Stack())
+			if pe, ok := r.(parseError); ok {
+				err = pe.error
+			} else {
+				err = errutil.Explain(nil, "[PANIC]: %v\n%s", r, debug.Stack())
+			}
 			if e.Error != nil {
 				err = errutil.Explain(err, "%v", e.Error)
 			}
@@ -77,22 +85,21 @@ func ParseIDL(data []byte) (doc Document, funcs map[string]ValidateFunc, err err
 			UserTypes: make(map[string]struct{}),
 		},
 		attached: make(map[int]struct{}),
-		Funcs:    make(map[string]ValidateFunc),
 	}
 	antlr.ParseTreeWalkerDefault.Walk(l, p.Document())
 
 	// Step 4: Return result or error
 	if e.Error != nil {
-		return Document{}, nil, e.Error
+		return Document{}, e.Error
 	}
 
 	// check document names
 	nameSet := make(map[string]struct{})
 	if err = checkNames(l.Document, nameSet); err != nil {
-		return Document{}, nil, err
+		return Document{}, err
 	}
 
-	return l.Document, l.Funcs, nil
+	return l.Document, nil
 }
 
 // checkNames checks if there are duplicate names in the document.
@@ -163,9 +170,6 @@ type ParseTreeListener struct {
 	// attached stores lines that already have "right-side" comments
 	// to prevent re-using them as "top" comments.
 	attached map[int]struct{}
-
-	// Funcs stores validate functions
-	Funcs map[string]ValidateFunc
 }
 
 // ExitConst_def handles const definitions in the parse tree.
@@ -186,7 +190,7 @@ func (l *ParseTreeListener) ExitConst_def(ctx *Const_defContext) {
 		},
 	}
 	if !IsPascal(c.Name) {
-		panic(errutil.Explain(nil, "const name %s is not PascalCase in line %d", c.Name, c.Position.StartLine))
+		panic(parseError{errutil.Explain(nil, "const name %s is not PascalCase in line %d", c.Name, c.Position.StartLine)})
 	}
 	l.Document.Consts = append(l.Document.Consts, c)
 }
@@ -209,7 +213,7 @@ func (l *ParseTreeListener) ExitEnum_def(ctx *Enum_defContext) {
 		},
 	}
 	if !IsPascal(e.Name) {
-		panic(errutil.Explain(nil, "enum name %s is not PascalCase in line %d", e.Name, e.Position.StartLine))
+		panic(parseError{errutil.Explain(nil, "enum name %s is not PascalCase in line %d", e.Name, e.Position.StartLine)})
 	}
 
 	fieldNameSet := make(map[string]struct{})
@@ -218,20 +222,20 @@ func (l *ParseTreeListener) ExitEnum_def(ctx *Enum_defContext) {
 	for _, f := range ctx.AllEnum_field() {
 		fieldName := f.IDENTIFIER().GetText()
 		if !IsPascal(fieldName) {
-			panic(errutil.Explain(nil, "enum field name %s is not PascalCase in line %d", fieldName, f.GetStart().GetLine()))
+			panic(parseError{errutil.Explain(nil, "enum field name %s is not PascalCase in line %d", fieldName, f.GetStart().GetLine())})
 		}
 		if _, ok := fieldNameSet[fieldName]; ok {
-			panic(errutil.Explain(nil, "duplicate enum field name %s in line %d", fieldName, f.GetStart().GetLine()))
+			panic(parseError{errutil.Explain(nil, "duplicate enum field name %s in line %d", fieldName, f.GetStart().GetLine())})
 		}
 
 		// Parse and validate integer value
 		fieldValue := f.INTEGER().GetText()
 		v, err := strconv.ParseInt(fieldValue, 0, 64)
 		if err != nil {
-			panic(errutil.Explain(nil, "enum field value %s is not a valid integer in line %d", fieldValue, f.GetStart().GetLine()))
+			panic(parseError{errutil.Explain(nil, "enum field value %s is not a valid integer in line %d", fieldValue, f.GetStart().GetLine())})
 		}
 		if _, ok := fieldValueSet[v]; ok {
-			panic(errutil.Explain(nil, "duplicate enum field value %d in line %d", v, f.GetStart().GetLine()))
+			panic(parseError{errutil.Explain(nil, "duplicate enum field value %d in line %d", v, f.GetStart().GetLine())})
 		}
 
 		enumField := EnumField{
@@ -251,7 +255,7 @@ func (l *ParseTreeListener) ExitEnum_def(ctx *Enum_defContext) {
 		// Error message
 		if errmsg, ok := FindAnnotation(enumField.Annotations, "errmsg"); ok {
 			if errmsg.Value == nil {
-				panic(errutil.Explain(nil, `annotation "errmsg" value is nil in field %s of enum %s`, fieldName, e.Name))
+				panic(parseError{errutil.Explain(nil, `annotation "errmsg" value is nil in field %s of enum %s`, fieldName, e.Name)})
 			}
 			s := strings.TrimSpace(strings.Trim(*errmsg.Value, `"`))
 			enumField.ErrorMessage = &s
@@ -283,7 +287,7 @@ func (l *ParseTreeListener) ExitType_def(ctx *Type_defContext) {
 		},
 	}
 	if !IsPascal(t.Name) {
-		panic(errutil.Explain(nil, "type name %s is not PascalCase in line %d", t.Name, t.Position.StartLine))
+		panic(parseError{errutil.Explain(nil, "type name %s is not PascalCase in line %d", t.Name, t.Position.StartLine)})
 	}
 
 	if ctx.LEFT_BRACE() != nil {
@@ -319,7 +323,7 @@ func (l *ParseTreeListener) parseValueType(ctx IValue_typeContext, t *Type) Type
 		if c.Map_type() != nil {
 			kt := c.Map_type().Key_type().GetText()
 			if kt != "int" && kt != "string" {
-				panic(errutil.Explain(nil, "map key type must be 'int' or 'string' in line %d", c.GetStart().GetLine()))
+				panic(parseError{errutil.Explain(nil, "map key type must be 'int' or 'string' in line %d", c.GetStart().GetLine())})
 			}
 			vt := l.parseValueType(c.Map_type().Value_type(), t)
 			return MapType{Key: kt, Value: vt}
@@ -329,7 +333,7 @@ func (l *ParseTreeListener) parseValueType(ctx IValue_typeContext, t *Type) Type
 			return ListType{Item: vt}
 		}
 	}
-	panic(errutil.Explain(nil, "invalid type %s in line %d", ctx.GetText(), ctx.GetStart().GetLine()))
+	panic(parseError{errutil.Explain(nil, "invalid type %s in line %d", ctx.GetText(), ctx.GetStart().GetLine())})
 }
 
 // parseInstantiatedType handles instantiated types.
@@ -338,7 +342,7 @@ func (l *ParseTreeListener) parseInstantiatedType(ctx *Type_defContext, t *Type)
 		BaseName: ctx.IDENTIFIER(1).GetText(), // todo user type?
 	}
 	if !IsPascal(t.InstType.BaseName) {
-		panic(errutil.Explain(nil, "type name %s is not PascalCase in line %d", t.InstType.BaseName, t.Position.StartLine))
+		panic(parseError{errutil.Explain(nil, "type name %s is not PascalCase in line %d", t.InstType.BaseName, t.Position.StartLine)})
 	}
 
 	t.InstType.GenericType = l.parseValueType(ctx.Value_type(), t)
@@ -381,7 +385,7 @@ func (l *ParseTreeListener) parseCompleteType(ctx *Type_defContext, t *Type) {
 		} else if f.Common_type_field() != nil {
 			l.parseCommonTypeField(f.Common_type_field(), &typeField, t)
 			if _, ok := fieldNameSet[typeField.Name]; ok {
-				panic(errutil.Explain(nil, "duplicate field name %s in line %d", typeField.Name, typeField.Position.StartLine))
+				panic(parseError{errutil.Explain(nil, "duplicate field name %s in line %d", typeField.Name, typeField.Position.StartLine)})
 			}
 			fieldNameSet[typeField.Name] = struct{}{}
 		}
@@ -402,14 +406,14 @@ func (l *ParseTreeListener) parseCommonTypeField(f ICommon_type_fieldContext, ty
 
 	if opt, ok := FindAnnotation(typeField.Annotations, "compat_default"); ok {
 		if !typeField.Required {
-			panic(errutil.Explain(nil, "field %s is not required but has compat_default annotation in line %d", typeField.Name, typeField.Position.StartLine))
+			panic(parseError{errutil.Explain(nil, "field %s is not required but has compat_default annotation in line %d", typeField.Name, typeField.Position.StartLine)})
 		}
 		if opt.Value == nil {
-			panic(errutil.Explain(nil, "annotation compat_default for field %s is missing value in line %d", typeField.Name, typeField.Position.StartLine))
+			panic(parseError{errutil.Explain(nil, "annotation compat_default for field %s is missing value in line %d", typeField.Name, typeField.Position.StartLine)})
 		}
 		s := strings.TrimSpace(*opt.Value)
 		if s == "" {
-			panic(errutil.Explain(nil, "annotation compat_default for field %s is empty in line %d", typeField.Name, typeField.Position.StartLine))
+			panic(parseError{errutil.Explain(nil, "annotation compat_default for field %s is empty in line %d", typeField.Name, typeField.Position.StartLine)})
 		}
 		s = strings.TrimSpace(strings.Trim(s, "\"")) // Remove quotes
 		typeField.CompatDefault = &s
@@ -422,11 +426,11 @@ func (l *ParseTreeListener) parseCommonTypeField(f ICommon_type_fieldContext, ty
 	}
 	if opt, ok := FindAnnotation(typeField.Annotations, "json"); ok {
 		if opt.Value == nil {
-			panic(errutil.Explain(nil, "annotation json for field %s is missing value in line %d", typeField.Name, typeField.Position.StartLine))
+			panic(parseError{errutil.Explain(nil, "annotation json for field %s is missing value in line %d", typeField.Name, typeField.Position.StartLine)})
 		}
 		s := strings.TrimSpace(*opt.Value)
 		if s == "" {
-			panic(errutil.Explain(nil, "annotation json for field %s is empty in line %d", typeField.Name, typeField.Position.StartLine))
+			panic(parseError{errutil.Explain(nil, "annotation json for field %s is empty in line %d", typeField.Name, typeField.Position.StartLine)})
 		}
 		s = strings.TrimSpace(strings.Trim(s, "\"")) // Remove quotes
 		for i, v := range strings.Split(s, ",") {
@@ -452,11 +456,11 @@ func (l *ParseTreeListener) parseCommonTypeField(f ICommon_type_fieldContext, ty
 	}
 	if opt, ok := FindAnnotation(typeField.Annotations, "form"); ok {
 		if opt.Value == nil {
-			panic(errutil.Explain(nil, "annotation form for field %s is missing value in line %d", typeField.Name, typeField.Position.StartLine))
+			panic(parseError{errutil.Explain(nil, "annotation form for field %s is missing value in line %d", typeField.Name, typeField.Position.StartLine)})
 		}
 		s := strings.TrimSpace(*opt.Value)
 		if s == "" {
-			panic(errutil.Explain(nil, "annotation form for field %s is empty in line %d", typeField.Name, typeField.Position.StartLine))
+			panic(parseError{errutil.Explain(nil, "annotation form for field %s is empty in line %d", typeField.Name, typeField.Position.StartLine)})
 		}
 		s = strings.TrimSpace(strings.Trim(s, "\"")) // Remove quotes
 		for i, v := range strings.Split(s, ",") {
@@ -468,22 +472,21 @@ func (l *ParseTreeListener) parseCommonTypeField(f ICommon_type_fieldContext, ty
 				}
 				continue
 			}
-			// ...
 		}
 	}
 
 	if opt, ok := FindAnnotation(typeField.Annotations, "path", "query"); ok {
 		if opt.Key == "path" {
 			if s := typeField.Type.Text(); s != "string" && s != "int" {
-				panic(errutil.Explain(nil, "annotation path for field %s is not 'string' or 'int' in line %d", typeField.Name, typeField.Position.StartLine))
+				panic(parseError{errutil.Explain(nil, "annotation path for field %s is not 'string' or 'int' in line %d", typeField.Name, typeField.Position.StartLine)})
 			}
 		}
 		if opt.Value == nil {
-			panic(errutil.Explain(nil, "annotation %s for field %s is missing value in line %d", opt.Key, typeField.Name, typeField.Position.StartLine))
+			panic(parseError{errutil.Explain(nil, "annotation %s for field %s is missing value in line %d", opt.Key, typeField.Name, typeField.Position.StartLine)})
 		}
 		s := strings.TrimSpace(*opt.Value)
 		if s == "" {
-			panic(errutil.Explain(nil, "annotation %s for field %s is empty in line %d", opt.Key, typeField.Name, typeField.Position.StartLine))
+			panic(parseError{errutil.Explain(nil, "annotation %s for field %s is empty in line %d", opt.Key, typeField.Name, typeField.Position.StartLine)})
 		}
 		s = strings.TrimSpace(strings.Trim(s, "\"")) // Remove quotes
 		typeField.Binding = &Binding{Source: opt.Key, Field: s}
@@ -491,24 +494,23 @@ func (l *ParseTreeListener) parseCommonTypeField(f ICommon_type_fieldContext, ty
 
 	if opt, ok := FindAnnotation(typeField.Annotations, "validate"); ok {
 		if opt.Value == nil {
-			panic(errutil.Explain(nil, "annotation validate for field %s is missing value in line %d", typeField.Name, typeField.Position.StartLine))
+			panic(parseError{errutil.Explain(nil, "annotation validate for field %s is missing value in line %d", typeField.Name, typeField.Position.StartLine)})
 		}
 		s := strings.TrimSpace(*opt.Value)
 		if s == "" {
-			panic(errutil.Explain(nil, "annotation validate for field %s is empty in line %d", typeField.Name, typeField.Position.StartLine))
+			panic(parseError{errutil.Explain(nil, "annotation validate for field %s is empty in line %d", typeField.Name, typeField.Position.StartLine)})
 		}
 		s, err := strconv.Unquote(s) // Remove quotes
 		if err != nil {
-			panic(errutil.Explain(nil, `annotation validate for field %s value is not properly quoted in line %d`, typeField.Name, typeField.Position.StartLine))
+			panic(parseError{errutil.Explain(nil, `annotation validate for field %s value is not properly quoted in line %d`, typeField.Name, typeField.Position.StartLine)})
 		}
 		if s = strings.TrimSpace(s); s == "" {
-			panic(errutil.Explain(nil, `annotation validate for field %s value is empty in line %d`, typeField.Name, typeField.Position.StartLine))
+			panic(parseError{errutil.Explain(nil, `annotation validate for field %s value is empty in line %d`, typeField.Name, typeField.Position.StartLine)})
 		}
 		typeField.ValidateExpr, err = validate.Parse(s)
 		if err != nil {
-			panic(errutil.Explain(err, `failed to parse validate expression %s in line %d`, *opt.Value, typeField.Position.StartLine))
+			panic(parseError{errutil.Explain(err, `failed to parse validate expression %s in line %d`, *opt.Value, typeField.Position.StartLine)})
 		}
-		l.collectValidateFuncs(typeField.Type.Text(), typeField.ValidateExpr)
 	}
 }
 
@@ -522,7 +524,7 @@ func (l *ParseTreeListener) parseFieldAnnotations(ctx IField_annotationsContext)
 	for _, aCtx := range ctx.AllAnnotation() {
 		key := aCtx.IDENTIFIER().GetText()
 		if _, ok := keySet[key]; ok {
-			panic(errutil.Explain(nil, "duplicated annotation %s in line %d", key, aCtx.GetStart().GetLine()))
+			panic(parseError{errutil.Explain(nil, "duplicated annotation %s in line %d", key, aCtx.GetStart().GetLine())})
 		}
 		a := Annotation{
 			Key: key,
@@ -541,41 +543,6 @@ func (l *ParseTreeListener) parseFieldAnnotations(ctx IField_annotationsContext)
 	return result
 }
 
-// collectValidateFuncs collects validate functions from the given expression.
-func (l *ParseTreeListener) collectValidateFuncs(fieldType string, expr validate.Expr) {
-	switch x := expr.(type) {
-	case validate.PrimaryExpr:
-		if x.Inner != nil {
-			l.collectValidateFuncs(fieldType, x.Inner)
-		} else if x.Call != nil {
-			l.collectValidateFuncs(fieldType, x.Call)
-		}
-	case *validate.InnerExpr:
-		l.collectValidateFuncs(fieldType, x.Expr)
-	case validate.UnaryExpr:
-		l.collectValidateFuncs(fieldType, x.Expr)
-	case validate.BinaryExpr:
-		l.collectValidateFuncs(fieldType, x.Left)
-		l.collectValidateFuncs(fieldType, x.Right)
-	case *validate.FuncCall:
-		if _, ok := BuiltinFuncs[x.Name]; !ok {
-			if v, ok := l.Funcs[x.Name]; !ok {
-				l.Funcs[x.Name] = ValidateFunc{
-					FuncName:  x.Name,
-					ParamType: fieldType,
-				}
-			} else if v.ParamType != fieldType {
-				panic(errutil.Explain(nil, "validate function %s is used with different types", x.Name))
-			}
-		}
-		for _, arg := range x.Args {
-			l.collectValidateFuncs(fieldType, arg)
-		}
-	default:
-		panic(errutil.Explain(nil, "unexpected validate expression type %T", x))
-	}
-}
-
 // ExitOneof_def handles "oneof" type definitions.
 func (l *ParseTreeListener) ExitOneof_def(ctx *Oneof_defContext) {
 	o := Type{
@@ -590,7 +557,7 @@ func (l *ParseTreeListener) ExitOneof_def(ctx *Oneof_defContext) {
 		},
 	}
 	if !IsPascal(o.Name) {
-		panic(errutil.Explain(nil, "oneof name %s is not PascalCase in line %d", o.Name, o.Position.StartLine))
+		panic(parseError{errutil.Explain(nil, "oneof name %s is not PascalCase in line %d", o.Name, o.Position.StartLine)})
 	}
 
 	e := Enum{
@@ -620,7 +587,7 @@ func (l *ParseTreeListener) ExitOneof_def(ctx *Oneof_defContext) {
 	for i, f := range ctx.AllUser_type() {
 		fieldName := f.IDENTIFIER().GetText()
 		if _, ok := fieldNameSet[fieldName]; ok {
-			panic(errutil.Explain(nil, "duplicated field name %s in line %d", fieldName, f.GetStart().GetLine()))
+			panic(parseError{errutil.Explain(nil, "duplicated field name %s in line %d", fieldName, f.GetStart().GetLine())})
 		}
 
 		// add enum fields
@@ -679,7 +646,7 @@ func (l *ParseTreeListener) ExitRpc_def(ctx *Rpc_defContext) {
 		},
 	}
 	if !IsPascal(r.Name) {
-		panic(errutil.Explain(nil, "RPC name %s is not PascalCase in line %d", r.Name, r.Position.StartLine))
+		panic(parseError{errutil.Explain(nil, "RPC name %s is not PascalCase in line %d", r.Name, r.Position.StartLine)})
 	}
 
 	// Request
@@ -694,7 +661,7 @@ func (l *ParseTreeListener) ExitRpc_def(ctx *Rpc_defContext) {
 	for _, aCtx := range ctx.Rpc_annotations().AllAnnotation() {
 		key := aCtx.IDENTIFIER().GetText()
 		if _, ok := keySet[key]; ok {
-			panic(errutil.Explain(nil, "duplicated annotation %s in line %d", key, aCtx.GetStart().GetLine()))
+			panic(parseError{errutil.Explain(nil, "duplicated annotation %s in line %d", key, aCtx.GetStart().GetLine())})
 		}
 		a := Annotation{
 			Key: key,
@@ -718,28 +685,28 @@ func (l *ParseTreeListener) ExitRpc_def(ctx *Rpc_defContext) {
 	// Retrieve the "path" annotation
 	path, ok := FindAnnotation(r.Annotations, "path")
 	if !ok {
-		panic(errutil.Explain(nil, `annotation "path" not found in rpc %s`, r.Name))
+		panic(parseError{errutil.Explain(nil, `annotation "path" not found in rpc %s`, r.Name)})
 	}
 	if path.Value == nil {
-		panic(errutil.Explain(nil, `annotation "path" value is nil in rpc %s`, r.Name))
+		panic(parseError{errutil.Explain(nil, `annotation "path" value is nil in rpc %s`, r.Name)})
 	}
 
 	// Retrieve the "method" annotation
 	method, ok := FindAnnotation(r.Annotations, "method")
 	if !ok {
-		panic(errutil.Explain(nil, `annotation "method" not found in rpc %s`, r.Name))
+		panic(parseError{errutil.Explain(nil, `annotation "method" not found in rpc %s`, r.Name)})
 	}
 	if method.Value == nil {
-		panic(errutil.Explain(nil, `annotation "method" value is nil in rpc %s`, r.Name))
+		panic(parseError{errutil.Explain(nil, `annotation "method" value is nil in rpc %s`, r.Name)})
 	}
 
 	// Retrieve the "contentType" annotation
 	ct, ok := FindAnnotation(r.Annotations, "contentType")
 	if !ok {
-		panic(errutil.Explain(nil, `annotation "contentType" not found in rpc %s`, r.Name))
+		panic(parseError{errutil.Explain(nil, `annotation "contentType" not found in rpc %s`, r.Name)})
 	}
 	if ct.Value == nil {
-		panic(errutil.Explain(nil, `annotation "contentType" value is nil in rpc %s`, r.Name))
+		panic(parseError{errutil.Explain(nil, `annotation "contentType" value is nil in rpc %s`, r.Name)})
 	}
 
 	var contentType string
@@ -755,28 +722,28 @@ func (l *ParseTreeListener) ExitRpc_def(ctx *Rpc_defContext) {
 	// Retrieve the "connTimeout" annotation
 	connTimeout, ok := FindAnnotation(r.Annotations, "connTimeout")
 	if !ok {
-		panic(errutil.Explain(nil, `annotation "connTimeout" not found in rpc %s`, r.Name))
+		panic(parseError{errutil.Explain(nil, `annotation "connTimeout" not found in rpc %s`, r.Name)})
 	}
 	if connTimeout.Value == nil {
-		panic(errutil.Explain(nil, `annotation "connTimeout" value is nil in rpc %s`, r.Name))
+		panic(parseError{errutil.Explain(nil, `annotation "connTimeout" value is nil in rpc %s`, r.Name)})
 	}
 
 	// Retrieve the "readTimeout" annotation
 	readTimeout, ok := FindAnnotation(r.Annotations, "readTimeout")
 	if !ok {
-		panic(errutil.Explain(nil, `annotation "readTimeout" not found in rpc %s`, r.Name))
+		panic(parseError{errutil.Explain(nil, `annotation "readTimeout" not found in rpc %s`, r.Name)})
 	}
 	if readTimeout.Value == nil {
-		panic(errutil.Explain(nil, `annotation "readTimeout" value is nil in rpc %s`, r.Name))
+		panic(parseError{errutil.Explain(nil, `annotation "readTimeout" value is nil in rpc %s`, r.Name)})
 	}
 
 	// Retrieve the "writeTimeout" annotation
 	writeTimeout, ok := FindAnnotation(r.Annotations, "writeTimeout")
 	if !ok {
-		panic(errutil.Explain(nil, `annotation "writeTimeout" not found in rpc %s`, r.Name))
+		panic(parseError{errutil.Explain(nil, `annotation "writeTimeout" not found in rpc %s`, r.Name)})
 	}
 	if writeTimeout.Value == nil {
-		panic(errutil.Explain(nil, `annotation "writeTimeout" value is nil in rpc %s`, r.Name))
+		panic(parseError{errutil.Explain(nil, `annotation "writeTimeout" value is nil in rpc %s`, r.Name)})
 	}
 
 	r.Path = strings.Trim(*path.Value, `"`)
@@ -786,15 +753,15 @@ func (l *ParseTreeListener) ExitRpc_def(ctx *Rpc_defContext) {
 	var err error
 	r.ConnTimeout, err = strconv.Atoi(strings.Trim(*connTimeout.Value, `"`))
 	if err != nil || r.ConnTimeout < 0 {
-		panic(errutil.Explain(nil, "invalid connTimeout value in rpc %s", r.Name))
+		panic(parseError{errutil.Explain(nil, "invalid connTimeout value in rpc %s", r.Name)})
 	}
 	r.ReadTimeout, err = strconv.Atoi(strings.Trim(*readTimeout.Value, `"`))
 	if err != nil || r.ReadTimeout < 0 {
-		panic(errutil.Explain(nil, "invalid readTimeout value in rpc %s", r.Name))
+		panic(parseError{errutil.Explain(nil, "invalid readTimeout value in rpc %s", r.Name)})
 	}
 	r.WriteTimeout, err = strconv.Atoi(strings.Trim(*writeTimeout.Value, `"`))
 	if err != nil || r.WriteTimeout < 0 {
-		panic(errutil.Explain(nil, "invalid writeTimeout value in rpc %s", r.Name))
+		panic(parseError{errutil.Explain(nil, "invalid writeTimeout value in rpc %s", r.Name)})
 	}
 
 	l.Document.RPCs = append(l.Document.RPCs, r)
@@ -842,7 +809,7 @@ func (l *ParseTreeListener) filterForChannel(left, right, channel int) []antlr.T
 func (l *ParseTreeListener) GetHiddenTokensToLeft(tokenIndex, channel int) []antlr.Token {
 	tokens := l.tokens.GetAllTokens()
 	if tokenIndex < 0 || tokenIndex >= len(tokens) {
-		panic(strconv.Itoa(tokenIndex) + " not in 0.." + strconv.Itoa(len(tokens)-1))
+		panic(parseError{errutil.Explain(nil, "%s not in 0..%s", strconv.Itoa(tokenIndex), strconv.Itoa(len(tokens)-1))})
 	}
 
 	prevOnChannel := l.previousTokenOnChannel(tokenIndex - 1)
@@ -853,46 +820,6 @@ func (l *ParseTreeListener) GetHiddenTokensToLeft(tokenIndex, channel int) []ant
 	// If there are none on channel to the left and prevOnChannel == -1 then from = 0
 	from := prevOnChannel + 1
 	to := tokenIndex - 1
-	return l.filterForChannel(from, to, channel)
-}
-
-// nextTokenOnChannel finds the next token index on the default channel,
-// skipping terminators and hidden tokens.
-// Returns -1 if no such token exists.
-func (l *ParseTreeListener) nextTokenOnChannel(i int) int {
-	tokens := l.tokens.GetAllTokens()
-	if i >= len(tokens) {
-		return -1
-	}
-	token := tokens[i]
-	for isTerminatorToken(tokens[i]) || token.GetChannel() != antlr.LexerDefaultTokenChannel {
-		if token.GetTokenType() == antlr.TokenEOF {
-			return -1
-		}
-		i++
-		token = tokens[i]
-	}
-	return i
-}
-
-// GetHiddenTokensToRight returns all hidden tokens to the right of a given token index
-// that belong to the specified channel.
-func (l *ParseTreeListener) GetHiddenTokensToRight(tokenIndex, channel int) []antlr.Token {
-	tokens := l.tokens.GetAllTokens()
-	if tokenIndex < 0 || tokenIndex >= len(tokens) {
-		panic(strconv.Itoa(tokenIndex) + " not in 0.." + strconv.Itoa(len(tokens)-1))
-	}
-
-	nextOnChannel := l.nextTokenOnChannel(tokenIndex + 1)
-	from := tokenIndex + 1
-
-	// If no onChannel to the right, then nextOnChannel == -1, so set 'to' to the last token
-	var to int
-	if nextOnChannel == -1 {
-		to = len(tokens) - 1
-	} else {
-		to = nextOnChannel
-	}
 	return l.filterForChannel(from, to, channel)
 }
 

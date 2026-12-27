@@ -49,8 +49,8 @@ spring.batch-repository.jobs.ttl=168h
 spring.batch.repository=redis.jobs
 ```
 
-`client` 属性是**必填**的。启动时若缺失，Starter 会 fail-fast 直接拒绝
-启动，不会静默 fallback 到某个默认实例。
+`client` 属性是**必填**的（`expr:"$ != ''"`）。绑定期校验会在启动时拒绝空值，
+Starter 不会静默 fallback 到某个默认实例。
 
 ### 3. 注入 `batch.JobRepository`
 

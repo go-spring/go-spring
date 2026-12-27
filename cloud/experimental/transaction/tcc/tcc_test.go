@@ -50,17 +50,9 @@ func toStr(v any) string {
 	return v.(string)
 }
 
-// transientErr is a retryable failure: retry is a whitelist, so a test that
-// expects another attempt must return an error that opts in.
-type transientErr struct{}
-
-func (transientErr) Error() string   { return "transient" }
-func (transientErr) Retryable() bool { return true }
-
 func TestExecute_CommitsWhenAllTrySucceed(t *testing.T) {
 	tr := &tracer{}
-	coord, err := NewCoordinator()
-	assert.That(t, err).Nil()
+	coord := NewCoordinator()
 	res, err := coord.Execute(context.Background(), Transaction{
 		ID:           "tx-1",
 		Participants: []Participant{okParticipant(tr, "a"), okParticipant(tr, "b")},
@@ -80,8 +72,7 @@ func TestExecute_CancelsTriedWhenATryFails(t *testing.T) {
 		Confirm: func(context.Context, any) error { return nil },
 		Cancel:  func(_ context.Context, v any) error { tr.mark("cancel:b:" + toStr(v)); return nil },
 	}
-	coord, err := NewCoordinator()
-	assert.That(t, err).Nil()
+	coord := NewCoordinator()
 	res, err := coord.Execute(context.Background(), Transaction{
 		ID:           "tx-2",
 		Participants: []Participant{okParticipant(tr, "a"), failing},
@@ -95,8 +86,7 @@ func TestExecute_CancelsTriedWhenATryFails(t *testing.T) {
 
 func TestExecute_RejectsMissingPhaseBeforeSideEffect(t *testing.T) {
 	tried := false
-	coord, err := NewCoordinator()
-	assert.That(t, err).Nil()
+	coord := NewCoordinator()
 	res, err := coord.Execute(context.Background(), Transaction{
 		ID: "tx-3",
 		Participants: []Participant{{
@@ -111,8 +101,7 @@ func TestExecute_RejectsMissingPhaseBeforeSideEffect(t *testing.T) {
 }
 
 func TestExecute_ConfirmFailureIsSurfaced(t *testing.T) {
-	coord, err := NewCoordinator()
-	assert.That(t, err).Nil()
+	coord := NewCoordinator()
 	res, err := coord.Execute(context.Background(), Transaction{
 		ID: "tx-4",
 		Participants: []Participant{{
@@ -143,11 +132,8 @@ func TestRecover_ConfirmsForwardWhenDecisionWasCommit(t *testing.T) {
 	})).Nil()
 
 	tr := &tracer{}
-	coord, err := NewCoordinator()
-	if err == nil {
-		coord.Store = store
-	}
-	assert.That(t, err).Nil()
+	coord := NewCoordinator()
+	coord.Store = store
 	res, err := coord.Recover(ctx, Transaction{
 		ID:           "tx-5",
 		Method:       "OrderService.Place",
@@ -176,11 +162,8 @@ func TestRecover_CancelsBackwardWhenNoCommitDecision(t *testing.T) {
 	})).Nil()
 
 	tr := &tracer{}
-	coord, err := NewCoordinator()
-	if err == nil {
-		coord.Store = store
-	}
-	assert.That(t, err).Nil()
+	coord := NewCoordinator()
+	coord.Store = store
 	res, err := coord.Recover(ctx, Transaction{
 		ID:           "tx-6",
 		Method:       "OrderService.Place",
@@ -195,11 +178,8 @@ func TestRecover_CancelsBackwardWhenNoCommitDecision(t *testing.T) {
 func TestRecover_NoOpWhenTerminalOrMissing(t *testing.T) {
 	ctx := context.Background()
 	store := &transaction.MemoryStore{}
-	coord, err := NewCoordinator()
-	if err == nil {
-		coord.Store = store
-	}
-	assert.That(t, err).Nil()
+	coord := NewCoordinator()
+	coord.Store = store
 
 	// Missing log => treated as committed no-op.
 	res, err := coord.Recover(ctx, Transaction{ID: "gone",
@@ -216,9 +196,8 @@ func TestRecover_NoOpWhenTerminalOrMissing(t *testing.T) {
 }
 
 func TestRecover_RequiresStore(t *testing.T) {
-	coord, err := NewCoordinator()
-	assert.That(t, err).Nil()
-	_, err = coord.Recover(context.Background(), Transaction{ID: "x",
+	coord := NewCoordinator()
+	_, err := coord.Recover(context.Background(), Transaction{ID: "x",
 		Participants: []Participant{okParticipant(&tracer{}, "a")}})
 	assert.Error(t, err).Matches("requires a Store")
 }
@@ -245,8 +224,7 @@ func TestStatusString(t *testing.T) {
 // TCC recovery depends on (Confirm must be idempotent because it is retried).
 func TestExecute_ConfirmRetriedUnderPolicy(t *testing.T) {
 	attempts := 0
-	coord, err := NewCoordinator()
-	assert.That(t, err).Nil()
+	coord := NewCoordinator()
 	res, err := coord.Execute(context.Background(), Transaction{
 		ID: "tx-r1",
 		Participants: []Participant{{
@@ -256,7 +234,7 @@ func TestExecute_ConfirmRetriedUnderPolicy(t *testing.T) {
 			Confirm: func(context.Context, any) error {
 				attempts++
 				if attempts == 1 {
-					return transientErr{}
+					return errutil.Explain(nil, "transient")
 				}
 				return nil
 			},
@@ -272,8 +250,7 @@ func TestExecute_ConfirmRetriedUnderPolicy(t *testing.T) {
 // Cancel failure is retried, so the transaction still reaches StatusCancelled.
 func TestExecute_CancelRetriedUnderPolicy(t *testing.T) {
 	cancels := 0
-	coord, err := NewCoordinator()
-	assert.That(t, err).Nil()
+	coord := NewCoordinator()
 	res, err := coord.Execute(context.Background(), Transaction{
 		ID: "tx-r2",
 		Participants: []Participant{{
@@ -284,7 +261,7 @@ func TestExecute_CancelRetriedUnderPolicy(t *testing.T) {
 			Cancel: func(context.Context, any) error {
 				cancels++
 				if cancels == 1 {
-					return transientErr{}
+					return errutil.Explain(nil, "transient")
 				}
 				return nil
 			},
@@ -301,9 +278,8 @@ func TestExecute_CancelRetriedUnderPolicy(t *testing.T) {
 }
 
 func TestExecute_RejectsDuplicateParticipantNames(t *testing.T) {
-	coord, err := NewCoordinator()
-	assert.That(t, err).Nil()
-	_, err = coord.Execute(context.Background(), Transaction{
+	coord := NewCoordinator()
+	_, err := coord.Execute(context.Background(), Transaction{
 		ID:           "tx-dup",
 		Participants: []Participant{okParticipant(&tracer{}, "a"), okParticipant(&tracer{}, "a")},
 	})
@@ -315,11 +291,8 @@ func TestExecute_RejectsDuplicateParticipantNames(t *testing.T) {
 // and every transaction reaches its own terminal status.
 func TestExecute_ConcurrentTransactions(t *testing.T) {
 	store := &transaction.MemoryStore{}
-	coord, err := NewCoordinator()
-	if err == nil {
-		coord.Store = store
-	}
-	assert.That(t, err).Nil()
+	coord := NewCoordinator()
+	coord.Store = store
 
 	const n = 16
 	var wg sync.WaitGroup
@@ -354,11 +327,8 @@ func TestRecover_ConfirmFailedIsTerminal(t *testing.T) {
 	})).Nil()
 
 	confirms := 0
-	coord, err := NewCoordinator()
-	if err == nil {
-		coord.Store = store
-	}
-	assert.That(t, err).Nil()
+	coord := NewCoordinator()
+	coord.Store = store
 	tx := Transaction{ID: "tx-cf", Participants: []Participant{{
 		Name:    "a",
 		Try:     func(context.Context) (any, error) { return "tok", nil },

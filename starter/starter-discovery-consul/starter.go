@@ -15,8 +15,8 @@
  */
 
 // Package StarterDiscoveryConsul adapts Consul as a service registry. Each
-// ${spring.discovery.<name>} entry becomes ONE backend bean named
-// "consul.<name>" serving both sides of the naming idiom: the write side (a
+// ${spring.discovery.<name>} entry becomes ONE backend bean named after the
+// instance (e.g. "main") serving both sides of the naming idiom: the write side (a
 // discovery.Registry collected by the discovery registration core, which registers
 // this instance once the app is ready and deregisters it on shutdown) and the
 // read side (a discovery.Discovery consumers cite by the bean's name).
@@ -77,7 +77,7 @@ func init() {
 			if !c.Enabled {
 				continue
 			}
-			r.Provide(newConsulBackend,
+			r.Provide(newConsulBackend, gs.IndexArg(0, gs.ContextArg()),
 				gs.IndexArg(1, gs.ValueArg(c)),
 				gs.IndexArg(2, gs.ValueArg(name)),
 			).Name(name).
@@ -112,8 +112,8 @@ var starterTag = log.RegisterAppTag("discovery_consul", "")
 // Consul api client for that agent (probed at construction) and serves both
 // halves of the naming idiom through it: the write side (a
 // discovery.Registry collected by the discovery registration core) and the read
-// side (a discovery.Discovery consumers cite by the bean's name
-// "consul.<name>"; lazy, so an app that never cites it pays nothing for the
+// side (a discovery.Discovery consumers cite by the bean's name — the
+// instance name; lazy, so an app that never cites it pays nothing for the
 // read half). Both sides resolve the same agent, so read and write can never
 // diverge.
 //
@@ -138,22 +138,16 @@ type consulBackend struct {
 //
 // ctx is the application's context: the entry's logs, its startup probe and
 // the lifetime context of its watch loops all derive from it.
-func newConsulBackend(ctx *gs.ContextProvider, c ConsulConfig, name string, discFactory discovery.ObserverFactory, regFactory registration.ObserverFactory) (*consulBackend, error) {
-	if discFactory == nil {
-		return nil, errutil.Explain(nil, "discovery: observer factory is required")
-	}
-	if regFactory == nil {
-		return nil, errutil.Explain(nil, "registration: observer factory is required")
-	}
+func newConsulBackend(ctx context.Context, c ConsulConfig, name string, discFactory discovery.ObserverFactory, regFactory registration.ObserverFactory) (*consulBackend, error) {
 	client, err := StarterConsul.New(c.Settings)
 	if err != nil {
-		log.Error(ctx.Context, starterTag, err, "create consul client failed", log.String("address", c.Address))
+		log.Error(ctx, starterTag, err, "create consul client failed", log.String("address", c.Address))
 		return nil, errutil.Explain(err, "discovery-consul: create client for %s", c.Address)
 	}
 	if c.Ping {
 		// The shared connectivity check: one catalog read (agent reachable, token
 		// valid). The budget is this entry's own `ping-timeout`.
-		pctx, cancel := context.WithTimeout(ctx.Context, c.PingTimeout)
+		pctx, cancel := context.WithTimeout(ctx, c.PingTimeout)
 		defer cancel()
 		if err := client.Probe(pctx); err != nil {
 			return nil, err
@@ -171,8 +165,8 @@ func newConsulBackend(ctx *gs.ContextProvider, c ConsulConfig, name string, disc
 	if err != nil {
 		return nil, err
 	}
-	disc := newConsulDiscovery(ctx.Context, client, "", obs)
-	log.Debug(ctx.Context, starterTag, "consul backend ready", func() []log.Field {
+	disc := newConsulDiscovery(ctx, client, "", obs)
+	log.Debug(ctx, starterTag, "consul backend ready", func() []log.Field {
 		return []log.Field{log.String("address", c.Address)}
 	})
 	return &consulBackend{reg: reg, disc: disc, obs: obs, regObs: regObs}, nil
@@ -181,9 +175,6 @@ func newConsulBackend(ctx *gs.ContextProvider, c ConsulConfig, name string, disc
 // Close stops the discovery half's background blocking queries. It is the
 // bean destructor; the Consul api client needs no closing.
 func (b *consulBackend) Close() error {
-	if b == nil || b.disc == nil {
-		return nil
-	}
 	b.disc.Close()
 	return nil
 }

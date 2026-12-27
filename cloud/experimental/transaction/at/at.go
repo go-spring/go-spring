@@ -14,8 +14,8 @@
  * limitations under the License.
  */
 
-// Package at defines a framework-agnostic, zero-dependency abstraction for the
-// AT (Automatic Transaction) distributed-transaction pattern. It is the
+// Package at defines the AT (Automatic Transaction) distributed-transaction
+// abstraction. It is the
 // Go-idiomatic equivalent of Seata AT, reached without replicating Seata's
 // TC/TM/RM roles.
 //
@@ -53,8 +53,8 @@
 //
 // # Layering
 //
-// The orchestration is backend-neutral and lives here with zero dependencies:
-// the image capture, undo-log persistence and row restoration are inherently
+// The orchestration is backend-neutral and lives here without backend
+// dependencies: the image capture, undo-log persistence and row restoration are inherently
 // SQL/ORM specific, so they live behind the [Branch] seam implemented by a
 // starter (see starter-transaction-at-gorm). The bundled [MemoryGlobalLock]
 // keeps the framework standalone. Spans are standard OTel, opened through the

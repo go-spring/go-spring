@@ -37,7 +37,8 @@
 // in-process endpoint snapshot it reads are consumed by loadbalance on the
 // request path. Publishing this process to a registry (the provider-side write)
 // is the control-plane half and lives in
-// [go-spring.org/cloud/discovery]; each backend starter
+// [go-spring.org/cloud/governance/controlplane/registration]; the write-side
+// vocabulary ([Instance], [Registry]) stays here, and each backend starter
 // contributes both adapters.
 package discovery
 

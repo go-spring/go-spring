@@ -489,7 +489,7 @@ import (
 )
 
 // 定义一个从环境变量读取 JSON 的 Provider
-func envJSONProvider(optional bool, source string) (map[string]string, error) {
+func envJSONProvider(optional bool, source string, _ flatten.Storage) (map[string]string, error) {
 	// source 参数就是环境变量名称
 	envVal := os.Getenv(source)
 	if envVal == "" {

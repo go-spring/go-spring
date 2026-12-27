@@ -121,6 +121,11 @@ var outcomeMeta = map[string]struct {
 		desc:  "TCC terminal states, by status",
 		unit:  "{transaction}",
 	},
+	"at": {
+		scope: "go-spring.org/cloud/experimental/transaction/at",
+		desc:  "AT terminal states, by status",
+		unit:  "{transaction}",
+	},
 }
 
 // outcomeObserver is the default [MetricsObserver]: one counter per model,

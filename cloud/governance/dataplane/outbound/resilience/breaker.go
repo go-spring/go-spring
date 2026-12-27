@@ -367,40 +367,8 @@ func breakerGen(label string, s *BreakerSettings) uint64 {
 	return h.Sum64()
 }
 
-// breakerFingerprint is the breaker half, in one value so it can be
-// fingerprinted without pulling in unrelated knobs.
-type breakerFingerprint struct {
-	Off          bool
-	Threshold    int
-	Open         time.Duration
-	Strategy     circuitbreaker.Strategy
-	Rate         float64
-	MinRequests  int
-	Window       time.Duration
-	Slow         time.Duration
-	SlowRate     float64
-	HalfOpen     int
-	HalfTimeout  time.Duration
-	ProbeRatio   float64
-	RecoverAfter time.Duration
-}
-
 func fingerprintBreaker(h hash.Hash64, p BreakerPolicy) {
-	fingerprint(h, fmt.Sprintf("%+v", breakerFingerprint{
-		Off:          p.BreakerDisabled,
-		Threshold:    p.ErrorThreshold,
-		Open:         p.OpenDuration,
-		Strategy:     p.BreakerStrategy,
-		Rate:         p.ErrorRateThreshold,
-		MinRequests:  p.MinRequests,
-		Window:       p.BreakerWindow,
-		Slow:         p.SlowCallDurationThreshold,
-		SlowRate:     p.SlowCallRateThreshold,
-		HalfOpen:     p.HalfOpenRequests,
-		HalfTimeout:  p.HalfOpenTimeout,
-		ProbeRatio:   p.ProbeRatio,
-		RecoverAfter: p.RecoverDuration,
-	}))
+	fingerprint(h, fmt.Sprintf("%+v", p))
 }
 
 // fingerprint writes one field, delimited so that ("ab","c") and ("a","bc")

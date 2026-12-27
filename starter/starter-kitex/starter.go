@@ -48,17 +48,17 @@ func init() {
 		if err := conf.Bind(p, &c, "${spring.kitex}"); err != nil {
 			return err
 		}
-		r.Provide(newServer, gs.IndexArg(1, gs.ValueArg(c)), gs.IndexArg(2, gs.TagArg("kitex"))).
+		r.Provide(newServer, gs.IndexArg(0, gs.ContextArg()), gs.IndexArg(1, gs.ValueArg(c)), gs.IndexArg(2, gs.TagArg("kitex"))).
 			Name("kitex")
 		return nil
 	})
 }
 
 // newServer builds the gs.Server through the [Server] bean named "kitex".
-func newServer(ctx *gs.ContextProvider, c Config, server Server, runtime *inbound.Runtime) (gs.Server, error) {
-	instance, err := server.Build(ctx.Context, "kitex", c, runtime)
+func newServer(ctx context.Context, c Config, server Server, runtime *inbound.Runtime) (gs.Server, error) {
+	instance, err := server.Build(ctx, "kitex", c, runtime)
 	if err != nil {
-		log.Error(ctx.Context, log.TagAppDef, err, "kitex create server failed")
+		log.Error(ctx, log.TagAppDef, err, "kitex create server failed")
 		return nil, errutil.Explain(err, "kitex: create server")
 	}
 	if instance == nil {

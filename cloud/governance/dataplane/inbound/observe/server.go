@@ -39,8 +39,10 @@ import (
 // resilience.server.* counter and one access log — plus the route family's own
 // request metrics.
 //
-// It is the inbound counterpart of [WrapClientExecutor], and it replaces BOTH the
-// old executor-wrapping path and the observe-only self-emission path with one
+// It is the inbound counterpart of
+// [go-spring.org/cloud/governance/dataplane/outbound/observe.WrapClientExecutor],
+// and it replaces BOTH the old executor-wrapping path and the observe-only
+// self-emission path with one
 // object: inbound governance is driven by a peer object (see go-spring.org/cloud/governance/dataplane/inbound/admission)
 // the middleware composes with this one, so the observer no longer wraps an
 // executor. It offers the same two forms that object does — [ServerObserver.Run]
@@ -86,7 +88,7 @@ func (o *ServerObserver) Begin(ctx context.Context, op ServerOperation) (context
 		trace.WithLinks(op.Observe.Span.Links...),
 		trace.WithAttributes(op.Observe.Span.Attrs...))
 
-	if o.metrics != nil {
+	if o.metrics != nil && !op.Observe.Metric.Disabled {
 		o.metrics.Active(ctx, o.requestOf(op), 1)
 	}
 	return ctx, &Observation{
@@ -94,6 +96,7 @@ func (o *ServerObserver) Begin(ctx context.Context, op ServerOperation) (context
 		op:       op,
 		start:    time.Now(),
 		span:     span,
+		ctx:      ctx,
 		resp:     &Response{},
 	}
 }
@@ -116,7 +119,10 @@ type Observation struct {
 	op       ServerOperation
 	start    time.Time
 	span     trace.Span
-	resp     *Response
+	// ctx is the span-carrying context Begin derived; End emits the metric and
+	// access-log signals under it so they join the request's trace.
+	ctx  context.Context
+	resp *Response
 
 	// The admission/fault stage's result, recorded through [MarkInjected] so
 	// the span can say a failure was set on fire on purpose and by which rule.
@@ -188,8 +194,9 @@ func (ob *Observation) end(err error) {
 
 	// resilience.server.* is the inbound layer's own signal and keeps its shape
 	// independent of the route family's metrics. The emission context is the
-	// span's own, not a request context the caller owns.
-	emitCtx := log.RootFields()
+	// span-carrying one Begin returned, so the metrics and the access log join
+	// the request's trace.
+	emitCtx := ob.ctx
 	if o.metrics != nil {
 		req := o.requestOf(op)
 		req.Attrs = op.Observe.Metric.Attrs
@@ -268,23 +275,18 @@ type opServerInstrumentSet struct {
 	active   metric.Int64UpDownCounter
 }
 
-// opServerInstruments memoizes one [opServerInstrumentSet] per prefix, for the
-// same reason and with the same lifetime as [opInstruments].
-var opServerInstruments = struct {
-	mu sync.Mutex
-	m  map[string]*opServerInstrumentSet
-}{m: map[string]*opServerInstrumentSet{}}
-
-// serverOperationInstruments returns the inbound instruments a declared server
-// route reports under. The suffixes are `.request.duration` and
-// `.active_requests` — the families' established names (http.server.request.
-// duration, rpc.server.request.duration) — rather than the client side's
-// `.operation.duration`: an inbound signal measures a request, and renaming it
-// would break every dashboard that already groups by those names.
-func serverOperationInstruments(prefix string) *opServerInstrumentSet {
-	opServerInstruments.mu.Lock()
-	defer opServerInstruments.mu.Unlock()
-	if s, ok := opServerInstruments.m[prefix]; ok {
+// operationInstruments returns the inbound instruments a declared server route
+// reports under, memoized per prefix on the metrics bean so a new Metrics
+// resolves fresh instruments against its own provider. The suffixes are
+// `.request.duration` and `.active_requests` — the families' established names
+// (http.server.request.duration, rpc.server.request.duration) — rather than the
+// client side's `.operation.duration`: an inbound signal measures a request,
+// and renaming it would break every dashboard that already groups by those
+// names.
+func (o *otelMetrics) operationInstruments(prefix string) *opServerInstrumentSet {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	if s, ok := o.ops[prefix]; ok {
 		return s
 	}
 	m := otel.Meter(instrument.ComponentName)
@@ -299,7 +301,7 @@ func serverOperationInstruments(prefix string) *opServerInstrumentSet {
 		metric.WithDescription("Number of inbound requests currently being served"),
 		metric.WithUnit("{request}"))
 	instrument.ReportInstrumentError(prefix, err)
-	opServerInstruments.m[prefix] = s
+	o.ops[prefix] = s
 	return s
 }
 

@@ -34,10 +34,9 @@ import (
 
 // watchCore owns the whole watch side of the provider: the listener
 // generation context, the dedup set, and the change-to-refresh bridge.
-// nacosCtrl embeds it and contributes the client cache and the load path;
-// the shared mutex also guards that client cache. Nacos has no watch loop of
-// its own: the SDK invokes the installed OnChange callback, so registration
-// is the only machinery here.
+// nacosCtrl embeds it and contributes the client cache and the load path.
+// Nacos has no watch loop of its own: the SDK invokes the installed OnChange
+// callback, so registration is the only machinery here.
 type watchCore struct {
 	mu      sync.Mutex
 	tracker *refresh.Tracker
@@ -66,7 +65,7 @@ func newWatchCore() watchCore {
 	}
 }
 
-// stop cancels the listener generation and clears the dedup set.
+// Close cancels the listener generation and clears the dedup set.
 func (w *watchCore) Close() {
 	w.mu.Lock()
 	w.cancel()
@@ -86,12 +85,12 @@ func (w *watchCore) Close() {
 	}
 }
 
-// sourceFields names the config entry a watch generation is bound to. The same
-// tuple goes on the generation's context (the loop's own lines) and on the
-// root each change event mints for itself.
+// sourceFields names the config entry a watch generation is bound to. Each log
+// line of the watch — its registration, retry warnings, and the root minted
+// for a change event — carries this tuple explicitly.
 func sourceFields(cs configSource) []log.Field {
 	return []log.Field{
-		log.String("servers", strings.Join(cs.servers, ",")),
+		log.String("servers", strings.Join(cs.Servers, ",")),
 		log.String("data_id", cs.dataID),
 		log.String("group", cs.group),
 	}

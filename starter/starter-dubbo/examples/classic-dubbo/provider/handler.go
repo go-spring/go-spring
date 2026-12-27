@@ -18,26 +18,7 @@ package main
 
 import (
 	"context"
-
-	"dubbo.apache.org/dubbo-go/v3/server"
-	"go-spring.org/spring/gs"
-	StarterDubbo "go-spring.org/starter-dubbo"
-	greet "go-spring.org/starter-dubbo/examples/classic-dubbo/idl"
 )
-
-func init() {
-	// The starter registers no service: the Server bean named after the entry registers the
-	// application's.
-	gs.Provide(func(asm *StarterDubbo.Assembly) StarterDubbo.Server { return &apiServer{asm: asm} }).Name("api")
-}
-
-// register owns the application services. server.WithInterface is what makes
-// this classic Dubbo rather than a bare RPC exposure: the provider registers
-// into etcd under the Java-style dotted interface name so cross-language
-// consumers (Java Dubbo included) can dial it by the same name.
-func register(svr *server.Server) error {
-	return svr.Register(&GreetProvider{}, nil, server.WithInterface(greet.GreetServiceInterface))
-}
 
 // GreetProvider implements the classic-Dubbo GreetService. The method
 // signature is what gets wired: Dubbo-go reflects over exported methods and

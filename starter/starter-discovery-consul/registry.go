@@ -52,12 +52,9 @@ type consulRegistry struct {
 
 // newConsulRegistry returns a registry writing through client (the shared
 // center client; the agent was already probed when client was built) with c's
-// TTL and auto-deregistration window. It does NOT close client — the owner
-// (consulCenter, or the standalone fallback in starter.go) does.
+// TTL and auto-deregistration window. It does NOT close client — the Consul
+// api client needs no closing.
 func newConsulRegistry(c ConsulConfig, client *StarterConsul.Client, obs registration.Observer) (*consulRegistry, error) {
-	if client == nil {
-		return nil, errutil.Explain(nil, "discovery-consul: nil consul client")
-	}
 	// A non-positive TTL would make the heartbeat's ticker panic, so reject it
 	// at construction where the misconfiguration is still attributable.
 	if c.TTL <= 0 {
@@ -150,7 +147,6 @@ func (r *consulRegistry) Register(ctx context.Context, reg discovery.Instance) e
 			[]log.Field{
 				log.String("system", r.obs.System()),
 				log.String("center", r.obs.Center()),
-				log.String("service", reg.ServiceName),
 				log.String("operation", "register"),
 				log.String("reason", registration.ReasonInitial),
 				log.String("status", registration.StatusOf(err)),
@@ -170,7 +166,7 @@ func (r *consulRegistry) Register(ctx context.Context, reg discovery.Instance) e
 	r.regs[id] = reg
 	r.mu.Unlock()
 
-	go r.heartbeat(ctx, id, reg.ServiceName, stop)
+	go r.heartbeat(ctx, id, stop)
 	return nil
 }
 
@@ -187,20 +183,18 @@ func (r *consulRegistry) reRegister(ctx context.Context, id string) error {
 	if !ok {
 		return nil
 	}
-	// The attempt derives from the heartbeat's context, so its line inherits the
-	// instance's fields and joins the attempt's own span: the retry being
-	// reported and the span recording it are one event in the trace, not two
-	// unconnected ones.
+	// The attempt derives from the heartbeat's context and joins the attempt's
+	// own span: the retry being reported and the span recording it are one
+	// event in the trace. The error line spells out its identity fields itself
+	// rather than relying on what the caller's context carries.
 	return registration.RegisterAttempt(ctx, r.obs, reg.ServiceName, registration.ReasonSelfHeal, func(actx context.Context) error {
 		err := r.upsert(actx, reg)
 		if err != nil {
 			log.Error(actx, starterTag, err, "consul re-register failed; the heartbeat retries it",
 				log.String("system", r.obs.System()),
 				log.String("center", r.obs.Center()),
-				log.String("service", reg.ServiceName),
 				log.String("operation", "register"),
 				log.String("reason", registration.ReasonSelfHeal),
-				log.String("id", id),
 				log.String("status", registration.StatusOf(err)))
 		}
 		return err
@@ -276,10 +270,9 @@ func (r *consulRegistry) UpdateWeight(ctx context.Context, reg discovery.Instanc
 // service is re-registered — an idempotent upsert — because if the outage
 // outlasted DeregisterCriticalServiceAfter (or the agent restarted), the
 // check no longer exists and only a re-register brings the instance back.
-// service is carried only to identify the log lines: the heartbeat's failures
-// are the per-instance signal an operator alerts on, and the service name is
-// what joins them to the registration metrics for the same instance.
-func (r *consulRegistry) heartbeat(ctx context.Context, id, service string, stop <-chan struct{}) {
+// The registration path's context already names the instance (service, id,
+// addr), so these lines inherit that identity without repeating it.
+func (r *consulRegistry) heartbeat(ctx context.Context, id string, stop <-chan struct{}) {
 
 	checkID := "service:" + id
 	interval := r.ttl / 2
@@ -305,7 +298,6 @@ func (r *consulRegistry) heartbeat(ctx context.Context, id, service string, stop
 				log.Error(ctx, starterTag, err, "consul TTL heartbeat failed repeatedly; re-registering the service to recover",
 					log.String("system", r.obs.System()),
 					log.String("center", r.obs.Center()),
-					log.String("service", service),
 					log.String("operation", "register"),
 					log.String("reason", registration.ReasonSelfHeal),
 					log.String("check_id", checkID),
@@ -318,7 +310,6 @@ func (r *consulRegistry) heartbeat(ctx context.Context, id, service string, stop
 				log.Warn(ctx, starterTag, "consul TTL heartbeat failed",
 					log.String("system", r.obs.System()),
 					log.String("center", r.obs.Center()),
-					log.String("service", service),
 					log.String("operation", "register"),
 					log.String("reason", registration.ReasonSelfHeal),
 					log.String("status", registration.StatusOf(err)),

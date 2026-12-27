@@ -17,7 +17,6 @@
 package pathidl
 
 import (
-	"fmt"
 	"runtime/debug"
 	"strings"
 
@@ -81,6 +80,10 @@ func Format(path []Segment, style SegmentStyle) string {
 	return sb.String()
 }
 
+// parseError marks a semantic path error raised by panicking out of the ANTLR
+// walk; the recover in Parse returns its error without the [PANIC] stack noise.
+type parseError struct{ error }
+
 // Parse parses a path string into a slice of Segment.
 func Parse(data string) (path []Segment, err error) {
 	if data = strings.TrimSpace(data); data == "" {
@@ -93,7 +96,11 @@ func Parse(data string) (path []Segment, err error) {
 	defer func() {
 		if r := recover(); r != nil {
 			path = nil
-			err = errutil.Explain(nil, "[PANIC]: %v\n%s", r, debug.Stack())
+			if pe, ok := r.(parseError); ok {
+				err = pe.error
+			} else {
+				err = errutil.Explain(nil, "[PANIC]: %v\n%s", r, debug.Stack())
+			}
 			if e.Error != nil {
 				err = errutil.Explain(err, "%v", e.Error)
 			}
@@ -113,7 +120,7 @@ func Parse(data string) (path []Segment, err error) {
 	p.AddErrorListener(e)
 	tree := p.Path()
 
-	// 检查最后是否有异常字符
+	// Check for trailing unexpected characters.
 	if ts := tokens.GetAllTokens(); len(ts) == 0 {
 		e.Error = errutil.Explain(nil, "empty path")
 		return nil, e.Error
@@ -133,32 +140,6 @@ func Parse(data string) (path []Segment, err error) {
 		return nil, e.Error
 	}
 	return l.Path, nil
-}
-
-// ToColonPath converts a path into the colon syntax gin, echo and hertz route
-// on: /greet/{name} -> /greet/:name, /files/{path...} -> /files/*path. Unlike
-// Format's Colon style, a wildcard keeps its name and takes a "*" prefix, which
-// is what the three routers accept.
-func ToColonPath(data string) (string, error) {
-	path, err := Parse(data)
-	if err != nil {
-		return "", err
-	}
-	var sb strings.Builder
-	for _, s := range path {
-		sb.WriteString("/")
-		switch s.Type {
-		case Static:
-			sb.WriteString(s.Value)
-		case Param:
-			sb.WriteString(":")
-			sb.WriteString(s.Value)
-		case Wildcard:
-			sb.WriteString("*")
-			sb.WriteString(s.Value)
-		}
-	}
-	return sb.String(), nil
 }
 
 // ErrorListener implements a custom ANTLR error listener that records syntax errors.
@@ -193,26 +174,21 @@ func (l *ParseTreeListener) ExitPath(ctx *PathContext) {
 			l.Path = append(l.Path, Segment{Static, val})
 
 		case s.ParamSegment() != nil:
-			val := s.ParamSegment().GetName().GetText()
-			if c := val[0]; c >= '0' && c <= '9' {
-				panic(fmt.Sprintf("invalid path parameter name: %q", val))
-			}
-			if s.ParamSegment().GetWildcard() != nil {
-				l.Path = append(l.Path, Segment{Wildcard, val})
-			} else {
-				l.Path = append(l.Path, Segment{Param, val})
-			}
+			l.appendParam(s.ParamSegment().GetName().GetText(), s.ParamSegment().GetWildcard() != nil)
 
 		case s.BracedParam() != nil:
-			val := s.BracedParam().GetName().GetText()
-			if c := val[0]; c >= '0' && c <= '9' {
-				panic(fmt.Sprintf("invalid path parameter name: %q", val))
-			}
-			if s.BracedParam().GetWildcard() != nil {
-				l.Path = append(l.Path, Segment{Wildcard, val})
-			} else {
-				l.Path = append(l.Path, Segment{Param, val})
-			}
+			l.appendParam(s.BracedParam().GetName().GetText(), s.BracedParam().GetWildcard() != nil)
 		}
 	}
+}
+
+func (l *ParseTreeListener) appendParam(val string, wildcard bool) {
+	if c := val[0]; c >= '0' && c <= '9' {
+		panic(parseError{errutil.Explain(nil, "invalid path parameter name: %q", val)})
+	}
+	if wildcard {
+		l.Path = append(l.Path, Segment{Wildcard, val})
+		return
+	}
+	l.Path = append(l.Path, Segment{Param, val})
 }

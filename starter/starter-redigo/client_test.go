@@ -429,7 +429,7 @@ func TestDoContextSpanCarriesSpanAttributes(t *testing.T) {
 	assert.That(t, got["tenant"]).Equal("acme")
 	assert.That(t, got["deployment"]).Equal("canary")
 	// The family's own attributes are still set on the same span.
-	assert.That(t, got["db.system"]).Equal("redis")
+	assert.That(t, got["db.system"]).Equal("redigo")
 }
 
 // TestInterceptorRetriesTransient proves the transport class reaches the retry

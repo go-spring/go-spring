@@ -152,7 +152,14 @@ func TestHotReloadTriggersRefresh(t *testing.T) {
 	assert.Error(t, err).Nil()
 	defer c.manager.stopAll()
 
-	drain(fired)
+	// The informer's initial LIST replays the existing object as an Add event;
+	// Load already read that snapshot, so it must not trigger a refresh.
+	select {
+	case <-fired:
+		t.Fatal("initial LIST must not trigger a refresh")
+	case <-time.After(200 * time.Millisecond):
+	}
+
 	_, err = client.CoreV1().ConfigMaps("default").Update(context.Background(),
 		configMap("live", map[string]string{"application.yaml": "v: 2\n"}), metav1.UpdateOptions{})
 	assert.Error(t, err).Nil()
@@ -164,30 +171,20 @@ func TestHotReloadTriggersRefresh(t *testing.T) {
 	}
 }
 
-func drain(ch chan struct{}) {
-	for {
-		select {
-		case <-ch:
-		case <-time.After(200 * time.Millisecond):
-			return
-		}
-	}
-}
-
 func TestLoadBadKubeconfigOptionalSkips(t *testing.T) {
 	c := newK8sCtrl()
 
 	// optional: a client that cannot be built is skipped with no error.
-	m, err := c.Load(context.Background(), true, "configmap/x?kubeconfig=/nonexistent/kubeconfig")
+	m, err := c.Load(context.Background(), true, "configmap/x?kubeconfig=/nonexistent/kubeconfig", nil)
 	assert.Error(t, err).Nil()
 	assert.That(t, m == nil).True()
 
 	// required: the same failure is fatal.
-	_, err = c.Load(context.Background(), false, "configmap/x?kubeconfig=/nonexistent/kubeconfig")
+	_, err = c.Load(context.Background(), false, "configmap/x?kubeconfig=/nonexistent/kubeconfig", nil)
 	assert.Error(t, err).Matches("load kubeconfig")
 
 	// parse failures are fatal regardless of optional.
-	_, err = c.Load(context.Background(), true, "deployment/x")
+	_, err = c.Load(context.Background(), true, "deployment/x", nil)
 	assert.Error(t, err).Matches("unsupported k8s config kind")
 }
 
@@ -316,14 +313,14 @@ func TestLoadRecordsRefreshReport(t *testing.T) {
 	defer c.manager.stopAll()
 
 	src := "configmap/x?kubeconfig=/nonexistent/kubeconfig"
-	m, err := c.Load(context.Background(), true, src)
+	m, err := c.Load(context.Background(), true, src, nil)
 	assert.Error(t, err).Nil()
 	assert.That(t, m == nil).True()
 
-	_, err = c.Load(context.Background(), false, src)
+	_, err = c.Load(context.Background(), false, src, nil)
 	assert.Error(t, err).NotNil()
 
-	_, err = c.Load(context.Background(), true, "deployment/x")
+	_, err = c.Load(context.Background(), true, "deployment/x", nil)
 	assert.Error(t, err).NotNil()
 
 	reps := c.Reports()

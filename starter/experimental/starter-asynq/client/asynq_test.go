@@ -94,7 +94,7 @@ func (f *fakeDriver) RedisConnOpt(ctx context.Context, config Config) (asynq.Red
 // it is handed: the bundled DefaultDriver assembles the client, and so does an
 // application's own Driver, used as-is.
 func TestNewClientThroughDrivers(t *testing.T) {
-	cp := &gs.ContextProvider{Context: context.Background()}
+	cp := context.Background()
 
 	// The bundled DefaultDriver assembles the client.
 	c, err := newClient(cp, Config{ConnConfig: common.ConnConfig{Addr: "127.0.0.1:6379"}}, DefaultDriver{}, testCenter())

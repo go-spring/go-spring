@@ -343,7 +343,11 @@ new strategy on a fresh balancer and suspension tracker, no restart and no re-di
 existing connections. Direct (URI-only) instances have no candidate set, so these keys are
 inert for them. ⚠ The dialer's only outcome signal is the dial itself, so `request-failures`
 evicts instances that keep refusing *connections*; per-command outcomes feed the breaker
-above, not the picker. See `cloud/governance/README.md` §3.1.
+above, not the picker. `consistent_hash` and `zone-aware` need an input the application
+states per call — `chain.Options.HashKey` and `chain.Options.Zone`, bound with
+`chain.WithOptions` — but MongoDB's chain is picked at connection dial, where no caller
+options are read, so here they fall back: `consistent_hash` behaves as round-robin and
+`zone-aware` passes through to the base strategy. See `cloud/governance/README.md` §3.1.
 
 ### 3.3 Observability
 

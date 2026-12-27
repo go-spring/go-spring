@@ -101,7 +101,7 @@ gs.Run()
   └─ SIGTERM:随框架的 server 优雅排空
 ```
 
-注意构造形态:两参(`ctx *gs.ContextProvider`、`c Config`)经
+注意构造形态:两参(`ctx context.Context`、`c Config`)经 `gs.ContextArg()` 与
 `gs.IndexArg(1, gs.TagArg(...))` 绑定——零配置的 blank import 也能拿到默认值绑定。
 
 ### 2.2 一次请求,逐步走读

@@ -24,7 +24,7 @@ import (
 // The package's default [observe.Metrics] bean: an application that contributes
 // its own adapter takes precedence.
 func init() {
-	gs.Provide(observe.NewOTelMetrics).Condition(gs.OnMissingBean[observe.Metrics]()).Caller(1)
+	gs.Provide(observe.NewOTelMetrics).Condition(gs.OnMissingBean[observe.Metrics]())
 }
 
 // The inbound runtime bean: the process's inbound data-plane injection point.

@@ -67,7 +67,7 @@ func init() {
 			// "" → the single Driver bean (an error when more than one is
 			// registered — then name the one to use); set → that bean name, and
 			// naming a bean that does not exist fails loud.
-			r.Provide(newClient,
+			r.Provide(newClient, gs.IndexArg(0, gs.ContextArg()),
 				gs.IndexArg(1, gs.ValueArg(name)),
 				gs.IndexArg(2, gs.ValueArg(c)),
 				gs.IndexArg(3, gs.TagArg(c.Driver)),
@@ -108,8 +108,8 @@ func contactTarget(c Config) string {
 // the authorities it autowires, fails at construction. The ctor hands it to the
 // driver, which passes it to [NewClient] — so the client is assembled complete
 // in one step, with governance applied.
-func newClient(ctx *gs.ContextProvider, name string, c Config, d Driver, runtime *outbound.Runtime) (*Client, error) {
-	log.Debug(ctx.Context, log.TagAppDef, "creating cassandra client", func() []log.Field {
+func newClient(ctx context.Context, name string, c Config, d Driver, runtime *outbound.Runtime) (*Client, error) {
+	log.Debug(ctx, log.TagAppDef, "creating cassandra client", func() []log.Field {
 		fields := []log.Field{log.Strings("hosts", c.Hosts)}
 		if c.ServiceName != "" {
 			fields = append(fields, log.String("service_name", c.ServiceName))
@@ -126,11 +126,11 @@ func newClient(ctx *gs.ContextProvider, name string, c Config, d Driver, runtime
 	// mesh mode the sidecar owns discovery, so the service-name is the one
 	// ignored; that is the documented, shared-config case and stays quiet.)
 	if runtime.UsesDiscovery(c.ServiceName) && len(c.Hosts) > 0 {
-		log.Warn(ctx.Context, log.TagAppDef, "cassandra: hosts is ignored for an instance with a service-name: contact points are resolved via service discovery",
+		log.Warn(ctx, log.TagAppDef, "cassandra: hosts is ignored for an instance with a service-name: contact points are resolved via service discovery",
 			log.String("service_name", c.ServiceName))
 	}
 
-	client, err := d.CreateClient(ctx.Context, name, c, runtime)
+	client, err := d.CreateClient(ctx, name, c, runtime)
 	if err != nil {
 		return nil, err
 	}
@@ -143,13 +143,16 @@ func newClient(ctx *gs.ContextProvider, name string, c Config, d Driver, runtime
 	// Actuator indicator uses — which goes straight to the raw session on
 	// purpose: it is a connectivity check, not business traffic, so it must not
 	// open a span or spend limiter/breaker budget. A failure abandons the
-	// client, so release what was just applied. Off by default (c.Ping): a
-	// cluster that is not up yet must not block startup.
+	// client, so release what was just applied. The probe is opt-in (c.Ping):
+	// it adds an explicit HealthCheck bounded by PingTimeout on top of the
+	// session's own connect. gocql already dials and discovers the protocol
+	// in CreateSession, so an unreachable cluster fails or blocks construction
+	// even with Ping off.
 	if c.Ping {
-		pctx, cancel := context.WithTimeout(ctx.Context, c.PingTimeout)
+		pctx, cancel := context.WithTimeout(ctx, c.PingTimeout)
 		defer cancel()
 		if err := HealthCheck(pctx, client); err != nil {
-			log.Error(ctx.Context, log.TagAppDef, err, "cassandra: startup probe failed")
+			log.Error(ctx, log.TagAppDef, err, "cassandra: startup probe failed")
 			_ = client.Close()
 			return nil, errutil.Explain(err, "failed to reach cassandra %s", contactTarget(c))
 		}
@@ -158,6 +161,6 @@ func newClient(ctx *gs.ContextProvider, name string, c Config, d Driver, runtime
 	if c.ServiceName != "" {
 		logOpts = append(logOpts, log.String("service_name", c.ServiceName))
 	}
-	log.Info(ctx.Context, log.TagAppDef, "init cassandra client success", logOpts...)
+	log.Info(ctx, log.TagAppDef, "init cassandra client success", logOpts...)
 	return client, nil
 }

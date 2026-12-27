@@ -16,6 +16,7 @@
 package StarterOAuth2AuthorizationServer
 
 import (
+	"context"
 	"crypto/subtle"
 	"net/http"
 	"net/url"
@@ -24,7 +25,6 @@ import (
 
 	"github.com/golang-jwt/jwt/v5"
 	"go-spring.org/log"
-	"go-spring.org/spring/gs"
 	"go-spring.org/stdlib/httputil"
 )
 
@@ -52,7 +52,7 @@ type AuthServer struct {
 // NewAuthServer builds the authorization server, failing fast on an ambiguous
 // or unparsable signing key.
 func NewAuthServer(
-	ctx *gs.ContextProvider,
+	ctx context.Context,
 	c Config,
 	clients ClientRegistry,
 	store AuthorizationStore,
@@ -61,10 +61,10 @@ func NewAuthServer(
 ) (*AuthServer, error) {
 	sgn, err := newSigner(c)
 	if err != nil {
-		log.Error(ctx.Context, log.TagAppDef, err, "create signer failed")
+		log.Error(ctx, log.TagAppDef, err, "create signer failed")
 		return nil, err
 	}
-	log.Info(ctx.Context, log.TagAppDef, "create oauth2 authorization server success",
+	log.Info(ctx, log.TagAppDef, "create oauth2 authorization server success",
 		log.String("issuer", c.Issuer),
 		log.String("access_token_ttl", c.AccessTokenTTL.String()),
 		log.String("refresh_token_ttl", c.RefreshTokenTTL.String()))
@@ -561,7 +561,7 @@ func (s *AuthServer) issueTokens(
 // authenticateClient looks up and authenticates the calling client. When
 // allowPublic is false, public clients are rejected with 401 invalid_client.
 func (s *AuthServer) authenticateClient(w http.ResponseWriter, r *http.Request, allowPublic bool) (RegisteredClient, bool) {
-	clientID, secret, _ := clientCredentials(r)
+	clientID, secret := clientCredentials(r)
 	client, ok, err := s.clients.FindByID(r.Context(), clientID)
 	if err != nil {
 		tokenError(w, http.StatusInternalServerError, "server_error", "client lookup failed")
@@ -597,11 +597,11 @@ const (
 // clientCredentials extracts the client_id/secret from HTTP Basic auth, falling
 // back to the form body (client_id / client_secret) for public clients and
 // bodies that carry them inline.
-func clientCredentials(r *http.Request) (id, secret string, ok bool) {
-	if id, secret, ok = r.BasicAuth(); ok {
-		return id, secret, true
+func clientCredentials(r *http.Request) (id, secret string) {
+	if id, secret, ok := r.BasicAuth(); ok {
+		return id, secret
 	}
-	return r.PostForm.Get("client_id"), r.PostForm.Get("client_secret"), false
+	return r.PostForm.Get("client_id"), r.PostForm.Get("client_secret")
 }
 
 // grantedScopes parses a space-delimited scope request and rejects any scope

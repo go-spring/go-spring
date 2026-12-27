@@ -38,6 +38,7 @@ type recordingExec struct {
 	op     chain.Operation
 	reject error
 	ran    bool
+	closed bool
 }
 
 func (e *recordingExec) Execute(ctx context.Context, op chain.Operation, _ *chain.Recorder, fn chain.RoundFunc) error {
@@ -49,7 +50,7 @@ func (e *recordingExec) Execute(ctx context.Context, op chain.Operation, _ *chai
 	return fn(ctx, &chain.Round{})
 }
 
-func (e *recordingExec) Close() error { return nil }
+func (e *recordingExec) Close() error { e.closed = true; return nil }
 
 // TestGovernedPublisherRunsThroughExecutor proves a publish goes through the
 // connection's chain seam and declares the identity a governance rule matches
@@ -89,7 +90,7 @@ func TestGovernedPublisherRejectionSkipsPublish(t *testing.T) {
 type fakeTail struct {
 	ran      int
 	err      error
-	releases []bool
+	releases int
 }
 
 func (f *fakeTail) Publish(context.Context, *amqp.Channel, string, string, bool, bool, amqp.Publishing) error {
@@ -97,8 +98,8 @@ func (f *fakeTail) Publish(context.Context, *amqp.Channel, string, string, bool,
 	return f.err
 }
 
-func (f *fakeTail) Release(raw bool) error {
-	f.releases = append(f.releases, raw)
+func (f *fakeTail) Release() error {
+	f.releases++
 	return nil
 }
 
@@ -119,17 +120,18 @@ type releaseLayer struct {
 	called *bool
 }
 
-func (l releaseLayer) Release(raw bool) error {
+func (l releaseLayer) Release() error {
 	*l.called = true
-	return l.InnerPublisher.Release(raw)
+	return l.InnerPublisher.Release()
 }
 
 // TestCloseReleasesThroughChain pins that Publisher.Close is the chain head's
-// Release(true): a custom layer installed via SetPublishWrapper sees the
-// release and the raw tail receives releaseRaw=true.
+// Release(): a custom layer installed via SetPublishWrapper sees the release
+// and it reaches the raw tail.
 func TestCloseReleasesThroughChain(t *testing.T) {
 	tail := &fakeTail{}
-	p := &Publisher{chain: newGovernedPublisher(tail, nil, traffic.NewDefaultPropagator(traffic.DefaultBinding()), "")}
+	exec := &recordingExec{}
+	p := &Publisher{chain: newGovernedPublisher(tail, exec, traffic.NewDefaultPropagator(traffic.DefaultBinding()), "")}
 	called := false
 	p.SetPublishWrapper(func(head InnerPublisher) InnerPublisher {
 		return releaseLayer{InnerPublisher: head, called: &called}
@@ -141,8 +143,11 @@ func TestCloseReleasesThroughChain(t *testing.T) {
 	if !called {
 		t.Fatal("Close did not invoke the custom layer's Release")
 	}
-	if len(tail.releases) != 1 || !tail.releases[0] {
-		t.Fatalf("raw tail releases = %v, want [true]", tail.releases)
+	if tail.releases != 1 {
+		t.Fatalf("raw tail releases = %d, want 1", tail.releases)
+	}
+	if !exec.closed {
+		t.Fatal("Close did not close the executor")
 	}
 }
 

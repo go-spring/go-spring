@@ -90,21 +90,21 @@ type Job struct {
 	opts    []Option
 }
 
-// NewJob builds a [Job]. It returns an error on an empty name, a nil run
-// function or a nil trigger: each of those would otherwise become a job that
-// silently never fires. The options cover execution — [WithTimeout],
+// NewJob builds a [Job]. It panics on an empty name, a nil run function or a
+// nil trigger: each of those is a programming error that would otherwise become
+// a job silently never firing. The options cover execution — [WithTimeout],
 // [WithConcurrencyPolicy] — and the distributed lock ([WithLock]).
-func NewJob(name string, trigger Trigger, run func(ctx context.Context) error, opts ...Option) (*Job, error) {
+func NewJob(name string, trigger Trigger, run func(ctx context.Context) error, opts ...Option) *Job {
 	if name == "" {
-		return nil, errutil.Explain(nil, "scheduling: job name must not be empty")
+		panic(errutil.Explain(nil, "scheduling: job name must not be empty"))
 	}
 	if run == nil {
-		return nil, errutil.Explain(nil, "scheduling: job %q has a nil run function", name)
+		panic(errutil.Explain(nil, "scheduling: job %q has a nil run function", name))
 	}
 	if trigger == nil {
-		return nil, errutil.Explain(nil, "scheduling: job %q has no trigger; pass FixedRate, FixedDelay, After or ParseCron", name)
+		panic(errutil.Explain(nil, "scheduling: job %q has no trigger; pass FixedRate, FixedDelay, After or ParseCron", name))
 	}
-	return &Job{name: name, trigger: trigger, run: run, opts: opts}, nil
+	return &Job{name: name, trigger: trigger, run: run, opts: opts}
 }
 
 // Name returns the job's name: the scheduler's task name, and the default
@@ -550,9 +550,6 @@ func (t *task) dispatch(ctx context.Context, scheduled time.Time) {
 // Each run is attributed to the fire that scheduled it, so a queued fire reports
 // its own time rather than the one it waited behind.
 func (t *task) queueWorker(ctx context.Context, scheduled time.Time) {
-	// See loop: the job's name rides on the context.
-	ctx = log.WithFields(ctx, log.String("job", t.job.name))
-
 	for {
 		t.runOnce(ctx, scheduled)
 		t.mu.Lock()
@@ -566,7 +563,7 @@ func (t *task) queueWorker(ctx context.Context, scheduled time.Time) {
 			if ctx.Err() != nil {
 				t.running = false
 				t.mu.Unlock()
-				log.Debug(ctx, log.TagAppDef, "scheduler: queued fire dropped on stop", nil)
+				log.Debug(ctx, log.TagAppDef, "scheduler: queued fire dropped on stop")
 				return
 			}
 			t.mu.Unlock()
@@ -587,9 +584,6 @@ func (t *task) runOnce(parent context.Context, scheduled time.Time) {
 		ctx, cancel = context.WithTimeout(parent, t.opts.Timeout)
 		defer cancel()
 	}
-	// See loop: the job's name rides on the context. It survives the timeout
-	// above either way — the derive happens on whichever context won.
-	ctx = log.WithFields(ctx, log.String("job", t.job.name))
 
 	if t.opts.Locker != nil {
 		key := t.opts.LockKey

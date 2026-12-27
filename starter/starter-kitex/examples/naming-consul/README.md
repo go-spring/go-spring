@@ -107,3 +107,10 @@ succeed. Needs docker; skipped gracefully without it. Exit code 0 means pass.
   Consul shares the host's network namespace.
 - **The caller's view is cached.** Kitex refreshes a cached resolution about
   every 5s; a call in that window may still reach a just-stopped instance.
+- **One protobuf provider, two transports.** When the service is defined in
+  protobuf instead of Thrift, the same Kitex server speaks both KitexProtobuf
+  (Kitex's own payload over TTHeader, the default) and gRPC (protobuf over
+  HTTP/2) on one port: the server sniffs each connection and the caller picks
+  the wire protocol per call with `client.WithTransportProtocol`. Provider code
+  is the same — the Server bean still calls `NewInstance(config)` and
+  `RegisterService`.

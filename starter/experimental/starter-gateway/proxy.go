@@ -28,6 +28,7 @@ import (
 	"go-spring.org/cloud/governance/dataplane/outbound/loadbalance"
 	"go-spring.org/cloud/governance/dataplane/outbound/resilience"
 	balancer "go-spring.org/cloud/loadbalance"
+	"go-spring.org/cloud/traffic"
 	"go-spring.org/log"
 )
 
@@ -116,7 +117,7 @@ func (t *RouteTable) chainFor(routeID string, up *Upstream) (*loadbalance.Chain,
 	// disabled: both are governance decisions now (the rule matching
 	// "gateway:<route-id>"). Building the chain under that label is what
 	// registers it, so the selection in force applies from the first request.
-	chain, err := t.lbMgr.Chain(t.ctx, resolver, gatewayLabel(routeID))
+	chain, err := t.lbMgr.Chain(resolver, gatewayLabel(routeID))
 	if err != nil {
 		return nil, err
 	}
@@ -146,7 +147,11 @@ func (t *RouteTable) newProxyHandler(routeID string, up *Upstream, exec chain.Ex
 	}
 
 	base := http.DefaultTransport.(*http.Transport).Clone()
-	transport := resilience.NewRoundTripper(base, exec, service, nil)
+	var prop traffic.Propagator
+	if t.ctr != nil {
+		prop = t.ctr.Traffic
+	}
+	transport := resilience.NewRoundTripper(base, exec, service, prop, nil)
 
 	rp := &httputil.ReverseProxy{
 		Transport: transport,

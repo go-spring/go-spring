@@ -21,13 +21,13 @@
 package main
 
 import (
-	"context"
 	"fmt"
 	"os"
 	"syscall"
 	"time"
 
 	"go-spring.org/cloud/discovery"
+	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	_ "go-spring.org/starter-discovery-nacos"
 )
@@ -56,11 +56,7 @@ func main() {
 // passes. It exits the process itself: 0 through gs.Run's signal handler on
 // success, 1 directly on failure, so the exit code is the probe's verdict.
 func runTest(res *resolver) {
-	ctx := context.Background()
-	if res.Backend == nil {
-		fmt.Fprintln(os.Stderr, "MISSING_BACKEND")
-		os.Exit(1)
-	}
+	ctx := log.RootFields()
 	deadline := time.Now().Add(20 * time.Second)
 	for time.Now().Before(deadline) {
 		eps, err := res.Backend.Resolve(ctx, serviceName)

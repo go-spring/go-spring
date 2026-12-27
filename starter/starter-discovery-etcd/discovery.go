@@ -128,13 +128,13 @@ func (d *etcdDiscovery) Resolve(ctx context.Context, name string) ([]discovery.E
 	if !e.seeded {
 		eps, err := d.fetch(ctx, d.servicePrefix(name))
 		if err != nil {
-			d.obs.Synced(name, err)
+			d.obs.Synced(ctx, name, err)
 			return nil, errutil.Explain(err, "discovery-etcd: get %q failed", name)
 		}
 		e.eps, e.seeded = eps, true
 		// The seed is this service's first confirmed snapshot; reporting it
 		// starts the freshness clock before any watch event arrives.
-		d.obs.Synced(name, nil)
+		d.obs.Synced(ctx, name, nil)
 		go d.watchLoop(name, e)
 	}
 	eps := e.eps
@@ -161,7 +161,7 @@ func (d *etcdDiscovery) watchLoop(name string, e *serviceEntry) {
 			// failed: nothing to report and nothing to re-arm.
 			return
 		}
-		d.obs.Synced(name, err)
+		d.obs.Synced(d.bgCtx, name, err)
 		log.Error(d.bgCtx, starterTag, err, "discovery-etcd: watch ended; re-arming",
 			log.String("system", d.obs.System()),
 			log.String("center", d.obs.Center()),
@@ -192,7 +192,7 @@ func (d *etcdDiscovery) drainWatch(name string, e *serviceEntry, prefix string, 
 		eps, err := d.fetch(fetchCtx, prefix)
 		cancel()
 		if err != nil {
-			d.obs.Synced(name, err)
+			d.obs.Synced(fetchCtx, name, err)
 			log.Warn(fetchCtx, starterTag, "discovery-etcd: refresh failed (keeping stale snapshot)",
 				log.String("system", d.obs.System()),
 				log.String("center", d.obs.Center()),
@@ -206,7 +206,7 @@ func (d *etcdDiscovery) drainWatch(name string, e *serviceEntry, prefix string, 
 		e.mu.Lock()
 		e.eps = eps
 		e.mu.Unlock()
-		d.obs.Synced(name, nil)
+		d.obs.Synced(fetchCtx, name, nil)
 	}
 	return errWatchEnded
 }

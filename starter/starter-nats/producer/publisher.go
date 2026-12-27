@@ -28,7 +28,6 @@ import (
 	"go-spring.org/cloud/governance/dataplane/outbound/chain"
 	"go-spring.org/cloud/messaging"
 	"go-spring.org/cloud/traffic"
-	"go-spring.org/spring/gs"
 	"go-spring.org/starter-nats/common"
 	"go.opentelemetry.io/otel/trace"
 )
@@ -63,14 +62,14 @@ func (p *Publisher) SetPublishWrapper(wrap func(InnerPublisher) InnerPublisher) 
 
 // newPublisher dials one outbound connection via the optional Driver bean and
 // applies the opt-in startup connectivity check.
-func newPublisher(ctx *gs.ContextProvider, name string, c PublisherConfig, d Driver,
+func newPublisher(ctx context.Context, name string, c PublisherConfig, d Driver,
 	runtime *outbound.Runtime) (*Publisher, error) {
 
-	raw, err := d.CreateProducerConn(ctx.Context, name, c, runtime)
+	raw, err := d.CreateProducerConn(ctx, name, c, runtime)
 	if err != nil {
 		return nil, err
 	}
-	if err := common.CheckStartupConnectivity(ctx.Context, name, raw, c.ConnConfig); err != nil {
+	if err := common.CheckStartupConnectivity(ctx, name, raw, c.ConnConfig); err != nil {
 		return nil, err
 	}
 	// The publish chain is attached HERE, at the direction bean, so the
@@ -79,7 +78,7 @@ func newPublisher(ctx *gs.ContextProvider, name string, c PublisherConfig, d Dri
 	prop := runtime.Traffic
 	serviceLabel := common.ServiceLabel(c.URL)
 	p := &Publisher{conn: raw, chain: newGovernedConn(newRawConn(raw),
-		runtime.ExecutorFor("nats", serviceLabel, nil, c.Governance), prop, serviceLabel)}
+		runtime.ExecutorFor(common.System, serviceLabel, nil, c.Governance), prop, serviceLabel)}
 	p.publish = messaging.PublishChain(p.send, messaging.EnsureID, messaging.LoadTest(prop))
 	return p, nil
 }
@@ -101,10 +100,10 @@ func (p *Publisher) Publish(ctx context.Context, topic string, msg *messaging.Me
 // connection. It is the capability the instance's health indicator probes.
 func (p *Publisher) Ping(ctx context.Context) error { return common.Ping(ctx, p.conn) }
 
-// Close tears the publish chain down — the head's Release(true): the executor
+// Close tears the publish chain down — the head's Release(): the executor
 // goes, then the connection drains, letting in-flight subscriptions finish
 // before the underlying socket is closed. It is the gs destroy method.
-func (p *Publisher) Close() error { return p.chain.Release(true) }
+func (p *Publisher) Close() error { return p.chain.Release() }
 
 // --- The publish chain ---
 //
@@ -127,14 +126,13 @@ func (p *Publisher) Close() error { return p.chain.Release(true) }
 // executor still protects every call.
 //
 // Release follows the chain protocol: every layer takes away its OWN resources
-// and passes the flag to the layer under it; [Publisher.Close] is the head's
-// Release(true).
+// and tears down the layer under it; [Publisher.Close] is the head's Release().
 type InnerPublisher interface {
 	// Publish publishes msg to topic.
 	Publish(ctx context.Context, topic string, msg *messaging.Message) error
-	// Release releases the layer's own resources, then hands releaseRaw to
-	// the layer under it.
-	Release(releaseRaw bool) error
+	// Release releases this layer's own resources, then tears down the layer under
+	// it.
+	Release() error
 }
 
 // rawConn is the adapter layer at the tail: it encodes the envelope into a
@@ -155,13 +153,9 @@ func (r *rawConn) Publish(ctx context.Context, topic string, msg *messaging.Mess
 	return r.conn.PublishMsg(nm)
 }
 
-// Release drains the connection — with releaseRaw only: draining lets in-flight
-// subscriptions finish before the underlying socket closes, which only the
-// full teardown wants.
-func (r *rawConn) Release(releaseRaw bool) error {
-	if !releaseRaw {
-		return nil
-	}
+// Release drains the connection, letting in-flight subscriptions finish before
+// the underlying socket closes.
+func (r *rawConn) Release() error {
 	return r.conn.Drain()
 }
 
@@ -196,6 +190,12 @@ func (g *governedConn) Publish(ctx context.Context, topic string, msg *messaging
 	return err
 }
 
-// Release hands releaseRaw to the layer under it — this layer holds no
-// resource.
-func (g *governedConn) Release(releaseRaw bool) error { return g.next.Release(releaseRaw) }
+// Release tears down the layer under it, then closes the executor this layer
+// owns.
+func (g *governedConn) Release() error {
+	err := g.next.Release()
+	if g.exec != nil {
+		_ = g.exec.Close()
+	}
+	return err
+}

@@ -38,6 +38,20 @@ Declare the import in your configuration file using the provider syntax
 spring.config.import=optional:consul:127.0.0.1:8500/gs-config-demo?format=properties
 ```
 
+The full shared `Settings` block (address, `tls.*`, `namespace`,
+`ping`/`ping-timeout`, ...) binds flat from the fixed `spring.config.consul.*`
+properties; when that block is present the import URL carries only the KV path:
+
+```properties
+spring.config.consul.address=10.0.0.1:8500
+spring.config.consul.tls.enabled=true
+spring.config.consul.tls.ca-file=/etc/certs/ca.pem
+spring.config.import=optional:consul:gs-config-demo?format=properties
+```
+
+Explicit query values (e.g. `datacenter`) still override the bound field for that
+import. There is one connection block per backend kind.
+
 Query parameters:
 
 | Key          | Default                        | Description                                           |

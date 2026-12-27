@@ -25,7 +25,6 @@ import (
 
 	dubbo "dubbo.apache.org/dubbo-go/v3"
 	"go-spring.org/cloud/governance/dataplane/inbound"
-	"go-spring.org/spring/gs"
 	"go-spring.org/stdlib/testing/assert"
 )
 
@@ -94,7 +93,7 @@ func TestNewServer(t *testing.T) {
 		gotName, gotAddr = name, config.Addr
 		return &Instance{}, nil
 	})
-	got, err := newServer(&gs.ContextProvider{Context: context.Background()}, "api", ServerConfig{Addr: "127.0.0.1:8000", Protocol: "tri"}, bean, nil)
+	got, err := newServer(context.Background(), "api", ServerConfig{Addr: "127.0.0.1:8000", Protocol: "tri"}, bean, nil)
 	assert.That(t, err).Nil()
 	starter, ok := got.(*ServerStarter)
 	assert.That(t, ok).True()
@@ -106,13 +105,13 @@ func TestNewServer(t *testing.T) {
 	nilBean := serverFunc(func(_ context.Context, _ string, _ ServerConfig, _ *inbound.Runtime) (*Instance, error) {
 		return nil, nil
 	})
-	_, err = newServer(&gs.ContextProvider{Context: context.Background()}, "api", ServerConfig{}, nilBean, nil)
+	_, err = newServer(context.Background(), "api", ServerConfig{}, nilBean, nil)
 	assert.Error(t, err).Matches("nil instance")
 
 	failingBean := serverFunc(func(_ context.Context, _ string, _ ServerConfig, _ *inbound.Runtime) (*Instance, error) {
 		return nil, errors.New("boom")
 	})
-	_, err = newServer(&gs.ContextProvider{Context: context.Background()}, "api", ServerConfig{}, failingBean, nil)
+	_, err = newServer(context.Background(), "api", ServerConfig{}, failingBean, nil)
 	assert.Error(t, err).Matches("boom")
 }
 

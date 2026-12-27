@@ -84,7 +84,10 @@ func (s *OrderService) Place(ctx context.Context, id string) (transaction.Result
 
 ```go
 func RegisterOrder(reg *transaction.StepRegistry) {
-    reg.Register("OrderService.Place", deductInventory, chargePayment, publishEvent)
+    reg.Register("OrderService.Place",
+        transaction.Step{Name: "deduct-inventory", Action: deductInventory, Compensate: restoreInventory},
+        transaction.Step{Name: "charge-payment", Action: chargePayment, Compensate: refundPayment},
+    )
 }
 
 place := transaction.GlobalTransactional(coord, reg)
@@ -137,5 +140,5 @@ Apache 2.0。见 [LICENSE](../../../LICENSE)。
   抖动而让整个操作失败只会更糟。
 * **`Compensate` 为 nil 即 `CompensationFailed`，而非静默跳过。** 不可逆 Step 是应用
   必须显式自担的决策。
-* **重试归共享 resilience `default` driver。** `RetryPolicy` 即
-  `resilience.Policy`，重试行为与调优在 resilience 配置里，而非私有重试循环。
+* **重试使用步骤的 `Retry` 字段。** `Retry` 即 `resilience.Retry`，coordinator
+  通过每阶段的 resilience executor 执行其声明的重试计划。

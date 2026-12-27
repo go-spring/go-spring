@@ -25,8 +25,8 @@
 //   - wire vocabulary (propagate.go): luohua's own load-test header and its
 //     named business headers, carried by a propagator registered into
 //     starter-otel/trace (the G1/G2 seams);
-//   - log fields (observability.go): the context fields luohua prints on every
-//     log event.
+//   - span attributes (observability.go): the context fields luohua attaches
+//     to every span.
 //
 // Standard components + company customization point is the governing rule:
 // for every default luohua provides there is an explicit seam (a config key, a
@@ -65,6 +65,103 @@ func init() {
 		log.Info(ctx, tagAppLuohua, "luohua baseline armed")
 		return apply(r, c)
 	})
+
+	// The capability registrations below are the umbrella's per-capability seams.
+	// Each lives in its own file for the implementation, but its registration is
+	// collected here so this file is the single place that shows what the starter
+	// contributes to the container.
+
+	// identity registers the SSO token validator default (step-aside via OnMissingBean).
+	// Armed by any spring.luohua.identity.* key; the secret is required, so a
+	// half-configured identity fails startup loudly instead of silently issuing
+	// nothing.
+	gs.Module(gs.OnProperty("spring.luohua.identity"), func(ctx context.Context, r gs.BeanProvider, p flatten.Storage) error {
+		if off, err := disabled(p); err != nil {
+			return err
+		} else if off {
+			return nil // whole baseline off; do not assemble the keyed bean capability
+		}
+		var c IdentityConfig
+		if err := conf.Bind(p, &c, "${spring.luohua.identity:=}"); err != nil {
+			return err
+		}
+		sso := NewLuohuaSSO(c.Secret, c.Issuer)
+		// This is a default: when an application provides its own
+		// security.TokenValidator (e.g. a JWT/OIDC verifier), OnMissingBean steps
+		// luohua's LuohuaSSO aside rather than competing — the same step-aside the
+		// i18n default performs. Without it two TokenValidator beans make the
+		// container's single-value autowire ambiguous and startup fails.
+		r.Provide(func() *LuohuaSSO { return sso }).
+			Name("luohua.identity").
+			Condition(gs.OnMissingBean[security.TokenValidator]()).
+			As[security.TokenValidator]()
+		return nil
+	})
+
+	// i18n registers the message catalog default (step-aside via OnMissingBean).
+	// Armed by any spring.luohua.i18n.* key. The catalog is a default: if the
+	// application registers its own i18n.MessageSource, OnMissingBean steps
+	// luohua's aside rather than competing.
+	gs.Module(gs.OnProperty("spring.luohua.i18n"), func(ctx context.Context, r gs.BeanProvider, p flatten.Storage) error {
+		if off, err := disabled(p); err != nil {
+			return err
+		} else if off {
+			return nil // whole baseline off; do not assemble the keyed bean capability
+		}
+		var c I18nConfig
+		if err := conf.Bind(p, &c, "${spring.luohua.i18n:=}"); err != nil {
+			return err
+		}
+		r.Provide(func() *i18n.MapSource { return luohuaCatalog(c.DefaultLocale) }).
+			Name("luohua.i18n").
+			Condition(gs.OnMissingBean[i18n.MessageSource]()).
+			As[i18n.MessageSource]()
+		return nil
+	})
+
+	// loadbalance contributes the company balancer as a Factory bean.
+	// The factory bean is the whole extension: the loadbalance manager collects
+	// it with the built-in factory, and the name it exports is what a selection
+	// rule cites.
+	gs.Provide(func() loadbalance.Provider {
+		return luohuaLoadBalancerProvider{}
+	}).Name(luohuaStrategy)
+
+	// lock registers the locker default (step-aside via OnMissingBean).
+	// Armed by spring.luohua.lock=true (OnProperty is a prefix check), gated by
+	// the master Enabled. The default rides the same OnMissingBean step-aside as
+	// identity/i18n: consumers autowire lock.Locker and get luohua's baseline
+	// only while no backend starter provides its own bean.
+	gs.Module(gs.OnProperty("spring.luohua.lock"), func(ctx context.Context, r gs.BeanProvider, p flatten.Storage) error {
+		if off, err := disabled(p); err != nil {
+			return err
+		} else if off {
+			return nil // whole baseline off; do not assemble the keyed bean capability
+		}
+		r.Provide(lockDefault).
+			Name("luohua.lock").
+			Condition(gs.OnMissingBean[lock.Locker]()).
+			As[lock.Locker]()
+		return nil
+	})
+
+	// memory_cache registers the in-process cache as a *cache.Cache bean under
+	// the company-wide name "luohua" — autowire it as `cache.Cache` with tag
+	// "luohua". Un-injected, the bean never instantiates, so no config gate is
+	// needed.
+	gs.Provide(func(obs cache.Observer) (*cache.Cache, error) {
+		return cache.New(&byteCache{m: make(map[string]luohuaValue)}, cache.WithObserver(obs))
+	}).Name("luohua")
+
+	// propagate registers luohua's wire vocabulary into the otel trace propagator.
+	trace.RegisterPropagator(propagatorName, luohuaPropagator{})
+
+	// redigo registers the luohua pool-assembly driver for the redis starter.
+	gs.Provide(func(c RedisConfig) StarterRedigo.Driver {
+		return RedisDriver{tag: c.Tag}
+	}, gs.TagArg("${spring.luohua.redis}")).
+		Name(redigoDriverName).
+		Condition(gs.OnProperty("spring.luohua.redis"), gs.Not(gs.OnProperty("spring.luohua.enabled").HavingValue("false")))
 }
 
 // tagAppLuohua is the static log tag luohua stamps on its own startup lines. A
@@ -104,7 +201,7 @@ func apply(r gs.BeanProvider, c Config) error {
 		return err
 	}
 	if p != nil {
-		r.Provide(func() traffic.Propagator { return p }).Name("luohua.propagate").Caller(1)
+		r.Provide(func() traffic.Propagator { return p }).Name("luohua.propagate")
 	}
 	if err := applyPropagate(c.Propagate); err != nil {
 		return err
@@ -112,117 +209,8 @@ func apply(r gs.BeanProvider, c Config) error {
 	return applyObservability(c.Observability)
 }
 
-// The capability registrations below are the umbrella's per-capability seams.
-// Each lives in its own file for the implementation, but its registration is
-// collected here so this file is the single place that shows what the starter
-// contributes to the container.
-
-// identity registers the SSO token validator default (step-aside via OnMissingBean).
-func init() {
-	// Armed by any spring.luohua.identity.* key; the secret is required, so a
-	// half-configured identity fails startup loudly instead of silently issuing
-	// nothing.
-	gs.Module(gs.OnProperty("spring.luohua.identity"), func(ctx context.Context, r gs.BeanProvider, p flatten.Storage) error {
-		if off, err := disabled(p); err != nil {
-			return err
-		} else if off {
-			return nil // whole baseline off; do not assemble the keyed bean capability
-		}
-		var c IdentityConfig
-		if err := conf.Bind(p, &c, "${spring.luohua.identity:=}"); err != nil {
-			return err
-		}
-		sso := NewLuohuaSSO(c.Secret, c.Issuer)
-		// This is a default: when an application provides its own
-		// security.TokenValidator (e.g. a JWT/OIDC verifier), OnMissingBean steps
-		// luohua's LuohuaSSO aside rather than competing — the same step-aside the
-		// i18n default performs. Without it two TokenValidator beans make the
-		// container's single-value autowire ambiguous and startup fails.
-		r.Provide(func() *LuohuaSSO { return sso }).
-			Name("luohua.identity").
-			Condition(gs.OnMissingBean[security.TokenValidator]()).
-			As[security.TokenValidator]().Caller(1)
-		return nil
-	})
-}
-
-// i18n registers the message catalog default (step-aside via OnMissingBean).
-func init() {
-	// Armed by any spring.luohua.i18n.* key. The catalog is a default: if the
-	// application registers its own i18n.MessageSource, OnMissingBean steps
-	// luohua's aside rather than competing.
-	gs.Module(gs.OnProperty("spring.luohua.i18n"), func(ctx context.Context, r gs.BeanProvider, p flatten.Storage) error {
-		if off, err := disabled(p); err != nil {
-			return err
-		} else if off {
-			return nil // whole baseline off; do not assemble the keyed bean capability
-		}
-		var c I18nConfig
-		if err := conf.Bind(p, &c, "${spring.luohua.i18n:=}"); err != nil {
-			return err
-		}
-		r.Provide(func() *i18n.MapSource { return luohuaCatalog(c.DefaultLocale) }).
-			Name("luohua.i18n").
-			Condition(gs.OnMissingBean[i18n.MessageSource]()).
-			As[i18n.MessageSource]().Caller(1)
-		return nil
-	})
-}
-
-// loadbalance contributes the company balancer as a Factory bean.
-func init() {
-	// The factory bean is the whole extension: the loadbalance manager collects
-	// it with the built-in factory, and the name it exports is what a selection
-	// rule cites.
-	gs.Provide(func() loadbalance.Provider {
-		return luohuaLoadBalancerProvider{}
-	}).Name(luohuaStrategy).Caller(1)
-}
-
-// lock registers the locker default (step-aside via OnMissingBean).
-func init() {
-	// Armed by spring.luohua.lock=true (OnProperty is a prefix check), gated by
-	// the master Enabled. The default rides the same OnMissingBean step-aside as
-	// identity/i18n: consumers autowire lock.Locker and get luohua's baseline
-	// only while no backend starter provides its own bean.
-	gs.Module(gs.OnProperty("spring.luohua.lock"), func(ctx context.Context, r gs.BeanProvider, p flatten.Storage) error {
-		if off, err := disabled(p); err != nil {
-			return err
-		} else if off {
-			return nil // whole baseline off; do not assemble the keyed bean capability
-		}
-		r.Provide(lockDefault).
-			Name("luohua.lock").
-			Condition(gs.OnMissingBean[lock.Locker]()).
-			As[lock.Locker]().Caller(1)
-		return nil
-	})
-}
-
-// memory_cache registers the in-process cache under the luohua driver name.
-func init() {
-	gs.Provide(func(obs cache.Observer) (*cache.Cache, error) {
-		return cache.New(&byteCache{m: make(map[string]luohuaValue)}, cache.WithObserver(obs))
-	}).Name("luohua")
-}
-
-// propagate registers luohua's wire vocabulary into the otel trace propagator.
-func init() {
-	trace.RegisterPropagator(propagatorName, luohuaPropagator{})
-}
-
 // redigoDriverName is the bean name of luohua's redigo Driver. starter-redigo
 // registers its bundled DefaultDriver unconditionally and displaces nothing:
 // a pool opts into luohua's assembly by naming this bean in its entry's
 // ${driver} key (spring.redis.<name>.driver=luohua:redis).
 const redigoDriverName = "luohua:redis"
-
-// redigo registers the luohua pool-assembly driver for the redis starter.
-func init() {
-	gs.Provide(func(c RedisConfig) StarterRedigo.Driver {
-		return RedisDriver{tag: c.Tag}
-	}, gs.TagArg("${spring.luohua.redis}")).
-		Name(redigoDriverName).
-		Condition(gs.OnProperty("spring.luohua.redis"), gs.Not(gs.OnProperty("spring.luohua.enabled").HavingValue("false"))).
-		Caller(1)
-}

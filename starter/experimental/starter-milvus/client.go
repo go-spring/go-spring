@@ -51,9 +51,6 @@ type Client struct {
 	// this is the only way to keep a probe road that never enters the guard.
 	raw client.Client
 
-	// cfg is the connection config, retained for the resilience service label.
-	cfg Config
-
 	// slot is the per-RPC guard every connection consults; the call chain (and
 	// the executor it owns) lives on it.
 	slot *guardSlot
@@ -122,7 +119,7 @@ func NewClient(ctx context.Context, cfg Config, runtime *outbound.Runtime) (*Cli
 	service := label.ServiceLabel("milvus", cfg.Addr)
 	exec := runtime.ExecutorFor("milvus", service, nil, cfg.TimeoutRetry)
 	slot.apply(NewGuardCall(NewRawCall(), exec, service), runtime.Traffic)
-	return &Client{Client: cl, raw: probe, cfg: cfg, slot: slot}, nil
+	return &Client{Client: cl, raw: probe, slot: slot}, nil
 }
 
 // Destroy releases the resilience executor (if governance was applied) and
@@ -130,7 +127,7 @@ func NewClient(ctx context.Context, cfg Config, runtime *outbound.Runtime) (*Cli
 // method.
 func (o *Client) Destroy() error {
 	if c, _ := o.slot.load(); c != nil {
-		_ = c.Release(true)
+		_ = c.Release()
 	}
 	err := o.Close()
 	if perr := o.raw.Close(); err == nil {

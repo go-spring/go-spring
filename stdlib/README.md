@@ -39,7 +39,7 @@ making everyday Go development more convenient and enjoyable.
 |--------|-------------|
 | [jsonflow](./jsonflow/) | JSON streaming processing toolkit |
 | [flatten](./flatten/) | Flatten nested data structures into flat key paths |
-| [patchutil](./patchutil/) | Patch processing utilities |
+| [patchutil](./patchutil/) | Unsafe helper to assign unexported struct fields (controlled internal tooling only) |
 
 ### Collections & Generics
 
@@ -57,7 +57,7 @@ making everyday Go development more convenient and enjoyable.
 | [errutil](./errutil/) | Error handling utilities: error wrapping, stack trace capture, constructor preconditions |
 | [ctxcache](./ctxcache/) | Context-based request-scoped caching utilities |
 | [fileutil](./fileutil/) | File system utilities |
-| [funcutil](./funcutil/) | Function utilities: lazy evaluation, partial application and more |
+| [funcutil](./funcutil/) | Function name and source location helpers |
 
 ### Messages & Validation
 
@@ -75,7 +75,7 @@ making everyday Go development more convenient and enjoyable.
 | [md5util](./md5util/) | MD5 hashing convenience utilities |
 | [mathutil](./mathutil/) | Math and numeric utilities, including overflow-safe arithmetic |
 | [bufutil](./bufutil/) | Bounded buffers for side-channel copying that never backpressure the primary flow |
-| [typeutil](./typeutil/) | Type reflection and conversion utilities |
+| [typeutil](./typeutil/) | Reflect-based type predicates for the container and binding code |
 
 ### Testing
 

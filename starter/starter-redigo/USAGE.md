@@ -165,7 +165,7 @@ import starter-redigo
   └─ gs.Module(OnProperty("spring.redis")) fires when any spring.redis.* key exists
         └─ conf.BindByBackend("${spring.redis}", "redigo") → one Config per backend=redigo <name>
               ├─ Provide(newClient).Name(<name>).Destroy((*gredis.Client).Close)
-              │    ctor args: ContextProvider, Config (IndexArg 1)
+              │    ctor args: ContextArg(), Config (IndexArg 1)
               └─ if health → Provide health.Indicator named "redigo:<name>"
 
 gs.Run()
@@ -272,7 +272,7 @@ All keys live under `spring.redis.<name>.`.
 | `max-idle` | int | 5 | MaxIdle. | Higher than pool-size is pointless. |
 | `conn-max-lifetime` | duration | 2m | MaxConnLifetime; short values smooth discovery traffic switching. | Very large + discovery → stale endpoints linger. |
 | `tls.*` | group | off | Client TLS; keys mirror starter-redigo. | Partial → tls.Build boot error. |
-| `ping` | bool | false | Opt-in boot probe: ONE PING through the full chain [gredis.NewHealth]. ⚠ Off by default — the pool is lazy, so a bad address surfaces only on first command. | Expecting fail-fast without setting it → boot "succeeds", first request fails. |
+| `ping` | bool | false | Opt-in boot probe: ONE PING through the same probe road as the health.Indicator. ⚠ Off by default — the pool is lazy, so a bad address surfaces only on first command. | Expecting fail-fast without setting it → boot "succeeds", first request fails. |
 | `health` | bool | true | Registers `redigo:<name>` indicator; false keeps the pool out of aggregate health. | false → readiness silently excludes this pool. |
 
 > Connect, read and write bounds belong to governance (`timeout` / `connect-timeout` on the instance), not to pool knobs. `connect-timeout` covers the WHOLE establishment — pool wait, TCP dial, TLS handshake and the AUTH/SELECT session init — because that is what "getting a usable connection" means; the driver keeps only transport-side floors (3s read/write), which a governed deadline overrides.

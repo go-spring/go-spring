@@ -1,7 +1,7 @@
 # at
 [English](README.md) | [中文](README_CN.md)
 
-`at` 是 AT(Automatic Transaction)的零依赖抽象——Go 惯用法版 Seata AT。与
+`at` 是 AT(Automatic Transaction)抽象——Go 惯用法版 Seata AT。与
 Saga / TCC 不同,业务只写正向 SQL;资源侧 interceptor 为每条语句抓 before-
 image,回滚时自动按镜像还原行。
 
@@ -13,8 +13,8 @@ image,回滚时自动按镜像还原行。
   (见 `starter-transaction-at-gorm`)。
 - `GlobalLock` 接口 + 内建 `MemoryGlobalLock` 提供写-写隔离(冲突返
   `ErrLockConflict`);分布式部署换共享后端。
-- `Observer` 缝隙接 otel(nil 关掉观测)。
-- `RetryPolicy = resilience.Policy` 别名,用于二阶段重试。
+- 每个 branch phase 一个标准 OTel span(经父包的 span helper)。
+- `Retry = resilience.Retry` 别名,用于二阶段重试。
 - `GlobalAT(coord)` aspect——AT 版 `@GlobalTransactional`;无需 per-method
   注册表。
 

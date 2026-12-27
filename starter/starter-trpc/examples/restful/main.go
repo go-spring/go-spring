@@ -51,7 +51,7 @@ func init() {
 // apiServer registers this example's services on a server built by NewInstance.
 type apiServer struct{}
 
-func (apiServer) Build(ctx context.Context, name string, config StarterTRPC.Config, runtime *inbound.Runtime) (*StarterTRPC.Instance, error) {
+func (apiServer) Build(ctx context.Context, name string, config StarterTRPC.Config, _ *inbound.Runtime) (*StarterTRPC.Instance, error) {
 	s, err := StarterTRPC.NewInstance()
 	if err != nil {
 		return nil, err
@@ -124,11 +124,11 @@ func runTest(ctx context.Context) {
 
 	// Generic HTTP RPC: the same stubs over HTTP. The URL is the service and
 	// method name, and the body is the protobuf message as JSON.
-	resp := post("http://"+httpAddr+"/trpc.helloworld.rest.Greeter/Hello", `{"name":"HTTP RPC"}`)
+	resp := smoke.Post("http://"+httpAddr+"/trpc.helloworld.rest.Greeter/Hello", "application/json", `{"name":"HTTP RPC"}`)
 	check("HTTP RPC", resp, 200, `{"greeting":"Hello, HTTP RPC!"}`)
 
 	// RESTful: the HttpRule in greet.proto maps HTTP onto the message.
-	resp = post("http://"+restAddr+"/v1/hello", `{"name":"REST body"}`)
+	resp = smoke.Post("http://"+restAddr+"/v1/hello", "application/json", `{"name":"REST body"}`)
 	check("RESTful, body", resp, 200, `{"greeting":"Hello, REST body!"}`)
 
 	resp = smoke.Get("http://" + restAddr + "/v1/hello/REST%20path")
@@ -136,7 +136,7 @@ func runTest(ctx context.Context) {
 
 	// Path, body and query string in one request; the handler's 201 comes back
 	// as the HTTP status.
-	resp = post("http://"+restAddr+"/v1/users/Ada/greetings?style=loud", `"hi"`)
+	resp = smoke.Post("http://"+restAddr+"/v1/users/Ada/greetings?style=loud", "application/json", `"hi"`)
 	check("RESTful, path+body+query", resp, 201, `{"greeting":"HI, Ada!"}`)
 
 	// A business error code, as each protocol carries it. errs.New puts it in
@@ -149,7 +149,7 @@ func runTest(ctx context.Context) {
 	}
 	fmt.Println("trpc protocol, Fail: code", errs.Code(err))
 
-	resp = post("http://"+httpAddr+"/trpc.helloworld.rest.Greeter/Fail", `{"name":"http"}`)
+	resp = smoke.Post("http://"+httpAddr+"/trpc.helloworld.rest.Greeter/Fail", "application/json", `{"name":"http"}`)
 	if resp.Status != 200 || resp.Body != "" || resp.Header.Get("Trpc-Func-Ret") != "12001" {
 		smoke.Fail("HTTP RPC, Fail: got status %d, Trpc-Func-Ret %q, body %q", resp.Status, resp.Header.Get("Trpc-Func-Ret"), resp.Body)
 	}
@@ -169,11 +169,6 @@ func runTest(ctx context.Context) {
 	// Standard HTTP: a handler written exactly as with net/http.
 	resp = smoke.Get("http://" + stdAddr + "/healthz")
 	check("standard HTTP", resp, 200, "ok")
-}
-
-// post sends a JSON body to url.
-func post(url, body string) smoke.Resp {
-	return smoke.Post(url, "application/json", body)
 }
 
 // hello calls Hello over the tRPC protocol, retrying until the server

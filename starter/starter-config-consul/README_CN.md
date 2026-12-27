@@ -36,6 +36,18 @@ import _ "go-spring.org/starter-config-consul"
 spring.config.import=optional:consul:127.0.0.1:8500/gs-config-demo?format=properties
 ```
 
+完整的共享 `Settings`（地址、`tls.*`、`namespace`、`ping`/`ping-timeout` 等）从固定的
+`spring.config.consul.*` 属性平铺绑定；存在该块时 import URL 只写 KV 路径：
+
+```properties
+spring.config.consul.address=10.0.0.1:8500
+spring.config.consul.tls.enabled=true
+spring.config.consul.tls.ca-file=/etc/certs/ca.pem
+spring.config.import=optional:consul:gs-config-demo?format=properties
+```
+
+该条 import 的显式查询参数（如 `datacenter`）仍会覆盖绑定的字段；每种后端只有一套连接配置。
+
 查询参数：
 
 | 参数         | 默认值                          | 说明                                                  |

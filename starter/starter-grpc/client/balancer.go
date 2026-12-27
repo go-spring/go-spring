@@ -133,7 +133,7 @@ func newConnState(label string, mgr *loadbalance.Manager) (*connState, error) {
 		}
 		return nil, nil
 	}
-	chain, err := mgr.Chain(log.RootFields(), src, label)
+	chain, err := mgr.Chain(src, label)
 	if err != nil {
 		return nil, err
 	}
@@ -335,9 +335,8 @@ func (p *gsPicker) Pick(info balancer.PickInfo) (balancer.PickResult, error) {
 // outside the container is simply one whose builder was given a directory
 // explicitly).
 type resolverBuilder struct {
-	dir  *discovery.Manager
-	sel  *connState
-	poll time.Duration
+	dir *discovery.Manager
+	sel *connState
 }
 
 func (resolverBuilder) Scheme() string { return Scheme }
@@ -355,11 +354,7 @@ func (b resolverBuilder) Build(target resolver.Target, cc resolver.ClientConn, _
 	}
 
 	ctx, cancel := context.WithCancel(log.RootFields())
-	poll := b.poll
-	if poll <= 0 {
-		poll = defaultPollInterval
-	}
-	r := &discoveryResolver{cc: cc, discovery: d, sel: b.sel, poll: poll, backend: backend, serviceName: service, ctx: ctx, cancel: cancel}
+	r := &discoveryResolver{cc: cc, discovery: d, sel: b.sel, poll: defaultPollInterval, backend: backend, serviceName: service, ctx: ctx, cancel: cancel}
 
 	// Seed the client with an initial snapshot before starting the poll loop so
 	// the first RPC does not race an empty address list.
@@ -438,8 +433,8 @@ func epsKey(eps []discovery.Endpoint) string {
 	return b.String()
 }
 
-// ResolveNow is a no-op: the background watch already keeps the address set
-// current, so there is nothing extra to trigger on demand.
+// ResolveNow is a no-op: the background poll loop already keeps the address
+// set current, so there is nothing extra to trigger on demand.
 func (r *discoveryResolver) ResolveNow(resolver.ResolveNowOptions) {}
 
 func (r *discoveryResolver) Close() {

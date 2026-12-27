@@ -22,7 +22,7 @@ type GozeroOrderController struct {
 // CreateOrder converts the go-zero request into an application DTO, delegates
 // to OrderService, and maps the result back to the go-zero response envelope.
 func (c *GozeroOrderController) CreateOrder(ctx context.Context, req *types.CreateOrderReq) (*types.OrderResp, error) {
-	o, err := c.OrderService.CreateOrder(converter.FromGozeroCreateOrderReq(req))
+	o, err := c.OrderService.CreateOrder(ctx, converter.FromGozeroCreateOrderReq(req))
 	if err != nil {
 		return &types.OrderResp{Code: 1, Message: err.Error()}, nil
 	}
@@ -31,7 +31,7 @@ func (c *GozeroOrderController) CreateOrder(ctx context.Context, req *types.Crea
 
 // PayOrder delegates the payment request for an order.
 func (c *GozeroOrderController) PayOrder(ctx context.Context, req *types.PayOrderReq) (*types.OrderResp, error) {
-	o, err := c.OrderService.PayOrder(req.Id)
+	o, err := c.OrderService.PayOrder(ctx, req.Id)
 	if err != nil {
 		return &types.OrderResp{Code: 1, Message: err.Error()}, nil
 	}
@@ -40,7 +40,7 @@ func (c *GozeroOrderController) PayOrder(ctx context.Context, req *types.PayOrde
 
 // ShipOrder delegates the shipment request for an order.
 func (c *GozeroOrderController) ShipOrder(ctx context.Context, req *types.ShipOrderReq) (*types.OrderResp, error) {
-	o, err := c.OrderService.ShipOrder(req.Id)
+	o, err := c.OrderService.ShipOrder(ctx, req.Id)
 	if err != nil {
 		return &types.OrderResp{Code: 1, Message: err.Error()}, nil
 	}

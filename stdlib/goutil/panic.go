@@ -19,6 +19,7 @@ package goutil
 import (
 	"context"
 	"fmt"
+	"reflect"
 	"runtime/debug"
 
 	"go-spring.org/stdlib/errutil"
@@ -30,6 +31,11 @@ type PanicInfo struct {
 	Stack []byte
 }
 
+// defaultOnPanic prints the panic value and stack trace to stdout.
+func defaultOnPanic(_ context.Context, info PanicInfo) {
+	fmt.Printf("[PANIC] %v\n%s\n", info.Panic, info.Stack)
+}
+
 // OnPanic is a global callback invoked whenever a panic is recovered by this
 // package (Go, GoValue, SafeRun, Task, TaskValue) or reported through [ReportPanic] from
 // external recover sites such as server interceptors and message-handler
@@ -38,8 +44,18 @@ type PanicInfo struct {
 // By default, it prints the panic value and stack trace to stdout.
 // Applications may override this function during initialization to provide
 // custom logging, metrics, or alerting behavior.
-var OnPanic = func(ctx context.Context, info PanicInfo) {
-	fmt.Printf("[PANIC] %v\n%s\n", info.Panic, info.Stack)
+var OnPanic = defaultOnPanic
+
+// SetOnPanicIfDefault installs fn as [OnPanic] when OnPanic is still the
+// package default, and reports whether it did. A higher layer that can route
+// panics into its own logging calls this once at startup; an application that
+// already installed its own hook is left untouched.
+func SetOnPanicIfDefault(fn func(ctx context.Context, info PanicInfo)) bool {
+	if reflect.ValueOf(OnPanic).Pointer() != reflect.ValueOf(defaultOnPanic).Pointer() {
+		return false
+	}
+	OnPanic = fn
+	return true
 }
 
 // ReportPanic reports an already-recovered panic value to [OnPanic],

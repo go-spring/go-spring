@@ -137,7 +137,7 @@ func (d failingDriver) CreateClient(context.Context, string, Config, *outbound.R
 // client is addressed either by a fixed addr or by a service name, and nothing
 // else is mandatory.
 func TestNewClientValidation(t *testing.T) {
-	ctx := &gs.ContextProvider{Context: context.Background()}
+	ctx := context.Background()
 	driverErr := errors.New("driver stub")
 
 	tests := []struct {

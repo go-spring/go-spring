@@ -48,8 +48,10 @@ type Provider interface {
 	// Load returns the source content as a flattened map[string]string.
 	// When optional is true and the source does not exist, it returns (nil, nil).
 	// The context carries the refresh's cancellation and trace, so a remote
-	// source can bound its network calls with it.
-	Load(ctx context.Context, optional bool, source string) (map[string]string, error)
+	// source can bound its network calls with it. storage is the configuration
+	// loaded so far (nil when unavailable); a provider may bind its connection
+	// settings from it and ignores it otherwise.
+	Load(ctx context.Context, optional bool, source string, storage flatten.Storage) (map[string]string, error)
 
 	// Close stops everything Load installed (watchers, listeners, clients).
 	// It must be safe to call repeatedly, reports nothing and takes no context:
@@ -61,11 +63,11 @@ type Provider interface {
 
 // ProviderFunc adapts a plain read function to Provider, for a source that
 // holds no resource to release.
-type ProviderFunc func(ctx context.Context, optional bool, source string) (map[string]string, error)
+type ProviderFunc func(ctx context.Context, optional bool, source string, storage flatten.Storage) (map[string]string, error)
 
 // Load implements Provider.
-func (f ProviderFunc) Load(ctx context.Context, optional bool, source string) (map[string]string, error) {
-	return f(ctx, optional, source)
+func (f ProviderFunc) Load(ctx context.Context, optional bool, source string, storage flatten.Storage) (map[string]string, error) {
+	return f(ctx, optional, source, storage)
 }
 
 // Close implements Provider: a plain function installs nothing, so there is
@@ -89,7 +91,9 @@ func Register(name string, p Provider) {
 
 // Load loads a configuration source and returns its content as a flattened map[string]string.
 // The context carries the refresh's cancellation and trace; a provider talking
-// to a remote server should bound its network calls with it.
+// to a remote server should bound its network calls with it. An optional
+// storage supplies the configuration loaded so far to providers that resolve
+// their settings from it.
 // The source string format is:
 //
 //	[optional:]<provider>:<path>
@@ -103,7 +107,7 @@ func Register(name string, p Provider) {
 //   - "optional:etcd:localhost:2379/config"   // custom provider, optional
 //
 // When optional is true and the source does not exist, Load returns (nil, nil).
-func Load(ctx context.Context, source string) (map[string]string, error) {
+func Load(ctx context.Context, source string, storage ...flatten.Storage) (map[string]string, error) {
 	// For example, a spring.config.import value of optional:file:./myconfig.properties
 	// allows your application to start, even if the myconfig.properties file is missing.
 
@@ -128,7 +132,11 @@ func Load(ctx context.Context, source string) (map[string]string, error) {
 		err := errutil.Explain(nil, "unsupported provider type %s", provider)
 		return nil, errutil.Explain(err, "conf: read config %q error", config)
 	}
-	m, err := p.Load(ctx, optional, source)
+	var st flatten.Storage
+	if len(storage) > 0 {
+		st = storage[0]
+	}
+	m, err := p.Load(ctx, optional, source, st)
 	if err != nil {
 		return nil, errutil.Explain(err, "conf: read config %q error", config)
 	}
@@ -147,7 +155,7 @@ func CloseAll() {
 
 // LoadFile loads a configuration file and returns its content as a flattened map[string]string.
 // If the file does not exist and optional is true, it returns nil without error.
-func LoadFile(ctx context.Context, optional bool, source string) (map[string]string, error) {
+func LoadFile(ctx context.Context, optional bool, source string, _ flatten.Storage) (map[string]string, error) {
 	m, err := reader.ReadFile(source)
 	if err != nil {
 		if os.IsNotExist(err) && optional {

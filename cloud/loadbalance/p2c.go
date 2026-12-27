@@ -70,8 +70,8 @@ const minLatency = 1.0
 // Latency is learned from [Balancer.Complete]: the duration of a SUCCESSFUL
 // request is fed into a per-address exponential moving average. A failed request
 // is not sampled — its duration says nothing about how fast the instance is, and
-// turning it into a synthetic penalty would duplicate the [Tracker]'s failure
-// handling while trapping the peer: a penalised address is not selected, so it
+// turning it into a synthetic penalty would duplicate the outbound loadbalance
+// tracker's failure handling while trapping the peer: a penalised address is not selected, so it
 // could only recover by decay. Callers must pair every Pick with a Complete, as
 // the interface contract requires — with p2c the pairing is what keeps the
 // latency model honest.
@@ -148,7 +148,7 @@ func (b *P2CBalancer) Pick(eps []discovery.Endpoint, _ PickInfo) (discovery.Endp
 // observed duration of a successful request into the latency EWMA, and releases
 // the in-flight slot. A failed request releases its slot without sampling: the
 // latency model describes how fast a healthy instance is, and repeated failures
-// are what the [Tracker] suspends on.
+// are what the outbound loadbalance tracker suspends on.
 func (b *P2CBalancer) Complete(_ context.Context, ep discovery.Endpoint, err error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()

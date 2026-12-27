@@ -2,8 +2,8 @@
 [English](DESIGN.md) | [中文](DESIGN_CN.md)
 
 `gs-http-gen` 是四层栈（stdlib → spring → starter → gs）工具层里 `gs`
-的外部工具。它基于项目 IDL（接口定义语言）文件生成 HTTP 服务端代码、
-多语言客户端代码，以及 OpenAPI 文档。
+的外部工具。它基于项目 IDL（接口定义语言）文件生成 HTTP 服务端与客户端
+Go 代码，以及 OpenAPI 文档。
 
 ## 1. 职责与边界
 
@@ -11,7 +11,7 @@
   - Go 数据模型 + 校验
   - HTTP 路由绑定（普通 + 流式 / SSE）
   - 服务端 handler 脚手架
-  - Go / PHP / Java 客户端桩（`--language`）
+  - Go 客户端桩（`--language`；接缝已为更多语言预留）
   - OpenAPI 3.0（`--openapi`）文档
 - 只管 HTTP。其它协议（gRPC / Thrift / …）各有各的生成器；按 layout
   约定，每种协议的 IDL 独立放在 `idl/<framework>[-<protocol>]/` 目录。
@@ -43,6 +43,6 @@
   法干净地映射进 `.proto`；`gs-http-gen` 的 IDL 是专为 HTTP 定制，让
   产出的 handler 保持 idiomatic Go。
 - **客户端多语言、服务端只 Go**。跨团队消费方常需要 PHP/Java 客户端
-  但服务用 Go 实现；这个表面是有意做成不对称的。
+  但服务用 Go 实现；生成器接缝已为此预留，目前只注册了 Go 生成器。
 - **文档作为独立模式，非常态开启**。若每次 `--server` 构建都产出
-  `.yaml`，会污染 PR diff；由用户显式开启。
+  `openapi.json`，会污染 PR diff；由用户显式开启。

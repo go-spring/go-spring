@@ -22,6 +22,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"reflect"
 	"strings"
 
@@ -29,13 +30,31 @@ import (
 	"go-spring.org/stdlib/errutil"
 )
 
-// BeanWireTag carries the container's bean decision trace, at Info level so a
-// wiring problem can be read backwards from the log without reproducing it:
-// the resolving phase logs which beans were dropped by conditions, the
-// injecting phase logs, per injection point, who asked, the candidates, and
-// which bean was selected. A dedicated tag keeps it tunable (or routed to its
-// own file) independently of log.TagAppDef.
+// BeanWireTag carries the container's bean decision trace, logged at Info
+// level when [BeanWireLogEnabled] is on: the resolving phase logs which beans
+// were dropped by conditions, the injecting phase logs, per injection point,
+// who asked, the candidates, and which bean was selected. The phase start/end
+// lines (wiring beans / wiring beans complete) always use this tag at Info
+// regardless of the switch. A dedicated tag keeps the trace tunable (or routed
+// to its own file) independently of log.TagAppDef.
 var BeanWireTag = log.RegisterAppTag("bean_wire", "")
+
+// BeanWireLogEnv is the environment variable that turns on the detailed bean
+// decision trace. Truthy values (case-insensitive): "1", "true", "on", "yes".
+// It is off by default so normal INFO startup logs show only the key steps;
+// when set, the container logs the per-bean decisions at Info level under
+// [BeanWireTag].
+const BeanWireLogEnv = "GS_BEAN_WIRE_LOG"
+
+// BeanWireLogEnabled reports whether the detailed bean decision trace is on.
+func BeanWireLogEnabled() bool {
+	switch strings.ToLower(strings.TrimSpace(os.Getenv(BeanWireLogEnv))) {
+	case "1", "true", "on", "yes":
+		return true
+	default:
+		return false
+	}
+}
 
 // anyType is the [reflect.Type] of the [any] type.
 var anyType = reflect.TypeFor[any]()

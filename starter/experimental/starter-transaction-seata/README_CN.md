@@ -64,8 +64,10 @@ seata-go 其余设置（RM 上报、undo 序列化、XA、getty 会话）一律�
 
 AT 的拦截在 SQL 驱动层，所以数据源必须开在 Seata 的驱动上——那是
 [starter-transaction-seata-gorm](../starter-transaction-seata-gorm)（MySQL）。只导入本 starter
-时 TC 是惰性连接的：TC 不可达会在第一个全局事务时暴露，而不是启动时。AT 数据源不同——
-seata-go 在打开时就把它注册到 TC——所以导入了那个 starter，TC 必须在启动时已就绪。
+且没有 TCC 资源时，TC 是惰性连接的：TC 不可达会在第一个全局事务时暴露，而不是启动时。
+另有两条启动路径会同步联系 TC：AT 数据源在打开时就注册到 TC，每个
+`rm.TwoPhaseInterface` bean 也由本 starter 的 `gs.Runner` 在启动期间注册——TC 不可达时两者
+都会令启动失败（每次 RM 注册最长等待 seata-go 默认的 30s 请求超时）。
 
 ## 与进程内协调器的关系
 

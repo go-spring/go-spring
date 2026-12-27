@@ -64,11 +64,12 @@ import (
 	"go-spring.org/stdlib/errutil"
 	"go-spring.org/stdlib/flatten"
 	"go-spring.org/stdlib/randutil"
-	// The centers that consume what these sources feed: gs registers beans in
-	// package init(), and Go's import graph is the component scan — without
-	// these imports the roots do not exist in the binary and the sources feed
-	// nobody. `controlplane/fault` is imported non-blank for fault.Document.
 )
+
+// The centers that consume what these sources feed: gs registers beans in
+// package init(), and Go's import graph is the component scan — without
+// these imports the roots do not exist in the binary and the sources feed
+// nobody. `controlplane/fault` is imported non-blank for fault.Document.
 
 var starterTag = log.RegisterAppTag("governance", "nacos")
 
@@ -127,7 +128,7 @@ func init() {
 		// One client per process, shared by every root's source; the sources
 		// only own their listener. gs destroys the sources before the hub, so
 		// no listener outlives the client.
-		r.Provide(newNacosHub, gs.IndexArg(0, gs.ValueArg(c))).Name("governance-nacos.hub").Destroy((*nacosHub).Close)
+		r.Provide(newNacosHub, gs.ValueArg(c)).Name("governance-nacos.hub").Destroy((*nacosHub).Close)
 		return nil
 	})
 }
@@ -185,9 +186,9 @@ func planRoots(c transportConfig, p flatten.Storage) ([]rootPlan, error) {
 // absent document at a derived dataId means "not configured", not a startup
 // error); the shared hub is injected.
 func provideNacosSource[T any](r gs.BeanProvider, root, dataID string, optional bool) {
-	r.Provide(func(cp *gs.ContextProvider, hub *nacosHub) (*NacosSource[T], error) {
-		return newNacosSource[T](cp.Context, hub, dataID, optional)
-	}).
+	r.Provide(func(cp context.Context, hub *nacosHub) (*NacosSource[T], error) {
+		return newNacosSource[T](cp, hub, dataID, optional)
+	}, gs.ContextArg()).
 		Name("governance-nacos." + root).
 		Init((*NacosSource[T]).Init).
 		Destroy((*NacosSource[T]).Close).
@@ -310,8 +311,7 @@ func (s *NacosSource[T]) Init() error {
 }
 
 // Close removes the listener. The client belongs to the hub and is closed
-// there, after every source has been destroyed. Implements the optional-close
-// contract the root's center probes for on Destroy.
+// there, after every source has been destroyed.
 func (s *NacosSource[T]) Close() error {
 	return s.hub.cli.CancelListenConfig(log.RootFields(), vo.ConfigParam{DataId: s.dataID, Group: s.hub.group})
 }
@@ -319,9 +319,8 @@ func (s *NacosSource[T]) Close() error {
 // apply parses one delivered document and, when the rules actually changed,
 // pushes it. The caller drops byte-equal re-deliveries; bad values push
 // nothing. The listener ctx already carries the group/dataId fields; the
-// delivery only mints its trace_id on top — one delivery is one path, and it
-// continues into the center that applies it, so the trace_id is the one both
-// lines carry.
+// error line adds a trace_id of its own, while the pushed snapshot keeps the
+// listener ctx as is.
 func (s *NacosSource[T]) apply(ctx context.Context, data string) {
 	cfg, err := source.Parse[T](s.dataID, []byte(data), s.format)
 	if err != nil {

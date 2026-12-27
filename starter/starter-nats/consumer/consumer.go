@@ -77,16 +77,16 @@ type Consumer struct {
 
 // newConsumer dials one inbound connection via the optional Driver bean and
 // applies the opt-in startup connectivity check.
-func newConsumer(ctx *gs.ContextProvider, name string, c ConsumerConfig, d Driver,
+func newConsumer(ctx context.Context, name string, c ConsumerConfig, d Driver,
 	handler messaging.Handler, runtime *inbound.Runtime, mw messaging.Middleware) (*Consumer, error) {
-	raw, err := d.CreateConsumerConn(ctx.Context, name, c, runtime)
+	raw, err := d.CreateConsumerConn(ctx, name, c, runtime)
 	if err != nil {
 		return nil, err
 	}
-	if err := common.CheckStartupConnectivity(ctx.Context, name, raw, c.ConnConfig); err != nil {
+	if err := common.CheckStartupConnectivity(ctx, name, raw, c.ConnConfig); err != nil {
 		return nil, err
 	}
-	inb, err := runtime.InboundFor("nats", common.ServiceLabel(c.URL))
+	inb, err := runtime.InboundFor(common.System, common.ServiceLabel(c.URL))
 	if err != nil {
 		raw.Close()
 		return nil, err

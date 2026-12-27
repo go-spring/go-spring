@@ -1,3 +1,4 @@
+// Package order defines the core domain model for the order domain.
 package order
 
 import (

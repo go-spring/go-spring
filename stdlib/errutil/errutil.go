@@ -84,8 +84,18 @@ func IsServerClosed(err error) bool {
 //   - Adds contextual meaning for upper-level business logic
 //   - Transforms technical errors into understandable messages
 //
-// If the provided `err` is nil, Explain simply returns a new error created
-// from the formatted message.
+// Explain also constructs a new error when err is nil: Explain(nil, format,
+// args...) is equivalent to fmt.Errorf(format, args...) and is the idiomatic
+// constructor for a contextual error in this repository:
+//
+//	return errutil.Explain(nil, "connection refused: %s", addr)
+//
+// Because Explain never returns nil, guard the argument when err may be nil on
+// a success path — passing nil there turns success into an error:
+//
+//	if err != nil {
+//		return errutil.Explain(err, "failed to connect to database")
+//	}
 func Explain(err error, format string, args ...any) error {
 	if err == nil {
 		return fmt.Errorf(format, args...)

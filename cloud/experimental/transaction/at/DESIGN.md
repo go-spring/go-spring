@@ -1,10 +1,10 @@
 # at Design
 [English](DESIGN.md) | [中文](DESIGN_CN.md)
 
-`at` is the AT (Automatic Transaction) pattern in the zero-dependency stdlib
+`at` is the AT (Automatic Transaction) pattern in the cloud/experimental
 layer. It gives Go the effect of Seata AT — undo/rollback derived automatically
 from before-images captured at the resource — without pulling any SQL/ORM
-knowledge into stdlib. Sibling patterns Saga and TCC live in
+knowledge into the transaction layer. Sibling patterns Saga and TCC live in
 [`cloud/experimental/transaction`](../DESIGN.md) and [`cloud/experimental/transaction/tcc`](../tcc/DESIGN.md).
 
 ## 1. Responsibilities and Boundaries
@@ -42,16 +42,16 @@ knowledge into stdlib. Sibling patterns Saga and TCC live in
   `GlobalTCC`, AT has no hand-written steps to register: branches
   self-register from the resource interceptor. The aspect just begins/resolves
   the transaction and injects the XID.
-- **`Observer` seam** for per-branch-phase spans, so a starter attaches otel
-  without stdlib importing otel.
-- **`RetryPolicy = resilience.Policy` alias** — reused so second-phase retries
-  and outbound resilience share one config surface.
+- **Standard OTel spans** per branch phase, opened through the parent package's
+  span helpers.
+- **`Retry = resilience.Retry` alias** — reused so second-phase retries use the
+  outbound resilience retry schedule.
 
 ## 3. Constraints
 
 - **`Branch.Commit` and `Branch.Rollback` must be idempotent.** A crash or a
   retry may replay them, and rollback in particular may run against rows
-  already restored. The bundled `RetryPolicy` assumes this contract.
+  already restored. The `Retry` schedule assumes this contract.
 - **Rollback unwinds branches in reverse registration order** — the same
   reverse-order convention as Saga/TCC — so a later branch's undo runs before
   earlier ones.

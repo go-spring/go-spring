@@ -194,7 +194,7 @@ gs.Run()
 - **discovery/LB 在 resilience 之下**:"a retry re-picks a fresh endpoint and the breaker
   keys on the logical service name"(httpx.go:32-34)。熔断按逻辑调用计数,重试在实例级
   失败后会换实例。
-- **resilience 包住 balanced transport**:`resilience.NewRoundTripper(base, exec, service, nil)`
+- **resilience 包住 balanced transport**:`resilience.NewRoundTripper(base, exec, service, prop, nil)`
   ——service 标签是 `label.ServiceLabel("http", ServiceName, Addr)`(httpx.go:342-347),
   与策略解析用的是同一个标签,所以限流/熔断状态和 driver 的规则名同武装它的 governance 规则一致。
   每个 client 一个标签:改写 host 换实例发生在更下一层(httpx.go:307-318),不会泄进标签。

@@ -18,6 +18,7 @@ package StarterSessionRedis
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"go-spring.org/cloud/experimental/session"
@@ -26,8 +27,8 @@ import (
 
 // Store is a Redis-backed [session.SessionStore]. It embeds the interface value
 // produced by [session.FromByteStore] over a [redisByteStore], so it is a named,
-// exportable concrete type (a gs bean provider cannot return an unexported
-// interface impl) while all session (de)serialization stays in the stdlib.
+// exportable concrete type while all session (de)serialization stays in the
+// stdlib.
 type Store struct {
 	session.SessionStore
 }
@@ -53,7 +54,7 @@ func (s *redisByteStore) key(id string) string { return s.prefix + id }
 
 func (s *redisByteStore) Get(ctx context.Context, id string) ([]byte, bool, error) {
 	b, err := s.client.Get(ctx, s.key(id)).Result()
-	if err == gredis.ErrNil {
+	if errors.Is(err, gredis.ErrNil) {
 		return nil, false, nil
 	}
 	if err != nil {
@@ -64,16 +65,16 @@ func (s *redisByteStore) Get(ctx context.Context, id string) ([]byte, bool, erro
 
 func (s *redisByteStore) Set(ctx context.Context, id string, data []byte, ttl time.Duration) error {
 	// A non-positive ttl means "no expiry": the PX leg is omitted entirely.
-	args := []any{s.key(id), data}
+	cmd := *s.client.Set(ctx, s.key(id), data)
 	if ttl > 0 {
-		args = append(args, "PX", ttl.Milliseconds())
+		cmd = cmd.Px(ttl.Milliseconds())
 	}
-	_, err := s.client.NewCommand("SET", args...).Result(ctx)
+	_, err := cmd.Result()
 	return err
 }
 
 func (s *redisByteStore) Delete(ctx context.Context, id string) error {
-	_, err := s.client.NewCommand("DEL", s.key(id)).Result(ctx)
+	_, err := s.client.Del(ctx, s.key(id)).Result()
 	return err
 }
 

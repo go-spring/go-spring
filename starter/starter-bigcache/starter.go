@@ -53,14 +53,14 @@ func init() {
 		// the `driver` tag's default.
 		p = flatten.WithoutMapKeys(p, "spring.bigcache", []string{"default-driver"})
 		return conf.BindEach(p, "${spring.bigcache}", func(name string, c Config) error {
-			// IndexArg places name (index 1) and c (index 2) explicitly, leaving
-			// index 0 (*gs.ContextProvider) to be autowired - the documented
-			// pattern for a ctor whose first param is ContextProvider. The
-			// Driver param (index 3) is selected by the entry's ${driver} key:
+			// IndexArg places name (index 1) and c (index 2) explicitly, and
+			// index 0 (context.Context) is bound to the startup context by
+			// gs.ContextArg() - the documented pattern for a ctor whose first
+			// param is the startup context. The Driver param (index 3) is selected by the entry's ${driver} key:
 			// unset → the single Driver bean (an error when more than one is
 			// registered — then name the one to use); set → that bean name, and
 			// naming a bean that does not exist fails loud.
-			r.Provide(newClient,
+			r.Provide(newClient, gs.IndexArg(0, gs.ContextArg()),
 				gs.IndexArg(1, gs.ValueArg(name)),
 				gs.IndexArg(2, gs.ValueArg(c)),
 				gs.IndexArg(3, gs.TagArg(c.Driver)),
@@ -84,11 +84,11 @@ func init() {
 // newClient creates a new BigCache instance from the provided configuration. The
 // Driver returns it complete — identity fixed and observability installed, by
 // [NewCache] — so nothing here patches it afterwards.
-func newClient(ctx *gs.ContextProvider, name string, c Config, d Driver) (*Cache, error) {
+func newClient(ctx context.Context, name string, c Config, d Driver) (*Cache, error) {
 	// The error is returned as the driver produced it: attribution belongs to
 	// the layer that ran the failing step (see [Driver]), and the container
 	// adds the bean name and this registration's file:line on top.
-	client, err := d.CreateClient(ctx.Context, name, c)
+	client, err := d.CreateClient(ctx, name, c)
 	if err != nil {
 		return nil, err
 	}

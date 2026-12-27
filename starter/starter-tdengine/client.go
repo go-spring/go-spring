@@ -128,7 +128,7 @@ func NewClient(connector driver.Connector, c Config, runtime *outbound.Runtime) 
 // connection pool. The executor is always present — [NewClient] installs one
 // unconditionally — and its Close is best-effort; the pool's error is returned.
 func (o *Client) Destroy() error {
-	_ = o.slot.chain.Release(true)
+	_ = o.slot.chain.Release()
 	return o.DB.Close()
 }
 

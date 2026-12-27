@@ -43,7 +43,7 @@ type NacosConfig struct {
 	// Ping enables the startup connectivity probe: when true the constructor
 	// probes the cluster once and fails startup if it is unreachable, surfacing
 	// misconfiguration early. Default is false: a cluster that is not up yet
-	// must not entry the application from starting; connectivity problems
+	// must not block the application from starting; connectivity problems
 	// surface on first use instead. Set true to restore fail-fast behaviour.
 	//
 	// The SDK takes no ctx, so the probe's budget is the SDK's own call

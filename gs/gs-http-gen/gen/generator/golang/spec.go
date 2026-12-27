@@ -147,6 +147,7 @@ type RPC struct {
 	Response        string     // Response type
 	RespTypeKind    []TypeKind // Response type kind
 	FormatPath      string     // Formatted HTTP path
+	Pattern         string     // Normalized path pattern in brace style ({name}, {name...})
 	PathParamFields []string   // Request field names ordered by path segment
 }
 
@@ -266,6 +267,7 @@ func Convert(dir string) (GoSpec, error) {
 			pathParamFields = append(pathParamFields, rpc.PathParams[seg.Value])
 		}
 		rpc.FormatPath = formatPath.String()
+		rpc.Pattern = pathidl.Format(rpc.PathSegments, pathidl.Brace)
 		rpc.PathParamFields = pathParamFields
 		spec.RPCs[i] = rpc
 	}
@@ -564,12 +566,12 @@ func getTypeKind(spec GoSpec, typeName string) ([]TypeKind, error) {
 		if pointer {
 			return nil, errutil.Explain(nil, "map type can not be pointer")
 		}
-		itemInex := strings.Index(typeName, "]")
-		keyType, err := getTypeKind(spec, typeName[4:itemInex])
+		itemIndex := strings.Index(typeName, "]")
+		keyType, err := getTypeKind(spec, typeName[4:itemIndex])
 		if err != nil {
 			return nil, err
 		}
-		itemType, err := getTypeKind(spec, typeName[itemInex+1:])
+		itemType, err := getTypeKind(spec, typeName[itemIndex+1:])
 		if err != nil {
 			return nil, err
 		}

@@ -166,22 +166,24 @@ The chain's shape:
   plus an exported field for the raw object — a **read-only handle** for a chain
   builder / `Driver` to assemble through, never to reassign or to run commands
   on. The shell carries zero feature knowledge; one layer, one job.
-- `Release(releaseRaw bool)` is the teardown protocol: each layer releases its own
-  resources and passes the flag down unchanged, and only the tail acts on it,
-  `true` shutting the instance down. The shell's own `Destroy` was deleted —
-  `Close()` is the head's `Release(true)`, doubling as the gs destroy.
+- `Release()` is the teardown protocol: each layer releases its own resources
+  and tears down the layer under it, and only the tail closes the instance. The
+  shell's own `Destroy` was deleted — `Close()` is the head's `Release()`,
+  doubling as the gs destroy.
 - **Reassembly** is `c.InnerClient = myLayer{c.InnerClient}` — no extra handle, no
   constructor. A layer's rewritten key flows naturally into the identity /
   observation layer, and governance keeps protecting the layers below. The
   earlier "shallow close + full reassembly" protocol is retired.
-- When replacing an observation head that is still live, `Release(false)` it first
-  to drop the old registration, or the signals are reported twice.
+- Replacing an observation head over a still-live instance needs no shallow
+  release: a registration under the same instance replaces the previous
+  callback, and the observer ends every registration at shutdown from its PreStop.
 - An in-process cache is two layers: `ObsCache` (all observability, per-call
-  counters + gauge, holding the raw `statObserver`; `Release` unregisters) →
-  `RawCache` (a pure adapter, dropping ctx; `Release(true)` closes the instance).
-  An RPC-shaped client is three: `ObsClient` (identity, `WithOperation(op, key)`)
-  → `GuardClient` (governance; the executor's construction / use / release all
-  live in the layer) → `RawClient`.
+  counters + gauge, holding the raw `statObserver`; its `Release` forwards — the
+  registration is replaced per instance and ended at shutdown) → `RawCache`
+  (a pure adapter, dropping ctx; `Release()` closes the instance).
+  An RPC-shaped client is three: `ObsClient` (identity; declares a
+  `chain.Operation`) → `GuardClient` (governance; the executor's construction /
+  use / release all live in the layer) → `RawClient`.
 - The whole command surface goes into the interface, and a generic guard must be a
   free function (Go methods cannot take type parameters).
 - Multi-round intermediate forms that were rejected, not to be raised again:

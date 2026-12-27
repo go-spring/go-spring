@@ -190,7 +190,7 @@ gs.Run()
   │    │    → sqlserver.New(Config{Conn: sql.OpenDB(connector)})
   │    │    → OpenEndpoint(addr): msdsn.Config copy, Host/Port swapped, new connector + sql.OpenDB
   │    └─ plain path: sqlserver.Open(DSN)
-  ├─ DefaultDriver.CreateClient (selected by ${driver}): gorm.Open → ApplyPool (pool knobs) → observe
+  ├─ DefaultDriver.CreateClient (selected by ${driver}): gorm.Open → applyPoolSQL (pool knobs) → observe
   │      plugin (db.system=microsoft.sql_server) + resilience callbacks (resource
   │      "gorm:sqlserver" + service-name/host) → *DB bean, named <entry>
   ├─ if ping: startup probe: gormcore.HealthCheck (bounded by ping-timeout)

@@ -125,9 +125,9 @@ func versionPrefix(v string) map[string]matcher.StringMatch {
 
 // mustChain is [Manager.Chain] with the construction error asserted away: a
 // chain armed from the base or a valid selection cannot fail to build.
-func mustChain(t *testing.T, m *Manager, ctx context.Context, src discovery.Resolver, service string) *Chain {
+func mustChain(t *testing.T, m *Manager, src discovery.Resolver, service string) *Chain {
 	t.Helper()
-	c, err := m.Chain(ctx, src, service)
+	c, err := m.Chain(src, service)
 	if err != nil {
 		t.Fatalf("chain for %q: %v", service, err)
 	}

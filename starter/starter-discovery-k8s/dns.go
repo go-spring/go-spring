@@ -117,7 +117,7 @@ func (d *dnsDiscovery) Resolve(ctx context.Context, name string) ([]discovery.En
 			// Both outcomes are reported: only a success advances the freshness
 			// clock, so a lookup that has stopped working shows up as a climbing
 			// cache age rather than a healthy-looking stale snapshot.
-			d.obs.Synced(name, err)
+			d.obs.Synced(ctx, name, err)
 			if e.eps == nil {
 				return nil, err
 			}
@@ -135,7 +135,7 @@ func (d *dnsDiscovery) Resolve(ctx context.Context, name string) ([]discovery.En
 			}...)
 		} else {
 			e.eps, e.fetchedAt = eps, time.Now()
-			d.obs.Synced(name, nil)
+			d.obs.Synced(ctx, name, nil)
 		}
 	}
 	return e.eps, nil
@@ -192,17 +192,6 @@ func (d *dnsDiscovery) resolveA(ctx context.Context, name string) ([]discovery.E
 // detection compares sets rather than transient orderings.
 func sortEndpoints(eps []discovery.Endpoint) {
 	sort.Slice(eps, func(i, j int) bool { return eps[i].Addr < eps[j].Addr })
-}
-
-// addrKey builds a stable string key from an endpoint set's addresses, used to
-// detect whether a re-resolve changed the set.
-func addrKey(eps []discovery.Endpoint) string {
-	addrs := make([]string, len(eps))
-	for i, ep := range eps {
-		addrs[i] = ep.Addr
-	}
-	sort.Strings(addrs)
-	return strings.Join(addrs, ",")
 }
 
 // Close releases nothing: the DNS mode holds no watchers, and the entry's

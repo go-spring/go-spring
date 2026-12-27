@@ -25,7 +25,6 @@ import (
 
 	"go-spring.org/cloud/governance/capability/source"
 	"go-spring.org/cloud/governance/dataplane/outbound/loadbalance"
-	"go-spring.org/spring/gs"
 	StarterEtcd "go-spring.org/starter-etcd"
 	"go.etcd.io/etcd/api/v3/mvccpb"
 	clientv3 "go.etcd.io/etcd/client/v3"
@@ -150,7 +149,7 @@ func TestEtcdSource_BadSeedFailsFast(t *testing.T) {
 // unreachable cluster fails the hub constructor; with ping off the client stays
 // lazy and construction succeeds.
 func TestNewEtcdHubPingFailsFast(t *testing.T) {
-	cp := &gs.ContextProvider{Context: context.Background()}
+	cp := context.Background()
 	c := transportConfig{Settings: StarterEtcd.Settings{
 		Endpoints:   []string{"127.0.0.1:1"},
 		DialTimeout: 100 * time.Millisecond,

@@ -30,12 +30,8 @@ import (
 // implementation — registers that as a bean of the same type, and this one
 // steps aside. The container then holds exactly one propagator per process,
 // whichever of the two it is.
-//
-// [gs.Caller] records this line as the bean's origin, so a container
-// diagnostic names the package that declared the default rather than an
-// internal gs frame.
 func init() {
 	gs.Provide(func() Propagator {
 		return NewDefaultPropagator(DefaultBinding())
-	}).Condition(gs.OnMissingBean[Propagator]()).Caller(1)
+	}).Condition(gs.OnMissingBean[Propagator]())
 }

@@ -37,7 +37,10 @@
 // @GlobalTransactional(TCC) effect:
 //
 //	func RegisterOrder(reg *tcc.ParticipantRegistry) {
-//	    reg.Register("OrderService.Place", reserveStock, freezeBalance)
+//	    reg.Register("OrderService.Place",
+//	        tcc.Participant{Name: "reserve-stock", Try: reserveStock, Confirm: confirmStock, Cancel: cancelStock},
+//	        tcc.Participant{Name: "freeze-balance", Try: freezeBalance, Confirm: confirmBalance, Cancel: cancelBalance},
+//	    )
 //	}
 //	place := tcc.GlobalTCC(coord, reg)
 //	err := place(ctx, "OrderService.Place", func(ctx context.Context) error { ... })
@@ -72,6 +75,7 @@ package StarterTransactionTCC
 import (
 	"go-spring.org/cloud/experimental/transaction"
 	"go-spring.org/cloud/experimental/transaction/tcc"
+	"go-spring.org/cloud/traffic"
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	"go-spring.org/spring/starter"
@@ -102,7 +106,7 @@ func init() {
 	// The in-process coordinator, built from the bound configuration and the
 	// autowired Store. Exported as the tcc.Coordinator
 	// interface so business code depends on the abstraction, not this construction.
-	gs.Provide(newCoordinator, gs.IndexArg(0, gs.TagArg("${spring.transaction.tcc}")), gs.IndexArg(1, gs.TagArg(""))).
+	gs.Provide(newCoordinator, gs.IndexArg(0, gs.TagArg("${spring.transaction.tcc}"))).
 		Name("transaction-tcc.coordinator").
 		Condition(enabled).
 		As[tcc.Coordinator]()
@@ -125,15 +129,8 @@ var recoverOnStart = gs.OnProperty("spring.transaction.tcc.recover-on-start").Ha
 // newCoordinator builds the bundled in-process coordinator over the TCC-log
 // Store and returns it as the concrete [tcc.TccCoordinator], exported as
 // tcc.Coordinator at registration.
-func newCoordinator(c Config, store transaction.Store, metrics transaction.MetricsObserver) (*tcc.TccCoordinator, error) {
-	coord, err := tcc.NewCoordinator()
-	if err != nil {
-		return nil, err
-	}
-	coord.Store = store
-	if metrics != nil {
-		coord.Metrics = metrics
-	}
+func newCoordinator(c Config, store transaction.Store, metrics transaction.MetricsObserver, prop traffic.Propagator) *tcc.TccCoordinator {
+	coord := &tcc.TccCoordinator{Store: store, Metrics: metrics, Prop: prop}
 	log.Info(log.RootFields(), log.TagAppDef, "create tcc coordinator success", log.Bool("metrics", coord.Metrics != nil))
-	return coord, nil
+	return coord
 }

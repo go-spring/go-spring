@@ -25,8 +25,8 @@ spring.dubbo.server.dubbo.protocol=dubbo
 ```
 
 ```go
-gs.Provide(func(asm *StarterDubbo.Assembly) StarterDubbo.Server { return &triServer{asm} }).Name("tri")
-gs.Provide(func(asm *StarterDubbo.Assembly) StarterDubbo.Server { return &dubboServer{asm} }).Name("dubbo")
+gs.Provide(func(asm *StarterDubbo.Assembly) StarterDubbo.Server { return &triServer{asm: asm} }).Name("tri")
+gs.Provide(func(asm *StarterDubbo.Assembly) StarterDubbo.Server { return &dubboServer{asm: asm} }).Name("dubbo")
 ```
 
 `Server` bean 不会按传入的 `name` 分支（`scripts/check-driver-name.sh` 会拒绝），所以服务不同的 server 就是不同的

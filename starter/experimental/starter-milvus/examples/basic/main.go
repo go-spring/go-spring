@@ -66,7 +66,10 @@ func runTest(ctx context.Context, ts *struct {
 	}
 
 	vec2search := []entity.Vector{entity.FloatVector{0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8}}
-	sp, _ := entity.NewIndexFlatSearchParam()
+	sp, err := entity.NewIndexFlatSearchParam()
+	if err != nil {
+		smoke.Fail("SEARCH param failed: %v", err)
+	}
 	results, err := s.Client.Search(ctx, coll, nil, "", []string{"id"}, vec2search, "vector", entity.L2, 1, sp)
 	if err != nil {
 		smoke.Fail("SEARCH failed: %v", err)

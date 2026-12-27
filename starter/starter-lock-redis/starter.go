@@ -36,7 +36,7 @@
 //	}
 //
 // Leader election is available for free via lock.NewElection over the same
-// Locker (see [go-spring.org/spring/lock.Election]).
+// Locker (see [go-spring.org/cloud/lock.Election]).
 package StarterLockRedis
 
 import (
@@ -71,9 +71,10 @@ func init() {
 			return err
 		}
 		for name, one := range claimed {
-			// IndexArg is required because index 0 is *gs.ContextProvider;
-			// a bare ValueArg would bind to index 0 instead.
-			r.Provide(newLocker,
+			// IndexArg is required because index 0 is context.Context (bound
+			// to the startup context via gs.ContextArg()); a bare ValueArg
+			// would bind to index 0 instead.
+			r.Provide(newLocker, gs.IndexArg(0, gs.ContextArg()),
 				gs.IndexArg(1, gs.ValueArg(one)),
 				gs.IndexArg(2, gs.TagArg(one.Client)),
 			).
@@ -92,7 +93,7 @@ func init() {
 // imported the global OTel providers are no-ops, so it adds negligible
 // overhead. The locker is exported as lock.Locker by the registration's
 // As[lock.Locker]().
-func newLocker(ctx *gs.ContextProvider, c Config, client *gredis.Client, obs lock.Observer) (*lock.ObservedLocker, error) {
+func newLocker(ctx context.Context, c Config, client *gredis.Client, obs lock.Observer) (*lock.ObservedLocker, error) {
 	inner, err := newRedisLocker(ctx, c, client)
 	if err != nil {
 		return nil, err

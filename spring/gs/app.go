@@ -35,9 +35,9 @@ import (
 	"go-spring.org/stdlib/goutil"
 )
 
-// inited indicates whether the application has been initialized.
-// Once set to true, it prevents further gs.Provide() calls during runtime
-// to ensure all bean definitions are registered during package initialization phase.
+// inited indicates whether an application has been created.
+// Once set to true, it prevents further gs.Provide() calls, so all bean
+// definitions are registered before the application is created.
 var inited bool
 
 // App defines the configuration interface of a Go-Spring application.
@@ -61,7 +61,19 @@ type AppStarter struct {
 // newApp creates a new application instance.
 func newApp() *AppStarter {
 	inited = true
+	installPanicLogging()
 	return &AppStarter{app: gs_app.NewApp()}
+}
+
+// installPanicLogging routes panics recovered through goutil into the log
+// pipeline, unless the application installed its own goutil.OnPanic hook.
+func installPanicLogging() {
+	goutil.SetOnPanicIfDefault(func(ctx context.Context, info goutil.PanicInfo) {
+		log.Error(ctx, log.TagAppDef,
+			errutil.Explain(nil, "panic recovered: %v", info.Panic),
+			"goroutine panic",
+			log.String("stack", string(info.Stack)))
+	})
 }
 
 // Configure creates a new application and registers a configuration
@@ -111,7 +123,7 @@ func (s *AppStarter) startApp() error {
 		s.cfg(s.app)
 	}
 
-	log.Debug(s.app.Context(), log.TagAppDef, "configuration applied, starting app", nil)
+	log.Debug(s.app.Context(), log.TagAppDef, "configuration applied, starting app")
 
 	// Start application
 	if err := s.app.Start(); err != nil {

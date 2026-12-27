@@ -24,5 +24,5 @@ import (
 // default rather than an override: an application that contributes its own
 // Observer bean takes precedence, and the container holds exactly one.
 func init() {
-	gs.Provide(NewOTelObserver).Condition(gs.OnMissingBean[Observer]()).Caller(1)
+	gs.Provide(NewOTelObserver).Condition(gs.OnMissingBean[Observer]())
 }

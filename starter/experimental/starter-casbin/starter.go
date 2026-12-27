@@ -59,9 +59,9 @@ func init() {
 // registerEnforcer registers one named enforcer whose ctor binds the policy
 // adapter and watcher the config selects, by bean name.
 func registerEnforcer(r gs.BeanProvider, name string, c Config) {
-	b := r.Provide(func(ctx *gs.ContextProvider, a persist.Adapter, w persist.Watcher) (*Enforcer, error) {
-		return newEnforcer(ctx.Context, c, a, w)
-	}, gs.IndexArg(1, adapterArg(c)), gs.IndexArg(2, watcherArg(c)))
+	b := r.Provide(func(ctx context.Context, a persist.Adapter, w persist.Watcher) (*Enforcer, error) {
+		return newEnforcer(ctx, c, a, w)
+	}, gs.IndexArg(0, gs.ContextArg()), gs.IndexArg(1, adapterArg(c)), gs.IndexArg(2, watcherArg(c)))
 	b.Name(name).Destroy(destroyEnforcer)
 }
 
@@ -108,7 +108,7 @@ func newEnforcer(ctx context.Context, c Config, adapter persist.Adapter, watcher
 		err error
 	)
 
-	log.Debug(ctx, log.TagAppDef, "creating casbin enforcer", nil)
+	log.Debug(ctx, log.TagAppDef, "creating casbin enforcer")
 
 	// `policy` and `adapter` are mutually exclusive storage selections: the
 	// enforcer must load from exactly one place. Configuring both is almost

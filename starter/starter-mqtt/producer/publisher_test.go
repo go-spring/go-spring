@@ -92,7 +92,7 @@ func (f *fakePublisher) Publish(context.Context, string, *messaging.Message) err
 	f.hit++
 	return nil
 }
-func (f *fakePublisher) Release(bool) error { return nil }
+func (f *fakePublisher) Release() error { return nil }
 
 // TestPublishWrapperApplies pins the client-level hook: a layer installed with
 // SetPublishWrapper sees every publish and delegates down to the chain.

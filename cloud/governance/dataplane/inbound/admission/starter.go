@@ -40,9 +40,8 @@ func init() {
 	// both export as gs.PreStopper, so two beans called NewOTelObserver would
 	// collide in a process that links the two.
 	gs.Provide(NewOTelObserver).As[Observer]().As[gs.PreStopper]().Name("admission.observer").
-		Condition(gs.OnMissingBean[Observer]()).Caller(1)
+		Condition(gs.OnMissingBean[Observer]())
 	gs.Provide(func(factory *ratelimit.Factory, obs Observer) (*Manager, error) {
 		return NewManager(factory, WithObserver(obs))
-	}, gs.IndexArg(0, gs.TagArg(""))).
-		Destroy((*Manager).Close).Caller(1)
+	}).Destroy((*Manager).Close)
 }

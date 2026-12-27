@@ -103,13 +103,13 @@ func (d *nacosDiscovery) Resolve(ctx context.Context, name string) ([]discovery.
 	if !e.seeded {
 		instances, err := d.selectInstances(ctx, name)
 		if err != nil {
-			d.obs.Synced(name, err)
+			d.obs.Synced(ctx, name, err)
 			return nil, err
 		}
 		// A failed subscription means the cache can never be kept current, so
 		// it counts as a failed sync rather than a merely partial seed.
 		if err := d.subscribe(ctx, name, e); err != nil {
-			d.obs.Synced(name, err)
+			d.obs.Synced(ctx, name, err)
 			return nil, err
 		}
 		e.eps = instancesToEndpoints(instances)
@@ -117,7 +117,7 @@ func (d *nacosDiscovery) Resolve(ctx context.Context, name string) ([]discovery.
 		e.seeded = true
 		// The seed is this service's first confirmed snapshot; reporting it
 		// starts the freshness clock before any push arrives.
-		d.obs.Synced(name, nil)
+		d.obs.Synced(ctx, name, nil)
 	}
 	eps := e.eps
 	return eps, nil
@@ -153,7 +153,7 @@ func (d *nacosDiscovery) selectInstances(ctx context.Context, name string) ([]mo
 func (d *nacosDiscovery) subscribe(ctx context.Context, name string, e *nacosEntry) error {
 	cb := func(services []model.Instance, err error) {
 		if err != nil {
-			d.obs.Synced(name, err)
+			d.obs.Synced(d.bgCtx, name, err)
 			log.Warn(d.bgCtx, starterTag, "discovery-nacos: push failed (keeping last snapshot)", []log.Field{
 				log.String("system", d.obs.System()),
 				log.String("center", d.obs.Center()),
@@ -169,7 +169,7 @@ func (d *nacosDiscovery) subscribe(ctx context.Context, name string, e *nacosEnt
 		e.mu.Lock()
 		e.eps = eps
 		e.mu.Unlock()
-		d.obs.Synced(name, nil)
+		d.obs.Synced(d.bgCtx, name, nil)
 	}
 	return d.client.Subscribe(ctx, &vo.SubscribeParam{
 		ServiceName: name, GroupName: d.group, Clusters: d.clusterList(), SubscribeCallback: cb,

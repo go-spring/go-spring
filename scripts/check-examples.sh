@@ -25,14 +25,18 @@ set -uo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.." || exit 1
 
 # bash 3.2 (the macOS default) has no mapfile, and under `set -u` an empty array
-# must not be expanded as "${arr[@]}" — hence the `+` guards.
+# must not be expanded as "${arr[@]}" — hence the `+` guards. Every smoke script
+# under cloud/starter/contrib is discovered, including contrib/conformance/*;
+# starter-config-nacos/conformance is not standalone (it expects its parent
+# basic example's backend to be running) and is excluded.
 dirs=()
 while IFS= read -r d; do
   case "$d" in
     */check.sh) dirs+=("${d%/check.sh}") ;;
     */scripts/smoke-test.sh) dirs+=("${d%/scripts/smoke-test.sh}") ;;
   esac
-done < <(find cloud starter contrib -type f \( -name check.sh -o -name smoke-test.sh \) -path '*example*' | sort)
+done < <(find cloud starter contrib -type f \( -name check.sh -o -name smoke-test.sh \) \
+  ! -path 'starter/starter-config-nacos/conformance/*' | sort)
 
 if [ "${1:-}" = "--list" ]; then
   for d in ${dirs[@]+"${dirs[@]}"}; do

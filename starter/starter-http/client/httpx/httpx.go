@@ -157,8 +157,8 @@ type Config struct {
 // strategy cannot be resolved, so misconfiguration surfaces at wiring time
 // rather than on the first request.
 //
-// center is the runtime bean the caller received from the container;
-// it must not be nil — the wiring fails fast when no center bean exists, and a
+// runtime is the runtime bean the caller received from the container;
+// it must not be nil — the wiring fails fast when no runtime bean exists, and a
 // standalone caller assembles one from a field literal and Runtime.Init first.
 // Every request is stamped with the runtime's traffic convention — the
 // application's when it provides one, go-spring's default otherwise.
@@ -238,7 +238,7 @@ func NewTransportContext(ctx context.Context, cfg Config, runtime *outbound.Runt
 		// The resolver (bound by-name re-read of the backend snapshot) feeds the
 		// chain as its endpoint source, so it follows the naming service in real
 		// time.
-		ch, cerr := runtime.LoadBalance.Chain(ctx, resolver, cfg.service())
+		ch, cerr := runtime.LoadBalance.Chain(resolver, cfg.service())
 		if cerr != nil {
 			return nil, nil, cerr
 		}
@@ -247,25 +247,21 @@ func NewTransportContext(ctx context.Context, cfg Config, runtime *outbound.Runt
 		// The static arm of the same seam (see [loadbalance.NewStaticPool]): a
 		// fixed-address client runs the same round/pick/settle machinery — no
 		// suspension (a fixed set has no recovery channel), failover exclusion
-		// intact — so every round stages the configured Addr as its peer and
-		// the routed transport rewrites onto it. An empty Addr leaves the
-		// request's own host untouched (the generated client's Target).
+		// intact — so every round picks the configured Addr as its peer and the
+		// round-tripper rewrites onto it. An empty Addr leaves the request's
+		// own host untouched (the generated client's Target).
 		sp, serr := loadbalance.NewStaticPool(cfg.service(), cfg.Addr)
 		if serr != nil {
 			return nil, nil, errutil.Explain(serr, "httpx: fixed-address transport for %q", cfg.Addr)
 		}
 		picker = sp
 	}
-	// One routing transport serves both modes: with addressing in the chain —
-	// governed or static — every ROUND stages its picked peer on the request
-	// context and the transport rewrites onto it; a retry re-picks and may land
-	// elsewhere (a one-address static pool always re-stages the same Addr). With
-	// no picker armed (an empty Addr), the request's own host is left untouched
-	// (the generated client's Target).
-	base = &routedTransport{base: base}
 
-	// Resilience wraps the routing transport so a retry re-picks
-	// the balancer and picks a fresh endpoint, and the breaker keys on
+	// Resilience wraps the base transport: each round picks an endpoint and the
+	// round-tripper dials it, so a retry re-picks and may land elsewhere (a
+	// one-address static pool always picks the same Addr). With no picker armed
+	// (an empty Addr), the request's own host is left untouched (the generated
+	// client's Target). The breaker keys on
 	// cfg.service() — the same label the policy is resolved under, so limiter/
 	// breaker state and rule names agree with the governance rule that armed
 	// them. Two executor sources, first match wins: a pre-built chain.Executor, or
@@ -316,7 +312,7 @@ func NewTransportContext(ctx context.Context, cfg Config, runtime *outbound.Runt
 		}
 		exec = runtime.Resilience.Wrap(cfg.service(), inner, resilience.TimeoutRetry{})
 	}
-	base = resilience.NewRoundTripper(base, exec, cfg.service(), func(req *http.Request) chain.Operation {
+	base = resilience.NewRoundTripper(base, exec, cfg.service(), prop, func(req *http.Request) chain.Operation {
 		return callFor(req, prop)
 	})
 	// The process-owned manager's engine lives for the process, so it is never
@@ -370,31 +366,6 @@ func (t *trafficTransport) RoundTrip(req *http.Request) (*http.Response, error) 
 	// canonical spelling and reads back through Get.
 	t.prop.Inject(req.Context(), propagate.Header(req.Header))
 	return t.base.RoundTrip(req)
-}
-
-// routedTransport rewrites each request onto the endpoint the addressing stage
-// picked for the round (staged on the request context, see chain.RoundFrom): a
-// retry re-picks, so it can land on another endpoint. With no peer staged — no
-// picker armed — the request's own host flows through untouched.
-type routedTransport struct {
-	base http.RoundTripper
-}
-
-func (t *routedTransport) RoundTrip(req *http.Request) (*http.Response, error) {
-	addr := ""
-	if rd, ok := chain.RoundFrom(req.Context()); ok {
-		addr = rd.Peer.Addr
-	}
-	if addr == "" {
-		return t.base.RoundTrip(req)
-	}
-
-	// Clone before mutating: net/http may retry and the resilience layer above
-	// reuses the original request across attempts.
-	r := req.Clone(req.Context())
-	r.URL.Host = addr
-	r.Host = addr
-	return t.base.RoundTrip(r)
 }
 
 // service derives the governance service label: explicit Service wins;

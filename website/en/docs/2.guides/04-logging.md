@@ -1549,6 +1549,24 @@ err := log.RefreshConfig(map[string]string{
 })
 ```
 
+### Inline Configuration Expressions
+
+`RefreshConfig` also supports an inline construction shorthand for a flat map: a key ending in `!` holds a `Type { field = value }` expression that is flattened under that key (the `!` is stripped):
+
+```go
+err := log.RefreshConfig(map[string]string{
+	"appender.console!":           "ConsoleAppender { layout = TextLayout {} }",
+	"logger.root.type":            "Logger",
+	"logger.root.level":           "INFO",
+	"logger.root.appenderRef.ref": "console",
+})
+// appender.console! expands to:
+//   appender.console.type        = ConsoleAppender
+//   appender.console.layout.type = TextLayout
+```
+
+Values may be quoted strings, identifiers, numbers, or nested `Type { ... }` expressions. Only `log.RefreshConfig` expands `!` keys; `log.Refresh` and the application framework's configuration take already-flat keys.
+
 ---
 
 ## Framework Adaptation

@@ -21,7 +21,6 @@
 package hclogadapter
 
 import (
-	"context"
 	"io"
 	stdlog "log"
 	"strings"
@@ -134,7 +133,7 @@ func (l *logger) emit(skip int, level hclog.Level, msg string, args ...any) {
 	}
 	fields = appendFields(fields, l.implied)
 	fields = appendFields(fields, args)
-	log.Record(context.Background(), gl, l.tag, skip, fields...)
+	log.Record(log.RootFields(), gl, l.tag, skip, fields...)
 }
 
 func (l *logger) IsTrace() bool { return l.tag.Enabled(l.level(hclog.Trace)) }

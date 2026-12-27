@@ -104,7 +104,7 @@ func (r *recordingCall) Run(ctx context.Context, op chain.Operation, call func(c
 	r.op = op
 	return call(ctx)
 }
-func (r *recordingCall) Release(bool) error { return nil }
+func (r *recordingCall) Release() error { return nil }
 
 // TestCallWrapperApplies pins the client-level hook: a layer installed with
 // SetCallWrapper sees every statement and can rewrite what the guarded layer

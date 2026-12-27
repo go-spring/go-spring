@@ -15,7 +15,7 @@
  */
 
 // server.go is the server direction's resource entity and lifecycle: the
-// Server worker bean, its handler registry and its Destroy. It is fully
+// Server worker bean, its handler registry, Run and Stop. It is fully
 // assembled by [NewServer] — there is no Init hook — and the application
 // populates the mux before Run.
 
@@ -31,8 +31,8 @@ import (
 
 // Server is the worker bean. It holds the handler mux the application
 // populates (RegisterHandler) before the container runs the server, plus the
-// asynq server built from Config. Destroy calls Shutdown, which drains
-// in-flight tasks up to ShutdownTimeout.
+// asynq server built from Config. Stop calls Shutdown, which drains in-flight
+// tasks up to ShutdownTimeout.
 //
 // The worker declares no operation of its own (per-task handling is asynq's
 // domain — handler errors/panics are recovered and retried by asynq), so it
@@ -66,8 +66,9 @@ func (o *Server) muxLazy() *asynq.ServeMux {
 // manual Run.
 func (o *Server) Handler() asynq.Handler { return o.muxLazy() }
 
-// Run implements gs.Server: start the worker, block until ctx is cancelled or
-// Stop is called, then shut down.
+// Run implements gs.Server: start the worker and block until ctx is cancelled.
+// Shutdown is left to Stop, the single shutdown point the kernel calls on every
+// server.
 //
 // We deliberately do NOT use asynq.Server.Run: that helper installs its own
 // signal handler (waitForSignals) which would race gs's graceful-shutdown
@@ -76,11 +77,8 @@ func (o *Server) Run(ctx context.Context, sig gs.ReadySignal) error {
 	if err := o.srv.Start(o.muxLazy()); err != nil {
 		return err
 	}
-	if sig != nil {
-		sig.TriggerAndWait()
-	}
+	sig.TriggerAndWait()
 	<-ctx.Done()
-	o.srv.Shutdown()
 	return nil
 }
 
@@ -91,9 +89,4 @@ func (o *Server) Stop(ctx context.Context) error {
 	log.Info(ctx, log.TagAppDef, "asynq worker shutting down")
 	o.srv.Shutdown()
 	return nil
-}
-
-// Destroy shuts the worker down, draining in-flight tasks (bean destroy path).
-func (o *Server) Destroy() error {
-	return o.Stop(log.RootFields())
 }

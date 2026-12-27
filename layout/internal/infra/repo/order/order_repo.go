@@ -3,6 +3,8 @@
 package order
 
 import (
+	"context"
+
 	"GS_PROJECT_MODULE/internal/domain/order"
 	"errors"
 
@@ -84,17 +86,17 @@ func (r *Repo) migrate() error {
 }
 
 // Save stores a new order.
-func (r *Repo) Save(o *order.Order) error {
-	if err := r.DB.Create(toPO(o)).Error; err != nil {
+func (r *Repo) Save(ctx context.Context, o *order.Order) error {
+	if err := r.DB.WithContext(ctx).Create(toPO(o)).Error; err != nil {
 		return errutil.Stack(err, "save order")
 	}
 	return nil
 }
 
 // FindByID retrieves an order by its business ID.
-func (r *Repo) FindByID(id string) (*order.Order, error) {
+func (r *Repo) FindByID(ctx context.Context, id string) (*order.Order, error) {
 	var po orderPO
-	if err := r.DB.First(&po, "id = ?", id).Error; err != nil {
+	if err := r.DB.WithContext(ctx).First(&po, "id = ?", id).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, errutil.Explain(nil, "order %s not found", id)
 		}
@@ -104,8 +106,8 @@ func (r *Repo) FindByID(id string) (*order.Order, error) {
 }
 
 // Update persists changes to an existing order.
-func (r *Repo) Update(o *order.Order) error {
-	res := r.DB.Model(&orderPO{}).Where("id = ?", o.ID).Updates(toPO(o))
+func (r *Repo) Update(ctx context.Context, o *order.Order) error {
+	res := r.DB.WithContext(ctx).Model(&orderPO{}).Where("id = ?", o.ID).Updates(toPO(o))
 	if res.Error != nil {
 		return errutil.Stack(res.Error, "update order %s", o.ID)
 	}
@@ -116,8 +118,8 @@ func (r *Repo) Update(o *order.Order) error {
 }
 
 // Find returns orders matching the given query, with pagination.
-func (r *Repo) Find(q Query) ([]*order.Order, error) {
-	db := r.DB.Model(&orderPO{})
+func (r *Repo) Find(ctx context.Context, q Query) ([]*order.Order, error) {
+	db := r.DB.WithContext(ctx).Model(&orderPO{})
 	if q.UserID != nil {
 		db = db.Where("user_id = ?", *q.UserID)
 	}

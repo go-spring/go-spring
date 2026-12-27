@@ -47,7 +47,8 @@ var (
 //
 // Provide takes no context on purpose. It registers a definition, and the
 // bean is constructed later: which context that bean uses is its own choice,
-// made by injecting a ContextProvider, not the module's to make for it.
+// made by binding a context argument (gs.ContextArg), not the module's to make
+// for it.
 type BeanProvider interface {
 	Provide(objOrCtor any, args ...gs.Arg) *gs_bean.BeanDefinition
 }
@@ -64,9 +65,9 @@ type BeanProvider interface {
 // ctx is the application's startup context. A module runs once, while the
 // container refreshes, so ctx is never a request's or a trigger's context and
 // carries no trace of its own; a module logs against it. It stops at the
-// module: a bean picks its own context through a ContextProvider, and
-// something a module starts that outlives the refresh (a watch loop, a pool)
-// gets a context of its own instead of ctx.
+// module: a bean takes its constructor context explicitly through
+// gs.ContextArg, and something a module starts that outlives the refresh (a
+// watch loop, a pool) gets a context of its own instead of ctx.
 type ModuleFunc func(ctx context.Context, r BeanProvider, p flatten.Storage) error
 
 // Module represents a conditional module that can register beans
@@ -84,9 +85,10 @@ func Modules() []Module {
 
 // Beans returns all registered bean definitions.
 //
-// In test mode, it returns cloned BeanDefinitions: production registers and
-// uses a bean once, but tests may refresh an app several times in one process,
-// and one refresh must not mutate the shared definitions seen by the next.
+// Under go test (testing.Testing()), it returns cloned BeanDefinitions:
+// production registers and uses a bean once, but tests may refresh an app
+// several times in one process, and one refresh must not mutate the shared
+// definitions seen by the next.
 func Beans() []*gs_bean.BeanDefinition {
 	if !testing.Testing() {
 		return beans

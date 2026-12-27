@@ -23,7 +23,6 @@ import (
 
 	"go-spring.org/cloud/lock"
 	"go-spring.org/log"
-	"go-spring.org/spring/gs"
 	StarterK8s "go-spring.org/starter-k8s"
 	"go-spring.org/stdlib/errutil"
 	"go-spring.org/stdlib/timeutil"
@@ -53,8 +52,8 @@ type k8sLocker struct {
 // newK8sLocker builds a Locker from c, creating the shared clientset eagerly so
 // a missing ServiceAccount or bad kubeconfig fails at boot rather than on the
 // first Acquire.
-func newK8sLocker(ctx *gs.ContextProvider, c Config) (*k8sLocker, error) {
-	log.Debug(ctx.Context, log.TagAppDef, "creating k8s locker", func() []log.Field {
+func newK8sLocker(ctx context.Context, c Config) (*k8sLocker, error) {
+	log.Debug(ctx, log.TagAppDef, "creating k8s locker", func() []log.Field {
 		return []log.Field{
 			log.String("namespace", c.Namespace),
 			log.String("key_prefix", c.KeyPrefix),
@@ -63,11 +62,11 @@ func newK8sLocker(ctx *gs.ContextProvider, c Config) (*k8sLocker, error) {
 
 	client, err := StarterK8s.NewClientset(c.Settings)
 	if err != nil {
-		log.Error(ctx.Context, log.TagAppDef, err, "lock-k8s: build client failed")
+		log.Error(ctx, log.TagAppDef, err, "lock-k8s: build client failed")
 		return nil, err
 	}
-	log.Info(ctx.Context, log.TagAppDef, "create k8s locker success", log.String("namespace", c.Namespace))
-	return newK8sLockerWithClient(ctx.Context, client, c.Namespace, c.KeyPrefix), nil
+	log.Info(ctx, log.TagAppDef, "create k8s locker success", log.String("namespace", c.Namespace))
+	return newK8sLockerWithClient(ctx, client, c.Namespace, c.KeyPrefix), nil
 }
 
 // newK8sLockerWithClient builds a Locker around an already-constructed client.

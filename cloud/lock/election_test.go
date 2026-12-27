@@ -199,3 +199,81 @@ func TestElectionFailoverOnLeaseExpiry(t *testing.T) {
 	assert.That(t, follower.IsLeader()).True()
 	cancelDead()
 }
+
+func TestNewElectionRunnerValidatesConfig(t *testing.T) {
+	_, err := lock.NewElectionRunner(lock.ElectionConfig{Key: "k"})
+	assert.That(t, err != nil && strings.Contains(err.Error(), "requires a Locker")).True()
+	_, err = lock.NewElectionRunner(lock.ElectionConfig{Locker: lock.NewMemoryLocker()})
+	assert.That(t, err != nil && strings.Contains(err.Error(), "requires a Key")).True()
+}
+
+// TestElectionRunnerLifecycle proves the Runner adapter starts the campaign
+// without blocking its caller, and that Stop returns only after the election
+// has released the lock.
+func TestElectionRunnerLifecycle(t *testing.T) {
+	m := lock.NewMemoryLocker()
+	defer m.Close()
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	leader := make(chan struct{}, 1)
+	r, err := lock.NewElectionRunner(lock.ElectionConfig{
+		Locker:        m,
+		Key:           "leader",
+		RetryInterval: 5 * time.Millisecond,
+		OnStartedLeading: func(ctx context.Context) {
+			leader <- struct{}{}
+			<-ctx.Done()
+		},
+	})
+	assert.That(t, err).Nil()
+
+	assert.That(t, r.Run(ctx)).Nil()
+	select {
+	case <-leader:
+	case <-time.After(time.Second):
+		t.Fatal("runner did not become leader")
+	}
+	assert.That(t, r.IsLeader()).True()
+
+	cancel()
+	done := make(chan struct{})
+	go func() {
+		r.Stop()
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-time.After(time.Second):
+		t.Fatal("Stop did not return after ctx was cancelled")
+	}
+	assert.That(t, r.IsLeader()).False()
+
+	// Stop waited for Run to return, so the lock is free again.
+	held, ok, err := m.TryAcquire(context.Background(), "leader")
+	assert.That(t, err).Nil()
+	assert.That(t, ok).True()
+	if ok {
+		_ = held.Unlock(context.Background())
+	}
+}
+
+func TestElectionRunnerStopWithoutRun(t *testing.T) {
+	r, err := lock.NewElectionRunner(lock.ElectionConfig{
+		Locker: lock.NewMemoryLocker(),
+		Key:    "leader",
+	})
+	assert.That(t, err).Nil()
+
+	done := make(chan struct{})
+	go func() {
+		r.Stop()
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-time.After(time.Second):
+		t.Fatal("Stop blocked when Run was never called")
+	}
+}

@@ -30,13 +30,13 @@ import (
 	"go-spring.org/cloud/messaging"
 	"go-spring.org/cloud/smoke"
 	"go-spring.org/spring/gs"
-	StarterNATSProducer "go-spring.org/starter-nats/producer"
+	_ "go-spring.org/starter-nats/producer"
 )
 
 const topic = "hello"
 
 type Service struct {
-	Main *StarterNATSProducer.Publisher `autowire:"main"`
+	Main messaging.Publisher `autowire:"main"`
 }
 
 func main() {

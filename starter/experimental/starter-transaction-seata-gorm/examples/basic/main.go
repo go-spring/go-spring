@@ -187,8 +187,6 @@ func runTest(ctx context.Context, ts *struct {
 		smoke.Fail("tcc cancel path: reservation: coupon still reserved after rollback")
 	}
 	fmt.Println("tcc cancel path OK: prepare,rollback called by TC")
-
-	fmt.Println("== SEATA SMOKE OK ==")
 }
 
 // expectRow polls until the account row carries the wanted balance — or is

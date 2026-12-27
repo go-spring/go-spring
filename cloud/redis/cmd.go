@@ -14,8 +14,8 @@
  * limitations under the License.
  */
 
-// cmd.go is the machinery behind the per-family command files (string.go,
-// hash.go, ...): the reply types those files answer in (ZItem, ScanResult,
+// cmd.go is the machinery behind the per-family command files (cmd_string.go,
+// cmd_hash.go, ...): the reply types those files answer in (ZItem, ScanResult,
 // ...), the KeyPos* key-position vocabulary, the generic [Cmd] — a built
 // command awaiting execution — and [Scan], the generic reply converter.
 // Generics replace the per-type replier zoo the source design needed: one
@@ -354,6 +354,9 @@ func Scan[T any](v any, err error) (T, error) {
 		s, err := scanString(v)
 		return any(s).(T), err
 	case []byte:
+		if b, ok := v.([]byte); ok {
+			return any(b).(T), nil
+		}
 		s, err := scanString(v)
 		return any([]byte(s)).(T), err
 	case int64:

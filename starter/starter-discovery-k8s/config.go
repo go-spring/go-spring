@@ -36,10 +36,10 @@
 package StarterDiscoveryK8s
 
 import (
+	"context"
 	"time"
 
 	"go-spring.org/cloud/discovery"
-	"go-spring.org/spring/gs"
 	StarterK8s "go-spring.org/starter-k8s"
 	"go-spring.org/stdlib/errutil"
 )
@@ -125,29 +125,21 @@ func (c Config) validate() error {
 // observer, and the function that releases its background resources. The
 // observer is handed back separately: its callbacks are dropped from the
 // bean's PreStop, before any server stops, not with the background resources.
-func newBackend(ctx *gs.ContextProvider, c Config, name string, discFactory discovery.ObserverFactory) (discovery.Discovery, discovery.Observer, func() error, error) {
+func newBackend(ctx context.Context, c Config, name string, discFactory discovery.ObserverFactory) (discovery.Discovery, discovery.Observer, func() error, error) {
 	if err := c.validate(); err != nil {
 		return nil, nil, nil, err
-	}
-	if discFactory == nil {
-		return nil, nil, nil, errutil.Explain(nil, "discovery: observer factory is required")
 	}
 	obs, err := discFactory.New(obsSystem, name)
 	if err != nil {
 		return nil, nil, nil, err
 	}
-	switch c.Mode {
-	case ModeDNS:
+	if c.Mode == ModeDNS {
 		d := newDNSDiscovery(c, nil, obs)
 		return d, obs, d.Close, nil
-	case ModeEndpointSlice:
-		d, err := newEndpointSliceDiscovery(ctx.Context, c, obs)
-		if err != nil {
-			return nil, nil, nil, err
-		}
-		return d, obs, d.Close, nil
-	default:
-		// Unreachable: validate already rejected unknown modes.
-		return nil, nil, nil, errutil.Explain(nil, "discovery-k8s: invalid mode %q", c.Mode)
 	}
+	d, err := newEndpointSliceDiscovery(ctx, c, obs)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	return d, obs, d.Close, nil
 }

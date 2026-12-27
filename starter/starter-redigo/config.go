@@ -95,13 +95,11 @@ type Config struct {
 	// Scheme narrows discovery to endpoints of one transport scheme (e.g. "tls",
 	// "https"). Empty (the default) returns every scheme; set it when a service
 	// exposes both plain and secure instances and this client should reach only
-	// one. Only consulted when ServiceName is set. Field layout matches
-	// starter-redigo.
+	// one. Only consulted when ServiceName is set.
 	Scheme string `value:"${scheme:=}"`
 
 	// TLS configures an optional TLS connection to Redis. When TLS.Enabled is
-	// false (the default) the client dials in plaintext. Field layout matches
-	// starter-redigo so the two starters stay interchangeable.
+	// false (the default) the client dials in plaintext.
 	TLS security.TLSConfig `value:"${tls}"`
 
 	// Ping enables the startup connectivity probe: when true the constructor

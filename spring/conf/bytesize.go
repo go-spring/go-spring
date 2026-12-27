@@ -70,7 +70,9 @@ func (b ByteSize) Bytes() int64 { return int64(b) }
 // ...) so the binary meaning is unambiguous.
 func (b ByteSize) String() string {
 	const unit = 1024
-	if b < unit { // negative values pass through here, e.g. -3 renders as "-3B"
+	if b < unit {
+		// Values below 1 KiB render in bytes; negative values (reachable only
+		// by direct construction — ParseByteSize rejects them) land here too.
 		return fmt.Sprintf("%dB", b)
 	}
 	units := "KMGT"

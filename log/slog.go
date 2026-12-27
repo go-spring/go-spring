@@ -102,7 +102,7 @@ func (h *slogHandler) Enabled(_ context.Context, l slog.Level) bool {
 
 func (h *slogHandler) Handle(ctx context.Context, r slog.Record) error {
 	if ctx == nil {
-		ctx = context.Background()
+		ctx = RootFields()
 	}
 	fields := make([]Field, 0, 1+len(h.attrs)+r.NumAttrs())
 	fields = append(fields, Msg(r.Message))

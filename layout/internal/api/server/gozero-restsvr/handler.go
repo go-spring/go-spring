@@ -1,10 +1,9 @@
 // Package gozero_restsvr wires go-zero handlers into a single controller and
-// registers it. NewServer (see server.go) injects the controller by its own
+// registers it. Build (see server.go) injects the controller by its own
 // type and mounts the goctl-generated routes on the go-zero server.
 package gozero_restsvr
 
 import (
-	"GS_PROJECT_MODULE/idl/gozero-rest/handler"
 	types "GS_PROJECT_MODULE/idl/gozero-rest/types"
 	orderCtrl "GS_PROJECT_MODULE/internal/api/controller/order"
 	userCtrl "GS_PROJECT_MODULE/internal/api/controller/user"
@@ -14,10 +13,9 @@ import (
 )
 
 func init() {
-	// Register the composed controller as a bean, exported as the
-	// handler.GS_PROJECT_NAMELogic interface as well.
-	gs.Provide(&GS_PROJECT_NAMEController{}).
-		As[handler.GS_PROJECT_NAMELogic]()
+	// Register the composed controller as a bean; the Server bean injects it by
+	// its own type.
+	gs.Provide(&GS_PROJECT_NAMEController{})
 }
 
 // GS_PROJECT_NAMEController composes the go-zero order and user controllers

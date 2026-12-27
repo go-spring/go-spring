@@ -487,7 +487,7 @@ import (
 )
 
 // Define a Provider that reads JSON from environment variables
-func envJSONProvider(optional bool, source string) (map[string]string, error) {
+func envJSONProvider(optional bool, source string, _ flatten.Storage) (map[string]string, error) {
 	// The source parameter is the environment variable name
 	envVal := os.Getenv(source)
 	if envVal == "" {

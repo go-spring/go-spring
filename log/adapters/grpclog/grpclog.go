@@ -23,7 +23,6 @@
 package grpclogadapter
 
 import (
-	"context"
 	"fmt"
 	"math"
 	"os"
@@ -230,6 +229,6 @@ func (l *logger) FatalDepth(depth int, args ...any) {
 // methods (grpclog's forwarder adds one frame on top of the supplied depth).
 // This also honors gs's caller type (fast / none).
 func (l *logger) output(extraSkip int, level log.Level, msg string) {
-	log.Record(context.Background(), level, l.tag, callerSkip+extraSkip,
+	log.Record(log.RootFields(), level, l.tag, callerSkip+extraSkip,
 		log.Msg(strings.TrimSuffix(msg, "\n")))
 }

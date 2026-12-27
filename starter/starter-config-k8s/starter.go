@@ -52,6 +52,14 @@ import (
 
 var starterTag = log.RegisterAppTag("config", "k8s")
 
+// init registers the "k8s" configuration provider as the controller instance
+// itself (so the runtime can close it). A spring.config.import entry such as
+//
+//	optional:k8s:configmap/app-config?namespace=default&key=application.yaml
+//
+// loads configuration from the named ConfigMap/Secret at startup and, whenever
+// the object changes, turns the informer event into a full property refresh
+// without waiting on kubelet volume projection.
 func init() {
 	ctrl := newK8sCtrl()
 	conf.RegisterProvider("k8s", ctrl)
@@ -134,18 +142,6 @@ const (
 	kindSecret    = "secret"
 )
 
-// "k8s" is registered as a configuration provider in starter.go's init, as
-// the controller instance itself (so the runtime can close it), so that a
-// spring.config.import entry such as
-//
-//	optional:k8s:configmap/app-config?namespace=default&key=application.yaml
-//
-// loads configuration straight from the named ConfigMap/Secret at startup
-// and, whenever the object changes, triggers a full property refresh. This is
-// the piece that makes an API-watched ConfigMap/Secret hot-reloadable: the
-// informer fires on every add/update/delete and turns that into a refresh,
-// without waiting on kubelet volume projection.
-
 // configSource holds the parsed components of a "k8s" provider source.
 type configSource struct {
 	kind       string // "configmap" or "secret"
@@ -199,7 +195,7 @@ func parseSource(source string) (configSource, error) {
 // Load implements conf/provider.Provider. It reads the target ConfigMap/Secret
 // through the API server, parses its data entries, and installs an informer
 // that triggers an application property refresh on change.
-func (c *k8sCtrl) Load(ctx context.Context, optional bool, source string) (map[string]string, error) {
+func (c *k8sCtrl) Load(ctx context.Context, optional bool, source string, _ flatten.Storage) (map[string]string, error) {
 	cs, err := parseSource(source)
 	if err != nil {
 		c.tracker.Record(source, "", err)

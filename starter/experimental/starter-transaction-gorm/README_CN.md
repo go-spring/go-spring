@@ -25,7 +25,9 @@ go get go-spring.org/starter-transaction-gorm
 ### 1. 引入 `*gormcore.DB` 和本 Store
 
 本 Store 通过 autowire 拿到已有的 `*gormcore.DB`,故需搭配任一 gorm-driver
-starter 使用(mysql、postgres、sqlserver、clickhouse)。
+starter 使用(mysql、postgres、sqlserver、clickhouse)。应用里有多个 gorm 条目时,
+把 `spring.transaction.gorm.db-ref` 设成要用的 bean 名(即 `spring.gorm.<name>` 的 `<name>`);
+只有一个库时可省略。
 
 ```go
 import (
@@ -89,8 +91,10 @@ slice/map 字段以 **JSON 编码**存进 text 列,让 schema 与后端无关(�
 |---|---|---|
 | `spring.transaction.saga.store` | (未设) | 为 `gorm` 时注册本 Store（Saga）。 |
 | `spring.transaction.tcc.store` | (未设) | 为 `gorm` 时注册本 Store（TCC）。 |
+| `spring.transaction.gorm.db-ref` | (唯一 bean) | 存放 `transaction_logs` 的 `*gormcore.DB` bean 名（即 `spring.gorm.<name>` 的 `<name>`）。只有一个 `*gormcore.DB` 时可省略；有多个时必填。 |
 
-`${spring.transaction.gorm}` 前缀当前没有自己的键:`*gormcore.DB` 从容器按类型注入,因此它必须是应用里唯一的 gorm 库:注册了多个时装配有歧义,启动失败。
+Store 注入 `spring.transaction.gorm.db-ref` 指名的 `*gormcore.DB`；该键为空时回落到按类型注入，
+这要求应用里只有一个 gorm 库（注册了多个又没配 `db-ref` 时装配有歧义，启动失败并列出候选 bean 名）。
 
 ## 升级说明（2026-12）
 

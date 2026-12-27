@@ -18,6 +18,8 @@ package at
 
 import (
 	"context"
+
+	"go-spring.org/log"
 )
 
 // xidKey is the context key carrying the global transaction id.
@@ -43,8 +45,9 @@ func XIDFromContext(ctx context.Context) (string, bool) {
 // decorator: it begins a global transaction, runs proceed with the XID injected
 // into the context, and then resolves it — committing when proceed returns no
 // error, rolling back when it does. The original business error is always
-// propagated to the caller unchanged; a commit or rollback failure is logged by
-// the coordinator's [Observer] but does not replace the business outcome.
+// propagated to the caller unchanged; a commit or rollback failure is logged and
+// recorded in the store by the coordinator, but does not replace the business
+// outcome.
 //
 // Unlike Saga's GlobalTransactional and TCC's GlobalTCC, AT needs no per-method
 // registry: there are no hand-written steps to look up. Every branch that the
@@ -75,12 +78,18 @@ func GlobalAT(coord Coordinator) func(ctx context.Context, method string, procee
 		err := proceed(ctx)
 		if err != nil {
 			// Roll back on business failure; the business error is what the caller sees.
-			_ = coord.Rollback(ctx, xid)
+			if rerr := coord.Rollback(ctx, xid); rerr != nil {
+				log.Warn(ctx, log.TagAppDef, "transaction: at rollback failed",
+					log.String("xid", xid), log.Err(rerr))
+			}
 			return err
 		}
 		// Commit on success. A commit (undo-log cleanup) failure does not change the
 		// committed business outcome, so it is not surfaced as the call's error.
-		_ = coord.Commit(ctx, xid)
+		if cerr := coord.Commit(ctx, xid); cerr != nil {
+			log.Warn(ctx, log.TagAppDef, "transaction: at commit failed",
+				log.String("xid", xid), log.Err(cerr))
+		}
 		return nil
 	}
 }

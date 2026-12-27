@@ -41,7 +41,8 @@ The tool is a standalone module; build it outside the workspace:
 cd gs/gs-schema && GOWORK=off go build -o "$(go env GOPATH)/bin/gs-schema" .
 ```
 
-`gs` dispatches `gs schema ...` to the `gs-schema` binary on `PATH`.
+`gs` dispatches `gs schema ...` to the `gs-schema` binary next to the `gs`
+executable (the same directory `gs` scans for external tools).
 
 ## Usage
 
@@ -92,9 +93,9 @@ table is skipped.
 
 ## Status
 
-The 63 starters that bind a config struct or declare a `ConfigSchema` are
-generated and `-check`-clean. The 15 starters that describe a mechanism rather
-than a config struct (config providers, scheduler, batch, gateway, ...) still
+The 86 starters that bind a config struct or declare a `ConfigSchema` are
+generated and `-check`-clean. The 8 starters that describe a mechanism rather
+than a config struct (config providers, governance sentinel, gateway) still
 carry a hand-written schema and are skipped; they are the natural input for a
 future declarative model.
 

@@ -80,7 +80,7 @@ func init() {
 		n := 0
 		err := conf.BindEach(p, "${spring.http-client}", func(name string, c Config) error {
 			n++
-			r.Provide(newRoute,
+			r.Provide(newRoute, gs.IndexArg(0, gs.ContextArg()),
 				gs.IndexArg(1, gs.ValueArg(name)),
 				gs.IndexArg(2, gs.ValueArg(c)),
 				gs.IndexArg(3, gs.TagArg(c.Driver)),
@@ -104,23 +104,22 @@ func init() {
 			return nil
 		}
 
-		r.Provide(newDispatchTransport,
-			gs.IndexArg(0, gs.TagArg("?")),
-		).Name("http-client.dispatch-transport").As[gs.Rooter]()
+		r.Provide(newDispatchTransport).
+			Name("http-client.dispatch-transport").As[gs.Rooter]()
 		return nil
 	})
 }
 
 // newRoute assembles one entry's transport. The entry resolves its ${discovery}
-// label against the discovery directory the center carries, so different entries
+// label against the discovery directory the runtime carries, so different entries
 // may cite different registries.
 //
-// center is the runtime bean — the family's sole injection point, which
+// runtime is the runtime bean — the family's sole injection point, which
 // also carries the discovery directory and the resilience/fault/loadbalance
 // authorities (all nil-safe). It is threaded to the driver, which hands it to the
 // transport assembler. Neither the entry's own config nor its service label
 // carries the authorities: they are beans, not bound values.
-func newRoute(ctx *gs.ContextProvider, name string, c Config, d Driver, runtime *outbound.Runtime, tokens map[string]oauth2.TokenSource) (*route, error) {
+func newRoute(ctx context.Context, name string, c Config, d Driver, runtime *outbound.Runtime, tokens map[string]oauth2.TokenSource) (*route, error) {
 	var backend discovery.Discovery
 	if c.Discovery != "" {
 		b, ok := runtime.Directory.Get(c.Discovery)
@@ -181,12 +180,12 @@ func newDispatchTransport(routes []*route) (*dispatchTransport, error) {
 // the entry selected. backend is the
 // entry's already-resolved discovery backend (nil when it cites none). closeFn
 // (when non-nil) releases the discovery watch and resilience executor behind it.
-// center is the runtime, forwarded to the driver unchanged.
-func assembleTransport(ctx *gs.ContextProvider, name string, c Config, backend discovery.Discovery, d Driver, runtime *outbound.Runtime) (rt http.RoundTripper, closeFn func() error, err error) {
+// runtime is the runtime, forwarded to the driver unchanged.
+func assembleTransport(ctx context.Context, name string, c Config, backend discovery.Discovery, d Driver, runtime *outbound.Runtime) (rt http.RoundTripper, closeFn func() error, err error) {
 	if err = c.validate(); err != nil {
 		return nil, nil, err
 	}
-	gctx := ctx.Context
+	gctx := ctx
 	// When in-process discovery owns the address, a configured addr can never
 	// take effect — say so instead of dropping it silently. (In mesh mode the
 	// sidecar owns discovery, so it is the service-name that is ignored; that

@@ -159,9 +159,6 @@ func Probe(ctx context.Context, c ConnConfig, conn *amqp.Connection) error {
 // second is used, matching the other client starters. A timed-out open is
 // abandoned — the SDK closes it when the connection eventually tears down.
 func Ping(ctx context.Context, conn *amqp.Connection) error {
-	if conn == nil {
-		return errutil.Explain(nil, "rabbitmq: nil connection")
-	}
 	if conn.IsClosed() {
 		return errutil.Explain(nil, "rabbitmq: connection is closed")
 	}

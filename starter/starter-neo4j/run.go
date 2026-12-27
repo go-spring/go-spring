@@ -71,14 +71,14 @@ const (
 // [Client.SetCallWrapper].
 //
 // Release follows the chain protocol; [Client.Destroy] is the head's
-// Release(true).
+// Release().
 type InnerCall interface {
 	// Run executes one driver call declared as kind/op/cypher, with fn doing
 	// the actual work under the per-round context.
 	Run(ctx context.Context, kind OpKind, op, cypher string, fn func(context.Context) error) error
-	// Release releases the layer's own resources, then hands releaseRaw to
-	// the layer under it.
-	Release(releaseRaw bool) error
+	// Release releases this layer's own resources, then tears down the layer under
+	// it.
+	Release() error
 }
 
 // RawCall is the adapter layer at the tail: it runs fn with the context the
@@ -90,7 +90,7 @@ func NewRawCall() *RawCall { return &RawCall{} }
 
 // Release is the protocol's pass-through: the raw driver is closed by
 // [Client.Destroy], not the chain.
-func (r *RawCall) Release(bool) error { return nil }
+func (r *RawCall) Release() error { return nil }
 
 // Run executes fn with the per-round context.
 func (r *RawCall) Run(ctx context.Context, _ OpKind, _, _ string, fn func(context.Context) error) error {
@@ -117,9 +117,6 @@ func NewGuardCall(next InnerCall, exec chain.Executor, service string, prop traf
 
 // Run declares and executes one call.
 func (g *GuardCall) Run(ctx context.Context, kind OpKind, op, cypher string, fn func(context.Context) error) error {
-	if g.exec == nil {
-		return fn(ctx)
-	}
 	o := operation(ctx, g.prop, op, cypher)
 	o.Service = g.service
 	if kind == InTransaction {
@@ -131,11 +128,10 @@ func (g *GuardCall) Run(ctx context.Context, kind OpKind, op, cypher string, fn 
 	return err
 }
 
-// Release releases the layer under it, then closes the executor this layer owns
-// when the teardown is full.
-func (g *GuardCall) Release(releaseRaw bool) error {
-	err := g.next.Release(releaseRaw)
-	if releaseRaw && g.exec != nil {
+// Release tears down the layer under it, then closes the executor this layer owns.
+func (g *GuardCall) Release() error {
+	err := g.next.Release()
+	if g.exec != nil {
 		_ = g.exec.Close()
 	}
 	return err

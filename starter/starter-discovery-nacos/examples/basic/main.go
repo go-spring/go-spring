@@ -23,7 +23,7 @@
 //
 // To make the mechanism visible without an external client, a goroutine resolves
 // the just-registered instance back through the discovery backend, prints what
-// it found, then SIGTERMs the app so the example self-terminates (exercising
+// it found; returning lets smoke.Run send SIGTERM so the example self-terminates (exercising
 // the deregister-on-shutdown path). It needs a reachable Nacos server at the
 // configured address; check.sh starts one in Docker.
 package main
@@ -46,24 +46,21 @@ import (
 const serviceName = "orders"
 
 func main() {
-	gs.Provide(NewVerifyRunner).As[gs.Rooter]()
+	gs.Provide(&verifyRunner{}).As[gs.Rooter]()
 	smoke.Run(runTest)
 }
 
-// VerifyRunner resolves this process's own registration back through the nacos
+// verifyRunner resolves this process's own registration back through the nacos
 // discovery backend "main", proving the register→discover loop end to end.
-type VerifyRunner struct {
+type verifyRunner struct {
 	// backend is the backend bean named "main" — the entry it was
 	// configured from.
 	backend discovery.Discovery `autowire:"main"`
 }
 
-// NewVerifyRunner builds the verify runner.
-func NewVerifyRunner() *VerifyRunner { return &VerifyRunner{} }
-
 // runTest polls the discovery backend until this instance (which registers
-// on app readiness) is published, and prints what it found; returning stops
-// the app so the example self-terminates.
+// on app readiness) is published, and prints what it found; returning lets
+// smoke.Run send SIGTERM so the example shuts down gracefully.
 func runTest(ctx context.Context, ts *struct {
 	Backend discovery.Discovery `autowire:"main"`
 }) {
@@ -82,5 +79,5 @@ func runTest(ctx context.Context, ts *struct {
 	for _, e := range eps {
 		fmt.Printf("registered addr=%s weight=%d meta=%v\n", e.Addr, e.Weight, e.Metadata)
 	}
-	// One-shot: stop the app so the example terminates (and deregisters).
+	// One-shot: returning lets smoke.Run shut the app down (and deregister).
 }

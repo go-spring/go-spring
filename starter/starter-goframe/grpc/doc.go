@@ -72,7 +72,10 @@
 //
 // # Lifecycle
 //
-// A bad address or an error from the [Server] bean fails at construction.
+// NewInstance has no error path, and Run returns no serve error: grpcx
+// reports failures through its own logger, which exits the process. An
+// address without a port exits from grpcx.Server.New during construction;
+// a bind or service-registration failure exits from Start (Run's own call).
 // [ServerStarter.Run] calls grpcx's non-blocking Start after the readiness
 // signal, and [ServerStarter.Stop] calls the native grpcx Stop (a
 // GracefulStop); Run then returns nil. grpcx also installs its own gproc

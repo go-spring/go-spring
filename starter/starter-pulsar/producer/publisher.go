@@ -29,7 +29,6 @@ import (
 	"go-spring.org/cloud/governance/dataplane/outbound/chain"
 	"go-spring.org/cloud/messaging"
 	"go-spring.org/cloud/traffic"
-	"go-spring.org/spring/gs"
 	"go-spring.org/starter-pulsar/common"
 	"go-spring.org/stdlib/errutil"
 	"go.opentelemetry.io/otel/trace"
@@ -59,14 +58,14 @@ type Publisher struct {
 // newPublisher assembles one outbound instance: the client (via the optional
 // Driver bean) and the outbound executor, attached HERE at the direction bean
 // so the client stays direction-neutral.
-func newPublisher(ctx *gs.ContextProvider, name string, c PublisherConfig, d Driver, runtime *outbound.Runtime) (*Publisher, error) {
-	cl, err := d.CreateProducerClient(ctx.Context, name, c, runtime)
+func newPublisher(ctx context.Context, name string, c PublisherConfig, d Driver, runtime *outbound.Runtime) (*Publisher, error) {
+	cl, err := d.CreateProducerClient(ctx, name, c, runtime)
 	if err != nil {
 		return nil, err
 	}
 	// The driver only constructs; the startup probe belongs to this bean's
 	// construction path, after the client is complete.
-	if err := common.Probe(ctx.Context, name, cl, c.ConnConfig); err != nil {
+	if err := common.Probe(ctx, name, cl, c.ConnConfig); err != nil {
 		return nil, err
 	}
 	serviceLabel := common.ServiceLabel(c.URL)

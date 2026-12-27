@@ -14,7 +14,8 @@
  * limitations under the License.
  */
 
-// Geospatial commands over the family client. The deprecated GEORADIUS /
+// Geospatial commands over the family client: the typed, chainable surface
+// ported from the lvan100/redis design. The deprecated GEORADIUS /
 // GEORADIUSBYMEMBER family is deliberately absent: GEOSEARCH/GEOSEARCHSTORE
 // cover it, and are what new code should use.
 

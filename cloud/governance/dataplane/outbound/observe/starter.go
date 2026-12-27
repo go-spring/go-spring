@@ -23,5 +23,5 @@ import (
 // The package's default [Metrics] bean: an application that contributes its own
 // adapter takes precedence.
 func init() {
-	gs.Provide(NewOTelMetrics).Condition(gs.OnMissingBean[Metrics]()).Caller(1)
+	gs.Provide(NewOTelMetrics).Condition(gs.OnMissingBean[Metrics]())
 }

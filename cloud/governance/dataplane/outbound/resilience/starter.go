@@ -23,8 +23,7 @@ import (
 // The manager is registered here, by the package that owns it, so linking this
 // package is what puts it in the container: a starter that injects
 // *resilience.Manager has already imported it, and its constructor parameter is
-// REQUIRED (`gs.IndexArg(n, gs.TagArg(""))`) — the bean being absent would fail
-// startup, not degrade silently.
+// REQUIRED — the bean being absent would fail startup, not degrade silently.
 //
 // This is the OUTBOUND authority only. Inbound requests run through
 // go-spring.org/cloud/governance/dataplane/inbound/admission, whose manager is owned by the governance center.

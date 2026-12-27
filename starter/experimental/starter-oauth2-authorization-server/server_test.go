@@ -31,13 +31,12 @@ import (
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
-	"go-spring.org/spring/gs"
 	"go-spring.org/stdlib/testing/assert"
 )
 
 const testSecret = "test-shared-secret"
 
-var testCP = &gs.ContextProvider{Context: context.Background()}
+var testCP = context.Background()
 
 // newTestServer builds an HMAC-signing authorization server with a public
 // (PKCE) client "spa" and a confidential client "svc", plus a stub

@@ -27,6 +27,7 @@ import (
 	"go-spring.org/spring/conf"
 	"go-spring.org/spring/gs"
 	"go-spring.org/spring/starter"
+	"go-spring.org/starter-asynq/common"
 	"go-spring.org/stdlib/flatten"
 )
 
@@ -58,21 +59,25 @@ func init() {
 			// unset → the single Driver bean (an error when more than one is
 			// registered — then name the one to use); set → that bean name, and
 			// naming a bean that does not exist fails loud.
-			r.Provide(NewServer,
+			r.Provide(NewServer, gs.IndexArg(0, gs.ContextArg()),
 				gs.IndexArg(1, gs.ValueArg(c)),
 				gs.IndexArg(2, gs.TagArg(c.Driver)),
-			).Name("asynq.server." + name).Destroy((*Server).Destroy).
-				As[gs.Server]()
+			).Name("asynq.server." + name).As[gs.Server]()
 
 			// Health indicator sends Redis's own PING, unless disabled.
 			if c.Health {
-				r.Provide(func(ctx *gs.ContextProvider, d Driver) (*health.Indicator, error) {
-					connOpt, err := d.RedisConnOpt(ctx.Context, c)
+				r.Provide(func(ctx context.Context, d Driver) (*health.Indicator, error) {
+					connOpt, err := d.RedisConnOpt(ctx, c)
 					if err != nil {
 						return nil, err
 					}
-					return newHealth(name, connOpt), nil
-				}, gs.IndexArg(1, gs.TagArg(c.Driver))).Name("asynq-server:" + name)
+					return &health.Indicator{
+						Name: "asynq-server:" + name,
+						Probe: func(pctx context.Context) error {
+							return common.Ping(pctx, connOpt, name)
+						},
+					}, nil
+				}, gs.IndexArg(0, gs.ContextArg()), gs.IndexArg(1, gs.TagArg(c.Driver))).Name("asynq-server:" + name)
 			}
 			return nil
 		})
@@ -83,8 +88,8 @@ func init() {
 // from the Driver-resolved RedisConnOpt, so there is no Init hook: the bean is
 // complete when this ctor returns, and the app's handlers register against the
 // lazily-created mux before Run.
-func NewServer(ctx *gs.ContextProvider, c Config, d Driver) (*Server, error) {
-	connOpt, err := d.RedisConnOpt(ctx.Context, c)
+func NewServer(ctx context.Context, c Config, d Driver) (*Server, error) {
+	connOpt, err := d.RedisConnOpt(ctx, c)
 	if err != nil {
 		return nil, err
 	}

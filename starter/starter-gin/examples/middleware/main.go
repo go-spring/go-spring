@@ -80,7 +80,7 @@ func (apiServer) Build(ctx context.Context, name string, config StarterGin.Confi
 // recovery turns a panic in a later handler into a 500 JSON response instead
 // of letting it take the process down. It is the gin idiom: Next runs the
 // rest of the chain, and a recovered panic aborts it with the response. Place
-// it inside the access log (see server.go) — the reverse order logs
+// it inside the access log (see the Engine.Use call above) — the reverse order logs
 // nothing for a request that panicked.
 func recovery() gin.HandlerFunc {
 	return func(c *gin.Context) {

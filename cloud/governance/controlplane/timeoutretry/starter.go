@@ -34,16 +34,12 @@ func init() {
 	// Default source, stepping aside when a company-level starter provides one.
 	gs.Provide(func() source.Source[resilience.TimeoutRetrySettings] {
 		return source.NewPushSource(resilience.TimeoutRetrySettings{}, "default")
-	}).Condition(gs.OnMissingBean[source.Source[resilience.TimeoutRetrySettings]]()).Caller(1)
+	}).Condition(gs.OnMissingBean[source.Source[resilience.TimeoutRetrySettings]]())
 
 	// The center is constructor-injected with the outbound resilience authority
 	// and this root's source; [NewCenter] arms it on the spot. It is exported as
 	// a root so gs constructs it even when nothing injects it.
-	gs.Provide(func(cp *gs.ContextProvider, mgr *resilience.Manager,
-		src source.Source[resilience.TimeoutRetrySettings]) (*Center, error) {
-		return NewCenter(cp.Context, mgr, src)
-	}).
+	gs.Provide(NewCenter, gs.ContextArg()).
 		Name("limitsCenter").
-		As[gs.Rooter]().As[source.Reporter]().
-		Caller(1)
+		As[gs.Rooter]().As[source.Reporter]()
 }

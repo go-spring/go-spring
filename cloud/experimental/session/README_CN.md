@@ -1,14 +1,14 @@
 # session
 [English](README.md) | [中文](README_CN.md)
 
-`session` 是与框架无关、零依赖的服务端 HTTP 会话抽象。有状态的 Web / SSO
+`session` 是服务端 HTTP 会话抽象。有状态的 Web / SSO
 部署可以做到副本 A 写会话、副本 B 读会话,业务 handler 无需改动。内置
 `Memory` store 服务单机与测试;分布式后端由 `starter-session-redis` 以同一
 接口贡献。
 
 ## 特性
 
-- 零第三方依赖;兼容任何 `net/http` 系路由。
+- 核心模型不依赖本仓库之外的包;兼容任何 `net/http` 系路由。
 - 类型化属性存取:`session.Set[T]` / `session.Get[T]`,字节后端往返自动经
   JSON 重编码。
 - 惰性分配 id:未触碰的访问不落库、不发 cookie。

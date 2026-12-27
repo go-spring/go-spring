@@ -114,7 +114,7 @@ spring.observability.metrics.exporter=prometheus
 `cqlsh -e "DESCRIBE CLUSTER"` 最长等 240 秒）：
 
 ```bash
-go run .                          # 集群不可达时启动 fail fast（需 ping=true；默认关闭）
+go run .                          # 集群不可达时启动失败（gocql 在 CreateSession 即连接）
 curl -s :9370/readyz | jq .       # components 含 "cassandra:a"、"cassandra:b"
 curl -s :9370/metrics | grep -E 'db.client.(operation.duration|attempt.duration|active_requests)'
 grep _app_cassandra_access app.log | tail -3   # 每次 Exec 一条记录
@@ -171,10 +171,10 @@ Actuator 指示器的探针委托同一个 `HealthCheck`。探活直达裸
 session 是有意为之——它是连通性检查、不是业务流量，不开 span、不耗 limiter/breaker 额度。
 失败则销毁 client，并以 "failed to reach cassandra
 cluster …" 中止启动。探活一回合验证协议版本、认证与集群状态——与运行期健康指示器同一
-条查询。探活为 opt-in——只有实例置 `ping=true` 才执行；默认 `ping=false` 时配置里的
-cassandra 条目不再意味着"启动时必须可用"，连通问题推迟到首次使用暴露。
-探活由 gocql 自身的 `ConnectTimeout`/`Timeout`（此处默认各 11s）兜底，没有 starter 专属
-超时。
+条查询。探活为 opt-in——只有实例置 `ping=true` 才执行。它并不让启动期连通变成可选：
+gocql 的 `NewSession` 在 `CreateSession` 里已经连接并探测协议（受 `ConnectTimeout` 约束），
+所以集群不可达时无论是否开 `ping`，构造期都会失败或阻塞；`ping=true` 是在其上增加一次
+受 `PingTimeout` 约束、由 starter 发起的显式 `HealthCheck`。
 
 ### 2.3 哪些操作有/没有插桩 —— 逐操作走读
 
@@ -279,8 +279,8 @@ resilience 执行器（限流/熔断/重试核心）→ gocql。fault 注入器
 | `tls.cert-file` / `tls.key-file` | string | — | 客户端证书/私钥路径（双向 TLS）。⚠ 必须成对。 | 只配一个 → 握手失败。 |
 | `tls.server-name` | string | — | 与 host 不同时的 SNI/校验名。 | 用 IP + 证书 CN 不一致 → 校验失败。 |
 | `tls.insecure-skip-verify` | bool | false | 跳过主机校验（`EnableHostVerification = !值`，driver.go:86）。 | 生产开 = TLS 对 MITM 敞开。 |
-| `ping` | bool | `false` | 启动连通探活：true 时构造期扫一次 `system.local`（`HealthCheck`），不可达则启动失败，恢复 fail-fast。默认关闭，使尚未就绪的集群不阻塞启动。 | `ping=true` 且集群已挂 → 启动报 "failed to reach cassandra cluster …"。 |
-| `ping-timeout` | duration | `1500ms` | `ping` 启动探测的预算：一次拨号 + TLS 握手 + 鉴权 + 一个最简请求。只在握手确实慢时调大；服务端没起来应该关 `ping`，而不是拉长等待。 | 太小 → 握手慢的后端启动失败；太大 → 后端宕机时启动缓慢。 |
+| `ping` | bool | `false` | 显式启动连通探活：true 时构造期扫一次 `system.local`（`HealthCheck`），不可达则启动失败。默认关闭，但 gocql 建 session 时已经连接并探测协议；`ping` 只是在其上增加一次受 `PingTimeout` 约束的探活。 | `ping=true` 且集群已挂 → 启动报 "failed to reach cassandra cluster …"。 |
+| `ping-timeout` | duration | `1500ms` | `ping` 启动探测的预算：TLS 握手、鉴权与一个最简请求。只在握手确实慢时调大；它不会放宽 session 自身的 `connect-timeout`。 | 太小 → 握手慢的后端启动失败；太大 → 后端宕机时启动缓慢。 |
 | `health` | bool | `true` | 本实例是否贡献 `health.Indicator`（名 `cassandra:<name>`）供 actuator 就绪/启动探测。置 false 可把该实例排除在聚合健康报告之外。 | `health=false` → `/readyz` 无 `cassandra:<name>` 组件。 |
 
 ### 3.2 观测
@@ -340,7 +340,8 @@ breaker 桶；走服务发现的条目按服务名共用。
 docker stop cassandra-example && go run .   # 实例需 ping=true
 # 启动中止："failed to reach cassandra cluster [127.0.0.1]" —— 进程绝不进入
 # serving。重启容器后同一配置正常启动。
-# 默认 ping=false 时启动成功，改为首条语句才失败。
+# gocql 在 CreateSession 也会连接，所以 ping=false 时启动仍会失败或阻塞；
+# 区别只在是否多一次受 PingTimeout 约束的显式 HealthCheck。
 ```
 
 ---
@@ -349,7 +350,7 @@ docker stop cassandra-example && go run .   # 实例需 ping=true
 
 | 症状 | 可能原因 | 处置 |
 |------|----------|------|
-| 启动报 "failed to reach cassandra cluster" | hosts 不可达 / 凭证错误 / TLS 不匹配 | 启动探活仅在 `ping=true` 时执行（默认关闭，§2.2）；修连通性或认证，或去掉 `ping` 把失败推迟到首次使用；等 CQL 完全就绪（Cassandra 5 启动慢，check.sh 留 240s）。 |
+| 启动报 "failed to reach cassandra cluster" | hosts 不可达 / 凭证错误 / TLS 不匹配 | gocql 在 `CreateSession` 即连接；`ping` 探活仅在 `ping=true` 时执行（默认关闭，§2.2）。修连通性或认证；等 CQL 完全就绪（Cassandra 5 启动慢，check.sh 留 240s）。 |
 | 启动报 "username and password must be set together" | 只配了成对校验的一边 | 两个都配或都不配 [starter.go:77-79]。 |
 | 启动报 "unknown consistency" | `consistency` 拼错；枚举精确匹配 | 用九个合法值之一 [driver.go:120]。 |
 | Exec 无 span/metric | 未 import starter-otel | 发射的信号搭 OTel 全局件；import starter-otel（access log 仍会输出）。 |

@@ -155,26 +155,6 @@ func (o *otelObserver) PreStop(ctx context.Context) {
 	}
 }
 
-// readyObserve registers this guard's state reader on the observer its owner
-// resolved at construction. It runs on the first Admit, not at construction: a
-// guard that never admits never registers one.
-//
-// Registration and the closed check share s.mu so a Close racing the first
-// admit cannot leave a reader registered.
-func (s *server) readyObserve() {
-	s.observeOnce.Do(func() {
-		if s.obs == nil {
-			return
-		}
-		s.mu.Lock()
-		defer s.mu.Unlock()
-		if s.closed {
-			return
-		}
-		s.obs.ObserveBulkhead(s.id.System, s.id.Service, s.bulkheadState)
-	})
-}
-
 // closeObserve marks the guard closed. It is idempotent and is shared by Close
 // and the manager's own teardown; the reader the guard registered stays with
 // the observer and reports not-live from here on, so collection skips it.

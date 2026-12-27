@@ -51,7 +51,7 @@ type GatewayServer struct {
 }
 
 func newGatewayServer(tbl *RouteTable) *GatewayServer {
-	log.Debug(log.RootFields(), log.TagAppDef, "create gateway server success", nil)
+	log.Debug(log.RootFields(), log.TagAppDef, "create gateway server success")
 	return &GatewayServer{tbl: tbl}
 }
 

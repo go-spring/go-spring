@@ -22,9 +22,9 @@ import (
 
 // ParseBearerToken extracts the credential from an "Authorization: Bearer
 // <token>" header value, returning "" when the value is absent or not a bearer
-// credential. The HTTP-layer middlewares in the server starters (stdlib, gin,
-// echo) all parse through this function so the acceptance rules cannot drift
-// between families.
+// credential. The HTTP server middleware (starter-http/server) and the gateway
+// middleware parse through this function so the acceptance rules cannot drift
+// between them.
 func ParseBearerToken(authorizationHeader string) string {
 	const prefix = "bearer "
 	if len(authorizationHeader) < len(prefix) || !strings.EqualFold(authorizationHeader[:len(prefix)], prefix) {

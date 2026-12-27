@@ -78,13 +78,14 @@ func SplitCmdArgs() (*flatten.Properties, []string, error) {
 			return nil, rest, errutil.Explain(nil, "cmd option %s requires an argument", option)
 		}
 		ss := strings.SplitN(str, "=", 2)
-		if strings.TrimSpace(ss[0]) == "" {
+		key := strings.TrimSpace(ss[0])
+		if key == "" {
 			return nil, rest, errutil.Explain(nil, "cmd option %s has empty key", option)
 		}
 		if len(ss) == 1 {
 			ss = append(ss, "true")
 		}
-		p.Set(ss[0], ss[1])
+		p.Set(key, ss[1])
 	}
 	return p, rest, nil
 }

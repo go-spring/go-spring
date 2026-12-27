@@ -141,7 +141,7 @@ gs.Run()
   ├─ conf.BindByBackend binds the entries whose backend is this dialect, each → Config (value tags; file passes expr "$ != ''")
   ├─ build(): Config → Spec{Dialector: glebarez/sqlite.Open(DSN), Pool,
   │          Service: "gorm:sqlite"+file}
-  ├─ DefaultDriver.CreateClient (selected by ${driver}): gormcore.Open: gorm.Open → ApplyPool (pool knobs)
+  ├─ DefaultDriver.CreateClient (selected by ${driver}): gormcore.Open: gorm.Open → applyPoolSQL (pool knobs)
   │                 → observe plugin →
   │                 governance: resilience callbacks
   │                 replace the six gorm processors → *DB wrapper

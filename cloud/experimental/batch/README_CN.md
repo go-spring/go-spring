@@ -2,7 +2,7 @@
 
 [English](README.md) | [中文](README_CN.md)
 
-`batch` 是零依赖的批处理 / 短任务抽象——Go 惯用法版的 Spring Batch + Spring
+`batch` 是批处理 / 短任务抽象——Go 惯用法版的 Spring Batch + Spring
 Cloud Task——并附带 Go-Spring runner。[`Job`](job.go) 是有序的 `Step` 列表;
 [`ChunkStep`](chunk.go) 按分块读→处理→写→提交;[`JobRepository`](repository.go)
 持久化进度,崩溃后从最近一次提交的 chunk 恢复。
@@ -21,7 +21,7 @@ runner 不监听网络端口;持久化后端由独立 starter 贡献 `JobReposit
 - `JobRepository` 缝隙 + 内建 `NewMemoryRepository()`(测试用);持久化后端由
   starter 贡献 bean(见 `starter-batch-redis`)。
 - Reader 可实现 `Checkpointer` 持久化位置;Reader/Writer 可实现 `Closer` 释放资源。
-- 韧性:设置 `ChunkStep.Retry` 或注入 `chain.Executor`,为每个 chunk 加重试 / 熔断。
+- 韧性:设置 `ChunkStep.Retry` 或注入 `chain.Executor`,为每个 chunk 加重试。
 - Go-Spring runner:`Provide` / `JobDefinition`、`*Launcher`、`spring.batch.*`
   配置、`run-on-startup`(Cloud Task)或定时触发、优雅排空。
 
@@ -35,6 +35,7 @@ import (
     "fmt"
 
     "go-spring.org/cloud/experimental/batch"
+    "go-spring.org/log"
 )
 
 func main() {
@@ -62,7 +63,7 @@ func main() {
     }
 
     job := &batch.Job{Name: "doubler", Steps: []batch.Step{step}}
-    _, _ = job.Run(context.Background(), batch.NewMemoryRepository(), batch.Params{"date": "2026-07-19"})
+    _, _ = job.Run(log.RootFields(), batch.NewMemoryRepository(), batch.Params{"date": "2026-07-19"})
 }
 ```
 
@@ -139,7 +140,7 @@ func NewNightlyReconcile(l *batch.Launcher) (*scheduling.Job, error) {
         return nil, err
     }
     n := &NightlyReconcile{Launcher: l}
-    return scheduling.NewJob("nightly-reconcile", tr, n.Run)
+    return scheduling.NewJob("nightly-reconcile", tr, n.Run), nil
 }
 
 func (n *NightlyReconcile) Run(ctx context.Context) error {

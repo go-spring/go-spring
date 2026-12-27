@@ -202,12 +202,11 @@ elasticsearch API (Index/Get/...)
   → dynamicTransport (RWMutex indirection; until the wrapper swaps)
   → resilience roundTripper, with `operation` as its operation resolver: builds the call's
       identity (db.system/db.operation + URL path) at Execute entry — one declaration per
-      call, covering every attempt
+      call, covering every attempt; each attempt is rewritten onto the peer its round picked
           executor = emit(resilience(loadbalance(fault))): every ROUND picks a peer
           (excluding the peers this call already failed against) and settles it; the
           executor's emit layer (span + call-level and attempt-level duration histograms +
           outcome counter + access log per Execute) wraps the whole retry loop
-  → routedTransport: rewrites URL.Host onto the peer the round picked
   → http.DefaultTransport → network
 ```
 
@@ -220,13 +219,14 @@ Rationale (source comments, [client.go]):
 - **The operation is built at Execute entry, not as a per-attempt base layer.** A factory
   nested inside the executor would run per attempt; the resolver is read once per call, so
   the emitted call covers every attempt, retries included.
-- **Addressing rides the executor, and the routing transport sits UNDER it.** The library's
-  pool only supplies a starting URL; `routedTransport` rewrites each request onto the peer the
-  round picked (`chain.RoundFrom`), so a retry re-picks and can land on another node — the
-  same seam every other outbound client uses. Selection is a governed `loadbalance.Chain` for
-  a discovery-routed entry and a static pool for a fixed address list; a Cloud ID leaves
-  selection to the library. This is why the library's own retry is pinned off: the governance
-  retry is the only retry, and it is the layer that re-addresses.
+- **Addressing rides the executor, and the round-tripper dials the picked peer.** The library's
+  pool only supplies a starting URL; the resilience round-tripper rewrites each attempt onto
+  the peer the round picked (the peer `chain.Run` hands its closure), so a retry re-picks and
+  can land on another node — the same seam every other outbound client uses. Selection is a
+  governed `loadbalance.Chain` for a discovery-routed entry and a static pool for a fixed
+  address list; a Cloud ID leaves selection to the library. This is why the library's own
+  retry is pinned off: the governance retry is the only retry, and it is the layer that
+  re-addresses.
 - **The elastic transport's own OTel instrumentation is NOT enabled.**
   `elasticsearch.Config.Instrumentation` used to carry `NewOtelInstrumentation`, which opened a
   call-level client span per request from the esapi layer — a second span for the same call,
@@ -250,7 +250,7 @@ Rationale (source comments, [client.go]):
 2. elastictransport picks a connection from its pool only to fill in a starting URL (its own
    retry is pinned off) and hands the request to dynamicTransport.
 3. The resilience executor opens a round: the addressing layer picks a peer (excluding the
-   peers this call already failed against), `routedTransport` rewrites `URL.Host` onto it, and
+   peers this call already failed against), the round-tripper rewrites `URL.Host` onto it, and
    the `operation` resolver names the call at Execute entry — the span name and `db.statement`
    are `POST /demo-docs/_search` (its URL path), `db.operation` is `POST` (the bounded part),
    `db.system` is `elasticsearch` [client.go].

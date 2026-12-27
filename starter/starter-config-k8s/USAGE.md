@@ -172,7 +172,9 @@ starters. Before the app has started, the refresh is a harmless no-op
    of the same object never stack informers.
 2. A namespaced, `metadata.name=`-field-selected SharedInformerFactory is created with resync
    period 0 (event-driven only; `watch.go`), on ConfigMaps or Secrets per kind.
-3. Add/Update/Delete handlers all funnel into `k8sCtrl.trigger` (`watch.go`).
+3. Add/Update/Delete handlers all funnel into `k8sCtrl.trigger` (`watch.go`); the Add
+   events from the informer's initial LIST snapshot are skipped because `Load` already
+   read that state.
 4. Watch setup is best-effort: if handler registration or cache sync fails, the id is
    forgotten so a later Load may retry, and only hot-reload for that object is lost — the
    static snapshot still loads (`watch.go`).

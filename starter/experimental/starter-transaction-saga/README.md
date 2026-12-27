@@ -89,7 +89,10 @@ equivalent of `@GlobalTransactional(SAGA)`:
 
 ```go
 func RegisterOrder(reg *transaction.StepRegistry) {
-    reg.Register("OrderService.Place", deductInventory, chargePayment, publishEvent)
+    reg.Register("OrderService.Place",
+        transaction.Step{Name: "deduct-inventory", Action: deductInventory, Compensate: restoreInventory},
+        transaction.Step{Name: "charge-payment", Action: chargePayment, Compensate: refundPayment},
+    )
 }
 
 place := transaction.GlobalTransactional(coord, reg)
@@ -150,6 +153,6 @@ Apache 2.0. See [LICENSE](../../../LICENSE).
   logging hiccup would only make things worse.
 * **A nil `Compensate` is `CompensationFailed`, not a silent skip.** An
   irreversible step is a decision the application must own explicitly.
-* **Retries are the shared resilience `default` driver's job.** `RetryPolicy`
-  is `resilience.Policy`, so retry behaviour and tuning live in the
-  resilience config rather than in a private retry loop.
+* **Retries use the step's `Retry` field.** `Retry` is `resilience.Retry`, and
+  the coordinator runs each phase's declared schedule through a per-phase
+  resilience executor.

@@ -71,7 +71,7 @@ func SplitHostPort(addr string) (string, uint64, error) {
 		return "", 0, fmt.Errorf("address %q must be host:port: %w", addr, err)
 	}
 	if host == "" || portStr == "" {
-		return "", 0, fmt.Errorf("address %q must be host:port: %w", addr, errors.New("missing host or port"))
+		return "", 0, fmt.Errorf("address %q must be host:port: missing host or port", addr)
 	}
 	port, err := strconv.ParseUint(portStr, 10, 64)
 	if err != nil {

@@ -72,9 +72,6 @@ func (c Config) DSN() string {
 	}
 
 	file := c.File
-	if file == ":memory:" {
-		file = ":memory:"
-	}
 	if len(pragmas) == 0 {
 		return file
 	}

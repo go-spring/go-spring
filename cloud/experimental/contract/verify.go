@@ -55,7 +55,7 @@ func VerifyURL(tb TB, baseURL string, contracts []Contract) {
 // VerifyHandler is [VerifyURL] for an in-process http.Handler: the contracts are
 // replayed through httptest instead of a socket, which is faster and needs no
 // port. A live server (e.g. one started by the app's own framework) is better
-// covered by Verify against its real base URL.
+// covered by [VerifyURL] against its real base URL.
 func VerifyHandler(tb TB, h http.Handler, contracts []Contract) {
 	tb.Helper()
 	verifyExec(tb, contracts, func(req Request) (int, http.Header, []byte) {

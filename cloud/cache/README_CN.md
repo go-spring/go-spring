@@ -138,15 +138,16 @@ codec 不匹配会在解码时报错，不会静默写坏数据。
 
 - 外壳嵌入链头（命令方法直接提升）+ 导出原始对象字段——**只读把手**，供链构造器 /
   Driver 组装，严禁重赋值或直接跑命令。外壳零功能知识；每层一职。
-- `Release(releaseRaw bool)` 是透传协议：每层先释放本层资源、把标记原样传下层，只有
-  链尾对标记行动，`true` 关实例。外壳自身的 `Destroy` 已删——`Close()` = 链头
-  `Release(true)`，兼任 gs destroy。
+- `Release()` 是逐层拆除协议：每层先释放本层资源、再拆除下层，只有链尾关闭实例。
+  外壳自身的 `Destroy` 已删——`Close()` = 链头 `Release()`，兼任 gs destroy。
 - **重组** = `c.InnerClient = myLayer{c.InnerClient}`：零额外把手、零构造，层改写的
   key 自然流进身份 / 观测层，治理照常保护下层。早期「浅关 + 全量重组装」协议已废弃。
-- 替换仍存活的观测头须先 `Release(false)` 撤旧注册，否则双倍上报。
+- 在活实例上替换观测头不再需要浅释放：同一 instance 的新注册会覆盖旧回调，
+  observer 的 PreStop 在停机时统一注销全部注册。
 - 进程内缓存两层：`ObsCache`（全部可观测，per-call 计数 + gauge，持原始
-  `statObserver`；`Release` 撤注册）→ `RawCache`（纯适配器，丢 ctx，`Release(true)`
-  才关实例）；RPC 类客户端三层：`ObsClient`（身份声明 `WithOperation(op, key)`）→
+  `statObserver`；`Release` 透传——注册按 instance 覆盖、停机时统一注销）→
+  `RawCache`（纯适配器，丢 ctx，`Release()` 关实例）；RPC 类客户端三层：
+  `ObsClient`（身份层，声明 `chain.Operation`）→
   `GuardClient`（治理，executor 的构造 / 使用 / 释放全在层内）→ `RawClient`。
 - 命令面全量进接口；泛型守卫函数必须是自由函数（Go 方法不许类型参数）。
 - 多轮被否的中间形态（别再提）：构造函数注入链（逼用户放弃默认 Driver）、obs 挂外壳

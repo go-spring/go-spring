@@ -19,7 +19,7 @@ type GrpcUserController struct {
 // RegisterUser converts the pb request to a DTO, delegates to UserService, and
 // wraps the result in a UserResp envelope.
 func (c *GrpcUserController) RegisterUser(ctx context.Context, req *pb.RegisterUserReq) (*pb.UserResp, error) {
-	u, err := c.UserService.RegisterUser(converter.FromGrpcRegisterUserReq(req))
+	u, err := c.UserService.RegisterUser(ctx, converter.FromGrpcRegisterUserReq(req))
 	if err != nil {
 		return &pb.UserResp{Code: 1, Message: err.Error()}, nil
 	}

@@ -325,6 +325,8 @@ func (x Commands) ZLexCount(ctx context.Context, key string) *CmdZBounds {
 	return &CmdZBounds{Cmd: NewCmd[int64](ctx, c)}
 }
 
+// ZMScore returns the scores of members in key. A missing member scans to 0,
+// indistinguishable from a member whose score really is 0.
 func (x Commands) ZMScore(ctx context.Context, key string, members ...string) *Cmd[[]float64] {
 	args := []any{key}
 	for _, member := range members {

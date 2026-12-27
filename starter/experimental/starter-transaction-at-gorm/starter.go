@@ -73,6 +73,7 @@ package StarterTransactionATGorm
 import (
 	"go-spring.org/cloud/experimental/transaction"
 	"go-spring.org/cloud/experimental/transaction/at"
+	"go-spring.org/cloud/traffic"
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	"go-spring.org/spring/starter"
@@ -104,7 +105,6 @@ func init() {
 	// follows the recorded decision instead of always inferring rollback.
 	gs.Provide(newCoordinator,
 		gs.IndexArg(0, gs.TagArg("${spring.transaction.at}")),
-		gs.IndexArg(1, gs.TagArg("")),
 		gs.IndexArg(2, gs.TagArg("?")),
 	).
 		Name("transaction-at-gorm.coordinator").
@@ -131,10 +131,12 @@ var recoverOnStart = gs.OnProperty("spring.transaction.at.recover-on-start").Hav
 // global lock and, when the application contributes one, the durable Store. It
 // returns the concrete [at.AtCoordinator], exported as at.Coordinator at
 // registration.
-func newCoordinator(c Config, lock at.GlobalLock, store transaction.Store) *at.AtCoordinator {
+func newCoordinator(c Config, lock at.GlobalLock, store transaction.Store, metrics transaction.MetricsObserver, prop traffic.Propagator) *at.AtCoordinator {
 	coord := at.NewCoordinator()
 	coord.Lock = lock
 	coord.Store = store
-	log.Debug(log.RootFields(), log.TagAppDef, "creating at coordinator", nil)
+	coord.Metrics = metrics
+	coord.Prop = prop
+	log.Debug(log.RootFields(), log.TagAppDef, "creating at coordinator")
 	return coord
 }

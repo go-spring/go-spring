@@ -14,16 +14,6 @@
  * limitations under the License.
  */
 
-// Guard is the management plane's static-credential authentication: the
-// minimal HTTP guard for pprof, actuator and admin UI endpoints. It supports
-// bearer-token or HTTP Basic authentication with constant-time credential
-// compares — and deliberately nothing else: no sessions, no JWTs, no scopes.
-// Deciding whether an unauthenticated listener is acceptable (loopback-only
-// binding) is a network question, not an auth one: the caller checks
-// netutil.IsLoopback. Token VERIFICATION belongs one level up (see
-// [Authentication] and [TokenValidator]); the Guard answers with fixed
-// credentials an operator configured.
-
 package security
 
 import (
@@ -31,10 +21,19 @@ import (
 	"net/http"
 )
 
-// Guard is a static HTTP authentication configuration: either a bearer
-// Token, or HTTP Basic Username+Password. Token takes precedence when both
-// are set. The zero value disables authentication and [Guard.Wrap] returns
-// the wrapped handler unchanged.
+// Guard is the management plane's static-credential authentication: the
+// minimal HTTP guard for pprof, actuator and admin UI endpoints. It supports
+// bearer-token or HTTP Basic authentication with constant-time credential
+// compares — and deliberately nothing else: no sessions, no JWTs, no scopes.
+// Token takes precedence over Username/Password when both are set; the zero
+// value disables authentication and [Guard.Wrap] returns the wrapped handler
+// unchanged.
+//
+// Deciding whether an unauthenticated listener is acceptable (loopback-only
+// binding) is a network question, not an auth one: the caller checks
+// netutil.IsLoopback. Token VERIFICATION belongs one level up (see
+// [Authentication] and [TokenValidator]); the Guard answers with fixed
+// credentials an operator configured.
 type Guard struct {
 	// Token, when set, requires an "Authorization: Bearer <token>" header
 	// on every request. Takes precedence over Username/Password.

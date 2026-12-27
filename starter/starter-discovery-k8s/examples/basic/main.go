@@ -50,35 +50,33 @@ const (
 )
 
 func main() {
-	gs.Provide(newResolveRunner).As[gs.Rooter]()
+	gs.Provide(&resolveRunner{}).As[gs.Rooter]()
 	smoke.Run(runTest)
 }
 
 // resolveRunner resolves the target Service once through the injected backend
-// and then stops the app (one-shot mode). It never os.Exit(1)s on a resolve
-// error: outside a cluster the lookup is expected to fail, and the example's
-// job is to show the call, not to assert on a cluster that may be absent.
+// and then returns, so smoke.Run sends SIGTERM and the example exits (one-shot
+// mode). It never os.Exit(1)s on a resolve error: outside a cluster the lookup
+// is expected to fail, and the example's job is to show the call, not to
+// assert on a cluster that may be absent.
 type resolveRunner struct {
 	// backend is the discovery bean named after the spring.discovery.main
 	// entry in conf/app.properties.
 	backend discovery.Discovery `autowire:"main"`
 }
 
-// newResolveRunner builds the one-shot resolve runner.
-func newResolveRunner() *resolveRunner { return &resolveRunner{} }
-
 // runTest resolves the target Service once through the injected backend and
-// logs the outcome, then returns (one-shot mode). It never os.Exit(1)s on a
-// resolve error: outside a cluster the lookup is expected to fail, and the
-// example's job is to show the call, not to assert on a cluster that may be
-// absent.
+// logs the outcome, then returns; smoke.Run sends SIGTERM so the example
+// exits (one-shot mode). It never os.Exit(1)s on a resolve error: outside a
+// cluster the lookup is expected to fail, and the example's job is to show
+// the call, not to assert on a cluster that may be absent.
 func runTest(ctx context.Context, ts *struct {
 	Backend discovery.Discovery `autowire:"main"`
 }) {
 	d := ts.Backend
 	eps, err := d.Resolve(ctx, targetService)
 	if err != nil {
-		log.Warn(ctx, log.TagAppDef, "resolve", log.String("target_service", targetService), log.Any("err", err))
+		log.Warn(ctx, log.TagAppDef, "resolve", log.String("target_service", targetService), log.Err(err))
 		return
 	}
 	if len(eps) == 0 {

@@ -1,7 +1,7 @@
 # transaction
 [English](README.md) | [中文](README_CN.md)
 
-`transaction` 是与框架无关的 Saga 抽象,面向跨资源 / 跨服务的最终一致性——Go 惯
+`transaction` 是 Saga 抽象,面向跨资源 / 跨服务的最终一致性——Go 惯
 用法版的 Seata Saga + Spring `@GlobalTransactional`。长业务被表达为一串可补偿
 的 `Step`;某步失败,之前成功的步骤按逆序执行 `Compensate`。
 
@@ -19,7 +19,7 @@ TCC / AT 见子包 [`transaction/tcc`](tcc/README.md) 与
   模型子包不依赖 otel;指标走 `MetricsObserver` 缝隙。
 - `StepRegistry` + `GlobalTransactional(coord, reg)`——装饰器级的
   `@GlobalTransactional` 等价物,按方法名匹配。
-- 步骤级 `RetryPolicy`(等价 `resilience.Policy`)复用出站韧性的同一套配置。
+- 步骤级 `Retry`(等价 `resilience.Retry`)复用出站韧性的重试计划。
 
 ## 用法
 
@@ -31,6 +31,7 @@ import (
     "fmt"
 
     "go-spring.org/cloud/experimental/transaction"
+    "go-spring.org/log"
 )
 
 func main() {
@@ -54,7 +55,7 @@ coord.Store = &transaction.MemoryStore{}
         },
     }
 
-    res, err := coord.Execute(context.Background(), saga)
+    res, err := coord.Execute(log.RootFields(), saga)
     fmt.Println(res.Status, err) // Compensated, 刷卡失败
 }
 ```

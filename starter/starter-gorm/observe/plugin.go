@@ -83,7 +83,7 @@ type Plugin struct {
 }
 
 // NewPlugin builds a [Plugin] that supplies every operation's identity under the
-// given db.system label (e.g. "mysql", "postgresql", "clickhouse",
+// given db.system label (e.g. "mysql", "postgresql", "clickhouse", "sqlite",
 // "microsoft.sql_server"). The signals themselves are emitted by the resilience
 // layer from the supplied operation.
 func NewPlugin(system string, prop traffic.Propagator) *Plugin {
@@ -119,9 +119,6 @@ func (p *Plugin) Initialize(db *gorm.DB) error {
 // once, by gorm's own code, not by a copy of it. An unknown processor yields no
 // statement, and the operation is built without detail.
 func (p *Plugin) Operation(tx *gorm.DB, kind string) chain.Operation {
-	if tx == nil || tx.Statement == nil {
-		return operation(log.RootFields(), p.prop, p.system, kind, "")
-	}
 	orig := p.orig[kind]
 	if orig == nil {
 		return operation(tx.Statement.Context, p.prop, p.system, kind, "")

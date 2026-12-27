@@ -57,7 +57,7 @@ func init() {
 			return err
 		}
 		for name, one := range claimed {
-			r.Provide(newLocker, gs.IndexArg(1, gs.ValueArg(one))).
+			r.Provide(newLocker, gs.IndexArg(0, gs.ContextArg()), gs.IndexArg(1, gs.ValueArg(one))).
 				Name(name).
 				As[lock.Locker]().
 				Destroy((*lock.ObservedLocker).Close)
@@ -73,7 +73,7 @@ func init() {
 // imported the global OTel providers are no-ops, so it adds negligible
 // overhead. The locker is exported as lock.Locker by the registration's
 // As[lock.Locker]().
-func newLocker(ctx *gs.ContextProvider, c Config, obs lock.Observer) (*lock.ObservedLocker, error) {
+func newLocker(ctx context.Context, c Config, obs lock.Observer) (*lock.ObservedLocker, error) {
 	inner, err := newK8sLocker(ctx, c)
 	if err != nil {
 		return nil, err

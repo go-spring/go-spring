@@ -207,7 +207,7 @@ import _ "go-spring.org/starter-bigcache"
            ├─ one Config bound per claimed <name>
                     └─ r.Provide(newClient, name@1, c@2, driver@3).Name(name)
                        .Destroy((*Cache).Close)              [starter.go:48]
-                       index 0 (*gs.ContextProvider) is autowired; the Driver
+                       index 0 (startup context) is bound by gs.ContextArg(); the Driver
                        param is selected by ${...<name>.driver}
 
 gs.Run()
@@ -233,17 +233,17 @@ gs.Run()
   ├─ (optional) *cache.Cache bean "bigcache:<name>"           [starter.go:61]
   │    lazy — un-injected, it never instantiates
   ├─ readiness: the app is up once every root-reachable bean is built
-  └─ shutdown: (*Cache).Close = chain.Release(true)   [client.go:241]
-       ObsCache.Release → obs.close() → reg.Unregister()  (gauges stop reporting)
-       flag passes down → RawCache.Release(true) → client.Close()
-       (stops the background eviction goroutine)
+  └─ shutdown: (*Cache).Close = chain.Release()   [client.go:263]
+       ObsCache.Release → RawCache.Release() → client.Close()
+       (stops the background eviction goroutine; the observer's PreStop has
+        already ended the gauge registration)
 ```
 
 Two ordering facts worth knowing:
 
-- **The destroy order is load-bearing.** `Unregister` comes first: once the cache is closed
-  its statistics are meaningless, and a registration left behind would report a dead cache
-  *and* pin it in memory ([client.go:89](client.go#L89)).
+- **The gauge registration ends at shutdown, not inside `Close()`.** The observer
+  replaces a registration for the same instance and ends every registration in its PreStop;
+  `Close()` tears the chain down and closes the raw cache.
 - **⚠ `Close()` is not idempotent.** bigcache closes a channel internally, so calling `Close()`
   twice panics. There is one close path — `Close()` — and the container's destroy registration
   is that same method.

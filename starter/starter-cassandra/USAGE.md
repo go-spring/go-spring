@@ -118,7 +118,7 @@ spring.observability.metrics.exporter=prometheus
 the examples/basic/'s check.sh waits up to 240s on `cqlsh -e "DESCRIBE CLUSTER"`):
 
 ```bash
-go run .                          # boot fails fast if the cluster is unreachable (needs ping=true; off by default)
+go run .                          # boot fails if the cluster is unreachable (gocql connects in CreateSession)
 curl -s :9370/readyz | jq .       # components include "cassandra:a", "cassandra:b"
 curl -s :9370/metrics | grep -E 'db.client.(operation.duration|attempt.duration|active_requests)'
 grep _app_cassandra_access app.log | tail -3   # one record per Exec call
@@ -178,10 +178,11 @@ implementation: on the raw session (`client.session`) it runs
 business traffic, so it opens no span and spends no limiter/breaker budget. On failure the client
 is destroyed and the boot aborts with "failed to reach cassandra cluster …". The probe verifies protocol version,
 auth, and cluster state in one round trip — the same query the health indicator uses at runtime.
-There is no retry, and the probe is opt-in: only an instance with `ping=true` runs it, so by
-default a Cassandra entry in your config does NOT mean "must be up at boot" — connectivity
-problems surface on first use instead. The probe is bounded by gocql's own
-`ConnectTimeout`/`Timeout` (defaults 11s each here), not by a starter-specific deadline.
+There is no retry, and the probe is opt-in: only an instance with `ping=true` runs it. It
+does not make boot connectivity optional — gocql's `NewSession` already connects and discovers
+the protocol in `CreateSession`, bounded by `ConnectTimeout`, so an unreachable cluster fails
+or delays construction regardless. `ping=true` adds this explicit, starter-owned
+`HealthCheck` bounded by `PingTimeout` on top of that.
 
 ### 2.3 What IS and IS NOT instrumented — per-operation walkthrough
 
@@ -303,8 +304,8 @@ absolute-property starter-Pool rule. There is no `backend` discriminator.
 | `tls.cert-file` / `tls.key-file` | string | — | Client cert/key paths (mutual TLS). ⚠ Both together. | One-sided → handshake failure. |
 | `tls.server-name` | string | — | SNI/verification name when it differs from the host. | Verification fails on IP+differing cert CN. |
 | `tls.insecure-skip-verify` | bool | false | Skips host verification (`EnableHostVerification = !value`, driver.go:86). | true in prod = MITM-open TLS. |
-| `ping` | bool | `false` | Startup connectivity probe: when true the ctor scans `system.local` once (`HealthCheck`) and fails the boot if unreachable, restoring fail-fast. Off by default so a cluster that is not up yet does not block startup. | `ping=true` against a down cluster → boot error "failed to reach cassandra cluster …". |
-| `ping-timeout` | duration | `1500ms` | Budget of the `ping` startup probe: one dial, TLS handshake, auth and a trivial request. Raise it only for a genuinely slow handshake; a server that is not up yet is a reason to leave `ping` off. | Too small → boot fails on a slow handshake; huge → slow boot when the server is down. |
+| `ping` | bool | `false` | Explicit startup connectivity probe: when true the ctor scans `system.local` once (`HealthCheck`) and fails the boot if unreachable. Off by default, but gocql's session construction already connects and discovers the protocol; `ping` adds a bounded, starter-owned probe on top of that. | `ping=true` against a down cluster → boot error "failed to reach cassandra cluster …". |
+| `ping-timeout` | duration | `1500ms` | Budget of the `ping` startup probe: a TLS handshake, auth and a trivial request. Raise it only for a genuinely slow handshake; it does not widen the session's own `connect-timeout`. | Too small → boot fails on a slow handshake; huge → slow boot when the server is down. |
 | `health` | bool | `true` | Whether this instance contributes a `health.Indicator` (name `cassandra:<name>`) for the actuator's readiness/startup probes. Set false to keep the instance out of the aggregated health report. | `health=false` → no `cassandra:<name>` component in `/readyz`. |
 
 ### 3.2 Instrumentation
@@ -366,7 +367,8 @@ only: instance `b` with the same first host shares instance `a`'s breaker bucket
 docker stop cassandra-example && go run .   # with the instance's ping=true
 # boot aborts: "failed to reach cassandra cluster [127.0.0.1]" — the process
 # never reaches serving. Restart the container and the same config boots clean.
-# with the default ping=false the boot succeeds and the first statement fails instead
+# gocql also connects in CreateSession, so ping=false still fails or blocks at
+# boot; the difference is the explicit, PingTimeout-bounded HealthCheck.
 ```
 
 ---
@@ -375,7 +377,7 @@ docker stop cassandra-example && go run .   # with the instance's ping=true
 
 | Symptom | Likely cause | Fix |
 |---------|--------------|-----|
-| Boot fails "failed to reach cassandra cluster" | Unreachable hosts / wrong credentials / TLS mismatch | The startup probe runs only when `ping=true` (default off, §2.2); fix connectivity or auth, or drop `ping` to defer the failure to first use; wait for full CQL readiness (Cassandra 5 boots slowly — check.sh allows 240s). |
+| Boot fails "failed to reach cassandra cluster" | Unreachable hosts / wrong credentials / TLS mismatch | gocql connects in `CreateSession`; the `ping` probe runs only when `ping=true` (default off, §2.2). Fix connectivity or auth; wait for full CQL readiness (Cassandra 5 boots slowly — check.sh allows 240s). |
 | Boot fails "username and password must be set together" | Only one of the pair configured | Set both or neither [starter.go:77-79]. |
 | Boot fails "unknown consistency" | Typo in `consistency`; enum is exact-match | Use one of the nine listed values [driver.go:120]. |
 | No spans/metrics from Exec | starter-otel not imported | The emitted signals ride the OTel globals; import starter-otel (access log still emits). |

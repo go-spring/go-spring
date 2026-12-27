@@ -136,7 +136,7 @@ gs.Run()
   ├─ conf.BindByBackend 绑定 backend 指向本方言的条目，每个 → Config（value tag；file 过 expr "$ != ''" 校验）
   ├─ build(): Config → Spec{Dialector: glebarez/sqlite.Open(DSN), Pool,
   │          Service: "gorm:sqlite"+file}
-  ├─ DefaultDriver.CreateClient（按 ${driver} 选择）: gormcore.Open: gorm.Open → ApplyPool（连接池旋钮）
+  ├─ DefaultDriver.CreateClient（按 ${driver} 选择）: gormcore.Open: gorm.Open → applyPoolSQL（连接池旋钮）
   │                 → observe 插件
   │                 → 治理：resilience 回调替换六个 gorm processor → *DB wrapper
   ├─ ping 时启动探测：gormcore.HealthCheck（内部调用 Ping，受 ping-timeout 约束）—— 在装配完成之后

@@ -78,7 +78,7 @@ func init() {
 		// carries the family prefix so it cannot collide with another family's
 		// entry of the same name.
 		return conf.BindEach(p, "${spring.dubbo.server}", func(name string, c ServerConfig) error {
-			r.Provide(newServer,
+			r.Provide(newServer, gs.IndexArg(0, gs.ContextArg()),
 				gs.IndexArg(1, gs.ValueArg(name)),
 				gs.IndexArg(2, gs.ValueArg(c)),
 				gs.IndexArg(3, gs.TagArg(name)),
@@ -90,11 +90,11 @@ func init() {
 
 // newServer builds the entry's gs.Server through the [Server] bean named after
 // the entry.
-func newServer(ctx *gs.ContextProvider, name string, c ServerConfig, server Server,
+func newServer(ctx context.Context, name string, c ServerConfig, server Server,
 	runtime *inbound.Runtime) (gs.Server, error) {
-	instance, err := server.Build(ctx.Context, name, c, runtime)
+	instance, err := server.Build(ctx, name, c, runtime)
 	if err != nil {
-		log.Error(ctx.Context, log.TagAppDef, err, "dubbo create server failed")
+		log.Error(ctx, log.TagAppDef, err, "dubbo create server failed")
 		return nil, errutil.Explain(err, "dubbo: create server")
 	}
 	if instance == nil {

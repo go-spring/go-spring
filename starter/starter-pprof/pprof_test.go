@@ -26,7 +26,6 @@ import (
 	"testing"
 	"time"
 
-	"go-spring.org/spring/gs"
 	"go-spring.org/stdlib/testing/assert"
 )
 
@@ -54,7 +53,7 @@ func startPProf(t *testing.T, c Config) string {
 	assert.That(t, ln.Close()).Nil()
 	c.Address = addr
 
-	svr := NewSimplePProfServer(&gs.ContextProvider{Context: context.Background()}, c)
+	svr := NewSimplePProfServer(context.Background(), c)
 	go func() { _ = svr.Run(context.Background(), firedSignal{}) }()
 	t.Cleanup(func() { _ = svr.Stop(context.Background()) })
 
@@ -172,10 +171,10 @@ func TestPProfBasicAuth(t *testing.T) {
 func TestPProfWarnPathsDoNotPanic(t *testing.T) {
 	// The wildcard default without auth logs a warning; construction must
 	// still succeed. The server is never started, so the port is safe.
-	svr := NewSimplePProfServer(&gs.ContextProvider{Context: context.Background()}, Config{})
+	svr := NewSimplePProfServer(context.Background(), Config{})
 	assert.That(t, svr).NotNil()
 
 	// Loopback binding suppresses the warning; construction succeeds too.
-	svr = NewSimplePProfServer(&gs.ContextProvider{Context: context.Background()}, Config{Address: "127.0.0.1:0"})
+	svr = NewSimplePProfServer(context.Background(), Config{Address: "127.0.0.1:0"})
 	assert.That(t, svr).NotNil()
 }

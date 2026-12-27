@@ -112,28 +112,38 @@ deliberately not delegated to etcd/consul-native election, so behavior is
 identical across backends.
 
 ```go
-elect := lock.NewElection(lock.ElectionConfig{
-    Locker: locker,
-    Key:    "leaders/reporter",
-    TTL:    15 * time.Second,
-    OnStartedLeading: func(ctx context.Context) {
-        // leader work; ctx is cancelled on loss — honour it and return
-        <-ctx.Done()
-    },
-    OnStoppedLeading: func() { /* cleanup */ },
-})
-
-// blocks until ctx is done; run it on a background goroutine / as a Runner
-err := elect.Run(ctx)
+// Declare the election as a container-managed bean: the Runner starts the
+// campaign during startup and the destroy hook waits for the lock to be
+// released on shutdown.
+gs.Provide(func(l lock.Locker) (*lock.ElectionRunner, error) {
+    return lock.NewElectionRunner(lock.ElectionConfig{
+        Locker: l,
+        Key:    "leaders/reporter",
+        TTL:    15 * time.Second,
+        OnStartedLeading: func(ctx context.Context) {
+            // leader work; ctx is cancelled on loss — honour it and return
+            <-ctx.Done()
+        },
+        OnStoppedLeading: func() { /* cleanup */ },
+    })
+}).As[gs.Runner]().Destroy((*lock.ElectionRunner).Stop)
 ```
 
+- `ElectionRunner.Run` starts the blocking `Election.Run` loop on its own
+  goroutine and returns immediately, so the campaign begins during startup
+  without blocking it. `Stop` waits for the loop to return, so the leader work
+  has stopped and the lock released before exit. Resignation is driven by the
+  application context being cancelled; the callbacks are the notification and
+  `IsLeader()` is the instantaneous query.
+- Outside a container (tests, one-off tools), call `NewElection` directly and
+  run its `Run(ctx)` on your own goroutine.
 - `IsLeader()` reports current leadership.
 - On lease loss the term context is cancelled first, then `Run` waits for
   `OnStartedLeading` to return, then unlocks — always in that order — before
   re-campaigning. `RetryInterval` also paces how often a follower
   re-campaigns.
-- `NewElection` returns an error on missing `Locker`/`Key`: a misconfigured
-  election can never elect anyone; fail fast.
+- `NewElection` and `NewElectionRunner` return an error on missing
+  `Locker`/`Key`: a misconfigured election can never elect anyone; fail fast.
 
 ## Backends
 
@@ -244,4 +254,5 @@ configuration ("spring.lock.demo") through starter-lock-memory,
 business code injects `lock.Locker` and never knows the backend — swap the
 blank import to a backed starter and the same code runs against Redis/etcd.
 The demo covers a guarded critical section, a contended TryAcquire skip, and
-one leader-election handover, then self-terminates.
+a container-managed leader election that becomes leader; it then exits through
+graceful shutdown.

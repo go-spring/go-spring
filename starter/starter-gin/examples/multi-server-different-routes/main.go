@@ -38,7 +38,7 @@ import (
 )
 
 func init() {
-	// Two Server beans (server.go), each owning one instance's assembly:
+	// Two Server beans, each owning one instance's assembly:
 	// the bean named api serves spring.gin.api, the one named admin serves
 	// spring.gin.admin.
 	gs.Provide(func() StarterGin.Server { return apiServer{} }).Name("api")

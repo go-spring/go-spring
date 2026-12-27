@@ -161,7 +161,7 @@ gs.Run()
   ├─ gs.Module(gs.OnProperty("spring.ants")) 触发（前缀匹配：任意 spring.ants.* key）
   ├─ conf.BindEach("${spring.ants}") → 每个条目一份 Config（自动执行 expr + Config.Validate）
   │    （前缀即实现名，每个条目都是实例）
-  ├─ 每个 name：r.Provide(ctor).Name(name).Destroy(release).Caller(1)
+  ├─ 每个 name：r.Provide(ctor).Name(name).Destroy(release)
   │     ctor 装配 ①内置 DefaultDriver bean，无条件注册——条目的 `driver` key
   │         按名选它或公司 bean：`spring.ants.<name>.driver = <bean 名>`
   │         （默认 "" = 容器中唯一的 Driver bean；应用自己注册 Driver 后留空即
@@ -176,8 +176,7 @@ gs.Run()
         仍在队列里的任务被丢弃
 ```
 
-设计说明：starter 用 `gs.Module`，是为了把 pool 的 bean name 传给 Driver，
-并挂上 `Caller(1)` 便于报错定位。
+设计说明：starter 用 `gs.Module`，是为了把 pool 的 bean name 传给 Driver。
 
 Driver 契约：`Driver.CreatePool(ctx, name, Config, Observer) (*gopool.Pool, error)` 固定返回
 族类型。提交路径（任务包装、指标、池状态注册）归族，架在 `gopool.Terminal` 之上；ants 的

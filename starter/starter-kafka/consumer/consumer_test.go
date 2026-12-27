@@ -21,19 +21,36 @@ import (
 	"testing"
 
 	"github.com/twmb/franz-go/pkg/kgo"
+	"go-spring.org/cloud/governance/capability/ratelimit"
 	"go-spring.org/cloud/governance/dataplane/inbound"
+	"go-spring.org/cloud/governance/dataplane/inbound/admission"
+	serverfault "go-spring.org/cloud/governance/dataplane/inbound/fault"
+	"go-spring.org/cloud/traffic"
 )
 
-// TestGuardedConsumeWithoutInboundRunsInline pins the bare path: a Consumer
-// assembled by hand (no inbound handle) still runs the handler.
-func TestGuardedConsumeWithoutInboundRunsInline(t *testing.T) {
-	c := &Consumer{}
+// TestInboundMiddlewareRunsHandler pins that a delivery runs through the
+// consumer's inbound handle and reaches the handler.
+func TestInboundMiddlewareRunsHandler(t *testing.T) {
+	factories, err := ratelimit.NewFactory([]ratelimit.Provider{ratelimit.NewLocalProvider()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, err := admission.NewManager(factories)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer m.Close()
+	inb, err := inbound.Over("kafka", "kafka:svc", m, nil, serverfault.NewManager())
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := &Consumer{inb: inb, prop: traffic.NewDefaultPropagator(traffic.DefaultBinding())}
 	ran := false
-	err := inbound.Chain(func(context.Context) error {
+	err = inbound.Chain(func(context.Context) error {
 		ran = true
 		return nil
 	}, c.inboundMiddleware(&kgo.Record{Topic: "t"}))(context.Background())
 	if err != nil || !ran {
-		t.Fatalf("inline consume: err=%v ran=%v", err, ran)
+		t.Fatalf("consume: err=%v ran=%v", err, ran)
 	}
 }

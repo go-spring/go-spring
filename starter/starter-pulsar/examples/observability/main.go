@@ -72,8 +72,8 @@ func runTest(ctx context.Context, ts *struct {
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
 
-	// The consumer server is already subscribed; let the subscriber attach
-	// before publishing (a new subscription would otherwise miss the message).
+	// Let the consumer server attach its subscriptions before publishing (a new
+	// subscription would otherwise miss the message).
 	time.Sleep(2 * time.Second)
 
 	if err := s.publish(ctx, "value"); err != nil {

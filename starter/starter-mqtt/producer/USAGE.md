@@ -33,7 +33,7 @@ newPublisher
      (EnsureID + load-test marking) over it
 
 Close (gs destroy)
-  the chain head's Release(true): the executor goes, then the connection is
+  the chain head's Release(): the executor goes, then the connection is
   disconnected with a 1s grace.
 ```
 

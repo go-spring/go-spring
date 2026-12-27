@@ -43,7 +43,7 @@ import (
 
 func init() {
 	// A bean the Server bean injects at wiring time: the greeting word.
-	gs.Provide(func() *GreetingWord { return &GreetingWord{Word: "Hello"} }).Name("greetingWord")
+	gs.Provide(func() *GreetingWord { return &GreetingWord{Word: "Hello"} })
 
 	// The service registration extension point: the Server bean named after
 	// the entry spring.dubbo.server.alpha.

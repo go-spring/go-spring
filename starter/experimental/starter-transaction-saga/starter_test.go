@@ -29,8 +29,7 @@ func TestCoordinator_DrivesSagaWithoutTracer(t *testing.T) {
 	// With no TracerProvider installed the otel global is a no-op; the span
 	// helpers must still return a usable context and an end func that records the
 	// outcome without panicking — exercised here through a real compensation path.
-	coord, err := transaction.NewCoordinator()
-	assert.That(t, err).Nil()
+	coord := transaction.NewCoordinator()
 
 	compensated := false
 	res, err := coord.Execute(context.Background(), transaction.Saga{
@@ -69,11 +68,8 @@ func TestRecoveryRunner_CompensatesPendingSaga(t *testing.T) {
 			Compensate: func(context.Context, any) error { order = append(order, "!b"); return nil }},
 	)
 
-	coord, err := transaction.NewCoordinator()
-	if err == nil {
-		coord.Store = store
-	}
-	assert.That(t, err).Nil()
+	coord := transaction.NewCoordinator()
+	coord.Store = store
 	r := &recoveryRunner{
 		Store:    store,
 		Registry: reg,
@@ -88,11 +84,8 @@ func TestRecoveryRunner_CompensatesPendingSaga(t *testing.T) {
 }
 
 func TestRecoveryRunner_NoOpWhenNothingPending(t *testing.T) {
-	coord, err := transaction.NewCoordinator()
-	if err == nil {
-		coord.Store = &transaction.MemoryStore{}
-	}
-	assert.That(t, err).Nil()
+	coord := transaction.NewCoordinator()
+	coord.Store = &transaction.MemoryStore{}
 	r := &recoveryRunner{
 		Store:    &transaction.MemoryStore{},
 		Registry: transaction.NewStepRegistry(),

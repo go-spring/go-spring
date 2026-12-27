@@ -30,9 +30,10 @@ type Config struct {
 	DBRef string `value:"${db-ref:=}"`
 
 	// Dir points at a directory of goose SQL migrations
-	// (V<version>__<name>.sql, forward-only via goose.Up). Use an absolute or
-	// working-directory-relative path; for a self-contained binary prefer
-	// copying the embedded migrations to a temp dir and pointing Dir there.
+	// (<version>_<name>.sql, e.g. 00001_init.sql, forward-only via goose.Up).
+	// Use an absolute or working-directory-relative path; for a self-contained
+	// binary prefer copying the embedded migrations to a temp dir and pointing
+	// Dir there.
 	Dir string `value:"${dir}" expr:"$ != ''"`
 
 	// Table is goose's version-table name.

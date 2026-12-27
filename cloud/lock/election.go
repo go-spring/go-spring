@@ -83,8 +83,8 @@ func (e *Election) IsLeader() bool { return e.leader.Load() }
 // Run campaigns for leadership until ctx is done, then releases the lock and
 // returns ctx.Err(). While running it acquires the lock (blocking as a
 // follower), invokes OnStartedLeading on win, watches for loss, and re-campaigns. Run
-// blocks; typically it is registered as a background runner in the application
-// lifecycle.
+// blocks; in a Go-Spring application register an [ElectionRunner] (built with
+// [NewElectionRunner]) as a gs.Runner instead of calling Run directly.
 func (e *Election) Run(ctx context.Context) error {
 	opts := []Option{}
 	if e.cfg.TTL > 0 {

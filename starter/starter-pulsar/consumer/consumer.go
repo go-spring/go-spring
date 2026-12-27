@@ -62,14 +62,14 @@ type Consumer struct {
 
 // newConsumer assembles one inbound instance: the client (via the optional
 // Driver bean), the opt-in startup probe and the inbound handle.
-func newConsumer(ctx *gs.ContextProvider, name string, c ConsumerConfig, d Driver, handler messaging.Handler, runtime *inbound.Runtime, mw messaging.Middleware) (*Consumer, error) {
-	cl, err := d.CreateConsumerClient(ctx.Context, name, c, runtime)
+func newConsumer(ctx context.Context, name string, c ConsumerConfig, d Driver, handler messaging.Handler, runtime *inbound.Runtime, mw messaging.Middleware) (*Consumer, error) {
+	cl, err := d.CreateConsumerClient(ctx, name, c, runtime)
 	if err != nil {
 		return nil, err
 	}
 	// The driver only constructs; the startup probe belongs to this bean's
 	// construction path, after the client is complete.
-	if err := common.Probe(ctx.Context, name, cl, c.ConnConfig); err != nil {
+	if err := common.Probe(ctx, name, cl, c.ConnConfig); err != nil {
 		return nil, err
 	}
 	// The inbound handle belongs to the consumer: a delivered message is a
@@ -114,7 +114,6 @@ func (c *Consumer) Run(ctx context.Context, sig gs.ReadySignal) error {
 			Type:             pulsar.Shared,
 		})
 		if err != nil {
-			cancel()
 			return errutil.Explain(err, "pulsar: subscribe %q", topic)
 		}
 		c.mu.Lock()

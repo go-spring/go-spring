@@ -78,9 +78,9 @@ func CloseProviders() {
 
 // RegisterDecryptor registers a property-level decryption scheme, the seam
 // through which a custom scheme (an asymmetric cipher or a cloud KMS) replaces
-// the built-in AES-GCM driver. Select the active scheme by naming it in the
-// marker - ENC(name:cipher) - or rely on the default. Must be called in init
-// functions only.
+// the built-in AES-GCM driver. Every decryption marker must name its scheme
+// explicitly, e.g. ENC(aes:<ciphertext>); there is no default. Must be called
+// in init functions only.
 func RegisterDecryptor(name string, f decrypt.Factory) {
 	decrypt.Register(name, f)
 }
@@ -88,10 +88,12 @@ func RegisterDecryptor(name string, f decrypt.Factory) {
 // Load creates a Properties instance from a configuration source.
 // The source format is [optional:]<provider>:<path> or just <path>.
 // The context carries the refresh's cancellation and trace; a provider
-// talking to a remote server bounds its network calls with it.
+// talking to a remote server bounds its network calls with it. An optional
+// storage supplies the configuration loaded so far to providers that resolve
+// their settings from it.
 // Returns an error if the file type is not supported or parsing fails.
-func Load(ctx context.Context, source string) (*flatten.Properties, error) {
-	data, err := provider.Load(ctx, source)
+func Load(ctx context.Context, source string, storage ...flatten.Storage) (*flatten.Properties, error) {
+	data, err := provider.Load(ctx, source, storage...)
 	if err != nil {
 		return nil, err
 	}

@@ -26,6 +26,8 @@
 // `tls.*`, ...) are unchanged — and calls [New] from its own constructor. Each
 // capability starter still owns and closes its client.
 //
-// Do not add capability policy here: session TTLs, key prefixes, health-check
-// intervals and probe switches belong to the capability that means them.
+// Do not add capability policy here: session TTLs, key prefixes and
+// health-check intervals belong to the capability that means them. The shared
+// ping/health switches live in [Settings], consumed by each capability
+// constructor rather than by [New] / [ClientParam].
 package StarterConsul

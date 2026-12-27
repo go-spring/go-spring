@@ -94,7 +94,7 @@ func (c *Resolving) Refresh(ctx context.Context, p flatten.Storage) error {
 	})
 
 	c.beans = append(globalBeans, c.beans...)
-	if err := c.applyModules(ctx, p); err != nil {
+	if err := c.applyModules(ctx, p, globalModules); err != nil {
 		return errutil.Explain(err, "apply modules failed")
 	}
 
@@ -124,18 +124,20 @@ func (c *Resolving) Refresh(ctx context.Context, p flatten.Storage) error {
 	return nil
 }
 
-// applyModules iterates over all globally registered modules and executes
-// those without a condition or whose conditions match the given context.
-// ctx is handed to every module that runs.
-func (c *Resolving) applyModules(ctx context.Context, p flatten.Storage) error {
+// applyModules iterates over the given modules and executes those without a
+// condition or whose conditions match the given context. ctx is handed to every
+// module that runs.
+func (c *Resolving) applyModules(ctx context.Context, p flatten.Storage, modules []gs_init.Module) error {
 	cc := &ConditionContext{props: p, r: c}
-	for _, m := range gs_init.Modules() {
+	for _, m := range modules {
 		if m.Condition != nil {
 			if ok, err := m.Condition.Matches(ctx, cc); err != nil {
 				return errutil.Explain(err, "failed to apply module at %s", m.FileLine)
 			} else if !ok {
-				log.Info(ctx, gs.BeanWireTag, "module skipped",
-					log.String("module", m.FileLine), log.String("condition", fmt.Sprintf("%s", m.Condition)))
+				if gs.BeanWireLogEnabled() {
+					log.Info(ctx, gs.BeanWireTag, "module skipped",
+						log.String("module", m.FileLine), log.String("condition", fmt.Sprintf("%s", m.Condition)))
+				}
 				continue
 			}
 		}
@@ -294,10 +296,13 @@ func (c *ConditionContext) resolveBean(ctx context.Context, b *gs_bean.BeanDefin
 		if !ok {
 			b.SetStatus(gs_bean.StatusDeleted)
 			b.SetRejectedBy(cond)
-			// The bean drops out of every candidate set below; without this
-			// line a missing candidate cannot be explained from the log.
-			log.Info(ctx, gs.BeanWireTag, "bean deleted",
-				log.String("bean", b.String()), log.String("type", b.GetType().String()), log.String("condition", fmt.Sprintf("%s", cond)))
+			// The bean drops out of every candidate set below; with the
+			// GS_BEAN_WIRE_LOG switch on, this line appears in the trace, so
+			// a missing candidate can be explained from the log.
+			if gs.BeanWireLogEnabled() {
+				log.Info(ctx, gs.BeanWireTag, "bean deleted",
+					log.String("bean", b.String()), log.String("type", b.GetType().String()), log.String("condition", fmt.Sprintf("%s", cond)))
+			}
 			return nil
 		}
 	}
@@ -364,6 +369,6 @@ func (c *Resolving) checkDuplicateBeans(ctx context.Context) error {
 			beansByID[beanID] = b
 		}
 	}
-	log.Debug(ctx, log.TagAppDef, "no duplicate beans detected", nil)
+	log.Debug(ctx, log.TagAppDef, "no duplicate beans detected")
 	return nil
 }

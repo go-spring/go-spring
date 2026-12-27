@@ -30,7 +30,6 @@ import (
 	"go-spring.org/cloud/governance/dataplane/outbound/chain"
 	"go-spring.org/cloud/messaging"
 	"go-spring.org/cloud/traffic"
-	"go-spring.org/spring/gs"
 	"go-spring.org/starter-rabbitmq/common"
 	"go-spring.org/stdlib/errutil"
 	"go.opentelemetry.io/otel"
@@ -66,12 +65,12 @@ type Publisher struct {
 
 // newPublisher assembles one outbound instance: the connection (via the
 // optional Driver bean), then the opt-in startup probe over it.
-func newPublisher(ctx *gs.ContextProvider, name string, c PublisherConfig, d Driver, runtime *outbound.Runtime) (*Publisher, error) {
-	conn, err := d.CreateConn(ctx.Context, name, c, runtime)
+func newPublisher(ctx context.Context, name string, c PublisherConfig, d Driver, runtime *outbound.Runtime) (*Publisher, error) {
+	conn, err := d.CreateConn(ctx, name, c, runtime)
 	if err != nil {
 		return nil, err
 	}
-	if err := common.Probe(ctx.Context, c.ConnConfig, conn); err != nil {
+	if err := common.Probe(ctx, c.ConnConfig, conn); err != nil {
 		return nil, err
 	}
 	// The publishing chain is attached HERE, at the direction bean, so the
@@ -133,13 +132,13 @@ func (p *Publisher) publishMessage(ctx context.Context, topic string, msg *messa
 	if err != nil {
 		return errutil.Explain(err, "rabbitmq: open channel for %q", topic)
 	}
-	return guardedPublish(ctx, p.chain, ch, "", topic, false, false, publishingFor(msg))
+	return p.chain.Publish(ctx, ch, "", topic, false, false, publishingFor(msg))
 }
 
 // Close tears the publisher down through the chain protocol: the head's
-// Release(true) reaches the raw layer, which closes every channel and the
+// Release() reaches the raw layer, which closes every channel and the
 // connection. It is the gs destroy method.
-func (p *Publisher) Close() error { return p.chain.Release(true) }
+func (p *Publisher) Close() error { return p.chain.Release() }
 
 // --- Envelope <-> AMQP ---
 
@@ -207,25 +206,15 @@ func (c publishingCarrier) Keys() []string {
 
 var _ propagation.TextMapCarrier = publishingCarrier{}
 
-// Why the resilience guard is a call-site helper rather than a wrapped channel:
+// amqp.Publishing carries a Headers table (amqp.Table) and every delivery
+// echoes it back, so W3C trace context propagates cleanly across the broker.
+// Injecting at the call site — where the raw adapter already holds the
+// Publishing / Delivery — is what makes distributed traces link producer to
+// consumer, which a connection-level wrapper cannot do.
 //
-//  1. amqp091-go has no official OTel instrumentation, and this starter's bean
-//     is an *amqp.Connection — channels, publishes and deliveries are all
-//     created by the caller, so the starter has no seam to auto-instrument. A
-//     wrapper would have to re-expose the whole Channel surface (Publish,
-//     Consume, Get, Ack, Qos, ExchangeDeclare, ...) and would still miss anything
-//     the caller does on the raw connection.
-//
-//  2. amqp.Publishing carries a Headers table (amqp.Table) and every delivery
-//     echoes it back, so W3C trace context propagates cleanly across the broker.
-//     Injecting at the call site — right where the caller already holds the
-//     Publishing / Delivery — is what makes distributed traces link producer to
-//     consumer, which a connection-level wrapper cannot do.
-//
-// InnerPublisher is the seam a connection's publishes run through. amqp091
-// exposes no reject-capable middleware and delivers a concrete connection, so
-// this interface is the ONLY way to modify what happens under the promoted
-// Publish.
+// InnerPublisher is the seam a publisher's publishes run through. amqp091
+// exposes no reject-capable middleware and delivers concrete channels, so this
+// interface is the ONLY way to modify what happens under Publish.
 //
 // The default chain is the identity layer over the governance layer over a raw
 // adapter, and [Publisher.SetPublishWrapper] is where a custom layer goes:
@@ -235,15 +224,14 @@ var _ propagation.TextMapCarrier = publishingCarrier{}
 // the identity layer declares, and the executor still protects every publish.
 //
 // Release follows the chain protocol: [Publisher.Close] is the head's
-// Release(true); the raw layer closes the channels and connection only when
-// releaseRaw is true.
+// Release(); the raw layer closes the channels and connection.
 type InnerPublisher interface {
 	// Publish publishes pub to exchange/routingKey on ch (a caller-created
 	// channel; channels are not safe for concurrent use).
 	Publish(ctx context.Context, ch *amqp.Channel, exchange, key string, mandatory, immediate bool, pub amqp.Publishing) error
-	// Release releases the layer's own resources, then hands releaseRaw to
-	// the layer under it.
-	Release(releaseRaw bool) error
+	// Release releases this layer's own resources, then tears down the layer under
+	// it.
+	Release() error
 }
 
 // rawPublisher is the adapter layer and the chain's tail: it injects the W3C
@@ -255,12 +243,8 @@ type rawPublisher struct{ p *Publisher }
 // newRawPublisher builds the adapter layer for p.
 func newRawPublisher(p *Publisher) *rawPublisher { return &rawPublisher{p: p} }
 
-// Release closes every channel and the connection when releaseRaw is true; a
-// partial-depth release leaves them untouched.
-func (r *rawPublisher) Release(releaseRaw bool) error {
-	if !releaseRaw {
-		return nil
-	}
+// Release closes every channel and the connection.
+func (r *rawPublisher) Release() error {
 	p := r.p
 	p.mu.Lock()
 	for _, ch := range p.channels {
@@ -295,9 +279,15 @@ func newGovernedPublisher(next InnerPublisher, exec chain.Executor, prop traffic
 	return &governedPublisher{next: next, exec: exec, prop: prop, service: service}
 }
 
-// Release hands releaseRaw to the layer under it — this layer holds no
-// resource.
-func (g *governedPublisher) Release(releaseRaw bool) error { return g.next.Release(releaseRaw) }
+// Release tears down the layer under it, then closes the executor this layer
+// owns.
+func (g *governedPublisher) Release() error {
+	err := g.next.Release()
+	if g.exec != nil {
+		_ = g.exec.Close()
+	}
+	return err
+}
 
 func (g *governedPublisher) Publish(ctx context.Context, ch *amqp.Channel, exchange, key string, mandatory, immediate bool, pub amqp.Publishing) error {
 	dest := exchange
@@ -314,18 +304,4 @@ func (g *governedPublisher) Publish(ctx context.Context, ch *amqp.Channel, excha
 		return struct{}{}, g.next.Publish(callCtx, ch, exchange, key, mandatory, immediate, pub)
 	})
 	return err
-}
-
-// guardedPublish publishes pub to exchange/routingKey on ch, routed through
-// the publisher's chain when governance is enabled. When governance is disabled
-// this behaves exactly like ch.PublishWithContext. On rejection (rate-limit or
-// open circuit) the returned error is a resilience sentinel and the underlying
-// publish is never invoked.
-//
-// It is a thin convenience over an [InnerPublisher] head; the publish declares
-// its identity, and the publish is driven inside the executor, so pub is a
-// copy — a caller that needs the injected headers back on its own Publishing
-// should publish directly instead.
-func guardedPublish(ctx context.Context, head InnerPublisher, ch *amqp.Channel, exchange, key string, mandatory, immediate bool, pub amqp.Publishing) error {
-	return head.Publish(ctx, ch, exchange, key, mandatory, immediate, pub)
 }

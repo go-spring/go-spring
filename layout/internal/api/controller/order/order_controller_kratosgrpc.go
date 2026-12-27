@@ -22,7 +22,7 @@ type KratosGrpcOrderController struct {
 // CreateOrder converts the pb request to a DTO, delegates to OrderService, and
 // wraps the result in an OrderResp envelope.
 func (c *KratosGrpcOrderController) CreateOrder(ctx context.Context, req *pb.CreateOrderReq) (*pb.OrderResp, error) {
-	o, err := c.OrderService.CreateOrder(converter.FromKratosGrpcCreateOrderReq(req))
+	o, err := c.OrderService.CreateOrder(ctx, converter.FromKratosGrpcCreateOrderReq(req))
 	if err != nil {
 		return &pb.OrderResp{Code: 1, Message: err.Error()}, nil
 	}
@@ -31,7 +31,7 @@ func (c *KratosGrpcOrderController) CreateOrder(ctx context.Context, req *pb.Cre
 
 // PayOrder handles the payment rpc for an order.
 func (c *KratosGrpcOrderController) PayOrder(ctx context.Context, req *pb.PayOrderReq) (*pb.OrderResp, error) {
-	o, err := c.OrderService.PayOrder(req.GetId())
+	o, err := c.OrderService.PayOrder(ctx, req.GetId())
 	if err != nil {
 		return &pb.OrderResp{Code: 1, Message: err.Error()}, nil
 	}
@@ -40,7 +40,7 @@ func (c *KratosGrpcOrderController) PayOrder(ctx context.Context, req *pb.PayOrd
 
 // ShipOrder handles the shipment rpc for an order.
 func (c *KratosGrpcOrderController) ShipOrder(ctx context.Context, req *pb.ShipOrderReq) (*pb.OrderResp, error) {
-	o, err := c.OrderService.ShipOrder(req.GetId())
+	o, err := c.OrderService.ShipOrder(ctx, req.GetId())
 	if err != nil {
 		return &pb.OrderResp{Code: 1, Message: err.Error()}, nil
 	}

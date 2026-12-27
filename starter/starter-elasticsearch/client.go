@@ -78,9 +78,6 @@ type Client struct {
 	// re-declare here.
 	*elasticsearch.Client
 
-	// cfg is the connection config, retained for the resilience service label.
-	cfg Config
-
 	// dyn is the dynamic transport [DefaultDriver] installed as the client's
 	// transport; [NewClient] swaps the resilience transport into it.
 	// nil for a custom driver that built the raw client without the indirection.
@@ -146,8 +143,8 @@ func (c *Client) SetTransportWrapper(wrap func(http.RoundTripper) http.RoundTrip
 // Addressing rides the executor: the picker is a governed [loadbalance.Chain]
 // when the entry routes by service-name, a static [loadbalance.Pool] when it
 // lists addresses, and nil for a Cloud ID (the library resolves its single
-// endpoint itself). Every ROUND then picks its own peer and the routing
-// transport below rewrites the request onto it, so a retry lands on another
+// endpoint itself). Every ROUND then picks its own peer and the round-tripper
+// rewrites the request onto it, so a retry lands on another
 // node — the same seam the other outbound clients use. Building the picker can
 // fail (unknown discovery backend, unresolvable service), which is why this
 // constructor reports an error.
@@ -160,7 +157,6 @@ func (c *Client) SetTransportWrapper(wrap func(http.RoundTripper) http.RoundTrip
 func NewClient(client *elasticsearch.Client, transport http.RoundTripper, cfg Config, runtime *outbound.Runtime) (*Client, error) {
 	c := &Client{
 		Client: client,
-		cfg:    cfg,
 	}
 	// Only the driver's own indirection is swappable; anything else is stored as
 	// "no transport stack", so no swap is installed.
@@ -193,9 +189,9 @@ func NewClient(client *elasticsearch.Client, transport http.RoundTripper, cfg Co
 	// The round-tripper is handed only the request, so this callback is the
 	// declaration seam: it builds the operation at Execute entry, which is where
 	// the executor reads it. Building it inside the executor would run per
-	// attempt; see [operation]. The routing transport sits BELOW the executor
-	// so each round's pick is what the actual dial uses.
-	c.transport = resilience.NewRoundTripper(&routedTransport{base: base}, c.exec, c.serviceLabel,
+	// attempt; see [operation]. Each round's picked peer is what the attempt
+	// dials.
+	c.transport = resilience.NewRoundTripper(base, c.exec, c.serviceLabel, c.prop,
 		func(req *http.Request) chain.Operation {
 			return operation(req.Context(), c.prop, req.Method, req.URL.Path)
 		})
@@ -256,30 +252,6 @@ func pickerFor(cfg Config, serviceLabel string, runtime *outbound.Runtime) (load
 		return nil, errutil.Explain(err, "elasticsearch: fixed-address pool")
 	}
 	return sp, nil
-}
-
-// routedTransport rewrites each request onto the peer the addressing stage
-// picked for the round: a retry re-picks, so it can land on another node. With
-// no peer staged — no picker armed, or a request that never entered the
-// executor — the URL the library chose flows through untouched.
-type routedTransport struct {
-	base http.RoundTripper
-}
-
-func (t *routedTransport) RoundTrip(req *http.Request) (*http.Response, error) {
-	addr := ""
-	if rd, ok := chain.RoundFrom(req.Context()); ok {
-		addr = rd.Peer.Addr
-	}
-	if addr == "" {
-		return t.base.RoundTrip(req)
-	}
-	// Clone before mutating: the resilience layer above reuses the original
-	// request across attempts.
-	r := req.Clone(req.Context())
-	r.URL.Host = addr
-	r.Host = addr
-	return t.base.RoundTrip(r)
 }
 
 // operation is the semantic identity of one Elasticsearch request, seen at the

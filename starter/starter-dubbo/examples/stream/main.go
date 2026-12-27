@@ -206,8 +206,6 @@ func runTest(ctx context.Context, ts *struct {
 	}
 	fmt.Println("bidirectional streaming, Talk echoed:", echoed)
 
-	// The marker check.sh greps: a zero exit alone would also cover a process
-	// that shut down before the assertions ran.
 }
 
 // openStream retries opening a stream until the server is up, bounded to 5s.

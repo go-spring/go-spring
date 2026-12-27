@@ -26,7 +26,7 @@ newPublisher
   4. 在连接上构建治理链，再构建发布链（EnsureID + 压测标记）
 
 Close（gs destroy）
-  链头 Release(true)：先释放 executor，再 drain 连接，让在途订阅完成后再关 socket。
+  链头 Release()：先释放 executor，再 drain 连接，让在途订阅完成后再关 socket。
 ```
 
 ## 2. 发布路径

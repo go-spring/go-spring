@@ -20,7 +20,7 @@ type KratosGrpcUserController struct {
 // RegisterUser converts the pb request to a DTO, delegates to UserService, and
 // wraps the result in a UserResp envelope.
 func (c *KratosGrpcUserController) RegisterUser(ctx context.Context, req *pb.RegisterUserReq) (*pb.UserResp, error) {
-	u, err := c.UserService.RegisterUser(converter.FromKratosGrpcRegisterUserReq(req))
+	u, err := c.UserService.RegisterUser(ctx, converter.FromKratosGrpcRegisterUserReq(req))
 	if err != nil {
 		return &pb.UserResp{Code: 1, Message: err.Error()}, nil
 	}

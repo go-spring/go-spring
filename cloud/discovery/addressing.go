@@ -52,7 +52,7 @@ type Addressing struct {
 	ServiceName string `value:"${service-name:=}"`
 
 	// Discovery is the name of the discovery backend that resolves ServiceName
-	// (its bean name, "<backend>.<name>", registered by a discovery starter).
+	// (its bean name, the configured entry's <name>, registered by a discovery starter).
 	// Empty means unset: no discovery backend is wired, and the entry must not
 	// route by service-name alone. There is no family-wide fallback; an entry
 	// that routes by service-name names its backend here.

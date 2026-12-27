@@ -230,7 +230,7 @@ _ = mgr.ApplyRateLimit(resilience.RateLimitSettings{Services: []resilience.RateL
 exec := mgr.ExecutorFor("http:orders")
 
 client := &http.Client{
-    Transport: resilience.NewRoundTripper(http.DefaultTransport, exec, "http:orders", nil),
+    Transport: resilience.NewRoundTripper(http.DefaultTransport, exec, "http:orders", prop, nil),
 }
 ```
 

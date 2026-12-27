@@ -171,7 +171,7 @@ gs.Run()
   │    └─ discovery (service-name set, mesh off): build the governed loadbalance chain + resolver,
   │         resolve the first live endpoint as the SEED, open gorm over it, and hand gormcore an
   │         OpenEndpoint(addr) opener (one mysql.NewConnector + sql.OpenDB per endpoint)
-  ├─ DefaultDriver.CreateClient (selected by ${driver}): gormcore.Open: gorm.Open over the seed -> ApplyPool (per-endpoint pools get it too)
+  ├─ DefaultDriver.CreateClient (selected by ${driver}): gormcore.Open: gorm.Open over the seed -> applyPoolSQL (per-endpoint pools get it too)
   │    -> observe plugin (db.system=mysql) -> governance: resilience/fault executor callbacks
   │       on resource "gorm:mysql:<addr|service-name>" -> routing ConnPool installed on db.ConnPool AND
   │       db.Statement.ConnPool -> *DB bean

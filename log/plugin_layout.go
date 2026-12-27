@@ -173,7 +173,6 @@ type JSONLayout struct {
 	BaseLayout
 }
 
-// EncodeTo writes the log event to the provided writer in JSON format.
 // appendTimeField writes a fixed-format timestamp as a JSON string value,
 // without formatting it into a temporary string.
 func (enc *JSONEncoder) appendTimeField(name string, t time.Time) {
@@ -194,6 +193,7 @@ func (enc *JSONEncoder) appendFileLineField(name string, e *Event, maxLen int) {
 	_ = enc.out.WriteByte('"')
 }
 
+// EncodeTo writes the log event to the provided writer in JSON format.
 func (c *JSONLayout) EncodeTo(e *Event, w Writer) {
 	enc := getJSONEncoder(w)
 	enc.AppendEncoderBegin()

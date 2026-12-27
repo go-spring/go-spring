@@ -36,8 +36,7 @@ import (
 // watchCore owns the whole watch side of the provider: the poll generation
 // context, the dedup set, the loaded-fingerprint baseline, the polling loops,
 // and the change-to-refresh bridge. vaultCtrl embeds it and contributes the
-// client cache and the load path; the shared mutex also guards that client
-// cache.
+// client cache and the load path.
 type watchCore struct {
 	mu      sync.Mutex
 	tracker *refresh.Tracker
@@ -51,7 +50,7 @@ type watchCore struct {
 
 	// ctx is the poll generation: Close cancels it — stopping every poll
 	// goroutine — and mints the next generation right away, so a registration
-	// after Close always finds a live one
+	// after Close always finds a live one.
 	ctx    context.Context
 	cancel context.CancelFunc
 	// wg tracks this generation's watch goroutines; Close waits on it before
@@ -71,7 +70,7 @@ func newWatchCore() watchCore {
 	}
 }
 
-// stop cancels the poll generation and clears the dedup set.
+// Close cancels the poll generation and clears the dedup set.
 func (w *watchCore) Close() {
 	w.mu.Lock()
 	w.cancel()
@@ -136,9 +135,9 @@ func (w *watchCore) registerWatch(cli vaultClient, cs configSource, read readFun
 	}, goutil.InheritCancel)
 }
 
-// sourceFields names the secret a watch generation is bound to. The same tuple
-// goes on the generation's context (the loop's own lines) and on the root each
-// change event mints for itself.
+// sourceFields names the secret a watch generation is bound to. Each log line
+// of the watch — its registration, poll warnings, and the root minted for a
+// change event — carries this tuple explicitly.
 func sourceFields(cs configSource) []log.Field {
 	return []log.Field{
 		log.String("address", cs.address),

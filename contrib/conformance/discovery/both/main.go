@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-// Command consumer-both is the portability probe: the SAME binary imports both
+// Command both is the portability probe: the SAME binary imports both
 // discovery backends and resolves the configured service. Only the config
 // directory (and therefore spring.discovery.main.backend) changes between runs.
 package main
@@ -49,13 +49,8 @@ func main() {
 func runTest(ctx context.Context, ts *struct {
 	Backend discovery.Discovery `autowire:"main"`
 }) {
-
-	backend := ts.Backend
-	if backend == nil {
-		smoke.Fail("MISSING_BACKEND")
-	}
 	smoke.Retry(func() error {
-		eps, err := backend.Resolve(ctx, serviceName)
+		eps, err := ts.Backend.Resolve(ctx, serviceName)
 		if err != nil {
 			return fmt.Errorf("NOT_FOUND: %w", err)
 		}

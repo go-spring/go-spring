@@ -207,7 +207,7 @@ gs.Run()
   │    ├─ Driver.CreateClient (bean selected by ${driver}; DefaultDriver by default):
   │    │    build(ctx, c)     dialect builds DSN/dialector; resolves TLS,
   │    │                     service discovery, service label;
-  │    │                     gormcore.Open: gorm.Open → ApplyPool (pool knobs)
+  │    │                     gormcore.Open: gorm.Open → applyPoolSQL (pool knobs)
   │    │                     → observe plugin → governance: builds resilience
   │    │                     executor → ApplyCallbacks replaces six gorm processors
   │    ├─ if ping: startup probe: gormcore.StartupPing (HealthCheck → Ping, bounded

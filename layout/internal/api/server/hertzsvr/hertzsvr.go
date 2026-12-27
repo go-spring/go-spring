@@ -4,7 +4,6 @@
 // starter's standard assembly and mounts this service's routes; starter-hertz
 // owns the native server and drives startup and graceful shutdown. Add routes
 // and middleware in the Server bean as your service grows.
-
 package hertzsvr
 
 import (

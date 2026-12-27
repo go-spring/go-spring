@@ -25,7 +25,6 @@ import (
 
 	"go-spring.org/cloud/experimental/batch"
 	gredis "go-spring.org/cloud/redis"
-	"go-spring.org/spring/gs"
 	"go-spring.org/stdlib/errutil"
 )
 
@@ -51,15 +50,10 @@ type RedisRepository struct {
 
 // newRedisRepository builds a repository over an already-constructed family
 // client and returns it as the concrete [RedisRepository] (exported as
-// batch.JobRepository at registration). The client's lifecycle (Ping, Close, ...) is owned by the redis
-// starter; this repository never closes it. Constructor validation is
-// deliberately minimal: the only unrecoverable configuration error is a nil
-// client, which would surface as a nil-deref on the first call otherwise.
-func newRedisRepository(ctx *gs.ContextProvider, c Config, client *gredis.Client) (*RedisRepository, error) {
-	if client == nil {
-		return nil, errutil.Explain(nil, "batch-redis: nil *gredis.Client")
-	}
-	return &RedisRepository{Config: c, Client: client}, nil
+// batch.JobRepository at registration). The client's lifecycle (Ping, Close, ...)
+// is owned by the redis starter; this repository never closes it.
+func newRedisRepository(c Config, client *gredis.Client) *RedisRepository {
+	return &RedisRepository{Config: c, Client: client}
 }
 
 // jobKey returns the string key that stores the JobExecution for an instance.
@@ -95,7 +89,7 @@ func (r *RedisRepository) applyTTL(ctx context.Context, key string) error {
 	if duration <= 0 {
 		return nil
 	}
-	_, err := r.Client.NewCommand("EXPIRE", key, duration).Result(ctx)
+	_, err := r.Client.Expire(ctx, key, int64(duration)).Result()
 	return err
 }
 

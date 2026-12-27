@@ -25,14 +25,21 @@ package main
 
 import (
 	"context"
+	"time"
 
+	"go-spring.org/cloud/lock"
 	_ "go-spring.org/cloud/lock/examples/basic/service"
 	"go-spring.org/cloud/smoke"
 	_ "go-spring.org/starter-lock-memory"
 )
 
 func main() {
-	// Nothing to assert here: the demo under service/ runs and stops the
-	// application by itself, and Main only needs to keep it up until then.
-	smoke.Run(func(ctx context.Context) { <-ctx.Done() })
+	// The demo pass ran during startup as a Runner; once it returns, wait for
+	// the container-managed election to become leader, then let smoke.Run stop
+	// the application so the election releases the lock on shutdown.
+	smoke.Run(func(ctx context.Context, ts *struct {
+		Election *lock.ElectionRunner `autowire:""`
+	}) {
+		smoke.Until(ts.Election.IsLeader, 3*time.Second, "isLeader=true")
+	})
 }

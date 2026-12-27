@@ -42,9 +42,8 @@ func IsRequestError(err error) bool {
 
 // JSONErrorHandler answers every error with a JSON body of the form
 // {"error":"..."}: 400 for a request that could not be read, decoded, bound
-// or validated, 500 for anything else. Assign it to ErrorHandler to use it:
-//
-//	httpsvr.ErrorHandler = httpsvr.JSONErrorHandler
+// or validated, 500 for anything else. It is the default [ErrorHandler];
+// assign a different function to change the error response shape.
 func JSONErrorHandler(_ *http.Request, w http.ResponseWriter, err error) {
 	status := http.StatusInternalServerError
 	if IsRequestError(err) {

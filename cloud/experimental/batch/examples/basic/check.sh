@@ -33,7 +33,7 @@ rm -f "${SMOKE_OUT}" "${SMOKE_BIN}"
 # ---- PHASE 2: resume from checkpoint, must complete ----------------------
 echo "=== PHASE 2: resume from checkpoint ==="
 PHASE=2 smoke_run_go_example 60
-grep -q "batch smoke test passed" "${SMOKE_OUT}" || {
+grep -q "SMOKE OK" "${SMOKE_OUT}" || {
     echo "ERROR: expected success marker not found in PHASE 2 output" >&2
     exit 1
 }

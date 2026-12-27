@@ -168,7 +168,10 @@ Governance rule sourcing from etcd now lives in its own module,
 
 The `[optional:]<provider>:<path>` grammar is core (spring/conf/provider/provider.go:74-104);
 everything after the leading `etcd:` is this starter's `<path>`, parsed as a URL
-(`etcd://` + path, starter.go `parseSource`).
+(`etcd://` + path, starter.go `parseSource`). When the loaded configuration has the fixed
+`spring.config.etcd.*` block, the path is the key alone and the shared `Settings` block (cluster
+`endpoints` list, `tls.*`, `dial-timeout`, `ping`/`ping-timeout`, ...) binds flat from that
+prefix; explicit query values still override the bound field.
 
 | Part | Type | Default | Behavior / interactions | Misconfiguration consequence |
 |------|------|---------|-------------------------|------------------------------|
@@ -190,8 +193,10 @@ Governance rule sourcing from etcd now lives in its own module,
 
 ### 3.3 Keys this starter does NOT have
 
-No `enabled` switch (activation is the presence of an import entry), no TLS keys, no
-endpoints list, no watch-prefix, no refresh interval (refresh is event-driven). See §6.
+No `enabled` switch (activation is the presence of an import entry), no watch-prefix, no
+refresh interval (refresh is event-driven). The legacy URL form has no TLS keys or endpoints
+list; the full shared `Settings` block (cluster endpoints, `tls.*`, ping, ...) binds from
+`spring.config.etcd.*` when present. See §6.
 
 ---
 
@@ -273,8 +278,8 @@ demonstrates the observability gap recorded in §6.
 
 Design suspects (for the audit ledger):
 
-- Single endpoint, no endpoints list, no TLS options in the source string — production etcd clusters
-  need all three → candidate cluster-source support.
+- The legacy URL form supports a single endpoint and no TLS options; set the shared `Settings`
+  block under `spring.config.etcd.*` (endpoints list, `tls.*`, ping) for production clusters.
 - No watcher-error surfacing: a dropped/silent watch means stale config with no metric or health
   signal (demonstrated in §4.5) → observability increment candidate.
 - Delete on a required imported key keeps the last-good properties (correct), and now surfaces it:

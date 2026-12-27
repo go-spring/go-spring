@@ -74,14 +74,6 @@ type queryResult struct {
 	dataSet dataSet
 }
 
-// checkContext reports whether the operation's context has already ended. The
-// client library's ordinary calls take no context; this check lets the starter
-// avoid starting work after a cancellation while the deadline still applies to
-// the parts the library accepts (queries and the tree-model Ping).
-func checkContext(ctx context.Context) error {
-	return ctx.Err()
-}
-
 // queryTimeout converts the context deadline into the millisecond timeout the
 // library's query methods take. A query with no context deadline passes nil,
 // leaving the library without a query timeout.

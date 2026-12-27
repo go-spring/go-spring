@@ -23,7 +23,7 @@ type KitexThriftOrderController struct {
 // and maps the result back to a Kitex OrderResp.
 func (c *KitexThriftOrderController) CreateOrder(ctx context.Context, req *svc.CreateOrderReq) (*svc.OrderResp, error) {
 	resp := &svc.OrderResp{}
-	o, err := c.OrderService.CreateOrder(converter.FromKitexThriftCreateOrderReq(req))
+	o, err := c.OrderService.CreateOrder(ctx, converter.FromKitexThriftCreateOrderReq(req))
 	if err != nil {
 		resp.Code = 1
 		resp.Message = err.Error()
@@ -36,7 +36,7 @@ func (c *KitexThriftOrderController) CreateOrder(ctx context.Context, req *svc.C
 // PayOrder handles the payment request for an order.
 func (c *KitexThriftOrderController) PayOrder(ctx context.Context, req *svc.PayOrderReq) (*svc.OrderResp, error) {
 	resp := &svc.OrderResp{}
-	o, err := c.OrderService.PayOrder(req.ID)
+	o, err := c.OrderService.PayOrder(ctx, req.ID)
 	if err != nil {
 		resp.Code = 1
 		resp.Message = err.Error()
@@ -49,7 +49,7 @@ func (c *KitexThriftOrderController) PayOrder(ctx context.Context, req *svc.PayO
 // ShipOrder handles the shipment request for an order.
 func (c *KitexThriftOrderController) ShipOrder(ctx context.Context, req *svc.ShipOrderReq) (*svc.OrderResp, error) {
 	resp := &svc.OrderResp{}
-	o, err := c.OrderService.ShipOrder(req.ID)
+	o, err := c.OrderService.ShipOrder(ctx, req.ID)
 	if err != nil {
 		resp.Code = 1
 		resp.Message = err.Error()

@@ -275,9 +275,9 @@ func (l *ObservedLocker) observe(ctx context.Context, inner Lock, key string) Lo
 	// The loss is reported from a goroutine that outlives the call that
 	// acquired the lock, so the caller's context is long done by then. Carry
 	// the acquisition's span context forward so the loss lands in the same
-	// trace, but nothing else: rebuilding it on Background avoids pinning the
-	// caller's request-scoped values (or passing a cancelled ctx around) for as
-	// long as the lock is held.
+	// trace, but nothing else: building the loss context from log.RootFields()
+	// avoids pinning the caller's request-scoped values (or passing a cancelled
+	// ctx around) for as long as the lock is held.
 	spanCtx := trace.SpanContextFromContext(ctx)
 	lossCtx := trace.ContextWithSpanContext(log.RootFields(), spanCtx)
 	h := &observedLock{

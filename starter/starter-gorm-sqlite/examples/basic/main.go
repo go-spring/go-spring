@@ -16,7 +16,7 @@
 
 // Package main is the self-contained example for starter-gorm-sqlite: it opens
 // an in-memory SQLite database, runs a migrate/CRUD/transaction round trip, and
-// self-exits on success. No docker needed — SQLite is in-process.
+// exits through smoke.Run on success. No docker needed — SQLite is in-process.
 package main
 
 import (
@@ -35,8 +35,7 @@ type Service struct {
 }
 
 func main() {
-	// Here `s` is not referenced by any other object,
-	// so we need to register it as a root object.
+	// Register the service as a root object so the container injects it.
 	gs.Provide(&Service{}).As[gs.Rooter]()
 
 	smoke.Run(runTest)

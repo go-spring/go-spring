@@ -32,6 +32,7 @@ import (
 
 	"github.com/hashicorp/vault/api"
 	"go-spring.org/cloud/actuator/refresh"
+	"go-spring.org/stdlib/netutil"
 	"go-spring.org/stdlib/testing/assert"
 )
 
@@ -264,12 +265,12 @@ func TestLoadKVv2AndV1(t *testing.T) {
 	c := newVaultCtrl()
 	defer c.Close()
 
-	m, err := c.Load(context.Background(), false, f.source("secret", "app")+"&kvVersion=2")
+	m, err := c.Load(context.Background(), false, f.source("secret", "app")+"&kvVersion=2", nil)
 	assert.That(t, err).Nil()
 	assert.That(t, m["greeting"]).Equal("hi")
 	assert.That(t, m["db.host"]).Equal("h1")
 
-	m, err = c.Load(context.Background(), false, f.source("kv1", "app")+"&kvVersion=1")
+	m, err = c.Load(context.Background(), false, f.source("kv1", "app")+"&kvVersion=1", nil)
 	assert.That(t, err).Nil()
 	assert.That(t, m["port"]).Equal("3306")
 
@@ -284,7 +285,7 @@ func TestLoadKVv2AndV1(t *testing.T) {
 	f.mu.Lock()
 	f.kv2["secret/doc"] = map[string]any{"application.properties": "demo.message=hello\n"}
 	f.mu.Unlock()
-	m, err = c.Load(context.Background(), false, f.source("secret", "doc")+"&key=application.properties&format=properties")
+	m, err = c.Load(context.Background(), false, f.source("secret", "doc")+"&key=application.properties&format=properties", nil)
 	assert.That(t, err).Nil()
 	assert.That(t, m["demo.message"]).Equal("hello")
 }
@@ -296,11 +297,11 @@ func TestLoadNotFoundAndOptional(t *testing.T) {
 	defer c.Close()
 
 	// Required missing secret: hard error naming mount/path.
-	_, err := c.Load(context.Background(), false, f.source("secret", "nope"))
+	_, err := c.Load(context.Background(), false, f.source("secret", "nope"), nil)
 	assert.That(t, err).NotNil()
 
 	// Optional missing secret: nil props, nil error; the watcher stays armed.
-	m, err := c.Load(context.Background(), true, f.source("secret", "nope"))
+	m, err := c.Load(context.Background(), true, f.source("secret", "nope"), nil)
 	assert.That(t, err).Nil()
 	assert.That(t, m).Nil()
 
@@ -308,7 +309,7 @@ func TestLoadNotFoundAndOptional(t *testing.T) {
 	f.mu.Lock()
 	f.failAll = true
 	f.mu.Unlock()
-	m, err = c.Load(context.Background(), true, f.source("secret", "other"))
+	m, err = c.Load(context.Background(), true, f.source("secret", "other"), nil)
 	assert.That(t, err).Nil()
 	assert.That(t, m).Nil()
 	f.mu.Lock()
@@ -319,7 +320,7 @@ func TestLoadNotFoundAndOptional(t *testing.T) {
 	f.mu.Lock()
 	f.failAll = true
 	f.mu.Unlock()
-	_, err = c.Load(context.Background(), false, f.source("secret", "other2"))
+	_, err = c.Load(context.Background(), false, f.source("secret", "other2"), nil)
 	assert.That(t, err).NotNil()
 	f.mu.Lock()
 	f.failAll = false
@@ -334,7 +335,7 @@ func TestCloseStopsPollersAndRearms(t *testing.T) {
 	f.mu.Unlock()
 
 	c := newVaultCtrl()
-	_, err := c.Load(context.Background(), false, f.source("secret", "app"))
+	_, err := c.Load(context.Background(), false, f.source("secret", "app"), nil)
 	assert.That(t, err).Nil()
 
 	// The poller ticks; after Close the request count freezes.
@@ -347,13 +348,13 @@ func TestCloseStopsPollersAndRearms(t *testing.T) {
 
 	// A new Load rearms: the poll generation restarts (fresh baseline, fresh
 	// watcher), so reads resume.
-	_, err = c.Load(context.Background(), false, f.source("secret", "app"))
+	_, err = c.Load(context.Background(), false, f.source("secret", "app"), nil)
 	assert.That(t, err).Nil()
 	base = f.reads.Load()
 	waitFor(t, func() bool { return f.reads.Load() > base })
 
 	// Dedup: a second Load of the same source does not add another poller.
-	_, err = c.Load(context.Background(), false, f.source("secret", "app"))
+	_, err = c.Load(context.Background(), false, f.source("secret", "app"), nil)
 	assert.That(t, err).Nil()
 	waitFor(t, func() bool { return f.reads.Load() > base })
 	c.Close()
@@ -368,7 +369,7 @@ func TestWatchLoopDetectsChange(t *testing.T) {
 
 	c := newVaultCtrl()
 	defer c.Close()
-	_, err := c.Load(context.Background(), false, f.source("secret", "app"))
+	_, err := c.Load(context.Background(), false, f.source("secret", "app"), nil)
 	assert.That(t, err).Nil()
 
 	// Change the content; the poller sees a new fingerprint. gs.RefreshProperties
@@ -438,14 +439,14 @@ func TestLoadRecordsRefreshReport(t *testing.T) {
 	c := newVaultCtrl()
 	defer c.Close()
 	src := f.source("secret", "app") + "&kvVersion=2"
-	m, err := c.Load(context.Background(), false, src)
+	m, err := c.Load(context.Background(), false, src, nil)
 	assert.That(t, err).Nil()
 
 	reps := c.Reports()
 	assert.That(t, len(reps)).Equal(1)
 	r := reps[0]
 	assert.That(t, r.Item).Equal("config")
-	assert.That(t, r.Source).Equal(redactSource(src))
+	assert.That(t, r.Source).Equal(netutil.RedactURL(src))
 	assert.That(t, r.Version).Equal(refresh.MapVersion(m))
 	assert.That(t, r.State).Equal(refresh.StateReady)
 }

@@ -22,7 +22,6 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/gomodule/redigo/redis"
 	gredis "go-spring.org/cloud/redis"
 	"go-spring.org/cloud/smoke"
 	"go-spring.org/spring/gs"
@@ -41,7 +40,6 @@ func main() {
 func runTest(ctx context.Context, ts *struct {
 	Service *Service `autowire:""`
 }) {
-	defer ts.Service.DiscoveryRedis.Close()
 	discoveryRoundTrip(ctx, ts.Service.DiscoveryRedis)
 }
 
@@ -49,10 +47,10 @@ func runTest(ctx context.Context, ts *struct {
 // backend in discovery.go handed out (its conf addr is a dummy), not one from
 // config.
 func discoveryRoundTrip(ctx context.Context, dc *gredis.Client) {
-	if _, err := redis.String(dc.NewCommand("SET", "disc-key", "disc-value").Result(ctx)); err != nil {
+	if _, err := dc.Set(ctx, "disc-key", "disc-value").Result(); err != nil {
 		smoke.Fail("discovery SET: %v", err)
 	}
-	dv, err := redis.String(dc.NewCommand("GET", "disc-key").Result(ctx))
+	dv, err := dc.Get(ctx, "disc-key").Result()
 	if err != nil || dv != "disc-value" {
 		smoke.Fail("discovery GET: got=%q err=%v", dv, err)
 	}

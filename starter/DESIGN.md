@@ -165,7 +165,7 @@ frameworks keep their native governance; never translate Go-Spring governance
 rules into framework-native rule formats (cross-ecosystem unification belongs to
 the platform layer, or a thin interceptor wired in app/baseline code).
 
-- **Each server binds its own port, and the port must be explicitly configured.** A server starter reads a distinct address from its own `Config` (e.g. `${spring.<family>.<name>}` → `addr`). No default value is set — the `addr` tag is written as `value:"${addr}"` with `expr:"$ != ''"`, so an entry that omits it fails at config bind. The module activates on family presence (`gs.OnProperty("spring.<family>")`); the server bean's only gate is that the entry exists. Two server starters in one process must not share a port; the application assigns non-conflicting addresses. Contributor starters (§2.3) deliberately do *not* open a port — they mount onto a server the app already runs. The pprof server is the exception and uses a unified default port `:9981`.
+- **Each server binds its own port, and the port must be explicitly configured.** A server starter reads a distinct address from its own `Config` (e.g. `${spring.<family>.<name>}` → `addr`). No default value is set — the `addr` tag is written as `value:"${addr}"` with `expr:"$ != ''"`, so an entry that omits it fails at config bind. The module activates on family presence (`gs.OnProperty("spring.<family>")`); the server bean's only gate is that the entry exists. Two server starters in one process must not share a port; the application assigns non-conflicting addresses. Contributor starters (§2.2) deliberately do *not* open a port — they mount onto a server the app already runs. The pprof server is the exception and uses a unified default port `:9981`.
 - **Listen early, serve on the ready signal.** `Run(ctx, sig)` binds the
   listener immediately so a port conflict fails startup, then blocks on
   `<-sig.TriggerAndWait()` before `Serve`. This guarantees the socket is bound
@@ -553,9 +553,12 @@ Database, cache, and message-queue clients (`redigo`, `gorm-*`, `mongodb`,
   - `observe.go` — the operation declarations this starter hands the framework's
     single emitter (its `Metric` prefix, its bounded attrs, its unbounded detail,
     its access `LogTag`); the emitter itself lives in `cloud/governance/dataplane/outbound/resilience` (§3).
-  - `health.go` — the health-indicator constructor, in the starter's root
-    package (a single-function subpackage is not worth the import cost). Omitted
-    by a starter whose component has nothing to probe (bigcache, §3).
+  - `health.go` — the health-indicator constructor when the probe has logic of
+    its own (e.g. it calls a raw client), in the starter's root package (a
+    single-function subpackage is not worth the import cost); a starter whose
+    probe is just a public method such as `Ping` constructs the indicator
+    inline in `starter.go`. Omitted by a starter whose component has nothing to
+    probe (bigcache, §3).
   This split mirrors the concern boundary established across the ecosystem and is
   what every existing client starter (redigo, gorm-*, mongodb, elasticsearch,
   neo4j, ...) now follows — new starters should copy it verbatim. §4 checklist
@@ -580,27 +583,33 @@ Database, cache, and message-queue clients (`redigo`, `gorm-*`, `mongodb`,
   When the wrapped library offers no hook/plugin point *and* hands back a
   concrete struct (bigcache, gocql, nats.go, go-mail, amqp091,
   franz-go, rocketmq-client-go), wrapping alone cannot modify behavior — so the
-  starter's client embeds an `Inner*` interface (the command surface with ctx,
-  plus `Release(releaseRaw bool) error`) and exports the raw instance as a
-  read-only handle. The default chain is three layers with one capability each:
-  the identity layer (`Obs*`: declares the operation via
-  `chain.WithOperation` — every client has one), the governance layer
+  starter's client embeds an `Inner*` interface (the command surface with ctx;
+  a client-scoped chain also carries `Release() error`) and exports the raw
+  instance as a read-only handle. The default chain is three layers with one
+  capability each:
+  the identity/observation layer (`Obs*` — only a client that emits its own
+  per-call signals has one, e.g. bigcache; a governed client declares
+  its `chain.Operation` in the governance layer), the governance layer
   (`Guard*`: runs the call under the resilience executor, which it builds, uses
   and closes inside the layer — only governed, RPC-style clients have one;
   bigcache's in-process cache has none), and the raw adapter (`Raw*`: discards
   the context the library never takes, does the wire call). Three rules keep it
-  honest: (1) `Release` passes the flag down unchanged and every layer releases
-  its own resources — only the adapter acts on the flag to close the instance,
-  and the shell's `Close` (the gs destroy method) is the head's
-  `Release(true)`; (2) chain reorganization is wrap-head —
+  honest: (1) for a client-scoped chain, `Release` tears the chain down layer by
+  layer: every layer releases its own resources and tears down the layer under
+  it, and only the adapter closes the instance; the shell's `Close` (the gs
+  destroy method) is the head's `Release()`. A per-call chain (cassandra's
+  per-query / per-batch chain) has no `Release()` and no chain head: its layers
+  hold nothing beyond the call, and the shell's `Close` closes the shared
+  executor and session directly; (2) chain reorganization is wrap-head —
   `c.Inner = myLayer{c.Inner}` — the keys a layer rewrites are what the
   identity layer declares, and governance keeps protecting underneath; (3) the
   per-delivery consume path does NOT ride the chain: its pipeline (extract
   trace → declare → run under the executor) inverts the chain's outside-in
   composition, so it keeps a fused wrapper on the shell. Three proven shapes:
   a flat command surface (nats, mail), a builder whose chain rides
-  each query (cassandra), and a server/registry entity with per-producer
-  chains (rocketmq); where the bean used to be the raw client guarded through a
+  each query (cassandra — per-call, no `Release`), and a server/registry entity
+  with per-producer chains (rocketmq); where the bean used to be the raw client
+  guarded through a
   package-level `sync.Map` registry (kafka, rabbitmq), the wrapper replaces
   both. If the library delivers an interface or a hook (gorm, mongodb,
   redigo, neo4j, pulsar, mqtt), do not hollow — wrapping the
@@ -1039,10 +1048,10 @@ baseline (its identity, wire vocabulary, error catalog, standard drivers).
   resilience chain, and client-side starters feed it by **declaring** what each
   operation is — with the one exception of the in-process component above, which
   emits its own. A client starter declares
-  `chain.WithOperation(ctx, chain.Operation{...})` — the
-  operation's `Name`, its `Metric` prefix (`db.client`, `messaging.client`), its
-  bounded `Attrs`, its unbounded `Detail` and its `LogTag` — and routes the call
-  through the resilience executor. The observe layer
+  a `chain.Operation` — built with `chain.DBOp` / `chain.MessagingOp` /
+  `chain.HTTPOp` or as a literal — carrying its `Name`, its `Metric` prefix
+  (`db.client`, `messaging.client`), its bounded `Attrs`, its unbounded `Detail`
+  and its `LogTag`, and routes the call through the resilience executor. The observe layer
   (`cloud/observability/attrs/client.go`, in `wrappedClientExecutor.Execute`,
   composed around the executor by the governance center)
   emits from that declaration: the call span, `<prefix>.operation.duration`
@@ -1123,8 +1132,8 @@ baseline (its identity, wire vocabulary, error catalog, standard drivers).
   lists what every member must have, and anything outside that list is left
   alone. Its sections, and the gaps that are registered rather than closed:
   - *families* — DB. A member **declares** (the family's `Metric`
-    prefix and the family's bounded attribute keys, through
-    `chain.WithOperation`) and routes the call through the executor; the
+    prefix and the family's bounded attribute keys, through its
+    `chain.Operation`) and routes the call through the executor; the
     rule checks that declaration and that the member has not gone back to
     building its own span (`otel.Tracer`) or its own duration/in-flight
     instrument. The RPC family is **not migrated** — its members still

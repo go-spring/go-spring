@@ -63,9 +63,8 @@ type Client struct {
 	// exec is the resilience executor protecting every call (statement and
 	// batch), set by [NewClient] from the runtime, which is required to carry a
 	// [resilience.Manager] — a client is never assembled without one. Held for
-	// teardown only: the chains are per-call, so there is no session-level
-	// chain head whose Release could close it — [Client.Close] is that release
-	// point.
+	// teardown only: the chains are per-call, so [Client.Close] closes the
+	// executor and the session directly.
 	exec chain.Executor
 
 	// serviceLabel is the governance label the executor was built for; each

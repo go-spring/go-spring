@@ -14,8 +14,9 @@
  * limitations under the License.
  */
 
-// HyperLogLog commands over the family client: approximate cardinality with a
-// fixed, tiny memory footprint.
+// HyperLogLog commands over the family client: the typed, chainable surface
+// ported from the lvan100/redis design. Approximate cardinality with a fixed,
+// tiny memory footprint.
 
 package redis
 

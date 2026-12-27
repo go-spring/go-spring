@@ -4,7 +4,7 @@ Demonstrates OpenTelemetry tracing and log correlation.
 
 ## Features
 
-- **Trace-Log correlation**: After creating a Span, logs carry `trace_id`/`span_id` - the example installs the `log.FieldsFromContext` hook itself (starter-otel no longer ships an installer for this seam)
+- **Trace-Log correlation**: After creating a Span, logs carry `trace_id`/`span_id` - starter-otel installs the default `log.FieldsFromContext` hook itself
 - **Span export**: Spans are recorded and exported to the configured exporter
 
 ## Manual Testing

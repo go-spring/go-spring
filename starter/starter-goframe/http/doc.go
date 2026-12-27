@@ -72,7 +72,9 @@
 //
 // An error from the [Server] bean fails at construction. [ServerStarter.Run]
 // starts the server after the readiness signal; ghttp binds its listener
-// there, not at construction, and a bind failure is a Run error.
+// there, not at construction. A bind failure is not a Run error: ghttp
+// reports it from its own goroutine through its logger's Fatalf, which exits
+// the process (status 1), so the starter cannot intercept it.
 // [ServerStarter.Stop] calls the native Shutdown, draining in-flight
 // requests, and Run then returns nil.
 //

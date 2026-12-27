@@ -1,15 +1,15 @@
 # session
 [English](README.md) | [中文](README_CN.md)
 
-`session` is a framework-agnostic, zero-dependency abstraction for
-server-side HTTP sessions. A stateful web / SSO deployment can have replica A
+`session` is the abstraction for server-side HTTP sessions. A stateful web / SSO deployment can have replica A
 write the session and replica B read it, with no change to business handlers.
 The bundled `Memory` store serves single-node and tests; a distributed
 backend comes from `starter-session-redis` behind the same interface.
 
 ## Features
 
-- Zero third-party dependencies; works with any `net/http`-compatible router.
+- The core model uses no dependencies outside this repository; works with any
+  `net/http`-compatible router.
 - Typed attribute access: `session.Set[T]` / `session.Get[T]` with automatic
   JSON re-encoding for byte-backend round trips.
 - Lazy id assignment: an untouched visit creates no store entry and no cookie.

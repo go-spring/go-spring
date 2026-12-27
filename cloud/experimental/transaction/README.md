@@ -1,7 +1,7 @@
 # transaction
 [English](README.md) | [中文](README_CN.md)
 
-`transaction` is the framework-agnostic Saga abstraction for cross-resource and
+`transaction` is the Saga abstraction for cross-resource and
 cross-service consistency — the Go-idiomatic equivalent of Seata Saga and
 Spring's `@GlobalTransactional`. A long-running business operation is expressed
 as an ordered list of compensable `Step`s; when a step fails, the already-
@@ -24,8 +24,8 @@ For TCC and AT patterns see the subpackages
   `MetricsObserver` seam.
 - `StepRegistry` + `GlobalTransactional(coord, reg)` — the decorator-level
   `@GlobalTransactional` equivalent, keyed by method name.
-- Step-level `RetryPolicy` (aliased to `resilience.Policy`) reuses the same
-  knob set as outbound resilience.
+- Step-level `Retry` (aliased to `resilience.Retry`) reuses the outbound
+  resilience retry schedule.
 
 ## Usage
 
@@ -37,6 +37,7 @@ import (
     "fmt"
 
     "go-spring.org/cloud/experimental/transaction"
+    "go-spring.org/log"
 )
 
 func main() {
@@ -60,7 +61,7 @@ coord.Store = &transaction.MemoryStore{}
         },
     }
 
-    res, err := coord.Execute(context.Background(), saga)
+    res, err := coord.Execute(log.RootFields(), saga)
     fmt.Println(res.Status, err) // Compensated, card declined
 }
 ```

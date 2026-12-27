@@ -50,11 +50,14 @@ type AtCoordinator struct {
 
 	// Retry is applied to each branch's second-phase operation. The zero value
 	// means a single attempt; a non-zero policy is useful because
-	// commit/rollback are expected to eventually succeed.
+	// commit/rollback are expected to eventually succeed. A non-zero policy
+	// applies to every error a phase returns: setting Retry is the caller's
+	// statement that the phase may be repeated. An error that must not be repeated
+	// opts out by implementing Retryable() with false.
 	Retry Retry
 
-	// Prop is the process traffic convention used to stamp each branch phase's
-	// operation, so a fault rule can target match.traffic.exact.
+	// Prop is the process traffic convention used to stamp the traffic class on
+	// the operation each branch phase runs under.
 	Prop traffic.Propagator
 
 	// Store is the transaction-log [transaction.Store]. When set, the
@@ -64,6 +67,10 @@ type AtCoordinator struct {
 	// the durable record of what to restore; this log records which branches
 	// participated and whether commit or rollback was decided.
 	Store transaction.Store
+
+	// Metrics receives the terminal-outcome counter (model "at"), the same
+	// seam Saga and TCC use. A nil MetricsObserver disables the metric.
+	Metrics transaction.MetricsObserver
 
 	mu       sync.Mutex
 	active   map[string][]Branch // xid -> registered branches, in registration order
@@ -168,8 +175,10 @@ func (c *AtCoordinator) Commit(ctx context.Context, xid string) error {
 	}
 	if len(errs) > 0 {
 		c.persistBranches(ctx, xid, StatusCommitFailed, branches)
+		c.finish(ctx, xid, StatusCommitFailed, branches)
 	} else {
 		c.persistBranches(ctx, xid, StatusCommitted, branches)
+		c.finish(ctx, xid, StatusCommitted, branches)
 	}
 	return errors.Join(errs...)
 }
@@ -195,8 +204,10 @@ func (c *AtCoordinator) Rollback(ctx context.Context, xid string) error {
 	}
 	if len(errs) > 0 {
 		c.persistBranches(ctx, xid, StatusRollbackFailed, branches)
+		c.finish(ctx, xid, StatusRollbackFailed, branches)
 	} else {
 		c.persistBranches(ctx, xid, StatusRolledBack, branches)
+		c.finish(ctx, xid, StatusRolledBack, branches)
 	}
 	return errors.Join(errs...)
 }
@@ -250,8 +261,10 @@ func (c *AtCoordinator) recoverOne(ctx context.Context, xid string, status Statu
 		}
 		if len(errs) > 0 {
 			c.persistBranches(ctx, xid, StatusCommitFailed, branches)
+			c.finish(ctx, xid, StatusCommitFailed, branches)
 		} else {
 			c.persistBranches(ctx, xid, StatusCommitted, branches)
+			c.finish(ctx, xid, StatusCommitted, branches)
 		}
 	default: // StatusBegun, StatusRollingBack, StatusRollbackFailed
 		for _, b := range slices.Backward(branches) {
@@ -261,12 +274,35 @@ func (c *AtCoordinator) recoverOne(ctx context.Context, xid string, status Statu
 		}
 		if len(errs) > 0 {
 			c.persistBranches(ctx, xid, StatusRollbackFailed, branches)
+			c.finish(ctx, xid, StatusRollbackFailed, branches)
 		} else {
 			c.persistBranches(ctx, xid, StatusRolledBack, branches)
+			c.finish(ctx, xid, StatusRolledBack, branches)
 		}
 	}
 	c.release(ctx, xid)
 	return errors.Join(errs...)
+}
+
+// finish records the transaction's resolved outcome: the outcome counter and a
+// log line. A succeeded phase two (committed or rolled back) is Info; a failed
+// one is Warn — a rollback failure may leave the system inconsistent and needs
+// alerting.
+func (c *AtCoordinator) finish(ctx context.Context, xid string, status Status, branches []Branch) {
+	if c.Metrics != nil {
+		c.Metrics.Outcome(ctx, "at", status.String())
+	}
+	if status.IsTerminal() {
+		log.Info(ctx, log.TagAppDef, "transaction: at resolved",
+			log.String("xid", xid),
+			log.String("status", status.String()),
+			log.Int("branches", len(branches)))
+	} else {
+		log.Warn(ctx, log.TagAppDef, "transaction: at phase two failed",
+			log.String("xid", xid),
+			log.String("status", status.String()),
+			log.Int("branches", len(branches)))
+	}
 }
 
 // persist records the xid's current branches and status. Log write failures are
@@ -334,7 +370,7 @@ func (c *AtCoordinator) runPhase(ctx context.Context, xid string, b Branch, phas
 	fn func(context.Context, string) error) error {
 
 	ctx, end := transaction.BeginAtSpan(ctx, xid, b.ID(), phase.TxPhase())
-	err := runWithPolicy(ctx, c.Prop, c.Retry, b.ID(), func(ctx context.Context, _ *chain.Round) error {
+	err := runWithPolicy(ctx, c.Prop, c.Retry, b.ID(), func(ctx context.Context) error {
 		return fn(ctx, xid)
 	})
 	end(err)
@@ -345,9 +381,9 @@ func (c *AtCoordinator) runPhase(ctx context.Context, xid string, b Branch, phas
 // resilience "default" executor (retry, per-attempt timeout, ...) otherwise. It
 // reuses [resilience.TimeoutRetry] so AT phase retries and outbound resilience share
 // one knob set instead of duplicating retry logic here.
-func runWithPolicy(ctx context.Context, prop traffic.Propagator, p Retry, resource string, fn chain.RoundFunc) error {
+func runWithPolicy(ctx context.Context, prop traffic.Propagator, p Retry, resource string, fn func(context.Context) error) error {
 	if p.IsZero() {
-		return fn(ctx, new(chain.Recorder).NewRound())
+		return fn(ctx)
 	}
 	factories, err := ratelimit.NewFactory([]ratelimit.Provider{ratelimit.NewLocalProvider()})
 	if err != nil {
@@ -370,5 +406,14 @@ func runWithPolicy(ctx context.Context, prop traffic.Propagator, p Retry, resour
 	exec := mgr.Wrap(resource, nil, resilience.TimeoutRetry{})
 	op := chain.NewOperation(ctx, prop)
 	op.Service = resource
-	return exec.Execute(ctx, op, new(chain.Recorder), fn)
+	// Declaring a non-zero Retry on the coordinator is the caller's statement
+	// that a branch phase may be repeated, so every business error is
+	// retry-eligible unless the error itself opts out with Retryable() == false.
+	_, err = chain.Run(ctx, exec, op, func(ctx context.Context, _ chain.Peer) (struct{}, error) {
+		return struct{}{}, fn(ctx)
+	}, chain.RetryOn(func(err error) bool {
+		var r resilience.Retryable
+		return !errors.As(err, &r) || r.Retryable()
+	}))
+	return err
 }

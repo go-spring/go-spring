@@ -159,16 +159,10 @@ curl http://127.0.0.1:9370/metrics
 
 ## Trace ↔ Log 关联
 
-`starter-otel` **不**自行安装 trace↔log 钩子。`go-spring.org/log` 的 `log.FieldsFromContext` 缝隙是一个进程级单点钩子——覆盖面太窄，难以满足应用可能想要的各种关联策略，因此 starter 把它交给应用自己掌握。安装标准钩子（在每条日志记录上盖当前 span 的 `trace_id`/`span_id`）只需几行：
+`starter-otel` 在 setup 阶段默认安装 trace↔log 钩子：把 `go-spring.org/log` 的 `log.FieldsFromContext` 填上标准钩子，在每条日志记录上盖当前 span 的 `trace_id`/`span_id`（context 没有有效 span 时不贡献任何字段）。该钩子是进程级单点，应用想要不同的关联策略时在自己的 `init` 里赋值即可——starter 只在钩子仍为 nil 时安装：
 
 ```go
-import (
-	"context"
-
-	"go-spring.org/log"
-	"go.opentelemetry.io/otel/trace"
-)
-
+// 可选覆盖；starter-otel 默认已装下面的标准钩子。
 func installLogCorrelation() {
 	log.FieldsFromContext = func(ctx context.Context) []log.Field {
 		sc := trace.SpanContextFromContext(ctx)
@@ -183,14 +177,14 @@ func installLogCorrelation() {
 }
 ```
 
-启动时调用一次即可；此后一个请求的日志自动与其 trace 关联，无需任何逐调用点代码：
+默认钩子（或你的覆盖）就位后，一个请求的日志自动与其 trace 关联，无需任何逐调用点代码：
 
 ```go
 log.Info(ctx, tag, "handling request")
 // -> ...||trace_id=29b84b8a2f4eaa447120bf01282c3930||span_id=bc6627138bf150f7||msg=handling request
 ```
 
-当 context 不携带有效 span 时该钩子为 no-op，因此未埋点的代码路径零开销。[示例](examples/basic/)自行安装了该钩子。
+当 context 不携带有效 span 时该钩子为 no-op，因此未埋点的代码路径零开销。[示例](examples/basic/)直接使用默认钩子。
 
 ## 对接多种后端
 
@@ -211,7 +205,7 @@ app (starter-otel) ──OTLP──▶ Collector ──┬─▶ Jaeger / Tempo 
 
 参见 [examples/basic/](examples/basic/) 的可运行、自校验冒烟测试：引入 `starter-otel` +
 `starter-actuator` 并配置一次 `${spring.observability}`，即可（1）通过 `trace_id`
-将一个请求的日志关联到其 trace（示例自行安装 `log.FieldsFromContext` 钩子），（2）
+将一个请求的日志关联到其 trace（`starter-otel` 默认安装 `log.FieldsFromContext` 钩子），（2）
 在 actuator 管理端口上暴露 otel 的 Prometheus
 `/metrics`——无需任何外部服务（tracing 用 stdout exporter，metrics 进程内抓取）。
 

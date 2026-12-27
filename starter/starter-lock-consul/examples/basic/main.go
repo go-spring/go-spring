@@ -35,7 +35,7 @@ type Service struct {
 }
 
 func main() {
-	// Here `s` is not referenced by any other object, so we register it as a
+	// Service is not referenced by any other object, so we register it as a
 	// root bean to keep it in the container graph.
 	gs.Provide(&Service{}).As[gs.Rooter]()
 

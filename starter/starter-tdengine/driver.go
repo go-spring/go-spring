@@ -132,14 +132,14 @@ type clientSlot struct {
 // custom layer with [Client.SetCallWrapper].
 //
 // Release follows the chain protocol; [Client.Destroy] is the head's
-// Release(true).
+// Release().
 type InnerCall interface {
 	// Run executes one statement declared as op, with call doing the work
 	// under the per-round context.
 	Run(ctx context.Context, op chain.Operation, call func(context.Context) error) error
-	// Release releases the layer's own resources, then hands releaseRaw to
-	// the layer under it.
-	Release(releaseRaw bool) error
+	// Release releases this layer's own resources, then tears down the layer under
+	// it.
+	Release() error
 }
 
 // RawCall is the adapter layer at the tail: it runs call with the context the
@@ -151,7 +151,7 @@ func NewRawCall() *RawCall { return &RawCall{} }
 
 // Release is the protocol's pass-through: the pool is closed by
 // [Client.Destroy], not the chain.
-func (r *RawCall) Release(bool) error { return nil }
+func (r *RawCall) Release() error { return nil }
 
 // Run executes call with the per-round context.
 func (r *RawCall) Run(ctx context.Context, _ chain.Operation, call func(context.Context) error) error {
@@ -184,11 +184,10 @@ func (g *GuardCall) Run(ctx context.Context, op chain.Operation, call func(conte
 	return err
 }
 
-// Release releases the layer under it, then closes the executor this layer owns
-// when the teardown is full.
-func (g *GuardCall) Release(releaseRaw bool) error {
-	err := g.next.Release(releaseRaw)
-	if releaseRaw && g.exec != nil {
+// Release tears down the layer under it, then closes the executor this layer owns.
+func (g *GuardCall) Release() error {
+	err := g.next.Release()
+	if g.exec != nil {
 		_ = g.exec.Close()
 	}
 	return err

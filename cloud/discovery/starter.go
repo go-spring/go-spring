@@ -25,8 +25,8 @@ import (
 // backend starter imports this package, and Go's package-init semantics run
 // this exactly once per process — the bean exists once and no starter has to
 // coordinate. The write side (publishing this process to a naming service) is
-// registered by cloud/discovery, the package that owns
-// that half.
+// registered by cloud/governance/controlplane/registration, the package that
+// owns that half.
 func init() {
 	// Collect every discovery.Discovery bean in the container into one Manager,
 	// keyed by bean name — the name a client cites (e.g. "main"). The map
@@ -37,9 +37,9 @@ func init() {
 	// other authority.
 	gs.Provide(func(backends map[string]Discovery) *Manager {
 		return NewManager(backends)
-	}, gs.IndexArg(0, gs.TagArg("?"))).Caller(1)
+	}, gs.TagArg("?"))
 
 	// The package's default ObserverFactory bean: an application that
 	// contributes its own factory takes precedence.
-	gs.Provide(NewOTelObserverFactory).Condition(gs.OnMissingBean[ObserverFactory]()).Caller(1)
+	gs.Provide(NewOTelObserverFactory).Condition(gs.OnMissingBean[ObserverFactory]())
 }

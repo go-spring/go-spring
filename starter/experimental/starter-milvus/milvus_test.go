@@ -33,7 +33,6 @@ import (
 	"go-spring.org/cloud/governance/dataplane/outbound"
 	"go-spring.org/cloud/governance/dataplane/outbound/chain"
 	"go-spring.org/cloud/governance/dataplane/outbound/resilience"
-	"go-spring.org/spring/gs"
 	"go-spring.org/stdlib/testing/assert"
 	"google.golang.org/grpc"
 )
@@ -147,7 +146,7 @@ func (r *recordingCall) Unary(ctx context.Context, op chain.Operation, invoke fu
 func (r *recordingCall) Stream(ctx context.Context, _ chain.Operation, invoke func(context.Context) (grpc.ClientStream, error)) (grpc.ClientStream, error) {
 	return invoke(ctx)
 }
-func (r *recordingCall) Release(bool) error { return nil }
+func (r *recordingCall) Release() error { return nil }
 
 // TestCallWrapperApplies pins the client-level hook: a layer installed with
 // SetCallWrapper sees every RPC and can rewrite what the guarded layer
@@ -255,7 +254,7 @@ func TestNewClientLazyConstruction(t *testing.T) {
 // dead backend, ping=true fails fast through the HealthCheck probe.
 func TestNewClientPingSwitch(t *testing.T) {
 	runtime := newTestRuntime(t)
-	cp := &gs.ContextProvider{Context: context.Background()}
+	cp := context.Background()
 
 	c, err := newClient(cp, Config{Addr: "127.0.0.1:1"}, runtime)
 	assert.Error(t, err).Nil()

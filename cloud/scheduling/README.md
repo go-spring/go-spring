@@ -97,7 +97,7 @@ remaining runs finish on their own).
 | API | What it does |
 | --- | --- |
 | `NewScheduler()` | Creates a scheduler; nothing runs until `Start`. Every fire is reported through the package's built-in metrics and logs (see below). |
-| `NewJob(name, trigger, run, opts...)` | Builds a `Job`: the registration bundle of name, run function, trigger, execution options, and (via `.WithLock`) the distributed lock. Returns an error on an empty name, nil run or nil trigger. |
+| `NewJob(name, trigger, run, opts...)` | Builds a `Job`: the registration bundle of name, run function, trigger, execution options, and (via `.WithLock`) the distributed lock. Panics on an empty name, nil run or nil trigger (programming errors, like the trigger constructors). |
 | `Schedule(job)` | Registers a `Job` (before or after `Start`); returns a cancel that stops and removes it. Rejects a duplicate name or a stopped scheduler. |
 | `FixedRate(d, opts...)` | Fire every d, anchored on the last **scheduled** time so drift does not accumulate. |
 | `FixedDelay(d, opts...)` | Fire d after the previous run **completes**; never overlaps, no concurrency policy applies. |
@@ -187,7 +187,7 @@ constructor, typically from a bound method of your own struct so the job's
 dependencies are resolved by the container:
 
 ```go
-func NewCleanupJob(db *gormcore.DB) (*scheduling.Job, error) {
+func NewCleanupJob(db *gormcore.DB) *scheduling.Job {
     svc := &CleanupService{db: db}
     return scheduling.NewJob("cleanup", scheduling.FixedRate(5*time.Minute), svc.Cleanup)
 }
@@ -198,10 +198,11 @@ func main() {
 }
 ```
 
-`NewJob` rejects an empty name, a nil run function or a nil trigger with an
-error, and a non-positive duration or a bad cron fails in the trigger
-constructor — all during wiring, so a mistake surfaces at boot rather than as
-a job that silently never fires. A duplicate job name is the one thing a job
+`NewJob` panics on an empty name, a nil run function or a nil trigger, and the
+trigger constructors panic on a non-positive duration or a nil trigger; a bad
+cron returns an error from `ParseCron`. All of this happens during wiring, so a
+programming mistake surfaces at boot rather than as a job that silently never
+fires. A duplicate job name is the one thing a job
 cannot know about itself; `Server.Run` checks it before signalling readiness.
 
 For multi-replica de-duplication, inject a `lock.Locker` bean (from
@@ -225,11 +226,11 @@ lock-guarded job plus a struct job with injected config (backed by an in-process
   run that merely returned an error.
 - `Stop` drains deterministically: loops return, in-flight runs complete, only
   then is the scheduler stopped.
-- Fail-fast on misconfiguration: `NewJob` returns an error on an empty name,
-  nil run or nil trigger; `Schedule` rejects duplicate names;
-  `FixedRate`/`FixedDelay`/`After`/`WithInitialDelay`/`WithJitter` panic on
-  non-positive durations; `DailyWindow` panics on a nil trigger or a window
-  outside one day.
+- Fail-fast on programming errors: `NewJob` panics on an empty name, nil run or
+  nil trigger; `FixedRate`/`FixedDelay`/`After`/`WithInitialDelay`/`WithJitter`
+  panic on non-positive durations; `DailyWindow` panics on a nil trigger or a
+  window outside one day; `ParseCron` returns an error on a malformed expression.
+  `Schedule` rejects duplicate names.
 - Each process's scheduler is independent — this is not a distributed scheduler;
   replica coordination is what the `WithLock` layer adds.
 
@@ -246,9 +247,10 @@ lock-guarded job plus a struct job with injected config (backed by an in-process
   itself; job health is covered by the `scheduling.runs` outcome plus the lag
   metric. The full rationale lives in `cloud/governance/README.md`.
 - `NewScheduler` returns the exported concrete `*Scheduler` (all fields
-  private) — the `Scheduler` interface was removed. `NewJob` returns
-  `(*Job, error)` (error, not panic), and `Schedule(j *Job)` is the one
-  registration form; the `Job` interface was removed. The criterion is "an
+  private) — the `Scheduler` interface was removed. `NewJob` returns `*Job` and
+  panics on invalid programmer input (like the trigger constructors; `ParseCron`
+  stays error-returning), and `Schedule(j *Job)` is the one registration form;
+  the `Job` interface was removed. The criterion is "an
   abstraction layer is only warranted when multiple components are
   interchangeable" — do not add an interface to a single implementation.
 - A job bean starts under the pointer condition `gs.OnBean[*Job]()`. A value

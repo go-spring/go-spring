@@ -17,9 +17,8 @@
 // Command example is the go-zero/zrpc streaming example: one hand-written
 // grpc.ServiceDesc carrying a server-streaming method and a client-streaming
 // method, registered through the application's Server bean. The client uses
-// grpc.ClientConn.NewStream directly
-// — no generated stubs — and the app self-asserts the ordered replies and the
-// clean end of both streams.
+// grpc.ClientConn.NewStream directly — no generated stubs — and the app
+// self-asserts the ordered replies and the clean end of both streams.
 package main
 
 import (

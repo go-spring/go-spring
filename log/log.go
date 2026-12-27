@@ -126,29 +126,33 @@ func getLogger(tag *Tag) Logger {
 	return defaultLogger
 }
 
-// Trace logs a message at TraceLevel using a lazy field generator.
+// Trace logs a message at TraceLevel using an optional lazy field generator.
 // The msg parameter must be a constant string without formatting verbs;
 // put variable data into fields returned by the generator instead.
-// The generator function is only invoked if the level is enabled.
-func Trace(ctx context.Context, tag *Tag, msg string, fn func() []Field) {
+// The generator may be omitted (or nil) when the call has no fields to add;
+// only the first generator is used, and it is only invoked if the level is
+// enabled.
+func Trace(ctx context.Context, tag *Tag, msg string, fns ...func() []Field) {
 	if l := getLogger(tag); l.GetLevel().Enable(TraceLevel) {
 		var fields []Field
-		if fn != nil {
-			fields = fn()
+		if len(fns) > 0 && fns[0] != nil {
+			fields = fns[0]()
 		}
 		record(ctx, TraceLevel, tag.tag, l, 2, msg, nil, fields)
 	}
 }
 
-// Debug logs a message at DebugLevel using a lazy field generator.
+// Debug logs a message at DebugLevel using an optional lazy field generator.
 // The msg parameter must be a constant string without formatting verbs;
 // put variable data into fields returned by the generator instead.
-// The generator function is only invoked if the level is enabled.
-func Debug(ctx context.Context, tag *Tag, msg string, fn func() []Field) {
+// The generator may be omitted (or nil) when the call has no fields to add;
+// only the first generator is used, and it is only invoked if the level is
+// enabled.
+func Debug(ctx context.Context, tag *Tag, msg string, fns ...func() []Field) {
 	if l := getLogger(tag); l.GetLevel().Enable(DebugLevel) {
 		var fields []Field
-		if fn != nil {
-			fields = fn()
+		if len(fns) > 0 && fns[0] != nil {
+			fields = fns[0]()
 		}
 		record(ctx, DebugLevel, tag.tag, l, 2, msg, nil, fields)
 	}
@@ -240,6 +244,8 @@ func caller(skip int) (string, int) {
 		return file, line
 	case CallerTypeFast:
 		return FastCaller(skip + 1)
+	case CallerTypeNone:
+		return "", 0
 	default: // for linter
 		return "", 0
 	}

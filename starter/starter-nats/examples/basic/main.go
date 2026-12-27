@@ -26,7 +26,7 @@ import (
 	"go-spring.org/cloud/smoke"
 	"go-spring.org/spring/gs"
 	_ "go-spring.org/starter-nats/consumer"
-	StarterNATSProducer "go-spring.org/starter-nats/producer"
+	_ "go-spring.org/starter-nats/producer"
 )
 
 // The single handler every consumer bean delivers to; the topic tells it which
@@ -55,8 +55,8 @@ func (recvHandler) Handle(_ context.Context, topic string, m *messaging.Message)
 // Service wires two outbound NATS instances, proving multi-instance wiring. The
 // inbound consumers are separate server beans started by the framework.
 type Service struct {
-	Main *StarterNATSProducer.Publisher `autowire:"main"`
-	Work *StarterNATSProducer.Publisher `autowire:"work"`
+	Main messaging.Publisher `autowire:"main"`
+	Work messaging.Publisher `autowire:"work"`
 }
 
 func init() {

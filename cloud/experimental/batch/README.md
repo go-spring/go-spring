@@ -2,8 +2,7 @@
 
 [English](README.md) | [中文](README_CN.md)
 
-`batch` is a zero-dependency abstraction for batch processing and short-lived
-tasks — the Go-idiomatic equivalent of Spring Batch and Spring Cloud Task —
+`batch` is the abstraction for batch processing and short-lived tasks — the Go-idiomatic equivalent of Spring Batch and Spring Cloud Task —
 together with its Go-Spring runner. A [`Job`](job.go) is an ordered list of
 [`Step`](job.go)s; a [`ChunkStep`](chunk.go) reads/processes/writes items in
 restartable chunks; a [`JobRepository`](repository.go) persists progress so a
@@ -29,7 +28,7 @@ no network port; a durable backend is a separate starter that contributes a
 - Optional `Checkpointer` on a reader to persist its resume position; optional
   `Closer` on reader/writer for resource cleanup.
 - Optional resilience: set `ChunkStep.Retry` or plug in a `chain.Executor`
-  to wrap each chunk with retry / circuit-breaker.
+  to wrap each chunk with retry.
 - Go-Spring runner: `Provide` / `JobDefinition`, `*Launcher`, `spring.batch.*`
   config, `run-on-startup` (Cloud Task) or scheduled launches, and graceful
   drain.
@@ -44,6 +43,7 @@ import (
     "fmt"
 
     "go-spring.org/cloud/experimental/batch"
+    "go-spring.org/log"
 )
 
 func main() {
@@ -71,7 +71,7 @@ func main() {
     }
 
     job := &batch.Job{Name: "doubler", Steps: []batch.Step{step}}
-    _, _ = job.Run(context.Background(), batch.NewMemoryRepository(), batch.Params{"date": "2026-07-19"})
+    _, _ = job.Run(log.RootFields(), batch.NewMemoryRepository(), batch.Params{"date": "2026-07-19"})
 }
 ```
 
@@ -150,7 +150,7 @@ func NewNightlyReconcile(l *batch.Launcher) (*scheduling.Job, error) {
         return nil, err
     }
     n := &NightlyReconcile{Launcher: l}
-    return scheduling.NewJob("nightly-reconcile", tr, n.Run)
+    return scheduling.NewJob("nightly-reconcile", tr, n.Run), nil
 }
 
 func (n *NightlyReconcile) Run(ctx context.Context) error {

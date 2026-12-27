@@ -78,12 +78,12 @@ type Consumer struct {
 
 // newConsumer assembles one inbound instance: the connection (via the optional
 // Driver bean), then the opt-in startup probe over it.
-func newConsumer(ctx *gs.ContextProvider, name string, c ConsumerConfig, d Driver, handler messaging.Handler, runtime *inbound.Runtime, mw messaging.Middleware) (*Consumer, error) {
-	conn, err := d.CreateConn(ctx.Context, name, c, runtime)
+func newConsumer(ctx context.Context, name string, c ConsumerConfig, d Driver, handler messaging.Handler, runtime *inbound.Runtime, mw messaging.Middleware) (*Consumer, error) {
+	conn, err := d.CreateConn(ctx, name, c, runtime)
 	if err != nil {
 		return nil, err
 	}
-	if err := common.Probe(ctx.Context, c.ConnConfig, conn); err != nil {
+	if err := common.Probe(ctx, c.ConnConfig, conn); err != nil {
 		return nil, err
 	}
 	// The inbound handle belongs to the consumer: a delivered message is a

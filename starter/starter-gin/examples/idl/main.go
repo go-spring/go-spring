@@ -82,10 +82,6 @@ func (greetService) Ticks(_ context.Context, req *greet.TicksReq, out chan<- *ht
 }
 
 func init() {
-	// A request the IDL rejects is the caller's mistake: answer it 400 with a
-	// JSON body instead of the default 500 plain text, and keep 500 for the rest.
-	httpsvr.ErrorHandler = httpsvr.JSONErrorHandler
-
 	gs.Provide(func() StarterGin.Server { return apiServer{} }).Name("api")
 }
 

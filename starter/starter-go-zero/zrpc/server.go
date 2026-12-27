@@ -96,9 +96,7 @@ func NewInstance(c Config, shared *service.ServiceConf, register ServiceRegistra
 	if err != nil {
 		return nil, errutil.Explain(err, "go-zero zrpc: create server")
 	}
-	if len(opts) > 0 {
-		s.RPC.AddOptions(opts...)
-	}
+	s.RPC.AddOptions(opts...)
 	return s, nil
 }
 
@@ -128,10 +126,10 @@ func (s *ServerStarter) Run(ctx context.Context, sig gs.ReadySignal) error {
 	log.Info(ctx, serverTag, "go-zero zrpc server starting",
 		log.String("name", s.instance.Name), log.String("addr", s.instance.Addr))
 
-	errCh := make(chan struct{})
+	startDone := make(chan struct{})
 	go func() {
 		s.instance.RPC.Start()
-		close(errCh)
+		close(startDone)
 	}()
 	regDone := s.instance.regDone
 	for {
@@ -143,7 +141,7 @@ func (s *ServerStarter) Run(ctx context.Context, sig gs.ReadySignal) error {
 			if err := s.instance.regErr; err != nil {
 				return errutil.Explain(err, "go-zero zrpc: register services on server %q", s.name)
 			}
-		case <-errCh:
+		case <-startDone:
 			return nil
 		case <-s.done:
 			return nil

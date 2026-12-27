@@ -1550,6 +1550,24 @@ err := log.RefreshConfig(map[string]string{
 })
 ```
 
+### 内联配置表达式
+
+`RefreshConfig` 对扁平 map 还支持内联构造写法：键名以 `!` 结尾时，其值是一个 `Type { field = value }` 表达式，展开到该键下（去掉 `!`）：
+
+```go
+err := log.RefreshConfig(map[string]string{
+	"appender.console!":           "ConsoleAppender { layout = TextLayout {} }",
+	"logger.root.type":            "Logger",
+	"logger.root.level":           "INFO",
+	"logger.root.appenderRef.ref": "console",
+})
+// appender.console! 展开为：
+//   appender.console.type        = ConsoleAppender
+//   appender.console.layout.type = TextLayout
+```
+
+值可以是带引号的字符串、标识符、数字或嵌套的 `Type { ... }` 表达式。只有 `log.RefreshConfig` 会展开 `!` 键；`log.Refresh` 和应用框架的配置接收的是已经扁平的键。
+
 ---
 
 ## 框架适配

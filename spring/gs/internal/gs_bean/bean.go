@@ -365,15 +365,11 @@ func (d *BeanDefinition) OnProfiles(profiles ...string) *BeanDefinition {
 	return d
 }
 
-// Configuration sets configuration (include/exclude) for the bean.
-func (d *BeanDefinition) Configuration(c ...Configuration) *BeanDefinition {
-	var cfg Configuration
-	if len(c) > 0 {
-		cfg = c[0]
-	}
+// Configuration sets the configuration (include/exclude) for the bean.
+func (d *BeanDefinition) Configuration(c Configuration) *BeanDefinition {
 	d.configuration = &Configuration{
-		Includes: cfg.Includes,
-		Excludes: cfg.Excludes,
+		Includes: c.Includes,
+		Excludes: c.Excludes,
 	}
 	return d
 }

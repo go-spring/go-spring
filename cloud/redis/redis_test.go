@@ -125,6 +125,20 @@ func TestPipelineOperationDeclaresBatch(t *testing.T) {
 	assert.Number(t, len(detailAttrs(op))).Equal(0)
 }
 
+// TestOperationUsesConfiguredSystem pins the single system word: the
+// configured System reaches the operation's db.system (metric, span, log and
+// request) exactly as it labels the executor's access log and resilience
+// metrics.
+func TestOperationUsesConfiguredSystem(t *testing.T) {
+	c := NewClient(testRuntime(), ClientConfig{System: "redigo", Service: "redis:test"}, stubTerminal{})
+	op := c.operation(context.Background(), c.NewCommand("get", "user:42"))
+	assert.String(t, op.Request.System).Equal("redigo")
+	assert.String(t, attrsLine(op.Observe.Metric.Attrs)).Equal("db.system=redigo,db.operation=get")
+	pop := c.pipelineOperation(context.Background())
+	assert.String(t, pop.Request.System).Equal("redigo")
+	assert.String(t, attrsLine(pop.Observe.Metric.Attrs)).Equal("db.system=redigo,db.operation=pipeline")
+}
+
 // TestPingIsQuiet proves the health-check PING still declares its identity
 // but is levelled out of the everyday log: the skip rule sets QuietSuccess.
 func TestPingIsQuiet(t *testing.T) {
@@ -172,6 +186,31 @@ func TestCloseReleasesTheAddressingRegistration(t *testing.T) {
 
 	assert.That(t, c.Close()).Nil()
 	assert.That(t, p.released).True()
+}
+
+// countingCloseTerminal counts its Close calls and returns a fixed error.
+type countingCloseTerminal struct {
+	stubTerminal
+	closes int
+	err    error
+}
+
+func (t *countingCloseTerminal) Close() error {
+	t.closes++
+	return t.err
+}
+
+// TestClientCloseIsIdempotent pins the mechanism guarantee: even a terminal
+// whose Close is not idempotent is closed once, and repeated Client.Close calls
+// return the same result.
+func TestClientCloseIsIdempotent(t *testing.T) {
+	boom := errors.New("close failed")
+	term := &countingCloseTerminal{err: boom}
+	c := NewClient(testRuntime(), ClientConfig{System: "redis", Service: "redis:test"}, term)
+
+	assert.Error(t, c.Close()).Is(boom)
+	assert.Error(t, c.Close()).Is(boom)
+	assert.That(t, term.closes).Equal(1)
 }
 
 // releasingPicker records [Client.Close]'s release call; Pick is never reached

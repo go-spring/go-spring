@@ -23,7 +23,6 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/gomodule/redigo/redis"
 	gredis "go-spring.org/cloud/redis"
 	"go-spring.org/cloud/smoke"
 	"go-spring.org/spring/gs"
@@ -43,14 +42,13 @@ func runTest(ctx context.Context, ts *struct {
 	Service *Service `autowire:""`
 }) {
 	c := ts.Service.Redis
-	defer c.Close()
-	if _, err := c.NewCommand("PING").Result(ctx); err != nil {
+	if _, err := gredis.Scan[string](c.NewCommand("PING").Result(ctx)); err != nil {
 		smoke.Fail("PING: %v", err)
 	}
-	if _, err := redis.String(c.NewCommand("SET", "driver-key", "driver-value").Result(ctx)); err != nil {
+	if _, err := c.Set(ctx, "driver-key", "driver-value").Result(); err != nil {
 		smoke.Fail("SET: %v", err)
 	}
-	v, err := redis.String(c.NewCommand("GET", "driver-key").Result(ctx))
+	v, err := c.Get(ctx, "driver-key").Result()
 	if err != nil || v != "driver-value" {
 		smoke.Fail("GET: got=%q err=%v", v, err)
 	}

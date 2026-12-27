@@ -103,7 +103,7 @@ func init() {
 		for _, pl := range plans {
 			governanceRoots[pl.root](r, pl.root, pl.name, pl.dataKey, pl.optional)
 		}
-		r.Provide(newK8sHub, gs.IndexArg(0, gs.ValueArg(c))).Name("governance-k8s.hub")
+		r.Provide(newK8sHub, gs.ValueArg(c)).Name("governance-k8s.hub")
 		return nil
 	})
 }
@@ -162,9 +162,9 @@ func planRoots(c transportConfig, p flatten.Storage) ([]rootPlan, error) {
 }
 
 func provideK8sSource[T any](r gs.BeanProvider, root, name, dataKey string, optional bool) {
-	r.Provide(func(cp *gs.ContextProvider, hub *k8sHub) (*K8sSource[T], error) {
-		return newK8sSource[T](cp.Context, hub, name, dataKey, optional)
-	}).
+	r.Provide(func(cp context.Context, hub *k8sHub) (*K8sSource[T], error) {
+		return newK8sSource[T](cp, hub, name, dataKey, optional)
+	}, gs.ContextArg()).
 		Name("governance-k8s." + root).
 		Init((*K8sSource[T]).Init).
 		Destroy((*K8sSource[T]).Close).
@@ -193,7 +193,6 @@ type K8sSource[T any] struct {
 	name    string
 	dataKey string
 	format  string
-	doc     string
 	stop    chan struct{}
 
 	*source.PushSource[T]
@@ -228,7 +227,7 @@ func newK8sSource[T any](seedCtx context.Context, hub *k8sHub, name, dataKey str
 		Value:   cfg,
 		Version: cm.ResourceVersion,
 	})
-	return &K8sSource[T]{hub: hub, name: name, dataKey: dataKey, format: format, doc: doc, PushSource: ps}, nil
+	return &K8sSource[T]{hub: hub, name: name, dataKey: dataKey, format: format, PushSource: ps}, nil
 }
 
 // Init starts the informer (the gs bean lifecycle hook).
@@ -309,7 +308,6 @@ func (s *K8sSource[T]) apply(version, doc string) {
 		log.Error(ctx, starterTag, err, "governance k8s source got an invalid document (keeping last good config)")
 		return
 	}
-	s.doc = doc
 	if reflect.DeepEqual(s.Snapshot().Value, cfg) {
 		return
 	}

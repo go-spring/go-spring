@@ -71,7 +71,7 @@ PY
 )
 
 # Modules that cannot build as checked in, by design: layout/ is a project
-# template whose GS_PROJECT_* placeholders are substituted by `gs new`.
+# template whose GS_PROJECT_* placeholders are substituted by `gs init`.
 SKIP=" layout "
 # An optional argument narrows the run to matching modules (a glob).
 GLOB="${1:-}"

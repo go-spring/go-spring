@@ -433,7 +433,7 @@ func (m *Manager) buildPool(resolver discovery.Resolver, service string, sel Sel
 // rather than joining a list: two clients on one governance label would fork the
 // selection state, and only the first source would ever be consulted — a silent
 // misconfiguration that must surface at wiring, not in routing behavior.
-func (m *Manager) Chain(ctx context.Context, resolver discovery.Resolver, service string) (*Chain, error) {
+func (m *Manager) Chain(resolver discovery.Resolver, service string) (*Chain, error) {
 	if _, exists := m.chains[service]; exists {
 		// Two clients on one governance label would fork the selection state, and
 		// the second source would be silently ignored, so fail at wiring instead.

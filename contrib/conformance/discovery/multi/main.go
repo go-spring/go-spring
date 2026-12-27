@@ -50,16 +50,16 @@ func runTest(ctx context.Context, ts *struct {
 	Nacos  discovery.Discovery `autowire:"nacos"`
 	Consul discovery.Discovery `autowire:"consul"`
 }) {
-	resolve("nacos", ts.Nacos)
-	resolve("consul", ts.Consul)
+	resolve(ctx, "nacos", ts.Nacos)
+	resolve(ctx, "consul", ts.Consul)
 }
 
-func resolve(name string, d discovery.Discovery) {
+func resolve(ctx context.Context, name string, d discovery.Discovery) {
 	if d == nil {
 		fmt.Printf("%s MISSING_BACKEND\n", name)
 		return
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
 	eps, err := d.Resolve(ctx, serviceName)
 	if err != nil {

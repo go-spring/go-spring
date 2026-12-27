@@ -30,7 +30,6 @@ import (
 	"go-spring.org/cloud/governance/dataplane/outbound/chain"
 	"go-spring.org/cloud/messaging"
 	"go-spring.org/cloud/traffic"
-	"go-spring.org/spring/gs"
 	"go-spring.org/starter-rocketmq/common"
 	"go.opentelemetry.io/otel/trace"
 )
@@ -61,8 +60,8 @@ func (p *Publisher) SetPublishWrapper(wrap func(InnerPublisher) InnerPublisher) 
 // newPublisher assembles one outbound instance: one started producer via the
 // optional Driver bean, then the producer head attached HERE at the direction
 // bean — identity over governance over the raw producer.
-func newPublisher(ctx *gs.ContextProvider, name string, c PublisherConfig, d Driver, runtime *outbound.Runtime) (*Publisher, error) {
-	p, err := d.CreateProducer(ctx.Context, name, c.ConnConfig, runtime,
+func newPublisher(ctx context.Context, name string, c PublisherConfig, d Driver, runtime *outbound.Runtime) (*Publisher, error) {
+	p, err := d.CreateProducer(ctx, name, c.ConnConfig, runtime,
 		producer.WithGroupName("go-spring-"+name))
 	if err != nil {
 		return nil, err
@@ -70,7 +69,7 @@ func newPublisher(ctx *gs.ContextProvider, name string, c PublisherConfig, d Dri
 	// The startup probe belongs to the direction bean, not the driver: it runs
 	// only after the driver has returned the complete client. A failed probe
 	// closes the client the driver just created.
-	if err := common.Probe(ctx.Context, c.ConnConfig); err != nil {
+	if err := common.Probe(ctx, c.ConnConfig); err != nil {
 		_ = p.Shutdown()
 		return nil, err
 	}
@@ -113,9 +112,9 @@ func (p *Publisher) Publish(ctx context.Context, topic string, msg *messaging.Me
 // trip.
 func (p *Publisher) Ping(ctx context.Context) error { return common.Ping(ctx, p.cfg) }
 
-// Close tears the publish chain down — the head's Release(true): the producer
+// Close tears the publish chain down — the head's Release(): the producer
 // shuts down at the raw tail. It is the gs destroy method.
-func (p *Publisher) Close() error { return p.chain.Release(true) }
+func (p *Publisher) Close() error { return p.chain.Release() }
 
 // -----------------------------------------------------------------------------
 // Resilience guard
@@ -133,20 +132,19 @@ func (p *Publisher) Close() error { return p.chain.Release(true) }
 // and the executor still protects every send.
 //
 // Release follows the chain protocol: every layer takes away its OWN resources
-// and passes the flag to the layer under it; [Publisher.Close] is the head's
-// Release(true).
+// and tears down the layer under it; [Publisher.Close] is the head's Release().
 type InnerPublisher interface {
 	// SendSync sends msg synchronously, blocking until the broker acknowledges.
 	SendSync(ctx context.Context, msg *primitive.Message) (*primitive.SendResult, error)
-	// Release releases the layer's own resources, then hands releaseRaw to
-	// the layer under it.
-	Release(releaseRaw bool) error
+	// Release releases this layer's own resources, then tears down the layer under
+	// it.
+	Release() error
 }
 
 // rawProducer is the adapter layer and the chain's tail: it injects the W3C
 // trace context into the message (from the attempt ctx the layers above handed
 // down, so the traceparent carries the executor's span) and makes the
-// synchronous send. It owns the producer: Release(true) is the producer's
+// synchronous send. It owns the producer: Release() is the producer's
 // shutdown.
 type rawProducer struct{ p rocketmq.Producer }
 
@@ -155,12 +153,8 @@ func (r *rawProducer) SendSync(ctx context.Context, msg *primitive.Message) (*pr
 	return r.p.SendSync(ctx, msg)
 }
 
-// Release shuts the producer down — with releaseRaw only, so a partial-depth
-// teardown of an upper layer leaves the producer running.
-func (r *rawProducer) Release(releaseRaw bool) error {
-	if !releaseRaw {
-		return nil
-	}
+// Release shuts the producer down.
+func (r *rawProducer) Release() error {
 	return r.p.Shutdown()
 }
 
@@ -195,6 +189,12 @@ func (g *governedProducer) SendSync(ctx context.Context, msg *primitive.Message)
 	})
 }
 
-// Release hands releaseRaw to the layer under it — this layer holds no
-// resource.
-func (g *governedProducer) Release(releaseRaw bool) error { return g.next.Release(releaseRaw) }
+// Release tears down the layer under it, then closes the executor this layer
+// owns.
+func (g *governedProducer) Release() error {
+	err := g.next.Release()
+	if g.exec != nil {
+		_ = g.exec.Close()
+	}
+	return err
+}

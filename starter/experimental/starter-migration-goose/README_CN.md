@@ -39,7 +39,7 @@ Down 半边永不执行(只进不退)。
 | --- | --- | --- |
 | `spring.migration.<name>.enabled` | `true` | 置 `false` 保留配置但跳过执行。 |
 | `spring.migration.<name>.db-ref` | (唯一 bean) | 要迁移的 `*gormcore.DB` bean。存在多个时必填。 |
-| `spring.migration.<name>.dir` | — | goose SQL 迁移目录(必填)。 |
+| `spring.migration.<name>.dir` | — | goose SQL 迁移目录(必填，`expr:"$ != ''"`)。 |
 | `spring.migration.<name>.table` | `goose_db_version` | 版本表名。 |
 | `spring.migration.<name>.allow-missing` | `false` | 允许补低于已应用最高版本的缺口迁移。 |
 

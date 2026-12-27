@@ -402,6 +402,6 @@ Design suspects (kept from the previous audit + new):
   consistent), rollback failure = possible inconsistency needing alerting
   (at.go:176-182) — but the starter exposes no metric/alarm hook to tell them apart
   beyond span error status.
-- `RetryPolicy` exists on the core coordinator (`at.WithRetry`) but the starter wires no
+- `Retry` exists on the core coordinator (`AtCoordinator.Retry`) but the starter wires no
   configuration for it — a second-phase retry is unreachable via properties.
 - Undo-log growth monitoring is left entirely to the user (no metric on undo-log count).

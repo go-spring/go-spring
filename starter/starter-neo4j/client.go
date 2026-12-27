@@ -112,7 +112,7 @@ func (c *Client) VerifyConnectivity(ctx context.Context) error {
 // Destroy releases the governance executor and closes the raw driver. It is
 // the gs destroy method.
 func (c *Client) Destroy() error {
-	_ = c.chain.Release(true)
+	_ = c.chain.Release()
 	return c.raw.Close(log.RootFields())
 }
 

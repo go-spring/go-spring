@@ -22,7 +22,7 @@ type DubboOrderController struct {
 // CreateOrder converts a triple CreateOrderReq into a DTO, delegates to the
 // application service, and maps the result back to a triple OrderResp.
 func (c *DubboOrderController) CreateOrder(ctx context.Context, req *triple.CreateOrderReq) (*triple.OrderResp, error) {
-	o, err := c.OrderService.CreateOrder(converter.FromDubboCreateOrderReq(req))
+	o, err := c.OrderService.CreateOrder(ctx, converter.FromDubboCreateOrderReq(req))
 	if err != nil {
 		return &triple.OrderResp{Code: 1, Message: err.Error()}, nil
 	}
@@ -31,7 +31,7 @@ func (c *DubboOrderController) CreateOrder(ctx context.Context, req *triple.Crea
 
 // PayOrder delegates the payment request for an order.
 func (c *DubboOrderController) PayOrder(ctx context.Context, req *triple.PayOrderReq) (*triple.OrderResp, error) {
-	o, err := c.OrderService.PayOrder(req.GetId())
+	o, err := c.OrderService.PayOrder(ctx, req.GetId())
 	if err != nil {
 		return &triple.OrderResp{Code: 1, Message: err.Error()}, nil
 	}
@@ -40,7 +40,7 @@ func (c *DubboOrderController) PayOrder(ctx context.Context, req *triple.PayOrde
 
 // ShipOrder delegates the shipment request for an order.
 func (c *DubboOrderController) ShipOrder(ctx context.Context, req *triple.ShipOrderReq) (*triple.OrderResp, error) {
-	o, err := c.OrderService.ShipOrder(req.GetId())
+	o, err := c.OrderService.ShipOrder(ctx, req.GetId())
 	if err != nil {
 		return &triple.OrderResp{Code: 1, Message: err.Error()}, nil
 	}

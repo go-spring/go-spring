@@ -9,7 +9,7 @@ curl -O https://www.antlr.org/download/antlr-4.13.2-complete.jar
 Then configure the tool directory according to the official website requirements
 
 ```bash
-antlr413 -Dlanguage=Go -package parser *.g4
+antlr413 -Dlanguage=Go -package validate *.g4
 ```
 
 Execute the above command in the current directory to automatically generate parser code
@@ -25,7 +25,7 @@ curl -O https://www.antlr.org/download/antlr-4.13.2-complete.jar
 然后按照官网要求配置好工具目录
 
 ```bash
-antlr413 -Dlanguage=Go -package parser *.g4
+antlr413 -Dlanguage=Go -package validate *.g4
 ```
 
 在当前目录下执行上述命令即可自动生成 parser 代码

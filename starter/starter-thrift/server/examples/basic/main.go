@@ -42,7 +42,7 @@ func init() {
 type apiServer struct{}
 
 func (apiServer) Build(ctx context.Context, name string, config StarterThriftServer.Config,
-	runtime *inbound.Runtime) (*StarterThriftServer.Instance, error) {
+	_ *inbound.Runtime) (*StarterThriftServer.Instance, error) {
 	s, err := StarterThriftServer.NewInstance(config)
 	if err != nil {
 		return nil, err

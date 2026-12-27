@@ -30,11 +30,10 @@ import (
 )
 
 // ErrorHandler is the default handler for reporting errors back to the client.
-// By default, it responds with an HTTP 500 status and the error message.
-// Users should implement their own error handling logic.
-var ErrorHandler = func(r *http.Request, w http.ResponseWriter, err error) {
-	http.Error(w, err.Error(), http.StatusInternalServerError)
-}
+// It defaults to [JSONErrorHandler]: 400 with a JSON body for a request that
+// could not be read, decoded, bound or validated, 500 with a JSON body for
+// anything else. Assign your own to change the error response shape.
+var ErrorHandler = JSONErrorHandler
 
 // RequestObject defines the interface that all request types must implement.
 type RequestObject interface {

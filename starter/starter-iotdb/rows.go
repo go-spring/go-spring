@@ -52,7 +52,7 @@ func (r *Rows) Next(ctx context.Context) (bool, error) {
 	ctx = resilience.NoRetry(ctx)
 	var ok bool
 	err := r.chain.Run(ctx, operation(ctx, r.prop, "fetch", r.sql), func(attemptCtx context.Context) error {
-		if err := checkContext(attemptCtx); err != nil {
+		if err := attemptCtx.Err(); err != nil {
 			return err
 		}
 		var err error

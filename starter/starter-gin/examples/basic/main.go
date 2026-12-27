@@ -16,7 +16,7 @@
 
 // Command example is the simplest starter-gin example: one configured
 // instance, one Server bean, two routes. The starter owns the listener;
-// the bean mounts the routes on the engine it is handed. The app self-asserts
+// the bean builds the engine with NewInstance and mounts the routes on it. The app self-asserts
 // both routes and exits non-zero on failure.
 package main
 

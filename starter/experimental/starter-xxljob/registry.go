@@ -27,7 +27,6 @@ import (
 	"net"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"time"
 
@@ -137,7 +136,3 @@ func readLog(dir, logID string, fromLine int) (content string, toLine int, end b
 	toLine = len(lines)
 	return strings.Join(lines[fromLine:], "\n"), toLine, true, nil
 }
-
-// unused: strconv/time kept for the doc example of the protocol timestamps.
-var _ = strconv.Itoa
-var _ = time.Now

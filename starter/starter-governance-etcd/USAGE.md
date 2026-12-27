@@ -54,7 +54,7 @@ type demo struct {
 }
 
 // One chain per service; the chain reads the current selection on every Pick.
-chain, err := d.Center.LoadBalance.Chain(ctx,
+chain, err := d.Center.LoadBalance.Chain(
     func(context.Context) ([]discovery.Endpoint, error) {
         return []discovery.Endpoint{{Addr: "10.0.0.1:8080", Healthy: true, Weight: 1}}, nil
     }, "demo:service")
@@ -180,6 +180,14 @@ document that binds nothing configures nothing. Each root has its own document
 type (`loadbalance.Settings`, `resilience.TimeoutRetrySettings`,
 `resilience.RateLimitSettings`, `resilience.BreakerSettings`,
 `admission.Settings`, `fault.Document`) at its own key.
+
+`consistent_hash` and `zone-aware` read their routing input from the caller, not
+from the document: the application binds `chain.WithOptions(ctx,
+chain.Options{HashKey: k})` for affinity or `chain.Options{Zone: z}` for locality
+before the call, and the load-balancing executor reads it on each round. A
+starter never derives a key on the caller's behalf. Without a bound key
+`consistent_hash` falls back to round-robin, and without a zone `zone-aware`
+passes through to the underlying strategy.
 
 ---
 

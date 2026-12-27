@@ -169,7 +169,7 @@ func (m *Manager) ApplyRateLimit(s RateLimitSettings) error {
 }
 
 // checkRateLimiters proves the document can be served by building one limiter
-// per enabled policy and discarding it. The key is the one the executor will
+// per enabled policy and closing it again. The key is the one the executor will
 // charge, so the check exercises the same scope.
 func (m *Manager) checkRateLimiters(s RateLimitSettings) error {
 	for i := range s.Services {
@@ -180,9 +180,11 @@ func (m *Manager) checkRateLimiters(s RateLimitSettings) error {
 				continue
 			}
 			key := ruleKey(g.Service, r.ActionMatch)
-			if _, err := m.limiterFactory.NewLimiter(r.Policy.Limiter, key); err != nil {
+			lim, err := m.limiterFactory.NewLimiter(r.Policy.Limiter, key)
+			if err != nil {
 				return errutil.Explain(err, "resilience: rate-limit rule for service %q", g.Service)
 			}
+			_ = lim.Close()
 			// The counter can be built, but the backend may still not serve this
 			// knob combination (sentinel's warm-up needs a per-second rate, a
 			// shared store cannot queue). Reject the document whole rather than

@@ -70,7 +70,7 @@ func init() {
 			// unset → the single Driver bean (an error when more than one is
 			// registered — then name the one to use); set → that bean name, and
 			// naming a bean that does not exist fails loud.
-			r.Provide(newClient,
+			r.Provide(newClient, gs.IndexArg(0, gs.ContextArg()),
 				gs.IndexArg(1, gs.ValueArg(name)),
 				gs.IndexArg(2, gs.ValueArg(c)),
 				gs.IndexArg(3, gs.TagArg(c.Driver)),
@@ -118,7 +118,7 @@ func init() {
 // the driver, which passes it to [NewClient]: the client is assembled complete
 // in one step, with the resilience manager required: the container supplies it
 // via the runtime, so a runtime without one fails at construction.
-func newClient(ctx *gs.ContextProvider, name string, c Config, d Driver,
+func newClient(cp context.Context, name string, c Config, d Driver,
 	runtime *outbound.Runtime) (*Client, error) {
 	// When in-process discovery owns the node list, a configured addresses list
 	// can never take effect — say so instead of dropping it silently. (In mesh
@@ -129,11 +129,11 @@ func newClient(ctx *gs.ContextProvider, name string, c Config, d Driver,
 		for _, a := range c.Addresses {
 			addresses = append(addresses, netutil.RedactURL(a))
 		}
-		log.Warn(ctx.Context, log.TagAppDef, "elasticsearch: addresses is ignored for an instance with a service-name: node addresses are resolved via service discovery",
+		log.Warn(cp, log.TagAppDef, "elasticsearch: addresses is ignored for an instance with a service-name: node addresses are resolved via service discovery",
 			log.Strings("addresses", addresses),
 			log.String("service_name", c.ServiceName))
 	}
-	client, err := d.CreateClient(ctx.Context, name, c, runtime)
+	client, err := d.CreateClient(cp, name, c, runtime)
 	if err != nil {
 		return nil, errutil.Explain(err, "failed to create elasticsearch client")
 	}
@@ -149,7 +149,7 @@ func newClient(ctx *gs.ContextProvider, name string, c Config, d Driver,
 	// applied. Off by default (c.Ping): a cluster that is not up yet must not
 	// block startup.
 	if c.Ping {
-		pctx, cancel := context.WithTimeout(ctx.Context, c.PingTimeout)
+		pctx, cancel := context.WithTimeout(cp, c.PingTimeout)
 		defer cancel()
 		if err := HealthCheck(pctx, client); err != nil {
 			_ = client.Destroy()

@@ -22,6 +22,7 @@ package claude
 import (
 	"bufio"
 	"context"
+	"errors"
 	"fmt"
 	"io/fs"
 	"log"
@@ -32,6 +33,7 @@ import (
 	"time"
 
 	"go-spring.org/gs/internal/runcmd"
+	gslog "go-spring.org/log"
 	"go-spring.org/stdlib/errutil"
 	"golang.org/x/mod/semver"
 )
@@ -85,7 +87,8 @@ func Run() {
 		log.Printf("[DEBUG] exit=%d", exitCode)
 	}
 	if err != nil {
-		if ee, ok := err.(*exec.ExitError); ok {
+		var ee *exec.ExitError
+		if errors.As(err, &ee) {
 			os.Exit(ee.ExitCode())
 		}
 		fmt.Fprintf(os.Stderr, "claude exited with error: %s\n", err)
@@ -223,7 +226,7 @@ func mirrorSkill(src, dst string) error {
 // Honors the shared -v ladder: -v logs the argv, -vv logs the exit code. The
 // output is parsed here, so it is captured rather than streamed even at -vv.
 func fetchLatestSkillVersion() (string, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	ctx, cancel := context.WithTimeout(gslog.RootFields(), 3*time.Second)
 	defer cancel()
 	c := exec.CommandContext(ctx, "git", "ls-remote", "--tags",
 		skillRemoteURL, "refs/tags/"+skillTagPrefix+"*")

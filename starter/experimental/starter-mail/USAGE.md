@@ -142,7 +142,7 @@ import starter-mail
 
 gs.Run()
   ├─ config bind: conf.BindEach("${spring.mail}") → spring.mail.<name>.* → Config for
-  │   every entry (value tags; host required via errutil.RequireField)
+  │   every entry (value tags; host, auth-type and tls.mode validated by expr tags)
   ├─ newMailer: parse auth (only if username set) → TLS mode → mail.NewClient
   ├─ probe (when ping=true): client.DialWithContext (bounded by timeout) then Close
   │     └─ bad host/port/auth/TLS ⇒ startup ERROR, app refuses to boot (source comment:
@@ -217,16 +217,16 @@ directly by `conf.BindEach`; there is no `backend` discriminator.
 
 | Key | Type | Default | Behavior / interactions | Misconfiguration consequence |
 |-----|------|---------|-------------------------|------------------------------|
-| `host` | string | — | **Required** (`errutil.RequireField` in newMailer). No localhost fallback. | Missing → startup fails fast with a required-field error. |
+| `host` | string | — | **Required** (`expr:"$ != ''"`). No localhost fallback. | Missing/empty → bind-time validation error. |
 | `port` | int | 587 | Passed to `mail.WithPort`. | ⚠ 465 without `tls.mode=tls` → implicit-TLS server spoken plaintext → dial fails at startup. 587 with `tls.mode=tls` likewise fails. |
 | `username` | string | — | Non-empty turns SMTP auth on with `password`; empty ⇒ `WithSMTPAuth(SMTPAuthNoAuth)` (anonymous). | Password without username is silently ignored. |
 | `password` | string | — | Used only when username set. | Wrong password → startup dial fails (when ping=true). |
-| `auth-type` | string | auto | `auto`\|`plain`\|`login`\|`cram-md5` (parseAuthType, lower-cased; `crammd5` alias accepted). Only consulted when username non-empty. | Unknown value → startup error listing valid values. |
+| `auth-type` | string | auto | `auto`\|`plain`\|`login`\|`cram-md5` (parseAuthType, lower-cased; `crammd5` alias accepted). Only consulted when username non-empty. | Unknown value → bind-time validation error (expr). |
 | `from` | string | — | Default sender; per-message `Message.From` overrides. | Empty from + message without From → Send-time error, not startup. |
 | `timeout` | duration | 10s | Bounds both the startup probe (when `ping=true`) and each send's dial (`WithTimeout` + probe context). | Too small → spurious startup/send timeouts on slow relays. |
 | `ping` | bool | false | Opt-in startup probe: `DialWithContext` then `Close` so bad host/port/auth/TLS aborts boot [starter.go:171-180]. | true → a bad triple aborts boot; false → surfaces on the first Send. |
 | `ping-timeout` | duration | `1500ms` | Budget of the `ping` startup probe: one dial, TLS handshake, auth and a trivial request. Raise it only for a genuinely slow handshake; a server that is not up yet is a reason to leave `ping` off. | Too small → boot fails on a slow handshake; huge → slow boot when the server is down. |
-| `tls.mode` | string | starttls | `starttls` (empty = same, mandatory upgrade) \| `tls`/`ssl` (implicit TLS) \| `none` (plaintext, test only). Unknown → startup error. | `none` in production sends credentials in the clear; wrong mode vs port → dial failure at boot. |
+| `tls.mode` | string | starttls | `starttls` (mandatory upgrade) \| `tls` (implicit TLS) \| `none` (plaintext, test only); case-insensitive. Unknown → bind-time validation error (expr). | `none` in production sends credentials in the clear; wrong mode vs port → dial failure at boot. |
 | `tls.insecure-skip-verify` | bool | false | When true installs a TLS config with `InsecureSkipVerify` (ServerName=host). | Test-only; in production it accepts forged server certificates — silent MITM exposure. |
 
 The `value:"${tls}"` sub-struct binding means `tls.*` keys live under the same instance
@@ -286,8 +286,8 @@ Remove `from` from config, keep the app sending `Message` without `From` → eve
 | Symptom | Likely cause | Fix |
 |---------|--------------|-----|
 | Startup aborts: "startup dial ... failed" | host/port wrong, server down, or TLS mode vs port mismatch | Fix the triple (port ↔ tls.mode ↔ server offering); the probe message names host:port. |
-| Startup aborts: "unknown tls mode / auth-type" | typo in enum value | Use starttls\|tls\|none and auto\|plain\|login\|cram-md5 (case-insensitive). |
-| Startup aborts: required field host | `spring.mail.<name>.host` missing | Set it; there is no localhost default. |
+| Startup aborts: bind-time validation error on `tls.mode` / `auth-type` | typo in enum value | Use starttls\|tls\|none and auto\|plain\|login\|cram-md5 (case-insensitive). |
+| Startup aborts: bind-time validation error on `host` | `spring.mail.<name>.host` missing | Set it; there is no localhost default. |
 | Send fails "no From address" | neither config `from` nor `Message.From` | Set one (or both — message wins). |
 | Send fails "message has no recipients" | `To` empty | To is mandatory; Cc/Bcc alone are not enough. |
 | Send works at boot, fails later "send failed" | relay restarted / credentials expired / timeout too small | Raise `timeout`; the probe only proves boot-time health — see suspect §6. |

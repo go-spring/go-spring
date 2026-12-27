@@ -41,9 +41,8 @@ import (
 // Driver defines how to create a RocketMQ push consumer. It is a CONTAINER BEAN:
 // the starter registers the bundled [DefaultDriver] unconditionally, so the
 // injected parameter is never nil, and a company or umbrella starter may provide
-// its own Driver bean (its constructor returns StarterRocketMQConsumer.) — the
-// instance's ${driver} key decides which one is used. A custom driver is a bean,
-// so it may inject the configuration/beans it needs.
+// its own Driver bean — the instance's ${driver} key decides which one is used.
+// A custom driver is a bean, so it may inject the configuration/beans it needs.
 //
 // CreatePushConsumer returns an UNSTARTED push consumer that the direction bean
 // keeps private and owns: the SDK's documented usage is Subscribe then Start.

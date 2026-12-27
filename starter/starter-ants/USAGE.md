@@ -166,7 +166,7 @@ gs.Run()
   ├─ gs.Module(gs.OnProperty("spring.ants")) fires (prefix check: any spring.ants.* key)
   ├─ conf.BindEach("${spring.ants}") → one Config per entry (runs expr + Config.Validate)
   │     (the prefix names the implementation; every entry is an instance)
-  ├─ per name: r.Provide(ctor).Name(name).Destroy(release).Caller(1)
+  ├─ per name: r.Provide(ctor).Name(name).Destroy(release)
   │     ctor wires ①bundled DefaultDriver bean, registered unconditionally —
   │               the entry's `driver` key selects it or a company bean by name:
   │               spring.ants.<name>.driver = <bean-name> (default "" = the single
@@ -183,7 +183,7 @@ gs.Run()
 ```
 
 Design note: the starter uses `gs.Module` so the pool's bean name
-is available to pass to the Driver, and to attach `Caller(1)`.
+is available to pass to the Driver.
 
 Driver contract: `Driver.CreatePool(ctx, name, Config, Observer) (*gopool.Pool, error)`
 always returns the family type. The family owns the submit path — task wrapping, metrics,

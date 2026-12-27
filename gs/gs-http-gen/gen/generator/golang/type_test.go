@@ -272,6 +272,34 @@ enum Level {
 	require.That(t, strings.Contains(src, "strings.Trim(string(data), \"\\\"\")")).False()
 }
 
+func TestConvertNormalizesRouterPattern(t *testing.T) {
+	dir := t.TempDir()
+	writeGeneratorTestProject(t, dir, `
+type Req {
+    required string id (path="id")
+}
+
+type Resp {
+    required string ok
+}
+
+rpc GetThing(Req) Resp {
+    method="GET"
+    path="/things/:id"
+    contentType="form"
+
+    connTimeout=100
+    readTimeout=100
+    writeTimeout=100
+}
+`)
+
+	spec, err := Convert(dir)
+	require.Error(t, err).Nil()
+	require.That(t, len(spec.RPCs)).Equal(1)
+	require.String(t, spec.RPCs[0].Pattern).Equal("/things/{id}")
+}
+
 func TestConvertRejectsDuplicateMethodPath(t *testing.T) {
 	dir := t.TempDir()
 	writeGeneratorTestProject(t, dir, `

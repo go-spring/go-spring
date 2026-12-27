@@ -321,6 +321,7 @@ gs.Provide(NewService,
 | 参数包装器 | 作用 | 使用场景 |
 |-----------|------|---------|
 | `gs.TagArg("${key}")` | 从配置中提取值并注入 | 需要把配置值直接作为构造参数 |
+| `gs.ContextArg()` | 把应用启动上下文注入 `context.Context` 参数 | 构造函数需要在构造期使用启动上下文 |
 | `gs.ValueArg(val)` | 注入固定值 | 明确知道参数值，不需要从容器获取 |
 | `gs.IndexArg(i, arg)` | 按参数位置指定注入 | 需要跳过某些参数，或对特定参数自定义注入 |
 | `gs.BindArg(fn, args...)` | 通过函数处理后注入 | 需要对注入值做转换或自定义处理 |
@@ -376,8 +377,8 @@ func (c *DataSourceConfig) ReplicaDB() *sql.DB {
 }
 
 func init() {
-	// 通过 .Configuration() 标记为配置类，框架会自动扫描并注册所有子 Bean
-	gs.Provide(&DataSourceConfig{}).Configuration()
+	// 通过 .Configuration(gs.Configuration{}) 标记为配置类，框架会自动扫描并注册所有子 Bean
+	gs.Provide(&DataSourceConfig{}).Configuration(gs.Configuration{})
 }
 ```
 
@@ -696,13 +697,13 @@ Module 体就是普通代码，所以构造函数可以同时接收注入的 Bea
 ### 装配与注入内部机制（贡献者向）
 
 - `gs.Provide(objOrCtor, args...)` 收构造函数 `func(...)bean` 或 `func(...)(bean, error)`。**interface 是合法 bean 类型**（`typeutil.IsBeanType` 对 `chan`/`func`/`interface`/pointer-to-struct 为真），尽管 `gs.Provide` doc 注释说「必须是引用类型」。
-- ctor 参数用 Arg 助手：`gs.TagArg("name")` 按名、`gs.TagArg("")` 按类型、`gs.TagArg("?")` 可空、`gs.ValueArg(v)` 固定值、`gs.IndexArg(n, arg)` 按位置（也是注入可变参数的方式）、`gs.BindArg(fn)` 动态。
-- **ctor 首参为 `*gs.ContextProvider` 时，其后每个参数必须显式 `gs.IndexArg(1, ...)`。** 裸 `TagArg`/`ValueArg` 会绑到 index 0 的 ctx 而启动炸（`cannot assign type string to type *gs_app.ContextProvider` 或 `property "spring.xxx" is not a simple value`）；单参裸 `ValueArg` 也炸（`gs_arg.NewArgList` 按位置绑、不跳过 ctx）。凡 `gs.Module` 循环里 `newClient(cp, name, c)` 都按此写。
+- ctor 参数用 Arg 助手：`gs.TagArg("name")` 按名、`gs.TagArg("")` 按类型、`gs.TagArg("?")` 可空、`gs.ValueArg(v)` 固定值、`gs.ContextArg()` 应用启动上下文、`gs.IndexArg(n, arg)` 按位置（也是注入可变参数的方式）、`gs.BindArg(fn)` 动态。
+- **ctor 首参为 `context.Context` 时，用 `gs.ContextArg()` 标记（或 `gs.ValueArg(ctx)` 传调用方自己的 context），其后每个参数必须显式 `gs.IndexArg(1, ...)`。** 裸 `TagArg`/`ValueArg` 会绑到 index 0 的 ctx 而启动炸；单参裸 `ValueArg` 也炸（`gs_arg.NewArgList` 按位置绑、不跳过 ctx）；没有标记的 `context.Context` 参数不会被注入。凡 `gs.Module` 循环里 `newClient(ctx, name, c)` 都按此写。
 - `gs.Module(c gs.Condition, fn)` 接受任意条件——`gs.OnProperty`、`gs.And(...)`、`gs.Not(...)`，`nil` 表示总是运行——和 `.Condition(...)` 同一个类型。条件在 module 体之前评估，module 体里不需要再手工判属性。
 - func 类型 arg 注入：`gs.TagArg("?")` → 单个可空 bean（无 bean 时 nil，零值保留，两个 bean 报歧义）；`[]SomeFuncType` → 集合（空切片 / 按名排序）；map 集合 `map[string]Iface` 的 `?` 给**空非 nil map**，判别码须同时容忍空 map 与 nil。`gs.IndexArg(n, gs.TagArg("?"))` 可单独出现，不会被「indexed 与 non-indexed 混用」拒绝。
 - ctor 返回值上带 tag 的结构体字段会被 gs autowire（不止直接 `gs.Provide(&Struct{})`）；未带 tag 的 ctor 参数按类型绑，带 tag 的字段随后填。
 - gs 只实例化 **root 可达**的 bean（唯一 root = `*gs_app.App`，按类型收 `[]Rooter`/`[]Runner`/`[]Server`）。无 `.As[Rooter/Runner/Server]()` 且不被任何可达 bean 注入的 bean，ctor/Init 都**不执行**（prod 死，单测因手动构造照过）。Init 顺序 **Rooter 先于 Runner**；排序用 `.DependsOn(gs.BeanIDFor[T]())`。排查信号：grep 不到 `.As[T]()` 也搜不到注入者。
-- `gs.Provide` 只能在 init 期调用（`gs.Run()` 翻转 `inited` 前；`main` 里也行，package var 初始化会 panic）；`gs.Configure`（内部 `inited=true`）必须排在 `gs.Provide` **之后**。
+- `gs.Provide` / `gs.Module` 必须在应用创建之前调用——即第一次 `gs.Configure`、`gs.Run`、`gs.RunTest` 或 `gs.ListenAndServe` 之前（通常在 `init()` 里，`main()` 里也可以）。创建应用会翻转 `inited`：一旦调了 `gs.Configure(...)`，全局注册就关闭，之后要注册只能走配置回调里的 `app.Provide`。
 - `gs.Provide` 返回 `*gs_bean.BeanDefinition`（`spring/gs/internal/`）：外部包能接收并链式调 `.Condition()`/`.Name()`/`.As[T]()`/`.SetFileLine()`，但**不能在签名里命名该类型**；封装 helper 无法返回它。`gs.Provide` 记 `Caller(2)` 作 debug file:line，封装 helper 会指向 helper，要用 `b.SetFileLine(file, line)` + `runtime.Caller(1)` 指回 app。
 - `autowire` tag 可以是 `${...}` 配置表达式（wiring 时解析成 bean 名，`:=` 默认值支持）。`autowire:""` 按类型；`autowire:"<name>"` 按名。
 - 条件（`OnMissingBean`）在**所有 module 注册完之后**求值：跨 starter 的"默认实现让位"可靠、不依赖 init 顺序；但让位方若**不导出**那个接口类型则看不见别家，默认会静默顶替。

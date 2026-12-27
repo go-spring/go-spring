@@ -2,6 +2,8 @@
 package order
 
 import (
+	"context"
+
 	"GS_PROJECT_MODULE/internal/application/order/assembler"
 	"GS_PROJECT_MODULE/internal/application/order/dto"
 	"GS_PROJECT_MODULE/internal/application/user"
@@ -24,17 +26,14 @@ type OrderService struct {
 }
 
 // CreateOrder creates an order after verifying the user exists (cross-domain orchestration).
-func (s *OrderService) CreateOrder(req *dto.CreateOrderReq) (*dto.OrderDTO, error) {
+func (s *OrderService) CreateOrder(ctx context.Context, req *dto.CreateOrderReq) (*dto.OrderDTO, error) {
 	// 1. Application-level pre-validation (distinct from domain invariants)
-	if req.Title == "" {
-		return nil, errutil.Explain(nil, "order title is required")
-	}
 	if req.Amount <= 0 {
 		return nil, errutil.Explain(nil, "order amount must be positive")
 	}
 
 	// 2. Cross-domain call: verify user exists
-	_, err := s.UserService.GetUser(req.UserID)
+	_, err := s.UserService.GetUser(ctx, req.UserID)
 	if err != nil {
 		return nil, errutil.Explain(err, "user verification failed")
 	}
@@ -48,7 +47,7 @@ func (s *OrderService) CreateOrder(req *dto.CreateOrderReq) (*dto.OrderDTO, erro
 	order := assembler.ToEntity(req)
 
 	// 5. Persist
-	if err := s.OrderRepo.Save(order); err != nil {
+	if err := s.OrderRepo.Save(ctx, order); err != nil {
 		return nil, errutil.Stack(err, "order save failed")
 	}
 
@@ -60,20 +59,20 @@ func (s *OrderService) CreateOrder(req *dto.CreateOrderReq) (*dto.OrderDTO, erro
 
 // ListOrders queries orders by user with optional status filter and pagination.
 // Demonstrates CQRS: read paths go through dedicated query methods.
-func (s *OrderService) ListOrders(req *dto.ListOrdersReq) (*dto.ListOrdersResp, error) {
+func (s *OrderService) ListOrders(ctx context.Context, req *dto.ListOrdersReq) (*dto.ListOrdersResp, error) {
 	q := orderrepo.Query{
 		Limit:  req.Limit,
 		Offset: req.Offset,
 	}
 	if req.Status >= 0 {
-		s := domainorder.Status(req.Status)
-		q.Status = &s
+		status := domainorder.Status(req.Status)
+		q.Status = &status
 	}
 	if req.UserID != 0 {
 		q.UserID = &req.UserID
 	}
 
-	orders, err := s.OrderRepo.Find(q)
+	orders, err := s.OrderRepo.Find(ctx, q)
 	if err != nil {
 		return nil, errutil.Stack(err, "query order list failed")
 	}
@@ -86,11 +85,11 @@ func (s *OrderService) ListOrders(req *dto.ListOrdersReq) (*dto.ListOrdersResp, 
 
 // BatchPayOrders processes payment for multiple orders.
 // Demonstrates application-level collection handling and partial failure.
-func (s *OrderService) BatchPayOrders(req *dto.BatchPayReq) *dto.BatchPayResp {
+func (s *OrderService) BatchPayOrders(ctx context.Context, req *dto.BatchPayReq) *dto.BatchPayResp {
 	results := make([]*dto.BatchPayResult, 0, len(req.OrderIDs))
 
 	for _, id := range req.OrderIDs {
-		order, err := s.OrderRepo.FindByID(id)
+		order, err := s.OrderRepo.FindByID(ctx, id)
 		if err != nil {
 			results = append(results, &dto.BatchPayResult{
 				OrderID: id,
@@ -109,7 +108,7 @@ func (s *OrderService) BatchPayOrders(req *dto.BatchPayReq) *dto.BatchPayResp {
 			continue
 		}
 
-		if err := s.OrderRepo.Update(order); err != nil {
+		if err := s.OrderRepo.Update(ctx, order); err != nil {
 			results = append(results, &dto.BatchPayResult{
 				OrderID: id,
 				Success: false,
@@ -136,15 +135,15 @@ func (s *OrderService) BatchPayOrders(req *dto.BatchPayReq) *dto.BatchPayResp {
 }
 
 // PayOrder delegates the payment transition to the domain entity and publishes events.
-func (s *OrderService) PayOrder(orderID string) (*dto.OrderDTO, error) {
-	order, err := s.OrderRepo.FindByID(orderID)
+func (s *OrderService) PayOrder(ctx context.Context, orderID string) (*dto.OrderDTO, error) {
+	order, err := s.OrderRepo.FindByID(ctx, orderID)
 	if err != nil {
 		return nil, errutil.Stack(err, "PayOrder(%s)", orderID)
 	}
 	if err := order.Pay(); err != nil {
 		return nil, errutil.Stack(err, "PayOrder(%s)", orderID)
 	}
-	if err := s.OrderRepo.Update(order); err != nil {
+	if err := s.OrderRepo.Update(ctx, order); err != nil {
 		return nil, errutil.Stack(err, "PayOrder(%s)", orderID)
 	}
 
@@ -160,15 +159,15 @@ func (s *OrderService) PayOrder(orderID string) (*dto.OrderDTO, error) {
 }
 
 // ShipOrder delegates the shipment transition to the domain entity.
-func (s *OrderService) ShipOrder(orderID string) (*dto.OrderDTO, error) {
-	order, err := s.OrderRepo.FindByID(orderID)
+func (s *OrderService) ShipOrder(ctx context.Context, orderID string) (*dto.OrderDTO, error) {
+	order, err := s.OrderRepo.FindByID(ctx, orderID)
 	if err != nil {
 		return nil, errutil.Stack(err, "ShipOrder(%s)", orderID)
 	}
 	if err := order.Ship(); err != nil {
 		return nil, errutil.Stack(err, "ShipOrder(%s)", orderID)
 	}
-	if err := s.OrderRepo.Update(order); err != nil {
+	if err := s.OrderRepo.Update(ctx, order); err != nil {
 		return nil, errutil.Stack(err, "ShipOrder(%s)", orderID)
 	}
 	return assembler.ToDTO(order), nil

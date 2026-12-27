@@ -43,7 +43,7 @@ func (f *fakeProducerTail) SendSync(_ context.Context, msg *primitive.Message) (
 	return &primitive.SendResult{}, nil
 }
 
-func (f *fakeProducerTail) Release(bool) error { return nil }
+func (f *fakeProducerTail) Release() error { return nil }
 
 // topicLayer wraps the chain head and namespaces every topic it passes down —
 // the kind of behavior change no rocketmq middleware could express.
@@ -62,6 +62,7 @@ type recordingExecutor struct {
 	op     chain.Operation
 	reject error
 	ran    bool
+	closed bool
 }
 
 func (e *recordingExecutor) Execute(ctx context.Context, op chain.Operation, _ *chain.Recorder, fn chain.RoundFunc) error {
@@ -73,12 +74,20 @@ func (e *recordingExecutor) Execute(ctx context.Context, op chain.Operation, _ *
 	return fn(ctx, &chain.Round{})
 }
 
-func (e *recordingExecutor) Close() error { return nil }
+func (e *recordingExecutor) Close() error { e.closed = true; return nil }
 
 // TestGovernedProducerRunsThroughExecutor proves a publish goes through the
 // client's chain seam and declares the identity a governance rule matches on:
 // the service label and the `send <topic>` action reach the executor, and the
 // tail still sends exactly once.
+func TestGovernedProducerReleaseClosesExecutor(t *testing.T) {
+	exec := &recordingExecutor{}
+	g := newGovernedProducer(&fakeProducerTail{}, exec, traffic.NewDefaultPropagator(traffic.DefaultBinding()), "rocketmq:ns1")
+
+	assert.Error(t, g.Release()).Nil()
+	assert.That(t, exec.closed).True()
+}
+
 func TestGovernedProducerRunsThroughExecutor(t *testing.T) {
 	exec := &recordingExecutor{}
 	tail := &fakeProducerTail{}

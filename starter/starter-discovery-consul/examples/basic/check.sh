@@ -3,11 +3,12 @@
 # Smoke test for starter-discovery-consul. Two parts:
 #
 #   1. Unit tests — the offline verification (id derivation, addr fail-fast).
-#      The stdlib/discovery Registry seam itself is covered in that package.
+#      The cloud/discovery Registry seam itself is covered in that package.
 #   2. End-to-end boot — starts a Consul dev agent via docker compose, boots the
 #      example (which registers, reads the catalog back, prints the instance, then
-#      SIGTERMs itself so the deregister-on-shutdown path runs), and checks the
-#      example saw its own registration. Skipped gracefully without docker.
+#      returns; smoke.Run sends SIGTERM so the deregister-on-shutdown path
+#      runs), and checks the example saw its own registration. Requires docker;
+#      check-examples.sh fails when it is missing.
 #
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"

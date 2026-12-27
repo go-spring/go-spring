@@ -20,22 +20,16 @@ import (
 
 func init() {
 	// Register the WebSocket server and bind it to the Go-Spring server
-	// lifecycle. Config is filled from ${spring.websocket.server}; the server
-	// only materialises when the WebSocket controller bean has been provided,
-	// mirroring how the other transport servers gate on their handler bean.
+	// lifecycle. Config is filled from ${spring.websocket.server}; this
+	// package owns the controller bean (handler.go).
 	gs.Provide(NewWebsocketServer, gs.IndexArg(0, gs.TagArg("${spring.websocket.server}"))).
-		As[gs.Server]().
-		Condition(gs.OnBean[*GS_PROJECT_NAMEWebsocketController]())
+		As[gs.Server]()
 }
 
 // Config defines the WebSocket server configuration, bound from
-// ${spring.websocket.server}. Addr is the independent listen address; the
-// handshake middleware chain is tuned via the sub-configs.
+// ${spring.websocket.server}. Addr is the independent listen address.
 type Config struct {
-	Addr           string                    `value:"${addr:=:8010}"`
-	RecoveryConfig middleware.RecoveryConfig `value:"${recovery}"`
-	TraceConfig    middleware.TraceConfig    `value:"${trace}"`
-	MetricConfig   middleware.MetricConfig   `value:"${metric}"`
+	Addr string `value:"${addr:=:8010}"`
 }
 
 // Server adapts a WebSocket-capable http.Server to the Go-Spring server
@@ -72,11 +66,8 @@ func (s *Server) Run(ctx context.Context, sig gs.ReadySignal) error {
 			}
 			serve(conn)
 		})
-		return middleware.Chain(h,
-			middleware.Recovery(s.cfg.RecoveryConfig),
-			middleware.Trace(s.cfg.TraceConfig),
-			middleware.Metric(s.cfg.MetricConfig),
-		)
+		// Add your middleware.Middleware values here.
+		return middleware.Chain(h)
 	}
 
 	// Register all WebSocket endpoints here.

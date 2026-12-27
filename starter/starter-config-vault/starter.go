@@ -118,20 +118,15 @@ type configSource struct {
 	display string
 }
 
-// redactSource masks credentials in a source string so
-// the remainder is safe to print. Everything user-visible — parse errors, log
-// fields — must carry the redacted form; the raw form never reaches output.
-func redactSource(source string) string { return netutil.RedactURL(source) }
-
 // parseSource parses a provider source of the form
 // <host>:<port>/<mount>/<path>?kvVersion=..&token=..&namespace=..&scheme=..&key=..&format=..&prefix=..&pollMs=..&timeoutMs=..
 func parseSource(source string) (configSource, error) {
 	u, err := url.Parse("vault://" + source)
 	if err != nil {
-		return configSource{}, errutil.Explain(netutil.RedactURLInError(err, "vault://"+source), "invalid vault source %q", redactSource(source))
+		return configSource{}, errutil.Explain(netutil.RedactURLInError(err, "vault://"+source), "invalid vault source %q", netutil.RedactURL(source))
 	}
 	if u.Host == "" {
-		return configSource{}, errutil.Explain(nil, "missing vault server address in %q", redactSource(source))
+		return configSource{}, errutil.Explain(nil, "missing vault server address in %q", netutil.RedactURL(source))
 	}
 	full := strings.TrimPrefix(u.Path, "/")
 	mount, path, ok := strings.Cut(full, "/")
@@ -169,14 +164,14 @@ func parseSource(source string) (configSource, error) {
 	if v := q.Get("pollMs"); v != "" {
 		n, err := strconv.Atoi(v)
 		if err != nil || n <= 0 {
-			return configSource{}, errutil.Explain(nil, "invalid pollMs in %q", redactSource(source))
+			return configSource{}, errutil.Explain(nil, "invalid pollMs in %q", netutil.RedactURL(source))
 		}
 		cs.pollMs = n
 	}
 	if v := q.Get("timeoutMs"); v != "" {
 		n, err := strconv.Atoi(v)
 		if err != nil || n <= 0 {
-			return configSource{}, errutil.Explain(nil, "invalid timeoutMs in %q", redactSource(source))
+			return configSource{}, errutil.Explain(nil, "invalid timeoutMs in %q", netutil.RedactURL(source))
 		}
 		cs.timeoutMs = n
 	}
@@ -255,8 +250,8 @@ func (c *vaultCtrl) clientFor(ctx context.Context, cs configSource) (vaultClient
 // Load implements conf/provider.Provider. It reads a KV secret, turns it into
 // a flattened property map, and installs a polling watcher that triggers an
 // application property refresh when the secret changes.
-func (c *vaultCtrl) Load(ctx context.Context, optional bool, source string) (map[string]string, error) {
-	display := redactSource(source)
+func (c *vaultCtrl) Load(ctx context.Context, optional bool, source string, _ flatten.Storage) (map[string]string, error) {
+	display := netutil.RedactURL(source)
 	cs, err := parseSource(source)
 	if err != nil {
 		c.watch.tracker.Record(display, "", err)

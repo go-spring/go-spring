@@ -21,7 +21,7 @@ type GozeroUserController struct {
 // RegisterUser converts the go-zero request into an application DTO, delegates
 // to UserService, and maps the result back to the go-zero response envelope.
 func (c *GozeroUserController) RegisterUser(ctx context.Context, req *types.RegisterUserReq) (*types.UserResp, error) {
-	u, err := c.UserService.RegisterUser(converter.FromGozeroRegisterUserReq(req))
+	u, err := c.UserService.RegisterUser(ctx, converter.FromGozeroRegisterUserReq(req))
 	if err != nil {
 		return &types.UserResp{Code: 1, Message: err.Error()}, nil
 	}

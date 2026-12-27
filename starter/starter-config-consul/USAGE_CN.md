@@ -8,8 +8,9 @@
 go-spring 的增量。
 
 **激活方式**：blank import 即注册 `consul` 配置 provider 与变更→刷新桥接（`starter.go` 的 `init()`）。
-仅当 `spring.config.import` 中出现 `consul:` 条目时才真正生效；import 字符串就是**全部**配置面
-—— starter 自身不绑定任何 `value:` tag。
+仅当 `spring.config.import` 中出现 `consul:` 条目时才真正生效；import 字符串承载 KV 目标与单条
+参数，完整连接 Settings 在存在 `spring.config.consul.*` 块时从该固定前缀绑定—— starter 自身不绑定
+任何 `value:` tag。
 
 ---
 
@@ -171,6 +172,10 @@ starter **没有属性 key** —— 模块树里仅有的 `value:` tag 属于 ex
 [optional:]consul:<host>:<port>/<kv-path>?format=..&scheme=..&token=..&datacenter=..
 ```
 
+加载的配置里存在固定的 `spring.config.consul.*` 块时，path 只写 KV 路径，共享 `Settings`
+（地址、`tls.*`、`namespace`、`ping`/`ping-timeout` 等）从该前缀平铺绑定；显式查询参数仍覆盖
+对应字段。
+
 | 组成 | 类型 | 默认值 | 行为 / 联动 | 配错后果 |
 |------|------|--------|------------|----------|
 | `optional:` 前缀 | 开关 | 无 | 核心层语义（`provider.go:85-88`）：**冷加载**时 Get 失败 / key 缺失 / 值为空均跳过并打 Warn（`Load` 的 optional 跳过分支）。⚠ **不**覆盖解析错误、client 创建错误，也不覆盖 watch 期刷新路径。 | 不加则 key 缺失或 agent 不可达直接中止启动（`consul kv <path> not found`）。 |
@@ -181,8 +186,8 @@ starter **没有属性 key** —— 模块树里仅有的 `value:` tag 属于 ex
 | `token` | string | 空（匿名） | Consul ACL token，随每个请求发送。⚠ 内联在 import 字符串里会落进配置文件/日志 —— 没有 env/tokenFile 兜底。 | token 错误/权限不足 → Get 403；表现为 `get consul kv %s failed`。 |
 | `datacenter` | string | agent 默认 | 冷加载与 watch 的 `QueryOptions.Datacenter` 覆盖（冷加载 `Get` 与 watch 的 `QueryOptions`）。参与 client 缓存 key。 | 未知 dc → 走上述错误路径。 |
 
-client 按 `(address, scheme, token, datacenter)` 元组缓存（`clientKey`）；
-watch 按 client+kvPath 去重。两个 import 共享元组则共享一个 client、各有一个 watch goroutine。
+client 按完整连接 `Settings` 缓存（`clientKey`）；watch 按 client+kvPath 去重。
+共享同一配置块的 import 共用一个 client，各自有一个 watch goroutine。
 
 优先级说明：导入源位于 `StorageAppFile` 层（与 `app.properties` 平级），低于 profile 文件、env
 与命令行（`gs_conf/conf.go:27-41`）—— 对非 `Dync` 绑定与合并属性集而言，env 变量覆盖 Consul

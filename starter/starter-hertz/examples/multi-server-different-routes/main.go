@@ -38,7 +38,7 @@ import (
 )
 
 func init() {
-	// Two Server beans (main.go), each owning one instance's assembly:
+	// Two Server beans, each owning one instance's assembly:
 	// the bean named api serves spring.hertz.api, the one named admin serves
 	// spring.hertz.admin.
 	gs.Provide(func() StarterHertz.Server { return apiServer{} }).Name("api")

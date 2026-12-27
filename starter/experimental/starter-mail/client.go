@@ -84,9 +84,9 @@ type Message struct {
 // and [Mailer.Client], the raw client as a read-only handle. [newMailer] is the
 // only way to build one.
 type Mailer struct {
-	// chain is the chain Send runs through: identity over governance over the
-	// raw adapter by default, so the default path is always declared and
-	// protected. Reorganize it with [Mailer.SetMailerWrapper]; build-time only.
+	// chain is the chain Send runs through: governance over the raw adapter by
+	// default, so the default path is always governed. Reorganize it with
+	// [Mailer.SetMailerWrapper]; build-time only.
 	chain InnerMailer
 
 	// Client is the raw go-mail client — the original object, not a wrapper. A
@@ -118,33 +118,32 @@ func (m *Mailer) Send(ctx context.Context, msgs ...*Message) error {
 	return m.chain.Send(ctx, msgs...)
 }
 
-// Close tears the mailer down through its chain — the head's Release(true):
+// Close tears the mailer down through its chain — the head's Release():
 // the executor goes, and with it nothing else, because the SMTP client holds no
 // live resource (each Send dials and closes its own connection). It is the gs
 // destroy method.
-func (m *Mailer) Close() error { return m.chain.Release(true) }
+func (m *Mailer) Close() error { return m.chain.Release() }
 
 // InnerMailer is the seam the mailer's internals are hollowed into: the send
 // traffic SMTP carries. go-mail offers no hook or plugin point and delivers a
 // concrete type, so this interface is the ONLY way to modify what happens under
 // the promoted Send.
 //
-// The default chain is the identity layer over the governance layer over a raw
-// adapter, and [Mailer.SetMailerWrapper] is where a custom layer goes: implement
-// this interface (embed the head you are handed to inherit the methods you do
-// not care about) and return your layer wrapping it. The chain under the layer keeps
-// doing its job — the batch a layer rewrites is the batch the identity layer
-// declares, and the executor still protects every send.
+// The default chain is the governance layer over a raw adapter, and
+// [Mailer.SetMailerWrapper] is where a custom layer goes: implement this
+// interface (embed the head you are handed to inherit the methods you do not
+// care about) and return your layer wrapping it. The chain under the layer
+// keeps doing its job — the batch a layer rewrites still flows through the
+// governance layer, and the executor protects every send.
 //
 // Release follows the chain protocol: every layer takes away its OWN resources
-// and passes the flag to the layer under it; [Mailer.Close] is the head's
-// Release(true).
+// and tears down the layer under it; [Mailer.Close] is the head's Release().
 type InnerMailer interface {
 	// Send delivers the message batch in one connection.
 	Send(ctx context.Context, msgs ...*Message) error
-	// Release releases the layer's own resources, then hands releaseRaw to
-	// the layer under it.
-	Release(releaseRaw bool) error
+	// Release releases this layer's own resources, then tears down the layer under
+	// it.
+	Release() error
 }
 
 // RawMailer is the adapter layer at the tail: it builds every message and hands
@@ -161,13 +160,9 @@ func NewRawMailer(client *mail.Client, from string) *RawMailer {
 	return &RawMailer{client: client, from: from}
 }
 
-// Release closes the client's idle connection, if any — with releaseRaw only;
-// the shallow release leaves it as-is. Each Send dials its own connection, so
-// there is usually nothing live to release.
-func (r *RawMailer) Release(releaseRaw bool) error {
-	if !releaseRaw {
-		return nil
-	}
+// Release closes the client's idle connection, if any. Each Send dials its own
+// connection, so there is usually nothing live to release.
+func (r *RawMailer) Release() error {
 	return r.client.Close()
 }
 
@@ -253,7 +248,7 @@ type GuardMailer struct {
 }
 
 // NewGuardMailer builds the governance layer over next, constructing its own
-// executor: center carries the container's facilities (see [outbound.Runtime])
+// executor: runtime carries the container's facilities (see [outbound.Runtime])
 // and instanceName/host fix the governance label its limiter and breaker state
 // scope by.
 func NewGuardMailer(next InnerMailer, instanceName, host string, defaults resilience.TimeoutRetry, runtime *outbound.Runtime) *GuardMailer {
@@ -261,11 +256,11 @@ func NewGuardMailer(next InnerMailer, instanceName, host string, defaults resili
 	return &GuardMailer{exec: runtime.ExecutorFor("mail", label, nil, defaults), service: label, next: next, prop: runtime.Traffic}
 }
 
-// Release hands releaseRaw to the layer under it, and on the FULL teardown
-// takes down the executor — the layer's own resource.
-func (g *GuardMailer) Release(releaseRaw bool) error {
-	err := g.next.Release(releaseRaw)
-	if releaseRaw && g.exec != nil {
+// Release tears down the layer under it, then closes the executor — the
+// layer's own resource.
+func (g *GuardMailer) Release() error {
+	err := g.next.Release()
+	if g.exec != nil {
 		_ = g.exec.Close()
 	}
 	return err
@@ -321,26 +316,6 @@ func isNormalSendError(err error) bool {
 	}
 }
 
-// ObsMailer is the head layer: it hands the batch down. The identity the layer
-// once declared on the context now travels as the explicit operation the
-// governance layer under it builds and passes to [chain.Run], so there is
-// nothing to declare here. [NewObsMailer] builds it.
-type ObsMailer struct {
-	next InnerMailer
-}
-
-// NewObsMailer builds the identity layer over next.
-func NewObsMailer(next InnerMailer) *ObsMailer { return &ObsMailer{next: next} }
-
-// Release hands releaseRaw to the layer under it — this layer holds no
-// resource.
-func (o *ObsMailer) Release(releaseRaw bool) error { return o.next.Release(releaseRaw) }
-
-// Send hands the batch down.
-func (o *ObsMailer) Send(ctx context.Context, msgs ...*Message) error {
-	return o.next.Send(ctx, msgs...)
-}
-
 // emailSystem is the value the email.system label carries — the capability's
 // name, not a per-instance choice.
 const emailSystem = "smtp"
@@ -391,7 +366,7 @@ func operation(ctx context.Context, prop traffic.Propagator, msgs []*Message) ch
 	return o
 }
 
-// sendDetail renders the per-call detail the span and the log carry. It is
+// recipientCount counts the per-call detail the span and the log carry. It is
 // deliberately not what the mail says or whom it is addressed to: recipients
 // and subject are personal data, and on a failure the access log is written at
 // Warn unconditionally — so the addresses would be recorded precisely when the

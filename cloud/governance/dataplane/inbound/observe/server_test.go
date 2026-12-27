@@ -27,15 +27,13 @@ import (
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 )
 
-// withMeter installs a manual reader as the global meter provider and drops the
-// memoized instrument set, so the signals a test drives resolve against this
-// provider rather than one an earlier test installed.
+// withMeter installs a manual reader as the global meter provider, so the
+// Metrics the test builds resolves its instruments against this provider.
 func withMeter(t *testing.T) *metric.ManualReader {
 	t.Helper()
 	rdr := metric.NewManualReader()
 	prev := otel.GetMeterProvider()
 	otel.SetMeterProvider(metric.NewMeterProvider(metric.WithReader(rdr)))
-	resetOperationInstruments()
 	t.Cleanup(func() {
 		_ = rdr.Shutdown(context.Background())
 		otel.SetMeterProvider(prev)

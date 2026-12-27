@@ -66,7 +66,7 @@ func init() {
 			return err
 		}
 		for name, c := range claimed {
-			r.Provide(newClient,
+			r.Provide(newClient, gs.IndexArg(0, gs.ContextArg()),
 				gs.IndexArg(1, gs.ValueArg(name)),
 				gs.IndexArg(2, gs.ValueArg(c)),
 				gs.IndexArg(3, gs.TagArg(c.Driver)),
@@ -88,8 +88,8 @@ func init() {
 // newClient is the gs entry for one configured instance: it dispatches to the
 // Driver bean the entry's ${driver} key selects (the bundled DefaultDriver
 // when unset), then runs the opt-in startup ping on the assembled DB.
-func newClient(ctx *gs.ContextProvider, name string, c Config, d Driver, runtime *outbound.Runtime) (*gormcore.DB, error) {
-	db, err := d.CreateClient(ctx.Context, name, c, runtime)
+func newClient(ctx context.Context, name string, c Config, d Driver, runtime *outbound.Runtime) (*gormcore.DB, error) {
+	db, err := d.CreateClient(ctx, name, c, runtime)
 	if err != nil {
 		return nil, err
 	}
@@ -97,7 +97,7 @@ func newClient(ctx *gs.ContextProvider, name string, c Config, d Driver, runtime
 		return nil, errutil.Explain(nil, "gorm: driver %s returned a nil db", name)
 	}
 	if c.Ping {
-		if err := gormcore.StartupPing(ctx.Context, db, c.PingTimeout); err != nil {
+		if err := gormcore.StartupPing(ctx, db, c.PingTimeout); err != nil {
 			_ = db.Destroy()
 			return nil, errutil.Explain(err, "failed to create gorm client")
 		}
@@ -108,7 +108,7 @@ func newClient(ctx *gs.ContextProvider, name string, c Config, d Driver, runtime
 // build constructs the driver-specific dialector for a Config. SQLite needs no
 // TLS registration (no transport) and no discovery dialer (the "server" is a
 // file path), so the Spec carries only the dialector and pool settings; the
-// center argument — shared by every dialect's build signature so the wiring can
+// runtime argument — shared by every dialect's build signature so the wiring can
 // hand them all the same bundle — is ignored, since there is no candidate set to
 // select from.
 func build(ctx context.Context, c Config, _ *outbound.Runtime) (gormcore.Spec, error) {

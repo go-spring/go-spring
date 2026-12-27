@@ -91,7 +91,9 @@ if err := errutil.RequireAny("http-client",
   own; interoperability with the standard library is the point.
 - **Uniform `nil`-in behaviour.** When the inner error is `nil`, both wrappers
   fall back to `fmt.Errorf(format, args...)`, so callers can write
-  `errutil.Explain(nil, "reason: %s", x)` without a `nil` guard.
+  `errutil.Explain(nil, "reason: %s", x)` without a `nil` guard. The reverse
+  holds too: both never return nil, so when the incoming error may be nil on a
+  success path, guard it with `if err != nil` before calling them.
 - **Deliberately not a stack-trace library.** `Stack` records a name for each
   step; it does not capture `runtime.Callers` frames. Anything richer belongs
   in a dedicated tracing package.

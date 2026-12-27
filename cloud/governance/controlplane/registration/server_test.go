@@ -241,26 +241,32 @@ func TestUpdateWeightInheritsTheCallerPath(t *testing.T) {
 	assert.Number(t, strings.Count(got, "trace_id=")).Equal(1)
 }
 
-// TestDeregisterMintsItsOwnRoot proves the drain is a path of its own: it roots
-// itself rather than hanging off the shutdown context, so it carries its own
-// trace_id instead of inheriting the caller's - and it is bounded, so a center
-// that never answers cannot hold the shutdown open.
-func TestDeregisterMintsItsOwnRoot(t *testing.T) {
-	regA.reset()
-	s := &Server{
-		inst:       discovery.Instance{ServiceName: "orders", Addr: "10.0.0.5:8080"},
-		Registries: []discovery.Registry{regA},
+// TestDeregisterCarriesShutdownContext proves PreStop and Stop hand their
+// context through to every center, so its values ride along, while the sweep
+// stays bounded by its own deadline.
+func TestDeregisterCarriesShutdownContext(t *testing.T) {
+	for name, shutdown := range map[string]func(*Server, context.Context){
+		"PreStop": func(s *Server, ctx context.Context) { s.PreStop(ctx) },
+		"Stop":    func(s *Server, ctx context.Context) { _ = s.Stop(ctx) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			regA.reset()
+			s := &Server{
+				inst:       discovery.Instance{ServiceName: "orders", Addr: "10.0.0.5:8080"},
+				Registries: []discovery.Registry{regA},
+			}
+
+			caller := log.WithFields(context.Background(), log.String("trace_id", "caller-id"))
+			shutdown(s, caller)
+
+			got := renderFields(log.CarriedFields(regA.ctxFor("deregister")))
+			assert.String(t, got).Contains("trace_id=caller-id")
+			assert.String(t, got).Contains("service=orders")
+			assert.Number(t, strings.Count(got, "trace_id=")).Equal(1)
+			_, bounded := regA.ctxFor("deregister").Deadline()
+			assert.That(t, bounded).True("deregister has a deadline")
+		})
 	}
-
-	caller := log.WithFields(context.Background(), log.String("trace_id", "caller-id"))
-	s.PreStop(caller)
-
-	got := renderFields(log.CarriedFields(regA.ctxFor("deregister")))
-	assert.String(t, got).Contains("trace_id=")
-	assert.String(t, got).Contains("service=orders")
-	assert.That(t, !strings.Contains(got, "caller-id")).True("the drain mints its own id, it does not inherit the caller's")
-	_, bounded := regA.ctxFor("deregister").Deadline()
-	assert.That(t, bounded).True("the drain has a deadline")
 }
 
 // renderFields renders fields the way a log line does, so a test can read a
@@ -285,7 +291,7 @@ func TestDeregisterContinuesPastFailure(t *testing.T) {
 		inst:       discovery.Instance{ServiceName: "orders", Addr: "10.0.0.5:8080"},
 		Registries: []discovery.Registry{regA, regB},
 	}
-	s.deregister()
+	s.deregister(context.Background())
 
 	if !regB.has("deregister") {
 		t.Fatal("the sweep must continue past a failing center")

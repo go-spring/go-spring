@@ -4,8 +4,10 @@
 
 `patchutil` exposes a single reflection helper that clears the internal
 read-only flag on a `reflect.Value`, allowing assignment to unexported
-struct fields. It exists for framework-internal seams that cannot change
-the target type, and is intended for **internal tooling and tests only**.
+struct fields. The container uses it to wire unexported fields carrying
+`autowire`/`inject`/`value` tags or embedded structs — that is supported,
+but exporting the field is recommended. It relies on `reflect.Value`'s
+internal layout, so it is version-dependent.
 
 ## Usage
 

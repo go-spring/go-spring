@@ -27,7 +27,6 @@ package zerologadapter
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 	"io"
 	"slices"
@@ -163,7 +162,7 @@ func (w *writer) handle(line []byte) {
 			clear(m)
 			mapPool.Put(m)
 		}
-		log.RecordAt(context.Background(), log.InfoLevel, w.tag, "", 0, log.Msg(string(line)))
+		log.RecordAt(log.RootFields(), log.InfoLevel, w.tag, "", 0, log.Msg(string(line)))
 		return
 	}
 	if m == nil { // the line held a JSON null
@@ -198,7 +197,7 @@ func (w *writer) handle(line []byte) {
 	for _, k := range keys {
 		fields = appendValue(fields, k, m[k])
 	}
-	log.RecordAt(context.Background(), level, w.tag, file, lineNo, fields...)
+	log.RecordAt(log.RootFields(), level, w.tag, file, lineNo, fields...)
 
 	// Do not keep an unusually large map alive in the pool.
 	clear(m)

@@ -81,7 +81,7 @@ func init() {
 			if !c.Enabled {
 				continue
 			}
-			r.Provide(newNacosBackend,
+			r.Provide(newNacosBackend, gs.IndexArg(0, gs.ContextArg()),
 				gs.IndexArg(1, gs.ValueArg(c)),
 				gs.IndexArg(2, gs.ValueArg(name)),
 			).Name(name).
@@ -116,8 +116,8 @@ const obsSystem = "nacos"
 // destructor) and serves both halves of the naming idiom through it: the
 // write side (a discovery.Registry collected by the discovery registration core)
 // and the read side (a discovery.Discovery consumers cite by the bean's name
-// the instance name; lazy, so an app that never cites it pays nothing for the
-// read half). Both sides resolve within the entry's namespace/group/cluster,
+// — the instance name; lazy, so an app that never cites it pays nothing for
+// the read half). Both sides resolve within the entry's namespace/group/cluster,
 // so read and write can never diverge.
 type nacosBackend struct {
 	reg  *nacosRegistry
@@ -142,13 +142,7 @@ type nacosBackend struct {
 //
 // ctx is the application's context: the entry's logs, its startup probe and
 // the lifetime context of its push callbacks all derive from it.
-func newNacosBackend(ctx *gs.ContextProvider, c NacosConfig, name string, discFactory discovery.ObserverFactory, regFactory registration.ObserverFactory) (*nacosBackend, error) {
-	if discFactory == nil {
-		return nil, errutil.Explain(nil, "discovery: observer factory is required")
-	}
-	if regFactory == nil {
-		return nil, errutil.Explain(nil, "registration: observer factory is required")
-	}
+func newNacosBackend(ctx context.Context, c NacosConfig, name string, discFactory discovery.ObserverFactory, regFactory registration.ObserverFactory) (*nacosBackend, error) {
 	obs, err := discFactory.New(obsSystem, name)
 	if err != nil {
 		return nil, err
@@ -159,17 +153,17 @@ func newNacosBackend(ctx *gs.ContextProvider, c NacosConfig, name string, discFa
 	}
 	// The client is built last. It is the only thing here that has to be
 	// closed again, and nothing after it can fail.
-	client, err := newNamingClient(ctx.Context, c)
+	client, err := newNamingClient(ctx, c)
 	if err != nil {
 		return nil, err
 	}
 	reg := newNacosRegistry(c, client, regObs)
-	log.Debug(ctx.Context, starterTag, "nacos backend ready", func() []log.Field {
+	log.Debug(ctx, starterTag, "nacos backend ready", func() []log.Field {
 		return []log.Field{log.String("servers", strings.Join(c.Servers, ",")), log.String("group", c.Group)}
 	})
 	return &nacosBackend{
 		reg:       reg,
-		disc:      newNacosDiscovery(ctx.Context, client, c.Group, c.Cluster, obs),
+		disc:      newNacosDiscovery(ctx, client, c.Group, c.Cluster, obs),
 		obs:       obs,
 		regObs:    regObs,
 		namespace: c.Namespace,
@@ -186,9 +180,6 @@ func (b *nacosBackend) probe(ctx context.Context) error {
 
 // Close releases the entry's client. It is the bean destructor.
 func (b *nacosBackend) Close() error {
-	if b == nil || b.disc == nil || b.disc.client == nil {
-		return nil
-	}
 	_ = b.disc.client.Close()
 	return nil
 }

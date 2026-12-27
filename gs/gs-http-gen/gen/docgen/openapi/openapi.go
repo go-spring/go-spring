@@ -18,7 +18,6 @@ package openapi
 
 import (
 	"encoding/json"
-	"fmt"
 	"os"
 	"path/filepath"
 	"sort"
@@ -177,7 +176,7 @@ func build(project httpidl.Project) (document, error) {
 			doc.Paths[path] = pathItem{}
 		}
 		if prev, ok := doc.Paths[path][method]; ok {
-			return document{}, fmt.Errorf("duplicate OpenAPI operation for %s %s: %s conflicts with %s", r.Method, path, r.Name, prev.OperationID)
+			return document{}, errutil.Explain(nil, "duplicate OpenAPI operation for %s %s: %s conflicts with %s", r.Method, path, r.Name, prev.OperationID)
 		}
 		doc.Paths[path][method] = op
 	}
@@ -257,11 +256,6 @@ func responseContentType(r httpidl.RPC) string {
 }
 
 func typeSchema(files map[string]httpidl.Document, t httpidl.Type, useJSONName bool) schema {
-	if t.OneOf {
-		s := objectSchemaFromFields(files, t.Fields, !useJSONName)
-		s.Description = commentsText(t.Comments)
-		return s
-	}
 	s := objectSchemaFromFields(files, t.Fields, !useJSONName)
 	s.Description = commentsText(t.Comments)
 	return s
@@ -320,36 +314,8 @@ func typeDefSchema(files map[string]httpidl.Document, t httpidl.TypeDefinition, 
 	case httpidl.MapType:
 		value := typeDefSchema(files, typ.Value, false)
 		return schema{Type: "object", AdditionalProperties: &value}
-	case httpidl.InstType:
-		if src, ok := httpidl.FindType(files, typ.BaseName); ok && src.Type.GenericParam != nil {
-			fields := make([]httpidl.TypeField, 0, len(src.Type.Fields))
-			for _, f := range src.Type.Fields {
-				f.Type = replaceGenericType(f.Type, *src.Type.GenericParam, typ.GenericType)
-				fields = append(fields, f)
-			}
-			return objectSchemaFromFields(files, fields, false)
-		}
-		return schema{}
 	default:
 		return schema{}
-	}
-}
-
-func replaceGenericType(t httpidl.TypeDefinition, genericName string, genericType httpidl.TypeDefinition) httpidl.TypeDefinition {
-	switch u := t.(type) {
-	case httpidl.UserType:
-		if u.Name == genericName {
-			return genericType
-		}
-		return u
-	case httpidl.ListType:
-		u.Item = replaceGenericType(u.Item, genericName, genericType)
-		return u
-	case httpidl.MapType:
-		u.Value = replaceGenericType(u.Value, genericName, genericType)
-		return u
-	default:
-		return t
 	}
 }
 

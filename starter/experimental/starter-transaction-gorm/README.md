@@ -29,7 +29,9 @@ go get go-spring.org/starter-transaction-gorm
 ### 1. Import `*gormcore.DB` and this Store
 
 The Store autowires an existing `*gormcore.DB`, so pair it with any gorm-driver
-starter (mysql, postgres, sqlserver, clickhouse).
+starter (mysql, postgres, sqlserver, clickhouse). With several gorm entries in
+the application, set `spring.transaction.gorm.db-ref` to the bean name (the
+`spring.gorm.<name>` entry name); with a single database it can be left unset.
 
 ```go
 import (
@@ -97,11 +99,12 @@ Bound to `${spring.transaction.gorm}`.
 |---|---|---|
 | `spring.transaction.saga.store` | (unset) | Must be `gorm` to register this Store for Saga. |
 | `spring.transaction.tcc.store` | (unset) | Must be `gorm` to register this Store for TCC. |
+| `spring.transaction.gorm.db-ref` | (only bean) | Name of the `*gormcore.DB` bean (the `spring.gorm.<name>` entry name) that stores `transaction_logs`. Optional when exactly one `*gormcore.DB` exists; required when several do. |
 
-The `${spring.transaction.gorm}` prefix currently has no keys of its own: the
-`*gormcore.DB` has to be the application's only gorm database, because it is
-autowired by type — with several registered the wiring is ambiguous and startup
-fails.
+The Store injects the `*gormcore.DB` named by `spring.transaction.gorm.db-ref`;
+when the key is empty it falls back to by-type injection, which requires the
+application to have only one gorm database (several registered without `db-ref`
+fail startup with a bean ambiguity listing the candidate names).
 
 ## Upgrade note (2026-12)
 

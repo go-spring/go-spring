@@ -38,5 +38,5 @@
 
 ### 注意事项
 
-- **`main.go` 与 `internal/init.go` 分工**：`main.go` 只负责 import `internal/...` 触发注册链、启动 IoC 容器并驱动生命周期；实际的路由 / 任务 / 消费者注册由各层 `init.go` 通过 side-effect import 完成，`main.go` 不承载任何业务装配代码。
+- **`main.go` 与 `internal/init.go` 分工**：`main.go` 只负责 import `internal/...` 触发注册链、启动 IoC 容器并驱动生命周期；实际的路由 / 任务 / 消费者注册由 `internal/init.go` 的 side-effect import 触发，`main.go` 不承载任何业务装配代码。
 - **IDL 生成产物落位**：`idl/` 只放协议契约源文件（`.thrift` / `.proto` / HTTP IDL）；生成的 Go 代码（stub、client、model）回写到 `idl/<protocol>/gen/` 下，与源文件同目录管理，不落到 `internal/`。业务层通过 import `idl/<protocol>/gen/...` 使用生成物，禁止手工修改生成文件。

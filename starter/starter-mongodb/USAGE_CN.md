@@ -318,7 +318,10 @@ consistent_hash / weighted / random / p2c）、`zone-aware` 开关、以及 `req
 `suspend-for` 会**从头重建 chain**——下一次拨号跑新策略、用新的 balancer 与 tracker，不重启、
 不重拨已有连接。直连（仅 URI）实例没有候选集，这些 key 对它们无效。⚠ 拨号器唯一的结果
 信号就是拨号本身，所以 `request-failures` 驱逐的是持续拒绝**连接**的实例；逐命令结果喂的是
-上面的熔断器，不是 picker。见 `cloud/governance/README.md` §3.1。
+上面的熔断器，不是 picker。`consistent_hash` 与 `zone-aware` 需要应用按调用声明
+`chain.Options.HashKey` / `chain.Options.Zone`（用 `chain.WithOptions` 绑定），但 MongoDB 的
+chain 在连接拨号时选路，那里不读取调用方 options，因此这两个策略在此退化为：
+`consistent_hash` 等同轮询，`zone-aware` 直通给底层策略。见 `cloud/governance/README.md` §3.1。
 
 ### 3.3 可观测性
 

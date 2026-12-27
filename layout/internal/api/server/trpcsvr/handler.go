@@ -1,5 +1,5 @@
 // Package trpcsvr wires tRPC handlers into a single controller and registers
-// it. NewServer (see trpcsvr.go) injects the controller by its own type and
+// it. Build (see trpcsvr.go) injects the controller by its own type and
 // registers it on the tRPC server.
 package trpcsvr
 
@@ -13,9 +13,9 @@ import (
 )
 
 func init() {
-	// Register the composed controller as a bean, exported as the generated
-	// tRPC service interface as well.
-	gs.Provide(&GS_PROJECT_NAMEController{}).As[pb.GS_PROJECT_NAMEService]()
+	// Register the composed controller as a bean; the Server bean injects it by
+	// its own type.
+	gs.Provide(&GS_PROJECT_NAMEController{})
 }
 
 // GS_PROJECT_NAMEController composes the per-domain tRPC controllers into a

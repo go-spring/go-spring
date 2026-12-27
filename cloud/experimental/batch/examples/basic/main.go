@@ -200,5 +200,4 @@ func runTest(ctx context.Context, ts *struct {
 	}
 
 	fmt.Printf("Completed: read=%d write=%d SCARD=%d (no item reprocessed)\n", se.ReadCount, se.WriteCount, card)
-	fmt.Println("batch smoke test passed")
 }

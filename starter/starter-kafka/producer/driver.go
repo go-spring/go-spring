@@ -32,9 +32,8 @@ import (
 // Driver defines how to create a Kafka producer client (a *kgo.Client). It is a
 // CONTAINER BEAN: the starter registers the bundled [DefaultDriver]
 // unconditionally, so the injected parameter is never nil, and a company or
-// umbrella starter may provide its own Driver bean (its constructor returns
-// StarterKafkaProducer.) — the instance's ${driver} key decides which one is
-// used. A custom driver is a bean, so it may inject the configuration/beans it
+// umbrella starter may provide its own Driver bean — the instance's ${driver}
+// key decides which one is used. A custom driver is a bean, so it may inject the configuration/beans it
 // needs — e.g. company config bound from a properties file at wiring time.
 //
 // Each method returns the client COMPLETE: constructed and logged. A Driver

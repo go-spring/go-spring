@@ -22,7 +22,6 @@ import (
 
 	"github.com/hibiken/asynq"
 	"go-spring.org/cloud/observability/attrs"
-	"go-spring.org/spring/gs"
 	"go-spring.org/starter-asynq/common"
 	"go-spring.org/stdlib/testing/assert"
 	"go.opentelemetry.io/otel"
@@ -68,7 +67,7 @@ func TestEnqueueSpanCarriesSpanAttributes(t *testing.T) {
 		_ = tp.Shutdown(context.Background())
 	}()
 
-	cp := &gs.ContextProvider{Context: context.Background()}
+	cp := context.Background()
 	c, err := newClient(cp, Config{ConnConfig: common.ConnConfig{Addr: "127.0.0.1:1"}}, DefaultDriver{}, testCenter())
 	assert.Error(t, err).Nil()
 	defer func() { _ = c.Client.Close() }()

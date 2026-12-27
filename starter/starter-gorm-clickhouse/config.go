@@ -62,7 +62,7 @@ func (c Config) DSN() string {
 	sb.WriteString("@")
 	sb.WriteString(c.Addr)
 	sb.WriteString("/")
-	sb.WriteString(c.DB)
+	sb.WriteString(url.QueryEscape(c.DB))
 	sb.WriteString("?")
 
 	if c.DialTimeout != 0 {

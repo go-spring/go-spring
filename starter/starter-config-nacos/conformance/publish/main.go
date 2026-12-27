@@ -30,6 +30,8 @@ import (
 	"go-spring.org/cloud/smoke"
 )
 
+const usage = "usage: publish [--namespace <id>] <dataId> <content> | delete [--namespace <id>] <dataId>"
+
 func main() {
 	args := os.Args[1:]
 	// --namespace selects the Nacos namespace id; empty (the default) is the
@@ -40,7 +42,7 @@ func main() {
 		args = args[2:]
 	}
 	if len(args) < 2 {
-		fmt.Fprintln(os.Stderr, "usage: publish [--namespace <id>] <dataId> <content> | delete [--namespace <id>] <dataId>")
+		fmt.Fprintln(os.Stderr, usage)
 		os.Exit(2)
 	}
 	cc := constant.ClientConfig{
@@ -80,7 +82,7 @@ func main() {
 		})
 		fmt.Println("published:", ok)
 	default:
-		fmt.Fprintln(os.Stderr, "usage: publish [--namespace <id>] <dataId> <content> | delete [--namespace <id>] <dataId>")
+		fmt.Fprintln(os.Stderr, usage)
 		os.Exit(2)
 	}
 }

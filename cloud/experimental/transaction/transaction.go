@@ -14,8 +14,8 @@
  * limitations under the License.
  */
 
-// Package transaction defines a framework-agnostic, zero-dependency abstraction
-// for cross-resource / cross-service consistency. It hosts the Saga pattern and
+// Package transaction defines the Saga abstraction for cross-resource /
+// cross-service consistency. It hosts the Saga pattern and
 // the mode-neutral [Log]/[Store] seam shared with the TCC package
 // ([go-spring.org/cloud/experimental/transaction/tcc]).
 //
@@ -41,13 +41,13 @@
 //
 // # Layering
 //
-// The Saga orchestration is backend-neutral, so it lives entirely here with zero
+// The Saga orchestration is backend-neutral and lives here without backend
 // dependencies. The only pluggable seam is [Store], the persistence of the
-// transaction log: the bundled in-memory implementation keeps the framework standalone, while
-// a starter may register a gorm/redis/etcd-backed Store to support crash
-// recovery — without changing the [Coordinator]. Observability is contributed
-// through the [Observer] seam so a starter can attach otel spans without pulling
-// otel into stdlib.
+// transaction log: the bundled in-memory implementation keeps the framework
+// standalone, while a starter may register a gorm/redis/etcd-backed Store to
+// support crash recovery — without changing the [Coordinator]. Spans are
+// standard OTel, opened through the family's span helpers in this package, and
+// metrics are contributed through the [MetricsObserver] seam.
 package transaction
 
 import (
@@ -89,7 +89,10 @@ type Step struct {
 	// Retry optionally governs retrying this step's Action and Compensate. The
 	// zero value means a single attempt. Compensation reuses the same policy so a
 	// transient downstream error does not immediately escalate to manual
-	// intervention.
+	// intervention. A non-zero policy applies to every error the action or
+	// compensation returns: setting Retry is the caller's statement that the step
+	// may be repeated. An error that must not be repeated opts out by implementing
+	// Retryable() with false.
 	Retry Retry
 }
 

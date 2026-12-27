@@ -70,7 +70,10 @@ type refreshable interface {
 //	}
 //
 // During IOC initialization, the field is bound to configuration.
-// At runtime, calling Properties.Refresh updates all registered Value fields atomically.
+// At runtime, calling Properties.Refresh validates all registered Value fields
+// first and only then swaps each one; a validation failure applies no updates.
+// Each Value is atomic on its own, but the swaps are per field, so a reader of
+// several fields can observe a mix of old and new values.
 type Value[T any] struct {
 	v        atomic.Value // T
 	listener atomic.Value // func(ctx context.Context, newVal, oldVal T)
@@ -222,7 +225,7 @@ func (p *Properties) Refresh(ctx context.Context, prop flatten.Storage) (err err
 		obj.target.onFinish(ctx, newValues[i], oldValues[i])
 	}
 
-	log.Debug(ctx, log.TagAppDef, "dynamic objects refreshed successfully", nil)
+	log.Debug(ctx, log.TagAppDef, "dynamic objects refreshed successfully")
 	return nil
 }
 

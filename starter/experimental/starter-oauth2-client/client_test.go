@@ -31,12 +31,12 @@ import (
 	"testing"
 	"time"
 
-	"go-spring.org/spring/gs"
+	"go-spring.org/stdlib/randutil"
 	"go-spring.org/stdlib/testing/assert"
 	"golang.org/x/oauth2"
 )
 
-var testCP = &gs.ContextProvider{Context: context.Background()}
+var testCP = context.Background()
 
 // fakeAS is a stand-in authorization server: a discovery document, an
 // authorization endpoint that hands out a code, and a token endpoint serving
@@ -414,13 +414,11 @@ func TestDestroy(t *testing.T) {
 	assert.Error(t, destroyClient(newTestClient(t, as, RegistrationConfig{ClientID: "x"}))).Nil() // public: nothing to close
 	p, err := newProvider("corp", ProviderConfig{IssuerURI: as.URL}, nil)
 	assert.Error(t, err).Nil()
-	assert.Error(t, destroyProvider(p)).Nil()
+	assert.Error(t, p.close()).Nil()
 }
 
-// mustRandom returns a URL-safe random string, failing the test otherwise.
+// mustRandom returns a URL-safe random string.
 func mustRandom(t *testing.T) string {
 	t.Helper()
-	s, err := randomURLSafe(8)
-	assert.Error(t, err).Nil()
-	return s
+	return randutil.URLSafe(8)
 }

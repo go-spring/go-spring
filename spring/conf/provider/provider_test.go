@@ -20,6 +20,7 @@ import (
 	"context"
 	"testing"
 
+	"go-spring.org/stdlib/flatten"
 	"go-spring.org/stdlib/testing/assert"
 )
 
@@ -30,7 +31,7 @@ type testProvider struct {
 	closes  *int
 }
 
-func (p testProvider) Load(ctx context.Context, optional bool, source string) (map[string]string, error) {
+func (p testProvider) Load(ctx context.Context, optional bool, source string, _ flatten.Storage) (map[string]string, error) {
 	return p.content, nil
 }
 
@@ -56,7 +57,7 @@ func TestLoadCustomProviderSourceWithColon(t *testing.T) {
 
 	var gotOptional bool
 	var gotSource string
-	Register(name, ProviderFunc(func(ctx context.Context, optional bool, source string) (map[string]string, error) {
+	Register(name, ProviderFunc(func(ctx context.Context, optional bool, source string, _ flatten.Storage) (map[string]string, error) {
 		gotOptional = optional
 		gotSource = source
 		return map[string]string{"loaded": "true"}, nil
@@ -106,9 +107,42 @@ func TestCloseAllKeepsRegistryForTheNextInstance(t *testing.T) {
 }
 
 func TestProviderFuncCloseIsNoop(t *testing.T) {
-	ProviderFunc(func(context.Context, bool, string) (map[string]string, error) {
+	ProviderFunc(func(context.Context, bool, string, flatten.Storage) (map[string]string, error) {
 		return nil, nil
 	}).Close()
+}
+
+type storageProvider struct {
+	value string
+}
+
+func (p *storageProvider) Load(_ context.Context, _ bool, _ string, storage flatten.Storage) (map[string]string, error) {
+	if storage != nil {
+		if v, ok := storage.Value("demo.key"); ok {
+			p.value = v
+		}
+	}
+	return map[string]string{"value": p.value}, nil
+}
+
+func (p *storageProvider) Close() {}
+
+func TestLoadForwardsStorageToProvider(t *testing.T) {
+	const name = "storageProviderForTest"
+	defer delete(providers, name)
+
+	p := &storageProvider{}
+	Register(name, p)
+
+	m, err := Load(context.Background(), name+":source")
+	assert.That(t, err).Nil()
+	assert.That(t, m["value"]).Equal("")
+
+	storage := flatten.NewProperties(map[string]string{"demo.key": "demo-value"})
+	m, err = Load(context.Background(), name+":source", storage)
+	assert.That(t, err).Nil()
+	assert.That(t, p.value).Equal("demo-value")
+	assert.That(t, m["value"]).Equal("demo-value")
 }
 
 func TestLoadUnsupportedProvider(t *testing.T) {

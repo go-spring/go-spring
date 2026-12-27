@@ -34,6 +34,6 @@ func (d *apiServer) Build(ctx context.Context, name string, config StarterGin.Co
 	if err != nil {
 		return nil, err
 	}
-	d.c.Router()(s.Engine)
+	d.c.Router(s.Engine)
 	return s, nil
 }

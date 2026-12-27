@@ -40,6 +40,7 @@ func init() {
 	// (all gathered into the []Server collection by type).
 	gs.Provide(
 		NewSimplePProfServer,
+		gs.IndexArg(0, gs.ContextArg()),
 		gs.IndexArg(1, gs.TagArg("${spring.pprof}")),
 	).Name("pprof").Condition(enablePProfServer).As[gs.Server]()
 }

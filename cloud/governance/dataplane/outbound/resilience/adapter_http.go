@@ -26,8 +26,7 @@ import (
 	"net/http"
 
 	"go-spring.org/cloud/governance/dataplane/outbound/chain"
-	"go-spring.org/log"
-	"go.opentelemetry.io/otel/attribute"
+	"go-spring.org/cloud/traffic"
 )
 
 // httpStatusError wraps an HTTP 5xx the adapter treated as a failure. It
@@ -71,55 +70,41 @@ func (e *httpStatusError) Retryable() bool { return true }
 // callFor resolves the [chain.Operation] for a request, so an adapter that knows the
 // logical operation — its target and scenario — declares it by derivation. An
 // http.RoundTripper is handed only the request, so this derivation is the seam's
-// ctx-free way to name a call; a nil callFor falls back to a Call derived from
-// the request (its host).
+// ctx-free way to name a call; a nil callFor falls back to [chain.HTTPOp] over
+// the request, with prop supplying the traffic class that operation records.
 func NewRoundTripper(base http.RoundTripper, exec chain.Executor, service string,
-	callFor func(*http.Request) chain.Operation) http.RoundTripper {
+	prop traffic.Propagator, callFor func(*http.Request) chain.Operation) http.RoundTripper {
 	if exec == nil {
 		return base
 	}
 	if base == nil {
 		base = http.DefaultTransport
 	}
-	return &roundTripper{base: base, exec: exec, service: service, callFor: callFor}
+	return &roundTripper{base: base, exec: exec, service: service, prop: prop, callFor: callFor}
 }
 
 type roundTripper struct {
 	base    http.RoundTripper
 	exec    chain.Executor
 	service string // the label exec was built for, stamped onto each operation
+	prop    traffic.Propagator
 	callFor func(*http.Request) chain.Operation
 }
 
 // call resolves the [chain.Operation] for a request: the adapter's callFor when
-// it supplied one, else a minimal declaration derived from the request itself —
-// the method as the bounded label, the full URL as detail. Every call declares
-// an identity; a transport that wants a more specific one supplies callFor.
+// it supplied one, else the standard HTTP declaration derived from the request
+// itself. Every call declares an identity; a transport that wants a more
+// specific one supplies callFor.
 func (rt *roundTripper) call(req *http.Request) chain.Operation {
 	var op chain.Operation
 	if rt.callFor != nil {
 		op = rt.callFor(req)
 	} else {
-		op = chain.Operation{
-			Request: chain.Request{Action: req.Method + " " + req.URL.Path},
-			Observe: chain.Observe{
-				Metric: chain.Metric{
-					Name:  "http.client",
-					Attrs: []attribute.KeyValue{attribute.String("http.request.method", req.Method)},
-				},
-				Span: chain.Span{Attrs: []attribute.KeyValue{
-					attribute.String("http.request.method", req.Method),
-					attribute.String("url.full", req.URL.String()),
-				}},
-				Log: chain.Log{
-					QuietSuccess: true,
-					Fields: []log.Field{
-						log.String("http.request.method", req.Method),
-						log.String("url.full", req.URL.String()),
-					},
-				},
-			},
+		path := ""
+		if req.URL != nil {
+			path = req.URL.Path
 		}
+		op = chain.HTTPOp(req.Context(), rt.prop, req.Method, path)
 	}
 	if op.Service == "" {
 		op.Service = rt.service
@@ -131,11 +116,16 @@ func (rt *roundTripper) RoundTrip(req *http.Request) (*http.Response, error) {
 	// Run is the shared "drive one operation through the executor" body; the
 	// closure supplies only what is HTTP-specific.
 	return chain.Run(req.Context(), rt.exec, rt.call(req), func(ctx context.Context, peer chain.Peer) (*http.Response, error) {
-		// A shallow copy carrying the attempt's context: the transport must run
-		// under the deadline exec derived for this attempt, and a retry derives a
-		// fresh one. Nothing here mutates the headers, so they need no copy of
-		// their own — only the context changes, and only the body is replaced.
-		attempt := req.WithContext(ctx)
+		// A copy carrying the attempt's context and, when the round picked a
+		// peer, its address: the transport must run under the deadline exec
+		// derived for this attempt, and a retry reuses the original request and
+		// may land on another peer. Clone (not WithContext/WithURL) so the
+		// rewritten *url.URL belongs to this attempt alone.
+		attempt := req.Clone(ctx)
+		if peer.Addr != "" {
+			attempt.URL.Host = peer.Addr
+			attempt.Host = peer.Addr
+		}
 		// Rewind the body for each attempt so retries send the full payload;
 		// requests without a rewindable body simply run once (the executor's
 		// retry loop stops on the first success).

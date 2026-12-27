@@ -87,13 +87,13 @@ func init() {
 	// Seed a writable policy file from the checked-in fixture, then contribute
 	// the adapter + watcher the config names ("file"/"local") as ordinary beans.
 	// The starter's Module injects them by name, so there is no global registry.
-	// Registration lives in init (not main) so it is part of the package wiring
-	// rather than a runtime side effect.
+	// Registration lives in init so it is part of the package wiring rather than
+	// a runtime side effect.
 	seedPolicy()
 	gs.Provide(func() persist.Adapter { return fileadapter.NewAdapter(policyPath) }).
-		Name("file").As[persist.Adapter]()
+		Name("file")
 	gs.Provide(func() persist.Watcher { return watcher }).
-		Name("local").As[persist.Watcher]()
+		Name("local")
 
 }
 

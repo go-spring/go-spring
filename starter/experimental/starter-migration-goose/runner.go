@@ -96,9 +96,6 @@ func (r *Runner) resolveDB(name string, cfg Config) (*gormcore.DB, error) {
 // migrateOne bridges the gorm connection to goose and applies every pending
 // migration in cfg.Dir, forward-only.
 func migrateOne(ctx context.Context, db *gormcore.DB, cfg Config) error {
-	if cfg.Dir == "" {
-		return errutil.Explain(nil, "dir is required (directory of V<version>__<name>.sql files)")
-	}
 	if _, err := os.Stat(cfg.Dir); err != nil {
 		return errutil.Explain(err, "migration dir %q", cfg.Dir)
 	}

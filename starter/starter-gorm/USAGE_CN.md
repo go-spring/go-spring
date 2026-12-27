@@ -197,7 +197,7 @@ gs.Run()
   ├─ 每个实例 <name>:
   │    ├─ Driver.CreateClient(按 ${driver} 选 bean；默认 DefaultDriver):
   │    │    build(ctx, c)   方言构造 DSN/dialector;处理 TLS、服务发现、service label;
-  │    │                     gormcore.Open: gorm.Open → ApplyPool(连接池旋钮)
+  │    │                     gormcore.Open: gorm.Open → applyPoolSQL(连接池旋钮)
   │    │                     → observe 插件 → 治理:构建 resilience executor
   │    │                     → ApplyCallbacks 替换六个 gorm processor
   │    ├─ ping 时启动探测:gormcore.StartupPing(HealthCheck → Ping,受 ping-timeout 约束)—— 在装配完成之后

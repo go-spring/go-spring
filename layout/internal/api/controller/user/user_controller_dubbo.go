@@ -22,7 +22,7 @@ type DubboUserController struct {
 // RegisterUser converts a triple RegisterUserReq into a DTO, delegates to the
 // application service, and maps the result back to a triple UserResp.
 func (c *DubboUserController) RegisterUser(ctx context.Context, req *triple.RegisterUserReq) (*triple.UserResp, error) {
-	u, err := c.UserService.RegisterUser(converter.FromDubboRegisterUserReq(req))
+	u, err := c.UserService.RegisterUser(ctx, converter.FromDubboRegisterUserReq(req))
 	if err != nil {
 		return &triple.UserResp{Code: 1, Message: err.Error()}, nil
 	}

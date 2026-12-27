@@ -26,7 +26,6 @@ import (
 	"os"
 	"time"
 
-	"github.com/gomodule/redigo/redis"
 	"go-spring.org/cloud/governance/dataplane/outbound/chain"
 	gredis "go-spring.org/cloud/redis"
 	"go-spring.org/cloud/smoke"
@@ -48,15 +47,14 @@ func runTest(ctx context.Context, ts *struct {
 	Service *Service `autowire:""`
 }) {
 	c := ts.Service.Redis
-	defer c.Close()
 	call := func() error {
-		_, err := redis.Int(c.NewCommand("INCR", "gov-counter").Result(ctx))
+		_, err := c.Incr(ctx, "gov-counter").Result()
 		return err
 	}
 	// slowCall blocks server-side for half a second, long enough to exceed the
 	// hot-reloaded timeout rule, and honors ctx through the governed read path.
 	slowCall := func() error {
-		_, err := c.NewCommand("BLPOP", "gov-missing", 0.5).Result(ctx)
+		_, err := c.BLPop(ctx, 0.5, "gov-missing").Result()
 		return err
 	}
 

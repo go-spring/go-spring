@@ -30,9 +30,10 @@
 //     belongs to the framework, exactly like an HTTP server; this package does
 //     not model it.
 //
-// There is deliberately no driver/factory seam: a broker starter builds a
-// [Publisher] per configured outbound instance and a consumer server per
-// configured inbound instance, and the two directions are independent.
+// Brokers are wired by their starters, not here: each broker starter owns its
+// own client-construction seam and builds a [Publisher] per configured outbound
+// instance and a consumer server per configured inbound instance; the two
+// directions are independent.
 //
 // Observability rides the envelope: because Headers is a plain map[string]string
 // it doubles as a W3C trace-context carrier, so trace context is injected on

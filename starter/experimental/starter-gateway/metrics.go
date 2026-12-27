@@ -169,10 +169,6 @@ func (t *RouteTable) instrument(id string, next http.Handler) http.Handler {
 	})
 }
 
-// reloadError counts one failed route compile. The route's previous compiled
-// version, if any, stays in service, so this is the only signal that a config
-// edit did not take effect.
-
 // newGatewayHealth reports the gateway as a health.Indicator. It stays UP once
 // warmup has validated the initial routes; a route whose compile failed after
 // startup, or whose lb:// upstream currently has zero live instances, is a

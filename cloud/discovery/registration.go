@@ -27,7 +27,7 @@ import "context"
 // Instance is the process advertisement every registry publishes: one
 // physical instance of a named service. It is the write-side mirror of
 // the discovery read side's endpoint — the registration Server fills it from
-// the global ${spring.discovery} identity block, so every backend registers the
+// the global ${spring.registration} identity block, so every backend registers the
 // SAME instance content (a multi-registry setup is one publication fanned out to
 // several centers, not several publications).
 //

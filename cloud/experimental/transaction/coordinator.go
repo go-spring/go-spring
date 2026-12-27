@@ -46,8 +46,8 @@ type SagaCoordinator struct {
 	// production.
 	Store Store
 
-	// Prop is the process traffic convention used to stamp the operation each
-	// step runs under, so a fault rule can target match.traffic.exact.
+	// Prop is the process traffic convention used to stamp the traffic class on
+	// the operation each step runs under.
 	Prop traffic.Propagator
 
 	// Metrics records the saga's terminal outcome; nil disables the metric.
@@ -60,12 +60,9 @@ var _ Coordinator = (*SagaCoordinator)(nil)
 // OTel-backed metrics observer and go-spring's standard traffic binding. With
 // no Store it keeps no durable log, which is a valid transparent setup for
 // tests and development.
-func NewCoordinator() (*SagaCoordinator, error) {
-	metrics, err := NewMetricsOTelObserver()
-	if err != nil {
-		return nil, err
-	}
-	return &SagaCoordinator{Prop: traffic.NewDefaultPropagator(traffic.DefaultBinding()), Metrics: metrics}, nil
+func NewCoordinator() *SagaCoordinator {
+	metrics, _ := NewMetricsOTelObserver()
+	return &SagaCoordinator{Prop: traffic.NewDefaultPropagator(traffic.DefaultBinding()), Metrics: metrics}
 }
 
 // completedStep records a step that succeeded, so compensation can replay it in
@@ -217,7 +214,7 @@ func (c *SagaCoordinator) runPhase(ctx context.Context, sagaID string, step Step
 	ctx, end := BeginSagaSpan(ctx, sagaID, step.Name, phase)
 
 	var result any
-	err := runWithPolicy(ctx, c.Prop, step.Retry, step.Name, func(ctx context.Context, _ *chain.Round) error {
+	err := runWithPolicy(ctx, c.Prop, step.Retry, step.Name, func(ctx context.Context) error {
 		var e error
 		result, e = fn(ctx)
 		return e
@@ -236,6 +233,10 @@ func (c *SagaCoordinator) runPhase(ctx context.Context, sagaID string, step Step
 func (c *SagaCoordinator) persistRunning(ctx context.Context, s Saga, completed []completedStep, inProgress string) {
 	if c.Store == nil {
 		return
+	}
+	if len(completed) == 0 && inProgress != "" && s.Method == "" {
+		log.Warn(ctx, log.TagAppDef, "transaction: saga has no Method; recovery will skip it",
+			log.String("saga", s.ID))
 	}
 	_ = c.Store.Save(ctx, c.newLog(s, StatusRunning, completed, inProgress))
 }
@@ -294,11 +295,9 @@ func (c *SagaCoordinator) newLog(s Saga, status Status, completed []completedSte
 // reuses [resilience.TimeoutRetry] so Saga step retries and outbound resilience share
 // one knob set instead of duplicating retry logic here; the step's node becomes the
 // executor's policy retry node.
-func runWithPolicy(ctx context.Context, prop traffic.Propagator, p Retry, resource string, fn chain.RoundFunc) error {
+func runWithPolicy(ctx context.Context, prop traffic.Propagator, p Retry, resource string, fn func(context.Context) error) error {
 	if p.IsZero() {
-		// No chain runs the step, so no loop opens a round: open a bare one so the
-		// fn still runs IN a round, as its signature promises.
-		return fn(ctx, new(chain.Recorder).NewRound())
+		return fn(ctx)
 	}
 	factories, err := ratelimit.NewFactory([]ratelimit.Provider{ratelimit.NewLocalProvider()})
 	if err != nil {
@@ -321,5 +320,14 @@ func runWithPolicy(ctx context.Context, prop traffic.Propagator, p Retry, resour
 	exec := mgr.Wrap(resource, nil, resilience.TimeoutRetry{})
 	op := chain.NewOperation(ctx, prop)
 	op.Service = resource
-	return exec.Execute(ctx, op, new(chain.Recorder), fn)
+	// Declaring a non-zero Retry on the step is the caller's statement that the
+	// step may be repeated, so every business error is retry-eligible unless the
+	// error itself opts out with Retryable() == false.
+	_, err = chain.Run(ctx, exec, op, func(ctx context.Context, _ chain.Peer) (struct{}, error) {
+		return struct{}{}, fn(ctx)
+	}, chain.RetryOn(func(err error) bool {
+		var r resilience.Retryable
+		return !errors.As(err, &r) || r.Retryable()
+	}))
+	return err
 }

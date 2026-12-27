@@ -16,8 +16,10 @@
 
 // Package patchutil provides [PatchValue], an unsafe helper that clears the
 // internal read-only flags on a reflect.Value so an unexported struct field
-// can be assigned. It is version-dependent and intended only for controlled
-// internal tooling, never production code.
+// can be assigned. The container uses it to wire unexported fields that carry
+// autowire/inject/value tags or are embedded structs — supported, but
+// exporting the field is recommended. It relies on reflect.Value's internal
+// layout and is therefore version-dependent.
 package patchutil
 
 import (
@@ -39,8 +41,6 @@ const (
 // WARNING:
 //   - This function relies on unsafe access to reflect.Value's internal 'flag' field.
 //   - It is highly version-dependent and may break in future Go releases.
-//   - Using this in production code is unsafe and may cause undefined behavior.
-//   - Only use this in controlled internal tools where performance or testing requires it.
 func PatchValue(v reflect.Value) reflect.Value {
 	rv := reflect.ValueOf(&v)
 	flag := rv.Elem().FieldByName("flag")

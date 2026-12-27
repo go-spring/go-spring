@@ -52,6 +52,7 @@ func init() {
 		}
 		for name, c := range claimed {
 			r.Provide(NewPublisher,
+				gs.IndexArg(0, gs.ContextArg()),
 				gs.IndexArg(1, gs.ValueArg(name)),
 				gs.IndexArg(2, gs.ValueArg(c)),
 				gs.IndexArg(3, gs.TagArg(c.Driver)),
@@ -63,7 +64,7 @@ func init() {
 			// name.
 			if c.Health {
 				r.Provide(func(pub *Publisher) *health.Indicator {
-					return newHealth(name, pub)
+					return &health.Indicator{Name: "kafka-producer:" + name, Probe: pub.Ping}
 				}, gs.TagArg(name)).Name("kafka-producer:" + name)
 			}
 		}

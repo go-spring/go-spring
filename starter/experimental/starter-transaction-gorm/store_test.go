@@ -125,12 +125,9 @@ func TestGormStore_EndToEndExecuteThenRecover(t *testing.T) {
 
 	// A live execution that fails on its last step: the coordinator compensates
 	// and keeps a terminal Compensated log.
-	coord, err := transaction.NewCoordinator()
-	if err == nil {
-		coord.Store = store
-	}
-	assert.That(t, err).Nil()
-	_, err = coord.Execute(ctx, transaction.Saga{
+	coord := transaction.NewCoordinator()
+	coord.Store = store
+	_, err := coord.Execute(ctx, transaction.Saga{
 		ID:     "live",
 		Method: "Svc.Do",
 		Steps: []transaction.Step{
@@ -159,11 +156,8 @@ func TestGormStore_EndToEndExecuteThenRecover(t *testing.T) {
 	// A fresh coordinator over the same durable store recovers it: backward
 	// recovery compensates the in-flight b first, then the completed a.
 	var order []string
-	coord2, err := transaction.NewCoordinator()
-	if err == nil {
-		coord2.Store = store
-	}
-	assert.That(t, err).Nil()
+	coord2 := transaction.NewCoordinator()
+	coord2.Store = store
 	res, err := coord2.Recover(ctx, transaction.Saga{
 		ID:     "crashed",
 		Method: "Svc.Do",
@@ -201,11 +195,8 @@ func TestGormStore_TCCRecover(t *testing.T) {
 	})).Nil()
 
 	var confirmed []string
-	coord, err := tcc.NewCoordinator()
-	if err == nil {
-		coord.Store = store
-	}
-	assert.That(t, err).Nil()
+	coord := tcc.NewCoordinator()
+	coord.Store = store
 	res, err := coord.Recover(ctx, tcc.Transaction{
 		ID:     "tx",
 		Method: "Svc.Place",

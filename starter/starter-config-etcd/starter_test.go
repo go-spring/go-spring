@@ -23,7 +23,9 @@ import (
 	"time"
 
 	"go-spring.org/cloud/actuator/refresh"
+	StarterEtcd "go-spring.org/starter-etcd"
 	"go-spring.org/stdlib/errutil"
+	"go-spring.org/stdlib/flatten"
 	"go-spring.org/stdlib/testing/assert"
 	pb "go.etcd.io/etcd/api/v3/etcdserverpb"
 	mvccpb "go.etcd.io/etcd/api/v3/mvccpb"
@@ -32,46 +34,86 @@ import (
 
 func TestParseSource(t *testing.T) {
 	// Full form: every query knob spelled out.
-	cs, err := parseSource("127.0.0.1:2379/config/app.yaml?format=yaml&username=u&password=p&dialTimeout=2s")
+	cs, err := parseSource("127.0.0.1:2379/config/app.yaml?format=yaml&username=u&password=p&dialTimeout=2s", nil)
 	assert.That(t, err).Nil()
-	assert.That(t, cs.endpoint).Equal("127.0.0.1:2379")
+	assert.That(t, cs.Endpoints).Equal([]string{"127.0.0.1:2379"})
 	assert.That(t, cs.key).Equal("config/app.yaml")
-	assert.That(t, cs.username).Equal("u")
-	assert.That(t, cs.password).Equal("p")
+	assert.That(t, cs.Username).Equal("u")
+	assert.That(t, cs.Password).Equal("p")
 	assert.That(t, cs.format).Equal("yaml")
-	assert.That(t, cs.dialTimeout).Equal(2 * time.Second)
+	assert.That(t, cs.DialTimeout).Equal(2 * time.Second)
 
 	// Defaults: format inferred from the key extension, 5s dial timeout.
-	cs, err = parseSource("127.0.0.1:2379/config/app.json")
+	cs, err = parseSource("127.0.0.1:2379/config/app.json", nil)
 	assert.That(t, err).Nil()
 	assert.That(t, cs.format).Equal("json")
-	assert.That(t, cs.dialTimeout).Equal(5 * time.Second)
+	assert.That(t, cs.DialTimeout).Equal(5 * time.Second)
 
 	// No extension falls back to properties.
-	cs, err = parseSource("127.0.0.1:2379/config/app")
+	cs, err = parseSource("127.0.0.1:2379/config/app", nil)
 	assert.That(t, err).Nil()
 	assert.That(t, cs.format).Equal("properties")
 
 	// Missing server or key fails loudly.
-	_, err = parseSource("onlykey")
+	_, err = parseSource("onlykey", nil)
 	assert.That(t, err).NotNil()
-	_, err = parseSource("127.0.0.1:2379")
+	_, err = parseSource("127.0.0.1:2379", nil)
 	assert.That(t, err).NotNil()
 
 	// An invalid dialTimeout is rejected instead of silently coerced.
-	_, err = parseSource("127.0.0.1:2379/config/app?dialTimeout=not-a-duration")
+	_, err = parseSource("127.0.0.1:2379/config/app?dialTimeout=not-a-duration", nil)
 	assert.That(t, err).NotNil()
+}
+
+func TestParseSourceSettings(t *testing.T) {
+	props := flatten.NewProperties(map[string]string{
+		"spring.config.etcd.endpoints":                "10.0.0.1:2379,10.0.0.2:2379",
+		"spring.config.etcd.username":                 "u-settings",
+		"spring.config.etcd.password":                 "p-settings",
+		"spring.config.etcd.dial-timeout":             "8s",
+		"spring.config.etcd.tls.enabled":              "true",
+		"spring.config.etcd.tls.cert-file":            "/certs/client.crt",
+		"spring.config.etcd.tls.key-file":             "/certs/client.key",
+		"spring.config.etcd.tls.ca-file":              "/certs/ca.crt",
+		"spring.config.etcd.tls.server-name":          "etcd.internal",
+		"spring.config.etcd.tls.insecure-skip-verify": "true",
+		"spring.config.etcd.ping":                     "true",
+		"spring.config.etcd.ping-timeout":             "700ms",
+	})
+	cs, err := parseSource("config/app.yaml?username=u-override&dialTimeout=2s&format=yaml&retryMs=10", props)
+	assert.That(t, err).Nil()
+	assert.That(t, cs.Endpoints).Equal([]string{"10.0.0.1:2379", "10.0.0.2:2379"})
+	assert.That(t, cs.Username).Equal("u-override")
+	assert.That(t, cs.Password).Equal("p-settings")
+	assert.That(t, cs.DialTimeout).Equal(2 * time.Second)
+	assert.That(t, cs.TLS.Enabled).True()
+	assert.That(t, cs.TLS.CertFile).Equal("/certs/client.crt")
+	assert.That(t, cs.TLS.KeyFile).Equal("/certs/client.key")
+	assert.That(t, cs.TLS.CAFile).Equal("/certs/ca.crt")
+	assert.That(t, cs.TLS.ServerName).Equal("etcd.internal")
+	assert.That(t, cs.TLS.InsecureSkipVerify).True()
+	assert.That(t, cs.Ping).True()
+	assert.That(t, cs.PingTimeout).Equal(700 * time.Millisecond)
+	assert.That(t, cs.key).Equal("config/app.yaml")
+	assert.That(t, cs.format).Equal("yaml")
+	assert.That(t, cs.retryMs).Equal(10)
+
+	// A partial settings block fails at bind time.
+	partial := flatten.NewProperties(map[string]string{"spring.config.etcd.tls.enabled": "true"})
+	_, err = parseSource("config/app.yaml", partial)
+	assert.Error(t, err).Matches("bind etcd settings")
+
 }
 
 func TestClientKey(t *testing.T) {
 	// The cache key separates clients only by credentials-bearing fields:
 	// two sources differing in key or format share one client.
-	cs := configSource{endpoint: "h:2379", username: "u", password: "p", key: "a", format: "yaml"}
-	same, _ := parseSource("h:2379/a?format=yaml&username=u&password=p")
+	cs := configSource{Settings: StarterEtcd.Settings{Endpoints: []string{"h:2379"}, Username: "u", Password: "p", DialTimeout: 5 * time.Second}, key: "a", format: "yaml"}
+	same, _ := parseSource("h:2379/a?format=yaml&username=u&password=p", nil)
 	assert.That(t, clientKey(cs)).Equal(clientKey(same))
 	same.key, same.format = "b", "properties"
 	assert.That(t, clientKey(cs)).Equal(clientKey(same))
-	other, _ := parseSource("h:2379/a?username=u2")
+	other, _ := parseSource("h:2379/a?username=u2", nil)
 	assert.That(t, clientKey(cs)).NotEqual(clientKey(other))
 }
 
@@ -93,7 +135,7 @@ func TestLifecycleRearmAndClose(t *testing.T) {
 	// A registration after Close runs on the minted generation. clientv3.New
 	// is lazy and dials with retry backoff, so registering against an
 	// unreachable endpoint spawns a watcher that harmlessly keeps retrying.
-	cs := configSource{endpoint: "127.0.0.1:1", key: "k", dialTimeout: time.Second}
+	cs := configSource{Settings: StarterEtcd.Settings{Endpoints: []string{"127.0.0.1:1"}, DialTimeout: time.Second}, key: "k"}
 	cli, err := c.clientFor(context.Background(), cs)
 	assert.That(t, err).Nil()
 	c.watch.registerWatch(cli, cs, false, 0)
@@ -111,7 +153,7 @@ func TestClientForCacheAndClose(t *testing.T) {
 	// clientv3.New is lazy: it succeeds instantly against an unreachable
 	// endpoint, so no live etcd is needed here.
 	c := newEtcdCtrl()
-	cs := configSource{endpoint: "127.0.0.1:1", key: "k", dialTimeout: time.Second}
+	cs := configSource{Settings: StarterEtcd.Settings{Endpoints: []string{"127.0.0.1:1"}, DialTimeout: time.Second}, key: "k"}
 
 	cli1, err := c.clientFor(context.Background(), cs)
 	assert.That(t, err).Nil()
@@ -138,9 +180,9 @@ func TestLoadRejectsBadSources(t *testing.T) {
 	// Malformed URL, missing host, missing key, bad dialTimeout: each fails
 	// before any client is built, regardless of optional.
 	for _, src := range []string{"%zz", "127.0.0.1:2379", "127.0.0.1:2379/k?dialTimeout=bogus"} {
-		_, err := c.Load(context.Background(), false, src)
+		_, err := c.Load(context.Background(), false, src, nil)
 		assert.That(t, err).NotNil()
-		_, err = c.Load(context.Background(), true, src)
+		_, err = c.Load(context.Background(), true, src, nil)
 		assert.That(t, err).NotNil()
 	}
 	assert.That(t, len(c.clients)).Equal(0)
@@ -152,10 +194,10 @@ func TestLoadGetFailure(t *testing.T) {
 
 	// Nothing listens on 127.0.0.1:1: the client is built lazily, but the Get
 	// fails. Required -> error; optional -> skipped without error.
-	_, err := c.Load(context.Background(), false, "127.0.0.1:1/k?dialTimeout=100ms")
+	_, err := c.Load(context.Background(), false, "127.0.0.1:1/k?dialTimeout=100ms", nil)
 	assert.That(t, err).NotNil()
 
-	m, err := c.Load(context.Background(), true, "127.0.0.1:1/k2?dialTimeout=100ms")
+	m, err := c.Load(context.Background(), true, "127.0.0.1:1/k2?dialTimeout=100ms", nil)
 	assert.That(t, err).Nil()
 	assert.That(t, m).Nil()
 }
@@ -164,7 +206,7 @@ func TestRegisterWatcherDedup(t *testing.T) {
 	c := newEtcdCtrl()
 	defer c.Close()
 
-	cs, err := parseSource("127.0.0.1:1/k?dialTimeout=100ms")
+	cs, err := parseSource("127.0.0.1:1/k?dialTimeout=100ms", nil)
 	assert.That(t, err).Nil()
 	cli, err := c.clientFor(context.Background(), cs)
 	assert.That(t, err).Nil()
@@ -264,7 +306,7 @@ func (f *fakeEtcd) delivered() int {
 // newCtrlWithFake pre-seeds the controller's client cache for source so
 // clientFor returns the fake without any network.
 func newCtrlWithFake(source string, fake etcdClient) (*etcdCtrl, error) {
-	cs, err := parseSource(source)
+	cs, err := parseSource(source, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -287,7 +329,7 @@ func TestLoadPropertiesFromClient(t *testing.T) {
 	assert.That(t, err).Nil()
 	defer c.Close()
 
-	m, err := c.Load(context.Background(), false, "127.0.0.1:2379/app.properties")
+	m, err := c.Load(context.Background(), false, "127.0.0.1:2379/app.properties", nil)
 	assert.That(t, err).Nil()
 	assert.That(t, m["greeting"]).Equal("hello")
 	assert.That(t, m["num"]).Equal("42")
@@ -299,7 +341,7 @@ func TestLoadOptionalSkipsOnGetFailureAndEmptyKey(t *testing.T) {
 	c, err := newCtrlWithFake("127.0.0.1:2379/app.properties", fail)
 	assert.That(t, err).Nil()
 	defer c.Close()
-	m, err := c.Load(context.Background(), true, "127.0.0.1:2379/app.properties")
+	m, err := c.Load(context.Background(), true, "127.0.0.1:2379/app.properties", nil)
 	assert.That(t, err).Nil()
 	assert.That(t, len(m)).Equal(0)
 
@@ -307,7 +349,7 @@ func TestLoadOptionalSkipsOnGetFailureAndEmptyKey(t *testing.T) {
 	c2, err := newCtrlWithFake("127.0.0.1:2379/app.properties", empty)
 	assert.That(t, err).Nil()
 	defer c2.Close()
-	m, err = c2.Load(context.Background(), true, "127.0.0.1:2379/app.properties")
+	m, err = c2.Load(context.Background(), true, "127.0.0.1:2379/app.properties", nil)
 	assert.That(t, err).Nil()
 	assert.That(t, len(m)).Equal(0)
 }
@@ -327,7 +369,7 @@ func TestWatchLoopConsumesEvents(t *testing.T) {
 		})
 	c, err := newCtrlWithFake("127.0.0.1:2379/app.properties", fake)
 	assert.That(t, err).Nil()
-	_, err = c.Load(context.Background(), false, "127.0.0.1:2379/app.properties")
+	_, err = c.Load(context.Background(), false, "127.0.0.1:2379/app.properties", nil)
 	assert.That(t, err).Nil()
 	defer c.Close()
 
@@ -348,7 +390,7 @@ func TestLoadRecordsRefreshReport(t *testing.T) {
 	assert.That(t, err).Nil()
 	defer c.Close()
 
-	m, err := c.Load(context.Background(), false, src)
+	m, err := c.Load(context.Background(), false, src, nil)
 	assert.That(t, err).Nil()
 
 	reps := c.Reports()
@@ -360,7 +402,7 @@ func TestLoadRecordsRefreshReport(t *testing.T) {
 	assert.That(t, r.State).Equal(refresh.StateReady)
 
 	// A malformed source is recorded as failed.
-	_, err = c.Load(context.Background(), false, "%zz")
+	_, err = c.Load(context.Background(), false, "%zz", nil)
 	assert.That(t, err).NotNil()
 	reps = c.Reports()
 	assert.That(t, len(reps)).Equal(2)

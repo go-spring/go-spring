@@ -20,7 +20,7 @@
 
 **排查方向**:对比包与不包 httpx transport 时 breaker 的 success/failure 计数(RoundTripper 的返回值 + 5xx 判定)。
 
-**⚠ 现状待重新确认(2026-10-06)**:当年的 `cloud/governance/dataplane/outbound/resilience/roundtripper.go` **已不存在**,机制演进为 `cloud/governance/dataplane/outbound/resilience/adapter_http.go` 的 `NewRoundTripper(base, exec, service, nil)`(现在 gateway 等在用)。**这条缺陷是否仍在,只能真跑 `example-load` 才能判定**——本轮整理时未跑。
+**⚠ 现状待重新确认(2026-10-06)**:当年的 `cloud/governance/dataplane/outbound/resilience/roundtripper.go` **已不存在**,机制演进为 `cloud/governance/dataplane/outbound/resilience/adapter_http.go` 的 `NewRoundTripper(base, exec, service, prop, nil)`(现在 gateway 等在用)。**这条缺陷是否仍在,只能真跑 `example-load` 才能判定**——本轮整理时未跑。
 
 ### 1.2 失败路径双层记日志：深层先记一次、最外层再记一次（已知，暂时接受现状）（2026-12-25）
 
@@ -156,6 +156,14 @@
 ---
 
 ## 三、其它已知失败与受阻项
+
+### HTTP/RPC 族未接入站治理（F-R31-1、F-R05-3，2026-12-27 暂缓）
+
+12-08（`9a2d45f12`）删掉 gin/echo 的入站适配器后没有替代，限流/隔离/故障注入的入站规则对 HTTP/RPC 服务不生效，目前只有六个消息消费者（kafka、mqtt、nats、pulsar、rabbitmq、rocketmq）通过 `Inbound.Run` 在用。`cloud/governance/dataplane/inbound/inbound.go` 的 `Before`/`After` 拆分形、`render.go`、`observe` 缺 HTTP op 构造器，以及 `starter/starter-http/server/server_policy.go`（12-08 后零调用）都留着，配套的 `admission/README.md` 已改成实话（只有消息消费者在驱动准入，没有 HTTP/RPC starter 接线）。
+
+- **当前决定（2026-12-27）**：先不做，恢复、不删，等入站设计定了再回来接适配器。
+- **做时的最小形状**：`Inbound.Run` 的 `fn` 改成 `func(ctx, *Observation) error`，拆分的 `Before`/`After` 形就可以去掉；`observe` 补 `HTTPServerOp`；HTTP 适配器做成内核里一份共享的 `func(in *Inbound, prop, next http.Handler) http.Handler`，不按 net/http 族各写一份；接一个族并补一个示例。详见 `cloud/governance/dataplane/inbound/admission/README.md`。
+- **触发条件**：入站治理设计明确，或需要给 HTTP/RPC 服务上限流/隔离/故障注入规则时。
 
 ### 可观测门禁 `scripts/check-observability.sh` 历史漂移(2026-12-17 登记)
 

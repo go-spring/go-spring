@@ -14,8 +14,8 @@
  * limitations under the License.
  */
 
-// Package batch defines a framework-agnostic, zero-dependency abstraction for
-// batch processing and short-lived tasks — the Go-idiomatic equivalent of
+// Package batch defines the batch-processing abstraction for short-lived tasks
+// — the Go-idiomatic equivalent of
 // Spring Batch and Spring Cloud Task.
 //
 // It answers one question for bulk work (reconciliation, import/export, data

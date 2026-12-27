@@ -28,9 +28,10 @@
 // lockstep, because a process published to some centers but not others would
 // split consumers' view.
 //
-// [Instance] mirrors the read side's endpoint rather than sharing its type.
-// The two planes keep separate vocabularies, synced at the backend starters;
-// this is a deliberate boundary, not an unfinished unification.
+// [go-spring.org/cloud/discovery.Instance] mirrors the read side's endpoint
+// rather than sharing its type. The two planes keep separate vocabularies,
+// synced at the backend starters; this is a deliberate boundary, not an
+// unfinished unification.
 //
 // See README.md for the placement rationale.
 package registration

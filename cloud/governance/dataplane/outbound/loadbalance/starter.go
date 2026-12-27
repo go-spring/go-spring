@@ -48,7 +48,7 @@ func init() {
 	// The OTel-backed [Observer] is the process default; an application that
 	// contributes its own Observer bean takes precedence (OnMissingBean), so the
 	// layer's observability can be adapted without touching the manager.
-	gs.Provide(NewOTelObserver).Condition(gs.OnMissingBean[Observer]()).Caller(1)
+	gs.Provide(NewOTelObserver).Condition(gs.OnMissingBean[Observer]())
 	// The manager's static configuration is bound once, under its own prefix —
 	// never from the pushed selection document. The selection root consumes
 	// spring.governance.client.loadbalance; these are operational switches.

@@ -2,7 +2,7 @@
 
 [English](README.md) | [中文](README_CN.md)
 
-最简单的形态：一个配置实例、一个 `Server` bean、两条路由。starter 拥有监听器；bean 把路由挂在拿到的引擎上。没有别的——没有第二个实例，除一个响应头外没有中间件，没有 TLS。
+最简单的形态：一个配置实例、一个 `Server` bean、两条路由。starter 拥有监听器；bean 用 NewInstance 建出引擎并在上面挂路由。没有别的——没有第二个实例，除一个响应头外没有中间件，没有 TLS。
 
 ## 验证
 

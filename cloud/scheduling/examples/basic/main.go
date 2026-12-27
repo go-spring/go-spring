@@ -44,12 +44,12 @@ var (
 // only worth it when the work carries state or dependencies (see reportWork);
 // passed as a bound method value; the trigger and options are cloud types
 // under their real names.
-func NewTickJob() (*scheduling.Job, error) {
+func NewTickJob() *scheduling.Job {
 	return scheduling.NewJob("tick", scheduling.FixedRate(200*time.Millisecond),
 		func(context.Context) error { tickCount.Add(1); return nil })
 }
 
-func NewDelayJob() (*scheduling.Job, error) {
+func NewDelayJob() *scheduling.Job {
 	return scheduling.NewJob("delay", scheduling.FixedDelay(200*time.Millisecond),
 		func(context.Context) error {
 			delayCount.Add(1)
@@ -64,13 +64,13 @@ func NewBeatJob() (*scheduling.Job, error) {
 		return nil, err
 	}
 	// cron every minute — wired but too slow to fire in the smoke window
-	return scheduling.NewJob("beat", tr, func(context.Context) error { return nil })
+	return scheduling.NewJob("beat", tr, func(context.Context) error { return nil }), nil
 }
 
 // The locked job's lock: the WithLock option takes the injected lock.Locker
 // bean directly — no adapter, no extra type to learn — alongside the other
 // job options. The TTL is the lease duration, auto-renewed while held.
-func NewLockedJob(lk lock.Locker) (*scheduling.Job, error) {
+func NewLockedJob(lk lock.Locker) *scheduling.Job {
 	return scheduling.NewJob("locked", scheduling.FixedRate(200*time.Millisecond),
 		func(context.Context) error { lockedCount.Add(1); return nil },
 		scheduling.WithLock(lk, "locked", 5*time.Second))
@@ -94,7 +94,7 @@ type reportWork struct {
 	limit int64
 }
 
-func NewReportJob(cfg ExampleConfig) (*scheduling.Job, error) {
+func NewReportJob(cfg ExampleConfig) *scheduling.Job {
 	w := &reportWork{limit: cfg.ReportLimit}
 	return scheduling.NewJob("report", scheduling.FixedRate(200*time.Millisecond), w.run,
 		scheduling.WithTimeout(100*time.Millisecond))

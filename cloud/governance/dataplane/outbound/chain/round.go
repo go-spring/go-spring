@@ -105,8 +105,8 @@ func (p Peer) Complete(ctx context.Context, err error) {
 // ErrorType/Error — when the attempt returns. Everything between the open and
 // the seal is written by the layer that owns it, into the round it is handed:
 // the addressing stage stamps the peer, the fault layer its fire, the fn its
-// produced signals. A round that never runs — a gate refusal — is appended
-// created and sealed in place — see [Round].
+// produced signals. A round that never runs — a gate refusal — is created and
+// sealed in place — see [Round].
 type Round struct {
 	// Start is when the round began — the moment it really began, after any
 	// backoff or admission wait. Its end is Start + [Round.Duration], derived
@@ -125,14 +125,15 @@ type Round struct {
 	Status string
 
 	// ErrorType names the class of this round's outcome, on [RoundErrorType]'s
-	// vocabulary: [ErrorTypeNone] on success; "timeout" (the round's own budget
-	// fired); "rate_limited" / "circuit_open" / "bulkhead_full" /
+	// vocabulary: [ErrorTypeNone] on success; "call_timeout" (the round's own
+	// budget fired); "rate_limited" / "circuit_open" / "bulkhead_full" /
 	// "retry_exceeded" / "no_endpoints" (a gate refused the round before the
-	// downstream was touched); "connect" (the dial was marked as failed);
+	// downstream was touched); "connect_failed" (the dial was marked as failed);
 	// "resource_exhausted" (one of OUR resources refused before sending);
-	// "canceled" (the caller walked away); "unknown" (no class the chain can
-	// prove — the protocol's own attribute carries the detail). It is total:
-	// every round has exactly one word.
+	// "io_timeout" (a transport read/write deadline); "context_canceled" (the
+	// caller walked away); "unknown" (no class the chain can prove — the
+	// protocol's own attribute carries the detail). It is total: every round
+	// has exactly one word.
 	//
 	// The name follows OTel's semantic convention for "the class of error the
 	// operation ended with" (`error.type`), because that is the question it
@@ -141,8 +142,9 @@ type Round struct {
 	// question `status` cannot answer, since it says only ok/error.
 	//
 	// The gate words double as the answer to "was it ever sent": a round whose
-	// ErrorType is one of them never reached the downstream, while a timeout,
-	// connect, canceled or unknown round did. Per-round by design: a gate can
+	// ErrorType is one of them never reached the downstream, while a
+	// call_timeout, io_timeout, connect_failed, context_canceled or unknown
+	// round did. Per-round by design: a gate can
 	// refuse one round and let the next through, and a timeout that fired on the
 	// first try says nothing about the second.
 	ErrorType ErrorType
@@ -310,7 +312,11 @@ func WithRound(ctx context.Context, rd *Round) context.Context {
 }
 
 // RoundFrom reads the round [WithRound] staged, reporting whether one was
-// staged at all.
+// staged at all. It serves code beneath fn that the chain cannot hand the
+// round to — a vendor connection pool or dial hook reading the peer or the
+// connection budget (e.g. gorm's endpoint routing, connpool's Acquire). fn
+// itself receives the round's [Peer] from [Run] and need not read the round
+// back from the context.
 func RoundFrom(ctx context.Context) (*Round, bool) {
 	rd, ok := ctx.Value(roundKey{}).(*Round)
 	return rd, ok

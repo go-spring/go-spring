@@ -41,12 +41,10 @@ import (
 // this interface (embed the head you are handed to inherit the methods you do
 // not care about) and return your layer wrapping it. The wrapper is held by the
 // client, so every batch that client creates carries it. The chain under the
-// layer keeps doing its job — the executor still protects every call.
-//
-// Release follows the chain protocol: every layer takes away its OWN resources
-// and hands the flag to the layer under it. A batch holds no resource of its
-// own beyond the driver statement, so every layer's Release is a pass-through —
-// the session is released by [Client.Close].
+// layer keeps doing its job — the executor still protects every call. The
+// chain is per-call and its layers hold no resources of their own, so it has
+// no Release; the session — the instance every batch bottoms out in — is
+// released by [Client.Close].
 type InnerBatch interface {
 	// Exec executes the batch synchronously.
 	Exec(ctx context.Context) error
@@ -56,9 +54,6 @@ type InnerBatch interface {
 	// MapExecCAS executes the batch as a light-weight transaction, scanning the
 	// first row into m.
 	MapExecCAS(ctx context.Context, m map[string]any) (bool, *gocql.Iter, error)
-	// Release releases the layer's own resources, then hands releaseRaw to the
-	// layer under it.
-	Release(releaseRaw bool) error
 }
 
 // Batch is the curated batch handle [Client.NewBatch] returns. It owns the
@@ -136,8 +131,7 @@ func (b *Batch) MapExecCAS(ctx context.Context, m map[string]any) (bool, *gocql.
 // RawBatch is the adapter layer at the tail of a batch's chain: it owns the
 // driver batch and executes each terminal call with the context the layers
 // above derived, staging that context on a shallow copy (gocql's session
-// methods carry no ctx). It holds no resource of its own — see [InnerBatch]
-// for why its Release is a pass-through.
+// methods carry no ctx). It holds no resource of its own.
 type RawBatch struct {
 	raw     *gocql.Batch
 	session *gocql.Session
@@ -147,10 +141,6 @@ type RawBatch struct {
 func NewRawBatch(session *gocql.Session, raw *gocql.Batch) *RawBatch {
 	return &RawBatch{raw: raw, session: session}
 }
-
-// Release is the protocol's pass-through: a batch holds no resource; the
-// session is released by [Client.Close].
-func (r *RawBatch) Release(bool) error { return nil }
 
 func (r *RawBatch) Exec(ctx context.Context) error {
 	return r.session.ExecuteBatch(r.raw.WithContext(ctx))
@@ -195,11 +185,6 @@ func (g *GuardBatch) op(ctx context.Context) chain.Operation {
 	o.Service = g.service
 	return o
 }
-
-// Release hands releaseRaw to the layer under it — the executor is shared by
-// every call of the client and closed with the session (see [Client.Close]), so
-// this layer has nothing of its own to take away.
-func (g *GuardBatch) Release(releaseRaw bool) error { return g.next.Release(releaseRaw) }
 
 func (g *GuardBatch) Exec(ctx context.Context) error {
 	_, err := chain.Run(ctx, g.exec, g.op(ctx),

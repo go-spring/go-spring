@@ -85,7 +85,9 @@ type ReadySignal interface {
 // after readiness — Stop is called on every server, including one whose Run
 // returned an error. Stop must therefore be safe even if Run never reached
 // serving. An error before readiness stops startup instead, and Stop is not
-// called.
+// called. A Server's cleanup belongs in Stop; do not also register a Destroy
+// hook — the container calls Stop on shutdown, so a Destroy hook would run a
+// second time after Stop (or without Run on a startup failure).
 //
 // Typical use cases include:
 //   - HTTP servers
@@ -124,18 +126,6 @@ type Server interface {
 // the container closed, so a global can flush what the drain produced).
 type PreStopper interface {
 	PreStop(ctx context.Context)
-}
-
-// ContextProvider is a wrapper that provides explicit access to the
-// application's root context. It allows users to inject the context into
-// their beans without ambiguity.
-//
-// This wrapper is necessary because:
-//   - It distinguishes the app's root context from other context.Context beans
-//   - It provides a clear, intentional injection point for context access
-//   - It ensures all components use the same unified context hierarchy
-type ContextProvider struct {
-	Context context.Context
 }
 
 // currentApp holds the application that the package-level RefreshProperties
@@ -208,7 +198,7 @@ type App struct {
 // NewApp creates a new App instance with an initialized root context.
 func NewApp() *App {
 	// nolint: staticcheck
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(log.RootFields())
 	return &App{
 		c:      gs_core.New(),
 		p:      gs_conf.NewAppConfig(),
@@ -259,7 +249,8 @@ func (app *App) Provide(objOrCtor any, args ...gs.Arg) *gs_bean.BeanDefinition {
 //     newer snapshot (without serialization, refresh A could read sources
 //     before refresh B, apply after B, and leave stale properties active
 //     until the next change)
-//   - All dynamic field updates are atomic
+//   - Each dynamic field is swapped atomically; separate fields are swapped
+//     one by one after every field validates
 //   - If validation fails, no partial updates are applied
 //
 // The refresh runs on the application's own context and is bounded by its
@@ -294,15 +285,15 @@ func (app *App) initLog(p flatten.Storage) error {
 	if !p.Exists(loggingKey) { // no logging
 		return nil
 	}
-	log.Debug(app.ctx, log.TagAppDef, "initializing logging system from configuration", nil)
+	log.Debug(app.ctx, log.TagAppDef, "initializing logging system from configuration")
 	s := flatten.NewPrefixedStorage(p, loggingKey+".")
 	return log.Refresh(s)
 }
 
 // Start initializes and launches the application.
 // The startup sequence is:
-//  1. Register the ContextProvider bean and install this app as the target of
-//     the package-level RefreshProperties facade
+//  1. Install this app as the target of the package-level RefreshProperties
+//     facade
 //  2. Refresh application properties from all sources
 //  3. Initialize logging system
 //  4. Refresh the IoC container with App as the graph root, wiring Rooter,
@@ -316,7 +307,6 @@ func (app *App) initLog(p flatten.Storage) error {
 func (app *App) Start() error {
 
 	currentApp.Store(app)
-	app.c.Provide(&ContextProvider{app.ctx})
 
 	// Load and refresh application properties
 	p, err := app.p.Refresh(app.ctx)

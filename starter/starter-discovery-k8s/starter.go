@@ -52,7 +52,7 @@ func init() {
 			if !c.Enabled {
 				continue
 			}
-			r.Provide(newBackendBean,
+			r.Provide(newBackendBean, gs.IndexArg(0, gs.ContextArg()),
 				gs.IndexArg(1, gs.ValueArg(c)),
 				gs.IndexArg(2, gs.ValueArg(name)),
 			).Name(name).
@@ -100,8 +100,8 @@ func (b *Backend) PreStop(ctx context.Context) {
 
 // newBackendBean builds the discovery backend for c. It runs at injection
 // time, so an invalid mode or an unreachable API server fails startup.
-func newBackendBean(ctx *gs.ContextProvider, c Config, name string, discFactory discovery.ObserverFactory) (*Backend, error) {
-	log.Debug(ctx.Context, starterTag, "creating k8s discovery backend", func() []log.Field {
+func newBackendBean(ctx context.Context, c Config, name string, discFactory discovery.ObserverFactory) (*Backend, error) {
+	log.Debug(ctx, starterTag, "creating k8s discovery backend", func() []log.Field {
 		return []log.Field{log.String("name", name), log.String("namespace", c.Namespace)}
 	})
 	d, obs, closeFn, err := newBackend(ctx, c, name, discFactory)

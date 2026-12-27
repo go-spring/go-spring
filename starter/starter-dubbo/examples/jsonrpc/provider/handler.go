@@ -18,27 +18,7 @@ package main
 
 import (
 	"context"
-
-	"dubbo.apache.org/dubbo-go/v3/server"
-	"go-spring.org/spring/gs"
-	StarterDubbo "go-spring.org/starter-dubbo"
-	greet "go-spring.org/starter-dubbo/examples/jsonrpc/idl"
 )
-
-func init() {
-	// The starter registers no service: the Server bean named after the entry registers the
-	// application's.
-	gs.Provide(func(asm *StarterDubbo.Assembly) StarterDubbo.Server { return &apiServer{asm: asm} }).Name("api")
-}
-
-// register owns the application services. server.WithInterface publishes the
-// provider into etcd under the Java-style dotted interface name; the JSON-RPC
-// HTTP path served on the wire is /<interface-name>, and the JSON-RPC "method"
-// field carries the method name, so cross-language consumers can hand-craft an
-// HTTP POST and invoke the service directly.
-func register(svr *server.Server) error {
-	return svr.Register(&GreetProvider{}, nil, server.WithInterface(greet.GreetServiceInterface))
-}
 
 // GreetProvider implements the JSON-RPC GreetService. As with the classic-Dubbo
 // sibling, dubbo-go reflects over exported methods and uses the method name

@@ -44,7 +44,7 @@ func init() {
 	// the bean for diagnostics.
 	gs.Module(gs.OnProperty("spring.milvus"), func(ctx context.Context, r gs.BeanProvider, p flatten.Storage) error {
 		return conf.BindEach(p, "${spring.milvus}", func(name string, c Config) error {
-			r.Provide(newClient,
+			r.Provide(newClient, gs.IndexArg(0, gs.ContextArg()),
 				gs.IndexArg(1, gs.ValueArg(c)),
 				// The runtime is the family's sole injection point: it hands
 				// out the resilience/fault/loadbalance authorities.
@@ -79,8 +79,8 @@ func init() {
 //
 // cp carries the application context gs injects into a constructor (a bare
 // context.Context is not an injectable bean).
-func newClient(cp *gs.ContextProvider, c Config, runtime *outbound.Runtime) (*Client, error) {
-	ctx := cp.Context
+func newClient(cp context.Context, c Config, runtime *outbound.Runtime) (*Client, error) {
+	ctx := cp
 	w, err := NewClient(ctx, c, runtime)
 	if err != nil {
 		return nil, err

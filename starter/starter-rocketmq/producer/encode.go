@@ -44,7 +44,7 @@ func injectTraceContext(ctx context.Context, msg *primitive.Message) {
 
 // msgCarrier adapts a primitive.Message to the OTel TextMapCarrier interface
 // so W3C context can be injected into the message user properties, mirroring
-// kafka-go's recordCarrier.
+// the kafka starter's common.RecordCarrier.
 type msgCarrier struct {
 	msg *primitive.Message
 }

@@ -15,7 +15,7 @@
 > This project is under continuous development, and its features and capabilities are being actively enhanced.
 
 `gs-http-gen` is an **IDL (Interface Definition Language)-based HTTP code generation tool**.
-It can generate **Go server-side code** and **client-side code in other languages** based on unified interface
+It can generate **Go server-side and client-side code** based on unified interface
 definitions. The server-side code includes:
 
 * Data models
@@ -43,7 +43,7 @@ helping teams reduce communication overhead and ensure interface consistency.
 
 ### ⚙️ Automatic Code Generation
 
-Generate Go server-side code and client code in other languages from IDL files:
+Generate Go server-side and client-side code from IDL files:
 
 * Data model structures
 * Parameter and data validation logic
@@ -69,7 +69,7 @@ Generate Go server-side code and client code in other languages from IDL files:
 ### 🌐 HTTP-Friendly
 
 * Automatic binding of HTTP request parameters (path, query, body)
-* Supports `form`, `json`, and `multipart-form` formats
+* Supports `form` and `json` formats
 * Native support for streaming RPC (SSE) interfaces
 
 ### 📝 Comments & Documentation

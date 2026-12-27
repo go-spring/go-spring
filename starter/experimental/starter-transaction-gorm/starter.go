@@ -25,9 +25,10 @@
 //
 // Either key registers the store; one store serves both models, keyed by
 // (mode, id). It autowires an existing *gormcore.DB — the wrapper bean every
-// gorm driver starter the application imports provides (mysql, postgres, ...) —
-// and AutoMigrates the transaction_logs table at construction, failing fast if
-// that is not possible.
+// gorm driver starter the application imports provides (mysql, postgres, ...);
+// with several gorm instances, set spring.transaction.gorm.db-ref to the bean
+// name (the spring.gorm entry name) to use — and AutoMigrates the
+// transaction_logs table at construction, failing fast if that is not possible.
 //
 // Because starter-transaction-saga and starter-transaction-tcc register their
 // in-memory default Store with gs.OnMissingBean, contributing this Store makes
@@ -53,9 +54,13 @@ func init() {
 	)
 	// Register the durable Store when either model selected gorm, exported under
 	// the transaction.Store interface so it satisfies OnMissingBean in both
-	// capability starters. The *gormcore.DB (second arg) is autowired from
-	// the container.
-	gs.Provide(newGormStore, gs.TagArg("${spring.transaction.gorm}"), gs.TagArg("")).
+	// capability starters. The *gormcore.DB (second arg) is autowired from the
+	// container: spring.transaction.gorm.db-ref names the bean when several
+	// exist, and an empty value falls back to the single *gormcore.DB.
+	gs.Provide(newGormStore,
+		gs.IndexArg(0, gs.TagArg("${spring.transaction.gorm}")),
+		gs.IndexArg(1, gs.TagArg("${spring.transaction.gorm.db-ref:=}")),
+	).
 		Name("transaction-gorm.store").
 		Condition(enabled).
 		As[transaction.Store]()
@@ -69,7 +74,7 @@ var enabled = gs.Or(
 	gs.OnProperty("spring.transaction.tcc.store").HavingValue("gorm"),
 )
 
-// newGormStore builds the durable store from the bound config and an autowired
+// newGormStore builds the durable store from the bound config and the selected
 // *gormcore.DB and returns it as the concrete [GormStore], creating the
 // transaction_logs table if absent (fail-fast on error).
 func newGormStore(_ gormConfig, db *gormcore.DB) (*GormStore, error) {

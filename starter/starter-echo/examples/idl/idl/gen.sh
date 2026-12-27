@@ -18,11 +18,13 @@ trap 'rm -f "${bin}"' EXIT
 rm -rf greet
 mkdir -p greet
 "${bin}" --server --output greet --go_package greet
+
+# The OpenAPI document derived from the same IDL, for clients and docs.
+"${bin}" --openapi --output .
+
 # The tool writes its output with the executable bit set; source is not,
 # and groups imports its own way; both are normalized before committing.
 chmod 644 greet/* openapi.json
 goimports -w greet/*.go
-# The OpenAPI document is generated from the same IDL, so routes, parameters
-# and validation rules in the docs cannot drift from the code.
-"${bin}" --openapi --output .
+
 echo "generated: $(ls greet | tr '\n' ' ') openapi.json"

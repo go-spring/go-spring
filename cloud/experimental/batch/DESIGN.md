@@ -1,8 +1,8 @@
 # batch Design
 [English](DESIGN.md) | [中文](DESIGN_CN.md)
 
-`batch` is the zero-dependency abstraction for batch processing and short-lived
-tasks in the stdlib layer. It gives Go the *effect* of Spring Batch + Spring
+`batch` is the abstraction for batch processing and short-lived tasks in the
+cloud/experimental layer. It gives Go the *effect* of Spring Batch + Spring
 Cloud Task — restartable chunk processing and one-shot task recording — without
 copying the XML/annotation DSL. A backend (Redis, a database) is contributed as
 a separate starter that supplies a `JobRepository` bean.

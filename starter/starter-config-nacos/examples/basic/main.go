@@ -49,8 +49,6 @@ const (
 	nacosAddr = "127.0.0.1:8848"
 )
 
-// Pool is the bean under test. It is registered as a root object so the
-// container creates it eagerly and binds its gs.Dync[PoolConfig] field.
 func main() {
 	pool := &Pool{}
 	// Print on every change so a manual run (-manual) can watch the hot-reload
@@ -58,6 +56,8 @@ func main() {
 	pool.Cfg.OnChanged(func(ctx context.Context, newVal, oldVal PoolConfig) {
 		fmt.Printf("pool config: %+v -> %+v\n", oldVal, newVal)
 	})
+	// Register Pool as a root object so the container creates it eagerly and
+	// binds its gs.Dync[PoolConfig] field.
 	gs.Provide(pool).As[gs.Rooter]()
 
 	smoke.Run(runTest)

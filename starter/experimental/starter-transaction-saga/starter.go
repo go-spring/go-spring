@@ -15,8 +15,8 @@
  */
 
 // Package StarterTransactionSaga contributes the Saga distributed-transaction
-// capability defined in [go-spring.org/spring/transaction] to a Go-Spring
-// application. It is enabled by a blank import:
+// capability defined in [go-spring.org/cloud/experimental/transaction] to a
+// Go-Spring application. It is enabled by a blank import:
 //
 //	import _ "go-spring.org/starter-transaction-saga"
 //
@@ -34,7 +34,10 @@
 // effect:
 //
 //	func RegisterOrder(reg *transaction.StepRegistry) {
-//	    reg.Register("OrderService.Place", deductInventory, chargePayment, publishEvent)
+//	    reg.Register("OrderService.Place",
+//	        transaction.Step{Name: "deduct-inventory", Action: deductInventory, Compensate: restoreInventory},
+//	        transaction.Step{Name: "charge-payment", Action: chargePayment, Compensate: refundPayment},
+//	    )
 //	}
 //	place := transaction.GlobalTransactional(coord, reg)
 //	err := place(ctx, "OrderService.Place", func(ctx context.Context) error { ... })
@@ -62,6 +65,7 @@ package StarterTransactionSaga
 
 import (
 	"go-spring.org/cloud/experimental/transaction"
+	"go-spring.org/cloud/traffic"
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	"go-spring.org/spring/starter"
@@ -92,7 +96,7 @@ func init() {
 	// autowired Store. Exported as the
 	// transaction.Coordinator interface so business code depends on the
 	// abstraction, not this construction.
-	gs.Provide(newCoordinator, gs.IndexArg(0, gs.TagArg("${spring.transaction.saga}")), gs.IndexArg(1, gs.TagArg(""))).
+	gs.Provide(newCoordinator, gs.IndexArg(0, gs.TagArg("${spring.transaction.saga}"))).
 		Name("transaction-saga.coordinator").
 		Condition(enabled).
 		As[transaction.Coordinator]()
@@ -115,15 +119,8 @@ var recoverOnStart = gs.OnProperty("spring.transaction.saga.recover-on-start").H
 // newCoordinator builds the bundled in-process coordinator over the saga-log
 // Store and returns it as the concrete [transaction.SagaCoordinator], exported
 // as transaction.Coordinator at registration.
-func newCoordinator(c Config, store transaction.Store, metrics transaction.MetricsObserver) (*transaction.SagaCoordinator, error) {
-	coord, err := transaction.NewCoordinator()
-	if err != nil {
-		return nil, err
-	}
-	coord.Store = store
-	if metrics != nil {
-		coord.Metrics = metrics
-	}
+func newCoordinator(c Config, store transaction.Store, metrics transaction.MetricsObserver, prop traffic.Propagator) *transaction.SagaCoordinator {
+	coord := &transaction.SagaCoordinator{Store: store, Metrics: metrics, Prop: prop}
 	log.Info(log.RootFields(), log.TagAppDef, "create saga coordinator success", log.Bool("metrics", coord.Metrics != nil))
-	return coord, nil
+	return coord
 }

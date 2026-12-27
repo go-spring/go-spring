@@ -2,7 +2,6 @@
 // provides the Server bean that mounts the composed controller; the
 // framework starter owns the native server and drives startup and graceful
 // shutdown.
-
 package gozero_restsvr
 
 import (

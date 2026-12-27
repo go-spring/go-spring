@@ -14,8 +14,8 @@
  * limitations under the License.
  */
 
-// Package batch is the zero-dependency abstraction for batch processing and
-// short-lived tasks, together with its Go-Spring runner. Importing this package
+// Package batch is the batch-processing abstraction for short-lived tasks,
+// together with its Go-Spring runner. Importing this package
 // registers the default [Observer], and — once the application has registered
 // at least one [JobDefinition] bean — the runner that:
 //
@@ -54,6 +54,7 @@ package batch
 
 import (
 	"context"
+	"maps"
 	"sync"
 	"time"
 
@@ -65,7 +66,7 @@ func init() {
 	// The package's default [Observer] bean: an application that contributes its
 	// own Observer takes precedence; a Job built without one falls back to the
 	// process default.
-	gs.Provide(NewOTelObserver).Condition(gs.OnMissingBean[Observer]()).Caller(1)
+	gs.Provide(NewOTelObserver).Condition(gs.OnMissingBean[Observer]())
 
 	// The Launcher bean. Its exported fields (Config, Defs, Repos) are
 	// autowired by the container; Init resolves them into (repo, defs) at
@@ -137,10 +138,7 @@ func (s *Server) Run(ctx context.Context, sig gs.ReadySignal) error {
 			continue
 		}
 		jobName := name
-		params := Params{}
-		for k, v := range jc.Params {
-			params[k] = v
-		}
+		params := maps.Clone(jc.Params)
 		launched++
 		s.wg.Add(1)
 		go func() {

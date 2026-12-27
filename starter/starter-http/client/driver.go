@@ -59,9 +59,9 @@ import (
 // passed as an argument rather than carried on Config so a custom driver can
 // actually reach it — Config stays a pure bound value.
 //
-// center is the runtime the container injected into the starter —
+// runtime is the runtime the container injected into the starter —
 // the family's sole injection point, required (wiring fails fast when no
-// center bean exists).
+// runtime bean exists).
 // It is handed to the driver rather than read from a package-level seam, so
 // a custom driver can wrap, replace or simply forward it; the bundled
 // DefaultDriver forwards it to [httpx.NewTransport] verbatim. The load-test

@@ -24,8 +24,8 @@ import (
 
 	exp "go-spring.org/gs-mock/example/inner"
 	"go-spring.org/gs-mock/gsmock"
-	"go-spring.org/gs-mock/internal/assert"
 	"go-spring.org/stdlib/errutil"
+	"go-spring.org/stdlib/testing/assert"
 )
 
 type ItemType int
@@ -47,16 +47,16 @@ func TestRepositoryMockImpl_FindByID(t *testing.T) {
 	})
 
 	v, err := s.FindByID("1")
-	assert.Nil(t, err)
-	assert.Equal(t, v, ItemType(666))
+	assert.That(t, err).Nil()
+	assert.That(t, v).Equal(ItemType(666))
 
 	v, err = s.FindByID("2")
-	assert.Nil(t, err)
-	assert.Equal(t, v, ItemType(777))
+	assert.That(t, err).Nil()
+	assert.That(t, v).Equal(ItemType(777))
 
 	v, err = s.FindByID("2")
-	assert.Nil(t, err)
-	assert.Equal(t, v, ItemType(777))
+	assert.That(t, err).Nil()
+	assert.That(t, v).Equal(ItemType(777))
 
 	// This mock is not effective because there is already a mock
 	s.MockFindByID().Handle(func(s string) (ItemType, error) {
@@ -64,8 +64,8 @@ func TestRepositoryMockImpl_FindByID(t *testing.T) {
 	})
 
 	v, err = s.FindByID("2")
-	assert.Nil(t, err)
-	assert.Equal(t, v, ItemType(777))
+	assert.That(t, err).Nil()
+	assert.That(t, v).Equal(ItemType(777))
 }
 
 func TestRepositoryMockImpl_Save(t *testing.T) {
@@ -82,7 +82,7 @@ func TestRepositoryMockImpl_Save(t *testing.T) {
 	})
 
 	err := s1.Save(ItemType(666))
-	assert.Equal(t, err.Error(), "error")
+	assert.That(t, err.Error()).Equal("error")
 
 	// Test that different interface instances return their own
 	// results when mocking the same method
@@ -91,7 +91,7 @@ func TestRepositoryMockImpl_Save(t *testing.T) {
 	})
 
 	err = s2.Save(ItemType(666))
-	assert.Nil(t, err)
+	assert.That(t, err).Nil()
 }
 
 func TestGenericServiceMockImpl_Init(t *testing.T) {
@@ -119,7 +119,7 @@ func TestGenericServiceMockImpl_Default(t *testing.T) {
 	s.MockDefault().ReturnValue(5)
 
 	resp := s.Default()
-	assert.Equal(t, resp, 5)
+	assert.That(t, resp).Equal(5)
 }
 
 func TestGenericServiceMockImpl_TryDefault(t *testing.T) {
@@ -135,8 +135,8 @@ func TestGenericServiceMockImpl_TryDefault(t *testing.T) {
 	})
 
 	resp, ok := s.TryDefault()
-	assert.Equal(t, ok, true)
-	assert.Equal(t, resp, 5)
+	assert.That(t, ok).Equal(true)
+	assert.That(t, resp).Equal(5)
 }
 
 func TestGenericServiceMockImpl_Accept(t *testing.T) {
@@ -173,10 +173,10 @@ func TestGenericServiceMockImpl_Convert(t *testing.T) {
 	})
 
 	resp := s.Convert("abc")
-	assert.Equal(t, resp, 5)
+	assert.That(t, resp).Equal(5)
 
 	resp = s.Convert("123")
-	assert.Equal(t, resp, 10)
+	assert.That(t, resp).Equal(10)
 
 	// Test when/then combination, if the first match succeeds,
 	// return the result, otherwise return default result
@@ -198,8 +198,8 @@ func TestGenericServiceMockImpl_TryConvert(t *testing.T) {
 	})
 
 	resp, ok := s.TryConvert("abc")
-	assert.Equal(t, ok, false)
-	assert.Equal(t, resp, 5)
+	assert.That(t, ok).Equal(false)
+	assert.That(t, resp).Equal(5)
 }
 
 func TestGenericServiceMockImpl_Process(t *testing.T) {
@@ -216,8 +216,8 @@ func TestGenericServiceMockImpl_Process(t *testing.T) {
 
 	// Test interface implementation method mock that does not depend on ctx
 	resp, err := s.Process(context.Background(), map[string]string{})
-	assert.Nil(t, err)
-	assert.Equal(t, resp, 5)
+	assert.That(t, err).Nil()
+	assert.That(t, resp).Equal(5)
 }
 
 func TestGenericServiceMockImpl_Printf(t *testing.T) {
@@ -235,7 +235,7 @@ func TestGenericServiceMockImpl_Printf(t *testing.T) {
 
 	// Test variadic parameter method mock
 	s.Printf("%s:%s\n", "123", "456")
-	assert.Equal(t, buf.String(), "123:456\n")
+	assert.That(t, buf.String()).Equal("123:456\n")
 }
 
 func TestServiceMockImpl_Init(t *testing.T) {
@@ -263,7 +263,7 @@ func TestServiceMockImpl_Default(t *testing.T) {
 	})
 
 	resp := s.Default()
-	assert.Equal(t, resp.Value, 5)
+	assert.That(t, resp.Value).Equal(5)
 }
 
 func TestServiceMockImpl_TryDefault(t *testing.T) {
@@ -279,8 +279,8 @@ func TestServiceMockImpl_TryDefault(t *testing.T) {
 	})
 
 	resp, ok := s.TryDefault()
-	assert.Equal(t, ok, false)
-	assert.Equal(t, resp.Value, 5)
+	assert.That(t, ok).Equal(false)
+	assert.That(t, resp.Value).Equal(5)
 }
 
 func TestServiceMockImpl_Accept(t *testing.T) {
@@ -308,7 +308,7 @@ func TestServiceMockImpl_Convert(t *testing.T) {
 	})
 
 	resp := s.Convert(&exp.Request{})
-	assert.Equal(t, resp.Value, 5)
+	assert.That(t, resp.Value).Equal(5)
 }
 
 func TestServiceMockImpl_TryConvert(t *testing.T) {
@@ -324,8 +324,8 @@ func TestServiceMockImpl_TryConvert(t *testing.T) {
 	})
 
 	resp, ok := s.TryConvert(&exp.Request{})
-	assert.Equal(t, ok, false)
-	assert.Equal(t, resp.Value, 5)
+	assert.That(t, ok).Equal(false)
+	assert.That(t, resp.Value).Equal(5)
 }
 
 func TestServiceMockImpl_Process(t *testing.T) {
@@ -341,8 +341,8 @@ func TestServiceMockImpl_Process(t *testing.T) {
 	})
 
 	resp, err := s.Process(context.Background(), map[string]*exp.Request{})
-	assert.Nil(t, err)
-	assert.Equal(t, resp.Value, 5)
+	assert.That(t, err).Nil()
+	assert.That(t, resp.Value).Equal(5)
 }
 
 func TestServiceMockImpl_Printf(t *testing.T) {
@@ -364,7 +364,7 @@ func TestServiceMockImpl_Printf(t *testing.T) {
 
 	s1.Printf("%s:%s\n", "123", "456")
 	s2.Printf("%s\n", "123")
-	assert.Equal(t, buf.String(), "123:456\nabc")
+	assert.That(t, buf.String()).Equal("123:456\nabc")
 }
 
 func TestServiceMockImpl_Writer(t *testing.T) {
@@ -380,9 +380,9 @@ func TestServiceMockImpl_Writer(t *testing.T) {
 
 	buf.Reset()
 	_, _ = s.Write([]byte("abc"))
-	assert.Equal(t, buf.String(), "abc")
+	assert.That(t, buf.String()).Equal("abc")
 
 	buf.Reset()
 	_, _ = s.Write([]byte("123"))
-	assert.Equal(t, buf.String(), "123")
+	assert.That(t, buf.String()).Equal("123")
 }

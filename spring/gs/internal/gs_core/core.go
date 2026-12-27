@@ -46,9 +46,9 @@ func New() *Container {
 }
 
 // Provide registers a new bean definition in the container. It panics once
-// refresh or validation has started its resolving phase; the phase itself
-// registers through its embedded Resolving so modules can still contribute
-// beans before wiring begins.
+// refresh has started its resolving phase; the phase itself registers through
+// its embedded Resolving so modules can still contribute beans before wiring
+// begins.
 func (c *Container) Provide(objOrCtor any, args ...gs.Arg) *gs_bean.BeanDefinition {
 	if c.State >= gs.Refreshing {
 		panic("container is already refreshing or refreshed")
@@ -103,16 +103,16 @@ func (c *Container) Refresh(ctx context.Context, p flatten.Storage, roots []*gs_
 	}
 
 	// Step 3: Clear the initialization cache.
-	// The gate keeps the global init cache alive under `go test`, where each
-	// RunTest clones the bean registry but the process-wide init cache must
-	// survive across runs (see gs_init.Beans).
+	// The gate keeps the global init cache alive under `go test`
+	// (testing.Testing()), where each RunTest clones the bean registry but the
+	// process-wide init cache must survive across runs (see gs_init.Beans).
 	if !testing.Testing() {
 		gs_init.Clear(ctx)
 	}
 
 	c.State = gs.Refreshed
 	c.Resolving = nil
-	log.Debug(ctx, log.TagAppDef, "container refresh complete", nil)
+	log.Debug(ctx, log.TagAppDef, "container refresh complete")
 	return nil
 }
 

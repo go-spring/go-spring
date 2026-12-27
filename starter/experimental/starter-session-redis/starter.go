@@ -21,7 +21,7 @@
 // (provided by a redis starter, starter-redigo, under
 // spring.redis.<client>).
 //
-// This is a Contributor-archetype starter (see starter/DESIGN.md §2.3): it
+// This is a Contributor-archetype starter (see starter/DESIGN.md §2.2): it
 // exports no port and holds no connection of its own, it merely contributes a
 // bean type behind the framework-neutral session.SessionStore seam. Switching
 // the session backend from Redis to any other distributed store is therefore a
@@ -52,7 +52,6 @@ import (
 	"go-spring.org/spring/conf"
 	"go-spring.org/spring/gs"
 	"go-spring.org/spring/starter"
-	"go-spring.org/stdlib/errutil"
 	"go-spring.org/stdlib/flatten"
 )
 
@@ -73,13 +72,6 @@ func init() {
 			return err
 		}
 		for name, c := range claimed {
-			// Fail fast: silently defaulting to some arbitrary *gredis.Client
-			// would hide a misconfiguration that only surfaces on the first
-			// session read/write, potentially in production.
-			if c.Client == "" {
-				return errutil.Explain(nil, "session-redis: instance %q missing required property %q",
-					name, "spring.session."+name+".client")
-			}
 			log.Debug(ctx, log.TagAppDef, "creating session store", func() []log.Field {
 				return []log.Field{
 					log.String("name", name),

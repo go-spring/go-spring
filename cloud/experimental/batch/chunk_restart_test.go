@@ -125,7 +125,7 @@ func TestChunkStep_RetryReplaysBufferWithoutRereading(t *testing.T) {
 		Writer: batch.WriterFunc[int](func(_ context.Context, _ []int) error {
 			attempts++
 			if attempts < 3 {
-				return transientErr{}
+				return errutil.Explain(nil, "transient")
 			}
 			return nil
 		}),

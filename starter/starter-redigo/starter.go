@@ -69,7 +69,7 @@ func init() {
 			return err
 		}
 		for name, c := range claimed {
-			// This ctor is the gs entry: it takes the *gs.ContextProvider,
+			// This ctor is the gs entry: it takes the context.Context,
 			// the instance name and the bound Config, then dispatches to the injected Driver, which
 			// owns the whole assembly. The Driver param (index 3) is selected
 			// by the entry's ${driver} key: unset → the single Driver bean (the
@@ -80,6 +80,7 @@ func init() {
 			// hands out the resilience/fault/loadbalance authorities.
 			r.Provide(
 				newClient,
+				gs.IndexArg(0, gs.ContextArg()),
 				gs.IndexArg(1, gs.ValueArg(name)),
 				gs.IndexArg(2, gs.ValueArg(c)),
 				gs.IndexArg(3, gs.TagArg(c.Driver)),
@@ -90,11 +91,11 @@ func init() {
 			// registered above by name.
 			if c.Health {
 				r.Provide(func(w *gredis.Client) *health.Indicator {
-					return gredis.NewHealth(name, w)
+					return &health.Indicator{Name: "redigo:" + name, Probe: w.Probe}
 				}, gs.TagArg(name)).Name("redigo:" + name)
 			}
 			// Expose this instance as a cache.Cache (the adapter lives in
-			// this package's bytecache.go). Named "redigo:<name>" — cache.Cache is
+			// cloud/redis). Named "redigo:<name>" — cache.Cache is
 			// a shared type across backend starters, so the prefix keeps the
 			// (name, type) key unique. Un-injected, the bean never instantiates.
 			r.Provide(func(w *gredis.Client, obs cache.Observer) (*cache.Cache, error) {
@@ -113,16 +114,16 @@ func init() {
 // Driver interface doc for the assembly contract and the two customization
 // shapes.
 //
-// center is the runtime bean — the family's sole spokesperson: the
+// runtime is the runtime bean — the family's sole spokesperson: the
 // resilience/fault/loadbalance authorities and the discovery directory are read
-// from it rather than injected one by one — the ctor hands the center straight
+// from it rather than injected one by one — the ctor hands the runtime straight
 // to the driver, which applies it in the constructor. The resilience manager is
-// required — the container supplies it via the runtime — so a center
+// required — the container supplies it via the runtime — so a runtime
 // without one fails at construction rather than degrading.
-func newClient(ctx *gs.ContextProvider, name string, c Config, d Driver,
+func newClient(ctx context.Context, name string, c Config, d Driver,
 	runtime *outbound.Runtime) (*gredis.Client, error) {
 
-	log.Debug(ctx.Context, log.TagAppDef, "creating redigo client", func() []log.Field {
+	log.Debug(ctx, log.TagAppDef, "creating redigo client", func() []log.Field {
 		return []log.Field{
 			log.String("addr", c.Addr),
 			log.String("service_name", c.ServiceName),
@@ -145,20 +146,20 @@ func newClient(ctx *gs.ContextProvider, name string, c Config, d Driver,
 	// sidecar owns discovery, so it is the service-name that is ignored; that
 	// is the documented, shared-config case and stays quiet.)
 	if runtime.UsesDiscovery(c.ServiceName) && c.Addr != "" {
-		log.Warn(ctx.Context, log.TagAppDef, "redigo: addr is ignored for an instance with a service-name: the address is resolved via service discovery",
+		log.Warn(ctx, log.TagAppDef, "redigo: addr is ignored for an instance with a service-name: the address is resolved via service discovery",
 			log.String("addr", c.Addr),
 			log.String("service_name", c.ServiceName))
 	}
 
-	// d owns pool assembly. It returns the wrapped Pool (NOT the raw
-	// *redis.Pool): it may customize the wrapper itself, and downstream
-	// consumers uniformly deal in the project's type. Governance rides the
-	// runtime into the driver, so the pool is assembled complete — a
-	// custom Driver's pool is governed too, without the Driver having to know
-	// where the beans came from.
-	w, err := d.CreateClient(ctx.Context, name, c, runtime)
+	// d owns client assembly. It returns the family *gredis.Client (NOT a raw
+	// *redis.Pool): it may customize the client itself, and downstream consumers
+	// uniformly deal in the project's type. Governance rides the runtime into
+	// the driver, so the client is assembled complete — a custom Driver's client
+	// is governed too, without the Driver having to know where the beans came
+	// from.
+	w, err := d.CreateClient(ctx, name, c, runtime)
 	if err != nil {
-		log.Error(ctx.Context, log.TagAppDef, err, "redigo create client failed")
+		log.Error(ctx, log.TagAppDef, err, "redigo create client failed")
 		return nil, errutil.Explain(err, "failed to create redis client")
 	}
 	if w == nil {
@@ -168,18 +169,18 @@ func newClient(ctx *gs.ContextProvider, name string, c Config, d Driver,
 	// Fail fast (opt-in, e.g. ping=true): the redigo pool dials lazily, so when
 	// Ping is set, probe the target once at startup. A misconfigured address or
 	// unreachable server then surfaces during boot rather than on the first
-	// request. The probe is the same single PING the Actuator indicator
-	// runs (see [gredis.NewHealth]): it goes through the command chain but is
-	// exempt from rate limit, breaker and fault like every health check, so a
-	// tight startup budget cannot unbalance it.
+	// request. The probe is the same single PING the Actuator indicator runs
+	// (the same Probe the health indicator uses): it bypasses the governed
+	// executor entirely, so a tight rate limit, open breaker or fault rule
+	// cannot turn a healthy client into a failed startup probe.
 	if c.Ping {
-		if err := w.Probe(ctx.Context); err != nil {
-			log.Error(ctx.Context, log.TagAppDef, err, "redigo: startup ping failed", log.String("addr", c.Addr))
+		if err := w.Probe(ctx); err != nil {
+			log.Error(ctx, log.TagAppDef, err, "redigo: startup ping failed", log.String("addr", c.Addr))
 			_ = w.Close() // stop resolver watch + close pool
 			return nil, errutil.Explain(err, "redis: startup ping failed")
 		}
 	}
 
-	log.Info(ctx.Context, log.TagAppDef, "create redigo client success", log.String("addr", c.Addr))
+	log.Info(ctx, log.TagAppDef, "create redigo client success", log.String("addr", c.Addr))
 	return w, nil
 }

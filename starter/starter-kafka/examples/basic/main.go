@@ -33,13 +33,13 @@ import (
 
 const topic = "hello"
 
-var received = make(chan string, 4)
+type recvHandler struct {
+	received chan<- string
+}
 
-type recvHandler struct{}
-
-func (recvHandler) Handle(_ context.Context, _ string, m *messaging.Message) error {
+func (h *recvHandler) Handle(_ context.Context, _ string, m *messaging.Message) error {
 	select {
-	case received <- string(m.Payload):
+	case h.received <- string(m.Payload):
 	default:
 	}
 	return nil
@@ -49,19 +49,21 @@ type Service struct {
 	Pub messaging.Publisher `autowire:"b"`
 }
 
-func init() {
-	gs.Provide(&recvHandler{}).As[messaging.Handler]()
-}
-
 func main() {
+	received := make(chan string, 4)
+	gs.Provide(&recvHandler{received: received}).As[messaging.Handler]()
 	gs.Provide(&Service{}).As[gs.Rooter]()
 
-	smoke.Run(runTest)
+	smoke.Run(func(ctx context.Context, ts *struct {
+		Service *Service `autowire:""`
+	}) {
+		runTest(ctx, ts, received)
+	})
 }
 
 func runTest(ctx context.Context, ts *struct {
 	Service *Service `autowire:""`
-}) {
+}, received <-chan string) {
 	s := ts.Service
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()

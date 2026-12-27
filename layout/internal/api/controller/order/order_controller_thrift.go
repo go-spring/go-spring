@@ -22,7 +22,7 @@ type ThriftOrderController struct {
 // and maps the result back to a Thrift OrderResp.
 func (c *ThriftOrderController) CreateOrder(ctx context.Context, req *thrift.CreateOrderReq) (*thrift.OrderResp, error) {
 	resp := &thrift.OrderResp{}
-	o, err := c.OrderService.CreateOrder(converter.FromThriftCreateOrderReq(req))
+	o, err := c.OrderService.CreateOrder(ctx, converter.FromThriftCreateOrderReq(req))
 	if err != nil {
 		resp.Code = 1
 		resp.Message = err.Error()
@@ -35,7 +35,7 @@ func (c *ThriftOrderController) CreateOrder(ctx context.Context, req *thrift.Cre
 // PayOrder handles the payment request for an order.
 func (c *ThriftOrderController) PayOrder(ctx context.Context, req *thrift.PayOrderReq) (*thrift.OrderResp, error) {
 	resp := &thrift.OrderResp{}
-	o, err := c.OrderService.PayOrder(req.ID)
+	o, err := c.OrderService.PayOrder(ctx, req.ID)
 	if err != nil {
 		resp.Code = 1
 		resp.Message = err.Error()
@@ -48,7 +48,7 @@ func (c *ThriftOrderController) PayOrder(ctx context.Context, req *thrift.PayOrd
 // ShipOrder handles the shipment request for an order.
 func (c *ThriftOrderController) ShipOrder(ctx context.Context, req *thrift.ShipOrderReq) (*thrift.OrderResp, error) {
 	resp := &thrift.OrderResp{}
-	o, err := c.OrderService.ShipOrder(req.ID)
+	o, err := c.OrderService.ShipOrder(ctx, req.ID)
 	if err != nil {
 		resp.Code = 1
 		resp.Message = err.Error()

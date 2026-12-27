@@ -26,15 +26,14 @@
 - **`StepRegistry` + `GlobalTransactional`。** 显式、无反射版的
   `@GlobalTransactional`。业务在 wiring 期注册方法的步骤;interceptor 按
   joinpoint 方法名查。未注册方法透明放行,不反射业务函数体。
-- **`Observer` 缝隙。** starter 每 phase 起一个 span(action / compensate)。
-  nil 完全关掉观测。
-- **`RetryPolicy = resilience.Policy` 别名。** 有意复用同一套字段
-  (`MaxRetries`、`Timeout` ...),saga 步骤重试与出站韧性共用配置,不重复
-  实现。
+- **标准 OTel span。** 本包通过 `BeginSagaSpan` 为每个 phase(action /
+  compensate)开一个 span;观察者缝隙只留指标(`MetricsObserver`)。
+- **`Retry = resilience.Retry` 别名。** 有意复用重试计划,让 saga 步骤重试
+  与出站韧性共用同一套重试词汇。
 
 ## 3. 约束
 
-- **Compensate 必须幂等。** 按 `RetryPolicy` 重试;崩溃恢复后可能对已回滚
+- **Compensate 必须幂等。** 按 `Retry` 重试;崩溃恢复后可能对已回滚
   的资源再放一次。`Compensate` 为 nil = 不可逆步骤:回滚触及时记
   `StatusCompensationFailed` 报警,决不静默跳过。
 - **只做后向恢复。** 崩溃后 `Recover` 补偿所有可能副作用过的步骤——先补偿

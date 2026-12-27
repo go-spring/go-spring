@@ -44,8 +44,8 @@ spring.session.web.client=cache
 spring.session.web.key-prefix=myapp:session:
 ```
 
-`backend` 与 `client` 属性都是**必填**的。缺 `backend` 报 `backend is required`;
-缺 `client` 则启动失败(fail-fast)——starter 拒绝静默回退到某个任意的 Redis 实例。
+`backend` 与 `client` 属性都是**必填**的，由 `expr` 标签在配置绑定期校验；
+缺 `client` 则启动失败——starter 拒绝静默回退到某个任意的 Redis 实例。
 
 ### 3. 注入存储并挂载会话中间件
 

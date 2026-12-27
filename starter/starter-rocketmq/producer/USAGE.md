@@ -30,7 +30,7 @@ newPublisher
      (EnsureID + load-test marking)
 
 Close (gs destroy)
-  the chain head's Release(true): the producer is shut down at the raw tail.
+  the chain head's Release(): the producer is shut down at the raw tail.
 ```
 
 ## 2. Published path

@@ -30,40 +30,36 @@ import (
 
 func mustJob(t *testing.T, name string, trigger scheduling.Trigger, run func(context.Context) error, opts ...scheduling.Option) *scheduling.Job {
 	t.Helper()
-	j, err := scheduling.NewJob(name, trigger, run, opts...)
-	assert.Error(t, err).Nil()
-	return j
+	return scheduling.NewJob(name, trigger, run, opts...)
 }
 
-// A job that cannot fire must not be buildable: NewJob rejects each of these,
-// so the mistake surfaces at construction rather than as a task that silently
-// never fires.
-func TestNewJobRejectsAnUnusableRegistration(t *testing.T) {
+// A job that cannot fire must not be buildable: NewJob panics on each of these,
+// so the programming mistake surfaces at construction rather than as a task
+// that silently never fires.
+func TestNewJobPanicsOnUnusableRegistration(t *testing.T) {
 	run := func(context.Context) error { return nil }
 
-	_, err := scheduling.NewJob("", scheduling.FixedRate(time.Second), run)
-	assert.Error(t, err).NotNil("empty name")
-	assert.Error(t, err).Matches("job name must not be empty")
+	assert.Panic(t, func() {
+		scheduling.NewJob("", scheduling.FixedRate(time.Second), run)
+	}, "job name must not be empty")
 
-	_, err = scheduling.NewJob("j", nil, run)
-	assert.Error(t, err).NotNil("nil trigger")
-	assert.Error(t, err).Matches("has no trigger")
+	assert.Panic(t, func() {
+		scheduling.NewJob("j", nil, run)
+	}, "has no trigger")
 
-	_, err = scheduling.NewJob("j", scheduling.FixedRate(time.Second), nil)
-	assert.Error(t, err).NotNil("nil run")
-	assert.Error(t, err).Matches("nil run function")
+	assert.Panic(t, func() {
+		scheduling.NewJob("j", scheduling.FixedRate(time.Second), nil)
+	}, "nil run function")
 }
 
 func TestScheduleRejectsDuplicates(t *testing.T) {
 	s := scheduling.NewScheduler(mustTestObserver(t))
 
 	job := func(context.Context) error { return nil }
-	j1, err := scheduling.NewJob("dup", scheduling.FixedRate(time.Second), job)
+	j1 := scheduling.NewJob("dup", scheduling.FixedRate(time.Second), job)
+	_, err := s.Schedule(j1)
 	assert.Error(t, err).Nil()
-	_, err = s.Schedule(j1)
-	assert.Error(t, err).Nil()
-	j2, err := scheduling.NewJob("dup", scheduling.FixedRate(time.Second), job)
-	assert.Error(t, err).Nil()
+	j2 := scheduling.NewJob("dup", scheduling.FixedRate(time.Second), job)
 	_, err = s.Schedule(j2)
 	assert.Error(t, err).Is(scheduling.ErrDuplicateName)
 }

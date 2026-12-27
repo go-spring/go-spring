@@ -135,7 +135,7 @@ spring.gorm.main.db=demo
 
 # --- Saga durable store (THIS starter's activation key) ----------------------
 # Must be exactly "gorm" for this Store to register
-# (OnProperty ... HavingValue("gorm"), NO MatchIfMissing — starter.go:49-51).
+# (OnProperty ... HavingValue("gorm"), NO MatchIfMissing — starter.go:72-74).
 # With it set, the saga starter's in-memory default Store steps aside
 # (OnMissingBean) and the coordinator + recovery Runner consume this one.
 spring.transaction.saga.store=gorm
@@ -177,9 +177,10 @@ import starter-gorm-mysql + starter-transaction-saga + starter-transaction-gorm
         │
 gs.Run()
   ├─ config bind: ${spring.transaction.gorm} → gormConfig (1 value tag)
-  ├─ *gormcore.DB autowired into newGormStore's second ctor arg
+  ├─ *gormcore.DB autowired into newGormStore's second ctor arg: named by
+  │  spring.transaction.gorm.db-ref, or the only *gormcore.DB when empty
   ├─ store construction: db.AutoMigrate(&transactionLogRow{}) — creates
-  │  transaction_logs, FAILS FAST (bean error) if it cannot        (starter.go:57-60)
+  │  transaction_logs, FAILS FAST (bean error) if it cannot        (starter.go:80-84)
   ├─ ordering: the durable Store wins the saga starter's OnMissingBean slot, so
   │  newCoordinator consumes it (the in-memory default is never built)
   ├─ recovery Runner.Run(): Store.List() → for each snapshot, rebuild steps
@@ -187,7 +188,7 @@ gs.Run()
   └─ your Rooter/Runner beans run after assembly
 ```
 
-Construction log line: `gorm saga store created` (tag `AppDef`).
+Construction log line: `create gorm transaction store success` (tag `AppDef`).
 
 ### 2.2 One failing saga — full walk, including persistence points
 
@@ -229,16 +230,16 @@ log write would be worse than a gap in the log (coordinator.go:218-224).
 
 ## 3. Per-key behavior reference
 
-`grep -rhoE 'value:"[^"]+"' --include='*.go'` on this module yields **zero** tags;
-the activation key below is a bean *condition* property (grep-invisible) and is included
-because it is the only way to switch this Store on. This module now owns **no value-tag
-keys at all** — the dead `spring.transaction.gorm.db` key (bound but never read) was
-removed; the `*gormcore.DB` is autowired by type and has to be the application's only
-gorm database.
+`grep -rhoE 'value:"[^"]+"' --include='*.go'` on this module yields one tag
+(`spring.transaction.gorm.db-ref`); the activation key below is a bean *condition*
+property (grep-invisible) and is included because it is the only way to switch this
+Store on. The dead `spring.transaction.gorm.db` key (bound but never read) was removed;
+the `*gormcore.DB` is selected by `db-ref`, or by type when `db-ref` is empty.
 
 | Key | Type | Default | Behavior / interactions | Misconfiguration consequence |
 |-----|------|---------|-------------------------|------------------------------|
-| `spring.transaction.saga.store` | string | (unset) | **Activation key** (condition, not a value tag). Must be exactly `gorm` — `OnProperty ... HavingValue("gorm")`, no `MatchIfMissing` (starter.go:49-51). | Any other value / unset → this Store never registers and the saga starter's in-memory default stays: no `transaction_logs` table, **no crash recovery**, silently. |
+| `spring.transaction.saga.store` | string | (unset) | **Activation key** (condition, not a value tag). Must be exactly `gorm` — `OnProperty ... HavingValue("gorm")`, no `MatchIfMissing` (starter.go:72-74). | Any other value / unset → this Store never registers and the saga starter's in-memory default stays: no `transaction_logs` table, **no crash recovery**, silently. |
+| `spring.transaction.gorm.db-ref` | string | (only `*gormcore.DB`) | `*gormcore.DB` bean name (the `spring.gorm.<name>` entry name) whose database holds `transaction_logs`. Used as the constructor arg's bean tag; empty falls back to by-type injection (requires a single `*gormcore.DB`). | Name not registered → wiring fails listing known beans; several `*gormcore.DB` beans and unset → bean ambiguity listing candidates; either way startup fails and nothing is migrated. |
 
 Parent-starter keys that govern the machinery this Store feeds (documented in
 [starter-transaction-saga](../starter-transaction-saga), listed here because they change
@@ -304,12 +305,12 @@ misconfiguration surfaces at boot, not on the first saga.
 
 | Symptom | Likely cause | Fix |
 |---------|--------------|-----|
-| No `transaction_logs` table, nothing persists | `spring.transaction.saga.store` missing or not `gorm` — in-memory default Store active | Set it to exactly `gorm`; verify the `gorm saga store created` log line at boot. |
-| Startup fails: `auto-migrate transaction_logs failed` | The autowired `*gormcore.DB` lacks DDL rights or the server is unreachable | Grant DDL / fix the driver starter's DSN (starter.go:57-60). |
+| No `transaction_logs` table, nothing persists | `spring.transaction.saga.store` missing or not `gorm` — in-memory default Store active | Set it to exactly `gorm`; verify the `create gorm transaction store success` log line at boot. |
+| Startup fails: `auto-migrate transaction_logs failed` | The autowired `*gormcore.DB` lacks DDL rights or the server is unreachable | Grant DDL / fix the driver starter's DSN (starter.go:80-84). |
 | Crashed saga never recovers, log says `no steps registered for method` | Steps not registered at wiring time (registered from a Runner, or method name changed) | Register in bean construction under the *same* method name `GlobalTransactional` recorded (recovery.go:56-63). |
 | Compensate gets `float64` instead of `int`, or `map[string]any` instead of a struct | JSON round-trip on recovery: results come back in their JSON form (store.go:52-57) | Keep Action results JSON-friendly (ids, tokens, scalars); the in-progress step always recovers with nil result. |
 | Recovered saga compensates steps that never ran | — cannot happen: recovery is bounded by the log's `done` + `in_progress` (verified by unit test) | If observed, it is a real bug — report it. |
-| Several `*gormcore.DB` instances: startup fails with a bean ambiguity | No instance-selection key exists (the former dead `db` key was removed); the store autowires `*gormcore.DB` by type | Keep one gorm database, or wrap the store behind its own starter that names the one to use. |
+| Several `*gormcore.DB` instances: startup fails with a bean ambiguity | `spring.transaction.gorm.db-ref` is unset, so the store falls back to by-type injection and several candidates match | Set `spring.transaction.gorm.db-ref` to one of the listed bean names (the `spring.gorm.<name>` entry name). |
 | Table grows with terminal rows | By design: compensated/failed rows are kept for inspection; only committed sagas are deleted | Purge audited terminal rows on your own schedule; treat them as an audit trail. |
 | Recovery swallows DB errors | `List()` failure only logs and returns nil (recovery.go:51-54); `persistRunning` errors are swallowed by design | Monitor the DB and the `AppDef` logs; do not treat silence as success. |
 
@@ -319,7 +320,7 @@ misconfiguration surfaces at boot, not on the first saga.
 
 | Metric | Value |
 |--------|-------|
-| Config keys | 0 value tags + 1 activation condition key (the former dead `db` tag was removed) |
+| Config keys | 1 value tag (`db-ref`) + 1 activation condition key |
 | Required | 1 (`spring.transaction.saga.store=gorm`) |
 | Quickstart external deps | 1 (the database behind the gorm driver starter) |
 | "Watch out" entries | 6 |
@@ -329,8 +330,8 @@ Design suspects (kept from the previous audit + new):
 - Activation needs an extra property while every other starter in this family activates
   on import — the asymmetry buys explicit Store selection; defensible but worth stating.
 - ~~`spring.transaction.gorm.db` is bound but never used~~ — resolved: the dead key
-  was dropped (multi-instance selection remains unimplemented; the prefix is kept for
-  future store options).
+  was replaced by `spring.transaction.gorm.db-ref`, which selects the `*gormcore.DB`
+  bean when several exist (empty falls back to the only one).
 - **No example/ and no integration smoke test wiring the full saga + gorm store path end
   to end** (only store unit tests) → add example/; this document's worked project is
   code-verified only.

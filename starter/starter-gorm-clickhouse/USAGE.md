@@ -197,7 +197,7 @@ gs.Run()
   │    │      + OpenEndpoint(addr): Options copy with Addr=[addr] → ch.OpenDB
   │    │      → clickhouse.New(Config{Conn: ch.OpenDB(opts)})
   │    └─ plain path: clickhouse.Open(DSN)           (no TLS, no discovery)
-  ├─ DefaultDriver.CreateClient (selected by ${driver}): gorm.Open → ApplyPool (pool knobs) → observe
+  ├─ DefaultDriver.CreateClient (selected by ${driver}): gorm.Open → applyPoolSQL (pool knobs) → observe
   │      plugin (db.system=clickhouse) + resilience callbacks (resource
   │      "gorm:clickhouse" + service-name/addr) → *DB bean, named <entry>
   ├─ if ping: startup probe: gormcore.HealthCheck (bounded by ping-timeout)

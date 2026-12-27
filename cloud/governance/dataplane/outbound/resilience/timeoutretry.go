@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-// limits.go is the limits capability: the pushed document (timeout and retry
+// timeoutretry.go is the timeout/retry capability: the pushed document (timeout and retry
 // schedule per service/interface), its validation, the matching rules that
 // resolve a call to the policy it runs under, and the retry-classification
 // vocabulary errors opt into ([Retryable], [ShouldRetry]) and the caller's
@@ -163,8 +163,8 @@ var Conservative = TimeoutRetry{
 // document — the control-plane limits root binds it and hands it back unchanged
 // (see [TimeoutRetrySettings.Validate]) — so there is no separate binding twin.
 //
-// It carries values only, never the backend: which [Driver] builds the executors
-// is a startup decision, not part of the tunable document.
+// It carries values only: the executor that runs the policy is built by
+// [Manager.Wrap] at construction, not part of the tunable document.
 //
 // The zero settings configure nothing: every label resolves zero limits, which
 // every caller reads as "no deadline, no schedule". There is no arming flag — an

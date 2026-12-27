@@ -22,7 +22,6 @@ import (
 	"testing"
 
 	"go-spring.org/cloud/governance/dataplane/inbound"
-	"go-spring.org/spring/gs"
 	"go-spring.org/stdlib/testing/assert"
 )
 
@@ -40,7 +39,7 @@ func TestNewServer(t *testing.T) {
 		instance.Processor = echoProcessor{}
 		return instance, nil
 	})
-	got, err := newServer(&gs.ContextProvider{Context: context.Background()}, "api", newTestConfig(":8000"), bean, nil)
+	got, err := newServer(context.Background(), "api", newTestConfig(":8000"), bean, nil)
 	assert.That(t, err).Nil()
 	starter, ok := got.(*ServerStarter)
 	assert.That(t, ok).True()
@@ -52,13 +51,13 @@ func TestNewServer(t *testing.T) {
 	nilBean := serverFunc(func(_ context.Context, _ string, _ Config, _ *inbound.Runtime) (*Instance, error) {
 		return nil, nil
 	})
-	_, err = newServer(&gs.ContextProvider{Context: context.Background()}, "api", newTestConfig(":8000"), nilBean, nil)
+	_, err = newServer(context.Background(), "api", newTestConfig(":8000"), nilBean, nil)
 	assert.Error(t, err).Matches("nil instance")
 
 	failingBean := serverFunc(func(_ context.Context, _ string, _ Config, _ *inbound.Runtime) (*Instance, error) {
 		return nil, errors.New("boom")
 	})
-	_, err = newServer(&gs.ContextProvider{Context: context.Background()}, "api", newTestConfig(":8000"), failingBean, nil)
+	_, err = newServer(context.Background(), "api", newTestConfig(":8000"), failingBean, nil)
 	assert.Error(t, err).Matches("boom")
 }
 

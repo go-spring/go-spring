@@ -30,13 +30,9 @@ import (
 func init() {
 	gs.Provide(func() source.Source[resilience.RateLimitSettings] {
 		return source.NewPushSource(resilience.RateLimitSettings{}, "default")
-	}).Condition(gs.OnMissingBean[source.Source[resilience.RateLimitSettings]]()).Caller(1)
+	}).Condition(gs.OnMissingBean[source.Source[resilience.RateLimitSettings]]())
 
-	gs.Provide(func(cp *gs.ContextProvider, mgr *resilience.Manager,
-		src source.Source[resilience.RateLimitSettings]) (*Center, error) {
-		return NewCenter(cp.Context, mgr, src)
-	}).
+	gs.Provide(NewCenter, gs.ContextArg()).
 		Name("rateLimitCenter").
-		As[gs.Rooter]().As[source.Reporter]().
-		Caller(1)
+		As[gs.Rooter]().As[source.Reporter]()
 }

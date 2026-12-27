@@ -18,7 +18,7 @@
 // hot-reloadable configuration sources for Go-Spring. One blank-import registers
 // two providers that share a single watch + refresh bridge:
 //
-//   - "file-watch" (filewatch.go) — one configuration document per import (a
+//   - "file-watch" (file.go) — one configuration document per import (a
 //     ConfigMap key holding application.yaml), parsed by extension. Layered
 //     overrides compose via spring.config.import order; it never merges a directory.
 //   - "configtree" (configtree.go) — a directory of scalar key files (a Secret /
@@ -40,7 +40,7 @@ import (
 
 	"github.com/fsnotify/fsnotify"
 	"go-spring.org/cloud/actuator/refresh"
-	"go-spring.org/cloud/observability/conf"
+	obsconf "go-spring.org/cloud/observability/conf"
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	"go-spring.org/stdlib/errutil"
@@ -176,7 +176,7 @@ func watchLoop(ctx context.Context, w *fsnotify.Watcher, isCurrent func() bool, 
 			if ok {
 				e = settle(w.Events, e)
 				// Stamp the trigger with the change's identity (which path changed)
-				// so the refresh records logged and metered by conf.Refresh
+				// so the refresh records logged and metered by obsconf.Refresh
 				// carry what this round is about. fsnotify hands over no revision, so
 				// the event name is all the identity available; a Kubernetes ConfigMap
 				// update surfaces here as the "..data" symlink.
@@ -185,7 +185,7 @@ func watchLoop(ctx context.Context, w *fsnotify.Watcher, isCurrent func() bool, 
 					log.String("path", e.Name),
 					log.String("op", e.Op.String()))
 				log.Info(ctx, starterTag, "watched file changed, triggering refresh")
-				err := conf.Refresh(ctx, gs.RefreshProperties)
+				err := obsconf.Refresh(ctx, gs.RefreshProperties)
 				for _, s := range sourcesOf(e.Name) {
 					tracker.Triggered(s, err)
 				}

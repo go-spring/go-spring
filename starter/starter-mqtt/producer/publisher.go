@@ -31,7 +31,6 @@ import (
 	"go-spring.org/cloud/messaging"
 	"go-spring.org/cloud/traffic"
 	"go-spring.org/log"
-	"go-spring.org/spring/gs"
 	"go-spring.org/starter-mqtt/common"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/trace"
@@ -64,14 +63,14 @@ func (p *Publisher) SetPublishWrapper(wrap func(InnerPublisher) InnerPublisher) 
 
 // newPublisher assembles one outbound instance and waits for its first
 // connection.
-func newPublisher(ctx *gs.ContextProvider, name string, c PublisherConfig, d Driver, runtime *outbound.Runtime) (*Publisher, error) {
-	conn, err := d.CreatePublisher(ctx.Context, name, c.ConnConfig, runtime)
+func newPublisher(ctx context.Context, name string, c PublisherConfig, d Driver, runtime *outbound.Runtime) (*Publisher, error) {
+	conn, err := d.CreatePublisher(ctx, name, c.ConnConfig, runtime)
 	if err != nil {
 		return nil, err
 	}
 	// The driver only constructs; the startup probe belongs to this bean's
 	// construction path, after the connection is complete.
-	if err := common.Probe(ctx.Context, conn, c.ConnConfig); err != nil {
+	if err := common.Probe(ctx, conn, c.ConnConfig); err != nil {
 		return nil, err
 	}
 	serviceLabel := common.ServiceLabel(c.Broker)
@@ -108,9 +107,9 @@ func (p *Publisher) publishMessage(ctx context.Context, topic string, msg *messa
 type InnerPublisher interface {
 	// Publish sends msg to topic.
 	Publish(ctx context.Context, topic string, msg *messaging.Message) error
-	// Release releases the layer's own resources, then hands releaseRaw to the
-	// layer under it.
-	Release(releaseRaw bool) error
+	// Release releases this layer's own resources, then tears down the layer under
+	// it.
+	Release() error
 }
 
 // rawPublisher is the adapter layer at the tail: it encodes the envelope into
@@ -122,7 +121,7 @@ func newRawPublisher(cm *autopaho.ConnectionManager) *rawPublisher { return &raw
 
 // Release is the protocol's pass-through: the connection is disconnected by
 // [Publisher.Close], not the chain.
-func (r *rawPublisher) Release(bool) error { return nil }
+func (r *rawPublisher) Release() error { return nil }
 
 func (r *rawPublisher) Publish(ctx context.Context, topic string, msg *messaging.Message) error {
 	pub := toPublish(topic, msg)
@@ -165,11 +164,10 @@ func (g *governedPublisher) Publish(ctx context.Context, topic string, msg *mess
 	return err
 }
 
-// Release releases the layer under it, then closes the executor this layer owns
-// when the teardown is full.
-func (g *governedPublisher) Release(releaseRaw bool) error {
-	err := g.next.Release(releaseRaw)
-	if releaseRaw && g.exec != nil {
+// Release tears down the layer under it, then closes the executor this layer owns.
+func (g *governedPublisher) Release() error {
+	err := g.next.Release()
+	if g.exec != nil {
 		_ = g.exec.Close()
 	}
 	return err
@@ -178,7 +176,7 @@ func (g *governedPublisher) Release(releaseRaw bool) error {
 // Close releases the chain (its executor) and disconnects the connection. It
 // is the bean destroy method.
 func (p *Publisher) Close() error {
-	_ = p.chain.Release(true)
+	_ = p.chain.Release()
 	if p.cm == nil {
 		return nil
 	}

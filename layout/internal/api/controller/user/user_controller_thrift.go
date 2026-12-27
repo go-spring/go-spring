@@ -21,7 +21,7 @@ type ThriftUserController struct {
 // and maps the result back to a Thrift UserResp.
 func (c *ThriftUserController) RegisterUser(ctx context.Context, req *thrift.RegisterUserReq) (*thrift.UserResp, error) {
 	resp := &thrift.UserResp{}
-	u, err := c.UserService.RegisterUser(converter.FromThriftRegisterUserReq(req))
+	u, err := c.UserService.RegisterUser(ctx, converter.FromThriftRegisterUserReq(req))
 	if err != nil {
 		resp.Code = 1
 		resp.Message = err.Error()

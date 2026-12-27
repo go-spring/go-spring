@@ -112,8 +112,8 @@ for _, n := range []*StarterWebhook.Notifier{s.Ops, s.Ding} {
 * **No startup probe, on purpose.** The only universal webhook probe is a real
   POST, and a boot-time junk notification to a production chat channel is a worse
   failure mode than an error on the first send.
-* **Fail timing without a probe.** An unknown `channel` fails fast at
-  construction (no network needed); a malformed `url` surfaces on the first send,
+* **Fail timing without a probe.** An unknown `channel` fails fast at config
+  binding (no network needed); a malformed `url` surfaces on the first send,
   with the endpoint in the message.
 * **`200` with an error body is a vendor quirk.** Some DingTalk / Feishu setups
   answer `200` while the body carries an error; a non-2xx is always an error, and

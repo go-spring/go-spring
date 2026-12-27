@@ -25,11 +25,11 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"strings"
 
 	"github.com/cloudwego/hertz/pkg/app"
 	"github.com/cloudwego/hertz/pkg/app/server"
 	"github.com/cloudwego/hertz/pkg/common/adaptor"
-	"go-spring.org/gs-http-gen/lib/pathidl"
 	"go-spring.org/stdlib/httpsvr"
 )
 
@@ -66,10 +66,10 @@ func (rc *hertzRequestContext) PathValue(name string) string        { return rc.
 // net/http request and writer hertz's adaptor builds for it.
 func Mount(h *server.Hertz, routers []httpsvr.Router) error {
 	for _, r := range routers {
-		pattern, err := pathidl.ToColonPath(r.Pattern)
-		if err != nil {
-			return fmt.Errorf("convert pattern %q: %w", r.Pattern, err)
+		if r.Pattern == "" {
+			return fmt.Errorf("convert pattern %q: empty path", r.Pattern)
 		}
+		pattern := colonPattern(r.Pattern)
 		h.Handle(r.Method, pattern, func(ctx context.Context, c *app.RequestContext) {
 			// The adaptor runs the handler synchronously, so c and its params
 			// outlive it; nothing of hertz is kept afterwards.
@@ -81,4 +81,33 @@ func Mount(h *server.Hertz, routers []httpsvr.Router) error {
 		})
 	}
 	return nil
+}
+
+// colonPattern converts the generated brace-style pattern into the colon style
+// gin, echo and hertz route on: /greet/{name} -> /greet/:name,
+// /files/{path...} -> /files/*path.
+func colonPattern(pattern string) string {
+	var sb strings.Builder
+	for {
+		i := strings.IndexByte(pattern, '{')
+		if i < 0 {
+			sb.WriteString(pattern)
+			return sb.String()
+		}
+		sb.WriteString(pattern[:i])
+		j := strings.IndexByte(pattern[i:], '}')
+		if j < 0 {
+			sb.WriteString(pattern[i:])
+			return sb.String()
+		}
+		name := pattern[i+1 : i+j]
+		if strings.HasSuffix(name, "...") {
+			sb.WriteString("*")
+			sb.WriteString(strings.TrimSuffix(name, "..."))
+		} else {
+			sb.WriteString(":")
+			sb.WriteString(name)
+		}
+		pattern = pattern[i+j+1:]
+	}
 }

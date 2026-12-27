@@ -101,7 +101,7 @@ func (f *gateFilter) OnResponse(ctx context.Context, res result.Result, invoker 
 func init() {
 	// The gate bean is injected into the Server bean, whose filter factory
 	// hands it to every filter, and into the self-test: both see one object.
-	gs.Provide(func() *gate { return &gate{} }).Name("gate")
+	gs.Provide(func() *gate { return &gate{} })
 
 	gs.Provide(func(asm *StarterDubbo.Assembly, g *gate) StarterDubbo.Server { return &apiServer{asm: asm, g: g} }).Name("api")
 }
@@ -119,7 +119,7 @@ func (s *apiServer) Build(ctx context.Context, name string, config StarterDubbo.
 		return nil, err
 	}
 	n := instance.Native
-	// dubbo-go'n own extension point: no starter wrapper. The closure
+	// dubbo-go's own extension point: no starter wrapper. The closure
 	// captures the injected bean, which is what a starter API would have
 	// made awkward to express.
 	extension.SetFilter(filterName, func() filter.Filter {
@@ -158,7 +158,7 @@ func main() {
 // into and the address of the spring.dubbo.server.api entry.
 func runTest(ctx context.Context, ts *struct {
 	Client *client.Client `autowire:""`
-	Gate   *gate          `autowire:"gate"`
+	Gate   *gate          `autowire:""`
 	Addr   string         `value:"${spring.dubbo.server.api.addr}"`
 }) {
 	conn, err := ts.Client.Dial(echoInterface,

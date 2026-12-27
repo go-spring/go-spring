@@ -38,6 +38,16 @@ func renderFields(fields []log.Field) string {
 	return buf.String()
 }
 
+// mustMetrics builds the default Metrics against the current meter provider.
+func mustMetrics(t *testing.T) Metrics {
+	t.Helper()
+	m, err := NewOTelMetrics()
+	if err != nil {
+		t.Fatalf("NewOTelMetrics: %v", err)
+	}
+	return m
+}
+
 // dbOperation is a declared client operation in the db family: the vocabulary
 // a gorm-style client would declare.
 func dbOperation() chain.Operation {
@@ -134,7 +144,7 @@ func TestSpanNameAndAttrs(t *testing.T) {
 // per-call Recorder, so the caller that built the declaration can read what
 // happened without re-deriving it — the write-back half the chain now carries.
 func TestFactsAreWrittenBack(t *testing.T) {
-	ob := NewOperationObserver("redis", "cache:1", NewOTelMetrics())
+	ob := NewOperationObserver("redis", "cache:1", mustMetrics(t))
 
 	// The caller owns the record and hands it in, exactly as it would to
 	// [chain.Executor.Execute] — the no-governance call's one try IS the call,
@@ -174,7 +184,7 @@ func (fakeExecutor) Close() error { return nil }
 // observer the last layer: the call is fn itself, and with no governance loop
 // below the observer records the call's single try as its own round.
 func TestWrapClientExecutor_NilNextIsTerminal(t *testing.T) {
-	exec := WrapClientExecutor(nil, "sys", "svc", NewOTelMetrics())
+	exec := WrapClientExecutor(nil, "sys", "svc", mustMetrics(t))
 	assert.That(t, exec).NotNil()
 	called := false
 	rec := &chain.Recorder{}
@@ -240,7 +250,7 @@ func TestWrapClientExecutor_PassesErrorThrough(t *testing.T) {
 		context.DeadlineExceeded,
 		errutil.Explain(nil, "downstream"),
 	} {
-		exec := WrapClientExecutor(fakeExecutor{err: err}, "redis", "svc", NewOTelMetrics())
+		exec := WrapClientExecutor(fakeExecutor{err: err}, "redis", "svc", mustMetrics(t))
 		got := exec.Execute(context.Background(), dbOperation(), new(chain.Recorder), func(ctx context.Context, _ *chain.Round) error { return nil })
 		assert.That(t, errors.Is(got, err)).True()
 	}

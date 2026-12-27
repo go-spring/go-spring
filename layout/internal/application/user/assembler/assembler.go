@@ -12,10 +12,10 @@ func ToEntity(req *dto.CreateUserReq) *user.User {
 }
 
 // ToDTO converts a domain User entity to a response DTO.
-func ToDTO(user *user.User) *dto.UserDTO {
+func ToDTO(u *user.User) *dto.UserDTO {
 	return &dto.UserDTO{
-		ID:    user.ID,
-		Name:  user.Name,
-		Email: user.Email,
+		ID:    u.ID,
+		Name:  u.Name,
+		Email: u.Email,
 	}
 }

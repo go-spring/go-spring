@@ -67,7 +67,7 @@ func (s *tableSession) exec(sql string) error {
 
 // query runs a query through the table session and returns its result set.
 func (s *tableSession) query(ctx context.Context, sql string) (dataSet, error) {
-	if err := checkContext(ctx); err != nil {
+	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
 	ds, err := s.session.ExecuteQueryStatement(sql, queryTimeout(ctx))
@@ -80,7 +80,7 @@ func (s *tableSession) query(ctx context.Context, sql string) (dataSet, error) {
 // ping runs a read-only query. The table session interface has no Ping, so the
 // smallest useful round trip is a metadata query.
 func (s *tableSession) ping(ctx context.Context) error {
-	if err := checkContext(ctx); err != nil {
+	if err := ctx.Err(); err != nil {
 		return err
 	}
 	dataSet, err := s.session.ExecuteQueryStatement(healthQuery, queryTimeout(ctx))

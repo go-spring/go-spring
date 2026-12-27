@@ -133,17 +133,16 @@ func (d *endpointSliceDiscovery) Resolve(ctx context.Context, name string) ([]di
 	if !e.seeded {
 		eps, err := d.listSlices(ctx, name)
 		if err != nil {
-			d.obs.Synced(name, err)
+			d.obs.Synced(ctx, name, err)
 			return nil, err
 		}
 		e.eps, e.seeded = eps, true
 		// The seed is this service's first confirmed snapshot; reporting it
 		// starts the freshness clock before any informer event arrives.
-		d.obs.Synced(name, nil)
+		d.obs.Synced(ctx, name, nil)
 		go d.watchInformer(name, e)
 	}
 	eps := e.eps
-	sortEndpoints(eps)
 	return eps, nil
 }
 
@@ -194,7 +193,7 @@ func (d *endpointSliceDiscovery) watchInformer(name string, e *esEntry) {
 		DeleteFunc: func(any) { enqueue() },
 	}
 	if _, err := informer.AddEventHandler(handler); err != nil {
-		d.obs.Synced(name, err)
+		d.obs.Synced(d.bgCtx, name, err)
 		log.Warn(d.bgCtx, starterTag, "discovery-k8s: informer handler registration failed; serving seed/stale snapshots",
 			log.String("system", d.obs.System()),
 			log.String("center", d.obs.Center()),
@@ -210,7 +209,7 @@ func (d *endpointSliceDiscovery) watchInformer(name string, e *esEntry) {
 	if !cache.WaitForCacheSync(h.done, informer.HasSynced) {
 		h.stop()
 		err := errutil.Explain(nil, "discovery-k8s: cache sync for %q failed", name)
-		d.obs.Synced(name, err)
+		d.obs.Synced(d.bgCtx, name, err)
 		log.Warn(d.bgCtx, starterTag, "discovery-k8s: cache sync failed; serving seed snapshots",
 			log.String("system", d.obs.System()),
 			log.String("center", d.obs.Center()),
@@ -225,7 +224,6 @@ func (d *endpointSliceDiscovery) watchInformer(name string, e *esEntry) {
 	d.watchers[h] = struct{}{}
 	d.mu.Unlock()
 
-	cfg := d.cfg
 	for {
 		select {
 		case <-h.done:
@@ -234,7 +232,7 @@ func (d *endpointSliceDiscovery) watchInformer(name string, e *esEntry) {
 		case <-updates:
 			slices, err := lister.List(labels.Everything())
 			if err != nil {
-				d.obs.Synced(name, err)
+				d.obs.Synced(d.bgCtx, name, err)
 				log.Warn(d.bgCtx, starterTag, "discovery-k8s: refresh from the informer cache failed (keeping stale snapshot)",
 					log.String("system", d.obs.System()),
 					log.String("center", d.obs.Center()),
@@ -244,7 +242,7 @@ func (d *endpointSliceDiscovery) watchInformer(name string, e *esEntry) {
 					log.Err(err))
 				continue
 			}
-			eps := slicesToEndpoints(cfg, slices)
+			eps := slicesToEndpoints(d.cfg, slices)
 			sortEndpoints(eps)
 			e.mu.Lock()
 			e.eps = eps
@@ -252,7 +250,7 @@ func (d *endpointSliceDiscovery) watchInformer(name string, e *esEntry) {
 			// Only a success advances the freshness clock: an informer that has
 			// stopped delivering shows up as a climbing cache age, not as a
 			// stale snapshot that still looks healthy.
-			d.obs.Synced(name, nil)
+			d.obs.Synced(d.bgCtx, name, nil)
 		}
 	}
 }

@@ -49,10 +49,10 @@ type ZookeeperConfig struct {
 	// Ping enables the startup connectivity probe: when true the constructor
 	// probes the cluster once and fails startup if it is unreachable, surfacing
 	// misconfiguration early. Default is false: a cluster that is not up yet
-	// must not entry the application from starting; connectivity problems
+	// must not block the application from starting; connectivity problems
 	// surface on first use instead. Set true to restore fail-fast behaviour.
 	//
-	// The SDK call takes no ctx: it entries until the session connects or the
+	// The SDK call takes no ctx: it blocks until the session connects or the
 	// session timeout elapses, so that timeout IS the budget; that is why there
 	// is no `ping-timeout` key here.
 	Ping bool `value:"${ping:=false}"`

@@ -21,11 +21,19 @@ import (
 
 	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/cloud/smoke"
+	"go-spring.org/spring/gs"
 	StarterDubbo "go-spring.org/starter-dubbo"
+	greet "go-spring.org/starter-dubbo/examples/discovery-etcd/idl"
 )
 
+func init() {
+	// The starter registers no service: the Server bean named after the entry registers the
+	// application's.
+	gs.Provide(func(asm *StarterDubbo.Assembly) StarterDubbo.Server { return &apiServer{asm: asm} }).Name("api")
+}
+
 // The provider is a long-lived process: gs.Run() starts the Dubbo server
-// built in handler.go, which publishes itself into the discovery center (etcd),
+// built in this file, which publishes itself into the discovery center (etcd),
 // then blocks until it receives SIGTERM/SIGINT. Discovery and the RPC call live
 // in the consumer.
 func main() {
@@ -45,8 +53,7 @@ func (s *apiServer) Build(ctx context.Context, name string, config StarterDubbo.
 	if err != nil {
 		return nil, err
 	}
-	n := instance.Native
-	if err := register(n); err != nil {
+	if err := greet.RegisterGreetServiceHandler(instance.Native, &GreetProvider{}); err != nil {
 		return nil, err
 	}
 	return instance, nil

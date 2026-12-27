@@ -55,8 +55,6 @@ import (
 
 const mountDir = "./mount"
 
-// Pool is the bean under test. It is registered as a root object so the
-// container creates it eagerly and binds its gs.Dync[PoolConfig] field.
 func main() {
 	// Clean up leftover mount from a prior run so the symlink swap
 	// always starts from a known-good state.
@@ -74,6 +72,8 @@ func main() {
 	pool.Cfg.OnChanged(func(ctx context.Context, newVal, oldVal PoolConfig) {
 		fmt.Printf("pool config: %+v -> %+v\n", oldVal, newVal)
 	})
+	// Register Pool as a root object so the container creates it eagerly and
+	// binds its gs.Dync[PoolConfig] field.
 	gs.Provide(pool).As[gs.Rooter]()
 
 	smoke.Run(runTest)

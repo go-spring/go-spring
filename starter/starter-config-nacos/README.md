@@ -37,6 +37,21 @@ Declare the import in your configuration file using the provider syntax
 spring.config.import=optional:nacos:127.0.0.1:8848/gs-config-demo?group=DEFAULT_GROUP&format=properties
 ```
 
+The full shared `Settings` block (cluster `server` list, `tls.*`, `scheme`,
+`context-path`, `grpc-port`, SDK log/cache dirs, ...) binds flat from the fixed
+`spring.config.nacos.*` properties; when that block is present the import URL
+carries only the dataId:
+
+```properties
+spring.config.nacos.server=10.0.0.1:8848,10.0.0.2:8848
+spring.config.nacos.tls.enabled=true
+spring.config.nacos.tls.ca-file=/etc/certs/ca.pem
+spring.config.import=optional:nacos:gs-config-demo?group=DEFAULT_GROUP
+```
+
+Explicit query values (e.g. `namespace`) still override the bound field for that
+import. There is one connection block per backend kind.
+
 Query parameters:
 
 | Key          | Default         | Description                              |

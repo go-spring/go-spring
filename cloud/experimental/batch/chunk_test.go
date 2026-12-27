@@ -131,13 +131,6 @@ func TestChunkStep_RestartNoDoubleProcessing(t *testing.T) {
 	assert.Number(t, final.WriteCount).Equal(int64(total))
 }
 
-// transientErr is a retryable failure: retry is a whitelist, so a chunk-retry
-// test must return an error that opts in.
-type transientErr struct{}
-
-func (transientErr) Error() string   { return "transient" }
-func (transientErr) Retryable() bool { return true }
-
 // TestChunkStep_RetryRecoversChunk verifies a transient chunk failure is retried
 // via the reused resilience policy instead of failing the step.
 func TestChunkStep_RetryRecoversChunk(t *testing.T) {
@@ -152,7 +145,7 @@ func TestChunkStep_RetryRecoversChunk(t *testing.T) {
 		Writer: batch.WriterFunc[int](func(_ context.Context, _ []int) error {
 			attempts++
 			if attempts < 3 { // fail the first two attempts of the first chunk
-				return transientErr{}
+				return errutil.Explain(nil, "transient")
 			}
 			return nil
 		}),

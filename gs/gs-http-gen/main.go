@@ -42,13 +42,12 @@ func main() {
 		Use:   "gs-http-gen",
 		Short: "A code generation tool for HTTP services based on IDL files",
 		Long: `gs-http-gen is a code generation tool that reads service definitions
-from IDL files and generates server and/or client code in Go (default),
-PHP, Java, or other supported languages.`,
+from IDL files and generates server and/or client code in Go.`,
 		SilenceUsage: true,
 	}
 
 	root.Flags().BoolVar(&showVersion, "version", false, "Display the version of gs-http-gen tool")
-	root.Flags().StringVar(&language, "language", "go", "Target language for code generation (go, php, java, etc.)")
+	root.Flags().StringVar(&language, "language", "go", "Target language for code generation (currently only go)")
 	root.Flags().BoolVar(&enableServer, "server", false, "Generate server-side code")
 	root.Flags().BoolVar(&enableClient, "client", false, "Generate client-side code")
 	root.Flags().BoolVar(&enableOpenAPI, "openapi", false, "Generate OpenAPI 3.0 document")

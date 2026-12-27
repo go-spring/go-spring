@@ -24,14 +24,12 @@ import (
 	"testing"
 
 	"github.com/elastic/go-elasticsearch/v8"
-	"go-spring.org/cloud/discovery"
 	"go-spring.org/cloud/governance/dataplane/outbound"
-	"go-spring.org/cloud/governance/dataplane/outbound/chain"
 	balancer "go-spring.org/cloud/loadbalance"
 	"go-spring.org/stdlib/testing/assert"
 )
 
-// captureRT records the URL host the routing transport finally dialed.
+// captureRT records the URL host the transport finally dialed.
 type captureRT struct{ host string }
 
 func (c *captureRT) RoundTrip(r *http.Request) (*http.Response, error) {
@@ -41,41 +39,6 @@ func (c *captureRT) RoundTrip(r *http.Request) (*http.Response, error) {
 		Header:     http.Header{"X-Elastic-Product": []string{"Elasticsearch"}},
 		Body:       io.NopCloser(strings.NewReader("")),
 	}, nil
-}
-
-// TestRoutedTransportRewritesOntoRoundPeer pins the addressing seam: the peer
-// the round picked replaces the host the library chose, and the original request
-// is not mutated (the resilience layer reuses it across attempts).
-func TestRoutedTransportRewritesOntoRoundPeer(t *testing.T) {
-	base := &captureRT{}
-	rt := &routedTransport{base: base}
-
-	req, err := http.NewRequest(http.MethodGet, "http://seed:9200/index/_search", nil)
-	assert.That(t, err).Nil()
-
-	rec := &chain.Recorder{}
-	rd := rec.NewRound()
-	rd.Peer = chain.NewPeer(discovery.Endpoint{Addr: "10.0.0.2:9200"}, nil)
-
-	_, err = rt.RoundTrip(req.WithContext(chain.WithRound(context.Background(), rd)))
-	assert.That(t, err).Nil()
-	assert.That(t, base.host).Equal("10.0.0.2:9200")
-	assert.That(t, req.URL.Host).Equal("seed:9200")
-}
-
-// TestRoutedTransportPassthroughWithoutPeer pins the no-picker arm: with no
-// peer staged the request keeps the URL the library chose (Cloud ID, no
-// addressing configured).
-func TestRoutedTransportPassthroughWithoutPeer(t *testing.T) {
-	base := &captureRT{}
-	rt := &routedTransport{base: base}
-
-	req, err := http.NewRequest(http.MethodGet, "http://seed:9200/index/_search", nil)
-	assert.That(t, err).Nil()
-
-	_, err = rt.RoundTrip(req)
-	assert.That(t, err).Nil()
-	assert.That(t, base.host).Equal("seed:9200")
 }
 
 // TestPickerForStaticAddresses pins the static arm: configured URLs are

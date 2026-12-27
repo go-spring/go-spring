@@ -23,6 +23,7 @@ package StarterConfigEtcd
 
 import (
 	"context"
+	"fmt"
 	"net/url"
 	"path/filepath"
 	"strconv"
@@ -104,77 +105,108 @@ func (c *etcdCtrl) Close() {
 	}
 }
 
+// settingsPrefix is the fixed property block for the etcd config provider's
+// connection settings (the shared [StarterEtcd.Settings], bound flat).
+const settingsPrefix = "spring.config.etcd"
+
 // configSource holds the parsed components of an etcd provider source string.
+// The connection settings live in the shared [StarterEtcd.Settings] block;
+// legacy sources map their URL fields onto it, while a source loaded with a
+// [settingsPrefix] block in configuration binds the whole block (every field,
+// including TLS) and takes only the key from the URL.
 type configSource struct {
-	endpoint    string
-	key         string
-	username    string
-	password    string
-	dialTimeout time.Duration
-	format      string
-	retryMs     int
+	StarterEtcd.Settings
+	key     string
+	format  string
+	retryMs int
 	// display is the redacted source string identifying the row in the
 	// refresh report; set by Load.
 	display string
 }
 
-// redactSource masks credentials in a source string so
-// the remainder is safe to print. Everything user-visible — parse errors, log
-// fields — must carry the redacted form; the raw form never reaches output.
-func redactSource(source string) string { return netutil.RedactURL(source) }
-
-// parseSource parses a provider source of the form
+// parseSource parses a provider source. The legacy form is
 // <host>:<port>/<key>?format=..&username=..&password=..&dialTimeout=..&retryMs=..
-func parseSource(source string) (configSource, error) {
-	u, err := url.Parse("etcd://" + source)
+//
+// When storage carries the [settingsPrefix] block, the part before `?` is the
+// key alone and the connection Settings are bound from that block; explicit
+// query values still override their settings field.
+func parseSource(source string, storage flatten.Storage) (configSource, error) {
+	pathPart, query, _ := strings.Cut(source, "?")
+	q, err := url.ParseQuery(query)
 	if err != nil {
-		return configSource{}, errutil.Explain(netutil.RedactURLInError(err, "etcd://"+source), "invalid etcd source %q", redactSource(source))
-	}
-	if u.Host == "" {
-		return configSource{}, errutil.Explain(nil, "missing etcd server address in %q", redactSource(source))
-	}
-	key := strings.TrimPrefix(u.Path, "/")
-	if key == "" {
-		return configSource{}, errutil.Explain(nil, "missing etcd key in %q", redactSource(source))
+		return configSource{}, errutil.Explain(netutil.RedactURLInError(err, source), "invalid etcd source %q", netutil.RedactURL(source))
 	}
 
-	q := u.Query()
-	cs := configSource{
-		endpoint: u.Host,
-		key:      key,
-		username: q.Get("username"),
-		password: q.Get("password"),
-		format:   q.Get("format"),
+	var cs configSource
+	if storage != nil && storage.Exists(settingsPrefix) {
+		if err := conf.Bind(storage, &cs.Settings, "${"+settingsPrefix+"}"); err != nil {
+			return configSource{}, errutil.Explain(err, "bind etcd settings %q failed", settingsPrefix)
+		}
+		key, err := url.PathUnescape(strings.TrimPrefix(pathPart, "/"))
+		if err != nil {
+			return configSource{}, errutil.Explain(err, "invalid etcd source %q", netutil.RedactURL(source))
+		}
+		if key == "" {
+			return configSource{}, errutil.Explain(nil, "missing etcd key in %q", netutil.RedactURL(source))
+		}
+		cs.key = key
+		if q.Has("username") {
+			cs.Username = q.Get("username")
+		}
+		if q.Has("password") {
+			cs.Password = q.Get("password")
+		}
+	} else {
+		u, err := url.Parse("etcd://" + source)
+		if err != nil {
+			return configSource{}, errutil.Explain(netutil.RedactURLInError(err, "etcd://"+source), "invalid etcd source %q", netutil.RedactURL(source))
+		}
+		if u.Host == "" {
+			return configSource{}, errutil.Explain(nil, "missing etcd server address in %q", netutil.RedactURL(source))
+		}
+		key := strings.TrimPrefix(u.Path, "/")
+		if key == "" {
+			return configSource{}, errutil.Explain(nil, "missing etcd key in %q", netutil.RedactURL(source))
+		}
+		q = u.Query()
+		cs.Endpoints = []string{u.Host}
+		cs.key = key
+		cs.Username = q.Get("username")
+		cs.Password = q.Get("password")
+		cs.DialTimeout = 5 * time.Second
 	}
+	if len(cs.Endpoints) == 0 {
+		return configSource{}, errutil.Explain(nil, "missing etcd server address in %q", netutil.RedactURL(source))
+	}
+	cs.format = q.Get("format")
 	if cs.format == "" {
-		if ext := strings.TrimPrefix(filepath.Ext(key), "."); ext != "" {
+		if ext := strings.TrimPrefix(filepath.Ext(cs.key), "."); ext != "" {
 			cs.format = ext
 		} else {
 			cs.format = "properties"
 		}
 	}
-	cs.dialTimeout = 5 * time.Second
 	if v := q.Get("dialTimeout"); v != "" {
 		d, err := time.ParseDuration(v)
 		if err != nil {
-			return configSource{}, errutil.Explain(err, "invalid dialTimeout in %q", redactSource(source))
+			return configSource{}, errutil.Explain(err, "invalid dialTimeout in %q", netutil.RedactURL(source))
 		}
-		cs.dialTimeout = d
+		cs.DialTimeout = d
 	}
 	cs.retryMs = 5000
 	if v := q.Get("retryMs"); v != "" {
 		n, err := strconv.Atoi(v)
 		if err != nil || n <= 0 {
-			return configSource{}, errutil.Explain(nil, "invalid retryMs in %q", redactSource(source))
+			return configSource{}, errutil.Explain(nil, "invalid retryMs in %q", netutil.RedactURL(source))
 		}
 		cs.retryMs = n
 	}
 	return cs, nil
 }
 
-// clientKey builds a cache key for a client.
+// clientKey builds a cache key for a client from its connection settings.
 func clientKey(cs configSource) string {
-	return cs.endpoint + "|" + cs.username + "|" + cs.password
+	return fmt.Sprintf("%+v", cs.Settings)
 }
 
 // clientFor returns a cached client for the source, creating one if necessary.
@@ -188,17 +220,12 @@ func (c *etcdCtrl) clientFor(ctx context.Context, cs configSource) (etcdClient, 
 		return cli, nil
 	}
 
-	cli, err := StarterEtcd.New(StarterEtcd.Settings{
-		Endpoints:   []string{cs.endpoint},
-		Username:    cs.username,
-		Password:    cs.password,
-		DialTimeout: cs.dialTimeout,
-	})
+	cli, err := StarterEtcd.New(cs.Settings)
 	if err != nil {
-		return nil, errutil.Explain(err, "create etcd client for %s failed", cs.endpoint)
+		return nil, errutil.Explain(err, "create etcd client for %s failed", strings.Join(cs.Endpoints, ","))
 	}
 	log.Info(ctx, starterTag, "create etcd client success",
-		log.String("endpoint", cs.endpoint),
+		log.String("endpoint", strings.Join(cs.Endpoints, ",")),
 		log.String("format", cs.format),
 		log.String("key", cs.key))
 	c.clients[key] = cli
@@ -208,9 +235,9 @@ func (c *etcdCtrl) clientFor(ctx context.Context, cs configSource) (etcdClient, 
 // Load implements conf/provider.Provider. It fetches configuration content
 // from etcd, parses it according to the declared format, and installs a
 // change watcher that triggers an application property refresh.
-func (c *etcdCtrl) Load(ctx context.Context, optional bool, source string) (map[string]string, error) {
-	display := redactSource(source)
-	cs, err := parseSource(source)
+func (c *etcdCtrl) Load(ctx context.Context, optional bool, source string, storage flatten.Storage) (map[string]string, error) {
+	display := netutil.RedactURL(source)
+	cs, err := parseSource(source, storage)
 	if err != nil {
 		c.watch.tracker.Record(display, "", err)
 		log.Error(ctx, starterTag, err, "parse etcd source failed",
@@ -221,7 +248,7 @@ func (c *etcdCtrl) Load(ctx context.Context, optional bool, source string) (map[
 
 	log.Debug(ctx, starterTag, "loading etcd config", func() []log.Field {
 		return []log.Field{
-			log.String("endpoint", cs.endpoint),
+			log.String("endpoint", strings.Join(cs.Endpoints, ",")),
 			log.String("format", cs.format),
 			log.String("key", cs.key),
 		}
@@ -231,7 +258,7 @@ func (c *etcdCtrl) Load(ctx context.Context, optional bool, source string) (map[
 	if err != nil {
 		c.watch.tracker.Record(display, "", err)
 		log.Error(ctx, starterTag, err, "create etcd client failed",
-			log.String("endpoint", cs.endpoint),
+			log.String("endpoint", strings.Join(cs.Endpoints, ",")),
 			log.String("format", cs.format),
 			log.String("key", cs.key))
 		return nil, err
@@ -265,14 +292,14 @@ func loadFromClient(ctx context.Context, cli etcdClient, cs configSource, option
 	if err != nil {
 		if optional {
 			log.Warn(ctx, starterTag, "skip optional config get key failed",
-				log.String("endpoint", cs.endpoint),
+				log.String("endpoint", strings.Join(cs.Endpoints, ",")),
 				log.String("format", cs.format),
 				log.String("key", cs.key),
 				log.Err(err))
 			return nil, since, nil
 		}
 		log.Error(ctx, starterTag, err, "get etcd key failed",
-			log.String("endpoint", cs.endpoint),
+			log.String("endpoint", strings.Join(cs.Endpoints, ",")),
 			log.String("format", cs.format),
 			log.String("key", cs.key))
 		return nil, since, errutil.Explain(err, "get etcd key %s failed", cs.key)
@@ -280,14 +307,14 @@ func loadFromClient(ctx context.Context, cli etcdClient, cs configSource, option
 	if len(resp.Kvs) == 0 {
 		if optional {
 			log.Warn(ctx, starterTag, "skip optional config key is empty",
-				log.String("endpoint", cs.endpoint),
+				log.String("endpoint", strings.Join(cs.Endpoints, ",")),
 				log.String("format", cs.format),
 				log.String("key", cs.key))
 			return nil, since, nil
 		}
 		err := errutil.Explain(nil, "etcd key %s is empty", cs.key)
 		log.Error(ctx, starterTag, err, "etcd key is empty",
-			log.String("endpoint", cs.endpoint),
+			log.String("endpoint", strings.Join(cs.Endpoints, ",")),
 			log.String("format", cs.format),
 			log.String("key", cs.key))
 		return nil, since, err
@@ -297,14 +324,14 @@ func loadFromClient(ctx context.Context, cli etcdClient, cs configSource, option
 	m, err := reader.Read(cs.format, content)
 	if err != nil {
 		log.Error(ctx, starterTag, err, "parse etcd key failed",
-			log.String("endpoint", cs.endpoint),
+			log.String("endpoint", strings.Join(cs.Endpoints, ",")),
 			log.String("format", cs.format),
 			log.String("key", cs.key))
 		return nil, since, errutil.Explain(err, "parse etcd key %s as %s failed", cs.key, cs.format)
 	}
 
 	log.Info(ctx, starterTag, "load etcd config success",
-		log.String("endpoint", cs.endpoint),
+		log.String("endpoint", strings.Join(cs.Endpoints, ",")),
 		log.String("format", cs.format),
 		log.String("key", cs.key))
 	return flatten.Flatten(m), since, nil

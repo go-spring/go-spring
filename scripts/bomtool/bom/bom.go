@@ -27,7 +27,6 @@
 package bom
 
 import (
-	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -94,17 +93,16 @@ func FindRoot(start string) (string, error) {
 		}
 		parent := filepath.Dir(dir)
 		if parent == dir {
-			return "", fmt.Errorf("no go.work found from %s upward", start)
+			return "", errutil.Explain(nil, "no go.work found from %s upward", start)
 		}
 		dir = parent
 	}
 }
 
-// ScanWorkspace parses go.work under root and, for every use directive that is
-// not an internal module, parses its go.mod and returns the module with its
-// require entries. Directories whose go.mod is missing or whose module path is
-// internal are skipped silently — internal members are governed by go.work,
-// not by the baseline.
+// ScanWorkspace parses go.work under root and, for every use directive, parses
+// its go.mod and returns the module with its require entries. Directories whose
+// go.mod is missing or malformed are skipped silently, so one broken member
+// cannot blind the scan.
 func ScanWorkspace(root string) ([]Module, error) {
 	workPath := filepath.Join(root, "go.work")
 	data, err := os.ReadFile(workPath)
@@ -144,7 +142,7 @@ func parseModule(goModPath string) (Module, error) {
 		return Module{}, err
 	}
 	if f.Module == nil {
-		return Module{}, fmt.Errorf("%s has no module directive", goModPath)
+		return Module{}, errutil.Explain(nil, "%s has no module directive", goModPath)
 	}
 	m := Module{Path: f.Module.Mod.Path}
 	for _, r := range f.Require {
@@ -254,7 +252,7 @@ func Apply(root string, base *Baseline, target string) ([]Drift, error) {
 		}
 	}
 	if found == nil {
-		return nil, fmt.Errorf("module %q not found in workspace (use its module path or workspace dir)", target)
+		return nil, errutil.Explain(nil, "module %q not found in workspace (use its module path or workspace dir)", target)
 	}
 
 	goModPath := filepath.Join(root, filepath.FromSlash(found.Dir), "go.mod")

@@ -157,19 +157,19 @@ type Consumer struct {
 }
 
 // newConsumer assembles one inbound instance and waits for its first connection.
-func newConsumer(ctx *gs.ContextProvider, name string, c ConsumerConfig, d Driver, handler messaging.Handler, runtime *inbound.Runtime, mw messaging.Middleware) (*Consumer, error) {
-	conn, err := d.CreateConsumer(ctx.Context, name, c.ConnConfig, runtime)
+func newConsumer(ctx context.Context, name string, c ConsumerConfig, d Driver, handler messaging.Handler, runtime *inbound.Runtime, mw messaging.Middleware) (*Consumer, error) {
+	conn, err := d.CreateConsumer(ctx, name, c.ConnConfig, runtime)
 	if err != nil {
 		return nil, err
 	}
 	// The driver only constructs; the startup probe belongs to this bean's
 	// construction path, after the connection is complete.
-	if err := common.Probe(ctx.Context, conn.manager(), c.ConnConfig); err != nil {
+	if err := common.Probe(ctx, conn.manager(), c.ConnConfig); err != nil {
 		return nil, err
 	}
 	inb, err := runtime.InboundFor(common.System, common.ServiceLabel(c.Broker))
 	if err != nil {
-		_ = conn.Close(ctx.Context)
+		_ = conn.Close(ctx)
 		return nil, err
 	}
 	cons := &Consumer{

@@ -18,18 +18,13 @@ package StarterLockRedis
 
 import (
 	"context"
-	"crypto/sha1"
-	"encoding/hex"
 	"errors"
-	"strconv"
-	"strings"
 	"sync"
 	"time"
 
 	"go-spring.org/cloud/lock"
 	gredis "go-spring.org/cloud/redis"
 	"go-spring.org/log"
-	"go-spring.org/spring/gs"
 	"go-spring.org/stdlib/errutil"
 )
 
@@ -62,60 +57,6 @@ end
 return 0
 `
 
-var (
-	unlockSHA = scriptSHA(unlockLua)
-	renewSHA  = scriptSHA(renewLua)
-)
-
-// scriptSHA is the EVALSHA handle of a script — the SHA1 hex Redis uses as a
-// script's identity.
-func scriptSHA(script string) string {
-	sum := sha1.Sum([]byte(script))
-	return hex.EncodeToString(sum[:])
-}
-
-// eval runs a script by EVALSHA, falling back to EVAL (which teaches the
-// server) when the script is not cached, and returns its integer reply.
-func eval(ctx context.Context, c *gredis.Client, script, sha string, keys []string, args ...any) (int64, error) {
-	argv := append([]any{sha, len(keys)}, keyArgs(keys)...)
-	argv = append(argv, args...)
-	v, err := c.NewCommand("EVALSHA", argv...).Result(ctx)
-	if err != nil && strings.Contains(err.Error(), "NOSCRIPT") {
-		argv = append([]any{script, len(keys)}, keyArgs(keys)...)
-		argv = append(argv, args...)
-		v, err = c.NewCommand("EVAL", argv...).Result(ctx)
-	}
-	if err != nil {
-		return 0, err
-	}
-	return asInt64(v)
-}
-
-func keyArgs(keys []string) []any {
-	out := make([]any, len(keys))
-	for i, k := range keys {
-		out[i] = k
-	}
-	return out
-}
-
-// asInt64 converts the drivers' integer replies (both hand back int64 for a
-// Lua integer; be liberal about the neighbours).
-func asInt64(v any) (int64, error) {
-	switch n := v.(type) {
-	case int64:
-		return n, nil
-	case int:
-		return int64(n), nil
-	case []byte:
-		return strconv.ParseInt(string(n), 10, 64)
-	case string:
-		return strconv.ParseInt(n, 10, 64)
-	default:
-		return 0, gredis.ErrNil
-	}
-}
-
 // redisLocker implements lock.Locker on top of the family *gredis.Client using the
 // SET NX PX / compare-and-DEL / compare-and-PEXPIRE Redlock-single-node
 // pattern. Multi-node Redlock is not implemented: the common case is a single
@@ -135,21 +76,21 @@ type redisLocker struct {
 // newRedisLocker builds a locker over an already-constructed family client.
 // The client's lifecycle (Ping, Close, ...) is owned by the redis starter;
 // this locker never closes it.
-func newRedisLocker(ctx *gs.ContextProvider, c Config, client *gredis.Client) (*redisLocker, error) {
+func newRedisLocker(ctx context.Context, c Config, client *gredis.Client) (*redisLocker, error) {
 	if err := validateConfig(c); err != nil {
 		return nil, err
 	}
-	log.Debug(ctx.Context, log.TagAppDef, "creating redis locker", func() []log.Field {
+	log.Debug(ctx, log.TagAppDef, "creating redis locker", func() []log.Field {
 		return []log.Field{
 			log.String("client", c.Client),
 			log.String("key_prefix", c.KeyPrefix),
 		}
 	})
-	log.Info(ctx.Context, log.TagAppDef, "create redis locker success", log.String("client", c.Client))
+	log.Info(ctx, log.TagAppDef, "create redis locker success", log.String("client", c.Client))
 	return &redisLocker{
 		cfg:    c,
 		client: client,
-		ctx:    ctx.Context,
+		ctx:    ctx,
 		stop:   make(chan struct{}),
 	}, nil
 }
@@ -200,15 +141,12 @@ func (l *redisLocker) TryAcquire(ctx context.Context, key string, opts ...lock.O
 	// SET ... NX answers a nil reply when the key is taken — a miss, not an
 	// error. The family client surfaces that miss as gredis.ErrNil (its one
 	// sentinel for "key absent"), while the reply itself is nil.
-	v, err := l.client.NewCommand("SET", fullKey, o.Token, "NX", "PX", ttlMillis).Result(ctx)
+	_, err := l.client.NewCommand("SET", fullKey, o.Token, "NX", "PX", ttlMillis).Result(ctx)
 	if errors.Is(err, gredis.ErrNil) {
 		return nil, false, nil
 	}
 	if err != nil {
 		return nil, false, err
-	}
-	if v == nil {
-		return nil, false, nil
 	}
 
 	h := &redisLock{
@@ -293,7 +231,7 @@ func (l *redisLocker) renewLoop(h *redisLock, ttl, every time.Duration) {
 			return
 		case <-ticker.C:
 			ctx, cancel := context.WithTimeout(l.ctx, every)
-			res, err := eval(ctx, l.client, renewLua, renewSHA, []string{h.storeKey}, h.token, ttlMillis)
+			res, err := gredis.Eval[int64](ctx, l.client, renewLua, []string{h.storeKey}, h.token, ttlMillis).Result()
 			cancel()
 			if err != nil {
 				// A refresh already in flight when Unlock/Close ran answers
@@ -395,7 +333,7 @@ func (h *redisLock) Unlock(ctx context.Context) error {
 		// race a fresh PEXPIRE against our DEL.
 		h.stopRenew()
 
-		res, err := eval(ctx, h.locker.client, unlockLua, unlockSHA, []string{h.storeKey}, h.token)
+		res, err := gredis.Eval[int64](ctx, h.locker.client, unlockLua, []string{h.storeKey}, h.token).Result()
 		if err != nil {
 			h.unlockErr = err
 			// Even on backend error, mark lost so Lost() consumers unblock.

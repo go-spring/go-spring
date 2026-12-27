@@ -26,36 +26,80 @@ import (
 	"github.com/hashicorp/consul/api"
 	"go-spring.org/cloud/actuator/refresh"
 	"go-spring.org/stdlib/errutil"
+	"go-spring.org/stdlib/flatten"
+	"go-spring.org/stdlib/netutil"
 	"go-spring.org/stdlib/testing/assert"
 )
 
 func TestParseSource(t *testing.T) {
 	// Full form: every query knob spelled out.
-	cs, err := parseSource("127.0.0.1:8500/config/app.yaml?format=yaml&token=tk&datacenter=dc1&scheme=https")
+	cs, err := parseSource("127.0.0.1:8500/config/app.yaml?format=yaml&token=tk&datacenter=dc1&scheme=https", nil)
 	assert.That(t, err).Nil()
-	assert.That(t, cs.address).Equal("127.0.0.1:8500")
-	assert.That(t, cs.scheme).Equal("https")
+	assert.That(t, cs.Address).Equal("127.0.0.1:8500")
+	assert.That(t, cs.Scheme).Equal("https")
 	assert.That(t, cs.kvPath).Equal("config/app.yaml")
-	assert.That(t, cs.token).Equal("tk")
-	assert.That(t, cs.datacenter).Equal("dc1")
+	assert.That(t, cs.Token).Equal("tk")
+	assert.That(t, cs.Datacenter).Equal("dc1")
 	assert.That(t, cs.format).Equal("yaml")
 
 	// Defaults: http scheme, format inferred from the key extension.
-	cs, err = parseSource("127.0.0.1:8500/config/app.properties")
+	cs, err = parseSource("127.0.0.1:8500/config/app.properties", nil)
 	assert.That(t, err).Nil()
-	assert.That(t, cs.scheme).Equal("http")
+	assert.That(t, cs.Scheme).Equal("http")
 	assert.That(t, cs.format).Equal("properties")
 
 	// No extension falls back to properties.
-	cs, err = parseSource("127.0.0.1:8500/config/app")
+	cs, err = parseSource("127.0.0.1:8500/config/app", nil)
 	assert.That(t, err).Nil()
 	assert.That(t, cs.format).Equal("properties")
 
 	// Missing server or kv path fails loudly.
-	_, err = parseSource("onlypath")
+	_, err = parseSource("onlypath", nil)
 	assert.That(t, err).NotNil()
-	_, err = parseSource("127.0.0.1:8500")
+	_, err = parseSource("127.0.0.1:8500", nil)
 	assert.That(t, err).NotNil()
+}
+
+func TestParseSourceSettings(t *testing.T) {
+	props := flatten.NewProperties(map[string]string{
+		"spring.config.consul.address":                  "10.0.0.1:8500",
+		"spring.config.consul.scheme":                   "https",
+		"spring.config.consul.token":                    "tk-settings",
+		"spring.config.consul.datacenter":               "dc-settings",
+		"spring.config.consul.namespace":                "ns-settings",
+		"spring.config.consul.tls.enabled":              "true",
+		"spring.config.consul.tls.cert-file":            "/certs/client.crt",
+		"spring.config.consul.tls.key-file":             "/certs/client.key",
+		"spring.config.consul.tls.ca-file":              "/certs/ca.crt",
+		"spring.config.consul.tls.server-name":          "consul.internal",
+		"spring.config.consul.tls.insecure-skip-verify": "true",
+		"spring.config.consul.ping":                     "true",
+		"spring.config.consul.ping-timeout":             "700ms",
+	})
+	cs, err := parseSource("config/app.yaml?datacenter=dc-override&format=yaml&retryMs=10", props)
+	assert.That(t, err).Nil()
+	assert.That(t, cs.Address).Equal("10.0.0.1:8500")
+	assert.That(t, cs.Scheme).Equal("https")
+	assert.That(t, cs.Token).Equal("tk-settings")
+	assert.That(t, cs.Datacenter).Equal("dc-override")
+	assert.That(t, cs.Namespace).Equal("ns-settings")
+	assert.That(t, cs.TLS.Enabled).True()
+	assert.That(t, cs.TLS.CertFile).Equal("/certs/client.crt")
+	assert.That(t, cs.TLS.KeyFile).Equal("/certs/client.key")
+	assert.That(t, cs.TLS.CAFile).Equal("/certs/ca.crt")
+	assert.That(t, cs.TLS.ServerName).Equal("consul.internal")
+	assert.That(t, cs.TLS.InsecureSkipVerify).True()
+	assert.That(t, cs.Ping).True()
+	assert.That(t, cs.PingTimeout).Equal(700 * time.Millisecond)
+	assert.That(t, cs.kvPath).Equal("config/app.yaml")
+	assert.That(t, cs.format).Equal("yaml")
+	assert.That(t, cs.retryMs).Equal(10)
+
+	// A partial settings block fails at bind time.
+	partial := flatten.NewProperties(map[string]string{"spring.config.consul.tls.enabled": "true"})
+	_, err = parseSource("config/app.yaml", partial)
+	assert.Error(t, err).Matches("bind consul settings")
+
 }
 
 // fakeKV fakes the Consul KV surface. Scripted results are served in order;
@@ -115,7 +159,7 @@ func (f *fakeKV) done() int {
 // newCtrlWithFake pre-seeds the controller's client cache for source so
 // clientFor returns the fake without any network.
 func newCtrlWithFake(source string, fake consulClient) (*consulCtrl, error) {
-	cs, err := parseSource(source)
+	cs, err := parseSource(source, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -128,7 +172,7 @@ func TestLoadProperties(t *testing.T) {
 	fake := newFakeKV().result(&api.KVPair{Value: []byte("greeting=hello\nnum=42\n")}, 1, nil)
 	c, err := newCtrlWithFake("127.0.0.1:8500/app.properties", fake)
 	assert.That(t, err).Nil()
-	m, err := c.Load(context.Background(), false, "127.0.0.1:8500/app.properties")
+	m, err := c.Load(context.Background(), false, "127.0.0.1:8500/app.properties", nil)
 	assert.That(t, err).Nil()
 	assert.That(t, m["greeting"]).Equal("hello")
 	assert.That(t, m["num"]).Equal("42")
@@ -139,7 +183,7 @@ func TestLoadOptionalSkipsOnFetchFailureMissingAndEmpty(t *testing.T) {
 	fakeErr := newFakeKV().result(nil, 0, errutil.Explain(nil, "down"))
 	c, err := newCtrlWithFake("127.0.0.1:8500/app.properties", fakeErr)
 	assert.That(t, err).Nil()
-	m, err := c.Load(context.Background(), true, "127.0.0.1:8500/app.properties")
+	m, err := c.Load(context.Background(), true, "127.0.0.1:8500/app.properties", nil)
 	assert.That(t, err).Nil()
 	assert.That(t, len(m)).Equal(0)
 
@@ -147,23 +191,23 @@ func TestLoadOptionalSkipsOnFetchFailureMissingAndEmpty(t *testing.T) {
 	fakeMissing := newFakeKV().result(nil, 0, nil)
 	c2, err := newCtrlWithFake("127.0.0.1:8500/app.properties", fakeMissing)
 	assert.That(t, err).Nil()
-	m2, err := c2.Load(context.Background(), true, "127.0.0.1:8500/app.properties")
+	m2, err := c2.Load(context.Background(), true, "127.0.0.1:8500/app.properties", nil)
 	assert.That(t, err).Nil()
 	assert.That(t, len(m2)).Equal(0)
 
 	fakeEmpty := newFakeKV().result(&api.KVPair{}, 0, nil)
 	c3, err := newCtrlWithFake("127.0.0.1:8500/app.properties", fakeEmpty)
 	assert.That(t, err).Nil()
-	m3, err := c3.Load(context.Background(), true, "127.0.0.1:8500/app.properties")
+	m3, err := c3.Load(context.Background(), true, "127.0.0.1:8500/app.properties", nil)
 	assert.That(t, err).Nil()
 	assert.That(t, len(m3)).Equal(0)
 
 	// Non-optional propagates all three.
-	_, err = c.Load(context.Background(), false, "127.0.0.1:8500/app.properties")
+	_, err = c.Load(context.Background(), false, "127.0.0.1:8500/app.properties", nil)
 	assert.That(t, err).NotNil()
-	_, err = c2.Load(context.Background(), false, "127.0.0.1:8500/app.properties")
+	_, err = c2.Load(context.Background(), false, "127.0.0.1:8500/app.properties", nil)
 	assert.That(t, err).NotNil()
-	_, err = c3.Load(context.Background(), false, "127.0.0.1:8500/app.properties")
+	_, err = c3.Load(context.Background(), false, "127.0.0.1:8500/app.properties", nil)
 	assert.That(t, err).NotNil()
 }
 
@@ -172,7 +216,7 @@ func TestLoadParseErrorPropagates(t *testing.T) {
 	fake := newFakeKV().result(&api.KVPair{Value: []byte("{not-json")}, 1, nil)
 	c, err := newCtrlWithFake("127.0.0.1:8500/app.json", fake)
 	assert.That(t, err).Nil()
-	_, err = c.Load(context.Background(), false, "127.0.0.1:8500/app.json")
+	_, err = c.Load(context.Background(), false, "127.0.0.1:8500/app.json", nil)
 	assert.That(t, err).NotNil()
 }
 
@@ -184,7 +228,7 @@ func TestWatchRegisteredOncePerSource(t *testing.T) {
 	c, err := newCtrlWithFake("127.0.0.1:8500/app.properties", fake)
 	assert.That(t, err).Nil()
 	for i := 0; i < 2; i++ {
-		_, err = c.Load(context.Background(), false, "127.0.0.1:8500/app.properties")
+		_, err = c.Load(context.Background(), false, "127.0.0.1:8500/app.properties", nil)
 		assert.That(t, err).Nil()
 	}
 	c.watch.mu.Lock()
@@ -218,7 +262,7 @@ func TestCloseStopsWatchersAndRearms(t *testing.T) {
 	fake := newFakeKV().result(&api.KVPair{Value: []byte("a=1\n")}, 1, nil)
 	c, err := newCtrlWithFake("127.0.0.1:8500/app.properties", fake)
 	assert.That(t, err).Nil()
-	_, err = c.Load(context.Background(), false, "127.0.0.1:8500/app.properties")
+	_, err = c.Load(context.Background(), false, "127.0.0.1:8500/app.properties", nil)
 	assert.That(t, err).Nil()
 
 	ctx := c.currentCtx()
@@ -234,12 +278,12 @@ func TestCloseStopsWatchersAndRearms(t *testing.T) {
 	c.watch.mu.Unlock()
 
 	// A Load after Close re-arms and re-watches.
-	cs, err := parseSource("127.0.0.1:8500/app.properties")
+	cs, err := parseSource("127.0.0.1:8500/app.properties", nil)
 	assert.That(t, err).Nil()
 	c.clientMu.Lock()
 	c.clients[clientKey(cs)] = fake // the next generation's client
 	c.clientMu.Unlock()
-	_, err = c.Load(context.Background(), false, "127.0.0.1:8500/app.properties")
+	_, err = c.Load(context.Background(), false, "127.0.0.1:8500/app.properties", nil)
 	assert.That(t, err).Nil()
 	c.watch.mu.Lock()
 	defer c.watch.mu.Unlock()
@@ -285,7 +329,7 @@ func TestClientForCachesPerConnectionTuple(t *testing.T) {
 	c, err := newCtrlWithFake("127.0.0.1:8500/app.properties?datacenter=dc1", fake)
 	assert.That(t, err).Nil()
 
-	cs, err := parseSource("127.0.0.1:8500/app.properties?datacenter=dc1")
+	cs, err := parseSource("127.0.0.1:8500/app.properties?datacenter=dc1", nil)
 	assert.That(t, err).Nil()
 	got, err := c.clientFor(context.Background(), cs)
 	assert.That(t, err).Nil()
@@ -316,14 +360,14 @@ func TestLoadRecordsRefreshReport(t *testing.T) {
 	assert.That(t, err).Nil()
 	defer c.Close()
 
-	m, err := c.Load(context.Background(), false, src)
+	m, err := c.Load(context.Background(), false, src, nil)
 	assert.That(t, err).Nil()
 
 	reps := c.Reports()
 	assert.That(t, len(reps)).Equal(1)
 	r := reps[0]
 	assert.That(t, r.Item).Equal("config")
-	assert.That(t, r.Source).Equal(redactSource(src))
+	assert.That(t, r.Source).Equal(netutil.RedactURL(src))
 	assert.That(t, strings.Contains(r.Source, "tk")).False()
 	assert.That(t, r.Version).Equal(refresh.MapVersion(m))
 	assert.That(t, r.State).Equal(refresh.StateReady)

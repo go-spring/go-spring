@@ -8,9 +8,9 @@
 #   1. Unit tests — the real verification. The client-go fake clientset exercises
 #      the full acquire / contend / renew / release / election logic against
 #      in-memory Lease objects, without a cluster.
-#   2. Boot the example — proves the starter wires into a Go-Spring app. Outside
-#      a cluster the example detects no reachable API server, skips the Locker,
-#      and self-terminates, so a clean exit means the wiring is sound.
+#   2. Boot the example — outside a cluster it detects no reachable API server,
+#      configures no Locker bean, and exits cleanly; this only proves gs boots.
+#      The lock starter itself is covered by unit tests and in-cluster runs.
 #
 # For true in-cluster verification, apply example/deploy/*.yaml (see README):
 # run replicas > 1 and confirm exactly one Pod logs "became leader".

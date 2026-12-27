@@ -324,10 +324,8 @@ Go-Spring 的日志系统是单独设计的，
 
 ### 初始化 IoC 容器
 
-容器启动前，Go-Spring 会先注册一些内置 Bean：
-
-- `ContextProvider`：用于获取应用的 root context。
-- `gs.RefreshProperties(ctx)`：包级门面，用于触发动态配置刷新（无需注入）。
+Go-Spring 注册包级门面 `gs.RefreshProperties(ctx)` 用于触发动态配置刷新（无需注入）。
+应用启动 context 不是 Bean；需要它的构造函数用 `gs.ContextArg()` 显式绑定。
 
 随后，容器从 Root Bean 开始递归遍历依赖图，按需创建 Bean 并完成依赖注入。
 注入完成后，容器会收集所有实现了 `Runner` 和 `Server` 接口的 Bean，供后续阶段执行。
@@ -489,31 +487,25 @@ func (s *MyServer) Stop() error {
 需要注意 Ready 信号应在 `Listen` 成功之后触发。
 如果在监听端口之前触发 Ready，应用可能提前声明就绪，但实际端口尚未打开，外部请求会失败。
 
-## 注入根 Context
+## 使用应用启动 Context
 
 我们强烈建议将整个应用的生命周期绑定在一个 root context 上。
-业务代码应当优先从 root context 派生上下文，而不是直接使用 `context.Background()`。
 当应用关闭时，该 context 会被取消，并触发所有监听 `ctx.Done()` 的逻辑。
-
-`ContextProvider` 对象可以通过结构体字段或构造函数注入。
+启动 context 不是 Bean：生命周期回调（`Runner.Run`、`Server.Run`、`PreStop`、`Stop`）
+通过参数直接接收它；构造函数需要时用 `gs.ContextArg()` 显式绑定。
 
 ```go
-type MyService struct {
-    CtxProvider *gs.ContextProvider `autowire:""`
+func NewMyService(ctx context.Context) *MyService {
+    // 构造期使用：日志、启动探测、超时
+    return &MyService{}
 }
 
-func (s *MyService) DoWork() {
-    ctx := s.CtxProvider.Context
-
-    select {
-    case <-ctx.Done():
-        // 应用正在关闭，停止接收新任务。
-        return
-    default:
-        // 正常处理。
-    }
-}
+gs.Provide(NewMyService, gs.ContextArg())
 ```
+
+`gs.ContextArg()` 只标记构造函数参数，不提供字段或动态注入。调用方想自己提供
+context（测试、派生或可取消的 context）时用 `gs.ValueArg(ctx)`。该 context 用于
+构造期工作；需要关机信号时请使用生命周期回调传入的 ctx，不要把构造函数 ctx 存起来。
 
 ## 刷新动态配置
 

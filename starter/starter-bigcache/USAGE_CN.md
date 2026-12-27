@@ -194,7 +194,7 @@ import _ "go-spring.org/starter-bigcache"
            为每个被认领的 <name> 绑定一个 Config
                     └─ r.Provide(newClient, name@1, c@2, driver@3).Name(name)
                        .Destroy((*Cache).Close)              [starter.go:48]
-                       索引 0（*gs.ContextProvider）自动装配；Driver 参数由
+                       索引 0（启动上下文）由 gs.ContextArg() 绑定；Driver 参数由
                        ${...<name>.driver} 选定
 
 gs.Run()
@@ -219,16 +219,15 @@ gs.Run()
   ├─（可选）*cache.Cache bean "bigcache:<name>"               [starter.go:61]
   │    惰性——无人注入则不实例化
   ├─ 就绪：所有根可达 bean 构造完毕后应用就绪
-  └─ 停机：(*Cache).Close = chain.Release(true)       [client.go:241]
-       ObsCache.Release → obs.close() → reg.Unregister()  （gauge 不再上报）
-       标记继续下传 → RawCache.Release(true) → client.Close()
-       （停止后台淘汰 goroutine）
+  └─ 停机：(*Cache).Close = chain.Release()       [client.go:263]
+       ObsCache.Release → RawCache.Release() → client.Close()
+       （停止后台淘汰 goroutine；gauge 注册已由 observer 的 PreStop 结束）
 ```
 
 两个值得知道的顺序事实：
 
-- **销毁顺序是承重的。** `Unregister` 排在最前：cache 一旦关闭，它的统计就没有意义，而遗留的
-  注册既会上报一个已死的 cache，又会把它钉在内存里（[client.go:89](client.go#L89)）。
+- **gauge 注册在停机时结束，不在 `Close()` 里。** observer 用同一 instance 的新注册覆盖旧注册，
+  并在 PreStop 统一结束全部注册；`Close()` 只负责逐层拆链并关闭 raw cache。
 - **⚠ `Close()` 不幂等。** bigcache 内部会关闭一个 channel，`Close()` 调两次会 panic。
   关闭路径只有一条——`Close()`——容器注册的销毁方法也是它。
 

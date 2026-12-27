@@ -77,14 +77,14 @@ type Consumer struct {
 // NewConsumer assembles one inbound instance: the raw consumer client (via the
 // optional Driver bean; group + topics fixed here), its inbound handle, and the
 // single handler the framework injects by type.
-func NewConsumer(ctx *gs.ContextProvider, name string, c ConsumerConfig, d Driver, handler messaging.Handler, runtime *inbound.Runtime, mw messaging.Middleware) (*Consumer, error) {
-	raw, err := d.CreateConsumerClient(ctx.Context, name, c, runtime)
+func NewConsumer(ctx context.Context, name string, c ConsumerConfig, d Driver, handler messaging.Handler, runtime *inbound.Runtime, mw messaging.Middleware) (*Consumer, error) {
+	raw, err := d.CreateConsumerClient(ctx, name, c, runtime)
 	if err != nil {
 		return nil, err
 	}
 	// The driver only constructs; the startup probe belongs to this bean's
 	// construction path, after the client is complete.
-	if err := common.Probe(ctx.Context, raw, c.ConnConfig); err != nil {
+	if err := common.Probe(ctx, raw, c.ConnConfig); err != nil {
 		return nil, err
 	}
 	inb, err := runtime.InboundFor("kafka", common.ServiceLabel(c.Brokers))
@@ -92,7 +92,7 @@ func NewConsumer(ctx *gs.ContextProvider, name string, c ConsumerConfig, d Drive
 		raw.Close()
 		return nil, err
 	}
-	log.Info(ctx.Context, log.TagAppDef, "create kafka consumer success", log.String("name", name), log.String("brokers", c.Brokers))
+	log.Info(ctx, log.TagAppDef, "create kafka consumer success", log.String("name", name), log.String("brokers", c.Brokers))
 	return &Consumer{
 		kafka:   raw,
 		prop:    runtime.Traffic,
@@ -228,14 +228,10 @@ func refusalDelay(ref *inbound.Refusal) time.Duration {
 }
 
 // inboundMiddleware runs one delivery through the consumer's inbound handle:
-// observe → admission → next. It is the single layer in the consume chain; a
-// bare consumer in tests has no handle and runs the terminal inline.
+// observe → admission → next. It is the single layer in the consume chain.
 func (c *Consumer) inboundMiddleware(rec *kgo.Record) inbound.Middleware {
 	return func(next inbound.Handler) inbound.Handler {
 		return func(ctx context.Context) error {
-			if c.inb == nil {
-				return next(ctx)
-			}
 			// A delivery is the handling of one record: the consumer edge.
 			op := inboundobserve.MessagingServerOp(ctx, c.prop, common.System, "process", rec.Topic)
 			op.Observe.Log.Tag = common.AccessTag

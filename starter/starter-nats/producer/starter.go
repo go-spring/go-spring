@@ -52,6 +52,7 @@ func init() {
 		}
 		for name, c := range claimed {
 			r.Provide(newPublisher,
+				gs.IndexArg(0, gs.ContextArg()),
 				gs.IndexArg(1, gs.ValueArg(name)),
 				gs.IndexArg(2, gs.ValueArg(c)),
 				gs.IndexArg(3, gs.TagArg(c.Driver)),
@@ -62,9 +63,10 @@ func init() {
 			// the user disabled it (health=false), injecting the bean above by
 			// name.
 			if c.Health {
+				indicatorName := "nats-producer:" + name
 				r.Provide(func(pub *Publisher) *health.Indicator {
-					return newHealth(name, pub)
-				}, gs.TagArg(name)).Name("nats-producer:" + name)
+					return &health.Indicator{Name: indicatorName, Probe: pub.Ping}
+				}, gs.TagArg(name)).Name(indicatorName)
 			}
 		}
 		return nil

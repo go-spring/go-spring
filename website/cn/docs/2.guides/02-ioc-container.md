@@ -807,7 +807,7 @@ func init() {
 
 此外，`BindArg` 还支持条件控制：
 当条件满足时，对应的 Option 才会被创建并传入构造函数；
-如果条件不成立，则该位置会被直接跳过，不会传入任何参数。
+如果条件不成立，则该位置会被直接跳过，不会传入任何参数；如果该位置是固定参数而不是可变参数，则会传入该参数类型的零值。
 
 ```go
 func init() {
@@ -1139,6 +1139,8 @@ func init() {
 在上面的例子中，`B` 虽然没有直接依赖 `A`，但通过 `.DependsOn()` 方法，
 可以确保 `A` 先于 `B` 完成初始化。
 
+如果 `DependsOn` 声明的依赖匹配不到任何 Bean，装配会直接报错，不会静默跳过。
+
 如果这两个间接关联的 Bean 都定义了销毁方法，那么容器在退出时也会按照相反的顺序执行销毁流程，
 先销毁依赖的 Bean，再销毁被依赖的 Bean。
 
@@ -1331,7 +1333,7 @@ func init() {
 	// 注册配置类
 	// 启用 Configuration 后，容器会自动扫描该对象的方法
 	// 并将符合规则的方法返回值注册为 Bean
-	gs.Provide(new(DatabaseConfiguration)).Configuration()
+	gs.Provide(new(DatabaseConfiguration)).Configuration(gs.Configuration{})
 }
 ```
 
@@ -1342,7 +1344,7 @@ func init() {
 
 你可能会好奇 `Configuration` 模式是如何工作的：
 
-1. 首先将配置类作为普通 Bean 注册到容器中，并通过 `.Configuration()` 方法将其标记为配置类
+1. 首先将配置类作为普通 Bean 注册到容器中，并通过 `.Configuration(gs.Configuration{})` 方法将其标记为配置类
 2. 在解析阶段，容器遍历所有已注册 Bean，筛选出启用 `Configuration` 模式的 Bean
 3. 随后扫描该配置类的所有公开方法，并根据 `Includes` 和 `Excludes` 规则进行过滤
 4. 对于符合条件的方法，容器会将其返回值自动注册为独立的子 Bean，并加入 Bean 列表
@@ -1719,9 +1721,12 @@ Go-Spring 在运行阶段不参与业务逻辑处理，也不支持在运行时�
 #### 装配决策日志
 
 Bean 的装配只发生在启动那一瞬间，问题出现后再打开 Debug 日志重现，现场已经没了。
-因此容器把**每一次决策**——注册阶段哪些 Bean 被条件剔除、装配阶段每个注入点在哪些候选里选了谁——
-都以 `INFO` 级别记录在专用标签 `_app_bean_wire` 下，
-默认输出、无需任何配置，事后从日志里就能反推出每个 Bean 是怎么被选中的：
+因此容器在装配阶段的两条关键步骤日志（`wiring beans` / `wiring beans complete`）始终以 `INFO` 输出；
+而**每一次决策**——注册阶段哪些 Bean 被条件剔除、装配阶段每个注入点在哪些候选里选了谁——
+登记在专用标签 `_app_bean_wire` 下，默认关闭，设置环境变量 `GS_BEAN_WIRE_LOG=1`
+（也支持 `true`、`on`、`yes`，不区分大小写）后以 `INFO` 级别输出，不需要把全局日志级别调到 DEBUG 或 TRACE。
+开关打开后，事后从日志里就能反推出每个 Bean 是怎么被选中的；关闭时下表除 `wiring beans` /
+`wiring beans complete` 外的行完全不输出（最细的内部动作仍走 `TRACE`）：
 
 | 消息 | 含义 | 关键字段 |
 |------|------|---------|
@@ -1729,7 +1734,7 @@ Bean 的装配只发生在启动那一瞬间，问题出现后再打开 Debug �
 | `module skipped` | 模块条件不满足，模块内所有 Bean 都不会注册 | `module`、`condition` |
 | `wiring beans` / `wiring beans complete` | 装配阶段开始 / 结束 | `root_beans`、`total_beans`、`beans_wired` |
 | `wire bean` | 开始构造某个 Bean | `bean`、`depth`、`path`（从根到它的依赖链）、`depends_on` |
-| `depends on resolved` | `DependsOn` 显式依赖查到了哪些 Bean（允许为空） | `owner`、`bean_id`、`beans` |
+| `depends on resolved` | `DependsOn` 显式依赖查到了哪些 Bean（必须命中至少一个 Bean） | `owner`、`bean_id`、`beans` |
 | `bean matched` | 单值注入点选中了某个 Bean（`gs.Lazy` 槽位在装配末尾解析，`owner` 仍是持有它的 Bean） | `owner`（谁在注入）、`type`、`tag`、`candidates`（该类型全部候选）、`bean`（最终选中） |
 | `beans collected` | 集合注入点收集到一组 Bean | `owner`、`type`、`tag`、`candidates`、`beans`（按最终顺序） |
 | `bean not found` | 注入点找不到 Bean | `owner`、`type`、`tag`、`candidates`（为空表示该类型没注册，非空表示被名字过滤掉了） |
@@ -1741,7 +1746,7 @@ Bean 的装配只发生在启动那一瞬间，问题出现后再打开 Debug �
 再用 `owner=<该 Bean>` 过滤出它所有的 `bean matched` / `beans collected`，
 对比 `candidates` 与 `bean`，就能看出是候选缺失、名字过滤错误，还是本该二选一的候选同时存在。
 
-需要单独留存时，在日志配置里把这个标签路由到独立文件即可（参见[日志](./04-logging.md)）：
+需要单独留存时，先设置环境变量 `GS_BEAN_WIRE_LOG=1`，再在日志配置里把这个标签路由到独立文件即可（参见[日志](./04-logging.md)）：
 
 ```properties
 logger.wire.type = FileLogger

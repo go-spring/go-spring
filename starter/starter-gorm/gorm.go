@@ -149,7 +149,7 @@ func (c Common) NewPickPool(ctx context.Context, runtime *outbound.Runtime, serv
 	if err != nil {
 		return nil, nil, err
 	}
-	chain, err := runtime.LoadBalance.Chain(ctx, resolver, service)
+	chain, err := runtime.LoadBalance.Chain(resolver, service)
 	return chain, resolver, err
 }
 
@@ -190,8 +190,8 @@ func GormConfig(pool PoolConfig) *gorm.Config {
 // applyPoolSQL applies the same settings to a raw pool. The router calls it for
 // every per-endpoint pool it opens, so each endpoint honors the instance's
 // budget rather than database/sql defaults. A zero field leaves the
-// database/sql default in place (see [ApplyPool]).
-func applyPoolSQL(sqlDB *sql.DB, pool PoolConfig) error {
+// database/sql default in place.
+func applyPoolSQL(sqlDB *sql.DB, pool PoolConfig) {
 	if pool.MaxOpenConns > 0 {
 		sqlDB.SetMaxOpenConns(pool.MaxOpenConns)
 	}
@@ -204,7 +204,6 @@ func applyPoolSQL(sqlDB *sql.DB, pool PoolConfig) error {
 	if pool.ConnMaxIdleTime > 0 {
 		sqlDB.SetConnMaxIdleTime(pool.ConnMaxIdleTime)
 	}
-	return nil
 }
 
 // Ping verifies the connection pool behind db can reach the database. It is a

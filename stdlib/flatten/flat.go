@@ -56,9 +56,10 @@ import (
 //   - Primitive values are converted to strings using deterministic,
 //     Go-native formatting (strconv).
 //
-// The resulting map is intended for display-oriented use cases such as
-// logging, diffing, diagnostics, or inspection. The output is not reversible
-// and must not be treated as a lossless serialization format.
+// The resulting map is the flat storage that configuration binding reads
+// against, and is also useful for display-oriented cases such as logging,
+// diffing, diagnostics, or inspection. The output is not reversible and must
+// not be treated as a lossless serialization format.
 func Flatten(m map[string]any) map[string]string {
 	result := make(map[string]string)
 	for key, val := range m {

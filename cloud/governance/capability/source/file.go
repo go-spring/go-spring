@@ -91,7 +91,16 @@ func NewFileSource[T any](path string) (*FileSource[T], error) {
 // deliberately begins here — after every bean (the centers above all) is wired
 // and armed — so no delivery can race construction. Run returns immediately;
 // the watcher runs independently of whether a center ever reads a snapshot.
-func (s *FileSource[T]) Run(_ context.Context) error {
+func (s *FileSource[T]) Run(ctx context.Context) error {
+	// A center subscribes during wiring and Run runs after wiring, so an
+	// unsubscribed source here has no consumer for its document and would watch
+	// for nothing: warn instead of failing, since a standalone caller may Run
+	// only to read the snapshot.
+	if s.cb == nil {
+		log.Warn(ctx, sourceTag,
+			"file source: no consumer subscribed; import the control plane root that consumes this document",
+			log.String("path", s.path))
+	}
 	w, err := fsnotify.NewWatcher()
 	if err != nil {
 		return errutil.Explain(err, "file source: create watcher failed")

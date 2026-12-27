@@ -142,10 +142,8 @@ import starter-webhook
 
 gs.Run()
   ├─ config bind: conf.BindEach("${spring.webhook}") → spring.webhook.<name>.* → Config
-  │   for every entry (value tags; url required via expr)
+  │   for every entry (value tags; url and channel validated by expr)
   ├─ newNotifier:
-  │    ├─ dry-run buildPayload with an empty Notification — validates channel value and
-  │    │   (for dingtalk/feishu) that signing works, WITHOUT any network call
   │    ├─ obs := observability.NewOperationObserver("webhook",
   │    │      label.ServiceLabel("webhook", c.Channel, name)) — this starter's own
   │    │      emitter; no governance center is injected (a delivery has no executor seam)
@@ -209,12 +207,12 @@ a failed POST returns the error to the caller immediately. ⚠ DingTalk/Feishu r
 failures as HTTP 200 with an error body — `post` checks only the status code, so those are
 treated as success (see suspect §6).
 
-### 2.3 What the startup dry-run catches (and what it doesn't)
+### 2.3 What startup validation catches (and what it doesn't)
 
-`newNotifier` builds one payload for an empty Notification before wiring. That validates the
-channel enum and the secret's usability in signing — without network. It cannot catch a wrong
-URL, an expired access token, or a wrong secret (signature is computed, not verified by the
-receiver). Those surface on first Send.
+`Config` validates `url` (non-empty) and `channel` (the enum) through its `expr` tags at bind
+time, before `newNotifier` runs. It cannot catch a wrong URL format, an expired access token,
+or a wrong secret (signature is computed, not verified by the receiver). Those surface on
+first Send.
 
 ---
 
@@ -229,7 +227,7 @@ discriminator.
 | Key | Type | Default | Behavior / interactions | Misconfiguration consequence |
 |-----|------|---------|-------------------------|------------------------------|
 | `url` | string | — | **Required** (`expr:"$ != ''"`). POST target; for dingtalk usually carries the `access_token` query. | Missing/empty → bind-time validation error. Malformed → first Send fails `webhook: invalid url`. |
-| `channel` | string | generic | `generic`\|`dingtalk`\|`feishu`\|`wecom`\|`slack`; selects payload builder + signing scheme + the resilience label's third segment. | Unknown value → startup error from the dry-run buildPayload (exact message in §2.2). |
+| `channel` | string | generic | `generic`\|`dingtalk`\|`feishu`\|`wecom`\|`slack`; selects payload builder + signing scheme + the resilience label's third segment. | Unknown value → bind-time validation error (expr). |
 | `secret` | string | — | DingTalk 加签 (SEC...) or Feishu signing secret; **ignored** by generic/wecom/slack. | ⚠ Secret on the wrong channel is silently unused — unsigned messages get rejected by the receiver at Send time. |
 | `timeout` | duration | 5s | Bounds one POST (`http.Client.Timeout`). | Too small → slow chat platforms produce client timeouts; the executor may retry (per governance policy) amplifying load. |
 
@@ -280,8 +278,8 @@ and the `resilience.client.calls` counter. Verify the redaction property: the sp
 
 The examples/basic/'s generic receiver can also stand in for slack/wecom/feishu payloads: flip
 `channel` and Send; assert the received JSON shape against the builders in §2.2
-(`msg_type`/`content` for feishu/wecom, `text` for slack). Unknown channel value must abort
-at startup — that is the dry-run working.
+(`msg_type`/`content` for feishu/wecom, `text` for slack). Unknown channel value fails at
+startup through the `Config.Channel` expr validation.
 
 ---
 
@@ -289,7 +287,7 @@ at startup — that is the dry-run working.
 
 | Symptom | Likely cause | Fix |
 |---------|--------------|-----|
-| Startup aborts "unknown channel" | typo in `channel` | One of generic/dingtalk/feishu/wecom/slack. |
+| Startup aborts: bind-time validation error on `channel` | typo in `channel` | One of generic/dingtalk/feishu/wecom/slack. |
 | Startup aborts bind error on url | `spring.webhook.<name>.url` missing | Set it — required via expr tag. |
 | First Send fails "invalid url" | malformed URL (e.g. spaces, bad scheme) | No startup network probe exists by design; fix the URL. |
 | DingTalk rejects: sign mismatch | wrong/rotated secret, or clock skew >1h (timestamp in the signature) | Re-copy the 加签 secret; verify host clock. |
@@ -315,6 +313,4 @@ Design suspects (for the audit ledger; first one carried over from the previous 
   the implementation is not. Either parse the body for known channels or fix the comment.
 - NEW: no built-in retry despite webhooks being a classic at-least-once case — retry exists
   only via governance policy, which is easy to leave unconfigured.
-- NEW: `plainText` (payload.go:129) is unused by the send path — dead helper, candidate for
-  deletion.
 
