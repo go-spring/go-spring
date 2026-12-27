@@ -1,0 +1,19 @@
+cloud/governance/dataplane/outbound/resilience/breaker.go
+  s_7e1aafc1e8af7c::t_eb998c399dccc4 371
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "96cb3177beed0fc34f801078cb14ea572003efc0",
+  "prompts": {},
+  "sessions": {
+    "s_7e1aafc1e8af7c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7341979e-bdcd-4c7d-b5b3-7a9a00703b53",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
