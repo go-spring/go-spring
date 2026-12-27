@@ -1,0 +1,61 @@
+spring/README.md
+  s_bba6f43f340b1f::t_a6482f6cdf8de1 399,831
+spring/README_CN.md
+  s_bba6f43f340b1f::t_e64839e1f1819c 324,700
+starter/experimental/starter-gateway/starter.go
+  s_bba6f43f340b1f::t_f8c1a07f35b798 44
+starter/experimental/starter-oauth2-authorization-server/starter.go
+  s_bba6f43f340b1f::t_71741d6c0a7f7d 53
+starter/experimental/starter-oauth2-client/starter.go
+  s_bba6f43f340b1f::t_4316d0b6763735 87
+starter/experimental/starter-xxljob/starter.go
+  s_bba6f43f340b1f::t_5cb160acf86161 46
+starter/starter-ants/starter.go
+  s_bba6f43f340b1f::t_2f351297b06227 64-66
+starter/starter-bigcache/starter.go
+  s_bba6f43f340b1f::t_d4e8e1a7bce7b3 56-59
+starter/starter-kafka/consumer/starter.go
+  s_bba6f43f340b1f::t_7735c9a9cab37f 55
+starter/starter-kafka/producer/starter.go
+  s_bba6f43f340b1f::t_32085f93a03ccd 55
+starter/starter-lock-redis/starter.go
+  s_bba6f43f340b1f::t_a91061cc040c44 74-76
+starter/starter-mqtt/consumer/starter.go
+  s_bba6f43f340b1f::t_2d4a2f3a00a5a5 55
+starter/starter-mqtt/producer/starter.go
+  s_bba6f43f340b1f::t_c7d2f78156b42f 55
+starter/starter-nats/consumer/starter.go
+  s_bba6f43f340b1f::t_2c838ab609d8ea 55
+starter/starter-nats/producer/starter.go
+  s_bba6f43f340b1f::t_22241d6ede74d2 55
+starter/starter-pprof/starter.go
+  s_bba6f43f340b1f::t_76566108ed4938 43
+starter/starter-pulsar/consumer/starter.go
+  s_bba6f43f340b1f::t_1cf847f9d8e345 55
+starter/starter-pulsar/producer/starter.go
+  s_bba6f43f340b1f::t_82d9244b6fa6a0 55
+starter/starter-rabbitmq/consumer/starter.go
+  s_bba6f43f340b1f::t_aebf0c7bb54231 55
+starter/starter-rabbitmq/producer/starter.go
+  s_bba6f43f340b1f::t_2432c57b4c331a 55
+starter/starter-rocketmq/consumer/starter.go
+  s_bba6f43f340b1f::t_7e1e46803733c0 55
+starter/starter-rocketmq/producer/starter.go
+  s_bba6f43f340b1f::t_f29f65b01fdb60 55
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "291b30386f58d47fe8c5723fe81e0f3fae804193",
+  "prompts": {},
+  "sessions": {
+    "s_bba6f43f340b1f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6026c274-868d-4d78-8f98-9ce30d526a38",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
