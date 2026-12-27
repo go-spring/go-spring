@@ -1,0 +1,25 @@
+starter/starter-dubbo/server.go
+  s_7e1aafc1e8af7c::t_a7230aff1c155f 189-191
+stdlib/errutil/README.md
+  s_7e1aafc1e8af7c::t_4f9a77a12e69c8 94-96
+stdlib/errutil/README_CN.md
+  s_7e1aafc1e8af7c::t_fe82b4605d221d 77
+stdlib/errutil/errutil.go
+  s_7e1aafc1e8af7c::t_c153f4684c73bc 87-98
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "b1d12f2baf964f322602fa3d97d6760b16b093a0",
+  "prompts": {},
+  "sessions": {
+    "s_7e1aafc1e8af7c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7341979e-bdcd-4c7d-b5b3-7a9a00703b53",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
