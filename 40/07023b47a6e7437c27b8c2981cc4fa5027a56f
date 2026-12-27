@@ -1,0 +1,33 @@
+starter/experimental/starter-transaction-gorm/README.md
+  s_5d027a2123a575::t_b8064b0bac63c1 32-34,102,104-107
+starter/experimental/starter-transaction-gorm/README_CN.md
+  s_5d027a2123a575::t_a9cbaf86140601 28-30,94,96-97
+starter/experimental/starter-transaction-gorm/USAGE.md
+  s_5d027a2123a575::t_7be65960d79d69 138,180-181,183,233-237,241-242,309,313,323,333-334
+starter/experimental/starter-transaction-gorm/USAGE_CN.md
+  s_5d027a2123a575::t_903da5ce7a1aa8 130,172-173,175,220-223,227-228,292,296,306,315-316
+starter/experimental/starter-transaction-gorm/config.go
+  s_5d027a2123a575::t_992760b094152f 20-27
+starter/experimental/starter-transaction-gorm/schema.json
+  s_5d027a2123a575::t_a8436659eaac9e 3-9
+starter/experimental/starter-transaction-gorm/starter.go
+  s_5d027a2123a575::t_8f7c47bac8f03c 28-31,57-63,77
+starter/experimental/starter-transaction-gorm/starter_test.go
+  s_5d027a2123a575::t_0914addd03d21b 24,51-76
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "4007023b47a6e7437c27b8c2981cc4fa5027a56f",
+  "prompts": {},
+  "sessions": {
+    "s_5d027a2123a575": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3ccf83c5-c715-4920-bee9-7183c93c4c98",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
