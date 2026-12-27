@@ -1,0 +1,89 @@
+layout/idl/kitex-grpc/kitex_gen/svc/gs_project_nameservice/gs_project_nameservice.go
+  s_7e1aafc1e8af7c::t_b7fb096ad66726 239-246
+layout/idl/kitex-thrift/kitex_gen/svc/gs_project_nameservice/gs_project_nameservice.go
+  s_7e1aafc1e8af7c::t_0d59f8b88ae12d 238-245
+layout/internal/api/controller/order/order_controller.go
+  s_7e1aafc1e8af7c::t_8a6ae4d0c1c649 25,42,58
+layout/internal/api/controller/order/order_controller_dubbo.go
+  s_7e1aafc1e8af7c::t_a503ba06258325 25,34,43
+layout/internal/api/controller/order/order_controller_goframegrpc.go
+  s_7e1aafc1e8af7c::t_a05cffeb229509 25,34,43
+layout/internal/api/controller/order/order_controller_goframehttp.go
+  s_7e1aafc1e8af7c::t_324f7f0183c1e3 25,34,43
+layout/internal/api/controller/order/order_controller_gozero.go
+  s_7e1aafc1e8af7c::t_ffaaf38183868b 25,34,43
+layout/internal/api/controller/order/order_controller_grpc.go
+  s_7e1aafc1e8af7c::t_73e4c01ef6eff7 24,33,42
+layout/internal/api/controller/order/order_controller_kitexgrpc.go
+  s_7e1aafc1e8af7c::t_a873c9162c0483 26,39,52
+layout/internal/api/controller/order/order_controller_kitexthrift.go
+  s_7e1aafc1e8af7c::t_a96ec1ceb32bec 26,39,52
+layout/internal/api/controller/order/order_controller_kratosgrpc.go
+  s_7e1aafc1e8af7c::t_32b3505a624066 25,34,43
+layout/internal/api/controller/order/order_controller_kratoshttp.go
+  s_7e1aafc1e8af7c::t_de0c29312bc94f 25,34,43
+layout/internal/api/controller/order/order_controller_thrift.go
+  s_7e1aafc1e8af7c::t_9833004bf196ee 25,38,51
+layout/internal/api/controller/order/order_controller_trpc.go
+  s_7e1aafc1e8af7c::t_2a74ac7658cf83 24,33,42
+layout/internal/api/controller/user/user_controller.go
+  s_7e1aafc1e8af7c::t_9cce690b7ca6d2 19
+layout/internal/api/controller/user/user_controller_dubbo.go
+  s_7e1aafc1e8af7c::t_6df5b4943fe5af 25
+layout/internal/api/controller/user/user_controller_goframegrpc.go
+  s_7e1aafc1e8af7c::t_2c018b1370939d 23
+layout/internal/api/controller/user/user_controller_goframehttp.go
+  s_7e1aafc1e8af7c::t_373be97fdab716 23
+layout/internal/api/controller/user/user_controller_gozero.go
+  s_7e1aafc1e8af7c::t_c80d6146f6c78c 24
+layout/internal/api/controller/user/user_controller_grpc.go
+  s_7e1aafc1e8af7c::t_46813faaa925fc 22
+layout/internal/api/controller/user/user_controller_kitexgrpc.go
+  s_7e1aafc1e8af7c::t_7c4936c838bccb 24
+layout/internal/api/controller/user/user_controller_kitexthrift.go
+  s_7e1aafc1e8af7c::t_9fe45f9534d226 24
+layout/internal/api/controller/user/user_controller_kratosgrpc.go
+  s_7e1aafc1e8af7c::t_2f27971b72b842 23
+layout/internal/api/controller/user/user_controller_kratoshttp.go
+  s_7e1aafc1e8af7c::t_82cbe8a1a329f7 23
+layout/internal/api/controller/user/user_controller_thrift.go
+  s_7e1aafc1e8af7c::t_97c6e5c8c465b0 24
+layout/internal/api/controller/user/user_controller_trpc.go
+  s_7e1aafc1e8af7c::t_9fdc85d99241ff 22
+layout/internal/api/server/kitex-grpcsvr/handler.go
+  s_7e1aafc1e8af7c::t_363872057d8c7e 15-16
+layout/internal/api/server/kitex-grpcsvr/server.go
+  s_7e1aafc1e8af7c::t_b5750704b17111 1-4,8,11,13,17-21,24-27,30-33,35-38
+layout/internal/api/server/kitex-thriftsvr/handler.go
+  s_7e1aafc1e8af7c::t_2ed00dc066940f 15-16
+layout/internal/api/server/kitex-thriftsvr/server.go
+  s_7e1aafc1e8af7c::t_beecaf30e8be5a 1-4,8,11,13,17-21,24-27,30-33,35-38
+layout/internal/api/server/trpcsvr/trpcsvr.go
+  s_7e1aafc1e8af7c::t_68dbfb5095a29c 17-20,23
+layout/internal/api/server/wssvr/wssvr.go
+  s_7e1aafc1e8af7c::t_b9ce6a86a2ed0d 23-24,26
+layout/internal/application/order/order_service.go
+  s_7e1aafc1e8af7c::t_73297d47279ca4 5-6,29,39,53,65,78,91,95,114,141-142,149,165-166,173
+layout/internal/application/user/user_service.go
+  s_7e1aafc1e8af7c::t_81f42776b6ab85 5-6,25-26,34,36
+layout/internal/infra/repo/order/order_repo.go
+  s_7e1aafc1e8af7c::t_afbd212b3c7ad6 6-7,89-90,97,99,109-110,121-122
+layout/internal/infra/repo/user/user_repo.go
+  s_7e1aafc1e8af7c::t_fce348f399dfa2 7-8,67,80,95,97,102
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "e6fce8e6d5812191ad2f80155320e1e1b198a1b9",
+  "prompts": {},
+  "sessions": {
+    "s_7e1aafc1e8af7c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7341979e-bdcd-4c7d-b5b3-7a9a00703b53",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
