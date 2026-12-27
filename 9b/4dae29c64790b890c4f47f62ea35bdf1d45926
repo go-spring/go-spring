@@ -1,0 +1,23 @@
+gs/gs-mock/example/src_mock_test.go
+  s_7e1aafc1e8af7c::t_aba6c4c29c21f3 28,50-51,54-55,58-59,67-68,85,94,122,138-139,176,179,201-202,219-220,238,266,282-283,311,327-328,344-345,367,383,387
+gs/gs-mock/gsmock/mocker_test.go
+  s_7e1aafc1e8af7c::t_7f9153d375484a 26,49-50,65-66,77-78,81-82,94-95,104-105,120-121,145-146,169-170,173-174,186-187,196-197,212-213,272-273,276-277,293-294,386
+gs/gs-mock/main_test.go
+  s_7e1aafc1e8af7c::t_4565bec5acf800 24,40-41
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "9b4dae29c64790b890c4f47f62ea35bdf1d45926",
+  "prompts": {},
+  "sessions": {
+    "s_7e1aafc1e8af7c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7341979e-bdcd-4c7d-b5b3-7a9a00703b53",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
