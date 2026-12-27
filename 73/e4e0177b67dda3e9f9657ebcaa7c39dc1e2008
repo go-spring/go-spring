@@ -1,0 +1,25 @@
+gs/AGENTS.md
+  s_7e1aafc1e8af7c::t_a785548fd38346 15
+gs/gs-http-gen/lib/httpidl/listener.go
+  s_7e1aafc1e8af7c::t_93eb4bad86bff1 35,37,85,91,94
+gs/gs-http-gen/lib/httpidl/listener_test.go
+  s_7e1aafc1e8af7c::t_2a51b44ebf374a 33,48,62
+gs/gs-http-gen/lib/httpidl/parser.go
+  s_7e1aafc1e8af7c::t_be3823cfc17b1e 141
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "73e4e0177b67dda3e9f9657ebcaa7c39dc1e2008",
+  "prompts": {},
+  "sessions": {
+    "s_7e1aafc1e8af7c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7341979e-bdcd-4c7d-b5b3-7a9a00703b53",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
