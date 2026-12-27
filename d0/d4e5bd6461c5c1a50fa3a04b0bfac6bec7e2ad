@@ -1,0 +1,37 @@
+gs/gs-http-gen/examples/go/ginsvr/ginsvr.go
+  s_7e1aafc1e8af7c::t_eb8731e2394be5 94-95,98-111,113-116,118
+gs/gs-http-gen/gen/generator/golang/server.go
+  s_7e1aafc1e8af7c::t_cf53f27cf64953 95
+gs/gs-http-gen/gen/generator/golang/spec.go
+  s_7e1aafc1e8af7c::t_73a05829a08143 150,270
+gs/gs-http-gen/gen/generator/golang/type_test.go
+  s_7e1aafc1e8af7c::t_261578c5cae864 275-302
+starter/starter-echo/router/router.go
+  s_7e1aafc1e8af7c::t_efb1767b17f015 29,63-64,66,76-104
+starter/starter-echo/router/router_test.go
+  s_7e1aafc1e8af7c::t_f8ddfedc6e5ed2 57-67
+starter/starter-gin/router/router.go
+  s_7e1aafc1e8af7c::t_3eed15b1a11a79 28,60-61,63,72-100
+starter/starter-gin/router/router_test.go
+  s_7e1aafc1e8af7c::t_8f23bfb3a49317 56-66
+starter/starter-hertz/router/router.go
+  s_7e1aafc1e8af7c::t_fd3528689355f7 28,69-70,72,85-113
+starter/starter-hertz/router/router_test.go
+  s_7e1aafc1e8af7c::t_1cae3f6eba901f 137-147
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "d0d4e5bd6461c5c1a50fa3a04b0bfac6bec7e2ad",
+  "prompts": {},
+  "sessions": {
+    "s_7e1aafc1e8af7c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7341979e-bdcd-4c7d-b5b3-7a9a00703b53",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
