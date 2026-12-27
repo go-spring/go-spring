@@ -1,0 +1,33 @@
+starter/starter-otel/README.md
+  s_7e1aafc1e8af7c::t_33fe078a2e9d27 172-178,181,196-197,205,229
+starter/starter-otel/README_CN.md
+  s_7e1aafc1e8af7c::t_5326cee2abc70d 162,165,180,187,208
+starter/starter-otel/USAGE.md
+  s_7e1aafc1e8af7c::t_dbc35bb65b9c2a 62-65,429,458
+starter/starter-otel/USAGE_CN.md
+  s_7e1aafc1e8af7c::t_a64f054ad1288f 60,409,437
+starter/starter-otel/examples/basic/README.md
+  s_7e1aafc1e8af7c::t_e57eebe077e9e8 7
+starter/starter-otel/examples/basic/README_CN.md
+  s_7e1aafc1e8af7c::t_ad85cf7b1c15e3 7
+starter/starter-otel/examples/basic/main.go
+  s_7e1aafc1e8af7c::t_84e9475417b753 25-26,69-70
+starter/starter-otel/starter.go
+  s_7e1aafc1e8af7c::t_b57d81ab42ac36 45,119-134
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "d32418c5a9359d1c43c11d8540d9f5f23c3530e5",
+  "prompts": {},
+  "sessions": {
+    "s_7e1aafc1e8af7c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7341979e-bdcd-4c7d-b5b3-7a9a00703b53",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
