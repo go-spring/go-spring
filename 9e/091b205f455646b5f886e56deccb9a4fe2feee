@@ -1,0 +1,25 @@
+cloud/experimental/transaction/at/coordinator.go
+  s_7e1aafc1e8af7c::t_55fa8eab6ca427 71-74,178,181,207,210,264,267,277,280,287-307
+cloud/experimental/transaction/at/global.go
+  s_7e1aafc1e8af7c::t_ccb1939eca9916 21-22,48-50,81-84,89-92
+cloud/experimental/transaction/observe.go
+  s_7e1aafc1e8af7c::t_b2a5b158b8cd3a 124-128
+starter/experimental/starter-transaction-at-gorm/starter.go
+  s_7e1aafc1e8af7c::t_6ff15f13c0f171 133,137
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "9e091b205f455646b5f886e56deccb9a4fe2feee",
+  "prompts": {},
+  "sessions": {
+    "s_7e1aafc1e8af7c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7341979e-bdcd-4c7d-b5b3-7a9a00703b53",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
