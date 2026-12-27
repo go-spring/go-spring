@@ -1,0 +1,27 @@
+layout/conf/app.properties
+  s_7e1aafc1e8af7c::t_57ad56c9d0d92c 36
+layout/internal/api/server/httpsvr/httpsvr.go
+  s_7e1aafc1e8af7c::t_2321b94c364812 18-19,22-24,47-49
+layout/internal/api/server/httpsvr/middleware/middleware.go
+  s_7e1aafc1e8af7c::t_97d6693364f766 1-2,5
+layout/internal/api/server/wssvr/middleware/middleware.go
+  s_7e1aafc1e8af7c::t_49ab96c2f81ba8 4
+layout/internal/api/server/wssvr/wssvr.go
+  s_7e1aafc1e8af7c::t_8f7a4f404aa6bf 30,32,69-70
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "6ad3a2519fb9d9a18309a36077a7a24df5fc25d5",
+  "prompts": {},
+  "sessions": {
+    "s_7e1aafc1e8af7c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7341979e-bdcd-4c7d-b5b3-7a9a00703b53",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
