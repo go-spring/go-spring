@@ -1,0 +1,35 @@
+CODING_GUIDELINES.md
+  s_5d027a2123a575::t_3285df08c33185 184-185
+CODING_GUIDELINES_CN.md
+  s_5d027a2123a575::t_b26b8c80a01d1c 175-176
+spring/gs/internal/gs/gs.go
+  s_5d027a2123a575::t_e56d290a38b123 25,33-39,42-58
+spring/gs/internal/gs_core/injecting/injecting.go
+  s_5d027a2123a575::t_68b630e1ea0b8d 421-429,445-449,454-458,520-524,590-594,597-601,621-625,793-797,805-809
+spring/gs/internal/gs_core/injecting/injecting_test.go
+  s_5d027a2123a575::t_c89b34125db337 1266-1268,1275-1276,1286-1291,1313-1331,1333,1369,1397,1413
+spring/gs/internal/gs_core/resolving/resolving.go
+  s_5d027a2123a575::t_61f90cf22832c0 137-140,299-305
+spring/gs/internal/gs_core/resolving/resolving_test.go
+  s_5d027a2123a575::t_09cd0fecc279b4 200
+website/cn/docs/2.guides/02-ioc-container.md
+  s_5d027a2123a575::t_1144b68196ffdb 1724-1729,1749
+website/en/docs/2.guides/02-ioc-container.md
+  s_5d027a2123a575::t_f0d7d266e275be 1724-1731,1754
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "1ff516fd9967838dc05826b772b8b674b62acf13",
+  "prompts": {},
+  "sessions": {
+    "s_5d027a2123a575": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3ccf83c5-c715-4920-bee9-7183c93c4c98",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
