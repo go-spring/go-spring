@@ -1,0 +1,19 @@
+scripts/check-schemas.sh
+  s_7e1aafc1e8af7c::t_7ff2ff67ba29fc 47-57,69,77-86,110-132,134,136
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "b394b216d0934bca5b4561f397465bf6f6812032",
+  "prompts": {},
+  "sessions": {
+    "s_7e1aafc1e8af7c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7341979e-bdcd-4c7d-b5b3-7a9a00703b53",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
