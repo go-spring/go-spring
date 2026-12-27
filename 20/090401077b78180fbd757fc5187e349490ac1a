@@ -1,0 +1,47 @@
+cloud/governance/dataplane/outbound/loadbalance/README.md
+  s_7e1aafc1e8af7c::t_c6e8dd8a26282b 174-180
+cloud/governance/dataplane/outbound/loadbalance/README_CN.md
+  s_7e1aafc1e8af7c::t_ca86f648925fc1 151-155
+starter/starter-governance-etcd/README.md
+  s_7e1aafc1e8af7c::t_75089037093549 102-109
+starter/starter-governance-etcd/README_CN.md
+  s_7e1aafc1e8af7c::t_d84edd518c7a9a 84-88
+starter/starter-governance-etcd/USAGE.md
+  s_7e1aafc1e8af7c::t_463328546f3c54 184-191
+starter/starter-governance-etcd/USAGE_CN.md
+  s_7e1aafc1e8af7c::t_57ebd826381fa2 167-171
+starter/starter-governance-etcd/examples/basic/README.md
+  s_7e1aafc1e8af7c::t_8b3eb8befeaae6 9,51-53
+starter/starter-governance-etcd/examples/basic/README_CN.md
+  s_7e1aafc1e8af7c::t_636dc57b094e94 9,50-52
+starter/starter-governance-etcd/examples/basic/main.go
+  s_7e1aafc1e8af7c::t_2f44b8beb7af17 21-23,33,54-57,82-86,91-93,97,103,114,116,118-162
+starter/starter-governance-nacos/README.md
+  s_7e1aafc1e8af7c::t_64450e7b151664 103-110
+starter/starter-governance-nacos/README_CN.md
+  s_7e1aafc1e8af7c::t_307377f64639ce 84-88
+starter/starter-governance-nacos/USAGE.md
+  s_7e1aafc1e8af7c::t_17b875bf000d8d 197-204
+starter/starter-governance-nacos/USAGE_CN.md
+  s_7e1aafc1e8af7c::t_cbafe7ff1a353a 179-183
+starter/starter-mongodb/USAGE.md
+  s_7e1aafc1e8af7c::t_faa4bba2bb5296 346-350
+starter/starter-mongodb/USAGE_CN.md
+  s_7e1aafc1e8af7c::t_3c2bc22db8f8ef 321-324
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "20090401077b78180fbd757fc5187e349490ac1a",
+  "prompts": {},
+  "sessions": {
+    "s_7e1aafc1e8af7c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7341979e-bdcd-4c7d-b5b3-7a9a00703b53",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
