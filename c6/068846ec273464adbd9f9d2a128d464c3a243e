@@ -1,0 +1,31 @@
+spring/README.md
+  s_5d027a2123a575::t_72e149b2858c64 460,462
+spring/README_CN.md
+  s_5d027a2123a575::t_a8b38ac1ab2cad 380-381
+spring/gs/internal/gs_bean/bean.go
+  s_5d027a2123a575::t_bde2433250f57d 368-369,371-372
+spring/gs/internal/gs_bean/bean_test.go
+  s_5d027a2123a575::t_996e72f6bcb88c 405
+spring/gs/internal/gs_core/resolving/resolving_test.go
+  s_5d027a2123a575::t_808fa49d040de1 295
+website/cn/docs/2.guides/02-ioc-container.md
+  s_5d027a2123a575::t_bb716a6963950e 1336,1347
+website/en/docs/2.guides/02-ioc-container.md
+  s_5d027a2123a575::t_133ed238b11e37 1333,1344
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "c6068846ec273464adbd9f9d2a128d464c3a243e",
+  "prompts": {},
+  "sessions": {
+    "s_5d027a2123a575": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3ccf83c5-c715-4920-bee9-7183c93c4c98",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
