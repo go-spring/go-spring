@@ -1,0 +1,27 @@
+cloud/experimental/transaction/coordinator.go
+  s_7e1aafc1e8af7c::t_45b1409e132b7a 240-243
+cloud/experimental/transaction/tcc/coordinator.go
+  s_7e1aafc1e8af7c::t_62b098f9d9a591 249-252
+starter/experimental/starter-transaction-tcc/examples/basic/README.md
+  s_7e1aafc1e8af7c::t_f43582a4e0fe2d 10
+starter/experimental/starter-transaction-tcc/examples/basic/README_CN.md
+  s_7e1aafc1e8af7c::t_c424867abf6e97 10
+starter/experimental/starter-transaction-tcc/examples/basic/main.go
+  s_7e1aafc1e8af7c::t_9c98c99809e393 100-132,134-135,141-165,172-177,179-181
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "f015bdecd37217b3ce1c4a3f8927adfdfc8573d9",
+  "prompts": {},
+  "sessions": {
+    "s_7e1aafc1e8af7c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7341979e-bdcd-4c7d-b5b3-7a9a00703b53",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
