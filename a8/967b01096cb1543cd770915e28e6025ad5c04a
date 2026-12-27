@@ -1,0 +1,29 @@
+cloud/governance/capability/source/file.go
+  s_bba6f43f340b1f::t_8076172597f2a7 94-103
+cloud/governance/controlplane/registration/server.go
+  s_bba6f43f340b1f::t_61114506771f05 121,127,156-161
+cloud/governance/controlplane/registration/server_test.go
+  s_bba6f43f340b1f::t_b95884ba053cd6 244-268,294
+cloud/governance/dataplane/inbound/observe/metrics.go
+  s_bba6f43f340b1f::t_ae3ade83993962 21,81,87-91,99,126
+cloud/governance/dataplane/inbound/observe/server.go
+  s_bba6f43f340b1f::t_48bdfc0cbe9931 278-289,304
+cloud/governance/dataplane/inbound/observe/server_test.go
+  s_bba6f43f340b1f::t_1882490b8ccf22 30-31
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "a8967b01096cb1543cd770915e28e6025ad5c04a",
+  "prompts": {},
+  "sessions": {
+    "s_bba6f43f340b1f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6026c274-868d-4d78-8f98-9ce30d526a38",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
