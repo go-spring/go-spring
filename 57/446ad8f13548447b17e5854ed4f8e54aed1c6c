@@ -1,0 +1,39 @@
+cloud/experimental/transaction/at/coordinator.go
+  s_7e1aafc1e8af7c::t_2dfe530e7614f6 59-60
+cloud/experimental/transaction/coordinator.go
+  s_7e1aafc1e8af7c::t_a0bc970fc2ee7e 49-50,63-65
+cloud/experimental/transaction/tcc/coordinator.go
+  s_7e1aafc1e8af7c::t_cba4c0850f5969 46-47,61-63
+cloud/experimental/transaction/tcc/tcc_test.go
+  s_7e1aafc1e8af7c::t_3b0aa409ac58a3 55,75,89,104,135-136,165-166,181-182,199-200,227,253,281-282,294-295,330-331
+cloud/experimental/transaction/transaction_test.go
+  s_7e1aafc1e8af7c::t_c62c1a3d02a5d8 41,66,93,115,134,163-164,168,193,199,221,227,238,243,277-278,284,341-342,367-368,380-381,393-394,403-404,482-483,547-548
+starter/experimental/starter-transaction-at-gorm/starter.go
+  s_7e1aafc1e8af7c::t_a9766e75e2cbb4 76,134,139
+starter/experimental/starter-transaction-gorm/store_test.go
+  s_7e1aafc1e8af7c::t_aa34ca15fe050a 128-130,159-160,198-199
+starter/experimental/starter-transaction-saga/starter.go
+  s_7e1aafc1e8af7c::t_caf8b8baa8fb00 68,122-123,125
+starter/experimental/starter-transaction-saga/starter_test.go
+  s_7e1aafc1e8af7c::t_0cc95ac89347f3 32,71-72,87-88
+starter/experimental/starter-transaction-tcc/starter.go
+  s_7e1aafc1e8af7c::t_2ae0f9d7e12e4c 78,132-133,135
+starter/experimental/starter-transaction-tcc/starter_test.go
+  s_7e1aafc1e8af7c::t_3f9dd56b70e9c6 42,77-78,93-94
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "57446ad8f13548447b17e5854ed4f8e54aed1c6c",
+  "prompts": {},
+  "sessions": {
+    "s_7e1aafc1e8af7c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7341979e-bdcd-4c7d-b5b3-7a9a00703b53",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
