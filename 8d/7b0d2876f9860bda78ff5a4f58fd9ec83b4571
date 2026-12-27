@@ -1,0 +1,19 @@
+skills/gs/tools/gen.md
+  s_7e1aafc1e8af7c::t_8a7af0cf69b1d5 3-4
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "8d7b0d2876f9860bda78ff5a4f58fd9ec83b4571",
+  "prompts": {},
+  "sessions": {
+    "s_7e1aafc1e8af7c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7341979e-bdcd-4c7d-b5b3-7a9a00703b53",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
