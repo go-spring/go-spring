@@ -1,0 +1,25 @@
+spring/gs/app.go
+  s_7e1aafc1e8af7c::t_3e70bddd7c0d0a 64,68-78
+stdlib/goutil/panic.go
+  s_7e1aafc1e8af7c::t_ba59ebd2fa8c92 22,34-38,47-58
+stdlib/goutil/panic_test.go
+  s_7e1aafc1e8af7c::t_ae2cc8abc114b9 102-128
+spring/gs/app_test.go
+  s_7e1aafc1e8af7c::t_f1703ff16e4c2b 32,393-405
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "634c18be3d09b3509835c7a254fb33506948a800",
+  "prompts": {},
+  "sessions": {
+    "s_7e1aafc1e8af7c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7341979e-bdcd-4c7d-b5b3-7a9a00703b53",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
