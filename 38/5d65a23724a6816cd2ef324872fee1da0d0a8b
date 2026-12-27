@@ -1,0 +1,35 @@
+cloud/lock/README.md
+  s_bba6f43f340b1f::t_3c32e0139d9799 115-129,132-139,145-146,257-258
+cloud/lock/README_CN.md
+  s_bba6f43f340b1f::t_24126e675b5425 109-122,125-130,134-135,225-226
+cloud/lock/election.go
+  s_bba6f43f340b1f::t_c4df912b96544c 86-87
+cloud/lock/election_runner.go
+  s_bba6f43f340b1f::t_cf3aab1af3f4cb 1-85
+cloud/lock/election_test.go
+  s_bba6f43f340b1f::t_e4c3e9938eb4a0 202-279
+cloud/lock/examples/basic/check.sh
+  s_bba6f43f340b1f::t_d211a1c7a2e1dd 6-8,17
+cloud/lock/examples/basic/main.go
+  s_bba6f43f340b1f::t_57bca6b799e62e 28,30,37-44
+cloud/lock/examples/basic/service/service.go
+  s_bba6f43f340b1f::t_3d99c1e975178c 18-21,41-47,51,56-68
+starter/starter-lock-k8s/examples/basic/main.go
+  s_bba6f43f340b1f::t_84f445e185dfff 21-24,69,71-74,81-88,90-95
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "385d65a23724a6816cd2ef324872fee1da0d0a8b",
+  "prompts": {},
+  "sessions": {
+    "s_bba6f43f340b1f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6026c274-868d-4d78-8f98-9ce30d526a38",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
