@@ -1,0 +1,19 @@
+AGENTS.zh.md
+  s_80621e2e38d0c3::t_55f620b14f428b 11-19,25-38
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.10",
+  "base_commit_sha": "8b446c9905913732a15200493e67faa9a1775f53",
+  "prompts": {},
+  "sessions": {
+    "s_80621e2e38d0c3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ba2b9736-ead9-4626-91f2-901ce5d246fe",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
