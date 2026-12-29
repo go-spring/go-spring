@@ -1,0 +1,21 @@
+AGENTS.md
+  s_6fddb2fc13a821::t_5e6ffbd8bcd2d7 7
+AGENTS_CN.md
+  s_6fddb2fc13a821::t_f9a81cea454cf8 7
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.10",
+  "base_commit_sha": "5165942f0b89f57b804fe3a3debff4121b42eb07",
+  "prompts": {},
+  "sessions": {
+    "s_6fddb2fc13a821": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "fab20298-4d64-49c7-a5f3-6404636dc524",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
