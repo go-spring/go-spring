@@ -1,0 +1,19 @@
+CODING_GUIDELINES_CN.md
+  s_80621e2e38d0c3::t_86da89ccd99986 9-12,16-22,28-30,34-39,43-45,49,51-52,54,60-64,66-68,73,76,78-79,83-88,92-103,107,109-111,113,123-127,131,138,142-152,158-162,166,168-170,174,178-183,188-189,191-194,198-205,210-214,218
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.10",
+  "base_commit_sha": "316d33b12b5242e0a62c2019850e70e8f720583b",
+  "prompts": {},
+  "sessions": {
+    "s_80621e2e38d0c3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ba2b9736-ead9-4626-91f2-901ce5d246fe",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
