@@ -1,0 +1,26 @@
+CODING_GUIDELINES.md
+  s_80621e2e38d0c3::t_203db7a71f471b 9-12,16-22,26,28-30,34-39,43-45,49,51-52,54,58,60-62,65-67,69-71,75,77-81,85-91,95-106,110,112-114,116,118,122,124,126-131,133,135-136,138,142-156,162-167,171,173-175,177,179,183-188,192-199,203-212,216-219
+  s_80621e2e38d0c3::t_661979f280e381 220
+ARCHITECTURE.md
+  s_80621e2e38d0c3::t_7f57ac35d18d40 356-369
+ARCHITECTURE_CN.md
+  s_80621e2e38d0c3::t_a9ac9fdd8bc353 134
+CODING_GUIDELINES_CN.md
+  s_80621e2e38d0c3::t_5a7eb3ba9dbe13 69-71,89,96,98,131,167,205
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.10",
+  "base_commit_sha": "5ea1bb780972421304a81b1c4fcb8793ffc48bc1",
+  "prompts": {},
+  "sessions": {
+    "s_80621e2e38d0c3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ba2b9736-ead9-4626-91f2-901ce5d246fe",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
