@@ -1,0 +1,55 @@
+ARCHITECTURE.md
+  s_80621e2e38d0c3::t_cfe2cdfb9c901c 245-249
+CODING_GUIDELINES.md
+  s_80621e2e38d0c3::t_350922bed0e40f 5-6
+CODING_GUIDELINES_CN.md
+  s_80621e2e38d0c3::t_8891fb817bce18 5-6
+CONTRIBUTING.md
+  s_80621e2e38d0c3::t_bc72abd1c87295 14,77-79,112,175-177
+ENVIRONMENT.md
+  s_80621e2e38d0c3::t_1e82005be2652b 1-56
+ENVIRONMENT_CN.md
+  s_80621e2e38d0c3::t_56516704c7d2d9 1-56
+KNOWN_ISSUES.md
+  s_80621e2e38d0c3::t_a746668d3505ea 1,3,34-43
+README.md
+  s_80621e2e38d0c3::t_9cefbf4973d27d 232
+README_CN.md
+  s_80621e2e38d0c3::t_c138160e0ba717 166
+STATUS.md
+  s_80621e2e38d0c3::t_cc5ca520124763 30-37
+STATUS_CN.md
+  s_80621e2e38d0c3::t_f404f3537f58bb 19-171
+cloud/governance/dataplane/outbound/resilience/README.md
+  s_80621e2e38d0c3::t_7910816cb09b34 376-377
+cloud/governance/dataplane/outbound/resilience/README_CN.md
+  s_80621e2e38d0c3::t_475eb135c2387c 317
+layout/docs/agent-rules/common-rules.en.md
+  s_80621e2e38d0c3::t_5c2a749e540ef5 13,19
+layout/docs/agent-rules/common-rules.zh.md
+  s_80621e2e38d0c3::t_c3e395ffd18947 13,19
+layout/docs/coding-style/coding-style.en.md
+  s_80621e2e38d0c3::t_1dc1a1481f5e1b 9-18
+layout/docs/coding-style/coding-style.zh.md
+  s_80621e2e38d0c3::t_2348c11cbdb6f5 8-13
+ARCHITECTURE_CN.md
+  s_80621e2e38d0c3::t_42b1089d26f37b 7,108-135,282
+website/cn/docs/0.overview/03-claude-best-practices.md
+  s_80621e2e38d0c3::t_fe6cbdaffbb2d5 10
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.10",
+  "base_commit_sha": "6ad35ad91bb4f2eafa406a76a1966b1bf2d56b29",
+  "prompts": {},
+  "sessions": {
+    "s_80621e2e38d0c3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ba2b9736-ead9-4626-91f2-901ce5d246fe",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
