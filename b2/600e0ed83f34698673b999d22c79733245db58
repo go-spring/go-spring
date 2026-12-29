@@ -1,0 +1,33 @@
+AGENTS.md
+  s_80621e2e38d0c3::t_7be2df16020b48 17-18
+AGENTS_CN.md
+  s_80621e2e38d0c3::t_7eda7862db0501 17
+ARCHITECTURE.md
+  s_80621e2e38d0c3::t_4b87f4806ee69b 39-41,46-62,80,83,96-97,122,151-153,160-200,203-236,291-292,331-333,369-371,373-375,384-413,493,563-566,649-654,704-706,716-721
+ARCHITECTURE_CN.md
+  s_80621e2e38d0c3::t_fe759239968dc5 29,31,53,66,82,97,102,107,112,115-117,124-130,146,161,167,169,202,228-229,260,287-289
+ENVIRONMENT_CN.md
+  s_80621e2e38d0c3::t_8540db57a5e907 5,37
+KNOWN_ISSUES_CN.md
+  s_80621e2e38d0c3::t_3ebaba191df51c 3-4,11
+STATUS.md
+  s_80621e2e38d0c3::t_4b6b1120c7a6be 33,35-110
+STATUS_CN.md
+  s_80621e2e38d0c3::t_5335bcbf30f78e 29-30,32-33,37
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.10",
+  "base_commit_sha": "b2600e0ed83f34698673b999d22c79733245db58",
+  "prompts": {},
+  "sessions": {
+    "s_80621e2e38d0c3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ba2b9736-ead9-4626-91f2-901ce5d246fe",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
