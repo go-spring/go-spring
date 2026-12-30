@@ -1,0 +1,39 @@
+starter/experimental/starter-asynq/server/USAGE.md
+  s_ed0a2396afa7eb::t_9bc0628116269a 36-37
+starter/experimental/starter-asynq/server/USAGE_CN.md
+  s_ed0a2396afa7eb::t_c5e4c4f5645948 35
+starter/experimental/starter-asynq/server/server.go
+  s_ed0a2396afa7eb::t_37a1cef1a100ed 80
+starter/experimental/starter-xxljob/USAGE.md
+  s_ed0a2396afa7eb::t_eaffc64137cbd8 143
+starter/experimental/starter-xxljob/USAGE_CN.md
+  s_ed0a2396afa7eb::t_0b3620df3eaec0 137
+starter/experimental/starter-xxljob/executor.go
+  s_ed0a2396afa7eb::t_bca4bdd17507b3 132
+starter/starter-admin-ui/USAGE.md
+  s_ed0a2396afa7eb::t_83e86f2f9d188c 129,131-135
+starter/starter-admin-ui/USAGE_CN.md
+  s_ed0a2396afa7eb::t_a41804b99857e9 122,124-126
+starter/starter-admin-ui/starter.go
+  s_ed0a2396afa7eb::t_d80d0282cfeb47 135-137,148-154,158-159
+starter/starter-otel/scrape.go
+  s_ed0a2396afa7eb::t_714265e2a1f208 56-57,65
+starter/starter-otel/starter_test.go
+  s_ed0a2396afa7eb::t_1ef91131a8bb2e 36
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.10",
+  "base_commit_sha": "9749cc079ea9befa6868c17cc38021157c6725cb",
+  "prompts": {},
+  "sessions": {
+    "s_ed0a2396afa7eb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1c67cf3a-2b6a-4856-acaf-09f33ce78891",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
