@@ -1,0 +1,19 @@
+starter/starter-grpc/client/client.go
+  s_b392ed3a726702::t_3b307ad756064b 50-51
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.10",
+  "base_commit_sha": "1fa156196a4cd5de4b3d08a99e9dbe4d1f312419",
+  "prompts": {},
+  "sessions": {
+    "s_b392ed3a726702": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7e7c71f9-1655-4b1d-9612-f7261b8e1c89",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
