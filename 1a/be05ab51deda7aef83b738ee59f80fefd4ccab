@@ -1,0 +1,21 @@
+starter/starter-rabbitmq/consumer/consumer.go
+  s_7f48f5119b2004::t_fa55776786500c 112,236
+starter/starter-rabbitmq/consumer/lifecycle_test.go
+  s_7f48f5119b2004::t_10be2f752ff65d 26,39-51,57-58,92-96,98-99,101-102,106-107
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.10",
+  "base_commit_sha": "1abe05ab51deda7aef83b738ee59f80fefd4ccab",
+  "prompts": {},
+  "sessions": {
+    "s_7f48f5119b2004": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9e3985b7-7d32-46df-ab8a-92eaef9c915a",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
