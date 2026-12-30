@@ -1,0 +1,29 @@
+AGENTS.md
+  s_6fddb2fc13a821::t_d81e5c5ac42214 31
+AGENTS_CN.md
+  s_6fddb2fc13a821::t_6727a5f46a52c1 31
+AI_COLLABORATION.md
+  s_6fddb2fc13a821::t_4180582ec50902 13,19
+AI_COLLABORATION_CN.md
+  s_6fddb2fc13a821::t_6b441d7b7bf9a6 13,19
+CODING_GUIDELINES.md
+  s_6fddb2fc13a821::t_2467d2da369a71 215
+CODING_GUIDELINES_CN.md
+  s_6fddb2fc13a821::t_36d0543b096332 215
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.10",
+  "base_commit_sha": "b0394c1e8a51e4f5c61bd06df08bfb8fd5662778",
+  "prompts": {},
+  "sessions": {
+    "s_6fddb2fc13a821": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "fab20298-4d64-49c7-a5f3-6404636dc524",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
