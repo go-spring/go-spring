@@ -1,0 +1,25 @@
+starter/starter-go-zero/rest/doc.go
+  s_ea046d2d30dce3::t_79b8e832698e59 85-86
+starter/starter-go-zero/rest/server.go
+  s_ea046d2d30dce3::t_b79700aa218ba2 92-98
+starter/starter-go-zero/zrpc/doc.go
+  s_ea046d2d30dce3::t_ad2e7c9290b0fa 82-83
+starter/starter-go-zero/zrpc/server.go
+  s_ea046d2d30dce3::t_efa516480eca4f 121-130
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.10",
+  "base_commit_sha": "aef4e7dd9f0c653f7c737b0fa395987241f1e3d9",
+  "prompts": {},
+  "sessions": {
+    "s_ea046d2d30dce3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b86c48f4-e169-4d8d-8ba8-2c8541604b63",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
