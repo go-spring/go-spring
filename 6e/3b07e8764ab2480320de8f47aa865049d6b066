@@ -1,0 +1,59 @@
+CODING_GUIDELINES.md
+  s_7f48f5119b2004::t_941c3f24088ecb 155
+CODING_GUIDELINES_CN.md
+  s_7f48f5119b2004::t_84f829c48516ca 155
+starter/experimental/starter-mail/client.go
+  s_7f48f5119b2004::t_c51ee667fc4810 263
+starter/experimental/starter-milvus/guard.go
+  s_7f48f5119b2004::t_38cbd83b2c2eb2 127,152
+starter/experimental/starter-milvus/milvus_test.go
+  s_7f48f5119b2004::t_2be9e7446d9d3f 157
+starter/starter-elasticsearch/client.go
+  s_7f48f5119b2004::t_253027a7c7d3fb 287
+starter/starter-iotdb/client_test.go
+  s_7f48f5119b2004::t_bf0f7117a60523 33-43,114
+starter/starter-iotdb/run.go
+  s_7f48f5119b2004::t_fd12e04365ee52 68,85
+starter/starter-kafka/producer/publisher.go
+  s_7f48f5119b2004::t_756b7ea3b137ba 203,212
+starter/starter-mongodb/client_test.go
+  s_7f48f5119b2004::t_2220bef3cf1bf1 40
+starter/starter-mongodb/run.go
+  s_7f48f5119b2004::t_4ce4cfb4b4a033 102,111,135
+starter/starter-mongodb/run_test.go
+  s_7f48f5119b2004::t_8a5f4bb2b793ab 48-58,105-106,108
+starter/starter-mqtt/producer/publisher.go
+  s_7f48f5119b2004::t_67c0e85a3a61ca 170
+starter/starter-nats/producer/publisher.go
+  s_7f48f5119b2004::t_b24cb7a64c204d 175,196
+starter/starter-neo4j/resilience_test.go
+  s_7f48f5119b2004::t_ca8f5513c5c3ab 167-177,224
+starter/starter-neo4j/run.go
+  s_7f48f5119b2004::t_0c368496ff37a0 110,131
+starter/starter-rabbitmq/producer/publisher.go
+  s_7f48f5119b2004::t_16a3ee4ae2f832 276,285
+starter/starter-rocketmq/producer/publisher.go
+  s_7f48f5119b2004::t_cab444da8eaed9 174,195
+starter/starter-s3/client.go
+  s_7f48f5119b2004::t_37169ca3b10483 186
+starter/starter-tdengine/driver.go
+  s_7f48f5119b2004::t_9b5d5c89fed524 170,189
+starter/starter-tdengine/tdengine_test.go
+  s_7f48f5119b2004::t_e6717a8110a861 81-92,125,139,190,231,274,308
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.10",
+  "base_commit_sha": "6e3b07e8764ab2480320de8f47aa865049d6b066",
+  "prompts": {},
+  "sessions": {
+    "s_7f48f5119b2004": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9e3985b7-7d32-46df-ab8a-92eaef9c915a",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
