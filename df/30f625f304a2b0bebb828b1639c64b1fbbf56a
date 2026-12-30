@@ -1,0 +1,29 @@
+starter/DESIGN.md
+  s_ea046d2d30dce3::t_ad124bfa3edceb 705
+starter/DESIGN_CN.md
+  s_ea046d2d30dce3::t_eed267ad82f5a3 461
+starter/starter-grpc/client/balancer.go
+  s_ea046d2d30dce3::t_eadc16a8a0db18 364
+starter/starter-mongodb/USAGE.md
+  s_ea046d2d30dce3::t_d45e0c5a02d59a 15,161,184,195,304,375,428
+starter/starter-mongodb/USAGE_CN.md
+  s_ea046d2d30dce3::t_c72654feceff3b 14,157,179,190,285,347,393
+starter/starter-mongodb/starter.go
+  s_ea046d2d30dce3::t_305b6f32d8fc35 70,73
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.10",
+  "base_commit_sha": "df30f625f304a2b0bebb828b1639c64b1fbbf56a",
+  "prompts": {},
+  "sessions": {
+    "s_ea046d2d30dce3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b86c48f4-e169-4d8d-8ba8-2c8541604b63",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
