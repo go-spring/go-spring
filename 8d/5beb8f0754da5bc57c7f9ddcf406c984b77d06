@@ -1,0 +1,153 @@
+cloud/governance/capability/source/file.go
+  s_7f48f5119b2004::t_b45d8dfdbc9e35 78,86
+cloud/governance/capability/source/file_test.go
+  s_7f48f5119b2004::t_5a30cdd33a56fe 98,114,150,188,213
+starter/experimental/starter-asynq/examples/governance/source.go
+  s_7f48f5119b2004::t_1f35b268fa13a0 20-21,33-35,40-42,47-49
+starter/experimental/starter-gateway/examples/basic/main.go
+  s_7f48f5119b2004::t_88ef2676df70ec 44-46
+starter/experimental/starter-gateway/luafilter/luafilter.go
+  s_7f48f5119b2004::t_97d56be749096c 45,73,78
+starter/experimental/starter-gateway/luafilter/luafilter_test.go
+  s_7f48f5119b2004::t_0622255022807e 20,62,67,72,88,100,110
+starter/experimental/starter-gateway/server.go
+  s_7f48f5119b2004::t_6c8a083bb054af 53-54
+starter/experimental/starter-gateway/starter.go
+  s_7f48f5119b2004::t_58b2760aa0415c 69
+starter/experimental/starter-mail/examples/governance/source.go
+  s_7f48f5119b2004::t_bda59a8e9af5c8 20-21,33-35,40-42,47-49
+starter/experimental/starter-milvus/examples/governance/source.go
+  s_7f48f5119b2004::t_f20b97a994491a 20-21,33-35,40-42,47-49
+starter/experimental/starter-oauth2-client/client_test.go
+  s_7f48f5119b2004::t_ac758314772025 177,186,194,199,205,207,215,364,402,415
+starter/experimental/starter-oauth2-client/examples/governance/source.go
+  s_7f48f5119b2004::t_d02449acf769a5 20-21,32-34,39-41
+starter/experimental/starter-oauth2-client/login_test.go
+  s_7f48f5119b2004::t_1c2de04d3ba0af 19,251
+starter/experimental/starter-oauth2-client/provider.go
+  s_7f48f5119b2004::t_f252f01060e25a 61,99
+starter/experimental/starter-oauth2-client/starter.go
+  s_7f48f5119b2004::t_a81560f3be668c 97-99
+starter/experimental/starter-swagger/starter.go
+  s_7f48f5119b2004::t_5f0b6494bd9f49 55-57
+starter/experimental/starter-swagger/ui.go
+  s_7f48f5119b2004::t_64cdb78eda5ebc 20,72,90
+starter/experimental/starter-transaction-at-gorm/starter.go
+  s_7f48f5119b2004::t_0a731cff8814d8 74-75,109-111,137,143
+starter/experimental/starter-transaction-gorm/starter.go
+  s_7f48f5119b2004::t_ba417a0a9ac060 41-42,63-65,83,85,88
+starter/experimental/starter-transaction-saga/starter.go
+  s_7f48f5119b2004::t_e6ea32a72f0791 67-68,101-103,126,128
+starter/experimental/starter-transaction-saga/starter_test.go
+  s_7f48f5119b2004::t_9382874ad6c450 25,97-111
+starter/experimental/starter-transaction-seata/client.go
+  s_7f48f5119b2004::t_49d26e64a0d99b 20-21,67,69
+starter/experimental/starter-transaction-seata/starter.go
+  s_7f48f5119b2004::t_4f56e9c8a9827a 72-74
+starter/experimental/starter-transaction-seata/starter_test.go
+  s_7f48f5119b2004::t_f95964ac1bccec 27-28,103-121
+starter/experimental/starter-transaction-tcc/starter.go
+  s_7f48f5119b2004::t_0eba7b463aebd0 76-77,111-113,136,138
+starter/starter-cassandra/examples/governance/source.go
+  s_7f48f5119b2004::t_10bc40c472f885 20-21,33-35,40-42,47-49
+starter/starter-elasticsearch/client.go
+  s_7f48f5119b2004::t_c031ac3d439ef3 162,176,247,249
+starter/starter-elasticsearch/client_test.go
+  s_7f48f5119b2004::t_d4601cbcc80034 49,65,75
+starter/starter-elasticsearch/driver.go
+  s_7f48f5119b2004::t_6b983ad0cc8374 154
+starter/starter-elasticsearch/examples/governance/source.go
+  s_7f48f5119b2004::t_508d6a48fe5d03 20-21,33-35,40-42,47-49
+starter/starter-gorm-clickhouse/examples/governance/source.go
+  s_7f48f5119b2004::t_70838ac2dbfa95 20-21,33-35,40-42,47-49
+starter/starter-gorm-mysql/examples/governance/source.go
+  s_7f48f5119b2004::t_05fc3e2adb1e05 20-21,33-35,40-42,47-49
+starter/starter-gorm-postgresql/examples/governance/source.go
+  s_7f48f5119b2004::t_cd371c7c646b97 20-21,33-35,40-42,47-49
+starter/starter-gorm-sqlite/examples/governance/source.go
+  s_7f48f5119b2004::t_8a0a5e76857f2d 20-21,33-35,40-42,47-49
+starter/starter-gorm-sqlserver/examples/governance/source.go
+  s_7f48f5119b2004::t_c33f7c1e086a3b 20-21,33-35,40-42,47-49
+starter/starter-grpc/client/examples/governance/source.go
+  s_7f48f5119b2004::t_d0875a6fe84b33 20-21,33-35,40-42,47-49
+starter/starter-http/client/driver_test.go
+  s_7f48f5119b2004::t_15802dfed2d0c2 244
+starter/starter-http/client/examples/governance/source.go
+  s_7f48f5119b2004::t_87bd586330c3be 20-21,33-35,40-42,47-49
+starter/starter-http/client/starter.go
+  s_7f48f5119b2004::t_34737d32f798a9 107,163,175
+starter/starter-iotdb/examples/governance/source.go
+  s_7f48f5119b2004::t_d8b43feeacff9a 20-21,33-35,40-42,47-49
+starter/starter-kafka/examples/governance/source.go
+  s_7f48f5119b2004::t_e50a80e469bd68 20-21,33-35,40-42,47-49
+starter/starter-mongodb/examples/governance/source.go
+  s_7f48f5119b2004::t_62f1628b982c40 20-21,33-35,40-42,47-49
+starter/starter-mqtt/examples/governance/source.go
+  s_7f48f5119b2004::t_271c460159eb26 20-21,33-35,40-42,47-49
+starter/starter-nats/examples/governance/source.go
+  s_7f48f5119b2004::t_5c2a78b9adaf7f 20-21,33-35,40-42,47-49
+starter/starter-neo4j/examples/governance/source.go
+  s_7f48f5119b2004::t_80eec31a6905b0 20-21,33-35,40-42,47-49
+starter/starter-otel/internal/probe/probe.go
+  s_7f48f5119b2004::t_f332780727d929 27,43,62
+starter/starter-otel/metric/otlp/exporter.go
+  s_7f48f5119b2004::t_6b328dc7a419e6 24,45,53-54,65,73-74
+starter/starter-otel/metric/prometheus/exporter.go
+  s_7f48f5119b2004::t_af3485ae427905 27-28,47
+starter/starter-otel/metric/provider.go
+  s_7f48f5119b2004::t_01120096f2ac54 29,87,92,119
+starter/starter-otel/metric/provider_test.go
+  s_7f48f5119b2004::t_8d3bf7db26c8d2 34,46,53
+starter/starter-otel/metric/stdout/exporter.go
+  s_7f48f5119b2004::t_5b747707e472a9 24-25,38
+starter/starter-otel/starter.go
+  s_7f48f5119b2004::t_add43c04093625 179,203
+starter/starter-otel/starter_test.go
+  s_7f48f5119b2004::t_980e2c7438619a 65
+starter/starter-otel/trace/context_test.go
+  s_7f48f5119b2004::t_120ac850a55723 165,169
+starter/starter-otel/trace/loadtest_test.go
+  s_7f48f5119b2004::t_bcd5a363188e4c 91,95
+starter/starter-otel/trace/otlp/exporter.go
+  s_7f48f5119b2004::t_54c56d240a0deb 24,45,53-54,61,69-70
+starter/starter-otel/trace/provider.go
+  s_7f48f5119b2004::t_a992148c08fa52 36,83,92,194
+starter/starter-otel/trace/provider_test.go
+  s_7f48f5119b2004::t_dda22804313e95 39,49,55,65
+starter/starter-otel/trace/stdout/exporter.go
+  s_7f48f5119b2004::t_e4fd7e6c54db5b 24-25,38
+starter/starter-pulsar/examples/governance/source.go
+  s_7f48f5119b2004::t_6adf01f11c5612 20-21,33-35,40-42,47-49
+starter/starter-rabbitmq/examples/governance/source.go
+  s_7f48f5119b2004::t_16236a4e25ff78 20-21,33-35,40-42,47-49
+starter/starter-ratelimit-redis/examples/basic/source.go
+  s_7f48f5119b2004::t_ab6562ba4c5cc5 20-21,23,36-38
+starter/starter-redigo/examples/governance/source.go
+  s_7f48f5119b2004::t_3ad43234e6fde4 20-21,33-35,40-42,47-49
+starter/starter-rocketmq/examples/governance/source.go
+  s_7f48f5119b2004::t_a8b18c90a35d63 20-21,33-35,40-42,47-49
+starter/starter-s3/examples/governance/source.go
+  s_7f48f5119b2004::t_fcd8f327541a9f 20-21,33-35,40-42,47-49
+starter/starter-tdengine/examples/governance/source.go
+  s_7f48f5119b2004::t_f6a3f6dc32c952 20-21,33-35,40-42,47-49
+CODING_GUIDELINES.md
+  s_7f48f5119b2004::t_c5b07ee227f19d 225
+CODING_GUIDELINES_CN.md
+  s_7f48f5119b2004::t_550f7c08ccd700 225
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.10",
+  "base_commit_sha": "8d5beb8f0754da5bc57c7f9ddcf406c984b77d06",
+  "prompts": {},
+  "sessions": {
+    "s_7f48f5119b2004": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9e3985b7-7d32-46df-ab8a-92eaef9c915a",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
