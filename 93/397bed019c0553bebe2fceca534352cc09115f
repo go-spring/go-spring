@@ -1,0 +1,97 @@
+starter/starter-mqtt/consumer/USAGE.md
+  s_7f48f5119b2004::t_34be68bc043242 21,24
+starter/starter-mqtt/consumer/USAGE_CN.md
+  s_7f48f5119b2004::t_257b24e3ac0dc1 19,22
+starter/starter-mqtt/consumer/consumer.go
+  s_7f48f5119b2004::t_6a058711f472bd 159-160
+starter/starter-mqtt/consumer/starter.go
+  s_7f48f5119b2004::t_931c4b8d2c51d6 71
+starter/starter-mqtt/producer/USAGE.md
+  s_7f48f5119b2004::t_ebdb6a82e024ea 21,24
+starter/starter-mqtt/producer/USAGE_CN.md
+  s_7f48f5119b2004::t_a6d686e81325d6 19,22
+starter/starter-mqtt/producer/publisher.go
+  s_7f48f5119b2004::t_65267d2e1f1fbd 64,66
+starter/starter-mqtt/producer/starter.go
+  s_7f48f5119b2004::t_e48d1126263a51 71
+starter/starter-nats/consumer/USAGE.md
+  s_7f48f5119b2004::t_9b5b1e672e5dd7 21,24
+starter/starter-nats/consumer/USAGE_CN.md
+  s_7f48f5119b2004::t_af714be75161d1 19,22
+starter/starter-nats/consumer/consumer.go
+  s_7f48f5119b2004::t_122f011ede0568 78,80
+starter/starter-nats/consumer/starter.go
+  s_7f48f5119b2004::t_733272e99d0170 68
+starter/starter-nats/producer/USAGE.md
+  s_7f48f5119b2004::t_d7e1bd5bc4da6e 21,24
+starter/starter-nats/producer/USAGE_CN.md
+  s_7f48f5119b2004::t_467c85c940194e 19,22
+starter/starter-nats/producer/publisher.go
+  s_7f48f5119b2004::t_af1648f5bf8979 63,65
+starter/starter-nats/producer/starter.go
+  s_7f48f5119b2004::t_48b5a684a5bf91 70
+starter/starter-pulsar/consumer/USAGE.md
+  s_7f48f5119b2004::t_384d1fcb553924 21,24
+starter/starter-pulsar/consumer/USAGE_CN.md
+  s_7f48f5119b2004::t_0fce2da7eb80c6 19,22
+starter/starter-pulsar/consumer/consumer.go
+  s_7f48f5119b2004::t_d3b33060ab05d7 63,65
+starter/starter-pulsar/consumer/starter.go
+  s_7f48f5119b2004::t_662610a234a236 68
+starter/starter-pulsar/producer/USAGE.md
+  s_7f48f5119b2004::t_b43bac05d84dc8 21,24
+starter/starter-pulsar/producer/USAGE_CN.md
+  s_7f48f5119b2004::t_f7fd2f4a48fcc7 19,22
+starter/starter-pulsar/producer/publisher.go
+  s_7f48f5119b2004::t_1e75abcef9ba26 58,61
+starter/starter-pulsar/producer/starter.go
+  s_7f48f5119b2004::t_66617599add36f 68
+starter/starter-rabbitmq/consumer/USAGE.md
+  s_7f48f5119b2004::t_0d64cebfddba01 21,24
+starter/starter-rabbitmq/consumer/USAGE_CN.md
+  s_7f48f5119b2004::t_7f725b9ee50968 19,22
+starter/starter-rabbitmq/consumer/consumer.go
+  s_7f48f5119b2004::t_4cafe2a91831d2 69,71
+starter/starter-rabbitmq/consumer/starter.go
+  s_7f48f5119b2004::t_6e970c6f0b62eb 71
+starter/starter-rabbitmq/producer/USAGE.md
+  s_7f48f5119b2004::t_3493f874172c00 21,24
+starter/starter-rabbitmq/producer/USAGE_CN.md
+  s_7f48f5119b2004::t_fcd023f87ffc70 19,22
+starter/starter-rabbitmq/producer/publisher.go
+  s_7f48f5119b2004::t_6af9d9510597bb 66,68
+starter/starter-rabbitmq/producer/starter.go
+  s_7f48f5119b2004::t_c99c706d2daef8 71
+starter/starter-rocketmq/consumer/USAGE.md
+  s_7f48f5119b2004::t_83fb122081228b 21,24
+starter/starter-rocketmq/consumer/USAGE_CN.md
+  s_7f48f5119b2004::t_4995000e00d8f0 19,22
+starter/starter-rocketmq/consumer/consumer.go
+  s_7f48f5119b2004::t_55b1d52af2cf43 67,70
+starter/starter-rocketmq/consumer/starter.go
+  s_7f48f5119b2004::t_216cc90392de62 70
+starter/starter-rocketmq/producer/USAGE.md
+  s_7f48f5119b2004::t_b9f61049bcbb8e 21,24
+starter/starter-rocketmq/producer/USAGE_CN.md
+  s_7f48f5119b2004::t_7bd30fad088c03 19,22
+starter/starter-rocketmq/producer/publisher.go
+  s_7f48f5119b2004::t_51bf24ad51e8b0 60,63
+starter/starter-rocketmq/producer/starter.go
+  s_7f48f5119b2004::t_6e57d2533c4047 70
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.10",
+  "base_commit_sha": "93397bed019c0553bebe2fceca534352cc09115f",
+  "prompts": {},
+  "sessions": {
+    "s_7f48f5119b2004": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9e3985b7-7d32-46df-ab8a-92eaef9c915a",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
