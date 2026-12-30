@@ -1,0 +1,21 @@
+starter/starter-pulsar/common/assembly.go
+  s_7f48f5119b2004::t_f29224fd05be54 80
+starter/starter-rabbitmq/common/assembly.go
+  s_7f48f5119b2004::t_25d6e9911b2cd4 125
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.10",
+  "base_commit_sha": "2397cfa4c0f745ac583e5eb4201b75efc1c85520",
+  "prompts": {},
+  "sessions": {
+    "s_7f48f5119b2004": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9e3985b7-7d32-46df-ab8a-92eaef9c915a",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
