@@ -1,0 +1,177 @@
+CODING_GUIDELINES.md
+  s_7f48f5119b2004::t_4913c3b3a7ead7 190
+CODING_GUIDELINES_CN.md
+  s_7f48f5119b2004::t_ffe470860dca31 190
+starter/experimental/starter-asynq/client/starter.go
+  s_7f48f5119b2004::t_b2e6337168abe7 20-36
+starter/experimental/starter-asynq/common/config.go
+  s_7f48f5119b2004::t_6005a6cc5d0041 21-30
+starter/experimental/starter-asynq/server/starter.go
+  s_7f48f5119b2004::t_d2096d1ee46deb 20-36
+starter/experimental/starter-casbin/starter.go
+  s_7f48f5119b2004::t_0d89b95a9c31ed 17-31
+starter/experimental/starter-gateway/starter.go
+  s_7f48f5119b2004::t_dda37aff0c7456 17-34
+starter/experimental/starter-mail/starter.go
+  s_7f48f5119b2004::t_a92dc84a29b134 17-34
+starter/experimental/starter-milvus/starter.go
+  s_7f48f5119b2004::t_4d0a70ca4d869e 17-36
+starter/experimental/starter-oauth2-authorization-server/starter.go
+  s_7f48f5119b2004::t_1eb385ed27131a 16-37
+starter/experimental/starter-oauth2-client/starter.go
+  s_7f48f5119b2004::t_b9eb92fe7f2bff 16-40
+starter/experimental/starter-oauth2-resourceserver/starter.go
+  s_7f48f5119b2004::t_f8c77f6102d848 17-36
+starter/experimental/starter-swagger/starter.go
+  s_7f48f5119b2004::t_afa45350d7f4bb 17-30
+starter/experimental/starter-webhook/starter.go
+  s_7f48f5119b2004::t_c9133de2d1a1dd 32-44
+starter/experimental/starter-xxljob/starter.go
+  s_7f48f5119b2004::t_2af7e88e08d2fb 21-37
+starter/starter-actuator/starter.go
+  s_7f48f5119b2004::t_afc96eba2bd3e8 17-63
+starter/starter-ants/starter.go
+  s_0d6c9c18e39928::t_6169daa8d0b1cc 17-32
+starter/starter-bigcache/starter.go
+  s_0d6c9c18e39928::t_e402eeaa456c1f 17-35
+starter/starter-cassandra/starter.go
+  s_0d6c9c18e39928::t_0d60f50c5ba8e2 17-37
+starter/starter-config-file/starter.go
+  s_7f48f5119b2004::t_b79ea3f5102ca8 17-33
+starter/starter-consul/client.go
+  s_7f48f5119b2004::t_c1c51593514602 17-32
+starter/starter-discovery-k8s/starter.go
+  s_7f48f5119b2004::t_4212d27538801c 17-35
+starter/starter-dubbo/starter.go
+  s_7f48f5119b2004::t_4ec0adcf107497 17-145
+starter/starter-echo/starter.go
+  s_7f48f5119b2004::t_3112ffb01b9d56 17-85
+starter/starter-elasticsearch/starter.go
+  s_0d6c9c18e39928::t_252ae9c0c3fcaa 17-38
+starter/starter-etcd/client.go
+  s_7f48f5119b2004::t_d5cb9887455e8a 17-32
+starter/starter-gin/starter.go
+  s_7f48f5119b2004::t_f238dcd930a267 17-85
+starter/starter-go-zero/rest/starter.go
+  s_7f48f5119b2004::t_42d91e6057c2e2 17-86
+starter/starter-go-zero/starter.go
+  s_0d6c9c18e39928::t_8da9b4c1f6fb7c 17-26
+starter/starter-go-zero/zrpc/starter.go
+  s_7f48f5119b2004::t_dab882439217b4 17-83
+starter/starter-goframe/grpc/starter.go
+  s_7f48f5119b2004::t_2847b5ed8ead55 17-94
+starter/starter-goframe/http/starter.go
+  s_7f48f5119b2004::t_d087bfb6b17769 17-89
+starter/starter-goframe/tcp/starter.go
+  s_7f48f5119b2004::t_fa9bb46c6b7fce 17-92
+starter/starter-goframe/ws/starter.go
+  s_7f48f5119b2004::t_9e31d77e357bcd 17-93
+starter/starter-governance-sentinel/limiter.go
+  s_0d6c9c18e39928::t_acb30cdd5561c2 26
+starter/starter-grpc/client/starter.go
+  s_0d6c9c18e39928::t_19a9477b5f9998 26-41
+starter/starter-grpc/server/starter.go
+  s_7f48f5119b2004::t_5faf0ba65366bb 17-86
+starter/starter-hertz/starter.go
+  s_7f48f5119b2004::t_87012254838ee0 17-86
+starter/starter-http/server/starter.go
+  s_7f48f5119b2004::t_fd796800a742dc 17-89
+starter/starter-iotdb/starter.go
+  s_0d6c9c18e39928::t_bd8cf8b96c052e 17-39
+starter/starter-k8s/client.go
+  s_7f48f5119b2004::t_8b909055fc0281 17-33
+starter/starter-kafka/common/config.go
+  s_b20eeb95470563::t_0455f66a1f0258 17-27
+starter/starter-kafka/consumer/starter.go
+  s_b20eeb95470563::t_56468748e6a9e6 21-34
+starter/starter-kafka/producer/starter.go
+  s_b20eeb95470563::t_083f433153d58b 21-35
+starter/starter-kitex/starter.go
+  s_7f48f5119b2004::t_b1e24712ce8d4c 17-81
+starter/starter-kratos/grpc/starter.go
+  s_7f48f5119b2004::t_81dbf9b49e7017 17-94
+starter/starter-kratos/http/starter.go
+  s_7f48f5119b2004::t_2a58b8668d6381 17-92
+starter/starter-kratos/ws/starter.go
+  s_7f48f5119b2004::t_9542b39ac33224 17-99
+starter/starter-mongodb/starter.go
+  s_0d6c9c18e39928::t_7258ddd6ac56b0 17-40
+starter/starter-mqtt/common/config.go
+  s_b20eeb95470563::t_6030422a71c92d 21-35
+starter/starter-mqtt/consumer/starter.go
+  s_b20eeb95470563::t_ea91acaa4ffd80 21-37
+starter/starter-mqtt/producer/starter.go
+  s_b20eeb95470563::t_43901f37d95c63 21-37
+starter/starter-nacos/client.go
+  s_7f48f5119b2004::t_28c3a384ab0a68 17-32
+starter/starter-nats/common/config.go
+  s_b20eeb95470563::t_e889ea9e7a34ac 21-33
+starter/starter-nats/consumer/starter.go
+  s_b20eeb95470563::t_8bf252aea3ef9e 21-34
+starter/starter-nats/producer/starter.go
+  s_b20eeb95470563::t_c3b7179d458455 21-36
+starter/starter-neo4j/starter.go
+  s_0d6c9c18e39928::t_b1dedeb28ddce7 17-41
+starter/starter-otel/trace/provider.go
+  s_b20eeb95470563::t_f4196a0a6e5c42 17-32
+starter/starter-pprof/starter.go
+  s_0d6c9c18e39928::t_08b1ee2e59a723 17-30
+starter/starter-pulsar/common/config.go
+  s_b20eeb95470563::t_621adebe52e6c4 21-34
+starter/starter-pulsar/consumer/starter.go
+  s_b20eeb95470563::t_efd45a3097a6a8 21-34
+starter/starter-pulsar/producer/starter.go
+  s_b20eeb95470563::t_3d74c70ef13ec3 21-34
+starter/starter-rabbitmq/common/config.go
+  s_b20eeb95470563::t_b61a27a9a8a32f 21-33
+starter/starter-rabbitmq/consumer/starter.go
+  s_b20eeb95470563::t_dbf5ad24dca048 21-37
+starter/starter-rabbitmq/producer/starter.go
+  s_b20eeb95470563::t_c3b5c9aa574cce 21-37
+starter/starter-rocketmq/common/config.go
+  s_b20eeb95470563::t_f58af1e3309519 21-33
+starter/starter-rocketmq/consumer/starter.go
+  s_b20eeb95470563::t_b57b82845dfe22 21-36
+starter/starter-rocketmq/producer/starter.go
+  s_b20eeb95470563::t_4be5bc22a35205 21-36
+starter/starter-s3/starter.go
+  s_0d6c9c18e39928::t_67c707c20a6b49 17-38
+starter/starter-tdengine/starter.go
+  s_0d6c9c18e39928::t_b6085461ef9f27 17-37
+starter/starter-thrift/server/starter.go
+  s_7f48f5119b2004::t_538484292ad4ea 17-85
+starter/starter-trpc/starter.go
+  s_7f48f5119b2004::t_410186723655ce 17-92
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.10",
+  "base_commit_sha": "fd277836635412a7ef800c9805ed184f104d1ff9",
+  "prompts": {},
+  "sessions": {
+    "s_0d6c9c18e39928": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-ad40d30eaf3291f0e",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    },
+    "s_7f48f5119b2004": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9e3985b7-7d32-46df-ab8a-92eaef9c915a",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    },
+    "s_b20eeb95470563": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-a00abbb0db65f355e",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
