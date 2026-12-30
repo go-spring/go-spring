@@ -1,0 +1,21 @@
+KNOWN_ISSUES.md
+  s_7f48f5119b2004::t_d28856fde9ea7d 30
+KNOWN_ISSUES_CN.md
+  s_7f48f5119b2004::t_cbc5be4e84e121 30
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.10",
+  "base_commit_sha": "32b9a55ea82fc874bc8f039f99756eeeefdaf348",
+  "prompts": {},
+  "sessions": {
+    "s_7f48f5119b2004": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9e3985b7-7d32-46df-ab8a-92eaef9c915a",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
