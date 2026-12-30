@@ -1,0 +1,21 @@
+CODING_GUIDELINES.md
+  s_7f48f5119b2004::t_79c9ddc2351a2d 158
+CODING_GUIDELINES_CN.md
+  s_7f48f5119b2004::t_c872c092bddb58 158
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.10",
+  "base_commit_sha": "d5bc2f40c51ed4c525b344ccbb5448c66918a12a",
+  "prompts": {},
+  "sessions": {
+    "s_7f48f5119b2004": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9e3985b7-7d32-46df-ab8a-92eaef9c915a",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
