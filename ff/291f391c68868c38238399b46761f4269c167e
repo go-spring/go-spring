@@ -1,0 +1,39 @@
+starter/DESIGN.md
+  s_7f48f5119b2004::t_25ec928b859625 251-265
+starter/DESIGN_CN.md
+  s_7f48f5119b2004::t_dcddcab3dfbe87 170
+starter/experimental/starter-oauth2-client/provider.go
+  s_7f48f5119b2004::t_36c87fd01809d3 145-146,154-156
+starter/starter-elasticsearch/README.md
+  s_7f48f5119b2004::t_83ebd07711c935 98-108
+starter/starter-elasticsearch/README_CN.md
+  s_7f48f5119b2004::t_6f288cb82316d2 90-98
+starter/starter-elasticsearch/client.go
+  s_7f48f5119b2004::t_520ae153701ebf 36,108-111,180-188,300,304-327,332-333,336-338,340-344,347-348
+starter/starter-elasticsearch/config.go
+  s_7f48f5119b2004::t_64ea959c7f6b28 26,121-128
+starter/starter-elasticsearch/driver.go
+  s_7f48f5119b2004::t_b41c88c68ea7b9 141
+starter/starter-elasticsearch/resilience_test.go
+  s_7f48f5119b2004::t_4f30c6cc5b0f62 25-26,56-80,86,111,113-115,150
+starter/starter-http/client/transport.go
+  s_7f48f5119b2004::t_d6d3d567b2e1b2 142-147,150,156
+starter/starter-elasticsearch/schema.json
+  s_7f48f5119b2004::t_6fc2af397dd5a3 40,84-107,157
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.10",
+  "base_commit_sha": "ff291f391c68868c38238399b46761f4269c167e",
+  "prompts": {},
+  "sessions": {
+    "s_7f48f5119b2004": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9e3985b7-7d32-46df-ab8a-92eaef9c915a",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
