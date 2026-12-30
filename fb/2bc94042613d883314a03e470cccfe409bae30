@@ -1,0 +1,23 @@
+CODING_GUIDELINES.md
+  s_7f48f5119b2004::t_70b3be50e269d9 191
+CODING_GUIDELINES_CN.md
+  s_7f48f5119b2004::t_007a626b2c567a 191
+starter/starter-trpc/server.go
+  s_7f48f5119b2004::t_fdeece2857695c 129-131
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.10",
+  "base_commit_sha": "fb2bc94042613d883314a03e470cccfe409bae30",
+  "prompts": {},
+  "sessions": {
+    "s_7f48f5119b2004": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9e3985b7-7d32-46df-ab8a-92eaef9c915a",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
