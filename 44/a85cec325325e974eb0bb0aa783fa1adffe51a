@@ -1,0 +1,19 @@
+DISCOVERY_CN.md
+  s_f4840649fae0b1::t_92ca84d16f88f2 1-138
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.10",
+  "base_commit_sha": "44a85cec325325e974eb0bb0aa783fa1adffe51a",
+  "prompts": {},
+  "sessions": {
+    "s_f4840649fae0b1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f904dd3c-51f7-4544-b881-52344be30de7",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
