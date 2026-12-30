@@ -1,0 +1,37 @@
+CODE_OF_CONDUCT.md
+  s_5cf006dbfe34b0::t_b3d433cf7f1772 3-4
+CODE_OF_CONDUCT_CN.md
+  s_3dab2129590189::t_3ca2db5313c4c0 1-72
+CONTRIBUTING.md
+  s_5cf006dbfe34b0::t_e855d63a520829 3-4
+CONTRIBUTING_CN.md
+  s_3dab2129590189::t_e3d20f132d915c 1-97
+README_CN.md
+  s_5cf006dbfe34b0::t_b269da4f21aec3 170
+spring/README_CN.md
+  s_5cf006dbfe34b0::t_4a7389bf12cf65 1068
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.10",
+  "base_commit_sha": "d358e7a5b493fff4cdb069dc21d39297370d9003",
+  "prompts": {},
+  "sessions": {
+    "s_3dab2129590189": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-a4a40e801d2108fc8",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    },
+    "s_5cf006dbfe34b0": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-afd0422024ffebbc6",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
