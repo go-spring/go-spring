@@ -1,0 +1,193 @@
+cloud/scheduling/examples/basic/conf/app.properties
+  s_7f48f5119b2004::t_45840970b2b430 14
+starter/experimental/starter-mail/examples/observability/conf/app.properties
+  s_7f48f5119b2004::t_526c97c6c2085e 15
+starter/experimental/starter-oauth2-client/examples/observability/conf/app.properties
+  s_7f48f5119b2004::t_1701c309fe3471 13
+starter/experimental/starter-swagger/examples/basic/conf/app.properties
+  s_7f48f5119b2004::t_a201293b2013cd 3
+starter/experimental/starter-transaction-at-gorm/examples/basic/conf/app.properties
+  s_7f48f5119b2004::t_3f6be91a2f4da5 7
+starter/experimental/starter-transaction-tcc/examples/basic/conf/app.properties
+  s_7f48f5119b2004::t_d67825f2c28b01 9
+starter/starter-actuator/examples/basic/conf/app.properties
+  s_7f48f5119b2004::t_8618757ebc95b4 3
+starter/starter-bigcache/examples/basic/conf/app.properties
+  s_7f48f5119b2004::t_e99e09a50158e9 51
+starter/starter-echo/examples/basic/README.md
+  s_7f48f5119b2004::t_cb66dc645bb35d 17,31
+starter/starter-echo/examples/basic/README_CN.md
+  s_7f48f5119b2004::t_4a1097e6957eb3 13,25
+starter/starter-echo/examples/basic/conf/app.properties
+  s_7f48f5119b2004::t_23ced15bf87d90 3
+starter/starter-elasticsearch/examples/observability/conf/app.properties
+  s_7f48f5119b2004::t_53dca436be9960 4
+starter/starter-gin/examples/multi-server-shared-routes/README.md
+  s_7f48f5119b2004::t_ba4c2a166abec4 21
+starter/starter-gin/examples/multi-server-shared-routes/README_CN.md
+  s_7f48f5119b2004::t_ab1d57d0ccfc61 18
+starter/starter-gin/examples/multi-server-shared-routes/conf/app.properties
+  s_7f48f5119b2004::t_bbdfbc5c2ae06b 3-4
+starter/starter-goframe/tcp/examples/basic/README.md
+  s_7f48f5119b2004::t_d287ff5df0d3a6 25
+starter/starter-goframe/tcp/examples/basic/README_CN.md
+  s_7f48f5119b2004::t_bc7a84a57fefbb 23
+starter/starter-goframe/tcp/examples/basic/conf/app.properties
+  s_7f48f5119b2004::t_2dac2225962bcf 2
+starter/starter-goframe/ws/examples/basic/README.md
+  s_7f48f5119b2004::t_84bb78c08992e9 25
+starter/starter-goframe/ws/examples/basic/README_CN.md
+  s_7f48f5119b2004::t_9a7f55e54cf280 23
+starter/starter-goframe/ws/examples/basic/conf/app.properties
+  s_7f48f5119b2004::t_64c979336ae8a2 2
+starter/starter-gorm-clickhouse/examples/observability/conf/app.properties
+  s_7f48f5119b2004::t_ca51185a8025fa 10
+starter/starter-gorm-mysql/examples/observability/conf/app.properties
+  s_7f48f5119b2004::t_b1ea4b879058c1 10
+starter/starter-gorm-postgresql/examples/observability/conf/app.properties
+  s_7f48f5119b2004::t_302ed557dd589f 12
+starter/starter-gorm-sqlite/examples/observability/conf/app.properties
+  s_7f48f5119b2004::t_2ee9c5b10e4345 10
+starter/starter-gorm-sqlserver/examples/observability/conf/app.properties
+  s_7f48f5119b2004::t_080b248fcc8fb6 13
+starter/starter-grpc/server/examples/basic/README.md
+  s_7f48f5119b2004::t_694484907f452a 26
+starter/starter-grpc/server/examples/basic/README_CN.md
+  s_7f48f5119b2004::t_f32cd564a06922 23
+starter/starter-grpc/server/examples/basic/conf/app.properties
+  s_7f48f5119b2004::t_d15e926aa9411e 2
+starter/starter-hertz/examples/basic/README.md
+  s_7f48f5119b2004::t_50c2eb4e411cda 11,20
+starter/starter-hertz/examples/basic/README_CN.md
+  s_7f48f5119b2004::t_131da534b31224 10,19
+starter/starter-hertz/examples/basic/conf/app.properties
+  s_7f48f5119b2004::t_8ddf198ede47a1 2
+starter/starter-http/client/examples/observability/conf/app.properties
+  s_7f48f5119b2004::t_dfa1e65881dbf1 5
+starter/starter-iotdb/examples/observability/conf/app.properties
+  s_7f48f5119b2004::t_8bf1a7860aeef0 8
+starter/starter-kafka/examples/observability/conf/app.properties
+  s_7f48f5119b2004::t_dda496df4d524b 11
+starter/starter-kitex/examples/basic/README.md
+  s_7f48f5119b2004::t_8e62601a62b4bc 35,53
+starter/starter-kitex/examples/basic/README_CN.md
+  s_7f48f5119b2004::t_2845dfc7619500 31,48
+starter/starter-kitex/examples/basic/conf/app.properties
+  s_7f48f5119b2004::t_016d7b9d842437 3
+starter/starter-kitex/examples/generic/README.md
+  s_7f48f5119b2004::t_d57f5268fdeef8 37,49
+starter/starter-kitex/examples/generic/README_CN.md
+  s_7f48f5119b2004::t_9babedf90a5152 34,46
+starter/starter-kitex/examples/generic/check.sh
+  s_7f48f5119b2004::t_acda7a49bc865e 13
+starter/starter-kitex/examples/generic/conf/app.properties
+  s_7f48f5119b2004::t_e126a77db71f12 2,6
+starter/starter-kitex/examples/middleware/README.md
+  s_7f48f5119b2004::t_f5378ab9822bd1 61
+starter/starter-kitex/examples/middleware/README_CN.md
+  s_7f48f5119b2004::t_67aba9fde51df0 56
+starter/starter-kitex/examples/middleware/check.sh
+  s_7f48f5119b2004::t_8d810f79bb72f7 13
+starter/starter-kitex/examples/middleware/conf/app.properties
+  s_7f48f5119b2004::t_c14e207b37337a 1,3
+starter/starter-kitex/examples/naming-consul/README.md
+  s_7f48f5119b2004::t_eb6cb837317a9f 33,67
+starter/starter-kitex/examples/naming-consul/README_CN.md
+  s_7f48f5119b2004::t_96e4e8de93c70f 29,58
+starter/starter-kitex/examples/naming-consul/conf/app.properties
+  s_7f48f5119b2004::t_426f9439bb837c 2,4
+starter/starter-kitex/examples/observability/README.md
+  s_7f48f5119b2004::t_83c8ab7fa910de 81
+starter/starter-kitex/examples/observability/README_CN.md
+  s_7f48f5119b2004::t_3582faffb58b31 76
+starter/starter-kitex/examples/observability/conf/app.properties
+  s_7f48f5119b2004::t_3a035be7ea0988 2,5
+starter/starter-kitex/examples/protobuf/README.md
+  s_7f48f5119b2004::t_599bdfdce83de0 49,60
+starter/starter-kitex/examples/protobuf/README_CN.md
+  s_7f48f5119b2004::t_9be4d0a3a86ed2 44,55
+starter/starter-kitex/examples/protobuf/check.sh
+  s_7f48f5119b2004::t_266c0c648ea44b 14
+starter/starter-kitex/examples/protobuf/conf/app.properties
+  s_7f48f5119b2004::t_1114c1e30575de 2,6
+starter/starter-kitex/examples/retry/README.md
+  s_7f48f5119b2004::t_880d47d3e63692 72
+starter/starter-kitex/examples/retry/README_CN.md
+  s_7f48f5119b2004::t_83e6e95eddfcf4 66
+starter/starter-kitex/examples/retry/check.sh
+  s_7f48f5119b2004::t_6ecd3ba4f06c2d 13
+starter/starter-kitex/examples/retry/conf/app.properties
+  s_7f48f5119b2004::t_aba801fec4a425 2,5
+starter/starter-kitex/examples/stream/README.md
+  s_7f48f5119b2004::t_1f7aab113b8e86 47,66
+starter/starter-kitex/examples/stream/README_CN.md
+  s_7f48f5119b2004::t_536d9e25cbeb61 42,60
+starter/starter-kitex/examples/stream/check.sh
+  s_7f48f5119b2004::t_814f68922a76b3 13
+starter/starter-kitex/examples/stream/conf/app.properties
+  s_7f48f5119b2004::t_efd4380e867858 2,5
+starter/starter-kitex/examples/tls/README.md
+  s_7f48f5119b2004::t_fc57645b3b49a8 82
+starter/starter-kitex/examples/tls/README_CN.md
+  s_7f48f5119b2004::t_d3fff7eacaef6a 77
+starter/starter-kitex/examples/tls/check.sh
+  s_7f48f5119b2004::t_0d4dfe12270f7b 13
+starter/starter-kitex/examples/tls/conf/app.properties
+  s_7f48f5119b2004::t_4b3ff09cb224cd 2,4
+starter/starter-lock-consul/examples/basic/conf/app.properties
+  s_7f48f5119b2004::t_fb6fa39724893d 23
+starter/starter-lock-etcd/examples/basic/conf/app.properties
+  s_7f48f5119b2004::t_0f8809414b1703 16
+starter/starter-lock-redis/examples/basic/conf/app.properties
+  s_7f48f5119b2004::t_468bda57b0270a 22
+starter/starter-mongodb/examples/observability/conf/app.properties
+  s_7f48f5119b2004::t_dbe8518320d9fa 5
+starter/starter-mqtt/examples/observability/conf/app.properties
+  s_7f48f5119b2004::t_0359d0204ce627 7
+starter/starter-nats/examples/observability/conf/app.properties
+  s_7f48f5119b2004::t_ad24608bd6726f 18
+starter/starter-neo4j/examples/observability/conf/app.properties
+  s_7f48f5119b2004::t_80ac134692ef3f 6
+starter/starter-otel/examples/basic/conf/app.properties
+  s_7f48f5119b2004::t_c3396dd80a956f 20
+starter/starter-pulsar/examples/observability/conf/app.properties
+  s_7f48f5119b2004::t_8b1c9d75ff4738 14
+starter/starter-rabbitmq/examples/observability/conf/app.properties
+  s_7f48f5119b2004::t_f966c3bc033490 4
+starter/starter-redigo/examples/observability/conf/app.properties
+  s_7f48f5119b2004::t_97cc44d98ae291 6
+starter/starter-rocketmq/examples/observability/conf/app.properties
+  s_7f48f5119b2004::t_ee2a49f5ce6662 12
+starter/starter-thrift/server/examples/basic/README.md
+  s_7f48f5119b2004::t_940ac48670a7ce 25
+starter/starter-thrift/server/examples/basic/README_CN.md
+  s_7f48f5119b2004::t_5d07ae1ec86ced 22
+starter/starter-thrift/server/examples/basic/conf/app.properties
+  s_7f48f5119b2004::t_7b00035e701cfa 3
+ENVIRONMENT.md
+  s_7f48f5119b2004::t_9b57cb6d06c078 52
+ENVIRONMENT_CN.md
+  s_7f48f5119b2004::t_5793e319c233f3 52
+starter/experimental/starter-gateway/examples/basic/conf/app.properties
+  s_7f48f5119b2004::t_1b54af659fffee 2,15
+starter/starter-admin-ui/examples/basic/conf/app.properties
+  s_7f48f5119b2004::t_06061e30d60372 4
+starter/starter-go-zero/rest/examples/validation/conf/app.properties
+  s_7f48f5119b2004::t_9b746d4ffb27e3 3
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.10",
+  "base_commit_sha": "be453c564ec37a2fbb6f42604cf6df9772ebde20",
+  "prompts": {},
+  "sessions": {
+    "s_7f48f5119b2004": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9e3985b7-7d32-46df-ab8a-92eaef9c915a",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
