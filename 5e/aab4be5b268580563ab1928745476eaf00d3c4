@@ -1,0 +1,65 @@
+starter/starter-discovery-consul/go.mod
+  s_b392ed3a726702::t_62949d6e477926 45,57-58
+starter/starter-dubbo/go.mod
+  s_b392ed3a726702::t_45bf40df24402f 148,192-193
+starter/starter-echo/router/router.go
+  s_4e8307a2eb5eff::t_73b92ebd0cadc9 50
+starter/starter-go-zero/go.mod
+  s_4e8307a2eb5eff::t_106679497e522e 71,120-121
+starter/starter-goframe/go.mod
+  s_4e8307a2eb5eff::t_41162ac052d304 46,63-64
+starter/starter-kitex/go.mod
+  s_4e8307a2eb5eff::t_56a7594bb9d081 56,70-71
+starter/starter-kratos/examples/http-grpc/main.go
+  s_b392ed3a726702::t_389923c5b5e484 57,83
+starter/starter-kratos/go.mod
+  s_4e8307a2eb5eff::t_881baaf8a5c50f 41,64-65
+starter/starter-kratos/grpc/examples/basic/main.go
+  s_b392ed3a726702::t_0efb7085b5bda5 52
+starter/starter-kratos/grpc/examples/middleware/main.go
+  s_b392ed3a726702::t_bd0cd197cc6ebe 59,71
+starter/starter-kratos/grpc/examples/naming-etcd/main.go
+  s_b392ed3a726702::t_7b6b78bbb03b38 72
+starter/starter-kratos/grpc/examples/observability/main.go
+  s_b392ed3a726702::t_f9dc8870b10681 71
+starter/starter-kratos/grpc/examples/stream/main.go
+  s_b392ed3a726702::t_db318649ea6c30 50
+starter/starter-kratos/http/examples/basic/main.go
+  s_b392ed3a726702::t_8d877109438534 47
+starter/starter-kratos/http/examples/middleware/main.go
+  s_b392ed3a726702::t_d6c000bf47d529 56,68
+starter/starter-kratos/http/examples/observability/main.go
+  s_b392ed3a726702::t_8b3dba91c4367d 69
+starter/starter-kratos/http/examples/validation/main.go
+  s_b392ed3a726702::t_42bcc409388b31 69
+starter/starter-kratos/ws/examples/basic/main.go
+  s_b392ed3a726702::t_e3b06d4a4bd593 53
+starter/starter-pprof/go.mod
+  s_b392ed3a726702::t_00407727dd5bb1 23,30-31
+starter/starter-trpc/go.mod
+  s_b392ed3a726702::t_65eeeb8c501c64 48,64-65
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.10",
+  "base_commit_sha": "5eaab4be5b268580563ab1928745476eaf00d3c4",
+  "prompts": {},
+  "sessions": {
+    "s_4e8307a2eb5eff": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5efba516-a9b3-4f5d-a84b-2b582dfe1e85",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    },
+    "s_b392ed3a726702": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7e7c71f9-1655-4b1d-9612-f7261b8e1c89",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
