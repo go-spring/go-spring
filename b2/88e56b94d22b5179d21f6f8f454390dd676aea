@@ -1,0 +1,33 @@
+AI_COLLABORATION.md
+  s_5cf006dbfe34b0::t_94a2099cb30405 12
+AI_COLLABORATION_CN.md
+  s_3dab2129590189::t_cad0fdd920c68e 12
+CODING_GUIDELINES.md
+  s_5cf006dbfe34b0::t_92ae37e5ffc1eb 214
+CODING_GUIDELINES_CN.md
+  s_5cf006dbfe34b0::t_ccda76d284478c 214
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.10",
+  "base_commit_sha": "b288e56b94d22b5179d21f6f8f454390dd676aea",
+  "prompts": {},
+  "sessions": {
+    "s_3dab2129590189": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-a4a40e801d2108fc8",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    },
+    "s_5cf006dbfe34b0": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-afd0422024ffebbc6",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
