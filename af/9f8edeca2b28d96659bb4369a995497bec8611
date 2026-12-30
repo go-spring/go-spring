@@ -1,0 +1,33 @@
+AGENTS.md
+  s_6fddb2fc13a821::t_04a55d3a7dbf94 23-24,30
+AGENTS_CN.md
+  s_6fddb2fc13a821::t_eccfd1f91bc9c5 23-24,30
+CONTRIBUTING.md
+  s_cc4eaf6ee7e3d6::t_b5fbe216a69861 24-25,37
+CONTRIBUTING_CN.md
+  s_cc4eaf6ee7e3d6::t_6fa066fbcc5d07 23-24,36
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.10",
+  "base_commit_sha": "af9f8edeca2b28d96659bb4369a995497bec8611",
+  "prompts": {},
+  "sessions": {
+    "s_6fddb2fc13a821": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "fab20298-4d64-49c7-a5f3-6404636dc524",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    },
+    "s_cc4eaf6ee7e3d6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "59d852f1-4fb1-440e-b235-4e6ed4134fec",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
