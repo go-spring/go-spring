@@ -1,0 +1,31 @@
+starter/starter-mongodb/client.go
+  s_7f48f5119b2004::t_ca90b25f906182 490-491,498-500,509
+starter/starter-mongodb/client_test.go
+  s_7f48f5119b2004::t_5a380c25e469ab 1-65
+ENVIRONMENT.md
+  s_7f48f5119b2004::t_e3d949d615d8d3 52
+ENVIRONMENT_CN.md
+  s_7f48f5119b2004::t_9af417d08baa33 52
+KNOWN_ISSUES.md
+  s_7f48f5119b2004::t_0031f47c628427 67
+KNOWN_ISSUES_CN.md
+  s_7f48f5119b2004::t_1be9c9353c0e0b 67
+starter/starter-kitex/examples/naming-consul/main.go
+  s_7f48f5119b2004::t_4adcc580628da8 57,61-65,69,78,105-111,143
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.10",
+  "base_commit_sha": "cf287122c313d1b559694f80feaf7755e8a3cab2",
+  "prompts": {},
+  "sessions": {
+    "s_7f48f5119b2004": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9e3985b7-7d32-46df-ab8a-92eaef9c915a",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
