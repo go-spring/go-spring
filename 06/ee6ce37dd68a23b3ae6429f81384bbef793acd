@@ -1,0 +1,103 @@
+ARCHITECTURE.md
+  s_ea046d2d30dce3::t_9b4ceaef62d6d2 371
+ARCHITECTURE_CN.md
+  s_ea046d2d30dce3::t_2570ecf4fe35b9 167
+KNOWN_ISSUES.md
+  s_ea046d2d30dce3::t_7f6058b3862877 21,23
+KNOWN_ISSUES_CN.md
+  s_ea046d2d30dce3::t_42438c5ca6a3d8 21,23
+cloud/discovery/README.md
+  s_ea046d2d30dce3::t_7e81efb52fe386 328
+cloud/discovery/README_CN.md
+  s_ea046d2d30dce3::t_0b8583d923efc8 286
+cloud/discovery/discovery.go
+  s_ea046d2d30dce3::t_d639027f601517 175
+cloud/governance/dataplane/outbound/loadbalance/README.md
+  s_ea046d2d30dce3::t_8649663e72c9e4 326
+cloud/governance/dataplane/outbound/loadbalance/README_CN.md
+  s_ea046d2d30dce3::t_5613628e307cfa 265
+cloud/governance/dataplane/outbound/resilience/README.md
+  s_ea046d2d30dce3::t_6012a9243c22eb 489,507
+cloud/governance/dataplane/outbound/resilience/README_CN.md
+  s_ea046d2d30dce3::t_36d84cf8f2f65b 381,392
+scripts/check-observability.sh
+  s_ea046d2d30dce3::t_1a9ea8cfb4b3af 765,791
+starter/starter-discovery-k8s/USAGE.md
+  s_ea046d2d30dce3::t_b78a362b164ca5 125-127
+starter/starter-discovery-k8s/USAGE_CN.md
+  s_4e8307a2eb5eff::t_a56a6c8e385e93 122-124
+starter/starter-discovery-k8s/config.go
+  s_4e8307a2eb5eff::t_99ff8b049f8c63 106-114
+starter/starter-discovery-k8s/starter_test.go
+  s_b392ed3a726702::t_11952e66c93582 25-26,114-127
+starter/starter-http/client/README.md
+  s_ea046d2d30dce3::t_b11c2f794d99ab 36-37,121,136,141,175
+starter/starter-http/client/README_CN.md
+  s_ea046d2d30dce3::t_5a0b33a1117571 34,108,118,122,144
+starter/starter-http/client/USAGE.md
+  s_4e8307a2eb5eff::t_2e7a98c3a8526c 4-5,168-169,185-186,199-201,203-206,208,211,214-215,246,251,257,270,276,278,293,295,308,357,400,412,429,452,460
+starter/starter-http/client/USAGE_CN.md
+  s_4e8307a2eb5eff::t_216491160dfa2c 4,162-163,178,191-192,194-195,198,200,202-203,231,236,242,252,257,259,274,276,289,334,375,387,404,423
+starter/starter-http/client/config.go
+  s_4e8307a2eb5eff::t_93b24943773732 31,99-104,106-108,126,129,133-135
+starter/starter-http/client/driver.go
+  s_ea046d2d30dce3::t_f7f3841dbc64e7 43,47,51,66,73,76-79,81
+starter/starter-http/client/driver_default_test.go
+  s_4e8307a2eb5eff::t_bb8d8b49506c73 30
+starter/starter-http/client/driver_test.go
+  s_ea046d2d30dce3::t_f93f68b4b96f5f 51,104
+starter/starter-http/client/oauth2_test.go
+  s_ea046d2d30dce3::t_7891e4f3e6f95a 55
+starter/starter-http/client/starter_test.go
+  s_b392ed3a726702::t_15a92cbaa8be9c 33-34,45,90,93-108,112-115,130-131,138-141,144
+starter/starter-http/client/transport.go
+  s_ea046d2d30dce3::t_1c27ed99cc4f90 17,38-42,87-90,94-97,101,118-123,125-139,186,222,286,341
+starter/starter-http/client/transport_test.go
+  s_ea046d2d30dce3::t_664e6d10237362 17,58,61-62,64,88,101,119,122,135,141,172,183,185,187,237,274,299,341,373,410-414
+starter/starter-luohua/README.md
+  s_ea046d2d30dce3::t_0df6117885c7ba 31
+starter/starter-luohua/README_CN.md
+  s_ea046d2d30dce3::t_6762fc6b93edcc 26
+starter/starter-luohua/config.go
+  s_ea046d2d30dce3::t_cdd85e6d4c97a2 80
+starter/starter-luohua/propagate.go
+  s_ea046d2d30dce3::t_1b33a2d778f665 68
+starter/starter-otel/trace/propagator.go
+  s_ea046d2d30dce3::t_1079627498908e 32
+stdlib/httpclt/README.md
+  s_ea046d2d30dce3::t_d9a06d82028f01 128
+stdlib/httpclt/README_CN.md
+  s_ea046d2d30dce3::t_b74cceb9127a51 103
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.10",
+  "base_commit_sha": "06ee6ce37dd68a23b3ae6429f81384bbef793acd",
+  "prompts": {},
+  "sessions": {
+    "s_4e8307a2eb5eff": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5efba516-a9b3-4f5d-a84b-2b582dfe1e85",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    },
+    "s_b392ed3a726702": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7e7c71f9-1655-4b1d-9612-f7261b8e1c89",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    },
+    "s_ea046d2d30dce3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b86c48f4-e169-4d8d-8ba8-2c8541604b63",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
