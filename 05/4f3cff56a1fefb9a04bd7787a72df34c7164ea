@@ -1,0 +1,25 @@
+starter/starter-trpc/examples/naming-polaris/README.md
+  s_7f48f5119b2004::t_5cb644ad8169be 69-70
+starter/starter-trpc/examples/naming-polaris/README_CN.md
+  s_7f48f5119b2004::t_5a1d067a95b8fa 55
+starter/starter-trpc/examples/tracing/README.md
+  s_7f48f5119b2004::t_72a5eb7eedcf01 44-45
+starter/starter-trpc/examples/tracing/README_CN.md
+  s_7f48f5119b2004::t_50cd445345d247 39
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.10",
+  "base_commit_sha": "054f3cff56a1fefb9a04bd7787a72df34c7164ea",
+  "prompts": {},
+  "sessions": {
+    "s_7f48f5119b2004": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9e3985b7-7d32-46df-ab8a-92eaef9c915a",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
