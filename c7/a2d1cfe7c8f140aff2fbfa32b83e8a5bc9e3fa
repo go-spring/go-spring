@@ -1,0 +1,35 @@
+cloud/governance/capability/source/USAGE.md
+  s_a884e47da033a1::t_a557f9f21b1689 454,459,540
+cloud/governance/capability/source/USAGE_CN.md
+  s_a884e47da033a1::t_d97f0316674534 415,420,495
+cloud/governance/capability/source/file.go
+  s_a884e47da033a1::t_a904d48098a1d7 100,164
+stdlib/testing/internal/number.go
+  s_9e285980494cec::t_519acfa2af38a3 187-188,197
+stdlib/testing/testcase/number_test.go
+  s_9e285980494cec::t_4c94d195b39897 1692-1709
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.10",
+  "base_commit_sha": "c7a2d1cfe7c8f140aff2fbfa32b83e8a5bc9e3fa",
+  "prompts": {},
+  "sessions": {
+    "s_9e285980494cec": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "713ddadc-a92f-4c94-be06-a2e6725f9b4d",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    },
+    "s_a884e47da033a1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "efd6cf69-46d2-49b6-881d-8d815386e642",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
