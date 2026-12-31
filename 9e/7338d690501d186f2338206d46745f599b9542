@@ -1,0 +1,75 @@
+starter/starter-go-zero/zrpc/examples/naming-etcd/check.sh
+  s_ef16f28b8a614b::t_0db1bbaace462e 14
+starter/starter-gorm-mysql/examples/basic/main.go
+  s_ed0a2396afa7eb::t_43b5bd23e01954 54,57
+starter/starter-gorm-mysql/examples/discovery/main.go
+  s_ed0a2396afa7eb::t_4e89910d209524 50-51,55,73
+starter/starter-gorm-postgresql/examples/basic/main.go
+  s_ed0a2396afa7eb::t_7714feb55334b7 52,55
+starter/starter-gorm-postgresql/examples/discovery/main.go
+  s_ed0a2396afa7eb::t_7b1652975f6c19 50-51,55,73
+starter/starter-gorm-sqlserver/examples/load/check.sh
+  s_ef16f28b8a614b::t_c9d9ccb3dd1cba 10-13
+starter/starter-gorm/endpoint.go
+  s_722fa76dd96a15::t_0d384955078925 97,281-287,289-290
+starter/starter-kitex/examples/naming-consul/check.sh
+  s_ef16f28b8a614b::t_1d162b101da27d 14
+starter/starter-kratos/grpc/examples/naming-etcd/check.sh
+  s_ef16f28b8a614b::t_977eb32a1be5d7 14
+starter/starter-otel/examples/observability-stack/scripts/smoke-test.sh
+  s_ef16f28b8a614b::t_7ba7850f95bf73 60-61
+starter/starter-gorm-clickhouse/starter.go
+  s_ed0a2396afa7eb::t_469baefb83bfe9 153-154,168,172,202,212-216
+starter/starter-gorm-clickhouse/starter_test.go
+  s_ed0a2396afa7eb::t_cf5184357f848f 164-165,167
+starter/starter-gorm-mysql/starter.go
+  s_ed0a2396afa7eb::t_1d8d6448f8464c 166,168,173,177,209,239-243
+starter/starter-gorm-mysql/starter_test.go
+  s_ed0a2396afa7eb::t_3225cc5d7fc19f 205,238-239,241
+starter/starter-gorm-postgresql/starter.go
+  s_ed0a2396afa7eb::t_b829af20d13edf 154,157,162,166,189,193,210-214
+starter/starter-gorm-postgresql/starter_test.go
+  s_ed0a2396afa7eb::t_e02f5f14f29ebb 126-127,129
+starter/starter-gorm-sqlserver/starter.go
+  s_ed0a2396afa7eb::t_59f42c8379fabb 144-145,156,160,174,196-200
+starter/starter-gorm-sqlserver/starter_test.go
+  s_ed0a2396afa7eb::t_6bb877485a5a8a 236-237,239
+starter/starter-gorm/endpoint_test.go
+  s_ed0a2396afa7eb::t_ffd960d8e372c3 155,171,187,204
+starter/starter-gorm/module.go
+  s_ed0a2396afa7eb::t_1deaa3d55b3841 43-44,46-50,52-63,70-73,75-78
+starter/starter-gorm/open.go
+  s_ed0a2396afa7eb::t_e63356abc5635c 100-103,135
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.10",
+  "base_commit_sha": "9e7338d690501d186f2338206d46745f599b9542",
+  "prompts": {},
+  "sessions": {
+    "s_722fa76dd96a15": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "52198f4e-5e17-458b-a342-7d2e9688d68f",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    },
+    "s_ed0a2396afa7eb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1c67cf3a-2b6a-4856-acaf-09f33ce78891",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    },
+    "s_ef16f28b8a614b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e6cdeed3-2371-4fa6-a0f7-28afeb4110e8",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
