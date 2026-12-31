@@ -1,0 +1,21 @@
+starter/experimental/starter-oauth2-resourceserver/config.go
+  s_ed0a2396afa7eb::t_c26af09b532a32 27-29
+starter/starter-gorm-mysql/starter.go
+  s_ed0a2396afa7eb::t_8ac37be0a3e2a6 192-194
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.10",
+  "base_commit_sha": "5c791eacff9f6e6a69b8aab3500fcbffa0c284ef",
+  "prompts": {},
+  "sessions": {
+    "s_ed0a2396afa7eb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1c67cf3a-2b6a-4856-acaf-09f33ce78891",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
