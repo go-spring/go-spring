@@ -1,0 +1,31 @@
+gs/gs-http-gen/lib/pathidl/RestPath.g4
+  s_a884e47da033a1::t_a49bd1edf38f65 1-18
+log/expr/Expr.g4
+  s_a884e47da033a1::t_8f8e281f577ede 1-23
+starter/experimental/starter-transaction-at-gorm/examples/basic/main.go
+  s_6032d057fcf9ed::t_abaccfc4638726 123-139,193
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.10",
+  "base_commit_sha": "abea837a691e608dfb72f01c0c4b7cd209960557",
+  "prompts": {},
+  "sessions": {
+    "s_6032d057fcf9ed": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "02da56d6-7e05-41f3-bc18-97e7907cbc64",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    },
+    "s_a884e47da033a1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "efd6cf69-46d2-49b6-881d-8d815386e642",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
