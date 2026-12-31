@@ -1,0 +1,47 @@
+ARCHITECTURE.md
+  s_9ddd9e13c2def4::t_87b9813b387130 365-383
+ARCHITECTURE_CN.md
+  s_9ddd9e13c2def4::t_aad0e9732f6de0 164
+cloud/experimental/batch/chunk.go
+  s_4ecf3373603e07::t_2d1f296909ed52 197
+cloud/experimental/transaction/at/coordinator.go
+  s_4ecf3373603e07::t_69b4d6d98b8b3e 79-81,381,392,415
+cloud/experimental/transaction/coordinator.go
+  s_4ecf3373603e07::t_f3c1e3dde7346a 54-56,59,211,292,315
+cloud/experimental/transaction/tcc/coordinator.go
+  s_4ecf3373603e07::t_ba097322c6cda0 52-54,57,222,318,341
+cloud/traffic/traffic.go
+  s_9ddd9e13c2def4::t_898a66a16e63fb 42-50
+starter/experimental/starter-transaction-at-gorm/config_test.go
+  s_4ecf3373603e07::t_4de7e1cef04394 71,103
+starter/experimental/starter-transaction-at-gorm/starter.go
+  s_4ecf3373603e07::t_062d101778ed08 137
+starter/experimental/starter-transaction-saga/starter.go
+  s_4ecf3373603e07::t_9531980946e1fc 125-126
+starter/experimental/starter-transaction-tcc/starter.go
+  s_4ecf3373603e07::t_8eb35e7356284a 135-136
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.10",
+  "base_commit_sha": "6f17dee18268e9f4ee075edb4cddc592fa6d53bd",
+  "prompts": {},
+  "sessions": {
+    "s_4ecf3373603e07": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ee2789a1-4661-4284-8857-549c1a322501",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    },
+    "s_9ddd9e13c2def4": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "93cf19f7-2be7-40b3-ae99-7d823df158aa",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
