@@ -1,0 +1,75 @@
+ARCHITECTURE.md
+  s_9ddd9e13c2def4::t_afba1e9b01e232 678-686
+ARCHITECTURE_CN.md
+  s_9ddd9e13c2def4::t_720fcee2a53513 264
+cloud/governance/dataplane/outbound/loadbalance/tracker.go
+  s_4ecf3373603e07::t_1119e4dbf96306 225-230,500-504,506,510
+cloud/governance/dataplane/outbound/observe/client_executor_test.go
+  s_4ecf3373603e07::t_5e325aaea7b5a5 292-320
+cloud/governance/dataplane/outbound/observe/metrics.go
+  s_4ecf3373603e07::t_99c4e3ad429273 54-56,124
+cloud/mesh/mesh.go
+  s_9ddd9e13c2def4::t_11958bc182fcfc 54-57
+cloud/redis/ratelimit.go
+  s_9ddd9e13c2def4::t_78fb22aecd4f83 101,118-119
+cloud/redis/ratelimit_test.go
+  s_9ddd9e13c2def4::t_7cba9745e27c8b 77,104,115,138,170,236
+starter/experimental/starter-oauth2-authorization-server/README.md
+  s_9ddd9e13c2def4::t_927c4a8d1e2e4e 26
+starter/experimental/starter-oauth2-authorization-server/README_CN.md
+  s_9ddd9e13c2def4::t_d1d4df920dc71b 25
+starter/experimental/starter-oauth2-authorization-server/USAGE.md
+  s_9ddd9e13c2def4::t_57448cb7fe42c5 59
+starter/experimental/starter-oauth2-authorization-server/USAGE_CN.md
+  s_9ddd9e13c2def4::t_1b31e957b2bfb2 56
+starter/experimental/starter-oauth2-authorization-server/server.go
+  s_d96611de1ddf46::t_f2b7bb3591cf8f 475-477,502,508,533-536
+starter/experimental/starter-oauth2-authorization-server/server_test.go
+  s_d96611de1ddf46::t_e4f7a8a44375e5 268-285,376-382
+starter/experimental/starter-oauth2-authorization-server/store.go
+  s_d96611de1ddf46::t_539159f0fb09c7 296-297
+starter/experimental/starter-oauth2-authorization-server/token.go
+  s_d96611de1ddf46::t_ce73f931c5ef3f 102
+starter/experimental/starter-oauth2-resourceserver/validator.go
+  s_d96611de1ddf46::t_cf1076d54e9c61 83
+starter/experimental/starter-oauth2-resourceserver/validator_test.go
+  s_d96611de1ddf46::t_62e7f9489a2b6a 147
+starter/starter-ratelimit-redis/starter.go
+  s_9ddd9e13c2def4::t_50b6d77c2a1c42 91
+stdlib/testing/internal/assert.go
+  s_9ddd9e13c2def4::t_e891afc873ed58 272-285,287-288,292-298,309-310,314-320,331-332,339-342,347,350,357-358,365-367,369,371,374
+stdlib/testing/testcase/assert_test.go
+  s_9ddd9e13c2def4::t_9fa0b57a015f36 648-669,717-723,785-796,862-877
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.10",
+  "base_commit_sha": "97976d6a362c06289c542c79778122e6c2e28072",
+  "prompts": {},
+  "sessions": {
+    "s_4ecf3373603e07": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ee2789a1-4661-4284-8857-549c1a322501",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    },
+    "s_9ddd9e13c2def4": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "93cf19f7-2be7-40b3-ae99-7d823df158aa",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    },
+    "s_d96611de1ddf46": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0f23d5ee-3b36-4962-b5ff-1494fac99cc4",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
