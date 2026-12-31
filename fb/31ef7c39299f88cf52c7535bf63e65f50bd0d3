@@ -1,0 +1,89 @@
+starter/experimental/starter-migration-goose/runner.go
+  s_722fa76dd96a15::t_6bc75109a32a26 83,85-86,89
+starter/starter-discovery-zookeeper/README.md
+  s_ab933b3c39f168::t_61fa8ea0d630b3 119-126
+starter/starter-discovery-zookeeper/README_CN.md
+  s_ab933b3c39f168::t_d16a309508f1f3 109-115
+starter/starter-discovery-zookeeper/USAGE.md
+  s_ab933b3c39f168::t_d8d77c8ee0d927 229-233,309
+starter/starter-discovery-zookeeper/USAGE_CN.md
+  s_ab933b3c39f168::t_b568f5d7c36879 213-217,285
+starter/starter-discovery-zookeeper/schema.json
+  s_ab933b3c39f168::t_82200943b21c50 31,47-81
+starter/starter-discovery-zookeeper/tls_test.go
+  s_418cd95cb68855::t_7b59c75061046c 24,40-45,68-70
+starter/starter-go-zero/README.md
+  s_ab933b3c39f168::t_57d927bce7b396 22-28,35-36,128-131
+starter/starter-go-zero/README_CN.md
+  s_ab933b3c39f168::t_f2ed626aa11eb8 18-23,28,116-119
+starter/starter-go-zero/zrpc/config.go
+  s_ab933b3c39f168::t_672503b80e355e 25,27-28,39-41,57-58,60-82
+starter/starter-go-zero/zrpc/server.go
+  s_722fa76dd96a15::t_64092fabbe542a 68-72,74-75,92-95,105-107
+starter/starter-go-zero/zrpc/server_test.go
+  s_ab933b3c39f168::t_128cd2e44af60b 21-23,26-30,36,187-269
+starter/starter-go-zero/zrpc/starter.go
+  s_ab933b3c39f168::t_09e579ba55f620 46-48
+starter/starter-kitex/README.md
+  s_ab933b3c39f168::t_7dbbe3d85ca473 44-47,52-54,81-82,84-90,115-117
+starter/starter-kitex/README_CN.md
+  s_ab933b3c39f168::t_f4525e48919717 41-44,48-49,71,73-76,99-100
+starter/starter-kitex/config.go
+  s_ab933b3c39f168::t_48372e9c31a338 20,25,38-46,52-54,71-89
+starter/starter-kitex/schema.json
+  s_ab933b3c39f168::t_08b33010094258 18-52
+starter/starter-kitex/server.go
+  s_ab933b3c39f168::t_9bc28cf39d189e 22,46-47,59-68,74-85,87
+starter/starter-kitex/server_test.go
+  s_ab933b3c39f168::t_3d39ade338048f 20-22,24-27,36,157-255
+starter/starter-kitex/starter.go
+  s_ab933b3c39f168::t_c699ff84e496c2 30-32,37-39,42-44,76-78,83-84
+starter/experimental/starter-xxljob/README.md
+  s_ab933b3c39f168::t_b2e60105287f01 61-62,82-83
+starter/experimental/starter-xxljob/README_CN.md
+  s_ab933b3c39f168::t_384f19190e9d41 60,76-77
+starter/experimental/starter-xxljob/USAGE.md
+  s_ab933b3c39f168::t_603856e4b8684d 205
+starter/experimental/starter-xxljob/USAGE_CN.md
+  s_ab933b3c39f168::t_985d1099d4f2ec 197
+starter/experimental/starter-xxljob/config.go
+  s_ab933b3c39f168::t_e18e3afd7b7acb 67-69
+starter/experimental/starter-xxljob/executor.go
+  s_ab933b3c39f168::t_288b03607bd59e 61-65,96-100,108-112,118,178,403
+starter/experimental/starter-xxljob/executor_test.go
+  s_ab933b3c39f168::t_172168cf0218a6 219-244,261-264
+starter/starter-go-zero/zrpc/schema.json
+  s_ab933b3c39f168::t_713cd02a942428 11,18-52
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.10",
+  "base_commit_sha": "fb31ef7c39299f88cf52c7535bf63e65f50bd0d3",
+  "prompts": {},
+  "sessions": {
+    "s_418cd95cb68855": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-a4bf7a191da69fd97",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    },
+    "s_722fa76dd96a15": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "52198f4e-5e17-458b-a342-7d2e9688d68f",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    },
+    "s_ab933b3c39f168": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-a6e01cb3d49f15ef6",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
