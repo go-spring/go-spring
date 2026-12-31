@@ -1,0 +1,37 @@
+cloud/experimental/transaction/at/at.go
+  s_6032d057fcf9ed::t_4c5aa4abae9d40 317-322
+cloud/experimental/transaction/at/coordinator.go
+  s_6032d057fcf9ed::t_9dc20b73398920 48-50,125-126
+log/benchmarks/fields/field-value/field.go
+  s_a884e47da033a1::t_9996b6bc8093c0 41-44
+log/benchmarks/fields/main_test.go
+  s_a884e47da033a1::t_cc2ed64fcc5d73 22,36-44,179-217
+log/benchmarks/fields/ptr-field-value/field.go
+  s_a884e47da033a1::t_a0b72f6be6deed 41-44
+starter/experimental/starter-transaction-at-gorm/plugin.go
+  s_6032d057fcf9ed::t_ce99365cc82dd5 49-50,55-59,62-64,116-125,143,172
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.10",
+  "base_commit_sha": "bbf14090491254a95127f377a6bf17de3eaa78d6",
+  "prompts": {},
+  "sessions": {
+    "s_6032d057fcf9ed": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "02da56d6-7e05-41f3-bc18-97e7907cbc64",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    },
+    "s_a884e47da033a1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "efd6cf69-46d2-49b6-881d-8d815386e642",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
