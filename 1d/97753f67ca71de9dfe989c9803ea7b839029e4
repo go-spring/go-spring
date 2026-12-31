@@ -1,0 +1,31 @@
+cloud/experimental/batch/DESIGN.md
+  s_d96611de1ddf46::t_45ff5d97b1d957 57
+cloud/experimental/batch/DESIGN_CN.md
+  s_d96611de1ddf46::t_9496546699fc90 48
+cloud/experimental/batch/repository.go
+  s_d96611de1ddf46::t_a5de5c627a64b3 164,177,179,185,197,212,221
+cloud/experimental/contract/stub.go
+  s_d96611de1ddf46::t_b10a7115668584 47
+cloud/experimental/transaction/registry.go
+  s_d96611de1ddf46::t_4c44f1a23e2cd4 37,43
+cloud/experimental/transaction/store.go
+  s_d96611de1ddf46::t_089aec585c6b9b 139,146,150,158,169,176
+cloud/experimental/transaction/transaction_test.go
+  s_d96611de1ddf46::t_0017df6bcc6e70 519-521,523
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.10",
+  "base_commit_sha": "1d97753f67ca71de9dfe989c9803ea7b839029e4",
+  "prompts": {},
+  "sessions": {
+    "s_d96611de1ddf46": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0f23d5ee-3b36-4962-b5ff-1494fac99cc4",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
