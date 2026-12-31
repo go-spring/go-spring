@@ -1,0 +1,77 @@
+cloud/cache/starter.go
+  s_6820bbfa6a7b9e::t_49dcab39fc1c2d 27
+cloud/discovery/starter.go
+  s_6820bbfa6a7b9e::t_04ebe5f2d7ca7c 40,44-45
+cloud/experimental/batch/starter.go
+  s_6820bbfa6a7b9e::t_05242dca4d1a38 69
+cloud/experimental/session/starter.go
+  s_6820bbfa6a7b9e::t_da769e06137e35 26
+cloud/experimental/transaction/starter.go
+  s_6820bbfa6a7b9e::t_f0ffce11bc3eeb 26-27
+cloud/governance/capability/ratelimit/starter.go
+  s_6820bbfa6a7b9e::t_7f7d76dd5e916b 32-33
+cloud/governance/controlplane/admission/starter.go
+  s_6820bbfa6a7b9e::t_f1251d8c361ca1 32
+cloud/governance/controlplane/circuitbreaker/starter.go
+  s_6820bbfa6a7b9e::t_7fbd3ac06f3e5b 33
+cloud/governance/controlplane/fault/starter.go
+  s_6820bbfa6a7b9e::t_fb41fa8b08f10a 46
+cloud/governance/controlplane/loadbalance/starter.go
+  s_6820bbfa6a7b9e::t_124a192763ffd9 33
+cloud/governance/controlplane/ratelimit/starter.go
+  s_6820bbfa6a7b9e::t_12283c9074f5b4 33
+cloud/governance/controlplane/registration/starter.go
+  s_6820bbfa6a7b9e::t_9b810c3495a193 43-44
+cloud/governance/controlplane/timeoutretry/starter.go
+  s_6820bbfa6a7b9e::t_374e0d2be32eb0 37
+cloud/governance/dataplane/inbound/admission/README.md
+  s_6820bbfa6a7b9e::t_463675456089b4 162-177
+cloud/governance/dataplane/inbound/admission/starter.go
+  s_6820bbfa6a7b9e::t_d371784290755c 46
+cloud/governance/dataplane/inbound/fault/starter.go
+  s_6820bbfa6a7b9e::t_efdfbf238f3e13 34
+cloud/governance/dataplane/inbound/starter.go
+  s_6820bbfa6a7b9e::t_9c6c4c9cecfe01 27,57
+cloud/governance/dataplane/outbound/fault/starter.go
+  s_6820bbfa6a7b9e::t_7078ca50ea23e6 34
+cloud/governance/dataplane/outbound/loadbalance/starter.go
+  s_6820bbfa6a7b9e::t_d72b1ad45c8f30 46-47,51,57
+cloud/governance/dataplane/outbound/observe/starter.go
+  s_6820bbfa6a7b9e::t_f541efa907324a 26
+cloud/governance/dataplane/outbound/resilience/starter.go
+  s_6820bbfa6a7b9e::t_ee7c82f8a54ab7 35
+cloud/governance/dataplane/outbound/starter.go
+  s_6820bbfa6a7b9e::t_6d5aec69d8ab10 51
+cloud/lock/starter.go
+  s_6820bbfa6a7b9e::t_3cc0ef0f72b574 26
+cloud/scheduling/examples/basic/conf/app.properties
+  s_6820bbfa6a7b9e::t_496a3917fbd345 13-17
+cloud/scheduling/examples/basic/go.mod
+  s_6820bbfa6a7b9e::t_fd768769e75594 68,79-80
+cloud/scheduling/starter.go
+  s_6820bbfa6a7b9e::t_2453110e12febf 31
+cloud/traffic/starter.go
+  s_6820bbfa6a7b9e::t_3ae533ef2ced09 36
+cloud/governance/dataplane/inbound/admission/README_CN.md
+  s_6820bbfa6a7b9e::t_3a635700b2df95 125,127-134
+cloud/governance/dataplane/outbound/loadbalance/tracker.go
+  s_6820bbfa6a7b9e::t_b467b27f6bbcf3 694-696
+cloud/scheduling/examples/basic/main.go
+  s_6820bbfa6a7b9e::t_47698fd7a03455 32-36,39-49,54,56,59,62,80,82,102,105-106,112,122-124,135,147,150,157-160
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.10",
+  "base_commit_sha": "6f1177cbc1017ae6f39eb741a2d646a99ee0eccd",
+  "prompts": {},
+  "sessions": {
+    "s_6820bbfa6a7b9e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "402d7494-39e4-45e0-b594-8fd39ccf1af3",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
