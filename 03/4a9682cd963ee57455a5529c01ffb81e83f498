@@ -1,0 +1,19 @@
+log/plugin_logger.go
+  s_a884e47da033a1::t_b675fcfef38c7c 263-265
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.10",
+  "base_commit_sha": "034a9682cd963ee57455a5529c01ffb81e83f498",
+  "prompts": {},
+  "sessions": {
+    "s_a884e47da033a1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "efd6cf69-46d2-49b6-881d-8d815386e642",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
