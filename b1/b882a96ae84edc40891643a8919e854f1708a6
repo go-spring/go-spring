@@ -1,0 +1,21 @@
+starter/experimental/starter-oauth2-authorization-server/server.go
+  s_722fa76dd96a15::t_8dd3d277bb19aa 133-137
+starter/experimental/starter-oauth2-authorization-server/server_test.go
+  s_722fa76dd96a15::t_e2405316dea72a 430-441
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.10",
+  "base_commit_sha": "b1b882a96ae84edc40891643a8919e854f1708a6",
+  "prompts": {},
+  "sessions": {
+    "s_722fa76dd96a15": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "52198f4e-5e17-458b-a342-7d2e9688d68f",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
