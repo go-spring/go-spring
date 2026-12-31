@@ -1,0 +1,55 @@
+ENVIRONMENT.md
+  s_7f48f5119b2004::t_6b228484e3a497 45
+ENVIRONMENT_CN.md
+  s_7f48f5119b2004::t_b2b072f6cafdc4 45
+KNOWN_ISSUES.md
+  s_7f48f5119b2004::t_8497bb1077299e 46-48
+KNOWN_ISSUES_CN.md
+  s_7f48f5119b2004::t_0cb805b402c96f 46-48
+STATUS.md
+  s_ed0a2396afa7eb::t_73b6666c1bc655 97-98
+STATUS_CN.md
+  s_ed0a2396afa7eb::t_d8868cbcb54e68 147-155
+scripts/check-schemas.sh
+  s_ed0a2396afa7eb::t_f309c66ad6f777 48-49
+spring/starter/component.go
+  s_ed0a2396afa7eb::t_b9f7f5ace13592 54-55
+starter/experimental/starter-gateway/starter.go
+  s_ed0a2396afa7eb::t_4a3b9b0b56f49a 39,43-53
+starter/starter-config-apollo/starter.go
+  s_7f48f5119b2004::t_cd14e72d97da46 40,50-60
+starter/starter-config-consul/starter.go
+  s_7f48f5119b2004::t_c1943932e7f771 39,49-59
+starter/starter-config-etcd/starter.go
+  s_7f48f5119b2004::t_1afaed83e1cc79 39,50-60
+starter/starter-config-k8s/starter.go
+  s_7f48f5119b2004::t_b5f6ddad2854ce 45,65-75
+starter/starter-config-nacos/starter.go
+  s_7f48f5119b2004::t_14f8c21c163971 40,50-60
+starter/starter-config-vault/starter.go
+  s_7f48f5119b2004::t_a4af410c304dd6 40,49-59
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.10",
+  "base_commit_sha": "7d86df8aae143633ff56b1cfec8e821b531c9c2b",
+  "prompts": {},
+  "sessions": {
+    "s_7f48f5119b2004": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9e3985b7-7d32-46df-ab8a-92eaef9c915a",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    },
+    "s_ed0a2396afa7eb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1c67cf3a-2b6a-4856-acaf-09f33ce78891",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
