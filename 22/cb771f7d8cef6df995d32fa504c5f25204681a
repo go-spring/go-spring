@@ -1,0 +1,41 @@
+cloud/governance/controlplane/registration/server_test.go
+  s_722fa76dd96a15::t_4df88176923858 215-273
+starter/starter-discovery-zookeeper/discovery.go
+  s_764bc96f07e0a1::t_054b4c7ca27359 185-191,194,219,224-228,232
+starter/starter-luohua/examples/basic/security_echo.go
+  s_ed0a2396afa7eb::t_04bda5c8c93f7b 27-32
+starter/starter-luohua/examples/basic/security_gin.go
+  s_ed0a2396afa7eb::t_c02602d9846d0e 28-29
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.10",
+  "base_commit_sha": "22cb771f7d8cef6df995d32fa504c5f25204681a",
+  "prompts": {},
+  "sessions": {
+    "s_722fa76dd96a15": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "52198f4e-5e17-458b-a342-7d2e9688d68f",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    },
+    "s_764bc96f07e0a1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "03736dc7-2cd0-4d82-877f-cbb94ca45ece",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    },
+    "s_ed0a2396afa7eb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1c67cf3a-2b6a-4856-acaf-09f33ce78891",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
