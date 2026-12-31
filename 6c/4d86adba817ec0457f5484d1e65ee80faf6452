@@ -1,0 +1,29 @@
+gs/experimental/gs-k8s/main.go
+  s_a884e47da033a1::t_b7a735247c6824 67-71
+gs/gs-http-gen/gen/generator/golang/spec.go
+  s_a884e47da033a1::t_7b43a8c33e7bfd 353
+gs/gs-http-gen/lib/httpidl/parser.go
+  s_a884e47da033a1::t_1b4f824383c23d 454
+layout/internal/api/controller/user/converter/converter_gozero.go
+  s_a884e47da033a1::t_c75dc6d8c1e159 20-21
+layout/internal/api/controller/user/converter/converter_kitexgrpc.go
+  s_a884e47da033a1::t_10a539b61dbd07 21
+layout/internal/api/controller/user/converter/converter_kitexthrift.go
+  s_a884e47da033a1::t_4ba4466f5734a1 21
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.10",
+  "base_commit_sha": "6c4d86adba817ec0457f5484d1e65ee80faf6452",
+  "prompts": {},
+  "sessions": {
+    "s_a884e47da033a1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "efd6cf69-46d2-49b6-881d-8d815386e642",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
