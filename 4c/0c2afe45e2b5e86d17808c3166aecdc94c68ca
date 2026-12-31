@@ -1,0 +1,157 @@
+CODING_GUIDELINES.md
+  s_722fa76dd96a15::t_bbdbaacb8ccf40 94
+CODING_GUIDELINES_CN.md
+  s_722fa76dd96a15::t_66af8fc667676b 94
+starter/experimental/starter-mail/examples/basic/check.sh
+  s_ef16f28b8a614b::t_ee70c148ceaae8 7
+starter/experimental/starter-mail/examples/governance/check.sh
+  s_ef16f28b8a614b::t_bf4088e19675a7 12
+starter/experimental/starter-mail/examples/observability/check.sh
+  s_ef16f28b8a614b::t_ca2e41fd145561 12
+starter/experimental/starter-milvus/examples/basic/check.sh
+  s_ef16f28b8a614b::t_7712d27bfb12c4 14-15
+starter/experimental/starter-milvus/examples/basic/docker-compose.yml
+  s_ef16f28b8a614b::t_23a0c1691b0649 38-43
+starter/experimental/starter-milvus/examples/governance/check.sh
+  s_ef16f28b8a614b::t_f6345fd8f2cbd9 14-15
+starter/experimental/starter-milvus/examples/governance/docker-compose.yml
+  s_ef16f28b8a614b::t_3483cb374eb268 33-38
+starter/starter-admin-ui/examples/basic/main.go
+  s_ed0a2396afa7eb::t_0d4b6e760eb199 190
+starter/starter-dubbo/examples/discovery-nacos/scripts/smoke-test.sh
+  s_ef16f28b8a614b::t_b5a530fe387545 27-29
+starter/starter-kafka/examples/basic/check.sh
+  s_ef16f28b8a614b::t_54856fb327a643 12-13
+starter/starter-kafka/examples/basic/docker-compose.yml
+  s_ef16f28b8a614b::t_c4cb74432a20f2 16-21
+starter/starter-kafka/examples/governance/check.sh
+  s_ef16f28b8a614b::t_2befcbe47f11d5 12
+starter/starter-kafka/examples/governance/docker-compose.yml
+  s_ef16f28b8a614b::t_3116f9f9c36546 16-21
+starter/starter-kafka/examples/observability/check.sh
+  s_ef16f28b8a614b::t_385c3fb32cbfaf 12
+starter/starter-kafka/examples/observability/docker-compose.yml
+  s_ef16f28b8a614b::t_3e94a7e7c22e4b 16-21
+starter/starter-mongodb/examples/basic/check.sh
+  s_ef16f28b8a614b::t_abe6eeb6cfcbb0 11
+starter/starter-mongodb/examples/basic/docker-compose.yml
+  s_ef16f28b8a614b::t_070ff4fab1a662 7-12
+starter/starter-mongodb/examples/discovery/check.sh
+  s_ef16f28b8a614b::t_d711b54c5a3440 11
+starter/starter-mongodb/examples/discovery/docker-compose.yml
+  s_ef16f28b8a614b::t_70a1d6da3c2dbb 7-12
+starter/starter-mongodb/examples/governance/check.sh
+  s_ef16f28b8a614b::t_56ca958f5d7b46 12
+starter/starter-mongodb/examples/governance/docker-compose.yml
+  s_ef16f28b8a614b::t_5d58161268f571 7-12
+starter/starter-mongodb/examples/load/check.sh
+  s_ef16f28b8a614b::t_9baae23143234d 9
+starter/starter-mongodb/examples/load/docker-compose.yml
+  s_ef16f28b8a614b::t_e12cc1c7bd1ac8 7-12
+starter/starter-mongodb/examples/observability/check.sh
+  s_ef16f28b8a614b::t_23b542231de981 11
+starter/starter-mongodb/examples/observability/docker-compose.yml
+  s_ef16f28b8a614b::t_adcfb2a34744b6 7-12
+starter/starter-mqtt/examples/basic/check.sh
+  s_ef16f28b8a614b::t_9eb1ece9469fda 10
+starter/starter-mqtt/examples/basic/docker-compose.yml
+  s_ef16f28b8a614b::t_cf85b44c9d09a1 8-12
+starter/starter-mqtt/examples/governance/check.sh
+  s_ef16f28b8a614b::t_fefaf69053d19c 10
+starter/starter-mqtt/examples/governance/docker-compose.yml
+  s_ef16f28b8a614b::t_635eb6121ac13d 8-12
+starter/starter-mqtt/examples/observability/check.sh
+  s_ef16f28b8a614b::t_75b98e8c7725bc 10
+starter/starter-mqtt/examples/observability/docker-compose.yml
+  s_ef16f28b8a614b::t_590b607adc7c9f 8-12
+starter/starter-nats/examples/basic/check.sh
+  s_ef16f28b8a614b::t_5d5779c4f4aa15 10
+starter/starter-nats/examples/basic/docker-compose.yml
+  s_ef16f28b8a614b::t_38e1a29ccbd975 5,8-10
+starter/starter-nats/examples/governance/check.sh
+  s_ef16f28b8a614b::t_2074153a91f541 10
+starter/starter-nats/examples/governance/docker-compose.yml
+  s_ef16f28b8a614b::t_c67ec12ba8eb38 5,8-10
+starter/starter-nats/examples/observability/check.sh
+  s_ef16f28b8a614b::t_6ec2d8ec308c77 10
+starter/starter-nats/examples/observability/docker-compose.yml
+  s_ef16f28b8a614b::t_96b3d3ca42a264 5,8-10
+starter/starter-neo4j/examples/basic/check.sh
+  s_ef16f28b8a614b::t_2001352090665e 12-13
+starter/starter-neo4j/examples/basic/docker-compose.yml
+  s_ef16f28b8a614b::t_51cc92a7711102 10-15
+starter/starter-neo4j/examples/discovery/check.sh
+  s_ef16f28b8a614b::t_244ddfd84d56c5 12-13
+starter/starter-neo4j/examples/discovery/docker-compose.yml
+  s_ef16f28b8a614b::t_e075001c06bdee 10-15
+starter/starter-neo4j/examples/driver/check.sh
+  s_ef16f28b8a614b::t_fb3f385ed849d6 13-14
+starter/starter-neo4j/examples/driver/docker-compose.yml
+  s_ef16f28b8a614b::t_08c19727d91412 10-15
+starter/starter-neo4j/examples/governance/check.sh
+  s_ef16f28b8a614b::t_509d48a7ff96c3 13-14
+starter/starter-neo4j/examples/governance/docker-compose.yml
+  s_ef16f28b8a614b::t_0d453511822022 10-15
+starter/starter-neo4j/examples/load/check.sh
+  s_ef16f28b8a614b::t_05d923f26493a7 9
+starter/starter-neo4j/examples/load/docker-compose.yml
+  s_ef16f28b8a614b::t_11d03aecc044af 10-15
+starter/starter-neo4j/examples/observability/check.sh
+  s_ef16f28b8a614b::t_ba163f6037f653 12-13
+starter/starter-neo4j/examples/observability/docker-compose.yml
+  s_ef16f28b8a614b::t_b42af69845ccec 10-15
+starter/starter-otel/examples/observability-stack/scripts/smoke-test.sh
+  s_ef16f28b8a614b::t_9c216a4a4559ea 43-44,48-50,54-56
+starter/starter-pprof/examples/basic/main.go
+  s_ed0a2396afa7eb::t_9a2b8c3ad581bb 79-80
+starter/starter-pulsar/examples/basic/check.sh
+  s_ef16f28b8a614b::t_de5ffc4d5f2502 11-13
+starter/starter-pulsar/examples/governance/check.sh
+  s_ed0a2396afa7eb::t_a0f3833508df1e 10
+starter/starter-pulsar/examples/observability/check.sh
+  s_ed0a2396afa7eb::t_94f279c246a91f 10
+starter/starter-rabbitmq/examples/basic/check.sh
+  s_ef16f28b8a614b::t_d42fe2ea2bab76 10
+starter/starter-rabbitmq/examples/basic/docker-compose.yml
+  s_ef16f28b8a614b::t_20ddebb688c320 8-13
+starter/starter-rabbitmq/examples/governance/check.sh
+  s_ef16f28b8a614b::t_32059b2bcc3262 10
+starter/starter-rabbitmq/examples/governance/docker-compose.yml
+  s_ef16f28b8a614b::t_e512d0ae53152b 8-13
+starter/starter-rabbitmq/examples/observability/check.sh
+  s_ef16f28b8a614b::t_ec776fc4ec0bde 10
+starter/starter-rabbitmq/examples/observability/docker-compose.yml
+  s_ef16f28b8a614b::t_53dc6c53d6e68b 8-13
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.10",
+  "base_commit_sha": "4c0c2afe45e2b5e86d17808c3166aecdc94c68ca",
+  "prompts": {},
+  "sessions": {
+    "s_722fa76dd96a15": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "52198f4e-5e17-458b-a342-7d2e9688d68f",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    },
+    "s_ed0a2396afa7eb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1c67cf3a-2b6a-4856-acaf-09f33ce78891",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    },
+    "s_ef16f28b8a614b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e6cdeed3-2371-4fa6-a0f7-28afeb4110e8",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
