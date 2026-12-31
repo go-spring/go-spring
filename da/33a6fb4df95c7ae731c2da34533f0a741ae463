@@ -1,0 +1,21 @@
+stdlib/testing/internal/assert.go
+  s_9e285980494cec::t_ea8375c62213ab 175-176,179-184,191-192,195-200
+stdlib/testing/testcase/assert_test.go
+  s_9e285980494cec::t_c6caa960adec56 32-33,217-221,225,230,252,254,257-262,265
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.10",
+  "base_commit_sha": "da33a6fb4df95c7ae731c2da34533f0a741ae463",
+  "prompts": {},
+  "sessions": {
+    "s_9e285980494cec": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "713ddadc-a92f-4c94-be06-a2e6725f9b4d",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
