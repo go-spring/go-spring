@@ -1,0 +1,19 @@
+cloud/smoke/certs/certs.go
+  s_9ddd9e13c2def4::t_839093a4afa938 109-116,120,122,149-152,154,177-180,182,207,210,212,219,222,224
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.10",
+  "base_commit_sha": "f03bd899adb16c919983f35a3dc8513bad23bdae",
+  "prompts": {},
+  "sessions": {
+    "s_9ddd9e13c2def4": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "93cf19f7-2be7-40b3-ae99-7d823df158aa",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
