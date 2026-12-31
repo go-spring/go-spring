@@ -1,0 +1,31 @@
+starter/starter-gorm-postgresql/examples/load/check.sh
+  s_ef16f28b8a614b::t_c17d5022583604 10-13
+starter/starter-pprof/USAGE.md
+  s_722fa76dd96a15::t_aaf20054087c19 96-101,106-107,120-121,179,200
+starter/starter-pprof/USAGE_CN.md
+  s_722fa76dd96a15::t_e49c52b0cbbc37 95-100,105,117-118,175,196
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.10",
+  "base_commit_sha": "9aaa9c9ed889d8bcbc1995754d444bc7765dfb7f",
+  "prompts": {},
+  "sessions": {
+    "s_722fa76dd96a15": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "52198f4e-5e17-458b-a342-7d2e9688d68f",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    },
+    "s_ef16f28b8a614b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e6cdeed3-2371-4fa6-a0f7-28afeb4110e8",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
