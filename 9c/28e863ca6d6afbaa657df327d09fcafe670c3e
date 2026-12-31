@@ -1,0 +1,55 @@
+CODING_GUIDELINES.md
+  s_9ddd9e13c2def4::t_b60baa0b241095 154-158,160
+CODING_GUIDELINES_CN.md
+  s_9ddd9e13c2def4::t_0df5255d32b6be 154-158,160
+cloud/cache/cache.go
+  s_9ddd9e13c2def4::t_44847ac9c25a62 66,74
+cloud/experimental/session/manager.go
+  s_9ddd9e13c2def4::t_9327a91f09aa6f 30-35
+cloud/security/guard.go
+  s_9ddd9e13c2def4::t_551c8490c10b6a 80-82,84-85
+cloud/security/guard_test.go
+  s_9ddd9e13c2def4::t_c92bc9140018a3 56-66,83-84
+starter/experimental/starter-session-memory/config.go
+  s_9ddd9e13c2def4::t_f83f00df23f20e 23-26
+starter/starter-cassandra/USAGE.md
+  s_9ddd9e13c2def4::t_7779159c90c9af 149,297,381
+starter/starter-cassandra/USAGE_CN.md
+  s_9ddd9e13c2def4::t_26a1a227424037 145,272,354
+starter/starter-gorm-clickhouse/USAGE.md
+  s_9ddd9e13c2def4::t_cdd5119298eb07 256,346
+starter/starter-gorm-clickhouse/USAGE_CN.md
+  s_9ddd9e13c2def4::t_cbee3568f7a0cf 205,250,337,352
+starter/starter-gorm-mysql/USAGE.md
+  s_9ddd9e13c2def4::t_0f32f1655ee017 215,282
+starter/starter-gorm-mysql/USAGE_CN.md
+  s_9ddd9e13c2def4::t_b97d80fe9f4f4d 212,276
+starter/starter-gorm-postgresql/USAGE.md
+  s_9ddd9e13c2def4::t_1e96bd2c336f8c 189,248
+starter/starter-gorm-postgresql/USAGE_CN.md
+  s_9ddd9e13c2def4::t_d952a4809a3164 184,238
+starter/starter-gorm-sqlserver/USAGE.md
+  s_9ddd9e13c2def4::t_242d45226c0d15 246,332
+starter/starter-gorm-sqlserver/USAGE_CN.md
+  s_9ddd9e13c2def4::t_c48d0207f1f629 238,321
+starter/starter-gorm/USAGE.md
+  s_9ddd9e13c2def4::t_a054fbfe905c49 332
+starter/starter-gorm/USAGE_CN.md
+  s_9ddd9e13c2def4::t_b5e934a07a6b64 298
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.10",
+  "base_commit_sha": "9c28e863ca6d6afbaa657df327d09fcafe670c3e",
+  "prompts": {},
+  "sessions": {
+    "s_9ddd9e13c2def4": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "93cf19f7-2be7-40b3-ae99-7d823df158aa",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
