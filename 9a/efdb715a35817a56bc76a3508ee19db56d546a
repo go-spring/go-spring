@@ -1,0 +1,63 @@
+cloud/experimental/batch/starter.go
+  s_722fa76dd96a15::t_eb9af7a440aade 126-128,132-133
+starter/DESIGN.md
+  s_ed0a2396afa7eb::t_6ceb9dad411739 925-939
+starter/DESIGN_CN.md
+  s_ed0a2396afa7eb::t_bf1c52fe26913c 600-610
+starter/experimental/starter-transaction-gorm/USAGE.md
+  s_722fa76dd96a15::t_23a3d7636712f7 179
+starter/experimental/starter-transaction-gorm/USAGE_CN.md
+  s_722fa76dd96a15::t_a15dae7bc44573 171
+starter/experimental/starter-transaction-gorm/config.go
+  s_722fa76dd96a15::t_1bd756d1249940 19,21
+starter/experimental/starter-transaction-gorm/starter.go
+  s_722fa76dd96a15::t_b8ece24bff66b3 55,83
+starter/experimental/starter-transaction-saga/USAGE.md
+  s_722fa76dd96a15::t_4a6975bc37795c 224,255,360
+starter/experimental/starter-transaction-saga/USAGE_CN.md
+  s_722fa76dd96a15::t_f2fa66f9176248 219,249,351
+starter/experimental/starter-transaction-saga/starter.go
+  s_722fa76dd96a15::t_43f7c295bed7ee 128
+starter/experimental/starter-transaction-tcc/USAGE.md
+  s_722fa76dd96a15::t_bd0354f2a217eb 213,248,371
+starter/experimental/starter-transaction-tcc/USAGE_CN.md
+  s_722fa76dd96a15::t_d0b1d96f99a146 228,261,374
+starter/experimental/starter-transaction-tcc/starter.go
+  s_722fa76dd96a15::t_5e085ded9548cc 138
+starter/experimental/starter-xxljob/executor.go
+  s_722fa76dd96a15::t_9df7012f0bded3 116-118,130-134
+starter/starter-ants/config.go
+  s_722fa76dd96a15::t_e020db7d407f7c 47,67
+starter/starter-governance-consul/starter.go
+  s_722fa76dd96a15::t_622ca4956d29ef 312
+starter/starter-governance-etcd/governance_test.go
+  s_722fa76dd96a15::t_64699d48bc120d 29,46-48,53-54,58-61,67-73,95-152
+starter/starter-governance-etcd/starter.go
+  s_722fa76dd96a15::t_a32ba1b7c0562a 245-247,253,287,300,303-304,311-313,315-332,341-365,378-379,383
+starter/starter-governance-nacos/starter.go
+  s_722fa76dd96a15::t_eeb18694909236 320-321,325
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.10",
+  "base_commit_sha": "9aefdb715a35817a56bc76a3508ee19db56d546a",
+  "prompts": {},
+  "sessions": {
+    "s_722fa76dd96a15": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "52198f4e-5e17-458b-a342-7d2e9688d68f",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    },
+    "s_ed0a2396afa7eb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1c67cf3a-2b6a-4856-acaf-09f33ce78891",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
