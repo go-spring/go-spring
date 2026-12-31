@@ -1,0 +1,201 @@
+starter/DESIGN.md
+  s_ed0a2396afa7eb::t_06c0199e367a9d 933-940
+starter/DESIGN_CN.md
+  s_ed0a2396afa7eb::t_1eedd1bd6e5c1f 605-607,610
+starter/experimental/starter-milvus/client.go
+  s_722fa76dd96a15::t_c1b45ed3e9432c 33-34,37-54,115-118,129,131,138
+starter/experimental/starter-milvus/config.go
+  s_ab933b3c39f168::t_740d409a02f8b3 23,59-67
+starter/experimental/starter-milvus/tls_test.go
+  s_ab933b3c39f168::t_b57db5624e265d 1-117
+starter/experimental/starter-webhook/README.md
+  s_4573f3c814bd70::t_bfc998baf7ec97 35-37,96-98
+starter/experimental/starter-webhook/README_CN.md
+  s_4573f3c814bd70::t_2d3dd4993a0286 32-34,90-92
+starter/experimental/starter-webhook/USAGE.md
+  s_4573f3c814bd70::t_03f9c1542a04c8 107-109,216-219,237-241,312
+starter/experimental/starter-webhook/USAGE_CN.md
+  s_4573f3c814bd70::t_9a7d0c82d2a5a2 103-105,223-227,296
+starter/experimental/starter-webhook/config.go
+  s_4573f3c814bd70::t_189ff2b9599df4 21-22,42-47
+starter/experimental/starter-webhook/schema.json
+  s_ab933b3c39f168::t_1387df85649115 20-54
+starter/experimental/starter-webhook/starter.go
+  s_4573f3c814bd70::t_c8476af892bba7 126,134-141,148,151
+starter/experimental/starter-webhook/webhook_test.go
+  s_4573f3c814bd70::t_cf1ccfb06f99f2 25,30-31,37,120-148
+starter/experimental/starter-xxljob/README.md
+  s_4573f3c814bd70::t_4346b246ea8793 7-8,33-35,60-61
+starter/experimental/starter-xxljob/README_CN.md
+  s_4573f3c814bd70::t_cba73353a558ac 6-7,32-34,59-60
+starter/experimental/starter-xxljob/USAGE.md
+  s_4573f3c814bd70::t_1c9327f7d16967 100-103,158-159,205-209,276
+starter/experimental/starter-xxljob/USAGE_CN.md
+  s_4573f3c814bd70::t_cce34699a3494c 94-97,152-153,197-201,266
+starter/experimental/starter-xxljob/config.go
+  s_4573f3c814bd70::t_42afbf1b987984 19-23,26-28,62-69
+starter/experimental/starter-xxljob/executor.go
+  s_4573f3c814bd70::t_b182326dccd047 61-64,97-100,106,363
+starter/experimental/starter-xxljob/executor_test.go
+  s_722fa76dd96a15::t_b1cf062d95be4c 23,27-28,34,57-59,173,176-178,209-211,219-248,254,258-259
+starter/experimental/starter-xxljob/schema.json
+  s_4573f3c814bd70::t_a73ad78b2821fb 42-76
+starter/starter-governance-k8s/starter.go
+  s_722fa76dd96a15::t_b5ef7063d259f6 233-240
+starter/starter-kratos/grpc/config.go
+  s_418cd95cb68855::t_0d26abe6de241d 21-22,29-31,33-37,41-43
+starter/starter-kratos/grpc/config_test.go
+  s_418cd95cb68855::t_583ccb1b45535e 35-36,47,53-61,69-73
+starter/starter-kratos/grpc/schema.json
+  s_4573f3c814bd70::t_e02bca35bdb13a 19-52
+starter/starter-kratos/grpc/server.go
+  s_418cd95cb68855::t_f635227107a8f5 57-59,61-69
+starter/starter-kratos/grpc/server_test.go
+  s_418cd95cb68855::t_ef8d107c71875a 20-27,29-30,35,39,163-276
+starter/starter-kratos/grpc/starter.go
+  s_418cd95cb68855::t_7f4293a1a72f83 30-35,91-93
+starter/starter-kratos/http/config.go
+  s_418cd95cb68855::t_6eff5f8ad8c78b 21-22,29-31,33-37,41-43
+starter/starter-kratos/http/config_test.go
+  s_418cd95cb68855::t_0747400db23421 35-36,47,53-61,69-73
+starter/starter-kratos/http/schema.json
+  s_722fa76dd96a15::t_13b9d595235fda 19-52
+starter/starter-kratos/http/server.go
+  s_418cd95cb68855::t_e0bf51d6f3e777 57-59,61-69
+starter/starter-kratos/http/server_test.go
+  s_418cd95cb68855::t_5252509fa1973f 20-26,28,31-32,37,128-241
+starter/starter-kratos/http/starter.go
+  s_418cd95cb68855::t_9c98d9a301b51b 30-35,89-91
+starter/starter-kratos/ws/config.go
+  s_418cd95cb68855::t_12479d2c1382d9 20,26-27,29-33,37-39
+starter/starter-kratos/ws/config_test.go
+  s_418cd95cb68855::t_949f730b661195 34-35,46,52-60,68-72
+starter/starter-kratos/ws/schema.json
+  s_418cd95cb68855::t_cfa1a5d2b5b4e5 19-52
+starter/starter-kratos/ws/server.go
+  s_418cd95cb68855::t_854006fa238271 57-58,60-68
+starter/starter-kratos/ws/server_test.go
+  s_418cd95cb68855::t_ee4fd6cb0b1ce6 20-25,28-29,31-32,39,153-262
+starter/starter-kratos/ws/starter.go
+  s_418cd95cb68855::t_0cdbc5c14c40c2 31-34,96-98
+starter/experimental/starter-milvus/README.md
+  s_418cd95cb68855::t_b9657320b4a8f1 62-65
+starter/experimental/starter-milvus/README_CN.md
+  s_418cd95cb68855::t_5ce2b16b16ca47 58-60
+starter/experimental/starter-milvus/USAGE.md
+  s_418cd95cb68855::t_f935ef530ce527 229,236-240,307,310,316-318,321-322
+starter/experimental/starter-milvus/USAGE_CN.md
+  s_418cd95cb68855::t_9ae5a0d6321e81 218,225-229,296,299,305-306,308
+starter/experimental/starter-milvus/schema.json
+  s_418cd95cb68855::t_7295043602aaa4 88-122
+starter/experimental/starter-transaction-seata/README.md
+  s_418cd95cb68855::t_21814a7f3c0f4a 66-71
+starter/experimental/starter-transaction-seata/README_CN.md
+  s_418cd95cb68855::t_1107623b039edd 63-66
+starter/starter-config-apollo/USAGE.md
+  s_418cd95cb68855::t_9f939dbda11819 227-230,257
+starter/starter-config-apollo/USAGE_CN.md
+  s_418cd95cb68855::t_fe615ce5df90f0 214-216,241
+starter/starter-config-vault/README.md
+  s_418cd95cb68855::t_6f9aa86e760017 56-65
+starter/starter-config-vault/README_CN.md
+  s_418cd95cb68855::t_4178fe011fe4a0 53-61
+starter/starter-config-vault/USAGE.md
+  s_418cd95cb68855::t_655761f65cf710 207-209,232,252-270,345-347,358,369-370
+starter/starter-config-vault/USAGE_CN.md
+  s_418cd95cb68855::t_5032369cf6bd3a 195-197,219,239-255,326-328,339,350-351
+starter/starter-config-vault/schema.json
+  s_418cd95cb68855::t_1ba933eefe75c9 5,7,16-28
+starter/starter-config-vault/starter.go
+  s_418cd95cb68855::t_7a5fb1697050e4 27,37,58,117-134,136-137,139,158-161,175-181,187-188,190-199,257-258,260-278,295-299,323,325
+starter/starter-config-vault/starter_test.go
+  s_418cd95cb68855::t_8ba37d20112371 22-23,37,45,59,72,77,79,81,83,85-99,198-202,222-238,254,314,366-405,498
+starter/starter-consul/client.go
+  s_418cd95cb68855::t_3040a23dc18a82 138-142
+starter/starter-discovery-zookeeper/config.go
+  s_418cd95cb68855::t_1ba36bb6661eb1 19-23,68-75
+starter/starter-discovery-zookeeper/starter.go
+  s_418cd95cb68855::t_3f3bb8e2e00242 50-52,235,257-281
+starter/starter-discovery-zookeeper/tls_test.go
+  s_418cd95cb68855::t_7459be80712351 1-133
+starter/starter-dubbo/README.md
+  s_418cd95cb68855::t_02986d92013a20 58,165
+starter/starter-dubbo/README_CN.md
+  s_418cd95cb68855::t_f280d99c4a099e 56,147
+starter/starter-governance-consul/examples/basic/main.go
+  s_418cd95cb68855::t_8a1239cdd5dd1a 36,110,114
+starter/starter-governance-etcd/examples/basic/main.go
+  s_418cd95cb68855::t_035b1a07ae3460 39,167,177
+starter/starter-kratos/README.md
+  s_418cd95cb68855::t_82a5b739b321a5 24-27,83-86,96-99,109-119,148-152,195-196,206-209
+starter/starter-kratos/README_CN.md
+  s_418cd95cb68855::t_cdafd03def9c5a 20-22,74-77,87-90,100-108,134-136,170-172,178-179
+starter/starter-rocketmq/consumer/USAGE.md
+  s_418cd95cb68855::t_9b3c09cb1b30b9 76-81
+starter/starter-rocketmq/consumer/USAGE_CN.md
+  s_418cd95cb68855::t_db76e712236c73 69-72
+starter/starter-rocketmq/producer/USAGE.md
+  s_418cd95cb68855::t_45e79dd2ac209f 71-76
+starter/starter-rocketmq/producer/USAGE_CN.md
+  s_418cd95cb68855::t_e32aec4ef05bd6 65-68
+starter/starter-s3/USAGE.md
+  s_418cd95cb68855::t_d6b0f0510b3d51 257
+starter/starter-s3/USAGE_CN.md
+  s_418cd95cb68855::t_9b685629f496cd 237
+starter/starter-tdengine/USAGE.md
+  s_418cd95cb68855::t_9c8ff73dae78cf 296
+starter/starter-tdengine/USAGE_CN.md
+  s_418cd95cb68855::t_380d1118665381 269
+starter/starter-trpc/README.md
+  s_418cd95cb68855::t_55f81c5ac4024f 61,96
+starter/starter-trpc/README_CN.md
+  s_418cd95cb68855::t_78720ad3116608 59,91
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.10",
+  "base_commit_sha": "8f21a2e6161f317bf6436b5ff4f74d240c174478",
+  "prompts": {},
+  "sessions": {
+    "s_418cd95cb68855": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-a4bf7a191da69fd97",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    },
+    "s_4573f3c814bd70": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-aa3a7af34d867276f",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    },
+    "s_722fa76dd96a15": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "52198f4e-5e17-458b-a342-7d2e9688d68f",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    },
+    "s_ab933b3c39f168": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-a6e01cb3d49f15ef6",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    },
+    "s_ed0a2396afa7eb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1c67cf3a-2b6a-4856-acaf-09f33ce78891",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
