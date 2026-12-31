@@ -1,0 +1,89 @@
+cloud/governance/dataplane/inbound/observe/server.go
+  s_4ecf3373603e07::t_a0288ca77d567f 292
+cloud/governance/dataplane/outbound/loadbalance/error.go
+  s_4ecf3373603e07::t_370d005c8a36a4 132-134
+cloud/governance/dataplane/outbound/loadbalance/error_test.go
+  s_4ecf3373603e07::t_175887c6d02bdf 50-53
+cloud/governance/dataplane/outbound/observe/instruments.go
+  s_4ecf3373603e07::t_02f4ad2b80da3a 109
+cloud/observability/README.md
+  s_9ddd9e13c2def4::t_f35e9e12f25154 31-39
+cloud/observability/README_CN.md
+  s_9ddd9e13c2def4::t_d5668415d9df29 24-30
+cloud/scheduling/examples/basic/main.go
+  s_9ddd9e13c2def4::t_1d2feaa66d8ffa 152-156
+cloud/scheduling/starter.go
+  s_9ddd9e13c2def4::t_9f2d67bb69b486 106-109,114
+log/README.md
+  s_9ddd9e13c2def4::t_5de82f809762da 98-106
+log/README_CN.md
+  s_9ddd9e13c2def4::t_b2f0b5efd97f22 75-80
+starter/experimental/starter-gateway/README.md
+  s_9ddd9e13c2def4::t_27fb889cc8be8e 130-131
+starter/experimental/starter-gateway/README_CN.md
+  s_9ddd9e13c2def4::t_06ba5fe5658f3f 116-117
+starter/starter-discovery-consul/USAGE.md
+  s_9ddd9e13c2def4::t_c898eebcab395b 244
+starter/starter-discovery-consul/USAGE_CN.md
+  s_9ddd9e13c2def4::t_2dc1713be63159 79
+starter/starter-discovery-consul/starter.go
+  s_9ddd9e13c2def4::t_2a5d310d125077 108
+starter/starter-discovery-etcd/starter.go
+  s_9ddd9e13c2def4::t_f9444f2cd5826a 112
+starter/starter-discovery-k8s/USAGE.md
+  s_9ddd9e13c2def4::t_d715d70f8a6a22 238
+starter/starter-discovery-k8s/USAGE_CN.md
+  s_9ddd9e13c2def4::t_19656441946387 233
+starter/starter-discovery-k8s/starter.go
+  s_9ddd9e13c2def4::t_d584170e645d81 89
+starter/starter-discovery-nacos/USAGE.md
+  s_9ddd9e13c2def4::t_883f49bb310dc6 368
+starter/starter-discovery-nacos/USAGE_CN.md
+  s_9ddd9e13c2def4::t_c0e03ab59d8e10 349
+starter/starter-discovery-nacos/starter.go
+  s_9ddd9e13c2def4::t_4fc88d1736c025 106
+starter/starter-discovery-zookeeper/USAGE.md
+  s_9ddd9e13c2def4::t_a3bd6ad64b1b81 280
+starter/starter-discovery-zookeeper/USAGE_CN.md
+  s_9ddd9e13c2def4::t_3ba254dbb50b7b 257
+starter/starter-discovery-zookeeper/starter.go
+  s_9ddd9e13c2def4::t_6089acdb1a32bd 115
+starter/starter-luohua/starter.go
+  s_9ddd9e13c2def4::t_bfc0958c540d2e 62
+stdlib/testing/assert/assert.go
+  s_d96611de1ddf46::t_f4504912608cef 20-22
+stdlib/testing/require/require.go
+  s_d96611de1ddf46::t_16cb43b14c8d27 19-21
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.10",
+  "base_commit_sha": "8971188f9608a20dac4a1cf2457cc8fa42fa87a9",
+  "prompts": {},
+  "sessions": {
+    "s_4ecf3373603e07": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ee2789a1-4661-4284-8857-549c1a322501",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    },
+    "s_9ddd9e13c2def4": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "93cf19f7-2be7-40b3-ae99-7d823df158aa",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    },
+    "s_d96611de1ddf46": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0f23d5ee-3b36-4962-b5ff-1494fac99cc4",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
