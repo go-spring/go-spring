@@ -1,0 +1,111 @@
+cloud/experimental/loadtest/README.md
+  s_4ecf3373603e07::t_2541f0391d59e4 74
+cloud/experimental/loadtest/README_CN.md
+  s_4ecf3373603e07::t_ac1777495345a1 68
+cloud/experimental/loadtest/assert.go
+  s_4ecf3373603e07::t_074ed359777b94 34-35
+cloud/experimental/loadtest/loadtest.go
+  s_4ecf3373603e07::t_f57701e5cdc1be 31-32,148
+cloud/experimental/loadtest/runner.go
+  s_4ecf3373603e07::t_4f250607edd526 37-38,105
+cloud/gopool/pool.go
+  s_d96611de1ddf46::t_441d14820fd879 79-83
+starter/experimental/starter-oauth2-authorization-server/config.go
+  s_d96611de1ddf46::t_d263d34fb3d5a5 34-35,81-101
+starter/experimental/starter-oauth2-authorization-server/server_test.go
+  s_d96611de1ddf46::t_732d05b38fe1bd 490-494,499,504,507,510
+starter/experimental/starter-oauth2-authorization-server/store.go
+  s_d96611de1ddf46::t_1af582ff9ebbf6 64-65
+starter/experimental/starter-oauth2-client/client_test.go
+  s_4ecf3373603e07::t_b0d31b5219a428 208-210,212-213
+starter/experimental/starter-oauth2-client/config.go
+  s_d96611de1ddf46::t_67f318c7ed20ea 21,173-186
+starter/experimental/starter-oauth2-client/login.go
+  s_d96611de1ddf46::t_232721c974c99b 122
+starter/experimental/starter-oauth2-client/login_test.go
+  s_d96611de1ddf46::t_b877cba6aa6ff5 258-259
+starter/experimental/starter-oauth2-resourceserver/config.go
+  s_d96611de1ddf46::t_dbb5834c6462dc 34-36,106-116
+starter/experimental/starter-oauth2-resourceserver/validator.go
+  s_d96611de1ddf46::t_38a699439c11a5 47-48,92-96,98,100-107,109-117,119
+starter/experimental/starter-oauth2-resourceserver/validator_test.go
+  s_d96611de1ddf46::t_f0e6f3f7267e07 219,470-477,479-480
+starter/starter-cassandra/config.go
+  s_d96611de1ddf46::t_34a4f2a68da9cb 171,183-185
+starter/starter-consul/client.go
+  s_4ecf3373603e07::t_c4c98ab6c84ed0 67-70
+starter/starter-consul/config.go
+  s_4ecf3373603e07::t_cc978a6479e1bd 44
+starter/starter-consul/config_test.go
+  s_d96611de1ddf46::t_499a0530cf38f1 96-107
+starter/starter-dubbo/config.go
+  s_d96611de1ddf46::t_c2ffa050fd327b 20,22,61-81
+starter/starter-dubbo/config_test.go
+  s_d96611de1ddf46::t_a4ac34c061367a 168-170,172
+starter/starter-dubbo/server.go
+  s_d96611de1ddf46::t_4ecb5c91e7e8aa 111,115
+starter/starter-dubbo/server_test.go
+  s_d96611de1ddf46::t_d9c8304341924f 87
+starter/starter-etcd/client.go
+  s_4ecf3373603e07::t_0eb5b98b4a2864 66-67
+starter/starter-gorm-clickhouse/config.go
+  s_d96611de1ddf46::t_942c816d4b40ac 26,84-92
+starter/starter-gorm-clickhouse/starter_test.go
+  s_d96611de1ddf46::t_9e88ff60d4166f 86-88
+starter/starter-gorm-mysql/config.go
+  s_d96611de1ddf46::t_7fd2de2ec7d2b4 26,130-138
+starter/starter-gorm-mysql/starter_test.go
+  s_d96611de1ddf46::t_47a6dc88ea9c75 109-111
+starter/starter-gorm-postgresql/config.go
+  s_d96611de1ddf46::t_70e5f78c6db3da 26,133-141
+starter/starter-gorm-postgresql/config_test.go
+  s_d96611de1ddf46::t_a0a49aaeb1f232 75,77-78
+starter/starter-gorm-sqlserver/config.go
+  s_d96611de1ddf46::t_a9445a51572f6b 26,136-144
+starter/starter-gorm-sqlserver/starter_test.go
+  s_d96611de1ddf46::t_21c8ba4820541a 155-157
+starter/starter-iotdb/config.go
+  s_d96611de1ddf46::t_bddaa6add1911d 162-163
+starter/starter-iotdb/driver.go
+  s_d96611de1ddf46::t_4043737e8444ab 59-61
+starter/starter-iotdb/driver_test.go
+  s_d96611de1ddf46::t_0089768c004f51 49,52-53,57,60-61
+starter/starter-kafka/common/config.go
+  s_d96611de1ddf46::t_3ceaa1207b4db8 31,105-108,111-115
+starter/starter-nacos/client.go
+  s_4ecf3373603e07::t_d73adeba8f1554 53-54
+starter/starter-nacos/config.go
+  s_4ecf3373603e07::t_2b7fbbd0dd69b3 67
+starter/starter-nacos/config_test.go
+  s_d96611de1ddf46::t_cfcf5253b517ed 132-138
+starter/starter-rocketmq/common/assembly.go
+  s_d96611de1ddf46::t_c2f2ee729aeec5 30-33
+starter/starter-rocketmq/common/config.go
+  s_d96611de1ddf46::t_ec12e1fde905bc 27-28,36-40,100-109
+starter/starter-thrift/server/config.go
+  s_d96611de1ddf46::t_775965c416dc1b 38-39
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.10",
+  "base_commit_sha": "92d57e3763492dfd7c42d6c16000f7eba19c51f1",
+  "prompts": {},
+  "sessions": {
+    "s_4ecf3373603e07": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ee2789a1-4661-4284-8857-549c1a322501",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    },
+    "s_d96611de1ddf46": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0f23d5ee-3b36-4962-b5ff-1494fac99cc4",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
