@@ -1,0 +1,19 @@
+starter/experimental/starter-transaction-at-gorm/config_test.go
+  s_6032d057fcf9ed::t_5665387ea70ebb 78,110
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.10",
+  "base_commit_sha": "7a995131d31bbaad8c44c7d088e5984aea659014",
+  "prompts": {},
+  "sessions": {
+    "s_6032d057fcf9ed": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "02da56d6-7e05-41f3-bc18-97e7907cbc64",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
