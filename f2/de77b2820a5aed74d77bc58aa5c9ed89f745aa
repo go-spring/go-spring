@@ -1,0 +1,23 @@
+log/benchmarks/fields/ptr-field-value/field.go
+  s_a884e47da033a1::t_a0b72f6be6deed 41-44
+log/benchmarks/fields/main_test.go
+  s_a884e47da033a1::t_cc2ed64fcc5d73 22,36-44,179-217
+log/benchmarks/fields/field-value/field.go
+  s_a884e47da033a1::t_9996b6bc8093c0 41-44
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.10",
+  "base_commit_sha": "f2de77b2820a5aed74d77bc58aa5c9ed89f745aa",
+  "prompts": {},
+  "sessions": {
+    "s_a884e47da033a1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "efd6cf69-46d2-49b6-881d-8d815386e642",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
