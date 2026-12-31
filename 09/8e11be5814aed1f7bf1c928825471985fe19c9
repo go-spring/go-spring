@@ -1,0 +1,23 @@
+stdlib/flatten/flat.go
+  s_9e285980494cec::t_e4a2fee960ee70 50-53
+stdlib/formutil/encode.go
+  s_9e285980494cec::t_2e105b76bc99d3 73-77,79-84,92
+stdlib/formutil/encode_test.go
+  s_9e285980494cec::t_b02e44e3243af7 129-138
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.10",
+  "base_commit_sha": "098e11be5814aed1f7bf1c928825471985fe19c9",
+  "prompts": {},
+  "sessions": {
+    "s_9e285980494cec": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "713ddadc-a92f-4c94-be06-a2e6725f9b4d",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
