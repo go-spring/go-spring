@@ -1,0 +1,47 @@
+log/README.md
+  s_a884e47da033a1::t_ee73695a215e1b 554
+log/README_CN.md
+  s_a884e47da033a1::t_ad3d515b0b9ba3 479
+log/log_refresh_test.go
+  s_9e285980494cec::t_f0f3ff26389238 222-231
+log/plugin_logger.go
+  s_a884e47da033a1::t_70dfae878e49a3 81-88
+starter/experimental/starter-transaction-at-gorm/config.go
+  s_6032d057fcf9ed::t_a3b880cb603c86 19-20,37-54
+starter/experimental/starter-transaction-at-gorm/starter.go
+  s_6032d057fcf9ed::t_63d40438ea708b 144
+starter/experimental/starter-transaction-at-gorm/config_test.go
+  s_6032d057fcf9ed::t_cdbc00ee7d82e9 1-127
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.10",
+  "base_commit_sha": "693765bb68b7ac6c9f12299028a30b64797e8a3e",
+  "prompts": {},
+  "sessions": {
+    "s_6032d057fcf9ed": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "02da56d6-7e05-41f3-bc18-97e7907cbc64",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    },
+    "s_9e285980494cec": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "713ddadc-a92f-4c94-be06-a2e6725f9b4d",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    },
+    "s_a884e47da033a1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "efd6cf69-46d2-49b6-881d-8d815386e642",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
