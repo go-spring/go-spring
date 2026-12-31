@@ -1,0 +1,59 @@
+starter/experimental/starter-oauth2-client/README.md
+  s_ed0a2396afa7eb::t_93763147c4c2cc 121
+starter/experimental/starter-oauth2-client/README_CN.md
+  s_ed0a2396afa7eb::t_749c2628c3dd73 103
+starter/experimental/starter-oauth2-client/USAGE.md
+  s_722fa76dd96a15::t_94e772be0dae48 145,231
+starter/experimental/starter-oauth2-client/USAGE_CN.md
+  s_722fa76dd96a15::t_74014c26970527 143,199
+starter/experimental/starter-oauth2-client/client.go
+  s_ed0a2396afa7eb::t_578f6acee5fd05 107
+starter/experimental/starter-oauth2-client/client_test.go
+  s_ed0a2396afa7eb::t_5c1e812d190cdc 23,29-30,37,266-295
+starter/experimental/starter-oauth2-client/config.go
+  s_ed0a2396afa7eb::t_e7ce22fa757789 152-158
+starter/experimental/starter-oauth2-client/schema.json
+  s_ed0a2396afa7eb::t_9f098d04451207 202-236
+starter/starter-config-k8s/starter.go
+  s_722fa76dd96a15::t_2ae4544ae5bcf8 41,98-103,108-111
+starter/starter-config-k8s/starter_test.go
+  s_722fa76dd96a15::t_af3399c1b5538d 149
+starter/starter-config-k8s/watch.go
+  s_722fa76dd96a15::t_d28068e2d48e6b 87
+starter/starter-discovery-etcd/USAGE.md
+  s_722fa76dd96a15::t_2def3cedc262f8 264
+starter/starter-discovery-etcd/USAGE_CN.md
+  s_722fa76dd96a15::t_1aaa8b8bb7634b 251
+starter/starter-lock-consul/lock.go
+  s_722fa76dd96a15::t_9c65271b0a2cbf 80
+starter/starter-lock-consul/lock_test.go
+  s_722fa76dd96a15::t_d89f0f83553707 64-65
+starter/starter-luohua/propagate.go
+  s_722fa76dd96a15::t_0048bca594d115 112
+starter/starter-luohua/starter.go
+  s_722fa76dd96a15::t_6a3bf55980eea3 55-57,75,97,119,122,146,154-161
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.10",
+  "base_commit_sha": "c93c45e138440bd3a4220f5456eaf9921940c062",
+  "prompts": {},
+  "sessions": {
+    "s_722fa76dd96a15": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "52198f4e-5e17-458b-a342-7d2e9688d68f",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    },
+    "s_ed0a2396afa7eb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1c67cf3a-2b6a-4856-acaf-09f33ce78891",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
