@@ -14,6 +14,26 @@
  * limitations under the License.
  */
 
+// Package StarterMilvus connects to a Milvus vector database: one [Client]
+// bean per entry under spring.milvus.<name>, named after the entry.
+// Blank-importing the package declares the "milvus" component and binds
+// [Config] for every entry.
+//
+// [Client] embeds the SDK's client.Client, so the whole SDK interface is
+// promoted as-is, and every RPC is governed without opt-in at the call site:
+// the resilience guard rides gRPC client interceptors installed on the dial
+// options when the client is built, with the static timeout/retry baseline
+// embedded in [Config] as its floor. A layer of your own goes in with
+// [Client.SetCallWrapper] before the first RPC; [Client.Close] releases the
+// executor and closes both connections.
+//
+// `addr` (required) is the gRPC endpoint, `database` (default "default") the
+// default database, and `username`/`password` authenticate a cluster with auth
+// on. Construction does not dial, so an unreachable backend surfaces on the
+// first call; `ping` (default false) instead probes once at startup and fails
+// boot. With `health` on (the default) each instance contributes a
+// health.Indicator that lists collections through an unguarded connection
+// ([HealthCheck]).
 package StarterMilvus
 
 import (
@@ -48,7 +68,7 @@ func init() {
 				gs.IndexArg(1, gs.ValueArg(c)),
 				// The runtime is the family's sole injection point: it hands
 				// out the resilience/fault/loadbalance authorities.
-			).Name(name).Destroy((*Client).Destroy)
+			).Name(name).Destroy((*Client).Close)
 
 			// Contribute a health indicator for this instance, injecting the
 			// client just registered above by name. Skipped when c.Health is
@@ -94,7 +114,7 @@ func newClient(cp context.Context, c Config, runtime *outbound.Runtime) (*Client
 		pctx, cancel := context.WithTimeout(ctx, c.PingTimeout)
 		defer cancel()
 		if err := HealthCheck(pctx, w); err != nil {
-			_ = w.Destroy()
+			_ = w.Close()
 			return nil, errutil.Explain(err, "milvus: startup probe failed")
 		}
 	}

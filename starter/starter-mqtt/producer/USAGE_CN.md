@@ -16,10 +16,10 @@ bean。每个实例默认还注册一个就绪/启动健康探针（名 `mqtt-pr
 import _ "go-spring.org/starter-mqtt/producer"
   └─ gs.Module(OnProperty("spring.messaging.publisher")) 触发
         └─ conf.BindByBackend("${spring.messaging.publisher}", "mqtt")
-              └─ Provide(newPublisher, IndexArg name/config/driver).Name(name)
+              └─ Provide(NewPublisher, IndexArg name/config/driver).Name(name)
                    .Destroy((*Publisher).Close).As[messaging.Publisher]()
 
-newPublisher
+NewPublisher
   1. 内置 DefaultDriver bean，无条件注册——条目的 `driver` key 按名选它或公司 bean
   2. d.CreatePublisher → common.Dial：broker URL、MQTT 5 选项（client id、
      凭据、clean start、keep-alive、connect timeout、TLS）、连接生命周期

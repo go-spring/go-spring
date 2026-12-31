@@ -34,7 +34,7 @@ import (
 	"go-spring.org/cloud/smoke/certs"
 	"go-spring.org/spring/gs"
 	StarterTRPC "go-spring.org/starter-trpc"
-	greet "go-spring.org/starter-trpc/examples/tls/idl"
+	greet "go-spring.org/starter-trpc/examples/tls/idl/proto"
 	"trpc.group/trpc-go/trpc-go/client"
 )
 

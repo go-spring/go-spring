@@ -104,6 +104,9 @@ spring.webhook.alert.timeout=5s
 # --- notifier "report": plain JSON POST to a self-built receiver -------------
 spring.webhook.report.url=http://127.0.0.1:18080/hook
 spring.webhook.report.channel=generic
+# Shared tls block (off by default). A receiver with a private certificate needs its CA:
+# spring.webhook.report.tls.enabled=true
+# spring.webhook.report.tls.ca-file=/etc/certs/internal-ca.pem
 
 # --- observability (starter-otel) ---------------------------------------------
 spring.observability.service-name=demo
@@ -210,9 +213,10 @@ treated as success (see suspect §6).
 ### 2.3 What startup validation catches (and what it doesn't)
 
 `Config` validates `url` (non-empty) and `channel` (the enum) through its `expr` tags at bind
-time, before `newNotifier` runs. It cannot catch a wrong URL format, an expired access token,
-or a wrong secret (signature is computed, not verified by the receiver). Those surface on
-first Send.
+time, before `newNotifier` runs; `newNotifier` itself fails when the `tls` block cannot be
+built (a half-set key pair, an unreadable file). It cannot catch a wrong URL format, an
+expired access token, or a wrong secret (signature is computed, not verified by the
+receiver) — those surface on first Send.
 
 ---
 
@@ -230,6 +234,11 @@ discriminator.
 | `channel` | string | generic | `generic`\|`dingtalk`\|`feishu`\|`wecom`\|`slack`; selects payload builder + signing scheme + the resilience label's third segment. | Unknown value → bind-time validation error (expr). |
 | `secret` | string | — | DingTalk 加签 (SEC...) or Feishu signing secret; **ignored** by generic/wecom/slack. | ⚠ Secret on the wrong channel is silently unused — unsigned messages get rejected by the receiver at Send time. |
 | `timeout` | duration | 5s | Bounds one POST (`http.Client.Timeout`). | Too small → slow chat platforms produce client timeouts; the executor may retry (per governance policy) amplifying load. |
+| `tls.enabled` | bool | false | Turns the shared `tls` block on for the POST. Off (or absent) leaves Go's default transport untouched. | On without usable material below → the handshake fails on every Send. |
+| `tls.cert-file` / `tls.key-file` | string | — | PEM key pair the notifier presents when the receiver requires a client certificate. Both or neither. | Only one of the two set → constructor error `webhook: build tls`. Unreadable → same error. |
+| `tls.ca-file` | string | — | PEM bundle of root CAs used to verify the receiver; empty uses the host's default root set. | Receiver with a private certificate and no `ca-file` → every Send fails `webhook: post failed` (unknown authority). |
+| `tls.server-name` | string | — | Name checked against the receiver certificate when the URL dials by IP or an internal label. | Wrong name → handshake failure on every Send. |
+| `tls.insecure-skip-verify` | bool | false | Skips receiver certificate verification. Local testing only. | ⚠ Silent MITM exposure in production. |
 
 ---
 
@@ -300,7 +309,7 @@ startup through the `Config.Channel` expr validation.
 
 | Metric | Value |
 |--------|-------|
-| Config keys | 6 |
+| Config keys | 10 (4 + the 6 shared `tls.*`) |
 | Required | 1 (`url`) |
 | Quickstart external deps | 0 (examples/basic/ runs its own receiver) |
 | "Watch out" entries | 4 |

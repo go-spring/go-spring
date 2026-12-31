@@ -28,7 +28,7 @@ import (
 	// *client.Client built from conf/dubbogo.yaml; importing it is what makes
 	// the consumer gs-wired instead of hand-built.
 	_ "go-spring.org/starter-dubbo"
-	greet "go-spring.org/starter-dubbo/examples/discovery-polaris/idl"
+	greet "go-spring.org/starter-dubbo/examples/discovery-polaris/idl/proto"
 )
 
 func main() {

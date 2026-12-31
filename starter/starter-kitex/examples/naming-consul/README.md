@@ -30,7 +30,7 @@ func (apiServer) Build(ctx context.Context, name string, config StarterKitex.Con
 
 Kitex registers the service once `Run` starts serving and deregisters it inside
 `Stop`, so the starter's lifecycle drives both. The registry registers the
-listening address it observes: with `addr=:8891` that is the host's
+listening address it observes: with `addr=:8888` that is the host's
 non-loopback IPv4, which is what Consul's TCP health check probes.
 
 **2. How a caller discovers.** The client names the service, not an address:
@@ -64,7 +64,7 @@ IPv4, which the Compose-managed Consul container can reach. Registering
 `conf/app.properties`:
 
 ```properties
-spring.kitex.addr=:8891
+spring.kitex.addr=:8888
 spring.kitex.name=echo-service
 spring.kitex.compatible-unary-middleware=true
 ```

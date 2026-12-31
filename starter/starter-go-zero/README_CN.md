@@ -15,14 +15,17 @@
 分工是这样的：
 
 - **原生配置归原生。** `rest.RestConf` / `zrpc.RpcServerConf` 由 go-zero 自己的
-  `conf.Load` 从 `config-file` 加载。TLS、超时、请求体/连接上限、health、etcd
-  注册、内置中间件开关、tracing/metrics agent 都用 go-zero 的 key 配置，不再
-  镜像成一套 Go-Spring key。
+  `conf.Load` 从 `config-file` 加载。超时、请求体/连接上限、health、etcd 注册、
+  内置中间件开关、tracing/metrics agent 都用 go-zero 的 key 配置，不再镜像成一套
+  Go-Spring key。TLS 两半不同：`rest.RestConf` 自带它（`CertFile`/`KeyFile`），所以
+  rest 沿用 go-zero 的 key；`zrpc.RpcServerConf` 没有 TLS 字段——go-zero 在代码里以
+  `grpc.ServerOption` 传入——所以 zrpc 绑定共享的 `tls.*` 块，由 `NewInstance` 把它变成
+  那个 option。
 - **starter 只绑定 endpoint。** `addr` 必填，并始终覆盖文件里的
   `Host`/`Port`（rest）或 `ListenOn`（zrpc）；`name` 可以覆盖文件里的服务名。
 - **一个 `Server` bean 负责装配。** 它挂路由（rest）或注册服务（zrpc），并携带原生代码选项，
   也就是 go-zero 只能用代码表达、配置文件表达不了的那部分：`rest.RunOption`
-  （自定义 404、CORS、文件路由）和 `grpc.ServerOption`（TLS 凭证、拦截器、消息大小限制）。
+  （自定义 404、CORS、文件路由）和 `grpc.ServerOption`（拦截器、消息大小限制）。
 
 ## 快速开始
 
@@ -110,6 +113,10 @@ spring.go-zero-zrpc.config-file=etc/greet.yaml
 | `spring.go-zero-zrpc.addr` | —（必填） | gRPC 监听地址 |
 | `spring.go-zero-zrpc.name` | 文件值，否则 `go-zero` | 原生服务名 |
 | `spring.go-zero-zrpc.config-file` | — | 原生 go-zero 配置，由 `conf.Load` 加载 |
+| `spring.go-zero-zrpc.tls.enabled` | `false` | 以 TLS 提供 gRPC：`NewInstance` 在原生 option 之前加上由块构建的 `grpc.Creds` option；关闭时 server 为明文 |
+| `spring.go-zero-zrpc.tls.cert-file` / `spring.go-zero-zrpc.tls.key-file` | —（`tls.enabled` 时必填） | server 密钥对，PEM |
+| `spring.go-zero-zrpc.tls.ca-file` | （空） | 信任签发客户端证书的 CA 包；设了就要求并校验客户端证书（双向 TLS） |
+| `spring.go-zero-zrpc.tls.server-name`、`spring.go-zero-zrpc.tls.insecure-skip-verify` | （空）/ `false` | 共享块的客户端侧旋钮，对 server 无效 |
 
 每个 family 里，应用的 `Server` bean 名为 `go-zero-rest` 或 `go-zero-zrpc`，starter 注册的
 `gs.Server` bean 也是同一个名字。

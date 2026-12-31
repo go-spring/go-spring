@@ -22,15 +22,19 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"encoding/pem"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
 	observability "go-spring.org/cloud/governance/dataplane/outbound/observe"
+	"go-spring.org/cloud/security"
 	"go-spring.org/cloud/traffic"
 	"go-spring.org/stdlib/testing/assert"
 )
@@ -111,6 +115,35 @@ func TestNotifierSendRoundTrip(t *testing.T) {
 	assert.Error(t, n.Send(context.Background(), &Notification{Title: "deploy", Text: "ok"})).Nil()
 	assert.That(t, got["title"]).Equal("deploy")
 	assert.That(t, got["text"]).Equal("ok")
+}
+
+// TestNotifierSendHonorsTLS proves the tls block reaches the connection: a
+// receiver behind a private certificate rejects the POST until tls.ca-file
+// names it, and the transport is built by newNotifier from the block alone.
+func TestNotifierSendHonorsTLS(t *testing.T) {
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer srv.Close()
+	caFile := filepath.Join(t.TempDir(), "ca.pem")
+	ca := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: srv.TLS.Certificates[0].Certificate[0]})
+	assert.Error(t, os.WriteFile(caFile, ca, 0o600)).Nil()
+
+	cfg := Config{URL: srv.URL, Channel: "generic", Timeout: 2 * time.Second}
+	n, err := newNotifier(context.Background(), "test", cfg, testProp, nil)
+	assert.Error(t, err).Nil()
+	assert.That(t, n.client.Transport).Nil()
+	assert.That(t, n.Send(context.Background(), &Notification{Title: "x"}) != nil).True()
+
+	cfg.TLS = security.TLSConfig{Enabled: true, CAFile: caFile}
+	n, err = newNotifier(context.Background(), "test", cfg, testProp, nil)
+	assert.Error(t, err).Nil()
+	assert.Error(t, n.Send(context.Background(), &Notification{Title: "x"})).Nil()
+
+	// A tls block that cannot be built fails the constructor, not the first Send.
+	cfg.TLS.CAFile = filepath.Join(t.TempDir(), "missing.pem")
+	_, err = newNotifier(context.Background(), "test", cfg, testProp, nil)
+	assert.Error(t, err).Matches("webhook: build tls")
 }
 
 // TestNotifierSendBadStatus proves a non-2xx receiver answer surfaces as an

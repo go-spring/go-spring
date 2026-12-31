@@ -78,8 +78,14 @@ type AppenderRefs interface {
 
 // LoggerBase contains fields shared by all logger configurations.
 type LoggerBase struct {
-	Name  string     `PluginAttribute:"name"`           // Logger name
-	Tags  []string   `PluginAttribute:"tag,default=*"`  // Optional tags associated with this logger
+	Name string `PluginAttribute:"name"` // Logger name
+
+	// Tags lists the tags this logger handles. The default is empty, so root,
+	// the fallback for every unmatched tag, can omit the attribute; any other
+	// logger must name at least one tag. "*" alone is not a tag pattern, only
+	// suffix wildcards such as "xxx_*" are.
+	Tags []string `PluginAttribute:"tag,default="`
+
 	Level LevelRange `PluginAttribute:"level,default="` // Level range handled by this logger
 }
 
@@ -254,9 +260,9 @@ type DiscardLogger struct {
 	LoggerBase
 }
 
-func (d DiscardLogger) Start() error    { return nil }
-func (d DiscardLogger) Stop()           {}
-func (d DiscardLogger) Append(e *Event) { e.Reset() }
+func (d *DiscardLogger) Start() error    { return nil }
+func (d *DiscardLogger) Stop()           {}
+func (d *DiscardLogger) Append(e *Event) { e.Reset() }
 
 // ConsoleLogger writes log events to standard output.
 type ConsoleLogger struct {

@@ -130,7 +130,11 @@ func (s *AuthServer) handleMetadata(w http.ResponseWriter, r *http.Request) {
 // handleJWKS publishes the verification key set. For an HMAC signing key the
 // set is empty (there is no public key to publish); resource servers share the
 // secret out of band instead.
-func (s *AuthServer) handleJWKS(w http.ResponseWriter, _ *http.Request) {
+func (s *AuthServer) handleJWKS(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		http.Error(w, "GET required", http.StatusMethodNotAllowed)
+		return
+	}
 	w.Header().Set("Content-Type", "application/json")
 	_, _ = w.Write(s.signer.jwks)
 }

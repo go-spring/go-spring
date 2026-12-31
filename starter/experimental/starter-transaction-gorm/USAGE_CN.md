@@ -168,7 +168,7 @@ import starter-gorm-mysql + starter-transaction-saga + starter-transaction-gorm
         [条件: OnProperty("spring.transaction.saga.store").HavingValue("gorm")]
         │
 gs.Run()
-  ├─ 配置绑定: ${spring.transaction.gorm} → gormConfig（1 个 value tag）
+  ├─ 配置绑定: ${spring.transaction.gorm} → Config（1 个 value tag）
   ├─ *gormcore.DB 注入 newGormStore 构造函数第二个参数：
   │  由 spring.transaction.gorm.db-ref 指名；为空时取唯一的 *gormcore.DB
   ├─ store 构造: db.AutoMigrate(&transactionLogRow{}) —— 建 transaction_logs 表，

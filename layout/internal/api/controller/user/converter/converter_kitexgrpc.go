@@ -18,8 +18,7 @@ func FromKitexGrpcRegisterUserReq(req *svc.RegisterUserReq) *dto.CreateUserReq {
 }
 
 // ToKitexGrpcUser converts a user DTO plus request-carried fields into a
-// Kitex/gRPC User model. email is not persisted on the DTO, so it is passed
-// through from the request.
+// Kitex/gRPC User model, taking the email from the request.
 func ToKitexGrpcUser(user *dto.UserDTO, email string) *svc.User {
 	return &svc.User{
 		ID:    strconv.FormatInt(user.ID, 10),

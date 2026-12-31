@@ -66,7 +66,7 @@ func testCenter(t *testing.T) *outbound.Runtime {
 func TestOpenLeavesThePoolAloneWithoutARule(t *testing.T) {
 	db, err := Open(Spec{Engine: "fake", Dialector: fakeDialector{}, Pool: PoolConfig{PingTimeout: time.Second, MaxOpenConns: 3}}, testCenter(t))
 	assert.Error(t, err).Nil("open")
-	defer func() { _ = db.Destroy() }()
+	defer func() { _ = db.Close() }()
 
 	sqlDB, err := db.DB.DB()
 	assert.Error(t, err).Nil("raw pool")
@@ -77,14 +77,14 @@ func TestOpenLeavesThePoolAloneWithoutARule(t *testing.T) {
 // carried from Options to the resilience wrappers: the predicate is asked
 // once per statement with that statement's context. A false answer leaves the
 // policy in charge, so this only pins the wiring — the behaviour it switches
-// on is gormresilience's own test.
+// on is the resilience package's own test.
 func TestOpenThreadsNoRetryWhenToTheCallbacks(t *testing.T) {
 	type key struct{}
 	var asked []context.Context
 	pred := func(ctx context.Context) bool { asked = append(asked, ctx); return false }
 	db, err := Open(Spec{Engine: "fake", Dialector: fakeDialector{}, Pool: PoolConfig{PingTimeout: time.Second}, NoRetryWhen: pred}, testCenter(t))
 	assert.Error(t, err).Nil("open")
-	defer func() { _ = db.Destroy() }()
+	defer func() { _ = db.Close() }()
 
 	ctx := context.WithValue(context.Background(), key{}, "call-1")
 	_ = db.WithContext(ctx).Exec("UPDATE t SET a = 1")

@@ -14,23 +14,6 @@
  * limitations under the License.
  */
 
-// Package StarterConfigFile integrates local filesystem configuration as
-// hot-reloadable configuration sources for Go-Spring. One blank-import registers
-// two providers that share a single watch + refresh bridge:
-//
-//   - "file-watch" (file.go) — one configuration document per import (a
-//     ConfigMap key holding application.yaml), parsed by extension. Layered
-//     overrides compose via spring.config.import order; it never merges a directory.
-//   - "configtree" (configtree.go) — a directory of scalar key files (a Secret /
-//     env-style ConfigMap mount). Each leaf file maps to one property keyed by
-//     its dotted relative path, valued by its unparsed content.
-//
-// Both watch the parent directory (never the file itself), so the kubelet's
-// atomic "..data" symlink swap on a Kubernetes ConfigMap/Secret update is
-// detected and turned into a live property refresh without a restart.
-//
-// This starter covers local file/volume watching only. Remote configuration
-// centers (Nacos, etcd, Consul) are separate starters.
 package StarterConfigFile
 
 import (

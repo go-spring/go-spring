@@ -16,7 +16,7 @@
 
 // client.go is the "resource entity" concept of this starter: the Client
 // wrapper S3 clients are injected as, its construction ([NewClient]) and
-// teardown ([Client.Destroy]), the resilience service label, and the
+// teardown ([Client.Close]), the resilience service label, and the
 // dynamicTransport indirection that lets the resilience transport
 // be installed after the raw minio client — whose transport is fixed at
 // construction — has been built. The per-request identity is [operation], also
@@ -176,16 +176,14 @@ func (c *Client) Probe(ctx context.Context) error {
 	return err
 }
 
-// Destroy tears the client down completely: the pool's idle connections
+// Close tears the client down completely: the pool's idle connections
 // first, then the resilience executor. The minio client holds no server-side
 // session to close. It is the gs destroy method.
-func (c *Client) Destroy() error {
+func (c *Client) Close() error {
 	if pt, ok := c.dyn.Base().(*Transport); ok {
 		pt.CloseIdleConnections()
 	}
-	if c.exec != nil {
-		_ = c.exec.Close()
-	}
+	_ = c.exec.Close()
 	return nil
 }
 

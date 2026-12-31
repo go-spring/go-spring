@@ -106,6 +106,13 @@ spring.http-client.instances.users.discovery=main
 | `base-path` | `/services` | 创建服务目录所在的持久父 znode。 |
 | `username` | （空） | digest 认证用户名，设置即启用认证。 |
 | `password` | （空） | digest 认证密码。 |
+| `tls.enabled` | `false` | 为到 ensemble 的连接打开 TLS；关闭时保持 ZooKeeper 的明文 TCP 传输。 |
+| `tls.cert-file` / `tls.key-file` | （空） | ensemble 要求客户端证书时出示的客户端密钥对（PEM）。 |
+| `tls.ca-file` | （空） | 用来校验 ensemble server 的根 CA PEM 包；为空用主机默认根证书集。 |
+| `tls.server-name` | （空） | 对照 server 证书校验的名字；为空则校验拨号的主机名。 |
+| `tls.insecure-skip-verify` | `false` | 跳过 server 证书校验。仅限本地测试。 |
+
+`tls` 块在一处映射进 zk 库的 dialer，所以不管库怎么给它的 option 命名，这些 key 都不变；库每次重连也走它。
 
 实例配置，绑定于 `spring.registration`（描述实例本身，与注册中心后端无关）：
 

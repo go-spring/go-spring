@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-// Package gormresilience is the shared gorm resilience adapter. It replaces
+// Package resilience is the shared gorm resilience adapter. It replaces
 // gorm's standard create/query/update/delete/row/raw callback processors with
 // wrappers that run each operation under one [chain.Executor], so every
 // gorm dialect starter (mysql, postgres, clickhouse, sqlite, sqlserver) shares
@@ -28,14 +28,14 @@
 //
 // gorm.ErrRecordNotFound is treated as success — "no rows" is a normal outcome,
 // not a fault, so it must not trip the breaker (the DB analog of redis.Nil).
-package gormresilience
+package resilience
 
 import (
 	"context"
 	"errors"
 
 	"go-spring.org/cloud/governance/dataplane/outbound/chain"
-	"go-spring.org/cloud/governance/dataplane/outbound/resilience"
+	govresilience "go-spring.org/cloud/governance/dataplane/outbound/resilience"
 	"go-spring.org/stdlib/errutil"
 	"gorm.io/gorm"
 )
@@ -59,13 +59,13 @@ type callbackConfig struct {
 // run on. It must be the same protection stack WITHOUT endpoint addressing: a
 // transaction is bound to the connection its Begin picked, so re-picking a peer
 // per statement would settle health on peers the statement never touched. The
-// callbacks also mark in-tx statements [resilience.NoRetry] regardless.
+// callbacks also mark in-tx statements [govresilience.NoRetry] regardless.
 func WithTransactionExecutor(exec chain.Executor) Option {
 	return func(c *callbackConfig) { c.txExec = exec }
 }
 
 // NoRetryWhen is the per-DB retry guard: a predicate asked with each call's
-// statement context, and a true answer marks that call [resilience.NoRetry] so
+// statement context, and a true answer marks that call [govresilience.NoRetry] so
 // it runs exactly once however the label's retry policy would classify its
 // failure. It is for a DB whose statements carry a side effect outside the
 // statement itself that a repeat would duplicate — a Seata AT branch registered
@@ -141,10 +141,10 @@ func ApplyCallbacks(db *gorm.DB, exec chain.Executor, service string, opFor func
 			}
 			ctx := origCtx
 			if inTx {
-				ctx = resilience.NoRetry(ctx)
+				ctx = govresilience.NoRetry(ctx)
 			}
 			if cfg.noRetryWhen != nil && cfg.noRetryWhen(ctx) {
-				ctx = resilience.NoRetry(ctx)
+				ctx = govresilience.NoRetry(ctx)
 			}
 			attempt := 0
 			err := runGuard(ctx, callExec, op, translator, func(actx context.Context) error {

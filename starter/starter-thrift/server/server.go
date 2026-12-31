@@ -166,9 +166,6 @@ func (s *ServerStarter) Run(ctx context.Context, sig gs.ReadySignal) error {
 		log.String("name", s.name), log.String("addr", addr))
 
 	if err := s.svr.Serve(); err != nil {
-		if errutil.IsServerClosed(err) {
-			return nil
-		}
 		log.Error(ctx, serverTag, err, "thrift server failed",
 			log.String("name", s.name), log.String("addr", addr))
 		return errutil.Explain(err, "thrift: serve server %q", s.name)

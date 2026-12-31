@@ -36,7 +36,7 @@ func (noopExporter) Shutdown(_ context.Context) error                           
 // error listing the registered exporters (so misconfig is self-diagnosing).
 func TestRegisterSpanExporter(t *testing.T) {
 	const name = "test-noop"
-	RegisterSpanExporter(name, func(_ TraceConfig) (sdktrace.SpanExporter, error) {
+	RegisterSpanExporter(name, func(_ context.Context, _ TraceConfig) (sdktrace.SpanExporter, error) {
 		return noopExporter{}, nil
 	})
 	t.Cleanup(func() {
@@ -46,13 +46,13 @@ func TestRegisterSpanExporter(t *testing.T) {
 	})
 
 	// Registered exporter resolves: NewTracerProvider must not error on lookup.
-	tp, err := NewTracerProvider(TraceConfig{Exporter: name, SamplerRatio: 1}, mustResource(t))
+	tp, err := NewTracerProvider(context.Background(), TraceConfig{Exporter: name, SamplerRatio: 1}, mustResource(t))
 	assert.Error(t, err).Nil()
 	assert.That(t, tp).NotNil()
 	_ = tp.Shutdown(context.Background())
 
 	// Unknown exporter yields an error naming the registered set.
-	_, err = NewTracerProvider(TraceConfig{Exporter: "does-not-exist", SamplerRatio: 1}, mustResource(t))
+	_, err = NewTracerProvider(context.Background(), TraceConfig{Exporter: "does-not-exist", SamplerRatio: 1}, mustResource(t))
 	assert.Error(t, err).NotNil()
 	assert.String(t, err.Error()).Contains(name)
 }
@@ -62,7 +62,7 @@ func TestRegisterSpanExporter(t *testing.T) {
 // instead of being honored as "never sample".
 func TestSamplerRatioNonPositiveRejected(t *testing.T) {
 	for _, ratio := range []float64{0, -0.5} {
-		_, err := NewTracerProvider(TraceConfig{Exporter: "stdout", SamplerRatio: ratio}, mustResource(t))
+		_, err := NewTracerProvider(context.Background(), TraceConfig{Exporter: "stdout", SamplerRatio: ratio}, mustResource(t))
 		assert.Error(t, err).NotNil()
 		assert.String(t, err.Error()).Contains("sampler-ratio")
 		assert.String(t, err.Error()).Contains("exporter=none")

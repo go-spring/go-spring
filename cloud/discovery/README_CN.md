@@ -283,7 +283,7 @@ func (m *Manager) Names() []string
 - **Resolver 不做端点选择。** `Pick` 与内部 mini-RR 已删，选择全归
   `loadbalance.Pool`。语义分工：`resolver`（建连，慢时间尺度）与
   `loadbalance.Pool`（每请求，快时间尺度）两套选择器——连接池 client 用前者，
-  RPC/httpx 用后者；将来 infra client 需按权重建连应在内部升层用 loadbalance，
+  RPC/http-client 用后者；将来 infra client 需按权重建连应在内部升层用 loadbalance，
   **不给 Resolver 加策略**。（2026-09-04）
 - `Pool` 直接收 `discovery.Resolver`：`NewPool(resolver discovery.Resolver, bal Balancer,
   tracker *Tracker, sel Selection)`，`Pool.Pick` 传播源错误。没有 `EndpointSource` / `SourceFunc`

@@ -42,8 +42,8 @@ wait_passing() {
 
 compose up -d consul
 # The providers register on boot and exit on a refused connection; Consul's
-# dev agent takes a moment to listen, so wait for it before starting them.
-smoke_wait_tcp 127.0.0.1 8500
+# dev agent takes a moment to come up, so wait for it before starting them.
+smoke_wait_healthy starter-trpc-naming-consul 60
 compose up -d provider-a provider-b
 wait_passing 2
 

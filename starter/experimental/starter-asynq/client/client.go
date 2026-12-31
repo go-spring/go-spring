@@ -15,7 +15,7 @@
  */
 
 // client.go is the client direction's resource entity and lifecycle: the
-// Client wrapper bean (enqueue producer) and its Destroy. It is fully assembled
+// Client wrapper bean (enqueue producer) and its Close. It is fully assembled
 // by [NewClient] — there is no Init hook. An enqueue's identity is [operation],
 // also here — a declaration only — the signals (span, duration metrics, access
 // log) are emitted by the executor's observe layer.
@@ -75,8 +75,8 @@ func NewClient(connOpt asynq.RedisConnOpt, addr string, defaults resilience.Time
 	}
 }
 
-// Destroy closes the producer and releases the governance executor.
-func (o *Client) Destroy() error {
+// Close closes the producer and releases the governance executor.
+func (o *Client) Close() error {
 	err := o.Client.Close()
 	_ = o.exec.Close()
 	return err

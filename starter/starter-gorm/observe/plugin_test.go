@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-package gormobservability
+package observe
 
 import (
 	"context"
@@ -27,7 +27,7 @@ import (
 	"go-spring.org/cloud/governance/dataplane/outbound/chain"
 	observability "go-spring.org/cloud/governance/dataplane/outbound/observe"
 	"go-spring.org/cloud/traffic"
-	gormresilience "go-spring.org/starter-gorm/resilience"
+	"go-spring.org/starter-gorm/resilience"
 	"go-spring.org/stdlib/testing/assert"
 	"go.opentelemetry.io/otel/attribute"
 	"gorm.io/gorm"
@@ -124,7 +124,7 @@ func newProbeDB(t *testing.T, system string) (*gorm.DB, *captureExecutor) {
 	}
 	inner := &captureExecutor{}
 	exec := observability.WrapClientExecutor(inner, "gorm", "svc", nil)
-	if err := gormresilience.ApplyCallbacks(db, exec, "svc", plugin.Operation); err != nil {
+	if err := resilience.ApplyCallbacks(db, exec, "svc", plugin.Operation); err != nil {
 		t.Fatalf("apply callbacks: %v", err)
 	}
 	return db, inner

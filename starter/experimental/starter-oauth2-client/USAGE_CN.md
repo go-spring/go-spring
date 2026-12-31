@@ -140,6 +140,7 @@ gs.Run()
 | `scopes` | []string | — | 每个 grant 的默认 scope | 被 IdP 拒绝 → 首次请求报错 |
 | `redirect-uri` | string | — | authorization_code 回调 | 未配 → `BeginAuthorization` 报错 |
 | `token-params.<k>` | map | — | 每次 token 请求的额外参数;`Refresh` 不带 | 参数错 → token 端点报错 |
+| `tls.*` | block | 关 | 业务请求(`HTTPClient()` 发出的那些)的证书设置(`enabled`、`ca-file`、`server-name`、`insecure-skip-verify`);provider 的端点用 provider 自己的 `tls.*` | 私有 CA 签发的资源服务器,没配 `tls.enabled=true` + `tls.ca-file` → 第一次业务调用握手失败 |
 | `timeout` | duration | 0 | 业务请求整通调用的 wall-clock 上限(executor 入口处一个 deadline) | 0 = 只受调用方 ctx 约束 |
 | `connect-timeout` / `retry.max-retries` / `retry.backoff` 等 | — | 保守底线 | 静态基线,推送规则优先 | — |
 
@@ -195,7 +196,7 @@ cd examples/basic/ && go test ./  # 装配校验
 
 | 指标 | 数值 |
 |------|------|
-| 配置 key | provider 5 + `tls.*`;registration 6 + `timeout`/`retry.*` |
+| 配置 key | provider 5 + `tls.*`;registration 6 + `timeout`/`retry.*` + `tls.*` |
 | 必填 | provider:issuer-uri 或 token-uri;registration:provider、client-id |
 | quickstart 前置外部依赖 | 0(otel profile 另需 docker) |
 | "注意/坑"条数 | 4 |

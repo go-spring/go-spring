@@ -3,8 +3,8 @@
 [English](README.md) | [中文](README_CN.md)
 
 `starter-xxljob` 运行 [xxl-job](https://github.com/xuxueli/xxl-job) 执行器：
-以纯 HTTP 对标准 xxl-job admin 说执行器协议（注册 / run / kill / log），
-手写实现、零三方依赖。
+以 HTTP 或 HTTPS（共享 `tls.*` 块）对标准 xxl-job admin 说执行器协议
+（注册 / run / kill / log），手写实现、零三方依赖。
 
 ## 安装
 
@@ -29,6 +29,9 @@ import _ "go-spring.org/starter-xxljob"
 spring.xxljob.a.app-name=go-spring-demo
 spring.xxljob.a.admin-addresses=http://127.0.0.1:8080/xxl-job-admin
 spring.xxljob.a.port=9999
+# 共享 tls 块（默认关闭）；走 HTTPS 且用私有证书的 admin 需要配它的 CA：
+# spring.xxljob.a.tls.enabled=true
+# spring.xxljob.a.tls.ca-file=/etc/certs/internal-ca.pem
 ```
 
 ### 3. 注入并注册 handler
@@ -53,6 +56,8 @@ func (s *Service) Init() error {
 - **可取消任务** — /kill 取消运行中 handler 的 context；panic 经共享
   panic 链恢复。
 - **零依赖** — 协议即 API，无 SDK。
+- **TLS** — 共享 `tls.*` 块覆盖所有 executor→admin 调用；默认关闭，默认 transport
+  此时走 executor 自己克隆的默认 transport。
 
 ## 高级特性
 
@@ -68,7 +73,8 @@ handler 注册表。前缀即实现名，因此每个条目都是一个实例并
   `/api/callback` 回传。广播／分片（`broadcastIndex`／`broadcastTotal`）只解析不
   执行，GLUE（shell／python）执行不在范围内——这类任务需要外部 handler。
 * **注册与服务器同生命周期。** 注册／心跳／注销循环跑在执行器 `Run` 生命周期里，
-  关机时注销。发往 admin 的 POST 失败（传输错误或非 2xx）会记录日志。
+  关机时注销。每次 admin 调用都有 10s 超时，admin 不应答不会卡住注册循环。发往 admin 的 POST 失败
+  （传输错误或非 2xx）会记录日志。
 * **健康探针检查回调 listener。** 指示器请求执行器自身的 `/beat` 端点；`Run` 绑定
   listener 前与停止后均为 DOWN。
 * **任务是带可取消 context 的 goroutine。** `/kill` 取消运行中的 handler，handler

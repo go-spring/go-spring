@@ -200,8 +200,7 @@ type governedKafka struct {
 	service string
 }
 
-// newGovernedKafka builds the governed head over next. exec may be nil (a bare
-// Publisher in tests): chain.Run then invokes the produce directly.
+// newGovernedKafka builds the governed head over next.
 func newGovernedKafka(next InnerPublisher, exec chain.Executor, prop traffic.Propagator, service string) *governedKafka {
 	return &governedKafka{next: next, exec: exec, prop: prop, service: service}
 }
@@ -210,9 +209,7 @@ func newGovernedKafka(next InnerPublisher, exec chain.Executor, prop traffic.Pro
 // owns.
 func (g *governedKafka) Release() error {
 	err := g.next.Release()
-	if g.exec != nil {
-		_ = g.exec.Close()
-	}
+	_ = g.exec.Close()
 	return err
 }
 

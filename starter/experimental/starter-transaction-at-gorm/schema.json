@@ -10,6 +10,24 @@
       "default": true,
       "description": "RecoverOnStart enables the startup crash-recovery scan: a gs.Runner reads every AT-enrolled database's at_undo_log table and replays (rolls back) the undo logs a crash left behind. In this starter's single-process model any row found at boot is an orphan. Set it to false when the database is shared with other processes and reconciliation is handled externally.",
       "type": "boolean"
+    },
+    "retry": {
+      "description": "Retry bounds how a branch's second-phase operation (commit or rollback) is retried when it fails. Both phases are idempotent, so retrying is on by default; see [RetryConfig].",
+      "properties": {
+        "interval": {
+          "default": "100ms",
+          "description": "Interval is the fixed wait before every retry; it does not grow from one retry to the next. It defaults to 100ms, so the default policy adds at most 300ms to a commit or rollback that keeps failing.",
+          "minimum": 0,
+          "type": "string"
+        },
+        "max-retries": {
+          "default": 3,
+          "description": "MaxRetries is the number of extra attempts after the first failure. It defaults to 3.",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "type": "object"
     }
   },
   "title": "spring.transaction.at",

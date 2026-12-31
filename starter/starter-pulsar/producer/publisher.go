@@ -55,10 +55,10 @@ type Publisher struct {
 	publish messaging.PublishFunc
 }
 
-// newPublisher assembles one outbound instance: the client (via the optional
+// NewPublisher assembles one outbound instance: the client (via the optional
 // Driver bean) and the outbound executor, attached HERE at the direction bean
 // so the client stays direction-neutral.
-func newPublisher(ctx context.Context, name string, c PublisherConfig, d Driver, runtime *outbound.Runtime) (*Publisher, error) {
+func NewPublisher(ctx context.Context, name string, c PublisherConfig, d Driver, runtime *outbound.Runtime) (*Publisher, error) {
 	cl, err := d.CreateProducerClient(ctx, name, c, runtime)
 	if err != nil {
 		return nil, err

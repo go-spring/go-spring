@@ -37,6 +37,7 @@ import (
 	"go-spring.org/spring/conf"
 	"go-spring.org/spring/conf/reader"
 	"go-spring.org/spring/gs"
+	"go-spring.org/spring/starter"
 	"go-spring.org/stdlib/errutil"
 	"go-spring.org/stdlib/flatten"
 	"go-spring.org/stdlib/netutil"
@@ -46,6 +47,17 @@ import (
 var starterTag = log.RegisterAppTag("config", "apollo")
 
 func init() {
+	// Catalog entry for /components; the full parameter list stays in the
+	// hand-written schema.json.
+	starter.Component("config-apollo",
+		starter.Kind("config"),
+		starter.ConfigSchema(&starter.Schema{
+			Title:       "spring.config.import (apollo)",
+			Type:        "object",
+			Description: "Remote config center behind spring.config.import=optional:apollo:<host>:<port>/<namespace>; no bound prefix.",
+		}),
+	)
+
 	ctrl := newApolloCtrl()
 	conf.RegisterProvider("apollo", ctrl)
 	gs.Provide(func() refresh.Reporter { return ctrl }).Name("configApolloRefreshReporter")

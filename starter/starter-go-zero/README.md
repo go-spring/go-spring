@@ -19,17 +19,21 @@ The split works like this:
 
 - **Native configuration stays native.** `rest.RestConf` and
   `zrpc.RpcServerConf` are loaded by go-zero's own `conf.Load` from a
-  `config-file`. TLS, timeouts, max bodies/connections, health, etcd
-  registration, the built-in middleware switches and the tracing/metrics agents
-  are configured with go-zero's keys, not with parallel Go-Spring keys.
+  `config-file`. Timeouts, max bodies/connections, health, etcd registration,
+  the built-in middleware switches and the tracing/metrics agents are
+  configured with go-zero's keys, not with parallel Go-Spring keys. TLS differs
+  by half: `rest.RestConf` carries it (`CertFile`/`KeyFile`), so rest keeps
+  go-zero's keys; `zrpc.RpcServerConf` has no TLS field — go-zero takes it as a
+  `grpc.ServerOption` in code — so zrpc binds the shared `tls.*` block and
+  `NewInstance` turns it into that option.
 - **The starter binds the endpoint only.** `addr` is required and always wins
   over the file's `Host`/`Port` (rest) or `ListenOn` (zrpc); `name` optionally
   overrides the file's service name.
 - **One `Server` bean assembles the application.** It mounts routes (rest) or
   registers services (zrpc) and carries the native code options, which are the
   only things go-zero expresses as code rather than configuration:
-  `rest.RunOption` (custom 404, CORS, file routes) and `grpc.ServerOption` (TLS
-  credentials, interceptors, message limits).
+  `rest.RunOption` (custom 404, CORS, file routes) and `grpc.ServerOption`
+  (interceptors, message limits).
 
 ## Quick start
 
@@ -121,6 +125,10 @@ a file, go-zero's defaults apply.
 | `spring.go-zero-zrpc.addr` | — (required) | gRPC listen address |
 | `spring.go-zero-zrpc.name` | file's, then `go-zero` | Native service name |
 | `spring.go-zero-zrpc.config-file` | — | Native go-zero config loaded with `conf.Load` |
+| `spring.go-zero-zrpc.tls.enabled` | `false` | Serve gRPC over TLS: `NewInstance` adds a `grpc.Creds` option built from the block, before the native options; off leaves the server plaintext |
+| `spring.go-zero-zrpc.tls.cert-file` / `spring.go-zero-zrpc.tls.key-file` | — (required with `tls.enabled`) | the server pair, PEM |
+| `spring.go-zero-zrpc.tls.ca-file` | (empty) | bundle of CAs trusted to sign client certificates; setting it requires and verifies client certificates (mutual TLS) |
+| `spring.go-zero-zrpc.tls.server-name`, `spring.go-zero-zrpc.tls.insecure-skip-verify` | (empty) / `false` | client-side knobs of the shared block; no effect on the server |
 
 In each family the `Server` bean is named `go-zero-rest` or `go-zero-zrpc`, and
 the `gs.Server` bean the starter registers carries the same name.

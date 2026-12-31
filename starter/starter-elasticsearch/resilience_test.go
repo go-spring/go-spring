@@ -22,6 +22,8 @@ import (
 	"strings"
 	"sync"
 	"testing"
+
+	"go-spring.org/cloud/governance/dataplane/outbound/connpool"
 )
 
 // mockRT is a distinct concrete http.RoundTripper type (different from
@@ -51,12 +53,37 @@ func (m markRT) RoundTrip(r *http.Request) (*http.Response, error) {
 	return m.inner.RoundTrip(r)
 }
 
+// TestPoolIsOwnAndConfigured pins that a client's pool belongs to the instance
+// alone: it is not the process-global http.DefaultTransport, the shared
+// settings land on net/http's own knobs, and the global transport is left as
+// it was.
+func TestPoolIsOwnAndConfigured(t *testing.T) {
+	global := http.DefaultTransport.(*http.Transport)
+	before := struct{ conns, idle int }{global.MaxConnsPerHost, global.MaxIdleConnsPerHost}
+
+	pool := newPool(connpool.Settings{MaxActive: 7, MaxIdle: 3})
+	if pool == global {
+		t.Fatal("pool is the process-global http.DefaultTransport")
+	}
+	if pool.MaxConnsPerHost != 7 || pool.MaxIdleConnsPerHost != 3 {
+		t.Fatalf("settings not applied: MaxConnsPerHost=%d MaxIdleConnsPerHost=%d, want 7/3",
+			pool.MaxConnsPerHost, pool.MaxIdleConnsPerHost)
+	}
+	if got := newPool(connpool.Settings{MaxActive: 7}).MaxIdleConnsPerHost; got != -1 {
+		t.Fatalf("max-idle 0 maps to %d, want -1 (no idle connection kept)", got)
+	}
+	if global.MaxConnsPerHost != before.conns || global.MaxIdleConnsPerHost != before.idle {
+		t.Fatalf("global transport changed: MaxConnsPerHost=%d MaxIdleConnsPerHost=%d, want %d/%d",
+			global.MaxConnsPerHost, global.MaxIdleConnsPerHost, before.conns, before.idle)
+	}
+}
+
 // TestTransportWrapperApplies pins the client-level hook: a wrapper installed
 // with SetTransportWrapper becomes the stack swapped into dyn, and it delegates
 // down to the stack it was handed.
 func TestTransportWrapperApplies(t *testing.T) {
 	base := &mockRT{status: http.StatusOK}
-	dyn := newDynamicTransport()
+	dyn := newDynamicTransport(newPool(connpool.Settings{}))
 	c := &Client{transport: base, dyn: dyn}
 
 	hit := false
@@ -81,11 +108,11 @@ func TestTransportWrapperApplies(t *testing.T) {
 // round-trippers are other types). It now uses an RWMutex, so swapping between
 // heterogeneous transports must neither panic nor lose the active transport.
 func TestDynamicTransportSwapDifferentTypes(t *testing.T) {
-	tr := newDynamicTransport()
+	tr := newDynamicTransport(newPool(connpool.Settings{}))
 
-	// The slot starts pointing at http.DefaultTransport.
-	if tr.cur != http.DefaultTransport {
-		t.Fatalf("initial transport: got %T, want http.DefaultTransport", tr.cur)
+	// The slot starts pointing at the instance's own pool.
+	if tr.cur != tr.pool {
+		t.Fatalf("initial transport: got %T, want the instance's pool", tr.cur)
 	}
 
 	// Swap in a first distinct concrete type and exercise it.
@@ -120,7 +147,7 @@ func TestDynamicTransportSwapDifferentTypes(t *testing.T) {
 // concurrent Swap + RoundTrip, so installTransport can hot-swap transports while
 // in-flight requests read the active one.
 func TestDynamicTransportSwapConcurrent(t *testing.T) {
-	tr := newDynamicTransport()
+	tr := newDynamicTransport(newPool(connpool.Settings{}))
 	req, _ := http.NewRequest(http.MethodGet, "http://example.com/x", nil)
 
 	const n = 64

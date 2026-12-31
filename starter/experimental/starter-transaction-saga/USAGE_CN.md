@@ -216,7 +216,7 @@ spring.observability.trace.sampler-ratio=1.0
 **预期输出**（故障演练 —— `place(ctx, "order-1")`，NotifyUser 失败）：
 
 ```
-... saga coordinator created metrics=true
+... create saga coordinator success
 ... inventory: deducted 2 for order-1
 ... payment: charged 50 for order-1
 ... payment: refunded pay:order-1        # 补偿按步骤逆序执行
@@ -246,7 +246,7 @@ gs.Run()
   ├─ bean 装配: Store 注入协调器；StepRegistry + Store + Coordinator 注入恢复 Runner
   ├─ Rooter/bean 构造: 你的代码在此调用 reg.Register(...) —— 这就是注册必须
   │   在装配期而非 Runner 里做的原因
-  ├─ 日志: "saga coordinator created metrics=<v>"
+  ├─ 日志: "create saga coordinator success"
   ├─ Runner 执行（除非持久化 Store 里留有 StatusRunning 快照，恢复 Runner 首跑
   │   是 no-op）—— 绝不令启动失败
   └─ SIGTERM: 标准容器停机；无 saga 专属 drain
@@ -348,7 +348,7 @@ res, err := svc.place(ctx, "order-1")
 - Trace（需 starter-otel）：每相位一个 span，`saga.action <step>` / `saga.compensate
   <step>`，属性 `saga.id`、`saga.step`、`saga.phase`；失败以 error 状态记录。按服务名查
   Jaeger；被补偿的 saga 呈现为 action span 失败 + 其下的 compensate span。
-- 日志：tag `AppDef`；`saga coordinator created metrics=…` 与 `saga recovery: …` 系列。
+- 日志：tag `AppDef`；`create saga coordinator success` 与 `saga recovery: …` 系列。
 - 无 metrics、无健康指标（见 §6）。
 
 ---

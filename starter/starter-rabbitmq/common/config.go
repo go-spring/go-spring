@@ -18,6 +18,19 @@
 // property name: the outbound (publisher) and inbound (consumer) sides never
 // share a bean, but they dial over these same keys.
 
+// Package common holds what the rabbitmq producer and consumer packages share.
+// [ConnConfig] is the connection block both direction configs embed by
+// property name (backend, url, vhost, heartbeat, tls, ping, health; there is
+// no ping-timeout because the SDK channel open takes no context), so an entry
+// keeps its keys when it switches to backend=rabbitmq; the two sides never
+// share a bean. [Dial] opens the *amqp.Connection, with TLS when the URL is
+// amqps://, and bridges its close and blocked events into the log and the
+// connection-state counter; [Probe] and [Ping] are the opt-in startup channel
+// open and the runtime health round trip. [HeaderMsgKey] is the reserved
+// header the envelope key travels in. [System], [AccessTag] and [ServiceLabel]
+// fix the identity every operation declares. The package declares no init and
+// registers no bean; the Driver interface and the direction beans, with their
+// AMQP conversions, live in producer and consumer.
 package common
 
 import (

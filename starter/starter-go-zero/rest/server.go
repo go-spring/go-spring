@@ -89,9 +89,13 @@ func NewServerStarter(name string, instance *Instance) *ServerStarter {
 }
 
 // Run serves once Go-Spring signals readiness. rest.Server.Start blocks until
-// the listener is closed, so it runs in a goroutine while Run parks on the done
-// channel. go-zero binds the listener inside Start and panics on a bind
-// failure; that is the native behaviour and it is left as is.
+// the listener is closed, so it runs in a goroutine while Run parks until Start
+// returns or Stop is called. go-zero binds the listener inside Start, so the
+// address is not probed at construction: one it cannot listen on panics out of
+// Start, and the panic escapes Run, because Go-Spring's recover only wraps Run
+// and not the goroutine. The process exits with the panic instead of following
+// Go-Spring's shutdown path; that is the native behaviour and it is left as
+// is.
 func (s *ServerStarter) Run(ctx context.Context, sig gs.ReadySignal) error {
 	<-sig.TriggerAndWait()
 	log.Info(ctx, serverTag, "go-zero rest server starting",

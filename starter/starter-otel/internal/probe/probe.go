@@ -24,6 +24,7 @@
 package probe
 
 import (
+	"context"
 	"net"
 	"strings"
 	"sync"
@@ -39,7 +40,7 @@ import (
 // "something is listening", but it catches the common misconfigurations
 // (wrong host/port, collector not running, typo) that would otherwise surface
 // only as silently dropped telemetry.
-func WarnOnce(kind, endpoint string, timeout time.Duration) {
+func WarnOnce(ctx context.Context, kind, endpoint string, timeout time.Duration) {
 	if endpoint == "" {
 		return
 	}
@@ -58,7 +59,7 @@ func WarnOnce(kind, endpoint string, timeout time.Duration) {
 		_ = conn.Close()
 		return
 	}
-	log.Warn(log.RootFields(), log.TagAppDef, "OTLP endpoint is not reachable - telemetry will be silently dropped until it comes up; check spring.observability.<kind>.endpoint",
+	log.Warn(ctx, log.TagAppDef, "OTLP endpoint is not reachable - telemetry will be silently dropped until it comes up; check spring.observability.<kind>.endpoint",
 		log.String("kind", kind), log.String("endpoint", endpoint), log.Err(err))
 }
 

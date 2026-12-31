@@ -56,7 +56,7 @@ func crashMidTransaction(t *testing.T, db *gorm.DB) string {
 	assert.Error(t, err).Nil()
 	sqlDB, _ := pluginDB.DB()
 	sqlDB.SetMaxOpenConns(1)
-	err = pluginDB.Use(NewPlugin("acct", coord, &at.MemoryGlobalLock{}))
+	err = pluginDB.Use(NewPlugin("acct", coord))
 	assert.Error(t, err).Nil()
 
 	gctx, xid := coord.Begin(context.Background())
@@ -153,7 +153,7 @@ func TestATRecovery_RunnerScansEnrolledDatabases(t *testing.T) {
 
 func TestATRecovery_PluginEnrollsItsDatabase(t *testing.T) {
 	coord := at.NewCoordinator()
-	newTestDB(t, coord, &at.MemoryGlobalLock{})
+	newTestDB(t, coord)
 
 	enrolled := coord.Enrolled()
 	if len(enrolled) != 1 || enrolled[0].ID() != "acct" {

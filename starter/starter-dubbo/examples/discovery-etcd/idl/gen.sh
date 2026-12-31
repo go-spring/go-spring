@@ -1,23 +1,22 @@
 #!/usr/bin/env bash
 #
-# Regenerates greet.pb.go and greet.triple.go under idl/ from the protobuf
-# IDL. Run this after editing greet.proto. Requires:
+# Regenerates proto/greet.pb.go (messages) and proto/greet.triple.go (Triple
+# stubs) from greet.proto. Run this after editing greet.proto. Requires:
 #
-#   go install google.golang.org/protobuf/cmd/protoc-gen-go@latest
-#   go install github.com/dubbogo/protoc-gen-go-triple/v3@latest
+#   protoc                  https://github.com/protocolbuffers/protobuf/releases
+#   protoc-gen-go           go install google.golang.org/protobuf/cmd/protoc-gen-go@latest
+#   protoc-gen-go-triple    go install github.com/dubbogo/protoc-gen-go-triple/v3@latest
 #
-# The generated Triple stubs speak the Triple protocol (protobuf-over-HTTP/2,
-# gRPC-wire-compatible); the transport is fixed at generation time.
-#
-# NOTE: on a go1.26 toolchain whose runtime.Version() carries an experiment
-# suffix (e.g. go1.26.1-X:jsonv2), protoc-gen-go-triple v3.0.3 panics parsing
-# the version. Rebuild it from source with the version string truncated to its
-# numeric part.
+# protoc-gen-go-triple resolves the Go module it writes into, so protoc must
+# run from inside the example module (not from idl/); paths=source_relative
+# keeps the output next to the proto under idl/proto. GOWORK=off stops the
+# repo go.work (which does not list these modules) from leaking into the
+# plugin's module lookup.
 #
 set -euo pipefail
-cd "$(dirname "${BASH_SOURCE[0]}")"
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
-GOWORK=off protoc --proto_path=. \
-  --go_out=paths=source_relative:. \
-  --go-triple_out=paths=source_relative:. \
-  greet.proto
+GOWORK=off protoc -I idl \
+    --go_out=idl/proto --go_opt=paths=source_relative \
+    --go-triple_out=idl/proto \
+    idl/greet.proto

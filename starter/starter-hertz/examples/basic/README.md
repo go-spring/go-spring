@@ -8,7 +8,7 @@ no TLS.
 
 ## Features
 
-- One server entry, `spring.hertz.api`, listening on :8003
+- One server entry, `spring.hertz.api`, listening on `127.0.0.1:8003`
 - One `Server` bean named `api`, after the entry; an entry without a bean of its own fails to build
 - The bean mounts `/ping` (plain text) and `/echo/:name` (JSON) on `Instance.Hertz`
 
@@ -17,7 +17,7 @@ no TLS.
 `conf/app.properties`:
 
 ```properties
-spring.hertz.api.addr=:8003
+spring.hertz.api.addr=127.0.0.1:8003
 ```
 
 ## Manual Testing

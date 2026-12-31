@@ -63,6 +63,12 @@ gs.Provide(&accountTCC{}).As[rm.TwoPhaseInterface]()
 Every other seata-go setting (RM reporting, undo serialization, XA, getty
 sessions) stays at seata-go's own default.
 
+No TLS key exists. `github.com/seata/seata-go` v1.2.0 builds its getty TCP client in
+`pkg/remoting/getty/rpc_client.go` with a fixed option list (server address, connection
+number, reconnect interval, task pool) and its remoting `Config` has no TLS field, so the
+TC connection is plain TCP and the starter has nothing to expose. `tc-address` is the only
+key that reaches the connection.
+
 ## AT mode
 
 AT intercepts SQL in the driver, so the datasource must be opened on Seata's

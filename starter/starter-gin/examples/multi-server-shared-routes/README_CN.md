@@ -15,7 +15,7 @@
 
 ## 功能
 
-- **多实例**：`spring.gin.api` 在 :8001，`spring.gin.admin` 在 :8002，每个条目一个 `gs.Server` bean，
+- **多实例**：`spring.gin.api` 在 `127.0.0.1:8001`，`spring.gin.admin` 在 `127.0.0.1:8002`，每个条目一个 `gs.Server` bean，
   以条目名命名
 - **一个 server 类型、两个 bean**：`api` 与 `admin` 都是 `appServer{}`；bean 必须与条目同名，所以共享
   装配就是同一个类型按条目各注册一次

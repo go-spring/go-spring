@@ -50,7 +50,7 @@ func TestNewDBAssemblesWithoutProbe(t *testing.T) {
 	spec.Dialector = fakeDialector{failPing: true}
 	db, err := NewDB(context.Background(), spec, testCenter(t), false)
 	assert.Error(t, err).Nil("new db")
-	defer func() { _ = db.Destroy() }()
+	defer func() { _ = db.Close() }()
 
 	if err := Ping(context.Background(), db.DB); err == nil {
 		t.Fatal("expected the fake backend's ping to fail")
@@ -62,7 +62,7 @@ func TestNewDBAssemblesWithoutProbe(t *testing.T) {
 func TestNewDBProbePasses(t *testing.T) {
 	db, err := NewDB(context.Background(), specFor(), testCenter(t), true)
 	assert.Error(t, err).Nil("new db with ping")
-	defer func() { _ = db.Destroy() }()
+	defer func() { _ = db.Close() }()
 
 	if db == nil {
 		t.Fatal("a healthy probe must still return the client")
@@ -78,7 +78,7 @@ func TestNewDBReleasesClosersOnOpenFailure(t *testing.T) {
 
 	db, err := NewDB(context.Background(), spec, testCenter(t), false)
 	if err == nil {
-		_ = db.Destroy()
+		_ = db.Close()
 		t.Fatal("an initialize failure must fail the assembly")
 	}
 	if db != nil {
@@ -98,7 +98,7 @@ func TestNewDBProbeFailureAbandonsClient(t *testing.T) {
 	spec.Dialector = fakeDialector{failPing: true}
 	db, err := NewDB(context.Background(), spec, testCenter(t), true)
 	if err == nil {
-		_ = db.Destroy()
+		_ = db.Close()
 		t.Fatal("a failed startup probe must fail the assembly")
 	}
 	if db != nil {

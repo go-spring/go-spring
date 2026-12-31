@@ -13,6 +13,28 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+
+// Package StarterOAuth2AuthorizationServer turns the application into an
+// OAuth2 authorization server. It activates only when
+// spring.security.oauth2.authorizationserver.enabled=true and opens no
+// listener: the application injects *AuthServer and mounts [AuthServer.Handler]
+// on the HTTP server it already runs, commonly under an /oauth2 prefix via
+// http.StripPrefix. Importing the package without enabling it is inert.
+//
+// [AuthServer.Handler] serves /.well-known/oauth-authorization-server,
+// /authorize, /token, /jwks, /introspect and /revoke under [Config]. The
+// `issuer` is both the "iss" claim and the metadata base URL; empty omits the
+// claim and disables the metadata endpoint. The token lifetimes are
+// `access-token-ttl`, `refresh-token-ttl` and `code-ttl`, and exactly one of
+// `secret`, `private-key` or `private-key-file` signs the tokens; zero or
+// several fail at startup. Tokens issued here verify against a resource server
+// sharing the same key material or discovering /jwks.
+//
+// The extension seams are container beans. [ClientRegistry] (default
+// [ConfigClientRegistry] over the `clients` table) and [AuthorizationStore]
+// (default in-memory [MemoryStore]) are displaced by providing your own bean;
+// [ResourceOwnerAuthenticator] and [TokenCustomizer] are nullable-injected.
+// Without an authenticator, /authorize answers 503.
 package StarterOAuth2AuthorizationServer
 
 import (

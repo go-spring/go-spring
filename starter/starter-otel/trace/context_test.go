@@ -162,11 +162,11 @@ func (e *captureExporter) collected() []sdktrace.ReadOnlySpan {
 func TestNewTracerProviderWiresSpanAttributes(t *testing.T) {
 	const name = "test-capture"
 	exp := &captureExporter{}
-	RegisterSpanExporter(name, func(TraceConfig) (sdktrace.SpanExporter, error) {
+	RegisterSpanExporter(name, func(_ context.Context, _ TraceConfig) (sdktrace.SpanExporter, error) {
 		return exp, nil
 	})
 
-	tp, err := NewTracerProvider(
+	tp, err := NewTracerProvider(context.Background(),
 		TraceConfig{Exporter: name, SamplerRatio: 1.0},
 		mustResource(t),
 	)

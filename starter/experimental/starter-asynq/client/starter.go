@@ -17,6 +17,23 @@
 // starter.go is the outbound starter's entry point: the component declaration
 // and one producer Client bean per ${spring.asynq.client.<name>} entry.
 
+// Package StarterAsynqClient registers Asynq producers: one [Client] bean per
+// entry under spring.asynq.client.<name>, built through a [Driver] bean and
+// torn down by [Client.Close]. Blank-importing the package declares the
+// "asynq-client" component, registers the bundled [DefaultDriver] and binds
+// [Config] for every entry.
+//
+// A [Client] embeds *asynq.Client, so every enqueue method is promoted, but
+// only [Client.Enqueue] is governed: it runs under the outbound executor built
+// at construction, with the static timeout/retry baseline embedded in [Config]
+// as its floor. A call through any other promoted method bypasses rate
+// limiting, breaking and retries. The Redis connection comes from the embedded
+// common.ConnConfig keys (addr, username, password, db, tls). The entry's
+// `driver` key names the [Driver] bean, the family-level
+// `spring.asynq.client.default-driver` supplies its default, and an empty value
+// selects the single Driver bean in the container. With `health` on (the
+// default) each instance also contributes a health.Indicator that sends
+// Redis's own PING.
 package StarterAsynqClient
 
 import (
@@ -64,7 +81,7 @@ func init() {
 				gs.IndexArg(2, gs.TagArg(c.Driver)),
 				// The runtime is the family's sole injection point: it hands
 				// out the resilience/fault/loadbalance authorities.
-			).Name(name).Destroy((*Client).Destroy)
+			).Name(name).Destroy((*Client).Close)
 
 			// Health indicator sends Redis's own PING, unless disabled.
 			if c.Health {

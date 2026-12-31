@@ -148,7 +148,7 @@ import starter-tdengine
               → 每个 <name> 条目一份 Config
               ├─ Provide(newClient, IndexArg(1, ValueArg(c)),
               │         IndexArg(2, TagArg(c.Driver))).Name(<name>)
-              │       .Destroy((*Client).Destroy).Caller(1)
+              │       .Destroy((*Client).Close).Caller(1)
               └─ Provide health.Indicator，命名 "tdengine:<name>"，导出为
                   health.Indicator（除实例 health=false 外均注册）
 
@@ -171,9 +171,9 @@ gs.Run()
   │       client 返回时即已完整。resilience manager 必填——容器始终提供，
   │       不存在 unmanaged/仅观测的兜底
   │     → 仅 ping=true：fail-fast 探测 HealthCheck(ctx, cl)——一次 PingContext，10s
-  │       上限，在装配完成之后跑；失败则 Destroy 半成品 client，启动失败
+  │       上限，在装配完成之后跑；失败则 Close 半成品 client，启动失败
   ├─ readiness：指示器对每实例跑 HealthCheck（即 db.PingContext）
-  └─ SIGTERM → PreStop（pool observer）：注销池指标；Destroy：exec.Close → db.Close
+  └─ SIGTERM → PreStop（pool observer）：注销池指标；Close：exec.Close → db.Close
 ```
 
 DSN 写错、凭据不对或 server 低于驱动下限都会导致启动失败——进程不会带着死的
@@ -266,7 +266,7 @@ client（上面的 `a` 与 `b`）即使 DSN 不同也共享一个桶；多端点
 |-----|------|--------|-------------|----------|
 | `driver` | string | 空 | 指定装配 client 的 `Driver` bean 名。留空表示容器中唯一的 `Driver` bean——仅当只有内置 `DefaultDriver` 时成立；应用自己注册了 `Driver` 后留空即歧义报错，须写明用哪个 bean。 | 拼错 → 启动失败。 |
 | `spring.tdengine.default-driver` | string | 空 | 族级键，与条目并列（实例不能叫 `default-driver`）：所有自身 `driver` 留空的条目都经它指定的 Driver bean 构建。在公司基线里写一次，不用逐条目写；条目自己的 `driver` 可覆盖。 | 拼错 → 第一个继承它的条目启动失败。该键下写成 map → 启动报错。 |
-| `dsn` | string | — | **必填**（expr `$ != ''` [config.go:41]）。驱动统一 DSN `[user[:password]@]ws(host:port)/[dbname][?params]`。也是 resilience service label（§2.3）与启动错误信息的来源。TLS 在这里表达（`wss(...)`、证书参数）——没有 `tls.*` 块。 | 空 → 绑定启动报错。地址/凭据错 → 首次使用时（`ping=true` 时为 fail-fast ping）报 "failed to reach tdengine at <addr>"。 |
+| `dsn` | string | — | **必填**（expr `$ != ''` [config.go:41]）。驱动统一 DSN `[user[:password]@]ws(host:port)/[dbname][?params]`。也是 resilience service label（§2.3）与启动错误信息的来源。TLS 在这里表达：`wss(...)` scheme 加 DSN 参数 `skipVerify=true`；驱动（`ws/unified/dsn.go`）没有证书参数，所以没有 `tls.*` 块。 | 空 → 绑定启动报错。地址/凭据错 → 首次使用时（`ping=true` 时为 fail-fast ping）报 "failed to reach tdengine at <addr>"。 |
 | `pool.max-active` | int | 10 | 内嵌池的 `db.SetMaxOpenConns`（0 = 不限）。即共享的 `connpool.Settings` 块，翻译到 database/sql 上。 | 过小 → 语句排队等连接。 |
 | `pool.max-idle` | int | 5 | `db.SetMaxIdleConns`。⚠ 应 ≤ max-active（database/sql 会静默封顶，但超出即是配置坏味道）。 | 大于 open conns → 被钳制，idle 抖动。 |
 | `pool.max-lifetime` | duration | 2m | `db.SetConnMaxLifetime`：连接的总寿命。家族默认值；这里没有 discovery 需要跟随，调大也安全。 | — |

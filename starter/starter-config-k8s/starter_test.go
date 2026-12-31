@@ -146,7 +146,7 @@ func TestHotReloadTriggersRefresh(t *testing.T) {
 
 	fired := make(chan struct{}, 8)
 	c := newK8sCtrl()
-	c.onTrigger = func() { fired <- struct{}{} }
+	c.refreshFn = func(context.Context) error { fired <- struct{}{}; return nil }
 
 	_, err = c.loadFromClient(context.Background(), client, cs, false)
 	assert.Error(t, err).Nil()

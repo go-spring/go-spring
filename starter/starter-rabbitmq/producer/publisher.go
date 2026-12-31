@@ -63,9 +63,9 @@ type Publisher struct {
 	publish messaging.PublishFunc
 }
 
-// newPublisher assembles one outbound instance: the connection (via the
+// NewPublisher assembles one outbound instance: the connection (via the
 // optional Driver bean), then the opt-in startup probe over it.
-func newPublisher(ctx context.Context, name string, c PublisherConfig, d Driver, runtime *outbound.Runtime) (*Publisher, error) {
+func NewPublisher(ctx context.Context, name string, c PublisherConfig, d Driver, runtime *outbound.Runtime) (*Publisher, error) {
 	conn, err := d.CreateConn(ctx, name, c, runtime)
 	if err != nil {
 		return nil, err
@@ -273,8 +273,7 @@ type governedPublisher struct {
 	service string
 }
 
-// newGovernedPublisher builds the governed head over next. exec may be nil (a
-// bare Publisher in tests): chain.Run then invokes the publish directly.
+// newGovernedPublisher builds the governed head over next.
 func newGovernedPublisher(next InnerPublisher, exec chain.Executor, prop traffic.Propagator, service string) *governedPublisher {
 	return &governedPublisher{next: next, exec: exec, prop: prop, service: service}
 }
@@ -283,9 +282,7 @@ func newGovernedPublisher(next InnerPublisher, exec chain.Executor, prop traffic
 // owns.
 func (g *governedPublisher) Release() error {
 	err := g.next.Release()
-	if g.exec != nil {
-		_ = g.exec.Close()
-	}
+	_ = g.exec.Close()
 	return err
 }
 

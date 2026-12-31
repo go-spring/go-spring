@@ -17,7 +17,7 @@
 // client.go is the "resource entity" concept of this starter: the Client
 // wrapper TDengine connections are injected as — a *sql.DB pool whose
 // connections route statements through the applied executor — plus its lifecycle
-// (Destroy) and the service label. The guard lives on the connections the pool
+// (Close) and the service label. The guard lives on the connections the pool
 // hands out (installed by the guarded connector), not on this type, so the raw
 // *sql.DB is embedded and its whole method set is promoted unchanged.
 
@@ -124,10 +124,10 @@ func NewClient(connector driver.Connector, c Config, runtime *outbound.Runtime) 
 	return cl
 }
 
-// Destroy is the gs destroy method: it closes the resilience executor and the
+// Close is the gs destroy method: it closes the resilience executor and the
 // connection pool. The executor is always present — [NewClient] installs one
 // unconditionally — and its Close is best-effort; the pool's error is returned.
-func (o *Client) Destroy() error {
+func (o *Client) Close() error {
 	_ = o.slot.chain.Release()
 	return o.DB.Close()
 }

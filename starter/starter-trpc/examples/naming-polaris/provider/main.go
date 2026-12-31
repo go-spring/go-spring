@@ -31,7 +31,7 @@ import (
 	"go-spring.org/cloud/smoke"
 	"go-spring.org/spring/gs"
 	StarterTRPC "go-spring.org/starter-trpc"
-	greetpb "go-spring.org/starter-trpc/examples/naming-polaris/idl"
+	greetpb "go-spring.org/starter-trpc/examples/naming-polaris/idl/proto"
 	_ "trpc.group/trpc-go/trpc-naming-polarismesh"
 )
 

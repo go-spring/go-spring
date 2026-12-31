@@ -20,8 +20,8 @@ import (
 	"go-spring.org/cloud/governance/dataplane/outbound"
 	"go-spring.org/cloud/governance/dataplane/outbound/chain"
 	"go-spring.org/cloud/governance/dataplane/outbound/loadbalance"
-	gormobserve "go-spring.org/starter-gorm/observe"
-	gormresilience "go-spring.org/starter-gorm/resilience"
+	"go-spring.org/starter-gorm/observe"
+	"go-spring.org/starter-gorm/resilience"
 	"go-spring.org/stdlib/errutil"
 	"gorm.io/gorm"
 )
@@ -75,7 +75,7 @@ func open(spec Spec, runtime *outbound.Runtime) (*DB, error) {
 	}
 	// The seed pool is the one gorm opened. It backs every call that runs
 	// outside a governed round and doubles as the reporting handle for
-	// db.DB(); the router owns it from here on (Destroy closes it).
+	// db.DB(); the router owns it from here on (Close closes it).
 	sqlDB, err := db.DB()
 	if err != nil {
 		_ = closeSQL(db)
@@ -88,14 +88,6 @@ func open(spec Spec, runtime *outbound.Runtime) (*DB, error) {
 		serviceLabel: spec.Service,
 		closers:      spec.Closers,
 	}
-	// Spec.Picker is a typed pointer so a dialect can leave it nil for a
-	// fixed address; the runtime takes an interface, where a typed nil is NOT
-	// nil and would wrap an unarmed chain that panics on the first pick.
-	// Normalise here, at the boundary.
-	var picker loadbalance.Picker
-	if spec.Picker != nil {
-		picker = spec.Picker
-	}
 	// Error cleanup: once the router exists it owns the seed pool, so a later
 	// failure must close through it rather than through closeSQL.
 	cleanup := func() {
@@ -105,8 +97,10 @@ func open(spec Spec, runtime *outbound.Runtime) (*DB, error) {
 		}
 		_ = closeSQL(db)
 	}
-	if spec.OpenEndpoint != nil {
-		o.router = newEndpointPool(o.serviceLabel, spec.SeedAddr, sqlDB, spec.OpenEndpoint, picker, spec.Resolver, spec.Pool)
+	var picker loadbalance.Picker
+	if d := spec.Discovery; d != nil {
+		picker = d.Picker
+		o.router = newEndpointPool(o.serviceLabel, d.SeedAddr, sqlDB, d.OpenEndpoint, d.Picker, d.Resolver, spec.Pool)
 		// gorm copies ConnPool into Statement.ConnPool at Open and clauses clone
 		// from it, so BOTH handles must point at the router or callbacks and
 		// transactions would keep using the seed pool.
@@ -122,7 +116,7 @@ func open(spec Spec, runtime *outbound.Runtime) (*DB, error) {
 	// opFor supplies each call's identity to the resilience callbacks below: the
 	// plugin's builder, wired here so the plugin (which knows the dialect's SQL
 	// and the operation kind) and the executor meet at the wrap point.
-	plugin := gormobserve.NewPlugin(o.engine, runtime.Traffic)
+	plugin := observe.NewPlugin(o.engine, runtime.Traffic)
 	if err := o.DB.Use(plugin); err != nil {
 		cleanup()
 		return nil, errutil.Explain(err, "gorm observe")
@@ -136,26 +130,26 @@ func open(spec Spec, runtime *outbound.Runtime) (*DB, error) {
 	// manager resolves the backing executor lazily, on each Execute, so this call
 	// order relative to the runtime's wiring is irrelevant, and the fault
 	// injector is nil-safe (a transparent pass-through with no injector).
-	cbOpts := []gormresilience.Option{gormresilience.NoRetryWhen(spec.NoRetryWhen)}
+	cbOpts := []resilience.Option{resilience.NoRetryWhen(spec.NoRetryWhen)}
 	o.exec = runtime.ExecutorFor(o.engine, o.serviceLabel, picker, spec.TimeoutRetry)
-	if o.router != nil {
+	if spec.Discovery != nil {
 		// A statement inside a transaction runs on the tx's bound connection, so
 		// it must not be picked for: this executor is the same protection stack
 		// WITHOUT addressing. The callbacks also mark in-tx statements NoRetry.
 		o.txExec = runtime.ExecutorFor(o.engine, o.serviceLabel, nil, spec.TimeoutRetry)
-		cbOpts = append(cbOpts, gormresilience.WithTransactionExecutor(o.txExec))
+		cbOpts = append(cbOpts, resilience.WithTransactionExecutor(o.txExec))
 	}
-	if err := gormresilience.ApplyCallbacks(o.DB, o.exec, o.serviceLabel, opFor, cbOpts...); err != nil {
+	if err := resilience.ApplyCallbacks(o.DB, o.exec, o.serviceLabel, opFor, cbOpts...); err != nil {
 		cleanup()
 		return nil, errutil.Explain(err, "gorm resilience")
 	}
 	return o, nil
 }
 
-// Destroy is the gs destroy method: closes the resilience executor,
+// Close is the gs destroy method: closes the resilience executor,
 // runs the driver-registered teardown closers (deregistering TLS configs),
 // then closes the underlying connection pool.
-func (o *DB) Destroy() error {
+func (o *DB) Close() error {
 	_ = o.exec.Close()
 	if o.txExec != nil {
 		_ = o.txExec.Close()

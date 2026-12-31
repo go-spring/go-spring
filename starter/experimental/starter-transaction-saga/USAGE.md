@@ -221,7 +221,7 @@ spring.observability.trace.sampler-ratio=1.0
 **Expected output** (failure drill — `place(ctx, "order-1")` with the failing NotifyUser):
 
 ```
-... saga coordinator created metrics=true
+... create saga coordinator success
 ... inventory: deducted 2 for order-1
 ... payment: charged 50 for order-1
 ... payment: refunded pay:order-1        # compensation runs in REVERSE step order
@@ -252,7 +252,7 @@ gs.Run()
   │   Coordinator autowired into the recovery Runner
   ├─ Rooter/bean construction: YOUR code calls reg.Register(...) here — this is
   │   why registration must happen at wiring time, not from a Runner
-  ├─ log: "saga coordinator created metrics=<v>"
+  ├─ log: "create saga coordinator success"
   ├─ Runners execute (recovery Runner first-run is a no-op unless a durable Store
   │   holds StatusRunning snapshots) — never fails startup
   └─ on SIGTERM: standard container shutdown; no saga-specific drain
@@ -357,7 +357,7 @@ Give ChargePayment no `Compensate` and let NotifyUser fail: the coordinator reco
   attributes `saga.id`, `saga.step`, `saga.phase`; failures recorded with error status. Jaeger
   query by service name; a compensated saga shows the action span failed plus the compensate
   spans beneath it.
-- Logs: tag `AppDef`; lines `saga coordinator created metrics=…` and the `saga recovery: …` family.
+- Logs: tag `AppDef`; lines `create saga coordinator success` and the `saga recovery: …` family.
 - No metrics, no health indicator (see §6).
 
 ---

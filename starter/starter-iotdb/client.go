@@ -200,9 +200,9 @@ func (o *Client) Query(ctx context.Context, sql string, fn func(*Rows) error) er
 	return fn(rows)
 }
 
-// Destroy releases the governance executor and closes the pool. It is the gs
+// Close releases the governance executor and closes the pool. It is the gs
 // destroy method.
-func (o *Client) Destroy() error {
+func (o *Client) Close() error {
 	err := o.chain.Release()
 	o.pool.close()
 	return err

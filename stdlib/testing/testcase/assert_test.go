@@ -29,6 +29,8 @@ import (
 	"go-spring.org/stdlib/testing/require"
 )
 
+type flag bool
+
 func TestToJSONString(t *testing.T) {
 	// Test basic types
 	assert.String(t, internal.ToJSONString(42)).Equal("42")
@@ -212,15 +214,20 @@ func TestThat_True(t *testing.T) {
 	assert.String(t, m.String()).Equal(`fatal# Assertion failed: expected value to be true, but it is false
  message: "index is 0"`)
 
+	// Test named bool value
+	m.Reset()
+	assert.That(m, flag(true)).True()
+	assert.String(t, m.String()).Equal("")
+
 	// Test non-boolean value
 	m.Reset()
 	assert.That(m, "not a boolean").True()
-	assert.String(t, m.String()).Equal("error# Assertion failed: expected value to be true, but it is false")
+	assert.String(t, m.String()).Equal("error# Assertion failed: expected value to be a bool, but it is string")
 
 	// Test with nil value
 	m.Reset()
 	assert.That(m, nil).True()
-	assert.String(t, m.String()).Equal("error# Assertion failed: expected value to be true, but it is false")
+	assert.String(t, m.String()).Equal("error# Assertion failed: expected value to be a bool, but it is <nil>")
 }
 
 func TestThat_False(t *testing.T) {
@@ -242,15 +249,20 @@ func TestThat_False(t *testing.T) {
 	assert.String(t, m.String()).Equal(`fatal# Assertion failed: expected value to be false, but it is true
  message: "index is 0"`)
 
-	// Test non-boolean value (should pass as it's not true)
+	// Test named bool value
 	m.Reset()
-	assert.That(m, "not a boolean").False()
+	assert.That(m, flag(false)).False()
 	assert.String(t, m.String()).Equal("")
 
-	// Test with nil value (should pass as it's not true)
+	// Test non-boolean value
+	m.Reset()
+	assert.That(m, "not a boolean").False()
+	assert.String(t, m.String()).Equal("error# Assertion failed: expected value to be a bool, but it is string")
+
+	// Test with nil value
 	m.Reset()
 	assert.That(m, nil).False()
-	assert.String(t, m.String()).Equal("")
+	assert.String(t, m.String()).Equal("error# Assertion failed: expected value to be a bool, but it is <nil>")
 }
 
 func TestThat_Nil(t *testing.T) {

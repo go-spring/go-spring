@@ -18,6 +18,9 @@ package StarterLockRedis
 
 import (
 	"time"
+
+	"go-spring.org/cloud/lock"
+	"go-spring.org/stdlib/errutil"
 )
 
 // Config configures one Redis-backed [go-spring.org/spring/lock.Locker] instance
@@ -58,4 +61,22 @@ type Config struct {
 	// applications sharing a Redis instance use different prefixes to keep
 	// their key spaces disjoint. Empty means keys are used as-is.
 	KeyPrefix string `value:"${key-prefix:=}"`
+}
+
+// Validate runs at bind time, once per spring.lock.<name> entry.
+func (c Config) Validate() error {
+	// A starter-level renew interval that is not shorter than the lease would
+	// first refresh only after the lease had already expired, so every
+	// acquisition would be unrenewable. Zero means "use the package default
+	// (TTL/3)" and a negative value disables auto-renew, so both are left
+	// alone.
+	//
+	// It validates only this starter's own config. A per-call
+	// lock.WithRenewInterval is the caller's to get right.
+	o := lock.Resolve(lock.DefaultOptions{TTL: c.TTL, RenewInterval: c.RenewInterval})
+	if o.RenewInterval > 0 && o.RenewInterval >= o.TTL {
+		return errutil.Explain(nil,
+			"lock-redis: renew-interval %s must be shorter than ttl %s", o.RenewInterval, o.TTL)
+	}
+	return nil
 }

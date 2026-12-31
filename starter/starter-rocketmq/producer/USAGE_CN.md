@@ -16,10 +16,10 @@
 import _ "go-spring.org/starter-rocketmq/producer"
   └─ gs.Module(OnProperty("spring.messaging.publisher")) 触发
         └─ conf.BindByBackend("${spring.messaging.publisher}", "rocketmq")
-              └─ Provide(newPublisher, IndexArg name/config/driver).Name(name)
+              └─ Provide(NewPublisher, IndexArg name/config/driver).Name(name)
                    .Destroy((*Publisher).Close).As[messaging.Publisher]()
 
-newPublisher
+NewPublisher
   1. 内置 DefaultDriver bean，无条件注册——条目的 `driver` key 按名选它或公司 bean
   2. d.CreateProducer：凭据成对检查、producer 选项、NewProducer、Start
   3. ping=true 时执行 common.Probe：在 ping-timeout 内对 name server 做 TCP
@@ -61,6 +61,10 @@ Close（gs destroy）
 | `ping` | bool | false | 启动 TCP 探针：首个可达 name server 即成功，整个扫描共享一个 `ping-timeout` 预算；失败让启动失败。 |
 | `ping-timeout` | duration | `1500ms` | 启动探针预算。 |
 | `health` | bool | true | 注册 readiness/startup indicator（`rocketmq-producer:<name>`，探针为 `(*Publisher).Ping`）。 |
+
+没有 TLS key。`github.com/apache/rocketmq-client-go/v2` v2.1.2 不支持 TLS：模块里没有引入
+`crypto/tls`，连 name server 和 broker 走的是 `net.Dialer.DialContext` 的裸 TCP 连接
+（`internal/remote/tcp_conn.go`），所以 starter 无从暴露。`access-key`/`secret-key` 是 ACL 凭证，不是传输层安全。
 
 ### 3.2 治理基线
 

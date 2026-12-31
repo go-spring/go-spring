@@ -33,5 +33,5 @@ import (
 func init() {
 	gs.Provide(func() Propagator {
 		return NewDefaultPropagator(DefaultBinding())
-	}).Condition(gs.OnMissingBean[Propagator]())
+	}).Name("traffic.propagator").Condition(gs.OnMissingBean[Propagator]())
 }

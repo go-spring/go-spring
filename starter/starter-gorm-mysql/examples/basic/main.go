@@ -51,10 +51,10 @@ func main() {
 func runTest(ctx context.Context, ts *struct {
 	Service *Service `autowire:""`
 }) {
-	mysqlCRUD(ts.Service.DB)
+	mysqlCRUD(ts.Service.DB.WithContext(ctx))
 }
 
-func mysqlCRUD(db *gormcore.DB) {
+func mysqlCRUD(db *gorm.DB) {
 	var version string
 	if err := db.Raw("SELECT VERSION()").Scan(&version).Error; err != nil {
 		smoke.Fail("query version: %v", err)

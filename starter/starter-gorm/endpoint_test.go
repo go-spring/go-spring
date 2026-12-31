@@ -26,7 +26,6 @@ import (
 
 	"go-spring.org/cloud/discovery"
 	"go-spring.org/cloud/governance/dataplane/outbound/chain"
-	"go-spring.org/cloud/governance/dataplane/outbound/loadbalance"
 	balancer "go-spring.org/cloud/loadbalance"
 	"go-spring.org/stdlib/testing/assert"
 )
@@ -153,11 +152,7 @@ func newTestPool(h *hits, seedAddr string, picker *fakePicker, r *fakeResolver) 
 	if err != nil {
 		panic(err)
 	}
-	var p loadbalance.Picker
-	if picker != nil {
-		p = picker
-	}
-	return newEndpointPool("svc", seedAddr, seed, open, p, r.resolve, PoolConfig{})
+	return newEndpointPool("svc", seedAddr, seed, open, picker, r.resolve, PoolConfig{})
 }
 
 func withRoundPeer(ctx context.Context, addr string) context.Context {
@@ -173,7 +168,7 @@ func TestEndpointPoolRoutesToRoundPeer(t *testing.T) {
 	h := newHits()
 	r := &fakeResolver{}
 	r.set("seed:1", "peer:2")
-	p := newTestPool(h, "seed:1", nil, r)
+	p := newTestPool(h, "seed:1", &fakePicker{}, r)
 
 	_, err := p.ExecContext(withRoundPeer(context.Background(), "peer:2"), "select 1")
 	assert.Error(t, err).Nil()
@@ -189,7 +184,7 @@ func TestEndpointPoolSeedOutsideRound(t *testing.T) {
 	h := newHits()
 	r := &fakeResolver{}
 	r.set("seed:1")
-	p := newTestPool(h, "seed:1", nil, r)
+	p := newTestPool(h, "seed:1", &fakePicker{}, r)
 
 	_, err := p.ExecContext(context.Background(), "select 1")
 	assert.Error(t, err).Nil()
@@ -206,7 +201,7 @@ func TestEndpointPoolSweepClosesDeparted(t *testing.T) {
 	h := newHits()
 	r := &fakeResolver{}
 	r.set("seed:1", "gone:3")
-	p := newTestPool(h, "seed:1", nil, r)
+	p := newTestPool(h, "seed:1", &fakePicker{}, r)
 
 	_, err := p.ExecContext(withRoundPeer(context.Background(), "gone:3"), "select 1")
 	assert.Error(t, err).Nil()

@@ -14,6 +14,27 @@
  * limitations under the License.
  */
 
+// Package StarterTDengine provides a TDengine client on top of the
+// github.com/taosdata/driver-go/v3 taosWS websocket driver, which is pure Go
+// and needs no client library install. Blank-importing this package registers,
+// per entry under the "spring.tdengine" prefix, a *Client bean named after the
+// entry and, unless "health" is false, a health.Indicator bean named
+// "tdengine:<name>".
+//
+// [Config] is the per-entry block: "dsn" in the driver's unified format (kept
+// whole, so the driver's own query parameters pass through), the "pool" block
+// ([connpool.Settings]) mapped onto database/sql, "ping" / "ping-timeout",
+// "health" and the embedded timeout/retry baseline. An entry's "driver" key
+// names the [Driver] bean that assembles the client; the bundled
+// [DefaultDriver] is registered unconditionally, and
+// "spring.tdengine.default-driver" is the family-level default for that key.
+//
+// *Client embeds a *sql.DB, so the whole database/sql method set promotes
+// unchanged. The guard is not on the wrapper: [NewClient] installs a guarded
+// connector on the pool, so every statement on every pooled connection runs
+// through the governance chain, and [Client.SetCallWrapper] reorganizes that
+// chain. TDengine has no transactions, so do not build on BeginTx. Construction
+// requires an *outbound.Runtime.
 package StarterTDengine
 
 import (
@@ -58,7 +79,7 @@ func init() {
 		p = flatten.WithoutMapKeys(p, "spring.tdengine", []string{"default-driver"})
 		return conf.BindEach(p, "${spring.tdengine}", func(name string, c Config) error {
 			// The wrapper bean owns the resilience executor, so the ctor applies it while
-			// building the client (with the injected governance beans) and Destroy tears
+			// building the client (with the injected governance beans) and Close tears
 			// it down. The Driver param (index 3) is selected by the entry's ${driver}
 			// key: unset → the single Driver bean (an error when more than one is
 			// registered — then name the one to use); set → that bean name, and naming a
@@ -69,7 +90,7 @@ func init() {
 				gs.IndexArg(3, gs.TagArg(c.Driver)),
 				// The runtime is the family's sole injection point: it hands
 				// out the resilience/fault/loadbalance authorities.
-			).Name(name).Destroy((*Client).Destroy)
+			).Name(name).Destroy((*Client).Close)
 			// Contribute a health indicator for this instance, injecting the
 			// client just registered above by name. Skipped when c.Health is
 			// false.
@@ -111,9 +132,6 @@ func newClient(cp context.Context, name string, c Config, d Driver, runtime *out
 		log.Error(cp, log.TagAppDef, err, "tdengine create client failed", log.String("dsn_addr", addr))
 		return nil, errutil.Explain(err, "failed to create tdengine client")
 	}
-	if cl == nil {
-		return nil, errutil.Explain(nil, "tdengine driver returned a nil client")
-	}
 	// Fail fast: probe the assembled client with a ping at startup. The probe is
 	// [HealthCheck], the single liveness implementation; it goes straight to the
 	// raw pool on purpose: it is a connectivity check, not business traffic, so
@@ -125,7 +143,7 @@ func newClient(cp context.Context, name string, c Config, d Driver, runtime *out
 		defer cancel()
 		if err = HealthCheck(pctx, cl); err != nil {
 			log.Error(cp, log.TagAppDef, err, "tdengine: startup ping failed", log.String("dsn_addr", addr))
-			_ = cl.Destroy()
+			_ = cl.Close()
 			return nil, errutil.Explain(err, "failed to reach tdengine at %s", addr)
 		}
 	}

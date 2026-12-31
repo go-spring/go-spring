@@ -325,7 +325,7 @@ func (m *Manager) Names() []string
 - **The resolver does no endpoint selection.** `Pick` and the internal mini-RR
   are deleted; selection belongs entirely to `loadbalance.Pool`. The resolver
   (connect time, slow) and the pool (per request, fast) are two selectors for two
-  timescales — connection-pool clients use the former, RPC/httpx use the latter.
+  timescales — connection-pool clients use the former, RPC/http-client use the latter.
   A future infra client that needs weighted reconnects should layer
   `loadbalance` internally; **do not add a policy to the resolver**. (2026-09-04)
 - `Pool` takes a `discovery.Resolver` directly:

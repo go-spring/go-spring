@@ -14,7 +14,7 @@ both routes; the script then requires a zero exit and confirms the listener was 
 
 ## Features
 
-- **Single instance**: `spring.echo.api` on :8002, one `gs.Server` bean named after the entry
+- **Single instance**: `spring.echo.api` on `127.0.0.1:8002`, one `gs.Server` bean named after the entry
 - **`Server`**: the bean mounts a path-parameter route and a query-parameter route with a JSON
   response, plus the application's `X-App` header, on `Instance.Echo`
 - **Bean named after the entry**: `spring.echo.api` is served by the `Server` bean named
@@ -28,7 +28,7 @@ both routes; the script then requires a zero exit and confirms the listener was 
 
 ```properties
 # Start an echo server called api on port 8002.
-spring.echo.api.addr=:8002
+spring.echo.api.addr=127.0.0.1:8002
 ```
 
 ## Manual Testing

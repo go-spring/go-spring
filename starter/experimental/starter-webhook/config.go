@@ -18,6 +18,8 @@ package StarterWebhook
 
 import (
 	"time"
+
+	"go-spring.org/cloud/security"
 )
 
 // Config defines one webhook notifier instance.
@@ -37,4 +39,10 @@ type Config struct {
 
 	// Timeout bounds one POST, e.g., "5s".
 	Timeout time.Duration `value:"${timeout:=5s}"`
+
+	// TLS configures the certificate surface of the POST: a CA bundle
+	// (tls.ca-file) for a receiver with a private certificate, the expected
+	// peer name (tls.server-name) and an insecure escape hatch. Off by default
+	// — the notifier then uses Go's default transport untouched.
+	TLS security.TLSConfig `value:"${tls}"`
 }

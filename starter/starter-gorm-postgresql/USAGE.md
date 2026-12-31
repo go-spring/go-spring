@@ -155,9 +155,9 @@ gs.Run()
   │    -> observe plugin (db.system=postgresql) -> governance: resilience/fault executor callbacks
   │       on resource "gorm:postgresql:<host|service-name>" -> *DB bean
   ├─ if ping: startup probe: gormcore.HealthCheck (bounded by ping-timeout)
-  ├─ Provide *DB .Name(<entry>).Destroy((*DB).Destroy)
+  ├─ Provide *DB .Name(<entry>).Destroy((*DB).Close)
   ├─ health indicator "gorm:postgresql:<name>" exported as health.Indicator
-  └─ DB.Destroy (SIGTERM): executor close -> close every endpoint pool
+  └─ DB.Close (SIGTERM): executor close -> close every endpoint pool
 ```
 
 **One query, layer by layer** (starter-otel imported):
@@ -189,7 +189,7 @@ PostgreSQL-specific keys under `spring.gorm.<name>.*` (the 10 shared `Common` ke
 | `host` | string | — | DSN `host=`. Required **unless** `service-name` is set. ⚠ In discovery mode it is dead (never dialed) but still parsed. | Neither host nor service-name → build error `one of host or service-name must be set`. |
 | `port` | string | `5432` | DSN `port=`. ⚠ Discovery mode: never dialed but must parse as a valid TCP port (`pgx.ParseConfig` runs first). | Non-numeric port fails the build even in discovery mode. |
 | `user` | string | — | DSN `user=`. **Required** (no expr validation). | Auth failure on the first query (or the startup probe with `ping=true`). |
-| `password` | string | — | DSN `password=`. **Required.** Values containing spaces break the space-separated DSN — no quoting/escaping is applied. | Auth failure, or DSN parse error for spaced passwords. |
+| `password` | string | — | DSN `password=`. **Required.** Values with whitespace, quotes or backslashes are quoted and escaped. | Auth failure at first query (or at the startup probe with `ping=true`). |
 | `db` | string | — | DSN `dbname=`. **Required.** | Ping passes; first query fails (`does not exist` / wrong db). |
 | `sslmode` | string | `disable` | DSN `sslmode=` — the primary TLS switch (libpq values: `disable`/`allow`/`prefer`/`require`/`verify-ca`/`verify-full`; semantics per [pgx/libpq](https://www.postgresql.org/docs/current/libpq-connect.html#LIBPQ-CONNECT-SSLMODE)). A `tls.*` block (added 2026-08, symmetric with mysql) injects a `*tls.Config` into the pgx connection; `sslmode` still decides whether TLS negotiates — `tls.enabled=true` with `sslmode=disable` is rejected at startup. | Left at `disable` against a TLS-only server → connection refused; `tls.enabled` + `sslmode=disable` → loud startup error. |
 | `sslrootcert` | string | "" | DSN `sslrootcert=` (PEM CA path). Meaningful for `verify-ca`/`verify-full`. | Unreadable path → pgx connection error at first use. |
@@ -198,7 +198,7 @@ PostgreSQL-specific keys under `spring.gorm.<name>.*` (the 10 shared `Common` ke
 | `connect-timeout` | duration | 0 | DSN `connect_timeout=` in whole **seconds** (rounded **up**: 500ms → 1, 2500ms → 3 — added 2026-08; truncation would turn sub-second into 0 = unbounded). | 0 = no explicit bound (OS default). |
 
 Dialect-specific ⚠ couplings: `sslmode` gates `sslrootcert`/`sslcert`/`sslkey`; `tls.enabled` + `sslmode=disable` → startup error; discovery mode kills
-`host`/`port` dialing but not their parsing; DSN values with spaces are unescapable through these keys.
+`host`/`port` dialing but not their parsing.
 
 Config-audit (value tags in this starter): `host`, `port`, `user`, `password`, `db`, `sslmode`,
 `timezone`, `connect-timeout`, `sslrootcert`, `sslcert`, `sslkey`, `tls.*` — all and only the table above.
@@ -251,7 +251,6 @@ servers with `SELECT inet_server_addr()` in the drill's queries.
 | Server requires TLS, connection refused | `sslmode=disable` default | Set `sslmode=require` (or a verify mode + `sslrootcert`). |
 | `sslcert`/`sslkey` set but connection still plaintext | `sslmode` still `disable` — the keys are dead until the mode demands TLS | Raise `sslmode`. |
 | Starts fine, first query fails `database ... does not exist` | `db` missing/typo — ping doesn't touch the db | Set `db` correctly. |
-| Password with a space breaks startup | Space-separated DSN, no quoting applied | Change the password or raise as a design issue. |
 | Discovery client dials the config `host` | `service-name` unset — plain-DSN path | Set `service-name` (set `discovery` to the backend bean name). |
 | No db.* spans/metrics/access log | starter-otel not imported | Import starter-otel; the observe plugin is always installed, so with providers present every operation declares its identity. |
 | `connect_timeout` seems ignored for sub-second values | Truncated to whole seconds (1500ms → 1) | Use whole-second durations. |
@@ -263,9 +262,10 @@ servers with `SELECT inet_server_addr()` in the drill's queries.
 | Config keys | 12 dialect-specific (+10 shared Common, +1 wrapper `observability`) |
 | Required | 3 (`user`/`password`/`db`) + one of `host`/`service-name` |
 | Quickstart external deps | 1 (PostgreSQL; +Jaeger for traces) |
-| "Watch out" entries | 6 (tls/sslmode conflict guard, sslmode gating, dummy-port parsing, ping doesn't check db, spaced passwords, connect_timeout rounding) |
+| "Watch out" entries | 5 (tls/sslmode conflict guard, sslmode gating, dummy-port parsing, ping doesn't check db, connect_timeout rounding) |
 
 Design suspects: `user`/`password`/`db` lack expr `Require` validation (empty values surface as
-driver errors at ping/first-query); no DSN value escaping for spaced passwords.
-(The mysql/postgres TLS vocabulary mismatch and the sub-second `connect-timeout` truncation
-were fixed 2026-08: a `tls.*` block now exists and sub-second values round up.)
+driver errors at ping/first-query).
+(The mysql/postgres TLS vocabulary mismatch, the sub-second `connect-timeout` truncation
+and unquoted DSN values were fixed later: a `tls.*` block now exists, sub-second values
+round up, and values with whitespace are quoted.)

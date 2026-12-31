@@ -75,9 +75,9 @@ type Consumer struct {
 	stopErr  error
 }
 
-// newConsumer dials one inbound connection via the optional Driver bean and
+// NewConsumer dials one inbound connection via the optional Driver bean and
 // applies the opt-in startup connectivity check.
-func newConsumer(ctx context.Context, name string, c ConsumerConfig, d Driver,
+func NewConsumer(ctx context.Context, name string, c ConsumerConfig, d Driver,
 	handler messaging.Handler, runtime *inbound.Runtime, mw messaging.Middleware) (*Consumer, error) {
 	raw, err := d.CreateConsumerConn(ctx, name, c, runtime)
 	if err != nil {

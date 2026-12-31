@@ -75,14 +75,9 @@ func newConsulLocker(ctx context.Context, c Config) (*consulLocker, error) {
 		return nil, errutil.Explain(err, "lock-consul: create client for %s failed", c.Address)
 	}
 
-	kp := c.KeyPrefix
-	if kp == "" {
-		kp = "lock/"
-	}
-
 	l := &consulLocker{
 		client:           cli,
-		keyPrefix:        kp,
+		keyPrefix:        c.KeyPrefix,
 		ctx:              ctx,
 		monitorRetries:   c.MonitorRetries,
 		monitorRetryTime: c.MonitorRetryTime,

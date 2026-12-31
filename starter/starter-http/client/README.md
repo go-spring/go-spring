@@ -33,8 +33,8 @@ The generated `Client` holds only a `Target`. The starter assembles one
 `http.RoundTripper` per configured target and installs them by replacing
 `httpclt.DoRequest` (the single send seam of `stdlib/httpclt`) with a hook that
 dispatches on the call's `Target`, so generated clients and imperative helpers
-pick it up with zero wiring. The chain is
-by [`starter-http/client/httpx`](httpx) from three composable stdlib
+pick it up with zero wiring. The chain is assembled
+by `NewTransport` (`transport.go`) from three composable stdlib
 abstractions, all behind the single `http.RoundTripper` seam:
 
 * [`discovery`](../../../cloud/discovery) — when a `service-name` is set, a
@@ -118,7 +118,7 @@ The sibling examples demonstrate all four outcomes end to end:
 | `spring.http-client.<name>.addr` | — | Direct `host:port`, dialed when `service-name` is empty. An entry that also sets `service-name` routes through discovery and ignores `addr` (the starter warns); mesh mode reverses it. |
 | `spring.http-client.<name>.service-name` | — | Logical name resolved through discovery — an addressing choice: whenever set (outside mesh mode) it routes the entry, and it is also the governance service label. |
 | `spring.http-client.<name>.discovery` | — | Registered discovery backend name. Required when `service-name` routes (i.e. outside mesh mode). There is no family-wide fallback. |
-| `spring.http-client.<name>.driver` | — | Names the Driver bean to assemble this entry through. Empty means the single `Driver` bean in the container — fine while the bundled `DefaultDriver` (always registered) is the only one; once the application registers its own `Driver`, an empty key is an ambiguity error, so name the bean to use. Embed `DefaultDriver` to add auth/metrics around the assembled transport, or replace it entirely with your own `httpx.NewTransport` call. |
+| `spring.http-client.<name>.driver` | — | Names the Driver bean to assemble this entry through. Empty means the single `Driver` bean in the container — fine while the bundled `DefaultDriver` (always registered) is the only one; once the application registers its own `Driver`, an empty key is an ambiguity error, so name the bean to use. Embed `DefaultDriver` to add auth/metrics around the assembled transport, or replace it entirely with your own `StarterHTTPClient.NewTransport` call. |
 | `spring.http-client.<name>.oauth2` | — | Names an `oauth2.TokenSource` bean (the registration id of a `spring.security.oauth2.client.registration.<id>` entry, exported under that name by `starter-oauth2-client`) whose token every call through this entry carries as a bearer credential; the token layer is the outermost one, so each retry of the transport beneath is a complete, authenticated request. Empty = no credential. |
 | `spring.http-client.<name>.tls.enabled` | `false` | Turns the entry's TLS surface on (see the `tls.*` block: cert-file/key-file/ca-file/server-name/insecure-skip-verify). |
 
@@ -133,12 +133,12 @@ the rule matching that label.
 
 The starter fails fast at wiring time: at least one of `addr` / `service-name`
 must be set (`config.go`), and `discovery` is mandatory when `service-name`
-routes — applied by `starter-http/client/httpx`, which is where mesh mode is
+routes — applied by `NewTransport`, which is where mesh mode is
 consulted.
 
 ## Observability
 
-Observability is built into [`starter-http/client/httpx`](httpx): the base
+Observability is built into the transport `NewTransport` assembles: the base
 transport is [`otelhttp`](https://pkg.go.dev/go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp)-wrapped,
 and an active resilience executor is wrapped with fault + observe (outcome-classified
 metrics). Every outbound request
@@ -172,7 +172,7 @@ tags, no case folding.
   adding another is a pure-config change.
 * **`Target` is a dispatch key, not a route.** A call's `Target` names the entry —
   its `service-name` when set, else its `addr` (the routing identity) — and the
-  dispatch transport looks the assembled transport up by it; `httpx` owns where
+  dispatch transport looks the assembled transport up by it; `NewTransport` owns where
   the request physically goes (a discovered endpoint or the fixed addr), so the
   `Target` never affects addressing beyond selecting the entry.
 * **A refresh reclaims resources.** The transport is an `io.Closer`; the

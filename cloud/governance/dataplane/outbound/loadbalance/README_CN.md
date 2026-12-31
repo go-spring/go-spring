@@ -262,7 +262,7 @@ match:                    # 候选集收窄，发生在策略挑点之前
 `balancer` 键；各链的基础代直接是 round_robin（不走注册表查名，无 error）。
 `Provider` 参数化保留，服务于治理通道递参。
 
-覆盖到的客户端：所有走发现模式的 `loadbalance.Pool` 消费者——`httpx`/`gateway`、gorm
+覆盖到的客户端：所有走发现模式的 `loadbalance.Pool` 消费者——`http-client`/`gateway`、gorm
 四方言、`redigo`、`mongodb`、`grpc`。
 
 > 自查：**这条 client 每次请求/每次建连会重新挑端点吗？** 会 → 它的服务就能配

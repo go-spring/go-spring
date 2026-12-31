@@ -26,7 +26,6 @@ import (
 	"go-spring.org/cloud/governance/dataplane/outbound/resilience"
 	"go-spring.org/cloud/security"
 	"go-spring.org/cloud/traffic"
-	"go-spring.org/log"
 	"go-spring.org/stdlib/errutil"
 	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
 	"golang.org/x/oauth2"
@@ -59,7 +58,7 @@ type Provider struct {
 // configured — and builds the governed endpoint client. runtime is the
 // governance plane the endpoint executor is read from; nil leaves the
 // endpoints unprotected (a standalone call).
-func newProvider(id string, c ProviderConfig, runtime *outbound.Runtime) (*Provider, error) {
+func newProvider(ctx context.Context, id string, c ProviderConfig, runtime *outbound.Runtime) (*Provider, error) {
 	if err := c.Validate(); err != nil {
 		return nil, errutil.Explain(err, "oauth2-client: provider %q", id)
 	}
@@ -97,7 +96,7 @@ func newProvider(id string, c ProviderConfig, runtime *outbound.Runtime) (*Provi
 	}
 	rt := resilience.NewRoundTripper(base, exec, service, prop, nil)
 	p.client = &http.Client{Transport: rt}
-	p.tokenCtx = p.tokenContext(log.RootFields())
+	p.tokenCtx = p.tokenContext(ctx)
 	if closer, ok := rt.(io.Closer); ok {
 		p.closer = closer
 	}
@@ -142,7 +141,8 @@ func (c ProviderConfig) fetchClient() (*http.Client, error) {
 }
 
 // otelTransport returns the base transport for outbound HTTP calls: the
-// default transport with the entry's TLS settings, emitting client spans
+// instance's own clone of the default transport, with the entry's TLS
+// settings, emitting client spans
 // through the OTel globals that starter-otel installs (no-ops without it).
 func otelTransport(tlsConfig security.TLSConfig) (http.RoundTripper, error) {
 	base, err := tlsConfig.BuildClientTransport()
@@ -150,7 +150,9 @@ func otelTransport(tlsConfig security.TLSConfig) (http.RoundTripper, error) {
 		return nil, errutil.Explain(err, "tls")
 	}
 	if base == nil {
-		base = http.DefaultTransport
+		// net/http's default shape, cloned: the provider owns its pool instead
+		// of sharing the process-global transport with everybody else.
+		base = http.DefaultTransport.(*http.Transport).Clone()
 	}
 	return otelhttp.NewTransport(base), nil
 }

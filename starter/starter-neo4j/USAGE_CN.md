@@ -172,7 +172,7 @@ import starter-neo4j
         └─ conf.BindEach("${spring.neo4j}") → 每个 <name> 条目一份 Config
               （前缀即实现名，每个条目都是实例）
               ├─ Provide(newClient).Name(<name>)
-              │    .Destroy((*Client).Destroy).Caller(1)
+              │    .Destroy((*Client).Close).Caller(1)
               └─ Provide health.Indicator，名 "neo4j:<name>"，.As[health.Indicator]()
                  （按名注入 wrapper；探测其持有的裸 driver）
                  [health.go]
@@ -200,12 +200,12 @@ gs.Run()
   │      受 ping-timeout 约束；失败时销毁 client，启动中止
   │      [newClient]
   ├─ readiness：指示器每次探测跑 [HealthCheck]
-  └─ SIGTERM → [Client.Destroy]：exec.Close →
+  └─ SIGTERM → [Client.Close]：exec.Close →
       driver.Close(context.Background())
 ```
 
 没有 `Init` 钩子：`newClient` 返回时 wrapper 已完整——治理在构造期（`NewClient`）内应用，
-不是事后补打。因此探活失败会销毁一个已受治理的 client（`Destroy`），不会泄漏执行器。
+不是事后补打。因此探活失败会销毁一个已受治理的 client（`Close`），不会泄漏执行器。
 ```
 
 **装配扩展点**：client 装配由 `Driver`（接口，`driver.go`）负责。公司/伞包 starter 可把
@@ -222,9 +222,9 @@ gs.Run()
 服务器不可达、TLS 材料坏——启动即失败，进程不会带着一个死 Neo4j 进入
 "服务中"状态。
 
-销毁方法叫 `Destroy` 而非 `Close`：`Client` 不再实现 `neo4j.DriverWithContext`（一律不
-内嵌），gs 生命周期方法因此可以直接用自己的名字；`Destroy` 释放 executor 并关闭裸驱动
-（client.go）。
+销毁方法叫 `Close`，和其它 client starter 用的是同一个词：`Client` 不内嵌
+`neo4j.DriverWithContext`（它是私有的 `raw` 字段），所以 wrapper 自己的 `Close() error`
+不会和驱动的 `Close(ctx)` 撞名；`Close` 释放 executor 并关闭裸驱动（client.go）。
 
 ### 2.2 治理覆盖什么——以及怎么覆盖
 

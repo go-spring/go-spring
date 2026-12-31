@@ -1,3 +1,26 @@
+// Expr.g4 is the source of the generated parser in this directory.
+//
+// expr_base_listener.go, expr_lexer.go, expr_listener.go and expr_parser.go
+// are generated from this grammar by ANTLR 4.13.2 with the Go target. Do not
+// edit them by hand: change the grammar, then generate again. The repository
+// has no script for it, so run the generator by hand. It needs Java 11 or
+// newer.
+//
+//     curl -O https://www.antlr.org/download/antlr-4.13.2-complete.jar
+//
+// Keep the jar out of the repository, and run this in the current directory:
+//
+//     java -jar <jar dir>/antlr-4.13.2-complete.jar -Dlanguage=Go -package expr Expr.g4
+//
+// The generator also writes *.interp and *.tokens files, which are not kept,
+// so delete them. Run goimports -w on the generated files, because it puts all
+// imports in one group. Then build and test this package against the runtime
+// in go.mod.
+//
+// The runtime dependency in log/go.mod is antlr/v4 v4.13.1, one patch release
+// behind the generator, and it is left that way: the generated code is compiled
+// against that runtime and carries no version check of its own, so a call the
+// runtime does not have fails to build instead of failing at run time.
 grammar Expr;
 
 // ----------------------------------

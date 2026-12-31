@@ -41,7 +41,7 @@ func (apiServer) Build(ctx context.Context, name string, config StarterKitex.Con
 `conf/app.properties`：
 
 ```properties
-spring.kitex.addr=127.0.0.1:8894
+spring.kitex.addr=127.0.0.1:8888
 spring.kitex.name=echo-protobuf
 ```
 
@@ -52,7 +52,7 @@ cd starter/starter-kitex/examples/protobuf
 go run . -manual
 ```
 
-server 监听 `:8894`，同时应答 KitexProtobuf 与 gRPC 客户端。
+server 监听 `127.0.0.1:8888`，同时应答 KitexProtobuf 与 gRPC 客户端。
 
 ## 冒烟测试
 

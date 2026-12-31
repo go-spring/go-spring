@@ -126,7 +126,7 @@ Cookie 名称、路径、`Secure`、`SameSite` 以及空闲超时都在构建 `M
 
 ## 测试
 
-* `go test ./...` 只覆盖接线与契约：配置绑定、bean 注册、`Store` 到
+* `go test ./...` 只覆盖接线与契约：配置绑定、bean 注册、store 到
   `session.SessionStore` 的抬升。使用替身实现，不需要 Redis。
 * 真实 Redis 行为——跨副本共享、带前缀的 key 布局与 TTL、id 轮换、空闲过期——
   由自校验的 [`examples/basic/`](examples/basic/) 证明。执行 `examples/basic/check.sh`（docker compose）

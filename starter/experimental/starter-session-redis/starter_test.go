@@ -25,14 +25,14 @@ import (
 )
 
 // TestStoreLiftsToSessionStore pins the contract without a real backend: the
-// exported Store is itself a session.SessionStore, and newStore wraps it with
+// bean type is itself a session.SessionStore, and newStore builds it with
 // session.FromByteStore over the client-backed ByteStore. Construction must not
 // touch the client, so a nil client is enough for this wiring-only assertion.
 func TestStoreLiftsToSessionStore(t *testing.T) {
-	var _ session.SessionStore = (*Store)(nil)
+	var _ session.SessionStore = (*store)(nil)
 
-	store := newStore(Config{KeyPrefix: "unit:"}, nil)
-	if store == nil || store.SessionStore == nil {
+	s := newStore(Config{KeyPrefix: "unit:"}, nil)
+	if s == nil || s.SessionStore == nil {
 		t.Fatal("newStore must lift a non-nil session.SessionStore")
 	}
 }

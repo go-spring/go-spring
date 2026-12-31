@@ -176,9 +176,9 @@ gs.Run()
   │       -> 治理：资源 "gorm:mysql:<addr|service-name>" 的 resilience/fault executor 回调
   │       -> *DB
   ├─ ping 时启动探测：gormcore.HealthCheck（受 ping-timeout 约束）
-  ├─ Provide *DB .Name(<entry>).Destroy((*DB).Destroy)
+  ├─ Provide *DB .Name(<entry>).Destroy((*DB).Close)
   ├─ 健康指示器 "gorm:mysql:<name>" 以 health.Indicator 导出
-  └─ DB.Destroy（SIGTERM）：关 executor -> 注销 TLS -> 关闭所有端点池
+  └─ DB.Close（SIGTERM）：关 executor -> 注销 TLS -> 关闭所有端点池
 ```
 
 **一次查询逐层走读**（引入 starter-otel）：

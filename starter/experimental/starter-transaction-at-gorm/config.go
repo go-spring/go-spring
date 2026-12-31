@@ -16,6 +16,8 @@
 
 package StarterTransactionATGorm
 
+import "time"
+
 // Config binds ${spring.transaction.at}. It configures the AT
 // distributed-transaction beans this starter contributes. The prefix sits under
 // the shared spring.transaction capability namespace (alongside
@@ -32,4 +34,22 @@ type Config struct {
 	// row found at boot is an orphan. Set it to false when the database is shared
 	// with other processes and reconciliation is handled externally.
 	RecoverOnStart bool `value:"${recover-on-start:=true}"`
+
+	// Retry bounds how a branch's second-phase operation (commit or rollback) is
+	// retried when it fails. Both phases are idempotent, so retrying is on by
+	// default; see [RetryConfig].
+	Retry RetryConfig `value:"${retry:=}"`
+}
+
+// RetryConfig is the retry policy for a branch's second-phase operation. The
+// zero value of MaxRetries turns retries off, leaving a single attempt.
+type RetryConfig struct {
+	// MaxRetries is the number of extra attempts after the first failure. It
+	// defaults to 3.
+	MaxRetries int `value:"${max-retries:=3}" expr:"$ >= 0"`
+
+	// Interval is the fixed wait before every retry; it does not grow from one
+	// retry to the next. It defaults to 100ms, so the default policy adds at
+	// most 300ms to a commit or rollback that keeps failing.
+	Interval time.Duration `value:"${interval:=100ms}" expr:"int($) >= 0"`
 }

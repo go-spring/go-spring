@@ -18,7 +18,7 @@
 // statements participate in Seata AT global transactions. Each entry under
 // "spring.transaction.seata.datasource" becomes one *gormcore.DB — the same
 // governed bean starter-gorm-mysql produces (observe plugin, resilience
-// callbacks, health, Destroy) — opened on seata-go's seata-at-mysql driver,
+// callbacks, health, Close) — opened on seata-go's seata-at-mysql driver,
 // which captures before-images, writes undo logs and registers a branch with
 // the TC on local commit whenever the statement's context carries a Seata XID.
 //
@@ -90,7 +90,7 @@ func init() {
 			beanName := "seata." + name
 			r.Provide(func(ctx context.Context, runtime *outbound.Runtime, client *seataclient.Client) (*gormcore.DB, error) {
 				return newDB(ctx, c, runtime, client)
-			}, gs.ContextArg()).Name(beanName).Destroy((*gormcore.DB).Destroy)
+			}, gs.ContextArg()).Name(beanName).Destroy((*gormcore.DB).Close)
 
 			if c.Health {
 				r.Provide(func(w *gormcore.DB) *health.Indicator {

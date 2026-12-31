@@ -28,31 +28,38 @@ import (
 	"go-spring.org/cloud/scheduling"
 	"go-spring.org/cloud/smoke"
 	"go-spring.org/spring/gs"
+
+	// The "locked" job's lock.Locker is the spring.lock.jobs entry declared in
+	// conf/app.properties, wired by the in-process memory backend. In
+	// production starter-lock-redis, -etcd or -consul contribute that bean the
+	// same way for cross-replica de-duplication.
+	_ "go-spring.org/starter-lock-memory"
 )
 
-// Fire counters, incremented by the jobs so the smoke test can assert that each
-// trigger kind actually fired.
-var (
-	tickCount   atomic.Int64 // fixed-rate job
-	delayCount  atomic.Int64 // fixed-delay job
-	lockedCount atomic.Int64 // fixed-rate job guarded by a lock
-	reportCount atomic.Int64 // struct job with dependency injection
-)
+// fires counts what the jobs did, so the smoke test can assert that each
+// trigger kind actually fired. It is a bean: the container builds the jobs, so
+// each job receives it by injection, and the smoke test reads it the same way.
+type fires struct {
+	tick   atomic.Int64 // fixed-rate job
+	delay  atomic.Int64 // fixed-delay job
+	locked atomic.Int64 // fixed-rate job guarded by a lock
+	report atomic.Int64 // struct job with dependency injection
+}
 
-// The no-dependency jobs: each constructor returns a cloud scheduling.Job —
+// The jobs with inline work: each constructor returns a cloud scheduling.Job —
 // the only job type there is. Trivial work is an inline closure; a struct is
 // only worth it when the work carries state or dependencies (see reportWork);
 // passed as a bound method value; the trigger and options are cloud types
 // under their real names.
-func NewTickJob() *scheduling.Job {
+func NewTickJob(f *fires) *scheduling.Job {
 	return scheduling.NewJob("tick", scheduling.FixedRate(200*time.Millisecond),
-		func(context.Context) error { tickCount.Add(1); return nil })
+		func(context.Context) error { f.tick.Add(1); return nil })
 }
 
-func NewDelayJob() *scheduling.Job {
+func NewDelayJob(f *fires) *scheduling.Job {
 	return scheduling.NewJob("delay", scheduling.FixedDelay(200*time.Millisecond),
 		func(context.Context) error {
-			delayCount.Add(1)
+			f.delay.Add(1)
 			time.Sleep(50 * time.Millisecond) // simulate work; fixed-delay never overlaps
 			return nil
 		})
@@ -70,9 +77,9 @@ func NewBeatJob() (*scheduling.Job, error) {
 // The locked job's lock: the WithLock option takes the injected lock.Locker
 // bean directly — no adapter, no extra type to learn — alongside the other
 // job options. The TTL is the lease duration, auto-renewed while held.
-func NewLockedJob(lk lock.Locker) *scheduling.Job {
+func NewLockedJob(lk lock.Locker, f *fires) *scheduling.Job {
 	return scheduling.NewJob("locked", scheduling.FixedRate(200*time.Millisecond),
-		func(context.Context) error { lockedCount.Add(1); return nil },
+		func(context.Context) error { f.locked.Add(1); return nil },
 		scheduling.WithLock(lk, "locked", 5*time.Second))
 }
 
@@ -92,16 +99,17 @@ type ExampleConfig struct {
 // hands the struct's Run method (a bound method value) to scheduling.NewJob.
 type reportWork struct {
 	limit int64
+	fires *fires
 }
 
-func NewReportJob(cfg ExampleConfig) *scheduling.Job {
-	w := &reportWork{limit: cfg.ReportLimit}
+func NewReportJob(cfg ExampleConfig, f *fires) *scheduling.Job {
+	w := &reportWork{limit: cfg.ReportLimit, fires: f}
 	return scheduling.NewJob("report", scheduling.FixedRate(200*time.Millisecond), w.run,
 		scheduling.WithTimeout(100*time.Millisecond))
 }
 
 func (w *reportWork) run(ctx context.Context) error {
-	n := reportCount.Add(1)
+	n := w.fires.report.Add(1)
 	if n%w.limit == 0 {
 		// Every w.limit-th fire does the "real" work; the config value is real
 		// input, not just wiring decoration.
@@ -111,6 +119,9 @@ func (w *reportWork) run(ctx context.Context) error {
 }
 
 func main() {
+	// The fire counters the jobs share; the smoke test asserts on them.
+	gs.Provide(&fires{})
+
 	// Every job is a bean of the cloud type *scheduling.Job, registered with
 	// gs.Provide so the container resolves its constructor's dependencies. No
 	// Export is needed: the package's Server collects beans of exactly this
@@ -121,7 +132,7 @@ func main() {
 	gs.Provide(NewTickJob)
 	gs.Provide(NewDelayJob)
 	gs.Provide(NewBeatJob)   // constructor returns (job, err): bad cron fails wiring
-	gs.Provide(NewLockedJob) // injects the "memory" lock.Locker bean below
+	gs.Provide(NewLockedJob) // injects the lock.Locker that spring.lock.jobs declares
 
 	// Dependency injection at work: gs.Provide takes the constructor (config is
 	// injected, bound with TagArg onto the ctor param), and the chain adds a
@@ -129,29 +140,24 @@ func main() {
 	gs.Provide(NewReportJob, gs.TagArg("${spring.example}")).
 		Condition(gs.OnProperty("spring.example.report-enabled").HavingValue("true"))
 
-	// An in-process lock.Locker named "memory" so the "locked" job's WithLock
-	// reference resolves. In production this bean would be contributed by
-	// starter-lock-{redis,etcd,consul} for cross-replica dedup.
-	gs.Provide(lock.NewMemoryLocker()).Name("memory").As[lock.Locker]().
-		Destroy(func(l *lock.MemoryLocker) { _ = l.Close() })
-
 	smoke.Run(runTest)
 }
 
 // The parameter is what the self-test is given: the actuator's address, where
-// the health probes and the runtime metrics are served.
+// the health probes and the runtime metrics are served, and the fire counters.
 func runTest(ctx context.Context, ts *struct {
 	ActuatorAddr string `value:"${spring.actuator.addr}"`
+	Fires        *fires `autowire:""`
 }) {
 	// Give readiness a moment to trigger and the scheduler to fire a few times.
 	// smoke.Run calls this alongside gs.Run(), once the container — and so the
 	// scheduler — has started.
 	time.Sleep(1500 * time.Millisecond)
 
-	tick := tickCount.Load()
-	delay := delayCount.Load()
-	locked := lockedCount.Load()
-	report := reportCount.Load()
+	tick := ts.Fires.tick.Load()
+	delay := ts.Fires.delay.Load()
+	locked := ts.Fires.locked.Load()
+	report := ts.Fires.report.Load()
 
 	fmt.Printf("fires: tick(fixed-rate)=%d delay(fixed-delay)=%d locked(lock)=%d report(struct+DI)=%d\n",
 		tick, delay, locked, report)

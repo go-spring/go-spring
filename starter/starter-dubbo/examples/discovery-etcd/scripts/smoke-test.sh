@@ -24,7 +24,7 @@ smoke_cleanup() {
 
 compose up -d
 
-smoke_wait_tcp 127.0.0.1 2379
+smoke_wait_healthy starter-dubbo-discovery-etcd 60
 
 # Start the provider; it registers into the discovery center and serves Triple on :20000.
 # Build to a temp binary and run it directly — "go run ./provider" would leave the

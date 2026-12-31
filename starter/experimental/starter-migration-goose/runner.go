@@ -80,17 +80,13 @@ func (r *Runner) resolveDB(name string, cfg Config) (*gormcore.DB, error) {
 		}
 		return db, nil
 	}
-	switch len(r.DBs) {
-	case 1:
-		for _, db := range r.DBs {
-			return db, nil
-		}
-	case 0:
+	if len(r.DBs) == 0 {
 		return nil, errutil.Explain(nil, "entry %q: no *gormcore.DB bean found; open a database starter first", name)
-	default:
+	}
+	if len(r.DBs) > 1 {
 		return nil, errutil.Explain(nil, "entry %q: several *gormcore.DB beans exist (known: %v); set db-ref", name, keys(r.DBs))
 	}
-	return nil, nil
+	return r.DBs[keys(r.DBs)[0]], nil
 }
 
 // migrateOne bridges the gorm connection to goose and applies every pending

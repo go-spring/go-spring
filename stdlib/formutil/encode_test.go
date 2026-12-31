@@ -126,3 +126,13 @@ func TestEncode(t *testing.T) {
 	}
 	assert.String(t, form).Equal(ExpectedStr)
 }
+
+func TestEncodeFloatPrecision(t *testing.T) {
+	m := url.Values{}
+	_ = formutil.EncodeFloat(m, "F32", float32(0.1))
+	_ = formutil.EncodeFloatPtr(m, "F32Ptr", new(float32(0.1)))
+	_ = formutil.EncodeFloat(m, "F64", 0.1)
+	assert.String(t, m.Get("F32")).Equal("0.1")
+	assert.String(t, m.Get("F32Ptr")).Equal("0.1")
+	assert.String(t, m.Get("F64")).Equal("0.1")
+}

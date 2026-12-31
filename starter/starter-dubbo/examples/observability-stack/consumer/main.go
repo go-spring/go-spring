@@ -29,7 +29,7 @@ import (
 	// The starter owns dubbo-go's plugins and provides the process-level
 	// *client.Client built from conf/dubbogo.yaml.
 	_ "go-spring.org/starter-dubbo"
-	greet "go-spring.org/starter-dubbo/examples/observability-stack/idl"
+	greet "go-spring.org/starter-dubbo/examples/observability-stack/idl/proto"
 )
 
 func main() {

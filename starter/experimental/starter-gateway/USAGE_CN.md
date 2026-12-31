@@ -7,7 +7,7 @@
 [Spring Cloud Gateway](https://docs.spring-cloud-spring-cloud-gateway/reference/) —
 本文只写 Go-Spring 的增量。
 
-**激活条件**：仅当配置 `spring.gateway.server.addr` 时才注册 `gatewayServer` bean
+**激活条件**：仅当配置 `spring.gateway.server.addr` 时才注册 `gateway.server` bean
 (``gs.OnProperty("spring.gateway.server.addr")``)——该 key 即总开关。路由表与 metrics bean
 无条件注册;health bean 默认注册,可用 `spring.gateway.health=false` 关掉。不配 server key
 时路由照样绑定但永远不会对外服务。
@@ -116,7 +116,7 @@ curl -i :9370/healthz                        # 路由表编译成功后 gateway 
 import starter-gateway
   ├─ gs.Provide(newMetrics)                                   // 共享计数器
   ├─ gs.Provide(newRouteTable).Destroy(RouteTable.Destroy)    // 编译后的路由表
-  ├─ gs.Provide(newGatewayServer).Name("gatewayServer")
+  ├─ gs.Provide(newGatewayServer).Name("gateway.server")
   │      .As[gs.Server]()
   │      .Condition(gs.OnProperty("spring.gateway.server.addr"))
   └─ gs.Provide(newGatewayHealth).As[health.Indicator]()    // "gateway"

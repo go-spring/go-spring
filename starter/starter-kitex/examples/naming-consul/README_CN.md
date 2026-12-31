@@ -26,7 +26,7 @@ func (apiServer) Build(ctx context.Context, name string, config StarterKitex.Con
 ```
 
 Kitex 在 `Run` 开始服务后注册，在 `Stop` 内部注销，因此 starter 的生命周期同时驱动这两件事。
-registry 注册的是它观测到的监听地址：`addr=:8891` 时即宿主机的非回环 IPv4，也就是 Consul TCP
+registry 注册的是它观测到的监听地址：`addr=:8888` 时即宿主机的非回环 IPv4，也就是 Consul TCP
 健康检查探测的地址。
 
 **2. 调用方如何发现。** 客户端只写服务名，不写地址：
@@ -55,7 +55,7 @@ cli, _ := echoservice.NewClient(
 `conf/app.properties`：
 
 ```properties
-spring.kitex.addr=:8891
+spring.kitex.addr=:8888
 spring.kitex.name=echo-service
 spring.kitex.compatible-unary-middleware=true
 ```

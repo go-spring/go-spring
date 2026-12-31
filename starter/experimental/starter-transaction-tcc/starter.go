@@ -73,6 +73,8 @@
 package StarterTransactionTCC
 
 import (
+	"context"
+
 	"go-spring.org/cloud/experimental/transaction"
 	"go-spring.org/cloud/experimental/transaction/tcc"
 	"go-spring.org/cloud/traffic"
@@ -106,7 +108,9 @@ func init() {
 	// The in-process coordinator, built from the bound configuration and the
 	// autowired Store. Exported as the tcc.Coordinator
 	// interface so business code depends on the abstraction, not this construction.
-	gs.Provide(newCoordinator, gs.IndexArg(0, gs.TagArg("${spring.transaction.tcc}"))).
+	gs.Provide(newCoordinator,
+		gs.IndexArg(0, gs.ContextArg()),
+		gs.IndexArg(1, gs.TagArg("${spring.transaction.tcc}"))).
 		Name("transaction-tcc.coordinator").
 		Condition(enabled).
 		As[tcc.Coordinator]()
@@ -129,8 +133,8 @@ var recoverOnStart = gs.OnProperty("spring.transaction.tcc.recover-on-start").Ha
 // newCoordinator builds the bundled in-process coordinator over the TCC-log
 // Store and returns it as the concrete [tcc.TccCoordinator], exported as
 // tcc.Coordinator at registration.
-func newCoordinator(c Config, store transaction.Store, metrics transaction.MetricsObserver, prop traffic.Propagator) *tcc.TccCoordinator {
+func newCoordinator(ctx context.Context, c Config, store transaction.Store, metrics transaction.MetricsObserver, prop traffic.Propagator) *tcc.TccCoordinator {
 	coord := &tcc.TccCoordinator{Store: store, Metrics: metrics, Prop: prop}
-	log.Info(log.RootFields(), log.TagAppDef, "create tcc coordinator success", log.Bool("metrics", coord.Metrics != nil))
+	log.Info(ctx, log.TagAppDef, "create tcc coordinator success")
 	return coord
 }

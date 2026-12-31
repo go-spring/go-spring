@@ -23,7 +23,7 @@ involved — no second instance, no interceptor, no TLS.
 `conf/app.properties`:
 
 ```properties
-spring.grpc.api.addr=:9494
+spring.grpc.api.addr=127.0.0.1:9494
 spring.grpc.api.max-recv-msg-size=4194304
 spring.grpc.api.max-send-msg-size=4194304
 spring.grpc.api.max-concurrent-streams=100

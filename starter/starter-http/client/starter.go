@@ -104,7 +104,7 @@ func init() {
 			return nil
 		}
 
-		r.Provide(newDispatchTransport).
+		r.Provide(newDispatchTransport, gs.IndexArg(0, gs.ContextArg())).
 			Name("http-client.dispatch-transport").As[gs.Rooter]()
 		return nil
 	})
@@ -160,7 +160,7 @@ func (r *route) Close() error {
 // newDispatchTransport collects every route bean into the process-wide route
 // table and installs it as httpclt.DoRequest, so every generated client and
 // imperative helper is dispatched to the transport of the target it declares.
-func newDispatchTransport(routes []*route) (*dispatchTransport, error) {
+func newDispatchTransport(ctx context.Context, routes []*route) (*dispatchTransport, error) {
 	dt := &dispatchTransport{routes: make(map[string]http.RoundTripper, len(routes))}
 	for _, r := range routes {
 		// Two entries addressing the same target would make the routing
@@ -172,7 +172,7 @@ func newDispatchTransport(routes []*route) (*dispatchTransport, error) {
 		dt.routes[r.target] = r.rt
 	}
 	dt.install()
-	log.Info(log.RootFields(), log.TagAppDef, "init http client success", log.Int("routes", len(dt.routes)))
+	log.Info(ctx, log.TagAppDef, "init http client success", log.Int("routes", len(dt.routes)))
 	return dt, nil
 }
 
@@ -182,9 +182,6 @@ func newDispatchTransport(routes []*route) (*dispatchTransport, error) {
 // (when non-nil) releases the discovery watch and resilience executor behind it.
 // runtime is the runtime, forwarded to the driver unchanged.
 func assembleTransport(ctx context.Context, name string, c Config, backend discovery.Discovery, d Driver, runtime *outbound.Runtime) (rt http.RoundTripper, closeFn func() error, err error) {
-	if err = c.validate(); err != nil {
-		return nil, nil, err
-	}
 	gctx := ctx
 	// When in-process discovery owns the address, a configured addr can never
 	// take effect — say so instead of dropping it silently. (In mesh mode the

@@ -104,7 +104,7 @@ func (d DefaultDriver) CreateClient(ctx context.Context, name string, config Con
 	// NewCache is the only way to build a Cache: identity and observation are
 	// both applied here (see [Driver]), so the driver returns a cache that is
 	// complete.
-	cache, err := NewCacheWithObserver(client, name, d.Observe)
+	cache, err := NewCache(client, name, d.Observe)
 	if err != nil {
 		// The raw cache was built and is running - with its background eviction
 		// goroutine. Nothing else holds it, so it is this branch's to close.

@@ -167,7 +167,7 @@ import starter-iotdb
         └─ 从绑定视图隐藏 `spring.iotdb.default-driver`
         └─ conf.BindEach(p, "${spring.iotdb}", ...)
               ├─ Provide(newClient, name, Config, Driver, *outbound.Runtime).Name(<name>)
-              │       .Destroy((*Client).Destroy)
+              │       .Destroy((*Client).Close)
               └─ Provide health.Indicator，名为 "iotdb:<name>"（health=false 时跳过）
 
 gs.Run()
@@ -179,7 +179,7 @@ gs.Run()
   │           ExecutorFor("iotdb", "iotdb:<address>", nil, TimeoutRetry)
   │           外面套 GuardCall，最底层是 RawCall
   ├─ 仅 ping=true：构造期执行一次 HealthCheck，失败则销毁客户端
-  └─ SIGTERM / 停机：Client.Destroy 释放调用链并关闭连接池
+  └─ SIGTERM / 停机：Client.Close 释放调用链并关闭连接池
 ```
 
 配置在绑定时校验：`Config.Validate` 拒绝未知 `model`、缺少或冲突的地址形式、
@@ -187,7 +187,7 @@ gs.Run()
 还会对手工构造的 `Config` 再校验一次。创建会话池不会建立连接，第一次获取会话时才连接。
 
 `newClient` 没有 `Init` 阶段：Driver 返回完整的 `*Client`（身份、执行器和调用链），
-`Client.Destroy` 是唯一的销毁点。启动探针失败时也会销毁刚创建的客户端，不会遗留连接池。
+`Client.Close` 是唯一的销毁点。启动探针失败时也会销毁刚创建的客户端，不会遗留连接池。
 
 ### 2.2 会话与调用生命周期
 
@@ -243,7 +243,7 @@ context 处理有三个来自客户端库的限制：
 | `Exec(ctx, sql)` | 表 SQL，例如 `CREATE TABLE`；查询用 `Query` | 树 SQL，例如 `CREATE TIMESERIES` |
 | `Query(ctx, sql, fn)` | `*Rows` 交给 `fn`；`Rows.Next(ctx)` 受治理，内嵌的 `*client.SessionDataSet` 提升类型读取；starter 负责关闭 | 相同 |
 | `HealthCheck(ctx, client)` | 一条只读 `SHOW DATABASES` 查询 | 会话自身的 `Ping` |
-| `Destroy()` | 释放执行器并关闭表模型连接池 | 释放执行器并关闭树模型连接池 |
+| `Close()` | 释放执行器并关闭表模型连接池 | 释放执行器并关闭树模型连接池 |
 
 树模型专用的 `InsertRecord`、`InsertRecords`、`InsertAlignedTablet`、`DeleteData`
 和时区设置等方法不在公共 API 内；仍可通过 `Exec`、`Query` 执行 SQL。树模型查询结果

@@ -14,6 +14,22 @@
  * limitations under the License.
  */
 
+// Package StarterEtcd is the shared etcd adapter for the etcd-backed starters
+// (config, discovery, governance, lock): the ONE definition of the connection
+// block ([Settings]) and of how a clientv3 client is built from it.
+//
+// It is a COMPONENT starter, not a leaf one: it declares no init(), registers
+// no bean, and importing it is inert. A capability starter embeds [Settings]
+// anonymously in its own config block — the fields bind FLAT, so the existing
+// property keys (`endpoints`, `username`, `dial-timeout`, `tls.*`, ...) are
+// unchanged — and calls [New] / [Probe] from its own constructor. Each
+// capability starter still owns its client and closes it; nothing is shared at
+// runtime, only the adapter code is.
+//
+// Do not add capability policy here: lease TTLs, key prefixes and document
+// keys belong to the capability that means them. The shared ping/health
+// switches live in [Settings], consumed by each capability constructor rather
+// than by [New] / [Probe].
 package StarterEtcd
 
 import (

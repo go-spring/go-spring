@@ -46,7 +46,7 @@ func (c *captureRT) RoundTrip(r *http.Request) (*http.Response, error) {
 // chain.Peer.Addr is what URL.Host becomes.
 func TestPickerForStaticAddresses(t *testing.T) {
 	cfg := Config{Addresses: []string{"http://127.0.0.1:9200", "https://10.0.0.2:9201"}}
-	p, err := pickerFor(cfg, "elasticsearch:test", &outbound.Runtime{})
+	p, err := pickerFor(context.Background(), cfg, "elasticsearch:test", &outbound.Runtime{})
 	assert.That(t, err).Nil()
 
 	seen := map[string]bool{}
@@ -62,7 +62,7 @@ func TestPickerForStaticAddresses(t *testing.T) {
 // Cloud ID client has no go-spring picker, so the library resolves its single
 // endpoint itself.
 func TestPickerForCloudIDLeavesSelectionToLibrary(t *testing.T) {
-	p, err := pickerFor(Config{CloudID: "deployment"}, "elasticsearch:test", &outbound.Runtime{})
+	p, err := pickerFor(context.Background(), Config{CloudID: "deployment"}, "elasticsearch:test", &outbound.Runtime{})
 	assert.That(t, err).Nil()
 	assert.That(t, p).Nil()
 }
@@ -72,7 +72,7 @@ func TestPickerForCloudIDLeavesSelectionToLibrary(t *testing.T) {
 // executor) and dials the base pool with the request rewritten onto it.
 func TestProbeTransportRewritesOntoPickedPeer(t *testing.T) {
 	base := &captureRT{}
-	p, err := pickerFor(Config{Addresses: []string{"http://10.0.0.2:9200"}}, "elasticsearch:test", &outbound.Runtime{})
+	p, err := pickerFor(context.Background(), Config{Addresses: []string{"http://10.0.0.2:9200"}}, "elasticsearch:test", &outbound.Runtime{})
 	assert.That(t, err).Nil()
 	rt := &probeTransport{base: base, picker: p}
 

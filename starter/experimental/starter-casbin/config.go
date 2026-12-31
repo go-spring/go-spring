@@ -16,6 +16,8 @@
 
 package StarterCasbin
 
+import "go-spring.org/stdlib/errutil"
+
 // Config holds the configuration parameters for a Casbin enforcer.
 type Config struct {
 	Model    string `value:"${model}" expr:"$ != ''"` // Path to the model file (model.conf)
@@ -34,4 +36,16 @@ type Config struct {
 	// watcher signals a change from another instance, enabling hot reload and
 	// multi-instance synchronization. Empty means no watcher.
 	Watcher string `value:"${watcher:=}"`
+}
+
+// Validate runs at bind time, once per spring.casbin.<name> entry.
+func (c Config) Validate() error {
+	// `policy` and `adapter` are mutually exclusive storage selections: the
+	// enforcer must load from exactly one place. Configuring both is almost
+	// certainly a mistake (one of them would be silently ignored), so fail fast
+	// instead of picking a winner.
+	if c.Adapter != "" && c.Policy != "" {
+		return errutil.Explain(nil, "casbin: `policy` and `adapter` are mutually exclusive, configure only one (policy=%q adapter=%q)", c.Policy, c.Adapter)
+	}
+	return nil
 }

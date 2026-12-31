@@ -17,7 +17,7 @@ source "$(git rev-parse --show-toplevel)/scripts/smoke/lib.sh"
 smoke_require_docker
 compose up -d
 
-smoke_wait_tcp 127.0.0.1 6379
+smoke_wait_healthy starter-batch-redis 30
 
 # ---- PHASE 1: expected to crash (non-zero exit) --------------------------
 echo "=== PHASE 1: run until mid-run crash ==="

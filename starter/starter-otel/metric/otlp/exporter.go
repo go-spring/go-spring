@@ -21,9 +21,9 @@
 package otlp
 
 import (
+	"context"
 	"time"
 
-	"go-spring.org/log"
 	"go-spring.org/starter-otel/internal/probe"
 	"go-spring.org/starter-otel/metric"
 	"go.opentelemetry.io/otel/exporters/otlp/otlpmetric/otlpmetricgrpc"
@@ -42,7 +42,7 @@ func Register() {
 // the metrics config. Endpoint is optional - empty falls back to the exporter's
 // localhost:4317 default. The exporter connects lazily, so a startup probe
 // WARNs once if the endpoint is not reachable (see internal/probe).
-func newGRPC(cfg metric.MetricsConfig) (sdkmetric.Reader, *metric.PromServe, error) {
+func newGRPC(ctx context.Context, cfg metric.MetricsConfig) (sdkmetric.Reader, *metric.PromServe, error) {
 	opts := []otlpmetricgrpc.Option{}
 	if cfg.Endpoint != "" {
 		opts = append(opts, otlpmetricgrpc.WithEndpoint(cfg.Endpoint))
@@ -50,8 +50,8 @@ func newGRPC(cfg metric.MetricsConfig) (sdkmetric.Reader, *metric.PromServe, err
 	if cfg.Insecure {
 		opts = append(opts, otlpmetricgrpc.WithInsecure())
 	}
-	probe.WarnOnce("metrics", orDefault(cfg.Endpoint, "localhost:4317"), 3*time.Second)
-	exp, err := otlpmetricgrpc.New(log.RootFields(), opts...)
+	probe.WarnOnce(ctx, "metrics", orDefault(cfg.Endpoint, "localhost:4317"), 3*time.Second)
+	exp, err := otlpmetricgrpc.New(ctx, opts...)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -62,7 +62,7 @@ func newGRPC(cfg metric.MetricsConfig) (sdkmetric.Reader, *metric.PromServe, err
 // the metrics config. Endpoint is optional - empty falls back to the exporter's
 // localhost:4318 default. The exporter connects lazily, so a startup probe
 // WARNs once if the endpoint is not reachable (see internal/probe).
-func newHTTP(cfg metric.MetricsConfig) (sdkmetric.Reader, *metric.PromServe, error) {
+func newHTTP(ctx context.Context, cfg metric.MetricsConfig) (sdkmetric.Reader, *metric.PromServe, error) {
 	opts := []otlpmetrichttp.Option{}
 	if cfg.Endpoint != "" {
 		opts = append(opts, otlpmetrichttp.WithEndpoint(cfg.Endpoint))
@@ -70,8 +70,8 @@ func newHTTP(cfg metric.MetricsConfig) (sdkmetric.Reader, *metric.PromServe, err
 	if cfg.Insecure {
 		opts = append(opts, otlpmetrichttp.WithInsecure())
 	}
-	probe.WarnOnce("metrics", orDefault(cfg.Endpoint, "localhost:4318"), 3*time.Second)
-	exp, err := otlpmetrichttp.New(log.RootFields(), opts...)
+	probe.WarnOnce(ctx, "metrics", orDefault(cfg.Endpoint, "localhost:4318"), 3*time.Second)
+	exp, err := otlpmetrichttp.New(ctx, opts...)
 	if err != nil {
 		return nil, nil, err
 	}

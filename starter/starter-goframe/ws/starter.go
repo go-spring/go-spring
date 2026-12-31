@@ -14,6 +14,83 @@
  * limitations under the License.
  */
 
+// Package StarterGoFrameWS registers goframe WebSocket servers as Go-Spring
+// starter beans. Each "${spring.goframe-ws.<name>}" entry becomes one
+// [ServerStarter] bean, named "goframe-ws.<name>" and exported as a gs.Server.
+// The underlying server is the same *ghttp.Server the http sub-package uses;
+// only the key family and the bean namespace differ.
+//
+// # Configuration
+//
+// Each entry supplies the listen address; the name has a default:
+//
+//	spring.goframe-ws.api.addr=127.0.0.1:8002
+//
+// [Config] carries the listen address and the goframe server name. The name
+// must be unique among the goframe HTTP servers in the process, because
+// goframe keeps its *ghttp.Server instances in one named registry and two
+// entries sharing a name are the same server, even across the http and ws
+// sub-packages. TLS and every other transport setting are native goframe
+// code, set on [Instance.WS] by the application's Server bean; the starter
+// adds no keys for them.
+//
+// Every entry requires exactly one [Server] bean, named after the entry:
+// spring.goframe-ws.api is served by the bean named "api", and an entry
+// without one fails construction. There is no selection key. The bundled
+// [NewInstance] is the standard assembly — a *ghttp.Server named from Config
+// on the configured address — and mounts no WebSocket route; it is not
+// registered as a bean. The application's Server bean calls it and adds what
+// it owns:
+//
+//	type apiServer struct{ hub *Hub }
+//
+//	func (s *apiServer) Build(ctx context.Context, name string, config Config, runtime *inbound.Runtime) (*Instance, error) {
+//		instance, err := NewInstance(config)
+//		if err != nil {
+//			return nil, err
+//		}
+//		instance.WS.BindHandler("/ws", s.hub.handle)
+//		return instance, nil
+//	}
+//
+//	gs.Provide(func(hub *Hub) Server { return &apiServer{hub} }).Name("api")
+//
+// The starter wraps the returned [Instance] as the entry's [ServerStarter],
+// which owns the lifecycle.
+//
+// # Building the server
+//
+// [Server] is the one code seam, and it owns the full assembly. WebSocket
+// routes, middleware and per-server tuning live on the mutable [Instance.WS];
+// a Server bean that wants a differently configured native server builds its
+// own [Instance]. The lifecycle contract is the starter's:
+// [ServerStarter.Run] starts after the ready signal, [ServerStarter.Stop]
+// shuts down. Do not add policy in the starter: upgrade rules, origin checks,
+// heartbeats and the like belong to the application's Server bean, which
+// means them. Never branch on the name a Server bean is handed — a server
+// with different routes is another Server bean, named after its own entry.
+//
+// # Lifecycle
+//
+// An error from the [Server] bean fails at construction. [ServerStarter.Run]
+// starts the server after the readiness signal; ghttp binds its listener
+// there, not at construction. A bind failure is not a Run error: ghttp
+// reports it from its own goroutine through its logger's Fatalf, which exits
+// the process (status 1), so the starter cannot intercept it.
+// [ServerStarter.Stop] calls the native Shutdown, draining in-flight
+// requests, and Run then returns nil.
+//
+// # Limits worth knowing
+//
+//   - name is shared with the http sub-package. Both build *ghttp.Server, so
+//     a ws entry and an http entry with the same name are the same server.
+//   - Service registration rides on ghttp. The ws server is a *ghttp.Server,
+//     so gsvc.SetRegistry before construction registers it like any HTTP
+//     server (see http/examples/naming-etcd); a client resolves the name with
+//     the registry's Search and dials the endpoint itself, because gclient's
+//     discovery middleware is HTTP-only.
+//   - No policy is built in. Upgrade rules, origin checks, heartbeats and
+//     framing belong to the application's Server bean.
 package StarterGoFrameWS
 
 import (

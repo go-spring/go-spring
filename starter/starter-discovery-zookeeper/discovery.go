@@ -182,8 +182,12 @@ func (d *zkDiscovery) fetch(ctx context.Context, path string) ([]discovery.Endpo
 // until the backend closes. ChildrenW covers join/leave (including the
 // ephemeral deletion on session expiry); a GetW armed on every child covers
 // in-place payload rewrites (weight updates). A failed refresh keeps the stale
-// snapshot — stale addresses are safer than none — and is retried with
-// backoff.
+// snapshot — stale addresses are safer than none.
+//
+// A failed arm is retried at a fixed 5s interval, not with a backoff: nothing
+// tells the loop that the ensemble is serving again, so it finds out by
+// trying, and a growing wait would leave it at its cap just when the
+// ensemble came back — the retry interval turned recovery latency.
 func (d *zkDiscovery) watchLoop(name string, e *serviceEntry) {
 	path := d.servicePath(name)
 	for {

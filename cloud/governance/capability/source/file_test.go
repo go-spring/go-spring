@@ -95,7 +95,7 @@ func (d *deliveries) awaitTimeout(t *testing.T, want time.Duration) {
 // TestFileSource_InitialSnapshot pins the constructor's first read: by the time
 // NewFileSource returns, the snapshot is the document the file actually holds.
 func TestFileSource_InitialSnapshot(t *testing.T) {
-	s, err := NewFileSource[testDoc](writeDoc(t, "doc.properties", testDocV1))
+	s, err := NewFileSource[testDoc](context.Background(), writeDoc(t, "doc.properties", testDocV1))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -111,7 +111,7 @@ func TestFileSource_InitialSnapshot(t *testing.T) {
 // snapshot and pushes to the subscriber.
 func TestFileSource_HotReload(t *testing.T) {
 	path := writeDoc(t, "doc.properties", testDocV1)
-	s, err := NewFileSource[testDoc](path)
+	s, err := NewFileSource[testDoc](context.Background(), path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -147,7 +147,7 @@ func TestFileSource_BadEditKeepsLastGood(t *testing.T) {
 	if err := os.WriteFile(path, []byte("spring:\n  test:\n    client:\n      timeout: 100ms\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	s, err := NewFileSource[testDoc](path)
+	s, err := NewFileSource[testDoc](context.Background(), path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -185,7 +185,7 @@ func TestFileSource_BadEditKeepsLastGood(t *testing.T) {
 // also pins that the comparison is by value (reflect.DeepEqual), not identity.
 func TestFileSource_TouchDoesNotPush(t *testing.T) {
 	path := writeDoc(t, "doc.properties", testDocV2)
-	s, err := NewFileSource[testDoc](path)
+	s, err := NewFileSource[testDoc](context.Background(), path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -210,7 +210,7 @@ func TestFileSource_TouchDoesNotPush(t *testing.T) {
 // TestFileSource_MissingFileFailsFast pins the startup behavior: a broken path
 // surfaces at construction, not as a silently disabled root.
 func TestFileSource_MissingFileFailsFast(t *testing.T) {
-	_, err := NewFileSource[testDoc](filepath.Join(t.TempDir(), "nope.properties"))
+	_, err := NewFileSource[testDoc](context.Background(), filepath.Join(t.TempDir(), "nope.properties"))
 	if err == nil {
 		t.Fatal("missing document should fail construction")
 	}

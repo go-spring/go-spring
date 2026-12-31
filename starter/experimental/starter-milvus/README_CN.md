@@ -55,6 +55,9 @@ _, err = s.Client.Insert(ctx, "docs", "", idCol, vecCol)
 - **透明逐 RPC 韧性** — 治理守卫装在 SDK 的 gRPC dial options 上（unary + stream 拦截器），
   限流/熔断/隔舱/重试/超时对每个 RPC 生效，调用点零改动；治理经共享 `spring.governance.*`
   规则消费。
+- **到集群的 TLS** — 共享 `tls` 块（`spring.milvus.<name>.tls.*`：`enabled`、`cert-file`、
+  `key-file`、`ca-file`、`server-name`、`insecure-skip-verify`）映射进 SDK 的 gRPC dial
+  options，私有 CA 或客户端证书不用写代码；默认关闭。
 
 ## 可观测性
 

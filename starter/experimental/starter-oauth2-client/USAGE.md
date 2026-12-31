@@ -142,6 +142,7 @@ Governance documents key on these two labels. A pushed rule always beats the sta
 | `scopes` | []string | — | Every grant's default scopes | Refused by the IdP → the first request errors |
 | `redirect-uri` | string | — | The authorization_code callback | Unset → `BeginAuthorization` errors |
 | `token-params.<k>` | map | — | Extra parameters on every token request; `Refresh` does not carry them | Wrong parameter → token endpoint error |
+| `tls.*` | block | off | Certificate settings for the business calls `HTTPClient()` sends (`enabled`, `ca-file`, `server-name`, `insecure-skip-verify`); the provider's endpoints use the provider's `tls.*` | Private resource server without `tls.enabled=true` + `tls.ca-file` → handshake error on the first business call |
 | `timeout` | duration | 0 | Wall-clock bound of the whole business call (one deadline at the executor entry) | 0 = only the caller's ctx bounds it |
 | `connect-timeout` / `retry.max-retries` / `retry.backoff` … | — | conservative floor | Static baseline; pushed rules win | — |
 
@@ -227,7 +228,7 @@ Drills:
 
 | Metric | Value |
 |--------|-------|
-| Config keys | provider 5 + `tls.*`; registration 6 + `timeout`/`retry.*` |
+| Config keys | provider 5 + `tls.*`; registration 6 + `timeout`/`retry.*` + `tls.*` |
 | Required | provider: issuer-uri or token-uri; registration: provider, client-id |
 | External dependencies for the quickstart | 0 (the otel profile needs docker) |
 | Gotchas | 4 |

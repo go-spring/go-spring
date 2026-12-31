@@ -64,10 +64,10 @@ type Consumer struct {
 	stopErr  error
 }
 
-// newConsumer assembles one inbound instance: the push consumer (unstarted
+// NewConsumer assembles one inbound instance: the push consumer (unstarted
 // until Run) via the optional Driver bean, then the inbound handle over the
 // connection's service label.
-func newConsumer(ctx context.Context, name string, c ConsumerConfig, d Driver,
+func NewConsumer(ctx context.Context, name string, c ConsumerConfig, d Driver,
 	handler messaging.Handler, runtime *inbound.Runtime, mw messaging.Middleware) (*Consumer, error) {
 
 	pc, err := d.CreatePushConsumer(ctx, name, c.ConnConfig, runtime,

@@ -210,6 +210,11 @@ unregistered instance`），负权重映射为 1 但 0 原样放行，然后用 
 | `spring.discovery.<n>.health` | bool | `true` | 贡献名为 `discovery-zookeeper:<name>` 的 `health.Indicator` bean,探针做一次 `Exists("/")`(与启动探活同一检查)。仅当有采集方(如 starter-actuator)注入时才实例化。 | `false` → 集群健康对 readiness 探针不可见 |
 | `spring.discovery.<n>.username` | string | `` | digest 认证，经 `AddAuth("digest", user:pass)` 生效；与 `password` 成对设置 | ⚠ 只设其一 → 认证报错 / ACL 拒绝写入 |
 | `spring.discovery.<n>.password` | string | `` | digest 密码（同上） | 同上 |
+| `spring.discovery.<n>.tls.enabled` | bool | `false` | 为会话连接打开 TLS。块构建出的客户端 `*tls.Config` 经 `WithDialer` 交给 `zk.Connect`（`starter.go` 的 `tlsDialer`），库的每次（重）连接——含会话迁移到别的 server——都在库自己的连接超时内以 TLS 拨号。关闭时库的明文 TCP dialer 原样不动。 | 打开但文件读不到 → 构造报错 `discovery-zookeeper: build tls ...`，条目的 bean 不会创建。TLS 客户端连明文 ensemble → 会话永远连不上（`ping=true` 时启动期暴露）。 |
+| `spring.discovery.<n>.tls.cert-file` / `spring.discovery.<n>.tls.key-file` | string | `` | ensemble 要求客户端证书时出示的客户端密钥对（PEM）；要么都设，要么都不设。 | 只设一个 → 构造期报 `tls: cert-file is set but key-file is empty`（或反过来）。 |
+| `spring.discovery.<n>.tls.ca-file` | string | `` | 用来校验 ensemble server 的根 CA PEM 包；为空用主机默认根证书集。 | 私有 CA 不配 → 每次拨号校验失败（`x509: certificate signed by unknown authority`），会话永远连不上。 |
+| `spring.discovery.<n>.tls.server-name` | string | `` | 对照 server 证书校验的名字；为空则校验拨号的主机名。 | 不匹配 → 握手失败 `x509: certificate is valid for ..., not ...`。 |
+| `spring.discovery.<n>.tls.insecure-skip-verify` | bool | `false` | 跳过 server 证书校验。仅限本地测试。 | 生产打开 → 会话接受任意 server，且无提示。 |
 | `spring.registration.service-name` | string | `` | 逻辑服务名；成为 znode 目录名，也是发现侧解析的名字。**注册意图信号**：配了条目而不设 → 合法的纯消费方 | 设了而 `addr` 为空：Run 返回 `discovery: ${spring.registration.service-name} and ${spring.registration.addr} are required`——此时应用其他部分已起来 |
 | `spring.registration.addr` | string | ``（注册时必填） | 广播的 `host:port`；绝不猜测 | 空：同上 Run 报错；格式错误不做校验（不同于 consul 的数字端口检查）——原样存储，消费方拨号才失败 |
 | `spring.registration.id` | string | `` | 实例 id 覆写；空则派生 `<service-name>-<addr>`，重启替换同一 znode（`registry.go`） | ⚠ 跨进程 id 重复 → 后注册者删除并顶掉先注册者的节点 |
@@ -277,7 +282,7 @@ zk 侧检查均可用容器内 `zkCli.sh`（见 §1）或任意 zk 客户端完�
 
 | 指标 | 数值 |
 |------|------|
-| 配置 key 总数 | 11（每条目连接 6 + 实例 5） |
+| 配置 key 总数 | 17（每条目连接 12，含 6 个 `tls.*` + 实例 5） |
 | 其中必填 | 每条目 2 个（`backend`、`servers`）+ 注册时 2 个（`service-name`、`addr`） |
 | quickstart 前置外部依赖 | 1（ZooKeeper，docker） |
 | "注意/坑" 条数 | 4（会话过期无声；weight 负值静默归一；重启替换；id 冲突） |

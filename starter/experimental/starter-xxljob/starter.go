@@ -18,6 +18,23 @@
 // "${spring.xxljob}". The executor is a gs.Server (its callback HTTP server),
 // and it registers/removes itself with the admin on startup/shutdown.
 
+// Package StarterXXLJob runs xxl-job handlers: one [Executor] bean per entry
+// under spring.xxljob.<name>, named after the entry and exported as gs.Server.
+// Blank-importing the package declares the "xxljob" component and binds
+// [Config] for every entry.
+//
+// [Config] requires `app-name`, `admin-addresses` and `port`: the executor is
+// the callback server the admin triggers, so that port must be reachable from
+// it. The executor speaks the xxl-job executor protocol over plain HTTP with
+// no third-party SDK. [Executor.Run] listens on `port`, registers with the
+// admin and re-registers every `registry-interval`; [Executor.Stop]
+// de-registers, cancels every running task and shuts the server down. The
+// application registers each job with [Executor.RegisterHandler] before the
+// server starts; a task runs on its own goroutine under a cancellable context
+// so /kill can interrupt it. The executor never writes task logs: the
+// [TaskFunc] owns <log-dir>/<logId>.log, and the executor only serves it over
+// /log. With `health` on (the default) each instance contributes a
+// health.Indicator reporting whether the callback server is up.
 package StarterXXLJob
 
 import (

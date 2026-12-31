@@ -78,7 +78,18 @@ type stubStmt struct {
 	closed bool
 }
 
-func (s *stubStmt) Close() error  { s.closed = true; return nil }
+func (s *stubStmt) Close() error { s.closed = true; return nil }
+
+// passExec is the seam fake for a governance-off executor. Production always
+// hands the guarded layer a real executor, so a test that wants no governance
+// gives it one that changes nothing.
+type passExec struct{}
+
+func (passExec) Execute(ctx context.Context, _ chain.Operation, _ *chain.Recorder, fn chain.RoundFunc) error {
+	return fn(ctx, new(chain.Round))
+}
+
+func (passExec) Close() error     { return nil }
 func (s *stubStmt) NumInput() int { return -1 }
 func (s *stubStmt) Exec(args []driver.Value) (driver.Result, error) {
 	s.lastN = len(args)
@@ -111,7 +122,7 @@ func (r *recordingCall) Release() error { return nil }
 // declares.
 func TestCallWrapperApplies(t *testing.T) {
 	tail := &recordingCall{}
-	slot := &clientSlot{prop: testProp, chain: NewGuardCall(tail, nil, "svc")}
+	slot := &clientSlot{prop: testProp, chain: NewGuardCall(tail, passExec{}, "svc")}
 	c := &Client{slot: slot}
 	c.SetCallWrapper(func(head InnerCall) InnerCall { return opLayer{InnerCall: head} })
 
@@ -125,7 +136,7 @@ func TestCallWrapperApplies(t *testing.T) {
 // the guard is a zero-config opt-in, matching the other client adapters.
 func TestGuardedConnPassThrough(t *testing.T) {
 	sc := &stubConn{}
-	conn := guardedConn{base: sc, slot: &clientSlot{prop: testProp, chain: NewGuardCall(NewRawCall(), nil, "")}}
+	conn := guardedConn{base: sc, slot: &clientSlot{prop: testProp, chain: NewGuardCall(NewRawCall(), passExec{}, "")}}
 
 	_, err := conn.ExecContext(context.Background(), "CREATE DATABASE x", nil)
 	assert.Error(t, err).Nil()
@@ -176,7 +187,7 @@ func TestDsnAddr(t *testing.T) {
 // that comes back is guarded too, declared on the SQL it was prepared with.
 func TestGuardedStmtIsGuarded(t *testing.T) {
 	tail := &recordingCall{}
-	slot := &clientSlot{prop: testProp, chain: NewGuardCall(tail, nil, "svc")}
+	slot := &clientSlot{prop: testProp, chain: NewGuardCall(tail, passExec{}, "svc")}
 	sc := &stubConn{}
 	conn := guardedConn{base: sc, slot: slot}
 
@@ -217,7 +228,7 @@ func TestGuardedStmtRateLimit(t *testing.T) {
 	sc := &stubConn{}
 	// The prepare is guarded too and would spend the single token: build the
 	// statement first, then install the limiter ahead of it.
-	conn := guardedConn{base: sc, slot: &clientSlot{prop: testProp, chain: NewGuardCall(NewRawCall(), nil, "svc")}}
+	conn := guardedConn{base: sc, slot: &clientSlot{prop: testProp, chain: NewGuardCall(NewRawCall(), passExec{}, "svc")}}
 	_, err = conn.PrepareContext(context.Background(), "INSERT INTO t VALUES(?)")
 	assert.Error(t, err).Nil()
 	slot := &clientSlot{prop: testProp, chain: NewGuardCall(NewRawCall(), exec, "svc")}
@@ -260,7 +271,7 @@ func TestServerReplyIsAnswer(t *testing.T) {
 // answer.
 func TestGuardedConnMarksServerReply(t *testing.T) {
 	sc := &stubConn{execErr: &taoserrors.TaosError{Code: 0x2603, ErrStr: "Table does not exist"}}
-	conn := guardedConn{base: sc, slot: &clientSlot{prop: testProp, chain: NewGuardCall(NewRawCall(), nil, "svc")}}
+	conn := guardedConn{base: sc, slot: &clientSlot{prop: testProp, chain: NewGuardCall(NewRawCall(), passExec{}, "svc")}}
 	_, err := conn.ExecContext(context.Background(), "SELECT * FROM missing", nil)
 	assert.That(t, chain.IsAnswerError(err)).True()
 }
@@ -294,7 +305,7 @@ func TestClientStats(t *testing.T) {
 func TestGuardedConnPingIsExempt(t *testing.T) {
 	tail := &recordingCall{}
 	sc := &stubConn{pingErr: errors.New("server down")}
-	conn := guardedConn{base: sc, slot: &clientSlot{prop: testProp, chain: NewGuardCall(tail, nil, "svc")}}
+	conn := guardedConn{base: sc, slot: &clientSlot{prop: testProp, chain: NewGuardCall(tail, passExec{}, "svc")}}
 
 	// The ping is driven the way the probe drives it: through database/sql.
 	db := sql.OpenDB(guardedConnector{base: stubConnector{conn: sc}, slot: conn.slot})

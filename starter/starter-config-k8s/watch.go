@@ -22,9 +22,7 @@ import (
 	"sync"
 	"time"
 
-	"go-spring.org/cloud/observability/conf"
 	"go-spring.org/log"
-	"go-spring.org/spring/gs"
 	"go-spring.org/stdlib/errutil"
 	"go-spring.org/stdlib/randutil"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -86,11 +84,7 @@ func (c *k8sCtrl) trigger(id, source string, obj any, event string) {
 		log.String("event", event),
 		log.String("resource_version", objVersion(obj)))
 	log.Info(ctx, starterTag, "watched object changed, triggering refresh")
-	if c.onTrigger != nil {
-		c.onTrigger()
-		return
-	}
-	err := conf.Refresh(ctx, gs.RefreshProperties)
+	err := c.refreshFn(ctx)
 	c.tracker.Triggered(source, err)
 }
 

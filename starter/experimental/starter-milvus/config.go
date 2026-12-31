@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"go-spring.org/cloud/governance/dataplane/outbound/resilience"
+	"go-spring.org/cloud/security"
 )
 
 // Config defines one Milvus connection.
@@ -54,6 +55,15 @@ type Config struct {
 	// report, e.g. for a backend whose downtime must not pull the pod out of
 	// rotation.
 	Health bool `value:"${health:=true}"`
+
+	// TLS configures the certificate surface of the gRPC connection to the
+	// Milvus endpoint: a CA bundle (tls.ca-file) for a privately signed server,
+	// a client pair (tls.cert-file / tls.key-file) when the cluster requires
+	// client certificates, the expected peer name (tls.server-name) and an
+	// insecure escape hatch. Off by default. When enabled, keep addr as
+	// host:port with no scheme: the block is what turns TLS on, and its
+	// credentials replace whatever the SDK derives from an https:// address.
+	TLS security.TLSConfig `value:"${tls}"`
 
 	// The embedded [resilience.TimeoutRetry] is this instance's STATIC
 	// timeout/retry baseline, seeded into the governance channel at

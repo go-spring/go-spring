@@ -29,6 +29,19 @@
 // and the system is "webhook"), so messaging.system / messaging.operation
 // describe it faithfully, and the metric prefix is messaging.client.
 
+// Package StarterWebhook POSTs notifications to webhook receivers: one
+// [Notifier] bean per entry under spring.webhook.<name>, named after the entry.
+// Blank-importing the package declares the "webhook" component and binds
+// [Config] for every entry.
+//
+// [Notifier.Send] builds the payload for the entry's `channel` (generic,
+// dingtalk, feishu, wecom or slack) and POSTs it to `url` as a stateless
+// request, so the bean has no destroy hook. `secret` enables signing where
+// the channel supports it (DingTalk and Feishu); `timeout` bounds one POST.
+// A delivery is observed (span, duration metrics, access log) but not
+// governed: there is no retry, rate limit or circuit breaking on this path.
+// A non-2xx answer, or a vendor business error returned with HTTP 200, counts
+// as a failure.
 package StarterWebhook
 
 import (
@@ -110,7 +123,7 @@ type Notifier struct {
 // A webhook delivery is emitted by this starter's own observer rather than
 // routed through the resilience executor (see [operation]) — a delivery has no
 // seam for one — so no runtime is injected here.
-func newNotifier(ctx context.Context, name string, c Config, prop traffic.Propagator, obsFactory observability.Metrics) *Notifier {
+func newNotifier(ctx context.Context, name string, c Config, prop traffic.Propagator, obsFactory observability.Metrics) (*Notifier, error) {
 	log.Debug(ctx, log.TagAppDef, "creating webhook notifier", func() []log.Field {
 		return []log.Field{
 			log.String("url", netutil.RedactURL(c.URL)),
@@ -118,16 +131,24 @@ func newNotifier(ctx context.Context, name string, c Config, prop traffic.Propag
 		}
 	})
 
+	// The tls block is the only way this starter leaves the default transport:
+	// BuildClientTransport answers nil while the block is off, and a nil
+	// Transport is the default one, so an untouched config behaves as before.
+	tr, err := c.TLS.BuildClientTransport()
+	if err != nil {
+		return nil, errutil.Explain(err, "webhook: build tls")
+	}
+
 	// A webhook delivery does not route through the resilience executor — its
 	// transport has no seam for one — so it emits its own signals. This is the
 	// single composition point that builds that observer.
 	obs := observability.NewOperationObserver("webhook", label.ServiceLabel("webhook", c.Channel, name), obsFactory)
 	return &Notifier{
 		cfg:    c,
-		client: &http.Client{Timeout: c.Timeout},
+		client: &http.Client{Timeout: c.Timeout, Transport: tr},
 		obs:    obs,
 		prop:   prop,
-	}
+	}, nil
 }
 
 // Channel reports the payload format this notifier speaks.

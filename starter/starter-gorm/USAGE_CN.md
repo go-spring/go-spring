@@ -96,7 +96,7 @@ func (corpDriver) CreateClient(ctx context.Context, name string, c StarterGormMy
         return nil, err
     }
     if err := db.Use(corpPlugin{}); err != nil {
-        _ = db.Destroy()
+        _ = db.Close()
         return nil, err
     }
     return db, nil
@@ -201,13 +201,13 @@ gs.Run()
   │    │                     → observe 插件 → 治理:构建 resilience executor
   │    │                     → ApplyCallbacks 替换六个 gorm processor
   │    ├─ ping 时启动探测:gormcore.StartupPing(HealthCheck → Ping,受 ping-timeout 约束)—— 在装配完成之后
-  │    ├─ Provide *DB .Name(<entry>).Destroy((*DB).Destroy)
+  │    ├─ Provide *DB .Name(<entry>).Destroy((*DB).Close)
   │    └─ health=false 除外 → Provide health.Indicator "gorm:mysql:<name>"(按名注入上面的 *DB,
   │       导出为 health.Indicator)  ← .Name 必须加:多实例 bean 共享类型
   │          (Indicator、*DB);没有独立名字容器会报 (Name,Type) 重复键
   ├─ bean 装配:gs 按名组装各 *DB wrapper bean
   ├─ Run / 就绪:actuator 聚合各 indicator → /readyz UP
-  └─ SIGTERM:DB.Destroy → 两个 executor.Close → 方言 closers(注销 TLS)
+  └─ SIGTERM:DB.Close → 两个 executor.Close → 方言 closers(注销 TLS)
      → 关闭所有端点 *sql.DB 池
 ```
 

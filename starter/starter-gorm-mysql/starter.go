@@ -32,10 +32,8 @@ import (
 
 	"github.com/go-sql-driver/mysql"
 	"go-spring.org/cloud/actuator/health"
-	"go-spring.org/cloud/discovery"
 	"go-spring.org/cloud/governance/capability/label"
 	"go-spring.org/cloud/governance/dataplane/outbound"
-	"go-spring.org/cloud/governance/dataplane/outbound/loadbalance"
 	"go-spring.org/log"
 	"go-spring.org/spring/conf"
 	"go-spring.org/spring/gs"
@@ -78,7 +76,7 @@ func init() {
 				gs.IndexArg(1, gs.ValueArg(name)),
 				gs.IndexArg(2, gs.ValueArg(c)),
 				gs.IndexArg(3, gs.TagArg(c.Driver)),
-			).Name(name).Destroy((*gormcore.DB).Destroy)
+			).Name(name).Destroy((*gormcore.DB).Close)
 
 			// Contribute a health indicator for this instance unless the user
 			// disabled it (health=false), injecting the bean just registered above
@@ -104,12 +102,9 @@ func newClient(ctx context.Context, name string, c Config, d Driver, runtime *ou
 	if err != nil {
 		return nil, err
 	}
-	if db == nil {
-		return nil, errutil.Explain(nil, "gorm: driver %s returned a nil db", name)
-	}
 	if c.Ping {
 		if err := gormcore.StartupPing(ctx, db, c.PingTimeout); err != nil {
-			_ = db.Destroy()
+			_ = db.Close()
 			return nil, errutil.Explain(err, "failed to create gorm client")
 		}
 	}
@@ -168,22 +163,18 @@ func build(ctx context.Context, c Config, runtime *outbound.Runtime) (gormcore.S
 	dsn := c.DSN()
 
 	service := label.ServiceLabel("gorm:mysql", c.ServiceName, c.Addr)
-	var (
-		picker       *loadbalance.Chain
-		resolver     discovery.Resolver
-		seedAddr     string
-		openEndpoint func(addr string) (*sql.DB, error)
-	)
+	var disc *gormcore.Discovery
 	if useDiscovery {
-		picker, resolver, err = c.NewPickPool(ctx, runtime, service)
+		picker, resolver, err := c.NewPickPool(ctx, runtime, service)
 		if err != nil {
 			log.Error(ctx, log.TagAppDef, err, "gorm mysql build discovery chain failed")
 			return gormcore.Spec{}, err
 		}
-		seedAddr, err = gormcore.SeedEndpoint(ctx, resolver, "gorm mysql", c.ServiceName)
+		seedAddr, err := gormcore.SeedEndpoint(ctx, resolver, "gorm mysql", c.ServiceName)
 		if err != nil {
 			return gormcore.Spec{}, err
 		}
+		disc = &gormcore.Discovery{Picker: picker, Resolver: resolver, SeedAddr: seedAddr}
 
 		// Open gorm over the seed endpoint: nothing is queried at construction (the
 		// automatic ping is disabled and the version probe is skipped), so the seed
@@ -198,7 +189,9 @@ func build(ctx context.Context, c Config, runtime *outbound.Runtime) (gormcore.S
 	// Register the TLS config now that the steps above have succeeded. The
 	// driver's registry is process-wide, so a build that fails after this
 	// point has to undo it. Parsing the seed DSN is the one such step, and it
-	// does need the registration: it resolves the name in the DSN.
+	// does need the registration: it resolves the name in the DSN. The DSN is
+	// parsed once more inside gormmysql.Open, which takes only the string, so
+	// the parsed config cannot be handed to it instead.
 	if tlsCfg != nil {
 		if err := mysql.RegisterTLSConfig(tlsName, tlsCfg); err != nil {
 			return gormcore.Spec{}, err
@@ -215,7 +208,7 @@ func build(ctx context.Context, c Config, runtime *outbound.Runtime) (gormcore.S
 			return gormcore.Spec{}, errutil.Explain(perr, "gorm mysql: parse seed DSN")
 		}
 		nd := &net.Dialer{}
-		openEndpoint = func(addr string) (*sql.DB, error) {
+		disc.OpenEndpoint = func(addr string) (*sql.DB, error) {
 			cfg := *parsed
 			cfg.Net = "tcp"
 			cfg.Addr = addr
@@ -245,13 +238,10 @@ func build(ctx context.Context, c Config, runtime *outbound.Runtime) (gormcore.S
 		// connect at construction even when ping=false. The migrator flags that
 		// probe sets for MariaDB/old MySQL are not applied; a deployment that
 		// needs them supplies its own Driver bean.
-		Dialector:    gormmysql.New(gormmysql.Config{DSN: dsn, SkipInitializeWithVersion: true}),
-		Picker:       picker,
-		OpenEndpoint: openEndpoint,
-		SeedAddr:     seedAddr,
-		Resolver:     resolver,
-		Pool:         c.Pool(),
-		Service:      service,
-		Closers:      closers,
+		Dialector: gormmysql.New(gormmysql.Config{DSN: dsn, SkipInitializeWithVersion: true}),
+		Discovery: disc,
+		Pool:      c.Pool(),
+		Service:   service,
+		Closers:   closers,
 	}, nil
 }

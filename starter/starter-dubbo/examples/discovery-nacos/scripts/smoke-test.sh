@@ -24,9 +24,9 @@ smoke_cleanup() {
 
 compose up -d
 
-# Nacos can take minutes to open the port on a cold start (notably under
-# amd64 emulation), so give it a longer budget than the default 30s.
-smoke_wait_tcp 127.0.0.1 8848 180
+# Nacos can take minutes to come up on a cold start (notably under amd64
+# emulation), so give its readiness endpoint a longer budget than the default 30s.
+smoke_wait_http http://127.0.0.1:8848/nacos/v1/console/health/readiness 180
 
 # HTTP readiness is not enough: Nacos answers it before its gRPC channel (9848)
 # can serve, and both the provider's interface->application mapping publish and

@@ -47,6 +47,9 @@ package StarterDiscoveryZookeeper
 
 import (
 	"context"
+	"crypto/tls"
+	"net"
+	"time"
 
 	"github.com/go-zookeeper/zk"
 	"go-spring.org/cloud/actuator/health"
@@ -229,7 +232,7 @@ func (b *zkBackend) probe(ctx context.Context) error {
 // state changes and watch events), which the registry's session monitor waits
 // on instead of polling Conn.State.
 func connectZookeeper(ctx context.Context, c ZookeeperConfig) (*zk.Conn, <-chan zk.Event, error) {
-	conn, events, err := zk.Connect(c.Servers, c.SessionTimeout)
+	conn, events, err := dialZookeeper(c)
 	if err != nil {
 		log.Error(ctx, starterTag, err, "connect zookeeper failed", log.Strings("servers", c.Servers))
 		return nil, nil, errutil.Explain(err, "discovery-zookeeper: connect to %v", c.Servers)
@@ -250,4 +253,29 @@ func connectZookeeper(ctx context.Context, c ZookeeperConfig) (*zk.Conn, <-chan 
 		}
 	}
 	return conn, events, nil
+}
+
+// dialZookeeper opens the session to c's ensemble: through a TLS dialer built
+// from the tls block when it is enabled, through the library's plain TCP
+// dialer otherwise. Every (re)connection the library makes goes through the
+// same dialer, so a session that migrates to another server stays on TLS.
+func dialZookeeper(c ZookeeperConfig) (*zk.Conn, <-chan zk.Event, error) {
+	tlsCfg, err := c.TLS.BuildClient()
+	if err != nil {
+		return nil, nil, errutil.Explain(err, "discovery-zookeeper: build tls")
+	}
+	if tlsCfg == nil {
+		return zk.Connect(c.Servers, c.SessionTimeout)
+	}
+	return zk.Connect(c.Servers, c.SessionTimeout, zk.WithDialer(tlsDialer(tlsCfg)))
+}
+
+// tlsDialer adapts tlsCfg to the library's Dialer shape: it dials within the
+// timeout the library hands it (its own connect timeout) and completes the
+// TLS handshake before returning the connection.
+func tlsDialer(tlsCfg *tls.Config) zk.Dialer {
+	return func(network, address string, timeout time.Duration) (net.Conn, error) {
+		d := &tls.Dialer{NetDialer: &net.Dialer{Timeout: timeout}, Config: tlsCfg}
+		return d.Dial(network, address)
+	}
 }

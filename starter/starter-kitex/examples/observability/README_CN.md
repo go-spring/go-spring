@@ -73,7 +73,7 @@ p := provider.NewOpenTelemetryProvider(
 ## 配置
 
 ```properties
-spring.kitex.addr=127.0.0.1:8893
+spring.kitex.addr=127.0.0.1:8888
 spring.kitex.name=echo-observability
 spring.kitex.compatible-unary-middleware=true
 ```

@@ -225,7 +225,7 @@ spring.observability.metrics.path=/metrics
 **预期输出**（故障演练 —— `place(ctx, "order-rollback", 2, 999)`）：
 
 ```
-... tcc coordinator created metrics=true
+... create tcc coordinator success
 commit path OK: Committed                    （自测里路径 1 先跑）
 rollback path OK: Cancelled - tcc: participant FreezeBalance Try: insufficient
 ```
@@ -258,7 +258,7 @@ gs.Run()
   ├─ bean 装配: Store 注入协调器；registry + Store + Coordinator 注入恢复 Runner
   ├─ Rooter/bean 构造: 你的代码在此调用 reg.Register(...) —— 装配期注册是硬性
   │   要求（恢复按方法名重建参与者）
-  ├─ 日志: "tcc coordinator created metrics=<v>"
+  ├─ 日志: "create tcc coordinator success"
   ├─ Runner 执行（除非持久化 Store 留有非终态快照，恢复 Runner 是 no-op）
   │   —— 绝不令启动失败
   └─ SIGTERM: 标准容器停机；无 tcc 专属 drain
@@ -371,7 +371,7 @@ go run ./examples/basic/ | grep -E 'commit path OK|rollback path OK'
 
 - Trace（需 starter-otel）：每相位一个 span，`tcc.try <participant>` / `tcc.confirm <…>` /
   `tcc.cancel <…>`，属性 `tcc.id`、`tcc.participant`、`tcc.phase`；失败以 error 状态记录。
-- 日志：tag `AppDef`；`tcc coordinator created metrics=…` 与 `tcc recovery: …` 系列。
+- 日志：tag `AppDef`；`create tcc coordinator success` 与 `tcc recovery: …` 系列。
 - 无 metrics、无健康指标（见 §6）。
 
 ---

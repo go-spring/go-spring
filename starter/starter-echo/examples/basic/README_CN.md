@@ -10,7 +10,7 @@
 
 ## 功能
 
-- **单实例**：`spring.echo.api` 在 :8002，一个 `gs.Server` bean 以条目名命名
+- **单实例**：`spring.echo.api` 在 `127.0.0.1:8002`，一个 `gs.Server` bean 以条目名命名
 - **`Server`**：bean 在 `Instance.Echo` 上挂一条路径参数路由与一条查询参数路由（JSON 响应），以及应用自己的 `X-App` 头
 - **与条目同名的 bean**：`spring.echo.api` 由名为 `api` 的 `Server` bean 服务；没有自己 bean 的条目构造失败
 - **路由**：`/echo/:name` 路径参数 + JSON 响应，`/greet` 查询参数 + JSON 响应
@@ -22,7 +22,7 @@
 
 ```properties
 # 唯一的实例，路由由应用 Server bean（main.go）挂载。
-spring.echo.api.addr=:8002
+spring.echo.api.addr=127.0.0.1:8002
 ```
 
 ## 手动测试

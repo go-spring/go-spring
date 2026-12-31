@@ -60,9 +60,9 @@ type Consumer struct {
 	stopOnce  sync.Once
 }
 
-// newConsumer assembles one inbound instance: the client (via the optional
+// NewConsumer assembles one inbound instance: the client (via the optional
 // Driver bean), the opt-in startup probe and the inbound handle.
-func newConsumer(ctx context.Context, name string, c ConsumerConfig, d Driver, handler messaging.Handler, runtime *inbound.Runtime, mw messaging.Middleware) (*Consumer, error) {
+func NewConsumer(ctx context.Context, name string, c ConsumerConfig, d Driver, handler messaging.Handler, runtime *inbound.Runtime, mw messaging.Middleware) (*Consumer, error) {
 	cl, err := d.CreateConsumerClient(ctx, name, c, runtime)
 	if err != nil {
 		return nil, err

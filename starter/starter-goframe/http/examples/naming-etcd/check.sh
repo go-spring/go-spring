@@ -13,7 +13,6 @@ source "$(git rev-parse --show-toplevel)/scripts/smoke/lib.sh"
 smoke_require_docker -p starter-goframe-http-naming -f docker-compose.yml
 
 compose up -d etcd
-smoke_wait_tcp 127.0.0.1 2379
 smoke_wait_healthy starter-goframe-http-naming-etcd 60
 
 export ETCD_ADDR=127.0.0.1:2379

@@ -54,9 +54,18 @@ type Instance struct {
 // [Config.ServerOptions] and a kratos.App carrying [Config.Name] and that
 // server, plus any opts. It binds no handler; a Server bean calls it and adds
 // what the application owns. Native kratos.Option values for the app, a
-// registry say, go in opts.
+// registry say, go in opts. When [Config.TLS] is enabled, the server is built
+// with kws.WithTLSConfig; a block that cannot be built fails here.
 func NewInstance(config Config, opts ...kratos.Option) (*Instance, error) {
-	srv := kws.NewServer(config.ServerOptions()...)
+	srvOpts := config.ServerOptions()
+	if config.TLS.Enabled {
+		tlsCfg, err := config.TLS.BuildServer()
+		if err != nil {
+			return nil, errutil.Explain(err, "kratos-ws: build TLS")
+		}
+		srvOpts = append(srvOpts, kws.WithTLSConfig(tlsCfg))
+	}
+	srv := kws.NewServer(srvOpts...)
 	appOpts := append([]kratos.Option{kratos.Name(config.Name), kratos.Server(srv)}, opts...)
 	return &Instance{WS: srv, App: kratos.New(appOpts...), Addr: config.Addr}, nil
 }

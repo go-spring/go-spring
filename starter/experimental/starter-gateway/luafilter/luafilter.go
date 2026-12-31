@@ -42,6 +42,7 @@
 package luafilter
 
 import (
+	"context"
 	"net/http"
 	"os"
 	"strings"
@@ -69,12 +70,12 @@ type Filter struct {
 // New compiles the Lua script at script into a reusable function prototype
 // and prepares a pool of sandboxed VMs. It fails when the file cannot be read
 // or does not compile.
-func New(script string) (*Filter, error) {
+func New(ctx context.Context, script string) (*Filter, error) {
 	proto, err := compileFile(script)
 	if err != nil {
 		return nil, err
 	}
-	log.Info(log.RootFields(), tag, "create lua filter success", log.String("script", script))
+	log.Info(ctx, tag, "create lua filter success", log.String("script", script))
 	f := &Filter{script: script}
 	f.proto.Store(proto)
 	f.pool.New = func() any {

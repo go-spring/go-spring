@@ -31,7 +31,7 @@ API 网关是它的真实场景：网关永远不链接服务的桩代码。
 `conf/app.properties`：
 
 ```properties
-spring.kitex.addr=127.0.0.1:8895
+spring.kitex.addr=127.0.0.1:8888
 spring.kitex.name=echo-generic
 spring.kitex.compatible-unary-middleware=true
 ```
@@ -43,7 +43,7 @@ cd starter/starter-kitex/examples/generic
 go run . -manual
 ```
 
-server 监听 `:8895`，同时应答带类型的 thrift 客户端和泛化客户端。
+server 监听 `127.0.0.1:8888`，同时应答带类型的 thrift 客户端和泛化客户端。
 
 ## 冒烟测试
 

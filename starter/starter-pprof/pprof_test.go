@@ -53,7 +53,7 @@ func startPProf(t *testing.T, c Config) string {
 	assert.That(t, ln.Close()).Nil()
 	c.Address = addr
 
-	svr := NewSimplePProfServer(context.Background(), c)
+	svr := NewSimplePProfServer(c)
 	go func() { _ = svr.Run(context.Background(), firedSignal{}) }()
 	t.Cleanup(func() { _ = svr.Stop(context.Background()) })
 
@@ -166,15 +166,4 @@ func TestPProfBasicAuth(t *testing.T) {
 	req.SetBasicAuth("admin", "pw")
 	code, _ = doReq(t, req)
 	assert.That(t, code).Equal(http.StatusOK)
-}
-
-func TestPProfWarnPathsDoNotPanic(t *testing.T) {
-	// The wildcard default without auth logs a warning; construction must
-	// still succeed. The server is never started, so the port is safe.
-	svr := NewSimplePProfServer(context.Background(), Config{})
-	assert.That(t, svr).NotNil()
-
-	// Loopback binding suppresses the warning; construction succeeds too.
-	svr = NewSimplePProfServer(context.Background(), Config{Address: "127.0.0.1:0"})
-	assert.That(t, svr).NotNil()
 }

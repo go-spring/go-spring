@@ -100,6 +100,7 @@ tok, _ := s.Login.Exchange(ctx, auth, code)  // token 归调用方按用户保�
 | `redirect-uri` | — | authorization_code 的回调地址 |
 | `login-path` | — | 非空即启用登录流:此路径发起登录,`redirect-uri` 的路径作回调 |
 | `default-target-url` | `/` | 登录后没有回跳地址时的落点 |
+| `tls.*` | 关 | 业务请求(客户端的 `HTTPClient()` 发出的那些)的证书设置(`ca-file`、`server-name`、`insecure-skip-verify`);provider 的端点用 provider 自己的 `tls.*` |
 | `token-params.<k>` | — | 每次 token 请求附带的额外参数(Auth0 `audience`、Azure `resource`) |
 | `timeout` / `connect-timeout` / `retry.*` | — | 业务请求的静态超时/重试基线,推送的治理规则优先 |
 

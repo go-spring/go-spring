@@ -52,15 +52,12 @@ import (
 )
 
 func init() {
-	// Armed by any spring.luohua.* key (OnProperty is a prefix check); Enabled
-	// (default true) is the master switch inside.
-	gs.Module(gs.OnProperty("spring.luohua"), func(ctx context.Context, r gs.BeanProvider, p flatten.Storage) error {
+	// Armed by any spring.luohua.* key (OnProperty is a prefix check) and
+	// gated by the master switch, like every registration below.
+	gs.Module(gs.And(gs.OnProperty("spring.luohua"), enabled), func(ctx context.Context, r gs.BeanProvider, p flatten.Storage) error {
 		var c Config
 		if err := conf.Bind(p, &c, "${spring.luohua:=}"); err != nil {
 			return err
-		}
-		if !c.Enabled {
-			return nil
 		}
 		log.Info(ctx, tagAppLuohua, "luohua baseline armed")
 		return apply(r, c)
@@ -75,12 +72,7 @@ func init() {
 	// Armed by any spring.luohua.identity.* key; the secret is required, so a
 	// half-configured identity fails startup loudly instead of silently issuing
 	// nothing.
-	gs.Module(gs.OnProperty("spring.luohua.identity"), func(ctx context.Context, r gs.BeanProvider, p flatten.Storage) error {
-		if off, err := disabled(p); err != nil {
-			return err
-		} else if off {
-			return nil // whole baseline off; do not assemble the keyed bean capability
-		}
+	gs.Module(gs.And(gs.OnProperty("spring.luohua.identity"), enabled), func(ctx context.Context, r gs.BeanProvider, p flatten.Storage) error {
 		var c IdentityConfig
 		if err := conf.Bind(p, &c, "${spring.luohua.identity:=}"); err != nil {
 			return err
@@ -102,12 +94,7 @@ func init() {
 	// Armed by any spring.luohua.i18n.* key. The catalog is a default: if the
 	// application registers its own i18n.MessageSource, OnMissingBean steps
 	// luohua's aside rather than competing.
-	gs.Module(gs.OnProperty("spring.luohua.i18n"), func(ctx context.Context, r gs.BeanProvider, p flatten.Storage) error {
-		if off, err := disabled(p); err != nil {
-			return err
-		} else if off {
-			return nil // whole baseline off; do not assemble the keyed bean capability
-		}
+	gs.Module(gs.And(gs.OnProperty("spring.luohua.i18n"), enabled), func(ctx context.Context, r gs.BeanProvider, p flatten.Storage) error {
 		var c I18nConfig
 		if err := conf.Bind(p, &c, "${spring.luohua.i18n:=}"); err != nil {
 			return err
@@ -129,15 +116,10 @@ func init() {
 
 	// lock registers the locker default (step-aside via OnMissingBean).
 	// Armed by spring.luohua.lock=true (OnProperty is a prefix check), gated by
-	// the master Enabled. The default rides the same OnMissingBean step-aside as
+	// the master switch. The default rides the same OnMissingBean step-aside as
 	// identity/i18n: consumers autowire lock.Locker and get luohua's baseline
 	// only while no backend starter provides its own bean.
-	gs.Module(gs.OnProperty("spring.luohua.lock"), func(ctx context.Context, r gs.BeanProvider, p flatten.Storage) error {
-		if off, err := disabled(p); err != nil {
-			return err
-		} else if off {
-			return nil // whole baseline off; do not assemble the keyed bean capability
-		}
+	gs.Module(gs.And(gs.OnProperty("spring.luohua.lock"), enabled), func(ctx context.Context, r gs.BeanProvider, p flatten.Storage) error {
 		r.Provide(lockDefault).
 			Name("luohua.lock").
 			Condition(gs.OnMissingBean[lock.Locker]()).
@@ -161,7 +143,7 @@ func init() {
 		return RedisDriver{tag: c.Tag}
 	}, gs.TagArg("${spring.luohua.redis}")).
 		Name(redigoDriverName).
-		Condition(gs.OnProperty("spring.luohua.redis"), gs.Not(gs.OnProperty("spring.luohua.enabled").HavingValue("false")))
+		Condition(gs.OnProperty("spring.luohua.redis"), enabled)
 }
 
 // tagAppLuohua is the static log tag luohua stamps on its own startup lines. A
@@ -169,22 +151,14 @@ func init() {
 // vocabulary extension point.
 var tagAppLuohua = log.RegisterAppTag("luohua", "")
 
-// disabled reports whether the app explicitly switched off the whole luohua
-// baseline (spring.luohua.enabled=false); absent means enabled (Config.Enabled
-// defaults true). The keyed bean capabilities (identity/i18n/redis) each arm on
-// their own spring.luohua.<cap> prefix, so they consult this here — otherwise
-// spring.luohua.enabled=false would silence only the apply() re-basing while the
-// capability beans still assembled, contradicting the master switch's documented
-// "apply none of the luohua baseline" contract.
-func disabled(p flatten.Storage) (bool, error) {
-	var e struct {
-		Enabled bool `value:"${enabled:=true}"`
-	}
-	if err := conf.Bind(p, &e, "${spring.luohua:=}"); err != nil {
-		return false, err
-	}
-	return !e.Enabled, nil
-}
+// enabled is the master switch, and the one place it is read: the baseline is
+// on unless spring.luohua.enabled is present and is not "true". The keyed bean
+// capabilities (identity/i18n/redis) each arm on their own
+// spring.luohua.<cap> prefix, so each of them is gated on it here as well —
+// otherwise spring.luohua.enabled=false would silence only the apply()
+// re-basing while the capability beans still assembled, contradicting the
+// master switch's documented "apply none of the luohua baseline" contract.
+var enabled = gs.OnProperty("spring.luohua.enabled").HavingValue("true").MatchIfMissing()
 
 // apply runs each enabled capability through its public seam. Order matters
 // only where one capability feeds another (propagation before observability,

@@ -64,6 +64,8 @@
 package StarterTransactionSaga
 
 import (
+	"context"
+
 	"go-spring.org/cloud/experimental/transaction"
 	"go-spring.org/cloud/traffic"
 	"go-spring.org/log"
@@ -96,7 +98,9 @@ func init() {
 	// autowired Store. Exported as the
 	// transaction.Coordinator interface so business code depends on the
 	// abstraction, not this construction.
-	gs.Provide(newCoordinator, gs.IndexArg(0, gs.TagArg("${spring.transaction.saga}"))).
+	gs.Provide(newCoordinator,
+		gs.IndexArg(0, gs.ContextArg()),
+		gs.IndexArg(1, gs.TagArg("${spring.transaction.saga}"))).
 		Name("transaction-saga.coordinator").
 		Condition(enabled).
 		As[transaction.Coordinator]()
@@ -119,8 +123,8 @@ var recoverOnStart = gs.OnProperty("spring.transaction.saga.recover-on-start").H
 // newCoordinator builds the bundled in-process coordinator over the saga-log
 // Store and returns it as the concrete [transaction.SagaCoordinator], exported
 // as transaction.Coordinator at registration.
-func newCoordinator(c Config, store transaction.Store, metrics transaction.MetricsObserver, prop traffic.Propagator) *transaction.SagaCoordinator {
+func newCoordinator(ctx context.Context, c Config, store transaction.Store, metrics transaction.MetricsObserver, prop traffic.Propagator) *transaction.SagaCoordinator {
 	coord := &transaction.SagaCoordinator{Store: store, Metrics: metrics, Prop: prop}
-	log.Info(log.RootFields(), log.TagAppDef, "create saga coordinator success", log.Bool("metrics", coord.Metrics != nil))
+	log.Info(ctx, log.TagAppDef, "create saga coordinator success")
 	return coord
 }

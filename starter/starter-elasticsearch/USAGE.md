@@ -154,7 +154,7 @@ import starter-elasticsearch
               (the prefix names the implementation; every entry is an instance)
               ├─ Provide(newClient, IndexArg(1, ValueArg(c)),
               │            IndexArg(2, TagArg(c.Driver))).Name(<name>)
-              │      .Destroy((*Client).Destroy).Caller(1)
+              │      .Destroy((*Client).Close).Caller(1)
               └─ Provide health.Indicator named "elasticsearch:<name>"
                      .As[health.Indicator]()
 
@@ -183,9 +183,9 @@ gs.Run()
   │    │      (picker-driven addressing, no executor) for HealthCheck
   │    └─ ping=true only: fail-fast probe HealthCheck(ctx, client) — one Info through
   │        the retained raw probe client (picker-driven addressing, no executor);
-  │        failure releases the client (Destroy) and aborts boot
+  │        failure releases the client (Close) and aborts boot
   ├─ readiness: indicator flips UP (runs the raw client.Info via HealthCheck)
-  └─ SIGTERM → Destroy: exec.Close → client.Close
+  └─ SIGTERM → Close: exec.Close → client.Close
 ```
 
 A dead cluster, or a service-name with no endpoints fails the boot — the process never reaches

@@ -116,6 +116,14 @@ Connection, bound per entry under `spring.discovery.<name>`:
 | `base-path` | `/services` | Persistent parent znode under which service directories are created. |
 | `username` | (empty) | Digest-auth username; enables auth when set. |
 | `password` | (empty) | Digest-auth password. |
+| `tls.enabled` | `false` | Turns TLS on for the connections to the ensemble; off keeps ZooKeeper's plain TCP transport. |
+| `tls.cert-file` / `tls.key-file` | (empty) | Client key pair (PEM) presented when the ensemble requires client certificates. |
+| `tls.ca-file` | (empty) | PEM bundle of root CAs used to verify the ensemble's servers; empty uses the host's default root set. |
+| `tls.server-name` | (empty) | Name verified against the server certificate; empty verifies the dialed host. |
+| `tls.insecure-skip-verify` | `false` | Skips server certificate verification. Local testing only. |
+
+The `tls` block is mapped into the zk library's dialer in one place, so the keys stay the same
+whatever the library calls its options; every reconnection the library makes uses it too.
 
 Instance, bound under `spring.registration` (backend-agnostic — switching discovery backends is
 a blank-import swap, not a config migration):

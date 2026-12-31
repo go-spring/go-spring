@@ -16,10 +16,10 @@ RabbitMQ 入站 starter 的详细参考。概览见 [README_CN.md](README_CN.md)
 import _ "go-spring.org/starter-rabbitmq/consumer"
   └─ gs.Module(OnProperty("spring.messaging.consumer")) 触发
         └─ conf.BindByBackend("${spring.messaging.consumer}", "rabbitmq")
-              └─ Provide(newConsumer, IndexArg name/config/driver/middleware)
+              └─ Provide(NewConsumer, IndexArg name/config/driver/middleware)
                    .Name(name).As[gs.Server]()
 
-newConsumer
+NewConsumer
   1. 内置 DefaultDriver bean，无条件注册——条目的 `driver` key 按名选它或公司 bean
   2. d.CreateConn：TLS 构建、amqp.Dial/DialConfig、连接状态桥接
   3. ping=true 时 common.Probe；失败会关闭连接并中止启动

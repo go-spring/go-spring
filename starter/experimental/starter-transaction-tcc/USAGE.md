@@ -210,7 +210,7 @@ spring.observability.metrics.path=/metrics
 **Expected output** (failure drill — `place(ctx, "order-rollback", 2, 999)`):
 
 ```
-... tcc coordinator created metrics=true
+... create tcc coordinator success
 commit path OK: Committed                    (path 1 ran first in the self-test)
 rollback path OK: Cancelled - tcc: participant FreezeBalance Try: insufficient
 ```
@@ -245,7 +245,7 @@ gs.Run()
   │   Coordinator autowired into the recovery Runner
   ├─ Rooter/bean construction: YOUR code calls reg.Register(...) here — wiring-time
   │   registration is a hard requirement (recovery rebuilds by method name)
-  ├─ log: "tcc coordinator created metrics=<v>"
+  ├─ log: "create tcc coordinator success"
   ├─ Runners execute (recovery Runner is a no-op unless a durable Store holds
   │   non-terminal snapshots) — never fails startup
   └─ on SIGTERM: standard container shutdown; no tcc-specific drain
@@ -368,7 +368,7 @@ your own exported `transaction.Store` bean; the in-memory default steps aside vi
 - Traces (needs starter-otel): spans `tcc.try <participant>` / `tcc.confirm <…>` /
   `tcc.cancel <…>` per phase, attributes `tcc.id`, `tcc.participant`, `tcc.phase`; failures
   recorded with error status.
-- Logs: tag `AppDef`; lines `tcc coordinator created metrics=…` and the `tcc recovery: …`
+- Logs: tag `AppDef`; lines `create tcc coordinator success` and the `tcc recovery: …`
   family.
 - No metrics, no health indicator (see §6).
 

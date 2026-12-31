@@ -122,6 +122,7 @@ func Dial(ctx context.Context, name string, c ConnConfig, observe connstate.Obse
 		}
 	}()
 
+	log.Info(ctx, log.TagAppDef, "create rabbitmq connection success", log.String("url", displayURL), log.String("name", name))
 	return conn, nil
 }
 

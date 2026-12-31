@@ -14,6 +14,22 @@
  * limitations under the License.
  */
 
+// Package StarterConsul is the shared Consul adapter for the Consul-backed
+// starters (config, discovery, lock): the ONE definition of the agent
+// connection block ([Settings]) and of how a Consul api.Client is built from
+// it.
+//
+// It is a COMPONENT starter, not a leaf one: it declares no init(), registers
+// no bean, and importing it is inert. A capability starter embeds [Settings]
+// anonymously in its own config block — the fields bind FLAT, so existing
+// property keys (`address`, `scheme`, `token`, `datacenter`, `namespace`,
+// `tls.*`, ...) are unchanged — and calls [New] from its own constructor. Each
+// capability starter still owns and closes its client.
+//
+// Do not add capability policy here: session TTLs, key prefixes and
+// health-check intervals belong to the capability that means them. The shared
+// ping/health switches live in [Settings], consumed by each capability
+// constructor rather than by [New] / [ClientParam].
 package StarterConsul
 
 import (
@@ -117,6 +133,11 @@ func withCtx(q *api.QueryOptions, ctx context.Context) *api.QueryOptions {
 // WaitIndex/WaitTime in q, its blocking watch.
 func (c *Client) Get(ctx context.Context, key string, q *api.QueryOptions) (*api.KVPair, *api.QueryMeta, error) {
 	return c.raw.KV().Get(key, withCtx(q, ctx))
+}
+
+// Put writes one KV pair, the write side of [Client.Get].
+func (c *Client) Put(ctx context.Context, key string, value []byte) (*api.WriteMeta, error) {
+	return c.raw.KV().Put(&api.KVPair{Key: key, Value: value}, (&api.WriteOptions{}).WithContext(ctx))
 }
 
 // HealthService lists healthy instances of one service — the discovery read

@@ -192,8 +192,9 @@ gs.Run()
 
 ## 3. 逐 key 行为参考
 
-本 starter **没有任何属性 key**——对包执行 `grep -rhoE 'value:"[^"]+"'` 返回空
-（examples/basic/poolflow.go 里的 `demo.*` 是示例数据 key，不是 starter 面）。全部配置面即 import 字符串：
+import 字符串承载了除一处以外的全部配置：唯一绑定的前缀是 `spring.config.vault`，
+放连接 Vault 用的共享 `tls` 块（见 §3.4；examples/basic/poolflow.go 里的 `demo.*` 是
+示例数据 key，不是 starter 面）。
 
 ```
 [optional:]vault:<host>:<port>/<mount>/<path>?<query params>
@@ -215,7 +216,7 @@ gs.Run()
 | 参数 | 类型 | 默认值 | 行为 / 联动 | 配错后果 |
 |-------|------|--------|-------------|----------|
 | `kvVersion` | int | `2` | `1` → `cli.KVv1(mount).Get`；`2` → `cli.KVv2(mount).Get`。只接受 1/2。 | 其他值 → 启动报 `kvVersion must be 1 or 2`。把 v1 secret 当 v2 读 → 404 类失败。 |
-| `scheme` | string | `http` | 拼 `scheme://host:port`。⚠ 在 query 里，不在 URL scheme 位。 | HTTPS Vault 忘加 → connection reset / 明文打 TLS 端口报错。 |
+| `scheme` | string | `http` | 拼 `scheme://host:port`。⚠ 在 query 里，不在 URL scheme 位。`spring.config.vault.tls.enabled=true` 蕴含 `https`（见 §3.4）。 | HTTPS Vault 忘加（且 tls 块没开）→ connection reset / 明文打 TLS 端口报错。 |
 | `namespace` | string | 空 | `cli.SetNamespace`——仅 Vault Enterprise。 | 对 OSS Vault 设置 → 请求报错。 |
 | `key` | string | 空 | **单字段模式**：只读 secret 的该字段；必须存在且为 string；内容按 `format` 解析后 flatten。 | 字段缺失 / 非 string → 启动报错并指名字段。 |
 | `format` | string | `properties` | 单字段模式的解析器（`reader.Read`：properties/yaml/json/toml…）。无 `key` 时被忽略。 | 格式不匹配 → 启动解析报错。 |
@@ -234,6 +235,23 @@ gs.Run()
 
 环境变量：`VAULT_TOKEN`、`VAULT_TOKEN_FILE`；文档含 `ENC(aes:...)` 值时另有解密用的
 `GS_CONFIG_DECRYPT_AES_KEY` / `GS_CONFIG_DECRYPT_AES_KEY_FILE`。
+
+### 3.4 `spring.config.vault` 块
+
+该块只承载共享 `tls` 块（starter/DESIGN.md §3）：地址、scheme 和 token 仍在 import 字符串里，
+因此有无该块，source 的形状都不变。该块只在配置里出现该前缀时才绑定；不配置时行为与之前完全一致。
+块里的证书材料在一处映射进 Vault SDK 的 `api.TLSConfig`（starter.go 的 `vaultTLS`），再经
+`(*api.Config).ConfigureTLS` 生效——它在创建 client 时加载文件，所以路径错误会在启动期以
+`vault: configure tls for <address> failed` 失败，`optional:` 也一样（创建 client 早于 optional 判断）。
+该块是 client 缓存 key 的一部分。
+
+| Key | 类型 | 默认值 | 行为 / 联动 | 配错后果 |
+|-----|------|--------|-------------|----------|
+| `tls.enabled` | bool | `false` | 为 Vault 连接打开 TLS，并在 `scheme=` 没有另行指定时蕴含 `https`。 | `https` Vault 没开该块也没配 `scheme=https` → 明文打 TLS 端口报错。 |
+| `tls.cert-file` / `tls.key-file` | string | 空 | Vault 要求客户端证书时出示的 PEM 密钥对。要么都配，要么都不配。 | 只配其一 → 启动报 `both client cert and client key must be provided`（包在 `vault: configure tls ...` 里）。 |
+| `tls.ca-file` | string | 空 | 校验 Vault 证书的根 CA PEM 包；为空用主机默认根证书集。 | 私有 CA 又没配 → 每次读都报 `certificate signed by unknown authority`：required → 启动报错，optional → 警告跳过。 |
+| `tls.server-name` | string | 空 | import 以 IP 拨号时，用来核对 Vault 证书的名字。 | 名字不对 → 每次读都握手失败。 |
+| `tls.insecure-skip-verify` | bool | `false` | 跳过 Vault 证书校验。仅限本地测试。 | ⚠ 生产环境等于敞开中间人攻击。 |
 
 ---
 
@@ -305,7 +323,9 @@ env -u VAULT_TOKEN go run .   # ERROR "no vault token found (set VAULT_TOKEN, VA
 | `vault path must be <mount>/<path>` | path 少于两段（如 `vault:...:8200/secret`） | 补全 `<host>:<port>/<mount>/<path>`。 |
 | 应用起来了，Vault 值一直是默认值 | `optional:` 吞掉了读失败，或 `prefix` 错 | grep 启动日志 `optional config ... (skipped)`；核对 prefix 与 `${...}` key。 |
 | Vault 改了，应用不更新 | 字段非 `gs.Dync`，或轮询已失败（token 被撤销——首次失败有 WARN） | 用 `gs.Dync[T]` 绑定；跑 §4.4 演练；死 token 靠重启恢复。 |
-| connection reset / TLS 报错 | HTTPS Vault 没加 `&scheme=https` | 加上——默认 `http`。 |
+| connection reset / TLS 报错 | HTTPS Vault 没加 `&scheme=https`，也没开 tls 块 | 加 `scheme=https`，或打开 `spring.config.vault.tls.enabled=true`——默认是明文 `http`。 |
+| 每次读都报 `certificate signed by unknown authority` | Vault 证书由私有 CA 签发，没配 `tls.ca-file` | 把 `spring.config.vault.tls.ca-file` 指向 CA 包。 |
+| 启动报 `vault: configure tls for ... failed` | 客户端密钥对只配了一半，或某个 `tls.*-file` 路径不存在 | `tls.cert-file` 与 `tls.key-file` 都配或都不配；修正路径。`optional:` 也会失败。 |
 | `parse vault field "x" ... failed` / `has no field "x"` | 单字段模式不匹配 | `key=` 必须指向已存在的 string 字段；`format=` 须匹配其内容。 |
 | `kvVersion must be 1 or 2` / `invalid pollMs` | query 参数非数字或越界 | 修正取值；两者都在解析期校验。 |
 | 字段刷新后又回跳 | 低优先级层（应用文件）覆盖了 Vault 层 | 记住覆盖序：后加载 import 覆盖先加载；profile 层高于 app 层。 |
@@ -316,7 +336,7 @@ env -u VAULT_TOKEN go run .   # ERROR "no vault token found (set VAULT_TOKEN, VA
 
 | 指标 | 数值 |
 |--------|------|
-| 属性 key | 0（全部配置面在 import 字符串） |
+| 属性 key | 6（`spring.config.vault` 下的共享 `tls.*`）；其余配置项都在 import 字符串里 |
 | import 字符串参数 | 10（3 路径段 + 7 query） |
 | 必填项 | 3 路径段 + 四槽位之一的 token |
 | quickstart 外部依赖 | 1（Vault） |
@@ -327,6 +347,8 @@ env -u VAULT_TOKEN go run .   # ERROR "no vault token found (set VAULT_TOKEN, VA
 
 1. config 家族里最大的 source 字符串面（10 参数）；`token`/`prefix`/`pollMs` 作为属性
    key 更可读 → 候选拆分"连接类"参数为 key。
+   2026-12-31 已做一部分：证书材料搬进了 `spring.config.vault` 块（§3.4）；地址、scheme
+   和 token 仍在 import 字符串里。
 2. 仅轮询的变更感知：无 sys/leases 通知，KV v2 version 号被忽略——同内容重写不刷新；
    `fingerprint()` 只做内容哈希，行为已核实但未文档化。
 3. 轮询出错 `continue`：首次失败打 WARN（之后 debug、恢复 info），但无失败计数——死

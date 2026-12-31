@@ -69,7 +69,7 @@ cd starter/starter-kitex/examples/retry
 go run . -manual
 ```
 
-The service listens on `127.0.0.1:8890`. `Echo` with a `flaky` message needs three attempts with
+The service listens on `127.0.0.1:8888`. `Echo` with a `flaky` message needs three attempts with
 the retry policy and fails on the first one without it.
 
 Press `Ctrl+C` to stop the service.

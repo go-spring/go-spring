@@ -224,13 +224,15 @@ names the implementation; every entry is an instance, with no `backend` discrimi
 | Key | Type | Default | Behavior / interactions | Misconfiguration consequence |
 |-----|------|---------|-------------------------|------------------------------|
 | `model` | string | — | **Required.** Path to the Casbin model file, passed as the first `NewEnforcer` arg. | Missing/invalid → container fails at construction (`failed to create casbin enforcer`). |
-| `policy` | string | `""` | File-backed policy, used only when `adapter` is empty (`newEnforcer`). **Mutually exclusive with `adapter`** — setting both fails startup. | Empty with no adapter → enforcer starts with an **empty policy** — everything denied, no startup error (value tag cannot express conditional-required). |
+| `policy` | string | `""` | File-backed policy, used only when `adapter` is empty (`newEnforcer`). **Mutually exclusive with `adapter`** — setting both fails at config binding time. | Empty with no adapter → enforcer starts with an **empty policy** — everything denied, no startup error (value tag cannot express conditional-required). |
 | `adapter` | string | `""` | **Bean name** of the `persist.Adapter` injected into the enforcer (via `adapterArg` → `gs.TagArg`). | Bean not provided → fail-fast startup injection error for that name. |
 | `watcher` | string | `""` | **Bean name** of the `persist.Watcher` (via `watcherArg`); wires `SetWatcher` + reload callback; closed at shutdown by `destroyEnforcer`. | Bean not provided → fail-fast startup injection error. |
 | `auto-save` | bool | `true` | Passed to `e.EnableAutoSave` — whether `AddPolicy`/`RemovePolicy` persist back to the adapter/policy file. | `false` + expecting persistence → mutations vanish on reload. |
 
 ⚠ Coupling: `adapter` and `policy` are mutually exclusive storage selections — configuring both
-is a fail-fast startup error (`casbin: `policy` and `adapter` are mutually exclusive`). ⚠
+is a fail-fast error at config binding time, reported against the entry:
+`validation failed at path ${spring.casbin.<name>}`, then `casbin: policy and adapter are
+mutually exclusive, configure only one`. ⚠
 `adapter`/`watcher` values are **bean names**: provide each as a bean named to match (optionally
 `.As[persist.Adapter]()` / `gs.As[persist.Watcher]()`), and it must exist by wiring time.
 
@@ -282,7 +284,7 @@ indicator, no metrics — see §6.
 | Boot fails: `failed to create casbin enforcer` | Bad `model` path or invalid model/policy syntax | Check path (relative to process cwd) and model file against official syntax docs. |
 | Everything denied, no error | Both `policy` and `adapter` empty → empty policy loaded | Set `policy` (or an adapter) — there is no fail-fast for this case. |
 | Changed `policy` file but decisions unchanged | Policy is loaded once at construction; no watcher configured | Call `LoadPolicy()` on the bean, or configure a watcher for hot reload. |
-| Boot fails: `policy` and `adapter` are mutually exclusive | Both `policy` and `adapter` configured | Pick one storage source; drop the other key. |
+| Boot fails: `validation failed at path ${spring.casbin.<name>}` with `mutually exclusive` | Both `policy` and `adapter` configured | Pick one storage source; drop the other key. |
 | Multi-instance: one instance's policy changes don't propagate | Watcher callback reloads, but only on an explicit `Update()` signal from the mutating peer | Ensure the mutating instance calls `watcher.Update()` after `SavePolicy`/`AddPolicy` (upstream watcher semantics). |
 | `AddPolicy` returns ok but data lost after restart | `autoSave=false` | Set `spring.casbin.<name>.auto-save==true` or call `SavePolicy()` explicitly. |
 | Bean not built in prod, works in tests | Service not root-reachable (no As/injector) | `gs.Provide(&S{}).As[gs.Rooter]()` — see memory note on root-reachable beans. |

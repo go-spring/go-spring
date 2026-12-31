@@ -361,7 +361,7 @@ func (b resolverBuilder) Build(target resolver.Target, cc resolver.ClientConn, _
 	eps, err := d.Resolve(ctx, service)
 	if err != nil {
 		cancel()
-		return nil, errutil.Explain(err, "loadbalance: resolve %q via %q", service, backend)
+		return nil, errutil.Explain(err, "grpc: resolve %q via %q", service, backend)
 	}
 	r.push(eps)
 	go r.pollLoop(eps)

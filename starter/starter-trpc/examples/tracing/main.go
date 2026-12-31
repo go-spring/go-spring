@@ -31,7 +31,7 @@ import (
 	"go-spring.org/cloud/smoke"
 	"go-spring.org/spring/gs"
 	StarterTRPC "go-spring.org/starter-trpc"
-	greetpb "go-spring.org/starter-trpc/examples/tracing/idl"
+	greetpb "go-spring.org/starter-trpc/examples/tracing/idl/proto"
 	"go.opentelemetry.io/otel"
 	coltracepb "go.opentelemetry.io/proto/otlp/collector/trace/v1"
 	tracepb "go.opentelemetry.io/proto/otlp/trace/v1"

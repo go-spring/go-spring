@@ -7,7 +7,7 @@ against the starter source (`starter.go`, `server.go`, `compile.go`, `route.go`,
 [Spring Cloud Gateway](https://docs.spring-cloud-spring-cloud-gateway/reference/) — everything
 below is Go-Spring's increment.
 
-**Activation**: the `gatewayServer` bean is registered only when `spring.gateway.server.addr`
+**Activation**: the `gateway.server` bean is registered only when `spring.gateway.server.addr`
 is set (starter.go, `gs.OnProperty("spring.gateway.server.addr")`) — that key is the on/off
 switch. The route table and metrics beans exist unconditionally; the health bean is on by
 default and can be switched off with `spring.gateway.health=false`. Without the server key
@@ -118,7 +118,7 @@ store (starter-ratelimit-redis); tracing an OTel collector (see example-otel/con
 import starter-gateway
   ├─ gs.Provide(newMetrics)                                   // shared counters
   ├─ gs.Provide(newRouteTable).Destroy(RouteTable.Destroy)    // compiled route table
-  ├─ gs.Provide(newGatewayServer).Name("gatewayServer")
+  ├─ gs.Provide(newGatewayServer).Name("gateway.server")
   │      .As[gs.Server]()
   │      .Condition(gs.OnProperty("spring.gateway.server.addr"))
   └─ gs.Provide(newGatewayHealth).As[health.Indicator]()    // "gateway"

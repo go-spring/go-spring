@@ -76,15 +76,8 @@ func runTest(ctx context.Context, ts *struct {
 			smoke.Fail("build request %s: %v", path, err)
 		}
 		req.Header.Set("Authorization", "Bearer "+ts.Token)
-		resp, err := http.DefaultClient.Do(req)
-		if err != nil {
-			smoke.Fail("request failed: %s: %v", path, err)
-		}
-		// Drain the body so the connection can be reused / closed cleanly.
-		_, _ = io.Copy(io.Discard, resp.Body)
-		_ = resp.Body.Close()
-		if resp.StatusCode != http.StatusOK {
-			smoke.Fail("unexpected status: %s: got %d", path, resp.StatusCode)
+		if code := smoke.Do(req).Status; code != http.StatusOK {
+			smoke.Fail("unexpected status: %s: got %d", path, code)
 		}
 	}
 }

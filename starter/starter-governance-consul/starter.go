@@ -51,7 +51,6 @@ import (
 	StarterConsul "go-spring.org/starter-consul"
 	"go-spring.org/stdlib/errutil"
 	"go-spring.org/stdlib/flatten"
-	"go-spring.org/stdlib/randutil"
 )
 
 var starterTag = log.RegisterAppTag("governance", "consul")
@@ -310,8 +309,7 @@ func (s *ConsulSource[T]) watch(ctx context.Context) {
 func (s *ConsulSource[T]) apply(ctx context.Context, data, version string) {
 	cfg, err := source.Parse[T](s.key, []byte(data), s.format)
 	if err != nil {
-		log.Error(ctx, starterTag, err, "governance consul source got an invalid value (keeping last good config)",
-			log.String("trace_id", randutil.Hex(16)))
+		log.Error(ctx, starterTag, err, "governance consul source got an invalid value (keeping last good config)")
 		return
 	}
 	if reflect.DeepEqual(s.Snapshot().Value, cfg) {

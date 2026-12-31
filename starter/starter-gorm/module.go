@@ -40,39 +40,43 @@ type Spec struct {
 	Pool      PoolConfig
 	Service   string // governance service label (precomputed label.ServiceLabel)
 	Closers   []func()
+	Discovery *Discovery
+	resilience.TimeoutRetry
 
-	// Picker is the addressing face of the discovery chain the dialect built,
-	// nil when the entry dials a fixed address (or the mesh owns routing). It
-	// travels to [Open], which injects it into the governance executor so every
-	// ROUND of a statement picks its endpoint — a retry re-picks, excluding the
-	// peers the call already failed against.
+	// NoRetryWhen is the per-DB retry guard: nil for an ordinary dialect, a
+	// predicate for one whose statements register a side effect a repeat would
+	// duplicate (a Seata AT branch). See `NoRetryWhen` in the resilience
+	// package of this module.
+	NoRetryWhen func(context.Context) bool
+}
+
+// Discovery is the discovery-routed half of an entry: the four things a client
+// gets only when in-process discovery owns its address, and all of them at
+// once. A fixed-address entry, and an entry in mesh mode (the sidecar owns
+// discovery and load balancing), carries none, which [Spec] says with a nil
+// [Spec.Discovery]. [Open] and the dialects read that one pointer and nothing
+// else to tell the two kinds of entry apart.
+type Discovery struct {
+	// Picker is the addressing face of the discovery chain the dialect built.
+	// [Open] injects it into the governance executor so every ROUND of a
+	// statement picks its endpoint — a retry re-picks, excluding the peers the
+	// call already failed against.
 	Picker *loadbalance.Chain
-
-	// OpenEndpoint opens (does not dial) a database/sql pool for one discovered
-	// "host:port". Nil for a fixed-address or mesh entry, where the single pool
-	// gorm opened is the whole story. With it set, [Open] routes every governed
-	// round to the pool of the peer that round picked.
-	OpenEndpoint func(addr string) (*sql.DB, error)
-
-	// SeedAddr is the discovered endpoint the dialect opened the gorm client
-	// over (the seed pool). [Open] registers it as the fallback for calls that
-	// run outside any governed round.
-	SeedAddr string
 
 	// Resolver re-reads the service's live endpoint snapshot. The router uses it
 	// to reclaim pools for endpoints that left; selection freshness lives in
 	// the resolver itself, which the picker reads on every Pick.
 	Resolver discovery.Resolver
 
-	// The embedded [resilience.TimeoutRetry] is this instance's STATIC
-	// timeout/retry baseline, seeded into the governance channel at
-	// construction.
-	resilience.TimeoutRetry
+	// SeedAddr is the discovered endpoint the dialect opened the gorm client
+	// over (the seed pool). [Open] registers it as the fallback for calls that
+	// run outside any governed round.
+	SeedAddr string
 
-	// NoRetryWhen is the per-DB retry guard: nil for an ordinary dialect, a
-	// predicate for one whose statements register a side effect a repeat would
-	// duplicate (a Seata AT branch). See [gormresilience.NoRetryWhen].
-	NoRetryWhen func(context.Context) bool
+	// OpenEndpoint opens (does not dial) a database/sql pool for one discovered
+	// "host:port". [Open] routes every governed round to the pool of the peer
+	// that round picked.
+	OpenEndpoint func(addr string) (*sql.DB, error)
 }
 
 // NewDB assembles the client for one configured entry from the dialect's [Spec]:
@@ -94,7 +98,7 @@ func NewDB(ctx context.Context, spec Spec, runtime *outbound.Runtime, ping bool)
 	}
 	if ping {
 		if err := StartupPing(ctx, db, spec.Pool.PingTimeout); err != nil {
-			_ = db.Destroy()
+			_ = db.Close()
 			return nil, err
 		}
 	}

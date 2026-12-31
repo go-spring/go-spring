@@ -33,7 +33,9 @@ knowledge into the transaction layer. Sibling patterns Saga and TCC live in
   process (real write-write isolation for concurrent in-process global
   transactions); a distributed deployment supplies a shared (redis/db) lock.
   A nil lock disables isolation — acceptable for single-writer setups and
-  tests only.
+  tests only. A resource interceptor takes the lock from
+  `Coordinator.GlobalLock`, so it always acquires where the coordinator
+  releases.
 - **XID on context.** The coordinator generates an XID in `Begin` and puts it
   on the context via `WithXID`. Resource interceptors read it back with
   `XIDFromContext` to decide whether they are inside a global transaction —

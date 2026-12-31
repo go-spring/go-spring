@@ -32,7 +32,8 @@ func newTestConfig(addr string) Config {
 // TestConfigDefaults pins the "only addr is required" contract: a minimal
 // block binds and every omitted key lands on its documented default. Every
 // key is spelled out so a mistyped tag is caught here rather than in
-// production.
+// production. TLS is off: a server without the block is exactly what it was
+// before the block existed.
 func TestConfigDefaults(t *testing.T) {
 	p := flatten.MapProperties(map[string]any{
 		"addr": ":8000",
@@ -43,15 +44,21 @@ func TestConfigDefaults(t *testing.T) {
 	assert.String(t, c.Name).Equal("kratos-http")
 	assert.String(t, c.Network).Equal("")
 	assert.Number(t, c.Timeout).Equal(time.Second)
+	assert.That(t, c.TLS.Enabled).False()
 }
 
 // TestConfigOverrides binds every key to a non-default value.
 func TestConfigOverrides(t *testing.T) {
 	p := flatten.MapProperties(map[string]any{
-		"addr":    "127.0.0.1:9000",
-		"name":    "demo-http",
-		"network": "tcp",
-		"timeout": "3s",
+		"addr":                     "127.0.0.1:9000",
+		"name":                     "demo-http",
+		"network":                  "tcp",
+		"tls.enabled":              "true",
+		"tls.cert-file":            "/cert.pem",
+		"tls.key-file":             "/key.pem",
+		"tls.ca-file":              "/ca.pem",
+		"tls.insecure-skip-verify": "true",
+		"timeout":                  "3s",
 	})
 	var c Config
 	assert.That(t, conf.Bind(p, &c)).Nil()
@@ -59,6 +66,11 @@ func TestConfigOverrides(t *testing.T) {
 	assert.String(t, c.Name).Equal("demo-http")
 	assert.String(t, c.Network).Equal("tcp")
 	assert.Number(t, c.Timeout).Equal(time.Second * 3)
+	assert.That(t, c.TLS.Enabled).True()
+	assert.String(t, c.TLS.CertFile).Equal("/cert.pem")
+	assert.String(t, c.TLS.KeyFile).Equal("/key.pem")
+	assert.String(t, c.TLS.CAFile).Equal("/ca.pem")
+	assert.That(t, c.TLS.InsecureSkipVerify).True()
 }
 
 // TestConfigAddrRequired: an empty block fails at bind, so a server can never

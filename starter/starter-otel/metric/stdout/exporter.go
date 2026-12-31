@@ -21,6 +21,8 @@
 package stdout
 
 import (
+	"context"
+
 	"go-spring.org/starter-otel/metric"
 	"go.opentelemetry.io/otel/exporters/stdout/stdoutmetric"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
@@ -33,7 +35,7 @@ func Register() {
 }
 
 // newStdout builds a stdout metric exporter wrapped in a periodic reader.
-func newStdout(cfg metric.MetricsConfig) (sdkmetric.Reader, *metric.PromServe, error) {
+func newStdout(_ context.Context, cfg metric.MetricsConfig) (sdkmetric.Reader, *metric.PromServe, error) {
 	exp, err := stdoutmetric.New()
 	if err != nil {
 		return nil, nil, err

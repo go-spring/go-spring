@@ -156,7 +156,7 @@ gs.Run()
   │     names the implementation; every entry is an instance)
   ├─ per instance:
   │    ├─ r.Provide(newClient, IndexArg(1, ValueArg(c)), IndexArg(2, TagArg(c.Driver)))
-  │    │      .Name(name).Destroy((*Client).Destroy).Caller(1)
+  │    │      .Name(name).Destroy((*Client).Close).Caller(1)
   │    ├─ r.Provide(health indicator).Name("s3:"+name).As[health.Indicator]()
   │    │      — .Name is what keeps multi-instance (Name,Type) keys unique
   │    ├─ newClient: the Driver bean (required — always present; the entry selects
@@ -176,10 +176,10 @@ gs.Run()
   │    │        declaration outermost, resilience inside
   │    ├─ ping=true only: fail-fast probe client.Probe(ctx) — one ListBuckets
   │    │      straight to the pool (no executor); unreachable endpoint or rejected credentials
-  │    │      abort startup and release the client (Destroy)
+  │    │      abort startup and release the client (Close)
   ├─ Run / serve: readyz folds in every s3:<name> indicator (needs starter-actuator)
   └─ SIGTERM: the pool observer's PreStop unregisters every pool metric at once;
-        Destroy() then closes idle connections and the resilience executor;
+        Close() then closes idle connections and the resilience executor;
         minio holds no session to close
 ```
 
@@ -254,7 +254,7 @@ Prefix `spring.s3.<name>.*` for the ctor-bound `Config` keys (config.go).
 | `secret-access-key` | string | — | **Required**; static SigV4 credential. | Same as above. |
 | `session-token` | string | — | Optional third element (temporary credentials). | Permanent creds + stale token → signature rejected on first use (or at the boot probe when `ping=true`). |
 | `region` | string | us-east-1 | Bucket region passed to minio.Options. | Wrong region → signature/redirect errors on region-aware endpoints (may pass the probe against region-agnostic MinIO, then fail per-bucket). |
-| `use-ssl` | bool | false | HTTPS towards the endpoint. | false against an TLS-only endpoint (or true against plaintext) → boot probe fails. |
+| `use-ssl` | bool | false | HTTPS towards the endpoint (`Secure` in `minio.Options`). It is the only TLS key: the transport built in `transport.go` sets no `TLSClientConfig`, so a custom CA, a client certificate, a server-name override and skip-verify cannot be configured; the host's root store verifies the server. | false against an TLS-only endpoint (or true against plaintext) → boot probe fails. A server certificate not signed by a host root → handshake failure on every request, with no key to fix it. |
 | `bucket-lookup` | string | auto | `auto` \| `virtual-host`/`dns` (aliases, `BucketLookupDNS`) \| `path`. | Some S3-compatible clouds only serve path style → wrong style yields per-request addressing failures. Unknown value → startup error listing valid values. |
 | `ping` | bool | `false` | Startup connectivity probe: when true the ctor runs `HealthCheck` (a `ListBuckets`) once and fails the boot if it errors, restoring fail-fast. Off by default so an endpoint that is not up yet does not block startup. | `ping=true` against a wrong endpoint / rejected credentials → boot error "failed to reach s3 endpoint …". |
 | `ping-timeout` | duration | `1500ms` | Budget of the `ping` startup probe: one dial, TLS handshake, auth and a trivial request. Raise it only for a genuinely slow handshake; a server that is not up yet is a reason to leave `ping` off. | Too small → boot fails on a slow handshake; huge → slow boot when the server is down. |

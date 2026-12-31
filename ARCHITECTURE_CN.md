@@ -4,7 +4,7 @@
 
 这是一份**权威地图**，它说明每个顶层目录放什么、**不能**放什么，以及新代码是怎么被路由到正确位置的。它的职责是防止仓库跑偏。当你不确定某样东西*该放哪*、或者*该不该存在*的时候，以本文档为准。
 
-它是地图，不是百科。各模块的内部设计规则在各自的 `DESIGN.md` 里，本文档只链接、不复述，因为每条规则应当只有一个家。可以看 [AGENTS.zh.md](AGENTS.zh.md) 「约定维护」里的「链接而非重复」。
+它是地图，不是百科。各模块的内部设计规则在各自的 `DESIGN.md` 里，本文档只链接、不复述，因为每条规则应当只有一个家。可以看 [AGENTS_CN.md](AGENTS_CN.md) 「约定维护」里的「链接而非重复」。
 
 ## 1. 分层模型
 
@@ -26,10 +26,9 @@
 下面是已经核实过的依赖事实，不可违反：
 
 - `stdlib/` **零三方依赖**，只用标准库。它是一个通用工具库，可以看作是对 Go 标准库的补齐，里面是类型、编解码、集合这些东西。工具之外，它也承载**无生态依赖的纯语义件**，比如 `httpsvr` 和 `httpclt`。
-  新增子包需要**同时满足三个条件**：该模式在仓内出现过两处以上，也就是说它是提取出来的，不是预埋的；各 helper 共享同一个动词，一包一职，不做杂物抽屉；标准库里确实没有这个东西。工具包的命名指向
-  它包装的那个标准库包，比如 `timeutil` 对应 `time`、`md5util` 对应 `md5`、`randutil` 对应 `crypto/rand`。
+  新增子包要满足的条件，以及工具包怎么按它包装的标准库包来命名，只写在 [stdlib/README_CN.md](stdlib/README_CN.md) 里，比如 `timeutil` 对应 `time`。
 - `log/` 依赖 `stdlib/`，外加一个 ANTLR 解析器，用来解析它自己的配置语法。它是基础模块，不属于 `spring`。
-- `spring/` 在仓内只依赖 `log/` 和 `stdlib/`，并且**只含纯核心**：一边是 `gs`，也就是 IoC 容器和生命周期；另一边是 `conf`，也就是分层配置引擎。里面不含三方业务包，也不含能力家族。
+- `spring/` 在仓内只依赖 `log/` 和 `stdlib/`，并且**只含纯核心**：一边是 `gs`，也就是 IoC 容器和生命周期；另一边是 `conf`，也就是分层配置引擎。此外只有一个很小的 `starter` 包，它让每个 starter 在自己的 `init()` 里用 `starter.Component` 一次声明完组件名、配置族和 `Config`。里面不含三方业务包，也不含能力家族。
 - `cloud/`，也就是模块 `go-spring.org/cloud`，是**生态抽象库**：治理运行时 `cloud/governance`（控制面、数据面和组合根），以及 cache、discovery、lock、messaging、scheduling、actuator、
   security、traffic 等能力家族。能力抽象本身不要求容器，但拥有默认 bean 的包会在自己的 `starter.go`
   里用 `gs` 注册，比如 `cloud/cache`、`cloud/discovery`、`cloud/lock`、`cloud/scheduling`、`cloud/experimental/batch`。其中 `cloud/scheduling` 和 `cloud/experimental/batch` 还把各自唯一的 `Server` / runner 一并折入；可互换的后端（如 `starter-lock-*`、`starter-batch-redis`）仍把各自的 gs 接线留在 starter 里。
@@ -51,7 +50,7 @@
 | `cloud/` | 生态 | 能力抽象：治理、discovery、cache、lock、messaging、scheduling…… | 可脱离容器使用的生态接口 + driver 缝；拥有默认 bean 的包自带的 `starter.go` 默认装配 | 任何 `starter` import；三方 SDK | [cloud/](cloud/) 各家族文档 |
 | `starter/` | 集成 | 每个三方服务/框架一个 module，接入 IoC 容器 | 遵循五形态的 `starter-*` 模块；家族设计指南 | 业务逻辑；部署脚手架；跨 starter 的共享 helper 包 | [starter/DESIGN_CN.md](starter/DESIGN_CN.md) |
 | `gs/` | 工具 | 开发工具：脚手架（`gs`）、治理规则文档工作台（`gs-console`）、schema 校验（`gs-schema`）、代码生成（`gs-http-gen`）、mock（`gs-mock`） | 作用*于*项目的 CLI/codegen/工具；实验区 `gs/experimental/` | 运行时框架代码；任何被运行中应用 import 的东西 | [gs/README.md](gs/README.md) |
-| `contrib/` | 示例 | starter 示例表达不了的可运行示例 | 注册中心巡游（`discovery/`）、两进程 e2e 与跨 starter 契约测试（`conformance/`） | starter 示例能表达的东西（归 `starter/<family>/examples/`）；可复用模块（那些应成为 `starter-*`）；部署脚手架 | [contrib/DIRECTORY_CONVENTIONS.md](contrib/DIRECTORY_CONVENTIONS.md) §0 |
+| `contrib/` | 示例 | starter 示例表达不了的可运行示例 | 跨 starter 契约测试与两进程 e2e（`conformance/`） | starter 示例能表达的东西（归 `starter/<family>/examples/`）；可复用模块（那些应成为 `starter-*`）；部署脚手架 | [contrib/DIRECTORY_CONVENTIONS.md](contrib/DIRECTORY_CONVENTIONS.md) §0 |
 | `layout/` | 模板 | `gs init` 生成的项目骨架 | 模板文件、agent 规则、各协议 IDL 布局 | 框架实现；任何不该被复制进用户项目的东西 | [layout/DESIGN.zh.md](layout/DESIGN.zh.md) |
 | `website/` | 站点 | 文档站点**源码**（Node.js） | Markdown 内容、站点配置、资源 | 构建产物（那是 `docs/`） | — |
 | `docs/` | 站点 | **已发布**的站点产物（GitHub Pages；含 `CNAME`） | 生成的 HTML/资源 | 手写源码（去 `website/` 改） | — |
@@ -64,7 +63,7 @@
 
 1. **它是可运行示例或参考应用、不打算被 import 吗？**
    - 演示某个 starter 怎么用 → `starter/<family>/examples/<feature>/`。
-   - starter 示例表达不了的（注册中心巡游、两进程 e2e）→ `contrib/`。
+   - starter 示例表达不了的（两进程 e2e、跨 starter 契约测试）→ `contrib/`。
 2. **它是否集成某个特定三方服务/框架**，比如 Redis、GORM、Kafka、某个 Web/RPC 框架、配置中心？
    如果是，那么放 `starter/` 下的 `starter-*` 模块。形态从
    [starter/DESIGN_CN.md §2](starter/DESIGN_CN.md) 里选定，因为形态决定了生命周期、端口和配置前缀的行为。
@@ -80,7 +79,7 @@
 有两个陷阱会反复出现：
 
 - 有人说「我就加个两个 starter 共用的小 helper」。先查有没有现成的自然归宿——`cloud/security`（TLS 配置）、
-  `cloud/actuator/health.NewIndicator`（健康指示器工厂）、`stdlib/errutil.RequireField`/`RequireAny`（fail-fast 校验）——有就直接 import。
+  `cloud/actuator/health.Indicator`（健康指示器）、`stdlib/errutil.RequireField`/`RequireAny`（fail-fast 校验）——有就直接 import。
   没有就各 starter 内联。一个共享包只有在它的性质指向一个真实的家时才成立，而不是因为两个 starter 碰巧共用了一段代码；
   理由见 [starter/DESIGN_CN.md §3](starter/DESIGN_CN.md) 的「现阶段容忍重复优先于过早抽象」。
 - 有人说「这个抽象需要 Redis 客户端，我放 stdlib 吧」。这是不行的，而且两处都错。它不是纯工具，它是能力
@@ -95,15 +94,45 @@
 - **`stdlib/` 保持零依赖。** 基础层的价值就在于任何模块都能用它，而不用继承一张依赖图，所以哪怕只加一个三方 import，都会毁掉这个价值。
 - **`spring/` 不是 Web 框架。** 内置 HTTP Server 刻意**不**提供框架级 context 对象、参数绑定与返回值自动序列化、路由分组或优先级、模板渲染。这些能力属于 Web 框架 `starter`，比如 gin、echo、hertz。可以看 [OUTLINE.md](OUTLINE.md) 五里的「内置 HTTP Server」。
 - **`starter-*` 只做集成。** 一个 starter 把*一个*三方服务或框架接入容器和生命周期，里面不含业务逻辑、部署脚手架，也不含跨 starter 的抽象。
-- **`contrib/` 是示例，不是产品。** 它们只为冒烟测试和集成演示而存在。不要加部署脚手架，比如 `build.sh`、`bootstrap.sh` 或者额外的 `script/` 目录；只保留源码和 `smoke-test.sh`、`check.sh`、`gen.sh`。
+- **`contrib/` 是示例，不是产品。** 它们只为冒烟测试和集成演示而存在。不要加部署脚手架，比如 `build.sh`、`bootstrap.sh` 或者额外的 `script/` 目录；除了源码，只保留 [contrib/DIRECTORY_CONVENTIONS.md](contrib/DIRECTORY_CONVENTIONS.md) 列出的那几个标准脚本。
 - **优先用框架原生的机制，只在没有原生机制的时候才统一。** 不要在各框架已经自带的能力上再套一层 Go-Spring 抽象，RPC provider 注册就是一个例子。理由，以及当前「有原生 vs 候选」的划分，见 [starter/DESIGN_CN.md §3](starter/DESIGN_CN.md)。
 
-下面这些是已经拍板**不做**的项，不要再提议：
+### 4.1 已关闭的提案（别再提议）
 
+本节记录**已经关闭的提案**。列在这里意味着：不为它加代码、不恢复已删组件、不再当成缺口感；若未来环境或需求真的变了，先更新本节再动工。
+
+#### 明确不做（产品/能力）
+- 进程内事件总线：不做；Bean 顺序靠 `DependsOn`。
+- 分布式 ID：不做；业务自选 snowflake/leaf。
+- WebSocket 不设 go-spring 能力层（2026-12-08）。原因有两个。一是中立的 `Conn` 是漏的，没有 ping/pong、close code 和读上限。二是它上面也没有长出任何东西，没有治理，也没有 server。应用要用的时候，从配置建一个 upgrader，用几行 `gs.Provide` 就可以了，直接用库本身。框架自带的传输，也就是 `starter-goframe/ws` 和 `starter-kratos/ws`，保留。
+- 参数校验能力层（`cloud/validation`/validator）：不做；归 http-gen 生成期。
+- 延迟消息 / 事务消息统一抽象：不做；指向各 MQ starter 原生能力。
+- 限流不按 metadata 选规则；metadata 只能是桶 key 维度。
+- 入向 server `Config` 不加 `shutdown-timeout`；排空靠请求级超时 + 部署侧 grace period。
+- 出站放火并发上限、探针全量探测：见 `STATUS_CN.md` 的 F-6 / F-8（已暂缓，别再当缺口）。
+- gs-schema `-docs` 校验、Redis 脚本 EVALSHA 去重、gorm 未认领 backend 校验：暂缓。
+- 服务治理不接 `gs_dync`/`RefreshProperties`，动态化只走 capability/source。
 - `@Cacheable` 注解缓存加多级缓存 L1/L2，以及 region/zone 多级亲和（2026-08-27）。
-- 按生态理由不做的有：分库分表、Cloud Bus 通用化、batch skip/flow、集群流控与热点参数、actuator 的 `/shutdown` 和 `/mappings`、灰度发布平台、持久化调度与 misfire、http 拉取配置源。
-- 筛选的标准是，生态过时的不做，重复其他生态的不做，只做与 Go 生态相关的。
-- cloud 审计判定**「不动」**的项，不要再提：`health.Indicator` 的四个字段 `Name`、`Probe`、`Groups`、`Optional`；podinfo 的目录归属；`traffic.Propagator` 可定制的 key；resilience 双 registry 不做类型合并；contract 的 HTTP 纯形状（2026-08-26）。
+- 按生态理由不做的还有：分库分表、Cloud Bus 通用化、batch skip/flow、集群流控与热点参数、actuator 的 `/shutdown` 和 `/mappings`、灰度发布平台、持久化调度与 misfire、http 拉取配置源。筛选的标准是，生态过时的不做，重复其他生态的不做，只做与 Go 生态相关的。
+- cloud 审计判定**「不动」**的项：`health.Indicator` 的四个字段 `Name`、`Probe`、`Groups`、`Optional`；podinfo 的目录归属；`traffic.Propagator` 可定制的 key；resilience 双 registry 不做类型合并；contract 的 HTTP 纯形状（2026-08-26）。
+
+#### 已删除组件（勿复活）
+- `starter-go-redis` 及所有 go-redis 依赖：已删，只保留 redigo。
+- Kafka sarama 版：已删，只保留 franz-go，并拆成 producer/consumer 两个 starter。
+- `starter-memcached`：已删；复活需先有 Dapr 式 state-store 抽象。
+- `cloud/websocket` 与 gorilla/coder starter：已删。
+- 旧版出站 `PoolObserver` 与 connpool 事件缝（与现行的 `outbound.Runtime.PoolObserver` / `connpool.Observer` 指标缝无关）、- `resilience` server 侧 Driver：已删，不复活。
+- `actuator/endpoint` 的 `serving` 全局信号，也就是 `MarkServing()` 和 `IsServing()`，已经整体删除（2026-10-03）。没有人收集的 `*endpoint.Endpoint` bean 就是不被装配、保持静默，不要再以「启动检测」的名义加回来。
+- dubbo 原有的出站 timeout、retries 桥接、`fault` 过滤器和 consumer 封装，已经在 2026-12-08 随 client 侧一起删除了，不要恢复。
+
+#### 保留不动（已拍板，别再提议删，2026-09-08）
+- `starter-gateway` 的 `RegisterFilter(name, FilterFactory)`，以及 `starter-otel` 的 `RegisterSpanExporter`、`RegisterMeterExporter`、`RegisterPropagator`。
+- `cache.Codec`，它是有意的用户扩展点；各 client starter 的 Driver 接口，它们是多实现的约定。
+
+#### 家族边界（别再提议合并/恢复）
+- RPC server：kitex/go-zero 单实例，dubbo 一 Instance 多 Server，goframe/grpc/thrift 多实例，trpc 进程级特例；没有 server 纯库，`ServiceRegister` 已删。
+- discovery/lock/gorm/session 用能力表 `spring.<capability>.<name>.backend=...`；其余 `BindEach` 家族不跟进。
+- lock 无 `instances`/`default` 层；gorm 的 `backend` 不进 Config。
 
 ## 5. 扩展点是框架的契约
 
@@ -114,7 +143,7 @@ Go-Spring 的存在意义是服务所有团队的全场景，它没办法交付�
 - **能力包为自己那处缝自带 fake。** 接口的作者有义务给消费者一个包内替身，比如 `cache.Memory`、`lock.MemoryLocker`、`discovery.NewStaticDiscovery`、`messaging.Recorder`。如果不给，那么每个消费者都要在自己的测试文件里搓一个。`testing/fstest` 和 client-go 的 `fake` 背后也是同一条规则。替身只有满足三个条件才成立。第一，它实现的是应用代码依赖的**公开**缝，而不是 `connpool.Pool` 这类内部工具，也不是 `redis.Terminal` 这类 starter 作者的缝。第二，它只声明自己能兑现的语义：recorder 只记录、不投递，map 也不是 Redis 服务器，所以 TTL、原子性、重投递、连接退化这类真实后端的语义不进 fake，归 example 冒烟去验。第三，框架自己的测试在消费它，这样 fake 才是被验证过的代码，而不是死重量。
 - **扩展是一层封装，不是表里一行。** 尽量用洋葱模型，包住你要扩展的东西，比如 `Manager.WrapClientExecutor(inner)`、`Observe(inner Driver, ...)`，或者一条中间件链。不要往全局 map 里注册一个名字，也不要让所有调用点都去写同一个包级状态对象。层是靠**嵌套**来组合的，retry → 熔断 → 隔离 → 观测，每一层只认识它包住的那个接口，状态跟着被包对象走（§6.12）。注册表仍然有它的位置，它是**选择**机制，由配置值挑一个实现。但它交出来的必须是一层携带行为与状态的封装，而不是一个让行为往里写的全局物。这条规则在客户端侧的落地，就是掏空的客户端链条：库交付的是无 hook 的具体类型时，客户端嵌入一个 `Inner*` 接口，身份层套治理层，治理层再套原生适配层，而不是把原始实例私藏起来。可以看 [starter/DESIGN_CN.md §2.2](starter/DESIGN_CN.md)。
 - **一层只能看见穿过它所包之缝的东西，所以要包住所有路径都经过的最低那层。** 如果某条路径绕过了接口，比如库内部的自动重试，或者一次不再进入 `Register` 的自愈重注册，那么在接口外面包的这一层会静默漏掉它，而「静默漏掉覆盖」比没有这一层更糟。遇到这种情况，要么包住两条路径共同的漏斗，要么把这次绕过当作「缝的位置不对」的证据。判据和上面那句「若某个内置功能无法经由公开缝表达，那是缝错了，不是内置错了」是同一个。
-- **这是框架层的职责，不是普适要求。** 下游的业务代码，也就是 `layout/` stamp 出来的应用以及 `contrib/`，反而遵循 YAGNI：只有当真实的第二个场景越过了判断线，才留缝。可以看编码风格文档里的「可扩展性与扩展点」。框架的判断线几乎天生就被跨过了，业务应用的判断线则很少被跨过。
+- **这是框架层的职责，不是普适要求。** 下游的业务代码，也就是 `layout/` stamp 出来的应用以及 `contrib/`，反而遵循 YAGNI：只有当真实的第二个场景越过了判断线，才留缝。可以看 [CODING_GUIDELINES_CN.md §1.1](CODING_GUIDELINES_CN.md)。框架的判断线几乎天生就被跨过了，业务应用的判断线则很少被跨过。
 - **聚合 starter 是让这条保持诚实的消费者。** 公司基线 starter，也就是 `starter-luohua`（DESIGN §2.6），通过*同样的这些缝*去组合其它 starter，把整支舰队再基线到一家组织的约定。它是每条缝的第一个外部消费者，所以「只有内置能用、外部接不进」的缝，在聚合 starter 需要它的那一刻就会被发现。
 
 具体的扩展点形态，也就是 driver 注册表、seam 接口、Provider/Contributor 和函数式钩子，以及「抽象放 `cloud`、后端放 `starter`」这条规则，已经在上文 §2–§3 和 [starter/DESIGN_CN.md §2](starter/DESIGN_CN.md) 里登记过了。
@@ -129,14 +158,15 @@ IoC 容器只做装配，不做裁决。评估一个扩展点的时候可以问�
 
 - **不支持 `@Primary` 和优先级标记。** 多候选的情况用「注入按名优先」加条件来表达，条件就是 `OnMissingBean`、`OnSingleBean`、`OnProperty` 这些。它们决定的是「bean 存不存在」，而不是「已有的几个里面谁赢」。不要再提议容器级的 `@Primary`，也不要提议「按类型注入多个 bean 的时候自动选一个」，答案就是注入的时候点名，或者加条件。
 - **同一立场直接否决了下面这些：运行时扫描、编译期 DI、隐式接口索引。** 它们都是「容器只做装配、不做裁决」的反例。
-- **不使用 `autoconfig.exclude`。** starter 一律按配置键条件注册，默认不启用，不配置就等于不装配。没有 exclude、黑名单或者禁用清单这样的机制。新 starter 的注册必须挂上配置键条件，禁止在 `init()` 里无条件 `Provide`。要默认启用的组件，需要用户明确认可，并且带一个显式的 `enabled` 开关，pprof 就是先例。starter 唯一可以无条件注册的东西，是由配置键选用的默认实现，也就是下一条的 Driver 规则，因为在条目的键选中它之前，它不产生任何东西。
+- **不使用 `autoconfig.exclude`。** starter 一律按配置键条件注册，默认不启用，不配置就等于不装配。没有 exclude、黑名单或者禁用清单这样的机制。新 starter 的注册必须挂上配置键条件，禁止在 `init()` 里无条件 `Provide`。`starter.Component` 只声明元数据，不注册 bean，不算在这里。要默认启用的组件，需要用户明确认可，并且带一个显式的 `enabled` 开关，pprof 就是先例。starter 唯一可以无条件注册的东西，是由配置键选用的默认实现，也就是下一条的 Driver 规则，因为在条目的键选中它之前，它不产生任何东西。
 - **默认 bean 要么挂条件，要么由配置键选用。** 配置里没有键来选用某个实现的时候，比如观测器和存储，默认 bean 就挂 `OnMissingBean` 让步，再加上 `OnProperty` 门控。已经有键指名该实现的时候，模块就无条件注册自己的默认实现，用哪个由键决定，这就是 Driver 规则。Driver 规则从 2026-12-10 起在出向 client 上生效：每个 client starter 都注册内置的 `DefaultDriver`；`${driver}` 键留空，表示容器中唯一的那个 Driver bean；应用自己注册了 Driver 之后再留空，就是歧义，这时候报错并列出候选。入向 server 根本不注册默认实现：每个条目由与自己同名的 `Server` bean 构建，没有这个 bean 就构造失败（`starter/DESIGN.md` §2.1）。没有任何东西会被隐式顶替，用哪个由应用写明。
+- **选择键只看属性解析，族级缺省是一个属性。** 条目的选择键，比如 `${driver}`，是「条目属性加编译期默认值」的纯函数，不看容器里碰巧有什么：只有一个候选就是缺省，出现第二个候选就报错。只有当省略本身很可能就是配错了的时候，也就是没有内置实现可以当缺省的时候，才把键设成必填，这时候零个候选也要报错。不要把这条改成「每个条目都必须填键」，因为从模板里粘过来的值不算一个决定，真正逼人当场重新决定的恰恰是冲突报错。如果所有条目都要填同一个值，那么就加一个族级的选择键，也就是 `spring.<family>.default-driver`，既不要把键改成必填，也不要让某个 bean 在不在来改变缺省，也就是 `OnMissingBean` 那种做法。这个键只留给选择键，永远不要拿它当共享值的筐。机制见 `starter/DESIGN_CN.md` §2.2（2026-12-16）。
 
 ### 6.2 洋葱模型的应用
 
-§5 已经把洋葱写成了框架的扩展性契约。落地它的家族有 `cloud/lock.ObservedLocker`、`observe.WrapClientExecutor`，还有 `clientfault.Manager.WrapClientExecutor`。
+§5 已经把洋葱写成了框架的扩展性契约。落地它的家族有 `cloud/lock.ObservedLocker`，有治理运行时入站和出站两侧的 `observe.WrapClientExecutor`，还有 `starter-http/client` 里 `TransportConfig` 的 `WrapExec` / `WrapTransport`。
 
-- **已经按本原则处死的，勿复活：** `actuator/endpoint` 的 `serving` 全局信号，也就是 `MarkServing()` 和 `IsServing()`，已经整体删除，不要再以「启动检测」的名义加回来。没有人收集的 `*endpoint.Endpoint` bean 就是不被装配、保持静默（2026-10-03）。
+- 没有人收集的 `*endpoint.Endpoint` bean 就是不被装配、保持静默。为它加全局的 serving 信号这件事已经关闭，登记在 §4.1。
 
 ### 6.3 方法级横切
 
@@ -169,8 +199,7 @@ go-spring 是一个完整的、开箱即用的生态，不接任何公司扩展�
 - 云原生上的取舍是这样：gRPC 和 thrift 的协议建设不追求完善，倾向于依赖成熟框架，比如 dubbo-go、kitex，它们自带完整的 RPC 生态（2026-08-11）。注册中心后端则有五个 `starter-discovery-*`（consul、etcd、k8s、nacos、zookeeper）；出向寻址 addr 与 service-name 同配时 name 优先，不再新增 static discovery 后端。规则在 `cloud/discovery` 与 starter/DESIGN.md §3。
 - **框架自带治理生态的组件，不接 go-spring 治理**（2026-09-12）。判据是，该组件是不是自带一套治理或观测生态。如果自带，那么接进来会重复或者打架。可以看对应的 starter 有没有暴露框架自己的 observer、registry、middleware、filter 配置块。
   - **从 2026-12-19 起所有 web / RPC 框架的 server 都走 `Server` bean 接缝**，gin、echo、hertz、dubbo、kitex、go-zero、trpc、goframe、kratos、grpc、thrift 都包括在内。每个 `spring.<框架>.<name>` 条目（多协议框架是 `spring.<框架>-<协议>.<name>`）由一个与自己同名的 `Server` bean 构建：starter 导出 `Server` 接口（`Build(ctx, name, config, runtime) (*Instance, error)`），应用提供该 bean 并拥有完整装配；没有选择键，也没有注册的默认实现，缺 bean 就构造失败。starter 只负责把这个 `Instance` 包成生命周期看的 `gs.Server`。任何 starter 都不长中间件，不长 tracing、metrics、access-log 的桥接，不长日志桥、health 路由、治理、注册中心接线，也不长 `enabled` 开关。`Driver` 接口专门留给出向的 client。只有 `http-server` 仍然带着中间件套件。细节见 [starter/DESIGN_CN.md §2.1](starter/DESIGN_CN.md)。
-  - 别再提议往这些库里加治理、注册 seam 或者中间件。dubbo 原有的出站 timeout、retries 桥接、`fault` 过滤器和 consumer 封装，已经在 2026-12-08 随 client 侧一起删除了，不要恢复。
-  - WebSocket 不设 go-spring 能力层（2026-12-08），`cloud/websocket` 以及 gorilla、coder 两个 starter 都已经删除。原因有两个。一是中立的 `Conn` 是漏的，没有 ping/pong、close code 和读上限。二是它上面也没有长出任何东西，没有治理，也没有 server。从配置建一个 upgrader，用几行 `gs.Provide` 就可以了，应用直接用库本身。框架自带的传输，也就是 `starter-goframe/ws` 和 `starter-kratos/ws`，保留。
+  - 别再提议往这些库里加治理、注册 seam 或者中间件。dubbo 原有桥接的删除登记在 §4.1。
 
 ### 6.6 稳定性五件套
 
@@ -191,14 +220,13 @@ go-spring 是一个完整的、开箱即用的生态，不接任何公司扩展�
 - 审查 starter 的用户面 API 时，逐一问一句「这个类型 cloud 里有没有」。有的话，参数就直接用 cloud 类型，starter 不改名重导出。
 - API 不应该让用户多记一个中间类型，所以参数直接收依赖包的本类型，比如 `scheduling.WithLock(l lock.Locker, key string, ttl time.Duration)`。不要为了「保持本包零依赖」去造适配器或者最小接口，让用户绕行。
 - **不新增零消费方的公共抽象**：单实现接口、逐字节同形的 pass-through 适配层、没有消费者的输入，都不新加。但**已有的单实现接口和跨家族重复是有意冗余**，留给第二个实现，简化时不动（2026-12-21）。「无消费者」要数到 bean 唯一性这一层，不只是数业务读取：多实例 starter 注册 `health.Indicator` 时用的 `.Name(...)`，有容器去重这个真实的消费者（2026-09-23）。
-- 审过之后保留的抽象：`cache.Codec`，它是有意的用户扩展点；各 client starter 的 Driver 接口，它们是多实现的约定。
 
 ### 6.8 全局注册表与 bean 逃逸
 
 - 判据（2026-09-13，取代旧的「包 init 里注册 type-level 构造器就是合法」）：同一份契约如果在容器里另有先例，比如 `map[string]discovery.Discovery`、named Driver bean、同一个 wiring bean 内的 `source.Source` 注入，那么全局注册表就是遗留，不是法定形态。
 - 真正的反模式，是容器创建的实例逃逸进了包级全局，也就是 bean 构造函数自己注册、再用全局的 `Get` 做服务定位。据此删除了 `cloud/messaging` 的 `RegisterDriver` 和 `GetDriver`，以及 `cloud/security` 的 `RegisterValidator` 和 `GetValidator`，改走 bean。`starter-casbin` 的 `RegisterAdapter` 和 `Watcher` 改成用 config 里的 `adapter`、`watcher` 指定 bean 名（2026-09-08）。
-- **保留不动**（已拍板，别再提议删，2026-09-08）：`starter-gateway` 的 `RegisterFilter(name, FilterFactory)`，以及 `starter-otel` 的 `RegisterSpanExporter`、`RegisterMeterExporter`、`RegisterPropagator`。
-- 删公开 API 是有代价的。`cloud/messaging` 和 `cloud/security` 属于已经发布的 `go-spring.org/cloud` 模块，删公开 API 需要配版本。
+- 有三处全局注册表是审过之后决定保留的，登记在 §4.1 的「保留不动」里。
+- 删公开 API 之前先看 [STATUS_CN.md](STATUS_CN.md)。整个体系还没有发布，所以现在删掉的公开 API 不需要配版本。
 - 配置源这一族，也就是在 init 里调 `conf.RegisterProvider` 的那些，不是待治理的逃逸，而是结构性的 seam。原因是 `spring.config.import` 要在容器建立之前解析，而容器又是由这份配置构建的，是个鸡生蛋的问题，所以跨阶段的缝合点只能是进程级的。别再提议 per-container 化。包级可变的 `xxxController` 变量**已经全部删除**，改成了 init 闭包内的 `(&xxxCtrl{}).Load`，由方法值闭包来持有状态。
 - `dubbo` mapconfig 的 `singleton` 保留，因为它是 dubbo-go 进程级全局世界的适配器，gs 的写入和 dubbo extension factory 的读取必须是同一个实例。
 - 按名注入可选 bean 的手法是这样：`TagArg(name)` 是按名注入。配置键为空、要传 nil 的时候，用 `ValueArg((persist.Adapter)(nil))`，它是一个类型化的 nil 接口。这里**不要**退回 `TagArg("?")`，因为按类型的 nullable 会误抓同类型的无关 bean。反过来，扩展点本身可选、不靠配置键指名的时候（比如 `scheduling.Server` 收集 `Jobs` 用的 `autowire:"?"`），就用 `TagArg("?")` 可空注入并判空，不要为此注册一个 no-op 默认 bean 加 `OnMissingBean`；`OnMissingBean` 只留给有真实默认实现的能力。
@@ -226,10 +254,10 @@ go-spring 是一个完整的、开箱即用的生态，不接任何公司扩展�
 跨模块的既有拍板登记在这里，免得重议。机制细节在各自的模块文档里。
 
 - **MQ binder 的路径必须走和直连 API 相同的 admission / executor 缝**，也就是 `resilience.Manager.Wrap`。治理按目标资源生效，与调用路径无关。per-instance 的开关默认开着，可以关掉（2026-08-28）。
-- **注册自愈。** etcd 的 lease keepalive 死亡、或者 zk 的 session 过期之后，自动重注册，退避从 1s 倍增到 1min，只有 Close 能让它退出。consul 因为 `UpdateTTL` 能自恢复，不需要改（2026-08-28）。骨架上的偏好是，倾向于家族共享骨架。如果各 starter 要独立实现，那么宁可各写一个本地的小 helper，也不新建跨模块的依赖。
+- **注册自愈。** etcd 的 lease keepalive 死亡、或者 zk 的 session 过期之后，自动重注册，固定 1s 重试（2026-12-31 起，原为 1s 倍增到 1min 的退避），只有 Close 能让它退出。consul 因为 `UpdateTTL` 能自恢复，不需要改（2026-08-28）。骨架上的偏好是，倾向于家族共享骨架。如果各 starter 要独立实现，那么宁可各写一个本地的小 helper，也不新建跨模块的依赖。
 - **casbin。** `policy` 与 `adapter` 互斥，并且 fail fast。只有当文档明确支持「文件装载加库持久化」的模式时，才做成三态（2026-08-28）。
 - **总则。** 死配置删除，语义冲突要做响亮的校验，静默失败改成 WARN 或 ERROR（2026-08-28）。
-- **可观测管线的归属原则。** 协议 starter 一律优先接 `starter-otel` 的全局管线，不许自建。这条适用于未来任何新的协议 starter（2026-08-28）。
+- **可观测管线只有 `starter-otel` 的全局这一套，谁都不自建。** 协议 starter 自己不长 tracing、metrics、access-log 的桥接，见 §6.5。应用在自己的 `Server` bean 里接可观测的时候，接的也是这一套，代码里不得出现自己创建的 `otel.Tracer` 这类发射点。`scripts/check-observability.sh` 负责检查（2026-12-19 修订）。
 - **管理面鉴权用共享的 guard**，也就是 `cloud/security.Guard`，不引 JWT。admin-ui 的激活语义是，配置了 addr 就激活。
 - 「治理与调用路径无关」还有一条延伸：admission 覆盖统一采用「按请求透明保护」的姿态。
 
@@ -250,11 +278,13 @@ go-spring 是一个完整的、开箱即用的生态，不接任何公司扩展�
 
 ## 7. 相关文档
 
-- [AGENTS.zh.md](AGENTS.zh.md) —— 输出格式、规则导览与约定维护。
+- [AGENTS_CN.md](AGENTS_CN.md) —— 输出格式、规则导览与约定维护。
 - [AI_COLLABORATION_CN.md](AI_COLLABORATION_CN.md)、[CODING_GUIDELINES_CN.md](CODING_GUIDELINES_CN.md) —— AI 协作规则与编码规范。
 - [starter/DESIGN_CN.md](starter/DESIGN_CN.md) —— 五种 starter 形态及全部横切约束，仓库中最深的规则集。
 - [cloud/governance/README_CN.md](cloud/governance/README_CN.md) —— 治理运行时的平面布局与依赖方向。
 - [contrib/DIRECTORY_CONVENTIONS.md](contrib/DIRECTORY_CONVENTIONS.md) —— contrib 示例的布局与命名。
 - [spring/README_CN.md](spring/README_CN.md)、[log/README_CN.md](log/README_CN.md)、[layout/DESIGN.zh.md](layout/DESIGN.zh.md) —— 各模块内部设计。
-- [layout/docs/agent-rules/common-rules.zh.md](layout/docs/agent-rules/common-rules.zh.md) —— 基于 Go-Spring 的项目共享的设计、编码、测试规则。
+- [layout/docs/agent-rules/common-rules.zh.md](layout/docs/agent-rules/common-rules.zh.md) —— 模板项目的设计原则与代码卫生，编码风格指向本仓的编码规范。
+- [PRINCIPLES_CN.md](PRINCIPLES_CN.md) —— 设计原理，回答每条规则为什么是这样。
+- [STATUS_CN.md](STATUS_CN.md)、[KNOWN_ISSUES_CN.md](KNOWN_ISSUES_CN.md) —— 项目与各家族的状态，已知问题。
 - [MANIFESTO.md](MANIFESTO.md) —— 长期的 "Process as Code" 方向。

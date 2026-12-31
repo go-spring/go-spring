@@ -14,6 +14,25 @@
  * limitations under the License.
  */
 
+// Package StarterDiscoveryK8s integrates Kubernetes-native service discovery
+// into Go-Spring's client-side discovery abstraction (cloud/discovery).
+//
+// Inside a cluster the platform already registers every Pod behind a Service,
+// so an application should discover peers through that platform capability
+// rather than stand up a second external discovery center (Nacos/Consul). This starter
+// registers one or more discovery.Discovery backends — selected by name from a
+// client starter's `discovery:` field — that resolve a Kubernetes Service name
+// to the set of live Pod endpoints.
+//
+// Two modes are offered (see README):
+//
+//   - dns: resolves a headless Service's DNS SRV/A records. Zero extra
+//     dependency, no RBAC, but DNS caching slows change propagation and there
+//     is no per-endpoint metadata.
+//   - endpointslice: watches the target Service's EndpointSlices through a
+//     client-go informer. Real-time and carries Pod metadata (zone, ready
+//     state), at the cost of a client-go dependency and get/list/watch RBAC on
+//     endpointslices.
 package StarterDiscoveryK8s
 
 import (

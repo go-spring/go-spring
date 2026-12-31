@@ -20,17 +20,21 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"encoding/pem"
 	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	"go-spring.org/cloud/security"
 	"go-spring.org/stdlib/randutil"
 	"go-spring.org/stdlib/testing/assert"
 	"golang.org/x/oauth2"
@@ -174,7 +178,7 @@ func (as *fakeAS) tokenForms() []url.Values {
 // newTestClient wires a client the way the starter does, without a container.
 func newTestClient(t *testing.T, as *fakeAS, reg RegistrationConfig) *Client {
 	t.Helper()
-	p, err := newProvider("corp", ProviderConfig{IssuerURI: as.URL}, nil)
+	p, err := newProvider(context.Background(), "corp", ProviderConfig{IssuerURI: as.URL}, nil)
 	assert.Error(t, err).Nil()
 	c, err := newClient(testCP, "downstream", reg, p, nil)
 	assert.Error(t, err).Nil()
@@ -183,7 +187,7 @@ func newTestClient(t *testing.T, as *fakeAS, reg RegistrationConfig) *Client {
 
 func TestProvider_DiscoveryAndOverride(t *testing.T) {
 	as := newFakeAS(t)
-	p, err := newProvider("corp", ProviderConfig{IssuerURI: as.URL}, nil)
+	p, err := newProvider(context.Background(), "corp", ProviderConfig{IssuerURI: as.URL}, nil)
 	assert.Error(t, err).Nil()
 	assert.String(t, p.Issuer()).Equal(as.URL)
 	assert.String(t, p.Endpoint().AuthURL).Equal(as.URL + "/authorize")
@@ -191,20 +195,20 @@ func TestProvider_DiscoveryAndOverride(t *testing.T) {
 	assert.String(t, p.Endpoint().DeviceAuthURL).Equal(as.URL + "/device_auth")
 
 	// An explicitly configured endpoint wins over the discovered one.
-	p, err = newProvider("corp", ProviderConfig{IssuerURI: as.URL, TokenURI: "https://other/token"}, nil)
+	p, err = newProvider(context.Background(), "corp", ProviderConfig{IssuerURI: as.URL, TokenURI: "https://other/token"}, nil)
 	assert.Error(t, err).Nil()
 	assert.String(t, p.Endpoint().TokenURL).Equal("https://other/token")
 
 	// Endpoints only, no discovery.
-	p, err = newProvider("corp", ProviderConfig{TokenURI: "https://t", AuthorizationURI: "https://a"}, nil)
+	p, err = newProvider(context.Background(), "corp", ProviderConfig{TokenURI: "https://t", AuthorizationURI: "https://a"}, nil)
 	assert.Error(t, err).Nil()
 	assert.String(t, p.Issuer()).Equal("")
 	assert.String(t, p.Endpoint().AuthURL).Equal("https://a")
 
 	// A provider with neither is refused, and so is an issuer with no document.
-	_, err = newProvider("corp", ProviderConfig{}, nil)
+	_, err = newProvider(context.Background(), "corp", ProviderConfig{}, nil)
 	assert.Error(t, err).Matches("one of issuer-uri or token-uri")
-	_, err = newProvider("corp", ProviderConfig{IssuerURI: "https://127.0.0.1:1"}, nil)
+	_, err = newProvider(context.Background(), "corp", ProviderConfig{IssuerURI: "https://127.0.0.1:1"}, nil)
 	assert.Error(t, err).Matches("no discovery document")
 
 	// A document naming a different issuer is not trusted.
@@ -212,7 +216,7 @@ func TestProvider_DiscoveryAndOverride(t *testing.T) {
 		_, _ = w.Write([]byte(`{"issuer":"https://someone-else","token_endpoint":"https://t"}`))
 	}))
 	t.Cleanup(liar.Close)
-	_, err = newProvider("corp", ProviderConfig{IssuerURI: liar.URL}, nil)
+	_, err = newProvider(context.Background(), "corp", ProviderConfig{IssuerURI: liar.URL}, nil)
 	assert.Error(t, err).Matches("advertises issuer")
 }
 
@@ -257,6 +261,36 @@ func TestClient_ClientCredentials(t *testing.T) {
 
 	// The client is itself the standard token source.
 	var _ oauth2.TokenSource = c
+}
+
+// TestClient_BusinessCallsHonorTLS proves the registration's tls block reaches
+// the business client: a resource server behind a private certificate is out
+// of reach until that certificate is the configured CA.
+func TestClient_BusinessCallsHonorTLS(t *testing.T) {
+	as := newFakeAS(t)
+	private := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(r.Header.Get("Authorization")))
+	}))
+	t.Cleanup(private.Close)
+	caFile := filepath.Join(t.TempDir(), "ca.pem")
+	ca := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: private.TLS.Certificates[0].Certificate[0]})
+	assert.Error(t, os.WriteFile(caFile, ca, 0o600)).Nil()
+
+	reg := RegistrationConfig{
+		ClientID: "demo", ClientSecret: "secret",
+		TokenParams: map[string]string{"audience": "api"},
+	}
+	c := newTestClient(t, as, reg)
+	_, err := c.HTTPClient().Get(private.URL)
+	assert.Error(t, err).NotNil()
+
+	reg.TLS = security.TLSConfig{Enabled: true, CAFile: caFile}
+	c = newTestClient(t, as, reg)
+	resp, err := c.HTTPClient().Get(private.URL)
+	if err != nil {
+		t.Fatalf("get through the private CA: %v", err)
+	}
+	assertBody(t, resp, err)
 }
 
 func assertBody(t *testing.T, resp *http.Response, err error) {
@@ -361,7 +395,7 @@ func TestClient_BeginAuthorizationErrors(t *testing.T) {
 	assert.Error(t, err).Matches("redirect-uri")
 
 	// A provider declared without an authorization endpoint cannot start the flow.
-	p, err := newProvider("corp", ProviderConfig{TokenURI: "https://t"}, nil)
+	p, err := newProvider(context.Background(), "corp", ProviderConfig{TokenURI: "https://t"}, nil)
 	assert.Error(t, err).Nil()
 	c, err := newClient(testCP, "r", RegistrationConfig{ClientID: "x", RedirectURI: "https://a/cb"}, p, nil)
 	assert.Error(t, err).Nil()
@@ -399,7 +433,7 @@ func TestClient_DeviceGrant(t *testing.T) {
 	assert.String(t, re.ErrorCode).Equal("access_denied")
 
 	// Without a device endpoint the grant cannot even start.
-	p, err := newProvider("corp", ProviderConfig{TokenURI: "https://t"}, nil)
+	p, err := newProvider(context.Background(), "corp", ProviderConfig{TokenURI: "https://t"}, nil)
 	assert.Error(t, err).Nil()
 	c, err = newClient(testCP, "r", RegistrationConfig{ClientID: "x", ClientSecret: "s"}, p, nil)
 	assert.Error(t, err).Nil()
@@ -412,7 +446,7 @@ func TestDestroy(t *testing.T) {
 	c := newTestClient(t, as, RegistrationConfig{ClientID: "x", ClientSecret: "s"})
 	assert.Error(t, destroyClient(c)).Nil()
 	assert.Error(t, destroyClient(newTestClient(t, as, RegistrationConfig{ClientID: "x"}))).Nil() // public: nothing to close
-	p, err := newProvider("corp", ProviderConfig{IssuerURI: as.URL}, nil)
+	p, err := newProvider(context.Background(), "corp", ProviderConfig{IssuerURI: as.URL}, nil)
 	assert.Error(t, err).Nil()
 	assert.Error(t, p.close()).Nil()
 }

@@ -14,6 +14,17 @@
  * limitations under the License.
  */
 
+// Package common holds what the kafka producer and consumer packages share.
+// [ConnConfig] is the connection block both direction configs embed by
+// property name (backend, brokers, sasl, tls, ping, ping-timeout, health), so
+// an entry keeps its keys when it switches to backend=kafka; the two sides
+// never share a bean. [BaseOptions], [Dial] and [Probe] assemble a franz-go
+// client from it and run the opt-in startup ping. [ToRecord], [FromRecord] and
+// [RecordCarrier] map a [messaging.Message] to and from a kgo.Record and carry
+// trace context and the load-test marker on its headers. [System], [AccessTag]
+// and [ServiceLabel] fix the identity every operation declares. The package
+// declares no init and registers no bean; the Driver interface and the
+// direction beans live in producer and consumer.
 package common
 
 import (

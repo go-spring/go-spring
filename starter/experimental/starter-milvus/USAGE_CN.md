@@ -149,7 +149,7 @@ import starter-milvus
         └─ conf.BindEach(p, "${spring.milvus}", ...)
               → 每个 <name> 条目一份 Config
               ├─ addr 由 expr tag 在绑定期校验非空 [config.go:30]
-              ├─ Provide(newClient).Name(<name>).Destroy((*Client).Destroy) [starter.go:40-46]
+              ├─ Provide(newClient).Name(<name>).Destroy((*Client).Close) [starter.go:40-46]
               └─ Provide health.Indicator，名为 "milvus:<name>"，
                    TagArg(<name>) 选中对应 *Client，.As[health.Indicator]()
                    [starter.go:49-51]
@@ -167,10 +167,10 @@ gs.Run()
   │   center.ExecutorFor("milvus", service)——构造期传入的注入 `*outbound.Runtime`
   │   携带 `*resilience.Manager` / `*clientfault.Manager` →（fault 包裹 mgr.ExecutorFor）→
   │   slot.apply——此后每个业务 RPC 都过守卫；resilience manager 必填，center 始终存在
-  ├─ 仅 ping=true：fail-fast 探针 HealthCheck（在裸探针 client 上 ListCollections 一次），出错 → Destroy()+启动失败
+  ├─ 仅 ping=true：fail-fast 探针 HealthCheck（在裸探针 client 上 ListCollections 一次），出错 → Close()+启动失败
   │   [starter.go:89]——地址/凭据错，进程到不了 "serving"
   ├─ readiness：指示器周期性重复 HealthCheck（同一个裸 client 上的 ListCollections 探针）
-  └─ SIGTERM → Destroy [client.go:94]：exec.Close() 后受治理与裸两条 gRPC 连接一并关闭
+  └─ SIGTERM → Close [client.go:94]：exec.Close() 后受治理与裸两条 gRPC 连接一并关闭
 ```
 
 没有 `Init` 钩子：`newClient` 先把客户端装配完整（拨号 + 守卫 + 治理），随后才探测，
@@ -194,7 +194,7 @@ slot，该 slot 由 `NewClient` 内部创建、用 `center.ExecutorFor("milvus",
 `*resilience.Manager` 与 `*clientfault.Manager` 构建
 （resilience manager 必填——容器始终提供）。
 `NewClient` 还会额外拨一条不带守卫拦截器的 SDK 连接并保留为裸探针 client，
-因此 `HealthCheck` 从构造上绕过治理（该裸连接在 `Destroy` 中关闭）。
+因此 `HealthCheck` 从构造上绕过治理（该裸连接在 `Close` 中关闭）。
 拦截器同时是**声明 seam**：
 它在 `exec.Execute` 之前把 RPC 身份放到调用方 ctx 上
 （`chain.WithOperation(ctx, operation(method))`），executor 内的发射器在 Execute
@@ -215,13 +215,18 @@ collection/index/search/insert
 
 | Key | 类型 | 默认值 | 行为/联动 | 配错后果 |
 |-----|------|--------|-----------|----------|
-| `addr` | string | — | **必填**，expr tag `$ != ''` 校验非空 [config.go:30]。Milvus gRPC 端点 `host:19530`。⚠ TLS 由 SDK 经地址 scheme 表达——本 starter 无 TLS 配置块。 | 缺失/空 → 拨号前绑定期报错。host/port 错 → 首次使用时（`ping=true` 时为构造期 fail-fast 探针）失败，启动中止。 |
+| `addr` | string | — | **必填**，expr tag `$ != ''` 校验非空 [config.go:30]。Milvus gRPC 端点 `host:19530`，不带 scheme。TLS 走下面的 `tls` 块；SDK 自己对 `https://` 地址的处理（空 TLS 配置、无端口时补 443）照旧，两者同时存在时以块里的凭证为准。 | 缺失/空 → 拨号前绑定期报错。host/port 错 → 首次使用时（`ping=true` 时为构造期 fail-fast 探针）失败，启动中止。 |
 | `database` | string | `default` | 作为 `DBName` 传给 `client.NewClient` [starter.go:65]。 | 库不存在 → 首次使用时（`ping=true` 时为 ListCollections 探针）启动期报错。 |
 | `username` | string | `""` | 鉴权凭据；集群开鉴权时两半必须成对设置。⚠ 只设 `username` 不设 `password`（或反之）会被静默发送一半。 | 配错 → 首次使用时（`ping=true` 时为启动探针）失败，携带服务端鉴权错误。 |
 | `password` | string | `""` | 见 `username`。 | 见 `username`。 |
 | `ping` | bool | `false` | 启动连通探活：true 时构造期跑一次 `HealthCheck`（一次 `ListCollections`），出错则启动失败，恢复 fail-fast。默认关闭，使尚未就绪的 server 不阻塞启动。 | `ping=true` 且 server 已挂 → 启动报 `milvus: startup probe failed`。 |
 | `ping-timeout` | duration | `1500ms` | `ping` 启动探测的预算：懒建连接 + 鉴权 + 一个最简请求。只在握手确实慢时调大；服务端没起来应该关 `ping`，而不是拉长等待。 | 太小 → 握手慢的后端启动失败；太大 → 后端宕机时启动缓慢。 |
 | `health` | bool | `true` | 本实例是否贡献 `health.Indicator`（名 `milvus:<name>`）供 actuator 就绪/启动探测。置 false 可把该实例排除在聚合健康报告之外。 | `health=false` → `/readyz` 无 `milvus:<name>` 组件。 |
+| `tls.enabled` | bool | `false` | 为 gRPC 连接打开 TLS。由块构建客户端 `*tls.Config`，作为 transport credentials 追加进 SDK 的 `DialOptions` [client.go]；SDK 先放自己的（insecure）凭证，grpc 以最后设置的为准，所以块里的凭证生效。受治理的 client 和裸探针 client 都带上它。 | 打开但文件读不到 → 构造报错 `milvus: build tls ...`，实例 bean 不会创建。 |
+| `tls.cert-file` / `tls.key-file` | string | `""` | 集群要求客户端证书时出示的客户端密钥对（PEM）。要么都设，要么都不设。 | 只设一个 → 构造报错 `tls: cert-file is set but key-file is empty`（或反过来）。 |
+| `tls.ca-file` | string | `""` | 用来校验 Milvus server 的根 CA PEM 包；为空用主机默认根证书集。 | 私有 CA 不配 → 每个 RPC 握手失败（`connection error ... x509`），`ping=true` 时探针中止启动。 |
+| `tls.server-name` | string | `""` | 对照 server 证书校验的名字；为空则校验拨号的主机名。 | 不匹配 → 握手失败 `x509: certificate is valid for ..., not ...`。 |
+| `tls.insecure-skip-verify` | bool | `false` | 跳过 server 证书校验。仅限本地测试。 | 生产打开 → 连接接受任意 server，且无提示。 |
 
 无 `driver` 注册表、无 `mode`（单机/集群是服务端拓扑）、无服务发现、无 otel key
 ——治理（resilience + fault）经共享 `spring.governance.*`
@@ -288,17 +293,17 @@ grep "round trip" app.log    # check.sh grep 的 marker（"Milvus round trip OK:
 
 | 指标 | 数值 |
 |------|------|
-| 配置 key 总数 | 7 个 tag（全部生效） |
+| 配置 key 总数 | 8 个 tag（全部生效；`tls` tag 展开为 6 个 key） |
 | 其中必填 | 1（`addr`） |
 | quickstart 前置外部依赖 | compose 内 3 个（etcd + minio + milvus standalone） |
-| "注意/坑" 条数 | 3（鉴权成对、TLS 在地址里、TLS/鉴权 dial option 无逃生口） |
+| "注意/坑" 条数 | 2（鉴权成对、拦截器 dial option 无逃生口） |
 
 设计嫌疑清单（审计台账——保留并扩充）：
 
 - 健康指示器每实例默认注册（`health=false` 可关）；启动探活为 opt-in（`ping=true`）——即
   redigo 拆成 `health.enabled`/`startup-ping` 的那两个旋钮。
-- 无 TLS key——SDK 的 TLS 经地址表达；而且当前不给任何 dial option，用户想配 TLS
-  只能 fork `newClient`，starter 内也无文档说明。
+- ~~无 TLS key~~ 2026-12-31 已解决：共享 `tls` 块在一处（`tlsDialOptions`）映射进
+  SDK 的 `DialOptions`，TLS 不再依赖地址 scheme，也不用 fork `newClient`。
 - ~~缺失埋点~~ 已解决：`guard.go` 声明每个 RPC 的身份，resilience 层经守卫拦截器发射
-  `db.client.*` 信号与访问日志。仍开放：Config 上无 TLS/鉴权 `DialOptions` 逃生口——
+  `db.client.*` 信号与访问日志。仍开放：Config 上无拦截器 `DialOptions` 逃生口——
   应用想加自己的拦截器（鉴权 token、自定义 trace）只能 fork `newClient`。

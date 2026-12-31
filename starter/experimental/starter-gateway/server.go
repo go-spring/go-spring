@@ -50,8 +50,8 @@ type GatewayServer struct {
 	svr *http.Server
 }
 
-func newGatewayServer(tbl *RouteTable) *GatewayServer {
-	log.Debug(log.RootFields(), log.TagAppDef, "create gateway server success")
+func newGatewayServer(ctx context.Context, tbl *RouteTable) *GatewayServer {
+	log.Debug(ctx, log.TagAppDef, "create gateway server success")
 	return &GatewayServer{tbl: tbl}
 }
 

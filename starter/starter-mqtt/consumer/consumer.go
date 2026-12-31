@@ -156,8 +156,8 @@ type Consumer struct {
 	stopErr    error
 }
 
-// newConsumer assembles one inbound instance and waits for its first connection.
-func newConsumer(ctx context.Context, name string, c ConsumerConfig, d Driver, handler messaging.Handler, runtime *inbound.Runtime, mw messaging.Middleware) (*Consumer, error) {
+// NewConsumer assembles one inbound instance and waits for its first connection.
+func NewConsumer(ctx context.Context, name string, c ConsumerConfig, d Driver, handler messaging.Handler, runtime *inbound.Runtime, mw messaging.Middleware) (*Consumer, error) {
 	conn, err := d.CreateConsumer(ctx, name, c.ConnConfig, runtime)
 	if err != nil {
 		return nil, err

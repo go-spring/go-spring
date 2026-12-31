@@ -28,10 +28,12 @@ readiness appears earlier and dubbo-go does not retry the config read.
 
 ```
 examples/discovery-nacos/
-├── idl/greet.proto          # protobuf IDL
-├── idl/greet.pb.go          # protoc-generated messages (DO NOT EDIT)
-├── idl/greet.triple.go      # Triple-generated stubs (DO NOT EDIT)
-├── idl/gen.sh               # regenerates idl/*.go from the IDL
+├── idl/
+│   ├── greet.proto             # protobuf IDL
+│   ├── gen.sh                  # regenerates idl/proto/*.go from the IDL
+│   └── proto/
+│       ├── greet.pb.go             # protoc-generated messages (DO NOT EDIT)
+│       └── greet.triple.go         # Triple-generated stubs (DO NOT EDIT)
 ├── provider/handler.go      # GreetProvider + Server bean (service registration; registry comes from conf/dubbogo.yaml)
 ├── provider/main.go         # gs.Run(); long-lived, registers into Nacos
 ├── provider/conf/app.properties  # provider config (listen address + native config file)

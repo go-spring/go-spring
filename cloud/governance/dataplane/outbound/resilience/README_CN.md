@@ -314,7 +314,7 @@ if errors.Is(err, resilience.ErrRateLimited) { /* 429 */ }
 - 入站 admission 中间件（协议 starter 自建）必须防止重试重入一次已服务的请求；
   首次 `Write` 后响应已提交。
 - 出站并发隔离（客户端 bulkhead）目前**不在**内置引擎里；设计取舍与暂缓原因见
-  `KNOWN_ISSUES.md` §2（F-6）。自带 isolation 规则的后端仍可能返回
+  `STATUS_CN.md` 的「未完成的框架项」（F-6）。自带 isolation 规则的后端仍可能返回
   `chain.ErrBulkheadFull`；adapter 已经会映射它。
 - client adapter 里 `redis.Nil` / `gorm.ErrRecordNotFound` 这类"无数据"错误
   绝不能喂给熔断器；adapter 在返回 `Execute` 前把它映射为 success。
@@ -378,7 +378,7 @@ if errors.Is(err, resilience.ErrRateLimited) { /* 429 */ }
 - **托管路径一个 label 一个 executor。** client 一律走
   `Manager.Wrap`，不自己 `Subscribe` + `NewExecutor`。别给某个 client
   加「需要看见 resolved policy」的能力（那会逼它绕开 manager），要改就在 govern rule
-  层改。httpx 曾是唯一绕开 manager 的 client（自带 `min-requests=5` 下限），该下限
+  层改。http-client 曾是唯一绕开 manager 的 client（自带 `min-requests=5` 下限），该下限
   已删、改走 `ExecutorFor("http", service)`；`Policy.MinRequests` 的默认值现在是 5（Sentinel 的 minRequestAmount）。
 - **executor 是稳定的壳，它物化的状态是一代可替换的内核。** 刷新协议已不存在。
   `Manager.Apply` 发布一份快照就结束；每个 executor 持有一个 `PolicySource`（就是
@@ -389,7 +389,7 @@ if errors.Is(err, resilience.ErrRateLimited) { /* 429 */ }
   限流计数器继续计数。**
   `loadbalance.Chain` 是同一形状（`SelectionSource` + 更换 `*Pool`），也是这次对齐的模板。
   两个要讲清的后果。**出站仍然不能走「淘汰 + 重建」——淘汰的是 EXECUTOR**：client 把构造
-  时拿到的 executor 缓存终身（`gorm`、`redigo`、`httpx` 都是）。
+  时拿到的 executor 缓存终身（`gorm`、`redigo`、`http-client` 都是）。
   移动的是 executor 后面的状态，永远不是那个对象本身。**换代瞬间在途的调用**会用自己
   加载的那一代结算，代价只是丢一个样本。
   代际按该 label 所依赖规则集的**内容**派生，不是推送计数，所以内容未变的重复推送不会

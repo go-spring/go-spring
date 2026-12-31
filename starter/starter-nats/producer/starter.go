@@ -18,6 +18,22 @@
 // and one messaging.Publisher bean per ${spring.messaging.publisher.<name>}
 // entry whose backend is nats.
 
+// Package StarterNATSProducer is the outbound half of the nats messaging
+// backend. Blank-importing it declares the nats-producer component, registers
+// the bundled [DefaultDriver] bean, and binds one [Publisher] per
+// ${spring.messaging.publisher.<name>} entry whose backend is nats, as a
+// [messaging.Publisher] bean named <name>; unless health=false, each instance
+// also contributes a health.Indicator named nats-producer:<name>.
+//
+// [PublisherConfig] embeds [common.ConnConfig] and adds driver (falling back
+// to spring.nats.producer.default-driver) and a Governance block, a
+// [resilience.TimeoutRetry] nested under the governance key because
+// connect-timeout already belongs to the dial options. A [Publisher] owns its
+// own connection and publishes to a subject chosen per call through an
+// [InnerPublisher] chain (identity over governance over the raw connection),
+// reorganizable with [Publisher.SetPublishWrapper]. The [Driver] bean named by
+// ${driver} dials the connection; the shared connection, message and identity
+// helpers live in go-spring.org/starter-nats/common.
 package StarterNATSProducer
 
 import (
@@ -51,7 +67,7 @@ func init() {
 			return err
 		}
 		for name, c := range claimed {
-			r.Provide(newPublisher,
+			r.Provide(NewPublisher,
 				gs.IndexArg(0, gs.ContextArg()),
 				gs.IndexArg(1, gs.ValueArg(name)),
 				gs.IndexArg(2, gs.ValueArg(c)),

@@ -33,7 +33,7 @@ import (
 	"go-spring.org/cloud/smoke"
 	"go-spring.org/spring/gs"
 	StarterTRPC "go-spring.org/starter-trpc"
-	streampb "go-spring.org/starter-trpc/examples/stream/idl"
+	streampb "go-spring.org/starter-trpc/examples/stream/idl/proto"
 )
 
 func init() {

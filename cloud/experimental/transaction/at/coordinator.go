@@ -45,7 +45,9 @@ var ErrUnknownTransaction = errors.New("at: unknown global transaction")
 // write-write isolation, which is acceptable for single-writer setups and
 // tests; pass one in production.
 type AtCoordinator struct {
-	// Lock is the [GlobalLock] released when a global transaction resolves.
+	// Lock is the [GlobalLock] a resource interceptor reaches through
+	// [Coordinator.GlobalLock] and the coordinator releases when a global
+	// transaction resolves.
 	Lock GlobalLock
 
 	// Retry is applied to each branch's second-phase operation. The zero value
@@ -119,6 +121,8 @@ func (c *AtCoordinator) Enrolled() []Branch {
 	}
 	return branches
 }
+
+func (c *AtCoordinator) GlobalLock() GlobalLock { return c.Lock }
 
 // enrolledByID resolves a log's branch ids against the enrolled resources,
 // returning the found branches in log order and the ids no resource enrolled.

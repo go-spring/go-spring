@@ -35,10 +35,10 @@ type account struct {
 func (account) TableName() string { return "account" }
 
 // newTestDB opens a fresh in-memory sqlite database, migrates the undo-log and
-// business tables and installs the AT plugin bound to coord/lock. MaxOpenConns=1
+// business tables and installs the AT plugin bound to coord. MaxOpenConns=1
 // keeps the whole test on one connection so the shared :memory: database is not
 // silently duplicated per connection.
-func newTestDB(t *testing.T, coord at.Coordinator, lock at.GlobalLock) *gorm.DB {
+func newTestDB(t *testing.T, coord at.Coordinator) *gorm.DB {
 	t.Helper()
 	dsn := "file:" + t.Name() + "?mode=memory&cache=shared"
 	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
@@ -48,7 +48,7 @@ func newTestDB(t *testing.T, coord at.Coordinator, lock at.GlobalLock) *gorm.DB 
 	sqlDB.SetMaxOpenConns(1)
 	assert.Error(t, Migrate(db)).Nil()
 	assert.Error(t, db.AutoMigrate(&account{})).Nil()
-	assert.Error(t, db.Use(NewPlugin("acct", coord, lock))).Nil()
+	assert.Error(t, db.Use(NewPlugin("acct", coord))).Nil()
 	return db
 }
 
@@ -64,7 +64,7 @@ func TestAT_UpdateRollbackRestoresBeforeImage(t *testing.T) {
 	ctx := context.Background()
 	coord := at.NewCoordinator()
 	coord.Lock = &at.MemoryGlobalLock{}
-	db := newTestDB(t, coord, &at.MemoryGlobalLock{})
+	db := newTestDB(t, coord)
 
 	assert.Error(t, db.Create(&account{ID: 1, Balance: 100}).Error).Nil()
 
@@ -92,7 +92,7 @@ func TestAT_UpdateCommitClearsUndoLog(t *testing.T) {
 	ctx := context.Background()
 	coord := at.NewCoordinator()
 	coord.Lock = &at.MemoryGlobalLock{}
-	db := newTestDB(t, coord, &at.MemoryGlobalLock{})
+	db := newTestDB(t, coord)
 
 	assert.Error(t, db.Create(&account{ID: 1, Balance: 100}).Error).Nil()
 
@@ -114,7 +114,7 @@ func TestAT_InsertRollbackDeletesRow(t *testing.T) {
 	ctx := context.Background()
 	coord := at.NewCoordinator()
 	coord.Lock = &at.MemoryGlobalLock{}
-	db := newTestDB(t, coord, &at.MemoryGlobalLock{})
+	db := newTestDB(t, coord)
 
 	gctx, xid := coord.Begin(ctx)
 	err := db.WithContext(gctx).Transaction(func(tx *gorm.DB) error {
@@ -137,7 +137,7 @@ func TestAT_DeleteRollbackReinsertsRow(t *testing.T) {
 	ctx := context.Background()
 	coord := at.NewCoordinator()
 	coord.Lock = &at.MemoryGlobalLock{}
-	db := newTestDB(t, coord, &at.MemoryGlobalLock{})
+	db := newTestDB(t, coord)
 
 	assert.Error(t, db.Create(&account{ID: 3, Balance: 250}).Error).Nil()
 
@@ -164,7 +164,7 @@ func TestAT_WriteWriteConflictIsRejected(t *testing.T) {
 	lock := &at.MemoryGlobalLock{}
 	coord := at.NewCoordinator()
 	coord.Lock = lock
-	db := newTestDB(t, coord, lock)
+	db := newTestDB(t, coord)
 
 	assert.Error(t, db.Create(&account{ID: 1, Balance: 100}).Error).Nil()
 

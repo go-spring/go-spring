@@ -51,8 +51,8 @@
 //	Configs  — config struct types, for schema generation and for the
 //	           actuator to report what the component is configured by.
 //	Schema   — config shape of a mechanism component that binds no struct;
-//	           the escape hatch that keeps those starters on one declaration
-//	           instead of a hand-written schema.json.
+//	           the escape hatch that puts such a starter in the catalog even
+//	           when its schema.json has to stay hand-written.
 //
 // A descriptor is immutable once registered: [Descriptors] returns a snapshot
 // copy but shares the slices inside each Descriptor.

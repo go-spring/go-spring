@@ -260,9 +260,7 @@ func NewGuardMailer(next InnerMailer, instanceName, host string, defaults resili
 // layer's own resource.
 func (g *GuardMailer) Release() error {
 	err := g.next.Release()
-	if g.exec != nil {
-		_ = g.exec.Close()
-	}
+	_ = g.exec.Close()
 	return err
 }
 

@@ -18,6 +18,21 @@
 // property name: the outbound (publisher) and inbound (consumer) sides never
 // share a bean, but they dial over these same keys.
 
+// Package common holds what the mqtt producer and consumer packages share.
+// [ConnConfig] is the connection block both direction configs embed by
+// property name (backend, broker, client-id, username, password,
+// clean-session, keep-alive, connect-timeout, ping, ping-timeout, tls,
+// health), so an entry keeps its keys when it switches to backend=mqtt; the
+// two sides never share a bean. [Dial] starts one autopaho connection manager
+// from it with the direction's callbacks, logging and counting its connection
+// events; [Probe] and [Ping] are the opt-in startup wait for the first broker
+// connection and the runtime health round trip. [UserCarrier] is the MQTT 5
+// user-property view that carries trace context and the load-test marker,
+// [HeaderMsgKey] the reserved property the envelope key travels in and
+// [DefaultQoS] the level both sides publish and subscribe with. [System],
+// [AccessTag] and [ServiceLabel] fix the identity every operation declares.
+// The package declares no init and registers no bean; the Driver interface
+// and the direction beans live in producer and consumer.
 package common
 
 import (

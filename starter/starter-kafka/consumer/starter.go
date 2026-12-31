@@ -18,6 +18,20 @@
 // and one gs.Server per ${spring.messaging.consumer.<name>} entry whose backend
 // is kafka.
 
+// Package StarterKafkaConsumer is the inbound half of the kafka messaging
+// backend. Blank-importing it declares the kafka-consumer component, registers
+// the bundled [DefaultDriver] bean, and binds one [Consumer] per
+// ${spring.messaging.consumer.<name>} entry whose backend is kafka, as a
+// [gs.Server] named messaging.consumer.<name>; unless health=false, each
+// instance also contributes a health.Indicator named kafka-consumer:<name>.
+//
+// [ConsumerConfig] embeds [common.ConnConfig] and adds driver (falling back to
+// spring.kafka.consumer.default-driver), group and topics. A [Consumer] polls
+// its own franz-go client and delivers every record to the application's
+// single [messaging.Handler] through the inbound governance handle; group and
+// topics are fixed at client construction, so one bean is one group. The
+// [Driver] bean named by ${driver} builds the client; the shared connection,
+// record and identity helpers live in go-spring.org/starter-kafka/common.
 package StarterKafkaConsumer
 
 import (

@@ -14,6 +14,28 @@
  * limitations under the License.
  */
 
+// Package StarterElasticsearch provides an Elasticsearch client on top of
+// github.com/elastic/go-elasticsearch/v8. Blank-importing this package
+// registers, per entry under the "spring.elasticsearch" prefix, a *Client bean
+// named after the entry and, unless "health" is false, a health.Indicator bean
+// named "elasticsearch:<name>".
+//
+// [Config] is the per-entry block: at least one of "addresses", "cloud-id" or
+// "service-name" names the cluster; the rest covers credentials ("username" /
+// "password", "api-key", "service-token"), "certificate-fingerprint",
+// "discovery-scheme", "compress-request-body", "enable-metrics",
+// "enable-debug-logger", "ping" / "ping-timeout", "health" and the embedded
+// timeout/retry baseline. An entry's "driver" key names the [Driver] bean that
+// assembles the client; the bundled [DefaultDriver] is registered
+// unconditionally, and "spring.elasticsearch.default-driver" is the
+// family-level default for that key.
+//
+// *Client embeds the raw *elasticsearch.Client, so its whole API tree promotes
+// unchanged. Governance and request naming ride the client's HTTP transport,
+// which [NewClient] installs through a swappable transport; every promoted call
+// goes through it. [Client.SetTransportWrapper] adds a layer outside that
+// stack. The library's own retry is disabled; the governance retry is the only
+// one. Construction requires an *outbound.Runtime.
 package StarterElasticsearch
 
 import (
@@ -62,7 +84,7 @@ func init() {
 		p = flatten.WithoutMapKeys(p, "spring.elasticsearch", []string{"default-driver"})
 		return conf.BindEach(p, "${spring.elasticsearch}", func(name string, c Config) error {
 			// The wrapper bean is assembled complete by the ctor: identity and
-			// governance are applied while the Driver builds it, and Destroy tears
+			// governance are applied while the Driver builds it, and Close tears
 			// down the executor. The entry's ${discovery} label is bound directly
 			// on the config (there is no family-wide fallback) and resolved against
 			// the runtime's discovery directory.
@@ -76,7 +98,7 @@ func init() {
 				gs.IndexArg(3, gs.TagArg(c.Driver)),
 				// The runtime is the family's sole injection point: it hands
 				// out the resilience/fault/loadbalance authorities.
-			).Name(name).Destroy((*Client).Destroy)
+			).Name(name).Destroy((*Client).Close)
 			// Contribute a health indicator for this instance, injecting the
 			// client just registered above by name. Skipped when c.Health is
 			// false.
@@ -152,7 +174,7 @@ func newClient(cp context.Context, name string, c Config, d Driver,
 		pctx, cancel := context.WithTimeout(cp, c.PingTimeout)
 		defer cancel()
 		if err := HealthCheck(pctx, client); err != nil {
-			_ = client.Destroy()
+			_ = client.Close()
 			return nil, errutil.Explain(err, "failed to reach elasticsearch cluster")
 		}
 	}

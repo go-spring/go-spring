@@ -14,6 +14,23 @@
  * limitations under the License.
  */
 
+// Package StarterK8s is the shared Kubernetes adapter for the k8s-backed
+// starters (config, discovery, lock): the ONE definition of how a REST config
+// and a clientset are obtained — in-cluster when no kubeconfig is given,
+// otherwise from the named file — together with the one seam every consumer
+// needs around that client: client-go's klog output is routed into the gs log
+// pipeline at package init.
+//
+// It is a COMPONENT starter, not a leaf one: it registers no bean and starts no
+// goroutine; importing it only declares one log tag and installs the klog
+// bridge, neither of which produces output on its own. A capability starter
+// embeds [Settings] anonymously in its own config block, calls [NewClientset]
+// from its own constructor, and keeps owning its client.
+//
+// There is deliberately no probe helper: [NewClientset] does not dial, and the
+// first real API call is the reachability check — it also covers RBAC, which a
+// health endpoint could not. See README.md for connection settings and the
+// maintainer checklist.
 package StarterK8s
 
 import (

@@ -36,6 +36,7 @@ import (
 	"go-spring.org/spring/conf"
 	"go-spring.org/spring/conf/reader"
 	"go-spring.org/spring/gs"
+	"go-spring.org/spring/starter"
 	StarterEtcd "go-spring.org/starter-etcd"
 	"go-spring.org/stdlib/errutil"
 	"go-spring.org/stdlib/flatten"
@@ -46,6 +47,17 @@ import (
 var starterTag = log.RegisterAppTag("config", "etcd")
 
 func init() {
+	// Catalog entry for /components; the full parameter list stays in the
+	// hand-written schema.json.
+	starter.Component("config-etcd",
+		starter.Kind("config"),
+		starter.ConfigSchema(&starter.Schema{
+			Title:       "spring.config.import (etcd)",
+			Type:        "object",
+			Description: "Remote config center behind spring.config.import=optional:etcd:<host>:<port>/<key>; no bound prefix.",
+		}),
+	)
+
 	ctrl := newEtcdCtrl()
 	conf.RegisterProvider("etcd", ctrl)
 	gs.Provide(func() refresh.Reporter { return ctrl }).Name("configEtcdRefreshReporter")

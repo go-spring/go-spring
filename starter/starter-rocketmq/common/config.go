@@ -18,6 +18,19 @@
 // property name: the outbound (publisher) and inbound (consumer) sides never
 // share a bean, but they dial over these same keys.
 
+// Package common holds what the rocketmq producer and consumer packages share.
+// [ConnConfig] is the connection block both direction configs embed by
+// property name (backend, name-servers, instance-name, access-key, secret-key,
+// ping, ping-timeout, health), so an entry keeps its keys when it switches to
+// backend=rocketmq; the two sides never share a bean. The library has no
+// client-wide object, so nothing is dialed here: [Prepare] only logs the
+// construction and checks that access-key and secret-key are set together,
+// and each direction turns the keys into producer or consumer options itself.
+// [Probe] and [Ping] are the opt-in startup probe and the runtime health round
+// trip, both a bounded TCP dial over the name-server list. [System],
+// [AccessTag] and [ServiceLabel] fix the identity every operation declares.
+// The package declares no init and registers no bean; the Driver interface and
+// the direction beans live in producer and consumer.
 package common
 
 import "time"

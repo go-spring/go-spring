@@ -38,7 +38,7 @@ import (
 
 	"go-spring.org/cloud/smoke"
 	_ "go-spring.org/starter-trpc"
-	greetpb "go-spring.org/starter-trpc/examples/naming-consul/idl"
+	greetpb "go-spring.org/starter-trpc/examples/naming-consul/idl/proto"
 	_ "trpc.group/trpc-go/trpc-naming-consul"
 )
 

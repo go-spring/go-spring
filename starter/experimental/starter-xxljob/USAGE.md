@@ -97,6 +97,10 @@ spring.xxljob.a.registry-interval=5s
 spring.xxljob.a.log-dir=./logs
 # Access token, only when the admin has one set (sends XXL-JOB-ACCESS-TOKEN).
 # spring.xxljob.a.access-token=...
+# Shared tls block (off by default) for an admin behind HTTPS with a private
+# certificate; admin-addresses then carries the https:// URL:
+# spring.xxljob.a.tls.enabled=true
+# spring.xxljob.a.tls.ca-file=/etc/certs/internal-ca.pem
 ```
 
 **Verify** (mirror of `examples/basic/check.sh`):
@@ -140,7 +144,7 @@ gs.Run()
   │   │   registryOnce() POSTs {"registryGroup":"EXECUTOR","registryKey":app-name,
   │   │   "registryValue":"http://<ip>:<port>/"} to every admin's /api/registry;
   │   │   failed POSTs are logged
-  │   ├─ sig.TriggerAndWait() → ready
+  │   ├─ <-sig.TriggerAndWait() → waits for the readiness barrier
   │   └─ srv.Serve until Stop shuts it down
   └─ on SIGTERM: Stop → end registry loop → de-register from admin (5s timeout)
        → cancel running tasks → http.Server.Shutdown(ctx) (drains callbacks)
@@ -151,7 +155,8 @@ gs.Run()
 - **Port is required, no default**: "an executor server must be reachable by the admin to
   receive trigger callbacks, so the port is an explicit operator decision" (config.go:37-41).
 - **Protocol hand-rolled, no SDK**: "It speaks the xxl-job executor protocol to an admin ...
-  over plain HTTP, hand-rolled (no third-party SDK)" (config.go:25-27).
+  over HTTP, hand-rolled with no third-party SDK; the `tls` block upgrades the admin
+  calls to HTTPS" (config.go:25-28).
 - **Tasks run on their own goroutine with cancellable ctx**: "`/kill` can interrupt a long
   task; a panic in a task is recovered through the shared goutil panic chain" (executor.go:17-21;
   the run path wraps the fn in `goutil.SafeRun`, executor.go:167-169).
@@ -197,6 +202,11 @@ implementation, so every entry is an instance and is bound directly by
 | `registry-interval` | duration | 10s | Re-register/heartbeat period. ⚠ must be well under the admin's registry-expiry (default 90s in stock xxl-job) or the executor flaps. | Too large → executor periodically offline from the admin's view; triggers route elsewhere. |
 | `log-dir` | string | `./logs` | Dir served by `/log` as `<LogId>.log`; the starter creates it if absent. ⚠ division of labor: the starter owns the **reading** side only — your TaskFunc owns writing `<log-dir>/<logId>.log`. | Empty logs in the admin console. |
 | `health` | bool | true | Contribute a `health.Indicator` named `xxljob:<name>` for this instance (readiness probes via starter-actuator). Set false to keep it out of the aggregated health report. | false → the instance's probe is absent; readiness no longer reflects it. |
+| `tls.enabled` | bool | false | Turns the shared `tls` block on for every executor→admin call (registry, heartbeat, callback, remove). Off (or absent), the calls go through a clone of Go's default transport that the executor owns. `admin-addresses` keeps its own scheme: an `http://` entry ignores the block. | On with an `http://` admin → no effect; on with `https://` and no usable material → every admin call fails (`xxljob: POST ... failed`). |
+| `tls.cert-file` / `tls.key-file` | string | — | PEM key pair the executor presents when the admin requires a client certificate. Both or neither. | Only one of the two set → constructor error `xxljob: build tls`. Unreadable → same error. |
+| `tls.ca-file` | string | — | PEM bundle of root CAs used to verify the admin; empty uses the host's default root set. | `https://` admin with a private certificate and no `ca-file` → registry never succeeds (logged as a warning each interval). |
+| `tls.server-name` | string | — | Name checked against the admin certificate when `admin-addresses` dials by IP or an internal label. | Wrong name → handshake failure on every admin call. |
+| `tls.insecure-skip-verify` | bool | false | Skips admin certificate verification. Local testing only. | ⚠ Silent MITM exposure in production. |
 
 ---
 
@@ -263,7 +273,7 @@ dropping it; the registry call is retried on the next interval, the callback is 
 
 | Metric | Value |
 |--------|-------|
-| Config keys | 7 |
+| Config keys | 13 (7 + the 6 shared `tls.*`) |
 | Required | 3 (`app-name`, `admin-addresses`, `port`) |
 | Quickstart external deps | 1 (an xxl-job admin; the examples/basic/ mocks it) |
 | "Watch out" entries | 4 |

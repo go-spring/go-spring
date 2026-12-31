@@ -451,12 +451,12 @@ cd example && go run . -manual
 sed -i '' 's/timeout: 100ms/timeout: 77ms/' conf/governance.yaml   # lands within ~1s
 ```
 
-Negative drill — bad edit keeps the last good config (watch the log tag `governance`):
+Negative drill — bad edit keeps the last good config (watch the default log tag `_app_def`):
 
 ```bash
 echo "spring.governance: {client: {default: {timeout: 1s}}}" > conf/governance.yaml  # truncated: still carries a spring.governance key
 printf '' > conf/governance.yaml                              # EMPTY: no spring.governance.* key → reload error
-# log: governance file source: reload conf/governance.yaml failed (keeping last good config): ...
+# log: file source: reload failed (keeping last good config): ...
 ```
 
 Turning governance off is publishing a document that configures nothing — empty `client`/`server`, no
@@ -537,7 +537,7 @@ is a restart.
 | Symptom | Likely cause | Fix |
 |---------|--------------|-----|
 | Everything configured, nothing governed | No rule matches the call's label | Give the service a matching rule — there is no master switch. |
-| Rules file edited, policy never changes | Wrong path; or the file is a symlink target the dir-watch misses (rare) | Check the startup-armed path; check the log tag `governance` for `reload ... failed`. |
+| Rules file edited, policy never changes | Wrong path; or the file is a symlink target the dir-watch misses (rare) | Check the startup-armed path; check the default log tag `_app_def` for `reload ... failed`. |
 | `reload ... failed (keeping last good config)` in logs | Truncated/emptied document (no `spring.governance.*` key) or syntax error | Fix the document; "off" is a document that configures nothing yet still carries a `spring.governance.*` key, not an empty file. |
 | Startup error `governance source: ... contains no spring.governance.* keys` | First load of an empty document | Same as above, at construction time — deliberate. |
 | Custom Source bean silently ignored | Missing `.As[source.Source[governance.Config]]()` | Add the Export — without it the bean is invisible to interface injection. |

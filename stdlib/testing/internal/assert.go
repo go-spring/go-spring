@@ -172,25 +172,32 @@ func That(t TestingT, v any, fatalOnFailure bool) *Assertion {
 	}
 }
 
-// True asserts that got is true. It reports an error if the value is false.
-// Non-bool values always fail: the value is coerced with a failed type
-// assertion, which yields false, so a non-bool reports "false" with the
-// misleading message below rather than panicking.
+// True asserts that got is true. It reports an error if the value is false,
+// or if it is not a bool; a named bool type counts as a bool.
 func (a *Assertion) True(msg ...string) *Assertion {
 	a.t.Helper()
-	if b, _ := a.v.(bool); !b {
+	v := reflect.ValueOf(a.v)
+	switch {
+	case v.Kind() != reflect.Bool:
+		str := fmt.Sprintf("expected value to be a bool, but it is %T", a.v)
+		Fail(a.t, a.fatalOnFailure, str, msg...)
+	case !v.Bool():
 		str := `expected value to be true, but it is false`
 		Fail(a.t, a.fatalOnFailure, str, msg...)
 	}
 	return a
 }
 
-// False asserts that got is false. It reports an error if the value is true.
-// Non-bool values silently pass: the value is coerced with a failed type
-// assertion, which yields false, so callers must pass a real bool expression.
+// False asserts that got is false. It reports an error if the value is true,
+// or if it is not a bool; a named bool type counts as a bool.
 func (a *Assertion) False(msg ...string) *Assertion {
 	a.t.Helper()
-	if b, _ := a.v.(bool); b {
+	v := reflect.ValueOf(a.v)
+	switch {
+	case v.Kind() != reflect.Bool:
+		str := fmt.Sprintf("expected value to be a bool, but it is %T", a.v)
+		Fail(a.t, a.fatalOnFailure, str, msg...)
+	case v.Bool():
 		str := `expected value to be false, but it is true`
 		Fail(a.t, a.fatalOnFailure, str, msg...)
 	}

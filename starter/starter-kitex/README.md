@@ -41,12 +41,17 @@ spring.kitex.name=echo-service
 | `spring.kitex.addr` | — (required) | listen address `host:port`; the server does not exist without it |
 | `spring.kitex.name` | `kitex` | service name in the native basic info |
 | `spring.kitex.compatible-unary-middleware` | `false` | turn on `server.WithCompatibleMiddlewareForUnary`, which thrift-generated services expect |
+| `spring.kitex.tls.enabled` | `false` | serve TLS: the listener is bound on `addr` at construction, wrapped as a TLS listener and handed to kitex; the transport switches to gonet, the one that accepts from a `tls.Listener` |
+| `spring.kitex.tls.cert-file` / `spring.kitex.tls.key-file` | — (required with `tls.enabled`) | the server pair, PEM; a handshake cannot complete without it |
+| `spring.kitex.tls.ca-file` | (empty) | bundle of CAs trusted to sign client certificates; setting it requires and verifies client certificates (mutual TLS) |
+| `spring.kitex.tls.server-name`, `spring.kitex.tls.insecure-skip-verify` | (empty) / `false` | client-side knobs of the shared block; no effect on the server |
 
 The server bean is named `kitex`.
 
 Kitex has no runtime config-file format, and the starter mirrors none of its
-native `server.Option` values as keys. Everything beyond the three above is a
-native option the application hands to `NewInstance` inside its `Server` bean.
+native `server.Option` values as keys except the two above. Everything beyond
+them is a native option the application hands to `NewInstance` inside its
+`Server` bean.
 
 ## Building the server
 
@@ -73,10 +78,16 @@ Two customization shapes:
   `Instance.Server`. A process that serves several Kitex services registers
   them all from the one bean. This is the quick-start shape.
 - **REPLACE the option list.** Options exist only when the server is built, so
-  a `Server` bean that needs native `server.Option`s — TLS, registries,
-  tracers, suites, middleware, message limits — calls `NewInstance(config, opts...)`
+  a `Server` bean that needs native `server.Option`s — registries, tracers,
+  suites, middleware, message limits — calls `NewInstance(config, opts...)`
   with them (they follow the configured ones), then registers its services on
-  the result.
+  the result. TLS is a key: `NewInstance` turns the `tls` block into a
+  `tls.Listener` through `server.WithListener` and switches to the gonet
+  transport, because the default netpoll transport reads the socket's fd
+  directly and cannot see the TLS layer. A `Server` bean that sets its own
+  transport factories after these options must make that switch itself. A
+  bean may still wrap its own listener the native way
+  ([examples/tls](examples/tls/)); with the block off, nothing changes.
 
 Per-process differences live in `Config`. Never branch on `name` inside a
 `Server` bean — `scripts/check-driver-name.sh` rejects it.
@@ -101,7 +112,9 @@ Every example is its own module and self-asserts with a real Kitex client.
 
 An unresolvable `addr` or an error from the `Server` fails at construction. `Run`
 serves after the readiness signal; Kitex binds its listener inside `Run`, so a port
-conflict surfaces there. `Stop` calls the native `Stop` and makes `Run` return.
+conflict surfaces there — unless `tls.enabled` is on, in which case the listener is
+bound at construction and `Instance.Addr` is the bound address. `Stop` calls the
+native `Stop` and makes `Run` return.
 
 ## Limits worth knowing
 

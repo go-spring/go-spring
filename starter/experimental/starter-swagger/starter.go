@@ -14,6 +14,20 @@
  * limitations under the License.
  */
 
+// Package StarterSwagger serves a Swagger UI page and the OpenAPI document
+// next to it. Blank-importing it declares the "swagger" component, binds
+// [Config] under spring.swagger and, while `enabled` is true (the default),
+// registers a [UI] bean under "swagger.ui" plus an endpoint.Endpoint bean
+// under "swagger.endpoint" that the actuator mounts on the management port.
+// An application without the actuator injects *UI and mounts [UI.Path] on its
+// own HTTP server.
+//
+// [UI] owns the whole `base-path` subtree (default /swagger): the HTML shell
+// at the base path and at /index.html, and the document at /openapi.json.
+// The document is read once from `spec-file` (default openapi.json) at
+// startup, so a missing or unreadable file fails the application there. The
+// UI's JavaScript and CSS are loaded from `asset-base-url` at runtime; the
+// starter ships no assets of its own.
 package StarterSwagger
 
 import (
@@ -38,7 +52,9 @@ func init() {
 	//
 	// Gated on spring.swagger.enabled (default on) so it can be disabled in
 	// production without removing the import.
-	gs.Provide(NewUI, gs.TagArg("${spring.swagger}")).
+	gs.Provide(NewUI,
+		gs.IndexArg(0, gs.ContextArg()),
+		gs.IndexArg(1, gs.TagArg("${spring.swagger}"))).
 		Name("swagger.ui").
 		Condition(gs.OnProperty("spring.swagger.enabled").HavingValue("true").MatchIfMissing())
 	gs.Provide(newEndpoint).

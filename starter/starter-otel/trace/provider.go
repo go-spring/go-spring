@@ -14,9 +14,26 @@
  * limitations under the License.
  */
 
+// Package trace builds the OTel resource, TracerProvider and text-map
+// propagator behind ${spring.observability.trace}. [TraceConfig] is the block
+// the StarterOTel config embeds under the trace key; [NewResource] builds the
+// process resource every span and metric carries, [NewTracerProvider] the
+// batching provider for the exporter named by ${exporter}, and [NewPropagator]
+// the propagator named by ${propagator}.
+//
+// Span exporters and propagators are pluggable by name: [RegisterSpanExporter]
+// and [RegisterPropagator] add one, and the built-in names (otlp-grpc,
+// otlp-http, stdout, tracecontext, baggage) are registered by the StarterOTel
+// starter and its subpackages, so this package declares no init of its own;
+// [RegisterDefaults] registers the W3C propagator pair for a caller that uses
+// the package without linking the starter. [LoadTestProcessor] tags every span
+// of a load-test request, reading the convention installed by
+// [SetLoadTestPropagator]. The metrics pillar lives in
+// go-spring.org/starter-otel/metric.
 package trace
 
 import (
+	"context"
 	"sort"
 	"strings"
 	"sync"
@@ -63,7 +80,7 @@ func NewResource(serviceName string) (*resource.Resource, error) {
 // the starter registers, and applications may add their own via
 // RegisterSpanExporter. Endpoint is optional; an empty endpoint falls back to
 // the exporter's own default (localhost:4317 / :4318).
-func NewTracerProvider(cfg TraceConfig, res *resource.Resource) (*sdktrace.TracerProvider, error) {
+func NewTracerProvider(ctx context.Context, cfg TraceConfig, res *resource.Resource) (*sdktrace.TracerProvider, error) {
 	if cfg.SamplerRatio <= 0 {
 		return nil, errutil.Explain(nil,
 			"observability: trace.sampler-ratio=%v is invalid: a non-positive ratio drops every trace (config default is 1.0); to disable tracing set spring.observability.trace.exporter=none or spring.observability.trace.enable=false", cfg.SamplerRatio)
@@ -72,7 +89,7 @@ func NewTracerProvider(cfg TraceConfig, res *resource.Resource) (*sdktrace.Trace
 	if !ok {
 		return nil, errutil.Explain(nil, "observability: unknown trace exporter %q (registered: %s)", cfg.Exporter, strings.Join(exporterNames(), ", "))
 	}
-	exp, err := f(cfg)
+	exp, err := f(ctx, cfg)
 	if err != nil {
 		return nil, err
 	}
@@ -174,7 +191,7 @@ type TraceConfig struct {
 // SpanExporterFactory builds a span exporter for one backend from the trace
 // config. Register one under a name (typically from an init) to add a trace
 // backend beyond the built-ins; NewTracerProvider looks it up by cfg.Exporter.
-type SpanExporterFactory func(cfg TraceConfig) (sdktrace.SpanExporter, error)
+type SpanExporterFactory func(ctx context.Context, cfg TraceConfig) (sdktrace.SpanExporter, error)
 
 var (
 	exporterMu  sync.RWMutex

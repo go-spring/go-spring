@@ -75,7 +75,7 @@ type FileSource[T any] struct {
 // NewFileSource loads path once through [Parse] and returns a FileSource holding
 // that snapshot. The watcher starts in [FileSource.Run] (the gs Runner hook); a
 // standalone caller without a container calls the same method directly.
-func NewFileSource[T any](path string) (*FileSource[T], error) {
+func NewFileSource[T any](ctx context.Context, path string) (*FileSource[T], error) {
 	src := &FileSource[T]{path: path, stopped: make(chan struct{})}
 	cfg, version, err := src.load()
 	if err != nil {
@@ -83,7 +83,7 @@ func NewFileSource[T any](path string) (*FileSource[T], error) {
 	}
 	var zero T
 	src.PushSource = *NewPushSource(zero, "file:"+path)
-	src.PushSource.Push(log.RootFields(), Snapshot[T]{Value: cfg, Version: version})
+	src.PushSource.Push(ctx, Snapshot[T]{Value: cfg, Version: version})
 	return src, nil
 }
 
@@ -97,7 +97,7 @@ func (s *FileSource[T]) Run(ctx context.Context) error {
 	// for nothing: warn instead of failing, since a standalone caller may Run
 	// only to read the snapshot.
 	if s.cb == nil {
-		log.Warn(ctx, sourceTag,
+		log.Warn(ctx, log.TagAppDef,
 			"file source: no consumer subscribed; import the control plane root that consumes this document",
 			log.String("path", s.path))
 	}
@@ -161,7 +161,7 @@ func (s *FileSource[T]) watchLoop(ctx context.Context, w *fsnotify.Watcher) {
 func (s *FileSource[T]) reload(ctx context.Context) {
 	cfg, version, err := s.load()
 	if err != nil {
-		log.Error(ctx, sourceTag, err, "file source: reload failed (keeping last good config)")
+		log.Error(ctx, log.TagAppDef, err, "file source: reload failed (keeping last good config)")
 		return
 	}
 	if s.Snapshot().Version == version {

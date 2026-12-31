@@ -27,6 +27,7 @@ func TestDefaultDriver(t *testing.T) {
 		"spring.http-client.default-driver": "corp",
 		"spring.http-client.main.addr":      "http://localhost",
 		"spring.http-client.other.driver":   "own",
+		"spring.http-client.other.addr":     "http://localhost",
 	})
 	assert.That(t, m["main"].Driver).Equal("corp") // inherited
 	assert.That(t, m["other"].Driver).Equal("own") // own key wins

@@ -47,7 +47,10 @@ import (
 //     are expanded using index notation:
 //     {"a": [1, 2]} -> "a[0]" = "1", "a[1]" = "2"
 //
-//   - Nil values (both untyped nil and typed nil) are represented as "<nil>".
+//   - Nil values (both untyped nil and typed nil) are represented as "<nil>",
+//     which keeps them distinct from "", "{}" and "[]". The marker is not
+//     interpreted on the way back: a key set to null binds as the literal
+//     string "<nil>".
 //
 //   - Empty (zero-length but non-nil) maps are represented as "{}".
 //

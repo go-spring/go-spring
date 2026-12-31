@@ -92,17 +92,17 @@ import starter-pprof
 
 gs.Run()
   ├─ 配置绑定:${spring.pprof} → Config(value tag,pprof.go:35-48)
-  ├─ bean 构造:NewSimplePProfServer
-  │    ├─ mux:注册 /debug/pprof/{,cmdline,profile,symbol,trace}(pprof.go:68-72)
-  │    ├─ 告警检查:!guard.Enabled() && !httpauth.IsLoopback(addr) →
-  │    │   log.Warn(ctx, log.TagAppDef, "pprof server listening without authentication; ...")  [pprof.go:74-78]
-  │    └─ guard:httpauth.Guard token/basic-auth 包装 mux(stdlib/httpauth)
+  ├─ bean 构造:NewSimplePProfServer 存下 Config
+  ├─ Run:net.Listen,再 buildHandler
+  │    ├─ mux:注册 /debug/pprof/{,cmdline,profile,symbol,trace}
+  │    ├─ 告警检查:!guard.Enabled() && !netutil.IsLoopback(addr) →
+  │    │   log.Warn(ctx, log.TagAppDef, "pprof server listening without authentication; ...")  [pprof.go:119-122]
+  │    └─ guard:security.Guard token/basic-auth 包装 mux(cloud/security)
   ├─ Run:gs.Server 集合与主 HTTP server 一起启动
   └─ SIGTERM:随框架的 server 优雅排空
 ```
 
-注意构造形态:两参(`ctx context.Context`、`c Config`)经 `gs.ContextArg()` 与
-`gs.IndexArg(1, gs.TagArg(...))` 绑定——零配置的 blank import 也能拿到默认值绑定。
+注意构造形态:单参(`c Config`)经 `gs.TagArg("${spring.pprof}")` 绑定——零配置的 blank import 也能拿到默认值绑定。
 
 ### 2.2 一次请求,逐步走读
 
@@ -114,8 +114,8 @@ gs.Run()
    `Authorization: Bearer` 头,比较走 `subtle.ConstantTimeCompare`,
    时序不泄露秘密;`?token=` query 参数不再接受。
 3. 匹配 → stdlib pprof handler 渲染;不匹配 → `401 unauthorized`。
-4. 什么鉴权都没配时,`guard` 原样返回 handler——但构造期在非 loopback 绑定下
-   已经打了无鉴权告警(pprof.go:74-78)。
+4. 什么鉴权都没配时,`guard` 原样返回 handler——但 `Run` 在非 loopback 绑定下
+   已经打了无鉴权告警(pprof.go:119-122)。
 
 **是 gs.Server,不是 Runner**:bean 导出为 `gs.Server`(starter.go:37),按类型收进
 `[]Server` 集合——框架像对待任何 server 一样跑它。这很重要:阻塞的 server 会死锁
@@ -172,7 +172,7 @@ go tool pprof -sample_index=alloc_space -top demo-binary heap.pb
 
 ### 4.4 无鉴权暴露演练
 
-从配置删掉 `token` 并设 `spring.pprof.addr=:9981`;启动时日志出现(pprof.go:75-77):
+从配置删掉 `token` 并设 `spring.pprof.addr=:9981`;启动时日志出现(pprof.go:120-121):
 
 ```
 WARN ... pprof server listening on ":9981" without authentication; set ${spring.pprof.token} or ${spring.pprof.username}/${spring.pprof.password}
@@ -193,7 +193,7 @@ WARN ... pprof server listening on ":9981" without authentication; set ${spring.
 |------|----------|------|
 | 所有请求 401 | token/basic 配错或凭证错误 | 确认当前生效的方案;记住 token 优先于 basic。 |
 | basic auth 永远 401 | 同时设了 `token`——basic 路径不可达 | 清掉 `token`,同时设 `username` 与 `password`。 |
-| 启动告警 "without authentication" | `:9981` 绑定 + 无鉴权 | 设 `spring.pprof.addr=127.0.0.1:9981` 或配鉴权(pprof.go:74-78)。 |
+| 启动告警 "without authentication" | `:9981` 绑定 + 无鉴权 | 设 `spring.pprof.addr=127.0.0.1:9981` 或配鉴权(pprof.go:119-122)。 |
 | :9981 端口被占 | 宿主机上其他进程或另一个 gs 应用 | 换 `addr`,或 `spring.pprof.enabled=false`。 |
 | server 根本没起 | 配置链里某处 `spring.pprof.enabled=false` | 删除/翻转该 key;缺省即启用。 |
 | `go tool pprof` 带鉴权拉不下来 | 某些场景不会从 URL 带凭证 | 用 curl 下载(§4.3)后把文件交给 `go tool pprof`。 |

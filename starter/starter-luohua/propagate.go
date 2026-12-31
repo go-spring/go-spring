@@ -65,7 +65,7 @@ func setCarriedHeaders(names []string) {
 // luohuaPropagator implements propagation.TextMapPropagator for luohua's named
 // business headers. It stores each carried value in the context under
 // [headerKey] and injects/extracts through the configured header names, so the
-// company's vocabulary rides the OTel global propagator across httpx / gin /
+// company's vocabulary rides the OTel global propagator across http-client / gin /
 // echo / grpc without any per-transport code.
 type luohuaPropagator struct{}
 
@@ -109,9 +109,7 @@ func (luohuaPropagator) Fields() []string {
 // loadTestPropagator builds luohua's load-test convention when the config
 // re-bases the marker, or nil when it leaves go-spring's in place. The key is
 // spelled lower-case — gRPC metadata keys must be, and HTTP header names are
-// case-insensitive, so the canonicalised spelling is the same name. The header
-// comes from the application's config, so an unusable one is reported rather
-// than carried.
+// case-insensitive, so the canonicalised spelling is the same name.
 func loadTestPropagator(c PropagateConfig) (traffic.Propagator, error) {
 	if c.LoadTestHeader == "" {
 		return nil, nil

@@ -53,6 +53,7 @@ import _ "go-spring.org/starter-transaction-at-gorm"
 - 一个 `at.Coordinator` —— 进程内协调器，对每个登记的分支执行提交（删除 undo log）
   或回滚（依据 undo log 还原）；
 - 一个 `at.GlobalLock` —— 进程内全局行锁，在并发全局事务之间提供写-写隔离；
+  它由 coordinator 持有，plugin 从 coordinator 那里取；
 - 一个 `gs.Runner` —— 启动崩溃恢复扫描，回滚上次运行崩溃遗留的 undo log
   （见下文 `recover-on-start`）。
 
@@ -69,11 +70,11 @@ gs.Provide(func() transaction.Store { return tgorm.NewGormStore(db) })
 ### 2. 为每个数据库启用 AT
 
 对每个需要参与的 `*gorm.DB`，先迁移一次 AT 表（`at_undo_log`），再用一个独立的
-**资源 id**（记录进 undo log 与锁键）安装插件。`coord` 与 `lock` 即上述两个 bean。
+**资源 id**（记录进 undo log 与锁键）安装插件。`coord` 即上述 bean。
 
 ```go
 if err := atgorm.Migrate(db); err != nil { ... }
-if err := db.Use(atgorm.NewPlugin("account-db", coord, lock)); err != nil { ... }
+if err := db.Use(atgorm.NewPlugin("account-db", coord)); err != nil { ... }
 ```
 
 ### 3. 执行全局事务
@@ -139,6 +140,8 @@ place := at.GlobalAT(coord)
 | 键 | 默认 | 说明 |
 |---|---|---|
 | `spring.transaction.at.enabled` | `true` | 开关本 starter 的 bean。 |
+| `spring.transaction.at.retry.max-retries` | `3` | branch 二阶段 commit / rollback 首次失败后的额外尝试次数。两个阶段都幂等，所以默认开启；`0` 则只试一次。 |
+| `spring.transaction.at.retry.interval` | `100ms` | 每次重试前的固定等待，不逐次增长。 |
 | `spring.transaction.at.recover-on-start` | `true` | 启动崩溃恢复。有 `transaction.Store` bean 时，协调器先按记录的决策重放（`transaction_logs`）；随后 gs.Runner 扫描每个已接入库的 `at_undo_log` 并回滚剩余项。外部对账时设 `false`。 |
 
 ## 许可证

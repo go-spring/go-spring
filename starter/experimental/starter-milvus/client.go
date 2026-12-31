@@ -30,7 +30,27 @@ import (
 	"go-spring.org/cloud/governance/capability/label"
 	"go-spring.org/cloud/governance/dataplane/outbound"
 	"go-spring.org/stdlib/errutil"
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/credentials"
 )
+
+// tlsDialOptions maps the tls block onto the SDK's DialOptions: the client
+// *tls.Config as transport credentials, or nothing when the block is off.
+//
+// The SDK installs its own transport credentials first (insecure, or an empty
+// TLS config for an https:// address) and appends DialOptions after them; grpc
+// keeps the last credentials set, so the block's credentials are the ones the
+// connection uses. Both SDK clients the constructor builds carry them.
+func tlsDialOptions(c Config) ([]grpc.DialOption, error) {
+	tlsCfg, err := c.TLS.BuildClient()
+	if err != nil {
+		return nil, errutil.Explain(err, "milvus: build tls")
+	}
+	if tlsCfg == nil {
+		return nil, nil
+	}
+	return []grpc.DialOption{grpc.WithTransportCredentials(credentials.NewTLS(tlsCfg))}, nil
+}
 
 // Client is the bean Milvus connections are injected as. The raw SDK client is
 // embedded, not held in an unexported field: the guard rides gRPC client
@@ -92,6 +112,10 @@ func (o *Client) SetCallWrapper(wrap func(InnerCall) InnerCall) {
 // (raw) for [HealthCheck]. The manager resolves its backing executor lazily, on
 // each Execute, so the call order relative to the runtime's wiring is irrelevant.
 func NewClient(ctx context.Context, cfg Config, runtime *outbound.Runtime) (*Client, error) {
+	tlsOpts, err := tlsDialOptions(cfg)
+	if err != nil {
+		return nil, err
+	}
 	sdkCfg := client.Config{
 		Address:  cfg.Addr,
 		Username: cfg.Username,
@@ -102,15 +126,16 @@ func NewClient(ctx context.Context, cfg Config, runtime *outbound.Runtime) (*Cli
 		// RPC, so construction never blocks on an unavailable backend; gRPC
 		// connects lazily on the first RPC. The probe client still gets the
 		// SDK's default options and auth metadata but no guard interceptors.
+		// Both carry the tls block's credentials, appended last.
 		DisableConn: true,
-		DialOptions: lazyDialOptions(),
+		DialOptions: append(lazyDialOptions(), tlsOpts...),
 	}
 	probe, err := client.NewClient(ctx, sdkCfg)
 	if err != nil {
 		return nil, errutil.Explain(err, "milvus: create probe client")
 	}
 	slot := &guardSlot{}
-	sdkCfg.DialOptions = guardDialOptions(slot)
+	sdkCfg.DialOptions = append(guardDialOptions(slot), tlsOpts...)
 	cl, err := client.NewClient(ctx, sdkCfg)
 	if err != nil {
 		_ = probe.Close()
@@ -122,14 +147,16 @@ func NewClient(ctx context.Context, cfg Config, runtime *outbound.Runtime) (*Cli
 	return &Client{Client: cl, raw: probe, slot: slot}, nil
 }
 
-// Destroy releases the resilience executor (if governance was applied) and
+// Close releases the resilience executor (if governance was applied) and
 // closes both connections (governed and raw probe). It is the gs destroy
 // method.
-func (o *Client) Destroy() error {
+func (o *Client) Close() error {
 	if c, _ := o.slot.load(); c != nil {
 		_ = c.Release()
 	}
-	err := o.Close()
+	// Client is the embedded SDK client: named explicitly because this method
+	// shadows the SDK's Close it promotes.
+	err := o.Client.Close()
 	if perr := o.raw.Close(); err == nil {
 		err = perr
 	}

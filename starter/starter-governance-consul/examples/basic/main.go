@@ -26,7 +26,6 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/hashicorp/consul/api"
 	"go-spring.org/cloud/discovery"
 	"go-spring.org/cloud/governance/dataplane/outbound"
 	govlb "go-spring.org/cloud/governance/dataplane/outbound/loadbalance"
@@ -34,6 +33,7 @@ import (
 	"go-spring.org/cloud/smoke"
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
+	StarterConsul "go-spring.org/starter-consul"
 	_ "go-spring.org/starter-governance-consul"
 )
 
@@ -107,12 +107,10 @@ func runTest(ctx context.Context, ts *struct {
 
 // publish writes the rules document to the watched Consul KV key.
 func publish(ctx context.Context, doc string) error {
-	cfg := api.DefaultConfig()
-	cfg.Address = consulAddr
-	cli, err := api.NewClient(cfg)
+	cli, err := StarterConsul.New(StarterConsul.Settings{Address: consulAddr})
 	if err != nil {
 		return err
 	}
-	_, err = cli.KV().Put(&api.KVPair{Key: consulKey, Value: []byte(doc)}, nil)
+	_, err = cli.Put(ctx, consulKey, []byte(doc))
 	return err
 }

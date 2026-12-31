@@ -230,7 +230,14 @@ func newK8sSource[T any](seedCtx context.Context, hub *k8sHub, name, dataKey str
 	return &K8sSource[T]{hub: hub, name: name, dataKey: dataKey, format: format, PushSource: ps}, nil
 }
 
-// Init starts the informer (the gs bean lifecycle hook).
+// Init starts the informer (the gs bean lifecycle hook) and blocks until its
+// first list has synced, for up to [watchSync]. A sync that does not complete
+// in time fails the init instead of leaving a source that watches nothing.
+// The wait is deliberate: the first list replays the ConfigMap as it is now,
+// so a change that landed between the constructor's Get and this call is
+// applied rather than lost. This runs before the ready signal, so it delays
+// only startup, and a cluster that cannot answer within the bound is an
+// environment problem that startup reports rather than works around.
 func (s *K8sSource[T]) Init() error {
 	factory := informers.NewSharedInformerFactoryWithOptions(
 		s.hub.cli,

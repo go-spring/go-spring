@@ -25,6 +25,8 @@ import (
 // ginAuthenticate is the example's own gin adapter over luohua's token
 // validator: it mirrors cloud/security's Authenticate for gin.HandlerFunc so
 // the demo can guard a route group. starter-gin ships no middleware.
+// router_test.go exercises it; security_echo.go and http_server_guarded_test.go
+// are the echo and the net/http counterparts, kept for their tests alone.
 func ginAuthenticate(v security.TokenValidator, required bool) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		token := security.ParseBearerToken(c.GetHeader("Authorization"))

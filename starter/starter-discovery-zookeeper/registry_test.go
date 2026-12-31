@@ -72,13 +72,12 @@ func TestInstanceValueDrainEncoding(t *testing.T) {
 func newHealRegistry() (*zkRegistry, *atomic.Int32, chan zk.Event) {
 	events := make(chan zk.Event, 8)
 	r := &zkRegistry{
-		obs:         newTestRegObserver(),
-		basePath:    "/services",
-		backoffBase: 5 * time.Millisecond,
-		backoffCap:  20 * time.Millisecond,
-		regs:        map[string]discovery.Instance{},
-		done:        make(chan struct{}),
-		events:      events,
+		obs:           newTestRegObserver(),
+		basePath:      "/services",
+		retryInterval: 5 * time.Millisecond,
+		regs:          map[string]discovery.Instance{},
+		done:          make(chan struct{}),
+		events:        events,
 	}
 	var cur atomic.Int32
 	cur.Store(int32(zk.StateHasSession))
@@ -109,7 +108,7 @@ func TestReconcileSession(t *testing.T) {
 }
 
 // A full loss/recovery cycle through monitorSession: after the session comes
-// back, every tracked instance is re-created, with backoff retries while the
+// back, every tracked instance is re-created, with retries while the
 // ensemble is still failing.
 func TestMonitorSessionReCreatesNodesAfterRecovery(t *testing.T) {
 	r, cur, events := newHealRegistry()

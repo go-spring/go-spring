@@ -6,4 +6,8 @@ services:
     container_name: starter-lock-redis
     ports:
       - "127.0.0.1:6379:6379"
-
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 2s
+      retries: 30

@@ -19,7 +19,7 @@
 `conf/app.properties`：
 
 ```properties
-spring.thrift.api.addr=:9292
+spring.thrift.api.addr=127.0.0.1:9292
 spring.thrift.api.protocol=compact
 spring.thrift.api.transport=framed
 ```

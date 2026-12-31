@@ -13,6 +13,31 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+
+// Package StarterOAuth2Client registers the application as an OAuth2 client at
+// external providers. Blank-importing it declares the "oauth2-client"
+// component and binds three tables:
+//   - spring.security.oauth2.client.provider.<id>: one [Provider] bean per
+//     entry, named after it. Either `issuer-uri` (the endpoints are filled in
+//     from discovery at startup) or `token-uri` must be set.
+//   - spring.security.oauth2.client.registration.<id>: one [Client] bean per
+//     entry, named after it and exported as oauth2.TokenSource. `provider`
+//     names the [Provider] it is registered at and `client-id` is required;
+//     an empty `client-secret` marks a public client.
+//   - spring.security.oauth2.client.login: the session the login flow keeps
+//     the signed-in user in; it feeds the default *session.Manager registered
+//     under OnMissingBean.
+//
+// [Client] exposes two identities. The application's own identity
+// ([Client.Token], [Client.TokenSource], [Client.HTTPClient],
+// [Client.Transport]) runs the client_credentials grant and holds one cached
+// token per registration; a public client has none of these. A user's
+// delegated identity ([Client.BeginAuthorization], [Client.Exchange],
+// [Client.Refresh], [Client.DeviceAuth]) runs the authorization_code (PKCE by
+// construction) and device grants, and the client never stores a user's
+// token. Setting `login-path` on a registration additionally registers a
+// [LoginHandler] bean under the registration id that serves the sign-in flow
+// and its callback.
 package StarterOAuth2Client
 
 import (
@@ -69,8 +94,9 @@ func init() {
 			// Calls to the provider's endpoints are governed under its own label,
 			// shared by every registration at this provider.
 			r.Provide(newProvider,
-				gs.IndexArg(0, gs.ValueArg(id)),
-				gs.IndexArg(1, gs.ValueArg(c)),
+				gs.IndexArg(0, gs.ContextArg()),
+				gs.IndexArg(1, gs.ValueArg(id)),
+				gs.IndexArg(2, gs.ValueArg(c)),
 			).Name(id).Destroy((*Provider).close)
 			return nil
 		})

@@ -18,7 +18,6 @@
 // generated routers are plain net/http handlers; hertz's adaptor runs them
 // inside a hertz handler and streams what they write straight to the
 // connection, so a server-sent event reaches the client when it is produced.
-
 package router
 
 import (

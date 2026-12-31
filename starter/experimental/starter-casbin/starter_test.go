@@ -44,20 +44,33 @@ const (
 	testPolicy = "testdata/policy.csv"
 )
 
-// fakeAdapter is used whenever a config names an adapter bean.
+// TestPolicyAdapterMutualExclusion pins the rule where it runs, at bind time:
+// Config.Validate rejects an entry that names both a policy file and an adapter
+// bean, and accepts each source alone as well as neither.
 func TestPolicyAdapterMutualExclusion(t *testing.T) {
+	err := (Config{Model: testModel, Policy: testPolicy, Adapter: "fake"}).Validate()
+	if err == nil || !strings.Contains(err.Error(), "mutually exclusive") {
+		t.Fatalf("want error containing %q, got %v", "mutually exclusive", err)
+	}
+	for _, cfg := range []Config{
+		{Model: testModel, Policy: testPolicy},
+		{Model: testModel, Adapter: "fake"},
+		{Model: testModel},
+	} {
+		if err := cfg.Validate(); err != nil {
+			t.Fatalf("unexpected validation error: %v", err)
+		}
+	}
+}
+
+// TestEnforcerSources builds an enforcer from each accepted source: the policy
+// file, an adapter bean (fakeAdapter stands in for it), and neither.
+func TestEnforcerSources(t *testing.T) {
 	tests := []struct {
 		name    string
 		cfg     Config
 		adapter persist.Adapter // nil when the config's adapter key is empty
-		wantErr string          // empty means success
 	}{
-		{
-			name:    "both set is a startup error",
-			cfg:     Config{Model: testModel, Policy: testPolicy, Adapter: "fake"},
-			adapter: fakeAdapter{},
-			wantErr: "mutually exclusive",
-		},
 		{
 			name: "only policy is ok",
 			cfg:  Config{Model: testModel, Policy: testPolicy},
@@ -68,12 +81,6 @@ func TestPolicyAdapterMutualExclusion(t *testing.T) {
 			adapter: fakeAdapter{},
 		},
 		{
-			name: "adapter key set but no adapter bean is a startup error",
-			cfg:  Config{Model: testModel, Adapter: "fake"},
-			// adapter stays nil -> newEnforcer rejects it
-			wantErr: "no adapter bean named",
-		},
-		{
 			name: "neither boots with an empty policy",
 			cfg:  Config{Model: testModel},
 		},
@@ -81,15 +88,6 @@ func TestPolicyAdapterMutualExclusion(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			e, err := newEnforcer(context.Background(), tt.cfg, tt.adapter, nil)
-			if tt.wantErr != "" {
-				if err == nil {
-					t.Fatalf("want error containing %q, got nil", tt.wantErr)
-				}
-				if !strings.Contains(err.Error(), tt.wantErr) {
-					t.Fatalf("want error containing %q, got %q", tt.wantErr, err)
-				}
-				return
-			}
 			if err != nil {
 				t.Fatalf("unexpected error: %v", err)
 			}

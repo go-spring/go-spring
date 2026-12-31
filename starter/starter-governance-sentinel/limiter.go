@@ -23,6 +23,7 @@
 // This file also holds the ONE translation from the neutral policy onto
 // sentinel's flow rule. Timeout, retry, breaker and matching belong to the
 // resilience engine and are not translated here.
+
 package StarterGovernanceSentinel
 
 import (

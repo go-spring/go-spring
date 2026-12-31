@@ -38,11 +38,15 @@ spring.kitex.name=echo-service
 | `spring.kitex.addr` | — (必填) | 监听地址 `host:port`；不配置就没有这个 server |
 | `spring.kitex.name` | `kitex` | 原生 basic info 中的服务名 |
 | `spring.kitex.compatible-unary-middleware` | `false` | 打开 `server.WithCompatibleMiddlewareForUnary`，thrift 生成代码需要它 |
+| `spring.kitex.tls.enabled` | `false` | 以 TLS 服务：在构造期于 `addr` 上绑定 listener，包成 TLS listener 交给 kitex；transport 切到 gonet，也就是能从 `tls.Listener` accept 的那个 |
+| `spring.kitex.tls.cert-file` / `spring.kitex.tls.key-file` | —（`tls.enabled` 时必填） | server 密钥对，PEM；没有它握手无法完成 |
+| `spring.kitex.tls.ca-file` | （空） | 信任签发客户端证书的 CA 包；设了就要求并校验客户端证书（双向 TLS） |
+| `spring.kitex.tls.server-name`、`spring.kitex.tls.insecure-skip-verify` | （空）/ `false` | 共享块的客户端侧旋钮，对 server 无效 |
 
 server bean 名为 `kitex`。
 
-Kitex 没有运行时配置文件格式，starter 也不把它的原生 `server.Option` 镜像成任何配置键。上面三个之外的
-一切，都是应用在自己的 `Server` bean 里交给 `NewInstance` 的原生 option。
+Kitex 没有运行时配置文件格式，starter 也不把它的原生 `server.Option` 镜像成任何配置键，只有上面这几项
+除外。其余一切，都是应用在自己的 `Server` bean 里交给 `NewInstance` 的原生 option。
 
 ## 装配 server
 
@@ -64,9 +68,12 @@ type Server interface {
 
 - **在默认之上加。** 调 `NewInstance(config)`，然后在 `Instance.Server` 上注册服务。一个进程要提供多个
   Kitex 服务的话，就在这同一个 bean 里把它们都注册上。快速开始就是这个形态。
-- **替换选项列表。** 选项只在构建 server 时存在，所以需要原生 `server.Option`——TLS、注册中心、tracer、
+- **替换选项列表。** 选项只在构建 server 时存在，所以需要原生 `server.Option`——注册中心、tracer、
   suite、中间件、消息大小限制——的 `Server` bean 用它们调 `NewInstance(config, opts...)`（排在配置
-  派生的选项之后），再在结果上注册服务。
+  派生的选项之后），再在结果上注册服务。TLS 是一个配置键：`NewInstance` 把 `tls` 块经
+  `server.WithListener` 变成 `tls.Listener`，并切到 gonet transport，因为默认的 netpoll transport 直接读
+  socket 的 fd，看不到 TLS 层。在这之后自己设置 transport factory 的 `Server` bean 要自己做这个切换。
+  bean 仍可以按原生方式包自己的 listener（[examples/tls](examples/tls/)）；块关闭时一切不变。
 
 进程之间的差异放 `Config`。不要在 `Server` bean 里按 `name` 分支——`scripts/check-driver-name.sh` 会拒绝。
 
@@ -89,7 +96,8 @@ type Server interface {
 ## 生命周期
 
 `addr` 无法解析或 `Server` 返回错误都在构造期失败。`Run` 在 readiness 信号后开始服务；Kitex 在 `Run` 内
-绑定 listener，端口冲突在这里暴露。`Stop` 调用原生 `Stop` 并让 `Run` 返回。
+绑定 listener，端口冲突在这里暴露——除非打开了 `tls.enabled`，这时 listener 在构造期绑定，
+`Instance.Addr` 就是绑定后的地址。`Stop` 调用原生 `Stop` 并让 `Run` 返回。
 
 ## 需要知道的边界
 

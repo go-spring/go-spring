@@ -33,7 +33,7 @@ import (
 // sensitive runtime internals (goroutine stacks, heap, CPU profiles), so they
 // must not be reachable unauthenticated off-host. The default address binds to
 // all interfaces (:9981) for operational convenience; when that is used without
-// any authentication the constructor logs a warning. Lock it down by binding to
+// any authentication Run logs a warning. Lock it down by binding to
 // loopback (127.0.0.1:9981) or by setting Token / Username+Password.
 type Config struct {
 	// Address is the listen address. It defaults to ":9981" (all interfaces);
@@ -65,34 +65,47 @@ func (c Config) Validate() error {
 // endpoints. It owns its listener the way every server bean does: bound before
 // the readiness signal, served after it, drained by Stop.
 type SimplePProfServer struct {
+	cfg Config
 	svr *http.Server
 }
 
 var _ gs.Server = (*SimplePProfServer)(nil)
 
-// Run binds the listener immediately and starts serving after Go-Spring
-// signals readiness.
+// NewSimplePProfServer creates a new SimplePProfServer from the config.
+func NewSimplePProfServer(c Config) *SimplePProfServer {
+	return &SimplePProfServer{cfg: c}
+}
+
+// Run binds the listener, builds the handler, and starts serving after
+// Go-Spring signals readiness.
 func (s *SimplePProfServer) Run(ctx context.Context, sig gs.ReadySignal) error {
-	ln, err := net.Listen("tcp", s.svr.Addr)
+	ln, err := net.Listen("tcp", s.cfg.Address)
 	if err != nil {
-		return errutil.Explain(err, "pprof: listen on %s", s.svr.Addr)
+		return errutil.Explain(err, "pprof: listen on %s", s.cfg.Address)
 	}
+
+	s.svr = &http.Server{Handler: s.buildHandler(ctx)}
+
 	<-sig.TriggerAndWait()
-	log.Info(ctx, log.TagAppDef, "pprof server listening", log.String("addr", s.svr.Addr))
+	log.Info(ctx, log.TagAppDef, "pprof server listening", log.String("addr", s.cfg.Address))
 	if err := s.svr.Serve(ln); err != nil && !errutil.IsServerClosed(err) {
-		return errutil.Explain(err, "pprof: serve on %s", s.svr.Addr)
+		return errutil.Explain(err, "pprof: serve on %s", s.cfg.Address)
 	}
 	return nil
 }
 
 // Stop gracefully shuts the server down; the context bounds the drain.
-func (s *SimplePProfServer) Stop(ctx context.Context) error { return s.svr.Shutdown(ctx) }
+func (s *SimplePProfServer) Stop(ctx context.Context) error {
+	if s.svr == nil {
+		return nil
+	}
+	return s.svr.Shutdown(ctx)
+}
 
-// NewSimplePProfServer creates a new SimplePProfServer from the config. It
-// registers the standard pprof handlers, wraps them with the configured
-// authentication guard, and warns when the endpoints would be reachable
-// off-host without any authentication.
-func NewSimplePProfServer(ctx context.Context, c Config) *SimplePProfServer {
+// buildHandler registers the standard pprof handlers and wraps them with the
+// configured authentication guard. It warns when the endpoints would be
+// reachable off-host without any authentication.
+func (s *SimplePProfServer) buildHandler(ctx context.Context) http.Handler {
 	mux := http.NewServeMux()
 
 	// Register pprof handlers
@@ -102,11 +115,10 @@ func NewSimplePProfServer(ctx context.Context, c Config) *SimplePProfServer {
 	mux.HandleFunc("GET /debug/pprof/symbol", pprof.Symbol)
 	mux.HandleFunc("GET /debug/pprof/trace", pprof.Trace)
 
-	guard := security.Guard{Token: c.Token, Username: c.Username, Password: c.Password}
-	if !guard.Enabled() && !netutil.IsLoopback(c.Address) {
+	guard := security.Guard{Token: s.cfg.Token, Username: s.cfg.Username, Password: s.cfg.Password}
+	if !guard.Enabled() && !netutil.IsLoopback(s.cfg.Address) {
 		log.Warn(ctx, log.TagAppDef, "pprof server listening without authentication; set ${spring.pprof.token} or ${spring.pprof.username}/${spring.pprof.password}",
-			log.String("addr", c.Address))
+			log.String("addr", s.cfg.Address))
 	}
-
-	return &SimplePProfServer{svr: &http.Server{Addr: c.Address, Handler: guard.Wrap(mux)}}
+	return guard.Wrap(mux)
 }

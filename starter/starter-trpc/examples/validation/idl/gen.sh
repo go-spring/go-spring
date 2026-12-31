@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Regenerates greet.pb.go, greet.trpc.go and greet.pb.validate.go under idl/
+# Regenerates greet.pb.go, greet.trpc.go and greet.pb.validate.go under idl/proto
 # from greet.proto. Run this after editing greet.proto. Requires:
 #
 #   go install trpc.group/trpc-go/trpc-cmdline/trpc@latest
@@ -18,7 +18,7 @@
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"
 
-trpc create --rpconly --nogomod --mock=false --protofile greet.proto -o .
+trpc create --rpconly --nogomod --mock=false --protofile greet.proto -o proto
 
 wkt_include="${PROTOBUF_INCLUDE:-}"
 if [[ -z "$wkt_include" ]]; then
@@ -39,4 +39,4 @@ fi
 
 protoc -I. -I "$wkt_include" \
 	-I "$(go list -m -f '{{.Dir}}' github.com/envoyproxy/protoc-gen-validate)" \
-	--validate_out=lang=go,paths=source_relative:. greet.proto
+	--validate_out=lang=go,paths=source_relative:./proto greet.proto

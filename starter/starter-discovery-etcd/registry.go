@@ -50,8 +50,8 @@ type instanceValue struct {
 // under a key bound to its own lease and kept alive by a background keep-alive;
 // if the process dies the lease expires and etcd deletes the key automatically.
 // If the keep-alive dies instead (etcd restart, lease expired server-side), the
-// registry re-grants a lease and re-puts the key with exponential backoff, so
-// the entry always comes back without operator action.
+// registry re-grants a lease and re-puts the key, retrying at a fixed interval,
+// so the entry always comes back without operator action.
 type etcdRegistry struct {
 	ctx context.Context
 	// client is the lease-protocol seam (client.go): the production value wraps
@@ -64,10 +64,12 @@ type etcdRegistry struct {
 	// (system, center) every reported attempt and log line is labelled with.
 	obs registration.Observer
 
-	// backoffBase/backoffCap pace the re-register retry loop after a keep-alive
-	// loss: 1s doubling up to 1min. Fields (not constants) so tests shrink them.
-	backoffBase time.Duration
-	backoffCap  time.Duration
+	// retryInterval paces the re-register retry loop after a keep-alive loss:
+	// a fixed 1s, not a backoff. Nothing tells the loop that etcd is serving
+	// again, so it finds out by trying, and a growing wait would leave it at
+	// its cap just when etcd came back — the retry interval turned recovery
+	// latency. A field (not a constant) so tests shrink it.
+	retryInterval time.Duration
 
 	mu    sync.Mutex
 	holds map[string]*hold // instance key -> its lease keep-alive
@@ -130,14 +132,13 @@ func (r *etcdRegistry) stopHold(h *hold) {
 // and TTL. It does NOT close cli — the owner (etcdBackend) does.
 func newEtcdRegistry(ctx context.Context, c EtcdConfig, cli registryKV, obs registration.Observer) (*etcdRegistry, error) {
 	return &etcdRegistry{
-		ctx:         ctx,
-		client:      cli,
-		keyPrefix:   c.KeyPrefix,
-		ttlSecs:     c.ttlSeconds(),
-		backoffBase: time.Second,
-		backoffCap:  time.Minute,
-		obs:         obs,
-		holds:       map[string]*hold{},
+		ctx:           ctx,
+		client:        cli,
+		keyPrefix:     c.KeyPrefix,
+		ttlSecs:       c.ttlSeconds(),
+		retryInterval: time.Second,
+		obs:           obs,
+		holds:         map[string]*hold{},
 	}, nil
 }
 
@@ -196,13 +197,10 @@ func normalizeWeight(w int) int {
 // Register grants a lease, writes the instance under it, and starts a keep-alive
 // so the entry stays live until Deregister or process death. A watcher goroutine
 // drains keep-alive renewals and, if the keep-alive channel closes (etcd
-// restart, lease lost), re-registers with backoff so the key never silently
-// vanishes. Registering the same instance again refreshes it: the previous
-// lease is revoked first.
+// restart, lease lost), re-registers until it succeeds so the key never
+// silently vanishes. Registering the same instance again refreshes it: the
+// previous lease is revoked first.
 func (r *etcdRegistry) Register(ctx context.Context, reg discovery.Instance) error {
-	if err := errutil.RequireField("discovery-etcd", "addr", reg.Addr); err != nil {
-		return err
-	}
 	reg.Weight = normalizeWeight(reg.Weight)
 
 	h := newHold(reg)
@@ -296,8 +294,8 @@ func (r *etcdRegistry) etcdPublish(ctx context.Context, h *hold) (<-chan *client
 // when the keep-alive dies (etcd restart, lease expired server-side, or the
 // local stop). Unless the hold was stopped on purpose (Deregister /
 // re-Register), that means the registered key will vanish once the TTL
-// elapses, so it re-runs the publish step with exponential backoff (base 1s
-// doubling, capped at 1min) until the instance is registered again.
+// elapses, so it re-runs the publish step, retrying every retryInterval until
+// the instance is registered again.
 func (r *etcdRegistry) watchKeepAlive(key string, h *hold, ka <-chan *clientv3.LeaseKeepAliveResponse) {
 	// This instance's identity rides on the context for the life of the
 	// keep-alive drain: every line below carries it without repeating it. The
@@ -320,9 +318,8 @@ func (r *etcdRegistry) watchKeepAlive(key string, h *hold, ka <-chan *clientv3.L
 			return
 		}
 		err := errutil.Explain(nil, "etcd keepalive died (unreachable or lease lost), key %s", key)
-		log.Error(ctx, starterTag, err, "keepalive died (etcd unreachable or lease lost); re-registering with backoff",
+		log.Error(ctx, starterTag, err, "keepalive died (etcd unreachable or lease lost); re-registering",
 			log.String("key", key))
-		backoff := r.backoffBase
 		for {
 			if h.stopped() {
 				return
@@ -338,8 +335,7 @@ func (r *etcdRegistry) watchKeepAlive(key string, h *hold, ka <-chan *clientv3.L
 				if err != nil {
 					log.Error(actx, starterTag, err, "re-register failed; retrying",
 						log.String("status", registration.StatusOf(err)),
-						log.String("key", key),
-						log.String("backoff", backoff.String()))
+						log.String("key", key))
 					return err
 				}
 				log.Info(actx, starterTag, "re-registered under a new lease",
@@ -353,11 +349,7 @@ func (r *etcdRegistry) watchKeepAlive(key string, h *hold, ka <-chan *clientv3.L
 			select {
 			case <-h.done:
 				return
-			case <-time.After(backoff):
-			}
-			backoff *= 2
-			if backoff > r.backoffCap {
-				backoff = r.backoffCap
+			case <-time.After(r.retryInterval):
 			}
 		}
 	}

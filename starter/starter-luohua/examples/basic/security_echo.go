@@ -24,6 +24,12 @@ import (
 
 // echoAuthenticate is the example's own echo adapter over luohua's token
 // validator, the echo counterpart of ginAuthenticate.
+//
+// Nothing in main.go uses this file: it exists for echo_guarded_test.go alone.
+// The example guards its route with gin. The echo and the net/http counterparts
+// are kept beside it on purpose, one test per HTTP family, so that the same
+// luohua token is shown going through each family's security shell. The three
+// read alike and are not folded into one.
 func echoAuthenticate(v security.TokenValidator, required bool) echo.MiddlewareFunc {
 	return func(next echo.HandlerFunc) echo.HandlerFunc {
 		return func(c echo.Context) error {

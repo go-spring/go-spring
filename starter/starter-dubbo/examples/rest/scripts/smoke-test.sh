@@ -44,7 +44,7 @@ compose up -d
 
 # Wait for etcd (registry) and Jaeger's OTLP endpoint (trace export target).
 # Loki is best-effort: Promtail buffers, and log delivery is not asserted here.
-smoke_wait_tcp 127.0.0.1 2379
+smoke_wait_healthy starter-dubbo-rest-etcd 60
 
 # Start the provider; it chdirs into the module root, loads conf/app.properties,
 # registers into etcd, serves REST on :20003 and exposes Prometheus metrics on

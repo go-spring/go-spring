@@ -1,7 +1,7 @@
 # starter-http/client 使用说明 — 参考手册
 
 详细使用文档,概览见 [README_CN.md](README_CN.md)。所有行为声明均已对照 starter 源码
-(`starter.go`、`config.go`、`driver.go`)、装配器 `starter-http/client/httpx/httpx.go`、
+(`starter.go`、`config.go`、`driver.go`)、装配器 `transport.go`、
 发送 seam `stdlib/httpclt/httpclt.go` 及可运行的 [examples/load/](examples/load/)(自断言冒烟)、
 [examples/basic/main.go](examples/basic/main.go)、[examples/observability/](examples/observability/) 核实。**HTTP 语义归
 [net/http](https://pkg.go.dev/net/http),trace 语义归
@@ -159,8 +159,8 @@ import starter-http/client
         │
 gs.Run()
   ├─ 配置绑定:每个 ${spring.http-client.<name>} → Config
-  │    validate() 快速失败:addr|service-name 二选一(config.go);
-  │    设置了 service-name 即由它路由 → httpx 发现臂要求 discovery(感知 mesh)
+  │    Validate() 绑定时校验:addr|service-name 二选一(config.go);
+  │    设置了 service-name 即由它路由 → `NewTransport` 发现臂要求 discovery(感知 mesh)
   ├─ installDispatch:每个条目 provide 一个 route bean
   │    (assembleTransport() → route{target, rt});路由表将其收集起来,并替换
   │    httpclt.DoRequest 为一个按调用方 Metadata.Target 取 route 的 hook。
@@ -175,7 +175,7 @@ gs.Run()
 
 ### 2.2 transport 链 ——精确嵌套顺序与理由
 
-每条路由从外到内(assembleTransport,starter.go:129;httpx.NewTransport,httpx.go:132):
+每条路由从外到内(assembleTransport,starter.go;`NewTransport`,transport.go):
 
 ```
 自定义 driver 包裹(最外层:嵌 DefaultDriver 后包裹装配产物)
@@ -188,19 +188,19 @@ gs.Run()
 
 设计理由(均引自源码注释,已核实):
 
-- **otelhttp 包在 base 之上(由 httpx 完成)**:trace 传播由 `httpx.NewTransport` 自己
-  叠加——可观测(trace、fault 注入、observe 包装)实现在 `starter-http/client/httpx`,starter 只做
+- **otelhttp 包在 base 之上(由 `NewTransport` 完成)**:trace 传播由 `NewTransport` 自己
+  叠加——可观测(trace、fault 注入、observe 包装)都在那里装配,starter 只做
   配置绑定。每次尝试——含重试——都被 trace 并注入 `traceparent`。
-- **discovery/LB 在 resilience 之下**:"a retry re-picks a fresh endpoint and the breaker
-  keys on the logical service name"(httpx.go:32-34)。熔断按逻辑调用计数,重试在实例级
+- **discovery/LB 在 resilience 之下**:重试重新挑端点、熔断按逻辑服务名归键
+  (`NewTransport` 的 resilience 一步,transport.go:227)。熔断按逻辑调用计数,重试在实例级
   失败后会换实例。
 - **resilience 包住 balanced transport**:`resilience.NewRoundTripper(base, exec, service, prop, nil)`
-  ——service 标签是 `label.ServiceLabel("http", ServiceName, Addr)`(httpx.go:342-347),
+  ——service 标签是 `label.ServiceLabel("http", ServiceName, Addr)`(transport.go:341-346),
   与策略解析用的是同一个标签,所以限流/熔断状态和 driver 的规则名同武装它的 governance 规则一致。
-  每个 client 一个标签:改写 host 换实例发生在更下一层(httpx.go:307-318),不会泄进标签。
+  每个 client 一个标签:改写 host 换实例发生在更下一层(transport.go:180-221),不会泄进标签。
 - **traffic 在 resilience 之上**:每次重试尝试都携带标记(header 设在原始请求上,重试
-  循环复用它);在用户 middleware 之下以便 wrapper 仍可覆盖(httpx.go:207-213)。
-- **executor 栈序 `observe(fault(rawExec))`**(httpx.go 默认包装):fault 注入在真实
+  循环复用它);在用户 middleware 之下以便 wrapper 仍可覆盖(transport.go:291-298)。
+- **executor 栈序 `observe(fault(rawExec))`**(transport.go 默认包装):fault 注入在真实
   executor 重试循环**之内**——"a fault flows through retry/breaker/timeout/Fallback
   exactly as a real downstream failure would"(fault/executor.go:28-34)——observe 在外层
   记录最终结果。
@@ -228,18 +228,18 @@ gs.Run()
    熔断对整个调用只记录**一次**结果(§2.2)。
 5. balancedTransport `chain.Pick()` 选一个存活实例(round_robin 等),克隆请求并把
    `URL.Host`/`Host` 改写为实例地址,把结果回报给链——least-conn 统计与
-   outlier suspension 因此能看到每次调用(httpx.go:351-371)。
+   outlier suspension 因此能看到每次调用(`loadbalance.Wrap`,transport.go:278)。
 6. otelhttp transport 打开 client span、注入 `traceparent`、建连。
 7. 响应回卷:span 结束(executor 包过则带 `resilience.error_type`)、计数
    `resilience.client.calls{outcome=...}`、按 `observability.level` 出访问日志。
 8. 直连模式下第 5 步换成 `fixedHostTransport` 把每个请求钉到 `addr`——链上同一位置,
-   两种寻址模式下 resilience 与调用侧行为完全一致(httpx.go:264-277)。
+   两种寻址模式下 resilience 与调用侧行为完全一致(transport.go:213-222)。
 
 ### 2.4 扩展点:driver bean(driver.go)
 
 传输装配由 `Driver`(接口,driver.go)负责。每条配置项都经其自身选择的 Driver 装配(在
 `assembleTransport` 内解析)。starter 无条件把内置的 `DefaultDriver`(标准
-starter-http/client/httpx 装配)注册为容器 bean——它不是可选 bean,也不存在"回退到它"一说。
+`NewTransport` 装配)注册为容器 bean——它不是可选 bean,也不存在"回退到它"一说。
 选择按条目解析:`spring.http-client.<name>.driver = <bean 名>` 指定该实例的 Driver bean;
 默认留空表示容器中**唯一**的 `Driver` bean,仅当只有内置 `DefaultDriver` 时成立。应用自己
 注册了 `Driver` 后留空即启动歧义报错(`found 2 beans for tag "" ...`):容器不会替用户挑一个,
@@ -249,14 +249,14 @@ starter-http/client/httpx 装配)注册为容器 bean——它不是可选 bean,
 ```go
 func init() {
     gs.Provide(func() StarterHTTPClient.Driver {
-        return authDriver{}   // 嵌 DefaultDriver + 包 RoundTripper 以"增强",或自建 httpx.NewTransport 以"整体替换"
+        return authDriver{}   // 嵌 DefaultDriver + 包 RoundTripper 以"增强",或自建 StarterHTTPClient.NewTransport 以"整体替换"
     }).Name("auth")            // 再写一次 spring.http-client.default-driver=auth，或只在经它装配的条目上写 <name>.driver=auth
 }
 ```
 
-- **增强默认**:自定义 driver 嵌 `DefaultDriver`(其内委托 `httpx.NewTransport`),包裹返回的
+- **增强默认**:自定义 driver 嵌 `DefaultDriver`(其内委托 `NewTransport`),包裹返回的
   `RoundTripper`——加 auth header、自定义 metric、请求过滤。
-- **整体替换**:完全自建 transport——如带自定义 `Base` 的 `httpx.NewTransport`(代理、
+- **整体替换**:完全自建 transport——如带自定义 `Base` 的 `StarterHTTPClient.NewTransport`(代理、
   连接池调优)。返回的 teardown 归你管。
 
 ---
@@ -271,9 +271,9 @@ func init() {
 | `driver` | string | "" | 按名指定装配该实例的 Driver bean。留空则取 `spring.http-client.default-driver`；它也留空则取容器中唯一的 `Driver` bean——仅当只有内置 `DefaultDriver` 时成立；应用自己注册了 `Driver` 后留空即歧义报错，须写明用哪个 bean。 | bean 名未知 → 启动报错。存在多个 `Driver` bean 而留空 → 启动歧义报错（`found 2 beans for tag "" and type ...`）。 |
 | `spring.http-client.default-driver` | string | "" | 族级键，与条目并列（实例不能叫 `default-driver`）：所有自身 `driver` 留空的条目都经它指定的 Driver bean 构建。在公司基线里写一次，不用逐条目写；条目自己的 `driver` 可覆盖。 | 拼错 → 第一个继承它的条目启动失败。该键下写成 map → 启动报错。 |
 | `addr` | string | "" | 直连模式:`fixedHostTransport` 把每个请求钉到该 host:port。仅在 `service-name` 未路由时使用(为空,或 mesh 模式下被忽略);与路由中的 `service-name` 同配的 `addr` 会被忽略并告警——家族统一规则(discovery.Addressing)。 | 都不配 → 快速失败 "one of addr or service-name is required"。 |
-| `service-name` | string | "" | 发现模式:经指定后端解析的逻辑名——是寻址选择而非标签:只要设置(非 mesh 模式)就由它路由。只要设置了就同时是治理 service label。 | 都不配 → 快速失败;配了却解析不到 `discovery` → 在 httpx 发现臂快速失败(感知 mesh)。 |
+| `service-name` | string | "" | 发现模式:经指定后端解析的逻辑名——是寻址选择而非标签:只要设置(非 mesh 模式)就由它路由。只要设置了就同时是治理 service label。 | 都不配 → 快速失败;配了却解析不到 `discovery` → 在 `NewTransport` 发现臂快速失败(感知 mesh)。 |
 | `oauth2` | string | "" | 按名引用 `oauth2.TokenSource` bean(`starter-oauth2-client` 每个 registration 导出一个,名为注册 id)。该实例的调用在最外层附上 Bearer token:每次调用取一次 token(到期由 token source 刷新),下面 transport 的每次重试都是完整的已认证请求。 | 名字未知 → 装配期报错并列出已注册的 token source(starter.go newRoute)。 |
-| `discovery` | string | "" | 发现后端 bean 名(bean 名=标签，由 discovery starter 注册)。条目直接指名后端，没有家族级回退。`service-name` 路由时必填——即非 mesh 模式下设置了它(httpx 发现臂)。 | 缺失 → 快速失败。名字未知 → 装配期报错并列出已注册 bean(starter.go newRoute)。 |
+| `discovery` | string | "" | 发现后端 bean 名(bean 名=标签，由 discovery starter 注册)。条目直接指名后端，没有家族级回退。`service-name` 路由时必填——即非 mesh 模式下设置了它(`NewTransport` 发现臂)。 | 缺失 → 快速失败。名字未知 → 装配期报错并列出已注册 bean(starter.go newRoute)。 |
 | `observability.level` | string | brief | executor 包裹层的访问日志开关:off / brief / detailed(observe/config.go:50)。 | brief 默认**开**——预期每次受保护调用一条日志。 |
 | `observability.maxArgBytes` | int | 512 | 日志中参数截断长度。 | 大 body 被静默截断。 |
 | `observability.skipOps` | []string | "" | 不记访问日志的操作名。 | |
@@ -286,7 +286,7 @@ func init() {
 **label 跟随路由 —— `service-name` 优先**:治理 service label 是
 `label.ServiceLabel("http", ServiceName, Addr)` → 只要设置了 `service-name`(它就是路由
 该条目的身份)就是 `http:<service-name>`,只有完全没有 service-name 的
-entry 才回退 `http:<addr>`(httpx.go `Config.service`)。因此按 `http:<service-name>`
+entry 才回退 `http:<addr>`(transport.go `TransportConfig.service`)。因此按 `http:<service-name>`
 配的 `spring.governance.client.resilience.services[].service` 不论哪条寻址臂服务该条目都始终匹配;
 而按 `http:<addr>` 配的规则不会跟随条目——一旦加上 `service-name`,条目就以另一个身份路由了。
 另:直连模式下熔断按 host:port 计——同一后端两种 `addr` 写法得到两个熔断器。
@@ -331,7 +331,7 @@ kill %1
 
 把 conf/{timeoutretry,breaker,ratelimit}.properties 里规则的 `balancer` 从 `round_robin` 换成 `least_conn`,或加第三个
 endpoint,看打散变化——链路是整条重建的,不用重启;用真实发现
-中心注销实例后,后端快照会丢掉它,链路不再选它(httpx.go:207-243)。
+中心注销实例后,后端快照会丢掉它,链路不再选它(transport.go:180-212)。
 
 ### 4.3 熔断演练 ——打开、快速失败、恢复
 
@@ -372,7 +372,7 @@ spring.fault.client.error=timeout    # 或 generic / reset
   `rate(resilience.client.calls{status="error", resilience.error_type="unknown"})`。
 - 访问日志:由 `observability.level` 门控(默认 brief = 开),tag
   `_app_http_resilience`(`log.RegisterAppTag("http", "resilience")`)。
-- trace:httpx 内置的 otelhttp 层每请求一个 client span(命名遵循
+- trace:内置的 otelhttp 层每请求一个 client span(命名遵循
   [otelhttp 语义](https://pkg.go.dev/go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp)),
   外加一个带 `resilience.error_type` 的内部 executor span。未装 OTel provider 时均为静默
   no-op。observability 示例会把它们输出到 stdout。
@@ -384,7 +384,7 @@ spring.fault.client.error=timeout    # 或 generic / reset
 | 症状 | 可能原因 | 处置 |
 |------|----------|------|
 | 请求报 `http-client: no transport for target "x"` | 没有 addr/service-name 等于客户端 `Target` 的配置项(错配在请求期而非装配期暴露——starter.go:188-195) | 补一条配置或修正 Target;必须精确匹配。 |
-| 容器启动失败:"one of addr or service-name is required" / "service-name … is set without a discovery backend" | 前者 validate()(config.go);后者 httpx 发现臂 | 至少配一种寻址;非 mesh 模式下配了 service-name 就必须配 `discovery`。 |
+| 容器启动失败:"one of addr or service-name is required" / "service-name … is set without a discovery backend" | 前者绑定时的 `Validate()`(config.go);后者 `NewTransport` 发现臂 | 至少配一种寻址;非 mesh 模式下配了 service-name 就必须配 `discovery`。 |
 | 一切正常但没有熔断/限流 | 没有治理规则匹配客户端的 label,或解析出的 `Default` 全零 | 配置一个治理规则源,并配上匹配该 label 的策略。 |
 | 单次失败即熔断 | `breaker-strategy=error-rate` 且 `min-requests` 未配置 | 在 governance rule 里显式配 `min-requests`(如 5)或调高 `error-rate-threshold`;未配置时熔断可能在第一次失败就跳闸。 |
 | addr ↔ service-name 切换后策略"失效" | ⚠ 路由身份变了,label 随之而变:设了 service-name 就是 `http:<service-name>`,只配 addr 的条目才是 `http:<addr>`(§3) | 切换时保留 service-name(单独增删 `addr` 不换 label);按 `http:<addr>` 配的规则要改 key 为 `http:<service-name>`。 |
@@ -401,7 +401,7 @@ spring.fault.client.error=timeout    # 或 generic / reset
 | 指标 | 数值 |
 |------|------|
 | 配置 key 总数 | 15(路由 6 + observability 3 + tls 6) |
-| 其中必填 | tag 层 0;"至少其一" + 条件性 discovery 由 validate 强制 |
+| 其中必填 | tag 层 0;"至少其一" + 条件性 discovery 由绑定时的 `Validate` 强制 |
 | quickstart 前置外部依赖 | 0(发现模式才需要注册中心) |
 | "注意/坑"条数 | 8 |
 
@@ -420,7 +420,7 @@ spring.fault.client.error=timeout    # 或 generic / reset
    (非 mesh 模式),同配的 addr 被忽略并告警,与其余所有客户端 family 一致(discovery.Addressing);
    label 的推导本身不变。
 7. `min-requests` 与 error-rate 熔断 —— 2026-08-28:starter 对其服务把下限提到 5;2026-09-28:
-   下限已删除。它正是 httpx 自己造 resilience executor、不走 manager 派发通道的唯一原因,导致
+   下限已删除。它正是装配器自己造 resilience executor、不走 manager 派发通道的唯一原因,导致
    熔断/限流状态按 client 分而非按 label 分,和其他 client starter 不一致。当初的报障(单次失败
    即跳闸)根因是熔断按每次重试 attempt 计数,resilience 已单独修掉;现在 `min-requests` 直接取自
    governance rule,starter 不再覆盖。

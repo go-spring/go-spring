@@ -155,7 +155,7 @@ spring.http-client.instances.users.discovery=main
 - [cloud/governance/controlplane/registration](../../cloud/governance/controlplane/registration) 核心(传递依赖自动引入)的 `discoveryServer`
   收集每个后端的 registry——跨所有后端——等待就绪,然后把实例 `Register` 进每个中心:
   每中心申请一个**租约**、把键写在该租约下并用后台 keep-alive 保活。若租约在服务端死亡,
-  registry 会带退避地重注册——条目无需运维干预即可回来。
+  registry 会每秒重试地重注册——条目无需运维干预即可回来。
 - 停机时 `PreStop` 在 pre-stop 延迟之前从每个中心注销实例(停 keep-alive、撤销租约并
   删除键),让发现体系在在途请求仍被服务时就摘掉它。`Stop` 作为幂等兜底再次注销。若进程
   崩溃,租约过期后 etcd 自动删除该键。

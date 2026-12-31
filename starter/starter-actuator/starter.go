@@ -14,6 +14,53 @@
  * limitations under the License.
  */
 
+// Package StarterActuator exposes operational HTTP endpoints — health probes,
+// build info, and runtime introspection — on a dedicated management port.
+//
+// The actuator is a plain gs.Server: it waits for the readiness barrier (all
+// servers ready) before serving. During boot the startupProbe burns its budget
+// on connection-refused retries — by design. The full working model (probe
+// division of labor, mandatory startupProbe budget) lives in the starter's
+// README; it is not restated here.
+//
+// Probe endpoints map to the three Kubernetes container probes. The z-suffixed
+// paths are canonical; the older names are kept as aliases:
+//
+//	/healthz  (alias /health)    liveness: 200 {"status":"UP"} while serving;
+//	          503 OUT_OF_SERVICE during graceful drain. Consults only
+//	          indicators that declare the liveness group (usually none), so a
+//	          degraded dependency never trips a liveness restart.
+//	/readyz   (alias /readiness) readiness: 200 while every readiness-group
+//	          indicator passes. When only non-critical indicators fail the
+//	          status is DEGRADED with 200 (still serving; failures visible
+//	          per-component). During graceful shutdown it flips to 503
+//	          OUT_OF_SERVICE (see PreStop) so Kubernetes drains the pod before
+//	          servers stop.
+//	/startupz (alias /startup)   startup: the aggregate of every startup-group
+//	          indicator. Backs the K8s startupProbe (see the working model
+//	          above); the not-ready window itself is connection refused, not a
+//	          503 from here. Unaffected by drain (startupProbe stops after
+//	          first success).
+//
+// Introspection endpoints (all JSON unless noted):
+//
+//	GET  /info        build/version info from the embedded build metadata.
+//
+// Contributed endpoints such as /metrics register unconditionally: a
+// component that contributes an endpoint means to expose it, and whether it
+// exists at all is the contributor's own enable switch, not an actuator-side
+// filter. Access control is the management port's business (see the Guard
+// below), not per-endpoint whitelisting.
+//
+// The whole management port can be authenticated with
+// spring.actuator.token (bearer) or spring.actuator.username /
+// spring.actuator.password (HTTP Basic) via the security.Guard.
+// When no scheme is configured and the listener binds non-loopback, a WARN is
+// logged at startup.
+//
+// Health indicators are contributed by other beans: any bean exported as
+// health.Indicator (a redis client wrapper, a gorm pool wrapper, ...) is
+// collected here and folded into the probes with zero per-component wiring.
 package StarterActuator
 
 import (

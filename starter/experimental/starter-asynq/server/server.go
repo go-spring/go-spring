@@ -77,7 +77,7 @@ func (o *Server) Run(ctx context.Context, sig gs.ReadySignal) error {
 	if err := o.srv.Start(o.muxLazy()); err != nil {
 		return err
 	}
-	sig.TriggerAndWait()
+	<-sig.TriggerAndWait()
 	<-ctx.Done()
 	return nil
 }

@@ -175,7 +175,7 @@ func TestBuild(t *testing.T) {
 	if client == nil {
 		t.Fatal("expected a client when ping is off")
 	}
-	defer func() { _ = client.Destroy() }()
+	defer func() { _ = client.Close() }()
 	if err := gormcore.Ping(context.Background(), client.DB); err == nil {
 		t.Fatal("expected a connection error when pinging a closed port")
 	}
@@ -233,12 +233,10 @@ func TestBuildDiscoverySpec(t *testing.T) {
 
 	spec, err := build(context.Background(), c, ctr)
 	assert.Error(t, err).Nil("discovery build")
-	assert.That(t, spec.SeedAddr).Equal("10.0.0.7:1433")
-	assert.That(t, spec.OpenEndpoint != nil).Equal(true)
-	assert.That(t, spec.Picker != nil).Equal(true)
-	assert.That(t, spec.Resolver != nil).Equal(true)
+	assert.That(t, spec.Discovery).NotNil()
+	assert.That(t, spec.Discovery.SeedAddr).Equal("10.0.0.7:1433")
 
-	db, err := spec.OpenEndpoint("10.0.0.8:1433")
+	db, err := spec.Discovery.OpenEndpoint("10.0.0.8:1433")
 	assert.Error(t, err).Nil("open endpoint")
 	assert.That(t, db != nil).Equal(true)
 	_ = db.Close()

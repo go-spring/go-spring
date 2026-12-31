@@ -18,6 +18,20 @@
 // property name: the outbound (publisher) and inbound (consumer) sides never
 // share a bean, but they dial over these same keys.
 
+// Package common holds what the pulsar producer and consumer packages share.
+// [ConnConfig] is the connection block both direction configs embed by
+// property name (backend, url, operation-timeout, connection-timeout, the
+// token and TLS keys, ping, health-check-topic, health; there is no
+// ping-timeout because the SDK lookup takes no context), so an entry keeps its
+// keys when it switches to backend=pulsar; the two sides never share a bean.
+// [Options] and [Dial] build a pulsar.Client from it; [Probe] and [Ping] are
+// the opt-in startup lookup and the runtime health round trip, both against
+// HealthCheckTopic. [FromPulsarMsg] builds a [messaging.Message] from a
+// received message, and [InjectTraceContext] and [ExtractTraceContext] carry
+// the trace context in its properties. [System], [AccessTag] and [ServiceLabel]
+// fix the identity every operation declares. The package declares no init and
+// registers no bean; the Driver interface and the direction beans live in
+// producer and consumer.
 package common
 
 import "time"

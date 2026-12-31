@@ -122,6 +122,13 @@ return handler(ctx)
 
 ## 与 resilience 的关系
 
-`admission` 是 server 侧，`resilience` 是 client 侧。今天共享整条限流契约：`Policy`、`Limiter`（本地与共享两种实现）和计数算法都在 `cloud/governance/capability/ratelimit`，两个方向各自把自己的策略映射进去。熔断器是出站专属的器官（`cloud/governance/capability/circuitbreaker`），入站没有消费者。
+`admission` 是 server 侧，`resilience` 是 client 侧。今天共享整条限流契约：`Policy`、`Limiter`（本地与共享两种实现）和计数算法都在 `cloud/governance/capability/ratelimit`，两个方向各自把自己的策略映射进去。熔断器是出站专属的器官（`cloud/governance/capability/circuitbreaker`），入站没有消费者。`driver=sentinel` 只影响出站，入站统一走 admission 的默认引擎。
 
-`resilience` 的旧入站半边（`Manager` / `ServerEngine` / `ServerPolicy` / `Driver.NewServerExecutor`）已删除；`driver=sentinel` 现在只影响出站，入站统一走 admission 的默认引擎。
+## 接线
+
+`inbound.Runtime.InboundFor` 把 `observability`（外层）包在 `admission`（内层）外面，并注入入站的故障注入阶段。
+
+- 今天驱动 admission 的是消息消费者：kafka、mqtt、nats、pulsar、rabbitmq、rocketmq。每一个都调用 `InboundFor`，并把每次投递包进 `Inbound.Run`。
+- 没有 HTTP 或 RPC starter 接它。Server bean 的 `Build` 能拿到 runtime，所以应用可以自己接。对 net/http server 来说就是 starter-http/server 里的 `ServerPolicy`，目前还没有示例用到它。适配器要不要以一个共享函数的形式回来，还没有定。
+- dubbo 是文档里写明的例外：它保留自己的 URL 参数治理模型，自己触发入站的故障注入外壳，不走 admission，因此也没有第二条注入路径。
+- 适配器映射的是 `inbound.Refusal.Verdict()`。

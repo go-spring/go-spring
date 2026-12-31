@@ -34,7 +34,7 @@ import (
 	"go-spring.org/cloud/smoke"
 	"go-spring.org/spring/gs"
 	StarterTRPC "go-spring.org/starter-trpc"
-	greetpb "go-spring.org/starter-trpc/examples/observability/idl"
+	greetpb "go-spring.org/starter-trpc/examples/observability/idl/proto"
 	_ "trpc.group/trpc-go/trpc-filter/debuglog"
 	"trpc.group/trpc-go/trpc-go/errs"
 	"trpc.group/trpc-go/trpc-go/metrics"

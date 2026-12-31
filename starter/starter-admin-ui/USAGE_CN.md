@@ -55,7 +55,7 @@ func main() { gs.Run() }
 ```
 
 应用就这么多:starter 的 `init()` 声明 `starter.Component("admin-ui", ...)` 并注册
-`NewServer` 为 `adminUIServer` bean,将 `${spring.admin-ui}` 绑定进 `Config` 并导出
+`NewServer` 为 `admin-ui` bean,将 `${spring.admin-ui}` 绑定进 `Config` 并导出
 为 `gs.Server`。
 
 **conf/app.properties**——完整注释配置面(取自 examples/basic/):
@@ -108,7 +108,7 @@ curl -s -H "Authorization: Bearer example-token" http://127.0.0.1:9280/api/statu
 import starter-admin-ui
   └─ init():
        - starter.Component("admin-ui", Kind("admin-ui"), Claims("${spring.admin-ui}", ""), Config[Config]())
-       - gs.Provide(NewServer, gs.TagArg("${spring.admin-ui}")).Name("adminUIServer")
+       - gs.Provide(NewServer, gs.TagArg("${spring.admin-ui}")).Name("admin-ui")
            .Condition(And(OnProperty("spring.admin-ui.enabled")=true|missing,
                           OnProperty("spring.admin-ui.addr")))
            .As[gs.Server]()
@@ -119,10 +119,11 @@ gs.Run()
   ├─ Server.Run(ctx, sig):
   │    1. net.Listen(addr)            — 端口冲突在就绪屏障前快速失败
   │    2. pollCtx, cancel := WithCancel(ctx)
-  │    3. s.refresh(seedCtx)          — 同步种子轮询,上限为一个 Timeout
-  │    4. newHandler(ctx):GET /{$} 与 GET /api/status,外包 security.Guard;
+  │    3. newHandler(ctx):GET /{$} 与 GET /api/status,外包 security.Guard;
   │       非 loopback 无凭证时打 WARN
-  │    5. sig.TriggerAndWait()        — 触发就绪但不阻塞,启动期间看板立即可达
+  │    4. <-sig.TriggerAndWait()      — 与其他 gs.Server 一致,过了就绪屏障才开始服务
+  │    5. s.refresh(seedCtx)          — 同步种子轮询,上限为一个 Timeout;放在屏障之后,
+  │                                     实例不可达不会推迟整个应用的就绪
   │    6. go pollLoop(pollCtx); Serve
   ├─ 稳态:一个 poller 协程;handler 在 RWMutex 下读最新快照
   └─ SIGTERM:Stop(ctx) → 取消 pollCtx(立即打断在途请求) → 等 <-done → http.Server.Shutdown(ctx)

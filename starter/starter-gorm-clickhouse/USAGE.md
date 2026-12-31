@@ -201,7 +201,7 @@ gs.Run()
   │      plugin (db.system=clickhouse) + resilience callbacks (resource
   │      "gorm:clickhouse" + service-name/addr) → *DB bean, named <entry>
   ├─ if ping: startup probe: gormcore.HealthCheck (bounded by ping-timeout)
-  └─ SIGTERM → DB.Destroy(): executor → closers → close every endpoint pool
+  └─ SIGTERM → DB.Close(): executor → closers → close every endpoint pool
 ```
 
 Why two paths (source comment, starter.go:73-76): the URL-style DSN can express neither a

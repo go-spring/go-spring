@@ -95,6 +95,17 @@ The [main.go](examples/basic/main.go) file demonstrates the following core Elast
   stable VIPs, so this is usually sufficient; when it is not, leave
   `service-name` empty and configure `addresses` directly.
 
+* **Connection pool** — each instance owns its pool, never the process-global
+  `http.DefaultTransport`, and configures it through the shared `pool` block:
+
+  ```properties
+  spring.elasticsearch.docs.pool.max-active=20   # per-node ceiling on connections; beyond it requests wait
+  spring.elasticsearch.docs.pool.max-idle=10     # keep-alive depth per node; 0 parks nothing
+  ```
+
+  `pool.max-lifetime` is accepted and not applied: net/http retires a connection by
+  how long it has sat idle (90s), never by total age.
+
 ## Design Notes
 
 * **Fail at boot, not on first use.** A one-shot `Info` probe runs during

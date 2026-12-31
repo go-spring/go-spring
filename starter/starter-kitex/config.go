@@ -17,10 +17,12 @@
 package StarterKitex
 
 import (
+	"crypto/tls"
 	"net"
 
 	"github.com/cloudwego/kitex/pkg/rpcinfo"
 	"github.com/cloudwego/kitex/server"
+	"go-spring.org/cloud/security"
 	"go-spring.org/stdlib/errutil"
 )
 
@@ -33,13 +35,23 @@ type Config struct {
 	// CompatibleUnaryMiddleware turns on server.WithCompatibleMiddlewareForUnary,
 	// which thrift-generated services need for the generated middleware chain.
 	CompatibleUnaryMiddleware bool `value:"${compatible-unary-middleware:=false}"`
+
+	// TLS turns the listener into a TLS one. cert-file and key-file are the
+	// server pair (both required); ca-file is the bundle of CAs trusted to sign
+	// client certificates, so setting it requires and verifies client
+	// certificates. server-name and insecure-skip-verify are client-side knobs
+	// and have no effect here. Off by default: the listener is plain TCP, and
+	// the Server bean keeps the native way (a tls.Listener through
+	// server.WithListener) open.
+	TLS security.TLSConfig `value:"${tls}"`
 }
 
 // ServerOptions maps the bound Config onto kitex server.Option values: the
 // listen address and the service name, plus the compatible-unary-middleware
 // switch when it is on. [NewInstance] applies them first, then any options a
-// [Server] bean hands it — the place TLS listeners, registries, tracers, suites
-// and middleware go, as the native server.Option values they are.
+// [Server] bean hands it — the place registries, tracers, suites and
+// middleware go, as the native server.Option values they are. The tls block
+// is not among them: [NewInstance] turns it into a listener of its own.
 func (c Config) ServerOptions() ([]server.Option, error) {
 	addr, err := net.ResolveTCPAddr("tcp", c.Addr)
 	if err != nil {
@@ -55,4 +67,23 @@ func (c Config) ServerOptions() ([]server.Option, error) {
 		opts = append(opts, server.WithCompatibleMiddlewareForUnary())
 	}
 	return opts, nil
+}
+
+// listen binds Addr and wraps it as a TLS listener when the tls block is on,
+// or returns (nil, nil) when it is off, leaving kitex to bind its plain
+// listener inside Run. Building the server *tls.Config here fails
+// construction on a missing or unreadable pair.
+func (c Config) listen() (net.Listener, error) {
+	tlsCfg, err := c.TLS.BuildServer()
+	if err != nil {
+		return nil, errutil.Explain(err, "kitex: build tls")
+	}
+	if tlsCfg == nil {
+		return nil, nil
+	}
+	ln, err := net.Listen("tcp", c.Addr)
+	if err != nil {
+		return nil, errutil.Explain(err, "kitex: listen tls on %s", c.Addr)
+	}
+	return tls.NewListener(ln, tlsCfg), nil
 }

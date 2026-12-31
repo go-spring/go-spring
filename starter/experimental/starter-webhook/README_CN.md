@@ -29,6 +29,9 @@ import _ "go-spring.org/starter-webhook"
 ```properties
 # 通用接收端（自建端点）
 spring.webhook.ops.url=https://alerts.examples/basic/.com/hook
+# 共享 tls 块（默认关闭）；接收方用私有证书时把它的 CA 配进来：
+# spring.webhook.ops.tls.enabled=true
+# spring.webhook.ops.tls.ca-file=/etc/certs/internal-ca.pem
 spring.webhook.ops.channel=generic
 
 # 钉钉群机器人（加签密钥可选）
@@ -84,6 +87,9 @@ err := s.Ops.Send(ctx, &StarterWebhook.Notification{
   starter 自身不发射任何信号。未引入 `starter-otel` 时 OTel 全局为空操作。
 - **天然无状态** — 不持有连接、无健康指示器、无 destroy 钩子；为什么没有
   启动探针见下文《设计说明》。
+- **TLS** — 共享 `tls.*` 块（`enabled`、`cert-file`、`key-file`、`ca-file`、
+  `server-name`、`insecure-skip-verify`）作用于该 POST；默认关闭，默认 transport
+  原样不动。
 
 ## 高级特性
 

@@ -136,10 +136,10 @@ func assertLostWithin(t *testing.T, h *redisLock, within time.Duration) {
 	}
 }
 
-// TestValidateConfigRejectsRenewNotShorterThanTTL pins the constructor
-// boundary: a positive renew interval at or beyond the lease would only fire
-// after the lease already expired.
-func TestValidateConfigRejectsRenewNotShorterThanTTL(t *testing.T) {
+// TestValidateRejectsRenewNotShorterThanTTL pins the bind-time rule: a
+// positive renew interval at or beyond the lease would only fire after the
+// lease already expired.
+func TestValidateRejectsRenewNotShorterThanTTL(t *testing.T) {
 	tests := []struct {
 		name      string
 		c         Config
@@ -155,12 +155,12 @@ func TestValidateConfigRejectsRenewNotShorterThanTTL(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			err := validateConfig(tt.c)
+			err := tt.c.Validate()
 			if tt.wantError && err == nil {
-				t.Fatal("validateConfig accepted renew-interval >= ttl")
+				t.Fatal("Validate accepted renew-interval >= ttl")
 			}
 			if !tt.wantError && err != nil {
-				t.Fatalf("validateConfig rejected a legal config: %v", err)
+				t.Fatalf("Validate rejected a legal config: %v", err)
 			}
 		})
 	}

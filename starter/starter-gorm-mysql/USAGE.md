@@ -176,9 +176,9 @@ gs.Run()
   │       on resource "gorm:mysql:<addr|service-name>" -> routing ConnPool installed on db.ConnPool AND
   │       db.Statement.ConnPool -> *DB bean
   ├─ if ping: startup probe: gormcore.HealthCheck (bounded by ping-timeout)
-  ├─ Provide *DB .Name(<entry>).Destroy((*DB).Destroy)
+  ├─ Provide *DB .Name(<entry>).Destroy((*DB).Close)
   ├─ health indicator "gorm:mysql:<name>" exported as health.Indicator
-  └─ DB.Destroy (SIGTERM): executor close -> TLS deregister -> close every endpoint pool
+  └─ DB.Close (SIGTERM): executor close -> TLS deregister -> close every endpoint pool
 ```
 
 **One query, layer by layer** (with starter-otel imported):

@@ -26,6 +26,7 @@
 package metric
 
 import (
+	"context"
 	"net/http"
 	"sort"
 	"strings"
@@ -83,12 +84,12 @@ type PromServe struct {
 // the starter registers, and applications may add their own via
 // RegisterMeterExporter. A pull-based exporter returns a *PromServe carrying
 // the scrape handler; a push-based exporter returns a nil *PromServe.
-func NewMeterProvider(cfg MetricsConfig, res *resource.Resource) (*sdkmetric.MeterProvider, *PromServe, error) {
+func NewMeterProvider(ctx context.Context, cfg MetricsConfig, res *resource.Resource) (*sdkmetric.MeterProvider, *PromServe, error) {
 	f, ok := lookupMeterExporter(cfg.Exporter)
 	if !ok {
 		return nil, nil, errutil.Explain(nil, "observability: unknown metric exporter %q (registered: %s)", cfg.Exporter, strings.Join(exporterNames(), ", "))
 	}
-	reader, ps, err := f(cfg)
+	reader, ps, err := f(ctx, cfg)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -115,7 +116,7 @@ func NewPeriodicReader(exp sdkmetric.Exporter, interval time.Duration) sdkmetric
 // exporter (prometheus) returns the scrape handler in pull. Register one under
 // a name to add a metrics backend beyond the built-ins; NewMeterProvider looks
 // it up by cfg.Exporter.
-type MeterExporterFactory func(cfg MetricsConfig) (reader sdkmetric.Reader, pull *PromServe, err error)
+type MeterExporterFactory func(ctx context.Context, cfg MetricsConfig) (reader sdkmetric.Reader, pull *PromServe, err error)
 
 var (
 	exporterMu  sync.RWMutex

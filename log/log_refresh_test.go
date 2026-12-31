@@ -219,11 +219,20 @@ func TestRefreshConfigErrors(t *testing.T) {
 		assert.Error(t, err).Matches(`create logger myLogger error: tag '_app\*x' is invalid`)
 	})
 
+	t.Run("bare wildcard tag", func(t *testing.T) {
+		err := RefreshConfig(map[string]string{
+			"appender.console.type":           "ConsoleAppender",
+			"logger.myLogger.type":            "Logger",
+			"logger.myLogger.tag":             "*",
+			"logger.myLogger.appenderRef.ref": "console",
+		})
+		assert.Error(t, err).Matches(`create logger myLogger error: tag '\*' is invalid`)
+	})
+
 	t.Run("logger without tag", func(t *testing.T) {
 		err := RefreshConfig(map[string]string{
 			"appender.console.type":           "ConsoleAppender",
 			"logger.myLogger.type":            "Logger",
-			"logger.myLogger.tag":             "",
 			"logger.myLogger.appenderRef.ref": "console",
 		})
 		assert.Error(t, err).Matches(`create logger myLogger error: logger must have attribute 'tag'`)

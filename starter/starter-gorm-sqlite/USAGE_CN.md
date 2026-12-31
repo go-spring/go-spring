@@ -141,7 +141,7 @@ gs.Run()
   │                 → 治理：resilience 回调替换六个 gorm processor → *DB wrapper
   ├─ ping 时启动探测：gormcore.HealthCheck（内部调用 Ping，受 ping-timeout 约束）—— 在装配完成之后
   ├─ 运行；就绪检查折叠进 gorm:sqlite:<name> PING 指示器
-  └─ SIGTERM → DB.Destroy(): 关 executor → closers（sqlite 无）→ 关连接池
+  └─ SIGTERM → DB.Close(): 关 executor → closers（sqlite 无）→ 关连接池
 ```
 
 没有 TLS 注册（无传输层）、没有 discovery 拨号器（"服务器"就是文件路径）——

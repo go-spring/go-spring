@@ -70,7 +70,7 @@ func init() {
 				gs.IndexArg(1, gs.ValueArg(name)),
 				gs.IndexArg(2, gs.ValueArg(c)),
 				gs.IndexArg(3, gs.TagArg(c.Driver)),
-			).Name(name).Destroy((*gormcore.DB).Destroy)
+			).Name(name).Destroy((*gormcore.DB).Close)
 
 			// Contribute a health indicator for this instance unless the user
 			// disabled it (health=false), injecting the bean just registered above
@@ -93,12 +93,9 @@ func newClient(ctx context.Context, name string, c Config, d Driver, runtime *ou
 	if err != nil {
 		return nil, err
 	}
-	if db == nil {
-		return nil, errutil.Explain(nil, "gorm: driver %s returned a nil db", name)
-	}
 	if c.Ping {
 		if err := gormcore.StartupPing(ctx, db, c.PingTimeout); err != nil {
-			_ = db.Destroy()
+			_ = db.Close()
 			return nil, errutil.Explain(err, "failed to create gorm client")
 		}
 	}

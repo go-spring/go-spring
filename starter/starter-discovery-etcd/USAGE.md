@@ -238,8 +238,8 @@ with no Register call).
   clientv3's (≈ TTL/3), not configurable here.
 - **Keep-alive loss self-heals**: if the lease dies server-side (etcd restart/compaction, lease
   revoked out-of-band), the keep-alive channel closes and the watcher goroutine re-runs the
-  publish step (re-grant lease + re-put the last payload) with exponential backoff (base 1s
-  doubling, capped at 1min) until the instance is registered again — the entry always comes back
+  publish step (re-grant lease + re-put the last payload) once a second, at a fixed
+  interval, until the instance is registered again — the entry always comes back
   without operator action (`watchKeepAlive`, `registry.go`).
 - Deregister = cancel keep-alive + revoke lease (deletes the key immediately, no TTL wait)
   (`registry.go`). Failed deregister on shutdown logs a Warn and leaves the key to TTL expiry
@@ -261,7 +261,7 @@ naming another backend is never validated against this table.
 |-----|------|---------|-------------------------|------------------------------|
 | `backend` | string | — | Required on every entry; `etcd` selects this starter. One name is one entry across all backends, so bean names cannot collide between backends. | unset: startup fails with `backend is required`, naming the entry; another backend's value → not this starter's entry (nothing is built here) |
 | `enabled` | bool | true | Set `false` to turn the entry off without deleting it: no client, no registration, no discovery, no health indicator. | `false` → the entry contributes no beans; registration still goes to the other centers |
-| `endpoints` | []string | — | Required per entry. With `ping=true`, probed at boot: `Status` on `endpoints[0]`. | unset: entry fails construction (`endpoints is required`); unreachable with `ping=true`: startup fails `discovery-etcd: startup probe failed` (`starter.go`) |
+| `endpoints` | []string | — | Required per entry. With `ping=true`, probed at boot: `Status` on `endpoints[0]`. | unset: the entry fails to bind (`validation failed at path spring.discovery.<n>.endpoints with expr "len($) > 0"`); unreachable with `ping=true`: startup fails `discovery-etcd: startup probe failed` (`starter.go`) |
 | `username` / `password` | string | "" | etcd auth credentials. | auth-enabled cluster without them → (with `ping=true`) probe fails at startup |
 | `dial-timeout` | duration | 5s | Bounds client dial AND the `ping=true` startup probe timeout. | too low → flaky startup failures on slow networks |
 | `ttl` | duration | 15s | Lease TTL; rounded up to whole seconds, min 1s. ⚠ `<=0` silently becomes 15s, not a bind error. | too long delays crash-eviction to ~TTL; 0 does not disable anything |
@@ -343,7 +343,7 @@ All drills use `etcdctl` (or `curl` v3 API) against the §1 stack. Keys:
 6. **Lease death self-healing**: restart the etcd container (or
    `etcdctl lease revoke <id>` found via `etcdctl get <key> -w json | jq .kvs[0].lease`) while the
    app runs: the key disappears after TTL, then the registry's keep-alive watcher re-runs the
-   publish step with backoff and the key comes back (`watchKeepAlive`, `registry.go`) — no
+   publish step once a second and the key comes back (`watchKeepAlive`, `registry.go`) — no
    operator action, no process restart. Consumers see a brief eviction via watch, then the
    endpoint returns.
 
@@ -398,7 +398,7 @@ Suspect ledger (updated for the backend-value model):
    cites is documented but never validated (within one entry the two halves share one prefix; a
    cross-entry mismatch remains possible).
 2. ~~Lease keep-alive death = silent disappearance~~ RESOLVED: the keep-alive watcher re-registers
-   with exponential backoff (`watchKeepAlive`, `registry.go`).
+   until it succeeds (`watchKeepAlive`, `registry.go`).
 3. Background refresh errors are logged but a permanently dead etcd keeps serving the stale snapshot.
 4. `ttl<=0` silently becomes 15s instead of a bind-time error.
 5. README weight row implies config `weight:=0` drains — it never stores 0 (clamped to 1); drain

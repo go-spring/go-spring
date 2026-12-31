@@ -189,7 +189,8 @@ func (o *ObsCache) Delete(ctx context.Context, key string) error {
 // NewCache builds a complete Cache — identity and observation — over a raw
 // (already created) bigcache instance. client is normally the Driver's product;
 // instanceName is the config entry's key and the label that keeps several caches
-// in one process distinguishable.
+// in one process distinguishable. obs is the injection point for a custom
+// [Observer]; a nil observer disables the metrics.
 //
 // Everything is applied HERE, so a Cache cannot exist half-assembled: there is no
 // Init step and nothing the container has to remember to call. No container
@@ -201,12 +202,6 @@ func (o *ObsCache) Delete(ctx context.Context, key string) error {
 // that raw cache, so it must close it when this returns an error;
 // [Driver.CreateClient] does.
 func NewCache(client *bigcache.BigCache, instanceName string, obs Observer) (*Cache, error) {
-	return NewCacheWithObserver(client, instanceName, obs)
-}
-
-// NewCacheWithObserver is the injection point for a custom [Observer]. A nil
-// observer disables the metrics.
-func NewCacheWithObserver(client *bigcache.BigCache, instanceName string, obs Observer) (*Cache, error) {
 	if err := errutil.RequireField("bigcache", "instance-name", instanceName); err != nil {
 		return nil, err
 	}

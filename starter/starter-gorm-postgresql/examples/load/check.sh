@@ -7,7 +7,10 @@ cd "$(dirname "${BASH_SOURCE[0]}")"
 source "$(git rev-parse --show-toplevel)/scripts/smoke/lib.sh"
 smoke_require_docker
 compose up -d
-smoke_wait_tcp 127.0.0.1 5432
+# The published port can accept connections before Postgres is ready to serve
+# them, so wait for the health check rather than the port, as the other
+# examples in this family do.
+smoke_wait_healthy starter-gorm-postgresql-load 90
 smoke_run_go_example 60
 echo "== OK =="
 exit 0

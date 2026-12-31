@@ -451,7 +451,7 @@ func processRPCPaths(p Project) error {
 					return errutil.Explain(nil, "path parameter %s not found in request type %s", f.Binding.Field, rpc.Request)
 				}
 				if !f.Required {
-					return errutil.Explain(nil, "path parameter %s must required in request type %s", f.Name, rpc.Request)
+					return errutil.Explain(nil, "path parameter %s must be required in request type %s", f.Name, rpc.Request)
 				}
 				params[f.Binding.Field] = f.Name
 			}

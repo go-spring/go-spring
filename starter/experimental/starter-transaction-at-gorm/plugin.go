@@ -46,21 +46,22 @@ func withSuppressed(ctx context.Context) context.Context {
 type atPlugin struct {
 	resource string // branch id; distinguishes this database from others
 	coord    at.Coordinator
-	lock     at.GlobalLock
-	db       *gorm.DB // base handle the branch uses for second-phase ops
+	lock     at.GlobalLock // nil when the coordinator provides no write-write isolation
+	db       *gorm.DB      // base handle the branch uses for second-phase ops
 }
 
 // NewPlugin returns a gorm.Plugin that enables AT on the database it is installed
 // on. resource is the branch id recorded in undo logs and lock keys (use a
-// distinct value per database, e.g. "account-db"). coord and lock are the beans
-// this starter contributes. Install it with db.Use(NewPlugin(...)) after calling
-// [Migrate] on the same database (for the optional global log, also call
-// starter-transaction-gorm's Migrate).
+// distinct value per database, e.g. "account-db"). coord is the bean this starter
+// contributes; the plugin takes the global lock from it, so every write is
+// locked on the lock the coordinator releases. Install it with
+// db.Use(NewPlugin(...)) after calling [Migrate] on the same database (for the
+// optional global log, also call starter-transaction-gorm's Migrate).
 //
 //	if err := atgorm.Migrate(db); err != nil { ... }
-//	if err := db.Use(atgorm.NewPlugin("account-db", coord, lock)); err != nil { ... }
-func NewPlugin(resource string, coord at.Coordinator, lock at.GlobalLock) gorm.Plugin {
-	return &atPlugin{resource: resource, coord: coord, lock: lock}
+//	if err := db.Use(atgorm.NewPlugin("account-db", coord)); err != nil { ... }
+func NewPlugin(resource string, coord at.Coordinator) gorm.Plugin {
+	return &atPlugin{resource: resource, coord: coord, lock: coord.GlobalLock()}
 }
 
 // Name implements gorm.Plugin.
@@ -112,6 +113,16 @@ func (p *atPlugin) active(db *gorm.DB) (string, bool) {
 	return xid, true
 }
 
+// acquire locks keys for xid on the coordinator's global lock. A coordinator
+// without a lock provides no write-write isolation, so there is nothing to
+// acquire.
+func (p *atPlugin) acquire(ctx context.Context, xid string, keys []at.LockKey) error {
+	if p.lock == nil {
+		return nil
+	}
+	return p.lock.Acquire(ctx, xid, keys)
+}
+
 // beforeMutate captures the before-image of an update/delete and acquires the
 // global lock on the affected rows before the write runs. On a lock conflict it
 // fails the statement, so the caller's transaction rolls back rather than staging
@@ -129,7 +140,7 @@ func (p *atPlugin) beforeMutate(sqlType at.SQLType) func(*gorm.DB) {
 			_ = db.AddError(err)
 			return
 		}
-		if err := p.lock.Acquire(db.Statement.Context, xid, lockKeys(p.resource, before)); err != nil {
+		if err := p.acquire(db.Statement.Context, xid, lockKeys(p.resource, before)); err != nil {
 			_ = db.AddError(err)
 			return
 		}
@@ -158,7 +169,7 @@ func (p *atPlugin) afterMutate(sqlType at.SQLType) func(*gorm.DB) {
 			after, _ = p.selectImage(db, table, whereFromPKs(before))
 		case at.SQLInsert:
 			after = insertedImage(db, table)
-			if err := p.lock.Acquire(db.Statement.Context, xid, lockKeys(p.resource, after)); err != nil {
+			if err := p.acquire(db.Statement.Context, xid, lockKeys(p.resource, after)); err != nil {
 				_ = db.AddError(err)
 				return
 			}

@@ -212,6 +212,65 @@ func TestUpdateWeightBroadcast(t *testing.T) {
 	}
 }
 
+// gatedSignal is a gs.ReadySignal that reports when Run reached it and that
+// the test releases by hand.
+type gatedSignal struct {
+	reached chan struct{}
+	release chan struct{}
+	once    sync.Once
+}
+
+func (g *gatedSignal) TriggerAndWait() <-chan struct{} {
+	g.once.Do(func() { close(g.reached) })
+	return g.release
+}
+
+// TestServerRegistersOnlyAfterReady pins the order that makes a rolling
+// restart lossless: no center sees the instance until the application's ready
+// signal is released. The order lives in this one server, so every discovery
+// backend inherits it and an example's smoke script needs no copy of it.
+func TestServerRegistersOnlyAfterReady(t *testing.T) {
+	reg := &fakeRegistry{}
+	gate := &gatedSignal{reached: make(chan struct{}), release: make(chan struct{})}
+	s := NewServer()
+	s.Config.ServiceName = "orders"
+	s.Config.Addr = "10.0.0.5:8080"
+	s.Registries = []discovery.Registry{reg}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	done := make(chan error, 1)
+	go func() { done <- s.Run(ctx, gate) }()
+
+	// Run is parked on the gate: a registration that did not wait for the
+	// signal would have reached the center by now.
+	waitFor(t, func() bool {
+		select {
+		case <-gate.reached:
+			return true
+		default:
+			return false
+		}
+	}, "Run never reached the ready signal")
+	if reg.has("register") {
+		t.Fatalf("the instance must not be registered before the app is ready, events=%v", reg.snapshot())
+	}
+
+	close(gate.release)
+	waitFor(t, func() bool { return reg.has("register") },
+		"the instance was not registered once the app was ready")
+
+	cancel()
+	waitFor(t, func() bool {
+		select {
+		case err := <-done:
+			return err == nil
+		default:
+			return false
+		}
+	}, "Run did not return after the application context was cancelled")
+}
+
 // TestUpdateWeightBeforeRegister pins the guard: the runtime API is callable
 // only after Run has published the instance.
 func TestUpdateWeightBeforeRegister(t *testing.T) {

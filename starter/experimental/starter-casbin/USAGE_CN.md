@@ -215,13 +215,14 @@ gs.Run()
 | Key | 类型 | 默认 | 行为/联动 | 配错的后果 |
 |-----|------|------|----------|-----------|
 | `model` | string | — | **必填**。Casbin model 文件路径,作为 `NewEnforcer` 第一个参数。 | 缺失/非法 → 构造期容器失败(`failed to create casbin enforcer`)。 |
-| `policy` | string | `""` | 文件策略,仅在 `adapter` 为空时使用(`newEnforcer`)。**与 `adapter` 互斥**——两者都设启动即失败。 | 无 adapter 且为空 → enforcer 以**空策略**启动——全部 deny,无启动报错(value tag 表达不了"条件必填")。 |
+| `policy` | string | `""` | 文件策略,仅在 `adapter` 为空时使用(`newEnforcer`)。**与 `adapter` 互斥**——两者都设在配置绑定期即失败。 | 无 adapter 且为空 → enforcer 以**空策略**启动——全部 deny,无启动报错(value tag 表达不了"条件必填")。 |
 | `adapter` | string | `""` | 注入进 enforcer 的 `persist.Adapter` 的 **bean 名**(经 `adapterArg` → `gs.TagArg`)。 | 未提供同名 bean → 启动即注入失败(fail-fast)。 |
 | `watcher` | string | `""` | 经 `watcherArg` 按 **bean 名** 注入的 `persist.Watcher`;接 `SetWatcher` + 重载回调;停机时由 `destroyEnforcer` 关闭。 | 未提供同名 bean → 启动即注入失败。 |
 | `auto-save` | bool | `true` | 传给 `e.EnableAutoSave`——`AddPolicy`/`RemovePolicy` 是否回写 adapter/策略文件。 | `false` 却指望持久化 → 重载后变更丢失。 |
 
-⚠ 耦合:`adapter` 与 `policy` 是互斥的存储选择——两者都设即 fail-fast 启动错误
-(`casbin: `policy` and `adapter` are mutually exclusive`)。
+⚠ 耦合:`adapter` 与 `policy` 是互斥的存储选择——两者都设即 fail-fast，在配置绑定期报错并点名条目：
+`validation failed at path ${spring.casbin.<name>}`，其后是 `casbin: policy and adapter are
+mutually exclusive, configure only one`。
 ⚠ `adapter`/`watcher` 的值是 **bean 名**:按名提供同名 bean(可
 `.As[persist.Adapter]()` / `gs.As[persist.Watcher]()`),且装配期必须存在。
 
@@ -273,7 +274,7 @@ tag `app-def`,starter.go:57),失败时一条 Error。无运行期日志 tag、�
 | 启动失败:`failed to create casbin enforcer` | `model` 路径错误或 model/policy 语法非法 | 检查路径(相对进程 cwd)与 model 文件,对照官方语法文档。 |
 | 全部 deny 且无报错 | `policy`、`adapter` 均空 → 加载了空策略 | 设 `policy`(或 adapter)——此场景不会 fail-fast。 |
 | 改了 `policy` 文件但决策不变 | 策略只在构造期加载一次;没配 watcher | 对 bean 调 `LoadPolicy()`,或配 watcher 做热更新。 |
-| 启动失败:`policy` and `adapter` are mutually exclusive | `policy` 与 `adapter` 同时设置 | 只保留一个存储源,删掉另一个 key。 |
+| 启动失败:`validation failed at path ${spring.casbin.<name>}`，含 `mutually exclusive` | `policy` 与 `adapter` 同时设置 | 只保留一个存储源,删掉另一个 key。 |
 | 多实例:一台的策略变更不传播 | watcher 回调只在变更方显式 `Update()` 时重载 | 确保变更实例在 `SavePolicy`/`AddPolicy` 后调 `watcher.Update()`(上游 watcher 语义)。 |
 | `AddPolicy` 返回 ok 但重启后丢失 | `autoSave=false` | 设 `spring.casbin.<name>.auto-save==true` 或显式 `SavePolicy()`。 |
 | prod 里 bean 没构建,单测正常 | Service 非 root 可达(无 Export/注入方) | `gs.Provide(&S{}).As[gs.Rooter]()`——见 root-reachable bean 约定。 |

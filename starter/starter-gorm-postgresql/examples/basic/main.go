@@ -49,10 +49,10 @@ func main() {
 func runTest(ctx context.Context, ts *struct {
 	Service *Service `autowire:""`
 }) {
-	postgresCRUD(ts.Service.DB)
+	postgresCRUD(ts.Service.DB.WithContext(ctx))
 }
 
-func postgresCRUD(db *gormcore.DB) {
+func postgresCRUD(db *gorm.DB) {
 	var version string
 	if err := db.Raw("SELECT version()").Scan(&version).Error; err != nil {
 		smoke.Fail("query version: %v", err)

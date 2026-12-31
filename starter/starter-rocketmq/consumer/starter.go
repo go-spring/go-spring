@@ -18,6 +18,22 @@
 // and one gs.Server per ${spring.messaging.consumer.<name>} entry whose backend
 // is rocketmq.
 
+// Package StarterRocketMQConsumer is the inbound half of the rocketmq
+// messaging backend. Blank-importing it declares the rocketmq-consumer
+// component, registers the bundled [DefaultDriver] bean, and binds one
+// [Consumer] per ${spring.messaging.consumer.<name>} entry whose backend is
+// rocketmq, as a [gs.Server] named messaging.consumer.<name>; unless
+// health=false, each instance also contributes a health.Indicator named
+// rocketmq-consumer:<name>.
+//
+// [ConsumerConfig] embeds [common.ConnConfig] and adds driver (falling back to
+// spring.rocketmq.consumer.default-driver), group and topics. The [Driver]
+// bean named by ${driver} returns an unstarted push consumer, with the group
+// passed in as a consumer option; the [Consumer] subscribes every topic,
+// starts it in Run and delivers each message to the application's single
+// [messaging.Handler] through the inbound governance handle. The shared
+// connection config, probes and identity values live in
+// go-spring.org/starter-rocketmq/common.
 package StarterRocketMQConsumer
 
 import (
@@ -51,7 +67,7 @@ func init() {
 			return err
 		}
 		for name, c := range claimed {
-			r.Provide(newConsumer,
+			r.Provide(NewConsumer,
 				gs.IndexArg(0, gs.ContextArg()),
 				gs.IndexArg(1, gs.ValueArg(name)),
 				gs.IndexArg(2, gs.ValueArg(c)),

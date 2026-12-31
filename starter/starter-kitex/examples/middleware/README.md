@@ -58,7 +58,7 @@ caller.
 ## Configuration
 
 ```properties
-spring.kitex.addr=127.0.0.1:8889
+spring.kitex.addr=127.0.0.1:8888
 spring.kitex.name=echo-middleware
 spring.kitex.compatible-unary-middleware=true
 ```

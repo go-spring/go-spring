@@ -41,7 +41,8 @@ became an interface value instead of a pointer to one.
 
 The example uses a fork carrying the six-line fix (`github.com/lvan100/go-opentelemetry`) through a
 `replace` in its `go.mod`. The patch touches the two metric exporters and their reader only; trace
-export is unchanged. Drop the `replace` once upstream releases a version built for a current SDK.
+export is unchanged. The fork is the dependency this example stays on; the `replace` does not wait
+for an upstream release.
 
 The first fetch of the fork through a corporate proxy may answer `504 Gateway Time-out` twice
 before succeeding: the proxy is slow reaching GitHub. Retry; afterwards it is cached.

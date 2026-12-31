@@ -153,7 +153,7 @@ import starter-milvus
         └─ conf.BindEach(p, "${spring.milvus}", ...)
               → one Config per <name> entry
               ├─ addr validated non-empty by the expr tag at bind time [config.go:30]
-              ├─ Provide(newClient).Name(<name>).Destroy((*Client).Destroy) [starter.go:40-46]
+              ├─ Provide(newClient).Name(<name>).Destroy((*Client).Close) [starter.go:40-46]
               └─ Provide health.Indicator named "milvus:<name>", TagArg(<name>) picks the
                    right *Client, .As[health.Indicator]() [starter.go:49-51]
 
@@ -173,9 +173,9 @@ gs.Run()
   │   hands in → (fault-wrapped mgr.ExecutorFor) → slot.apply — the
   │   interceptors guard every business RPC from here on; the resilience manager is required, so the center is always present
   ├─ ping=true only: fail-fast probe HealthCheck (ListCollections once on the raw probe client),
-  │   error → Destroy()+boot fails [starter.go:89] — a wrong address or bad credential never reaches "serving"
+  │   error → Close()+boot fails [starter.go:89] — a wrong address or bad credential never reaches "serving"
   ├─ readiness: indicator repeats HealthCheck (the same ListCollections probe on the raw client) periodically
-  └─ SIGTERM → Destroy [client.go:94]: exec.Close() then governed + raw gRPC conns both close
+  └─ SIGTERM → Close [client.go:94]: exec.Close() then governed + raw gRPC conns both close
 ```
 
 There is no `Init` hook: `newClient` assembles the client (dial + guard + governance) and only
@@ -204,7 +204,7 @@ The executor is built from the `*resilience.Manager` and
 (the resilience manager is required — the container always supplies it).
 `NewClient` also dials a second SDK connection without the guard interceptors and retains it as the
 raw probe client, so `HealthCheck` bypasses governance by construction (the raw connection is
-closed in `Destroy`). The interceptor is also the **declaration seam**: it puts the RPC's identity on the
+closed in `Close`). The interceptor is also the **declaration seam**: it puts the RPC's identity on the
 caller's context before `exec.Execute` runs (`chain.WithOperation(ctx, operation(method))`),
 and the emitter inside the executor reads it at Execute entry — the one place that sees the
 whole call, retries included — to name the span, the `db.client.*` metrics and the access log.
@@ -226,13 +226,18 @@ tag, both directions.
 
 | Key | Type | Default | Behavior / interactions | Misconfiguration consequence |
 |-----|------|---------|-------------------------|------------------------------|
-| `addr` | string | — | **required**, validated non-empty by the expr tag `$ != ''` [config.go:30]. Milvus gRPC endpoint `host:19530`. ⚠ TLS is expressed inside the address scheme by the SDK — this starter exposes no TLS block. | Missing/empty → bind-time error before any dial. Wrong host/port → error on first use (or the ctor's fail-fast probe aborting boot when `ping=true`). |
+| `addr` | string | — | **required**, validated non-empty by the expr tag `$ != ''` [config.go:30]. Milvus gRPC endpoint `host:19530`, written without a scheme. TLS is the `tls` block below; the SDK's own `https://` handling (an empty TLS config, port defaulting to 443) stays as it was, and the block's credentials replace it when both are present. | Missing/empty → bind-time error before any dial. Wrong host/port → error on first use (or the ctor's fail-fast probe aborting boot when `ping=true`). |
 | `database` | string | `default` | Passed as `DBName` to `client.NewClient` [starter.go:65]. | Nonexistent DB → error on first use (or the ListCollections probe at boot when `ping=true`). |
 | `username` | string | `""` | Auth credential; both halves must be set together when the cluster has auth on. ⚠ `username` without `password` (or vice versa) is silently half-sent. | Wrong pair → auth error on first use (or the probe at boot when `ping=true`). |
 | `password` | string | `""` | See `username`. | See `username`. |
 | `ping` | bool | `false` | Startup connectivity probe: when true the ctor runs `HealthCheck` (a `ListCollections`) once and fails the boot if it errors, restoring fail-fast. Off by default so a server that is not up yet does not block startup. | `ping=true` against a down server → boot error `milvus: startup probe failed`. |
 | `ping-timeout` | duration | `1500ms` | Budget of the `ping` startup probe: lazy connection establishment, auth and one trivial request. Raise it only for a genuinely slow handshake; a server that is not up yet is a reason to leave `ping` off, not a longer wait. | Too small → boot fails on a slow handshake; huge → slow boot when the server is down. |
 | `health` | bool | `true` | Whether this instance contributes a `health.Indicator` (name `milvus:<name>`) for the actuator's readiness/startup probes. Set false to keep the instance out of the aggregated health report. | `health=false` → no `milvus:<name>` component in `/readyz`. |
+| `tls.enabled` | bool | `false` | Turns TLS on for the gRPC connection. The client `*tls.Config` is built from the block and appended to the SDK's `DialOptions` as transport credentials [client.go]; the SDK prepends its own (insecure) credentials and grpc keeps the last ones set, so the block wins. Both the governed client and the raw probe client carry it. | On with unreadable files → construction error `milvus: build tls ...`; the instance bean is not created. |
+| `tls.cert-file` / `tls.key-file` | string | `""` | Client key pair (PEM) presented when the cluster requires client certificates. Set both or neither. | One set, one empty → construction error `tls: cert-file is set but key-file is empty` (or the reverse). |
+| `tls.ca-file` | string | `""` | PEM bundle of root CAs used to verify the Milvus server; empty uses the host's default root set. | Private CA without it → every RPC fails the handshake (`connection error ... x509`), or the `ping=true` probe aborts boot. |
+| `tls.server-name` | string | `""` | Name verified against the server certificate; empty verifies the dialed host. | Mismatch → handshake failure `x509: certificate is valid for ..., not ...`. |
+| `tls.insecure-skip-verify` | bool | `false` | Skips server certificate verification. Local testing only. | On in production → the connection accepts any server, silently. |
 
 No `driver` registry, no `mode` (one topology: standalone/cluster is server-side), no
 discovery, no otel keys — governance (resilience + fault) arrives via the shared
@@ -299,18 +304,19 @@ grep "round trip" app.log    # the marker check.sh greps ("Milvus round trip OK:
 
 | Metric | Value |
 |--------|-------|
-| Config keys | 7 tags (all effective) |
+| Config keys | 8 tags (all effective; the `tls` tag expands to 6 keys) |
 | Required | 1 (`addr`) |
 | Quickstart external deps | 3 in compose (etcd + minio + milvus standalone) |
-| "Watch out" entries | 3 (auth pair, TLS-in-address, TLS/auth dial-option escape hatch) |
+| "Watch out" entries | 2 (auth pair, interceptor dial-option escape hatch) |
 
 Design suspects (audit ledger — kept and extended):
 
 - Health indicator is per instance (`health=false` opts out); the startup probe is opt-in
   (`ping=true`) — the `health`/`ping` pair replaces redigo's `health.enabled`/`startup-ping`.
-- No TLS key — SDK TLS is expressed in the address; nothing in the starter documents how a
-  user would even do it without forking `newClient`.
+- ~~No TLS key~~ resolved 2026-12-31: the shared `tls` block is mapped into the SDK's
+  `DialOptions` in one place (`tlsDialOptions`), so TLS no longer depends on the address
+  scheme or on forking `newClient`.
 - ~~Missing instrumentation~~ resolved: `guard.go` declares each RPC's identity and the
   resilience layer emits the `db.client.*` signals + access log from the guard interceptors.
-  Still open: a TLS/auth `DialOptions` escape hatch on Config — an app wanting to add its
-  own interceptor (auth tokens, custom tracing) must fork `newClient`.
+  Still open: an interceptor `DialOptions` escape hatch on Config — an app wanting to add
+  its own interceptor (auth tokens, custom tracing) must fork `newClient`.

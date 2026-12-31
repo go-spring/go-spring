@@ -18,6 +18,20 @@
 // and one gs.Server per ${spring.messaging.consumer.<name>} entry whose backend
 // is nats.
 
+// Package StarterNATSConsumer is the inbound half of the nats messaging
+// backend. Blank-importing it declares the nats-consumer component, registers
+// the bundled [DefaultDriver] bean, and binds one [Consumer] per
+// ${spring.messaging.consumer.<name>} entry whose backend is nats, as a
+// [gs.Server] named messaging.consumer.<name>; unless health=false, each
+// instance also contributes a health.Indicator named nats-consumer:<name>.
+//
+// [ConsumerConfig] embeds [common.ConnConfig] and adds driver (falling back to
+// spring.nats.consumer.default-driver), group and topics. A [Consumer] owns
+// its own connection, joins the required queue group on every configured
+// subject and delivers each message to the application's single
+// [messaging.Handler] through the inbound governance handle. The [Driver] bean
+// named by ${driver} dials the connection; the shared connection, message and
+// identity helpers live in go-spring.org/starter-nats/common.
 package StarterNATSConsumer
 
 import (
@@ -51,7 +65,7 @@ func init() {
 			return err
 		}
 		for name, c := range claimed {
-			r.Provide(newConsumer,
+			r.Provide(NewConsumer,
 				gs.IndexArg(0, gs.ContextArg()),
 				gs.IndexArg(1, gs.ValueArg(name)),
 				gs.IndexArg(2, gs.ValueArg(c)),

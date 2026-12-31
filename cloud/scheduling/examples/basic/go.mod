@@ -65,6 +65,7 @@ require (
 	go-spring.org/cloud v0.0.0
 	go-spring.org/spring v1.3.4
 	go-spring.org/starter-actuator v0.0.0
+	go-spring.org/starter-lock-memory v0.0.0
 	go-spring.org/starter-otel v0.0.0
 )
 
@@ -75,3 +76,5 @@ replace (
 	go-spring.org/starter-otel => ../../../../starter/starter-otel
 	go-spring.org/stdlib => ../../../../stdlib
 )
+
+replace go-spring.org/starter-lock-memory => ../../../../starter/starter-lock-memory

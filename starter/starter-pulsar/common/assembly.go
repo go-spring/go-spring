@@ -77,6 +77,7 @@ func Dial(ctx context.Context, name string, c ConnConfig) (pulsar.Client, error)
 		log.Error(ctx, log.TagAppDef, err, "pulsar: create client failed", log.String("url", displayURL), log.String("name", name))
 		return nil, errutil.Explain(err, "failed to create pulsar client: %s", displayURL)
 	}
+	log.Info(ctx, log.TagAppDef, "create pulsar client success", log.String("url", displayURL), log.String("name", name))
 	return cl, nil
 }
 

@@ -19,6 +19,7 @@ package main_test
 import (
 	"benchmark-fields/encoder"
 	field_value "benchmark-fields/field-value"
+	ptr_field_value "benchmark-fields/ptr-field-value"
 	value_interface "benchmark-fields/value-interface"
 	value_struct "benchmark-fields/value-struct"
 	"bytes"
@@ -32,6 +33,15 @@ var (
 	arrStrings  = []string{"a", "b", "c", "d", "e", "f", "g", "h"}
 )
 
+// BenchmarkFields records a design contest between four representations of a
+// log field. The variants are separate packages with the same API on purpose,
+// so each one is measured on its own and none of them is deduplicated into a
+// shared implementation.
+//
+// The tagged struct won, and go-spring.org/log uses that shape. These packages
+// keep the shape each variant had in the contest and are not kept in step with
+// log.Field, which has changed since, so a difference from log.Field is not
+// drift. The production field is benchmarked in log/benchmarks/logs.
 func BenchmarkFields(b *testing.B) {
 
 	// value_interface/bools-8      10864762	109.4 ns/op	  152 B/op	  4 allocs/op
@@ -162,6 +172,45 @@ func BenchmarkFields(b *testing.B) {
 
 			for b.Loop() {
 				v := field_value.Strings("arr", arrStrings)
+				v.Encode(encoder.NewJSONEncoder(bytes.NewBuffer(nil)))
+			}
+		})
+	})
+
+	b.Run("ptr_field_value", func(b *testing.B) {
+		b.Run("bools", func(b *testing.B) {
+			b.ResetTimer()
+			b.ReportAllocs()
+
+			for b.Loop() {
+				v := ptr_field_value.Bools("arr", arrBools)
+				v.Encode(encoder.NewJSONEncoder(bytes.NewBuffer(nil)))
+			}
+		})
+		b.Run("int64s", func(b *testing.B) {
+			b.ResetTimer()
+			b.ReportAllocs()
+
+			for b.Loop() {
+				v := ptr_field_value.Int64s("arr", arrInt64s)
+				v.Encode(encoder.NewJSONEncoder(bytes.NewBuffer(nil)))
+			}
+		})
+		b.Run("float64s", func(b *testing.B) {
+			b.ResetTimer()
+			b.ReportAllocs()
+
+			for b.Loop() {
+				v := ptr_field_value.Float64s("arr", arrFloat64s)
+				v.Encode(encoder.NewJSONEncoder(bytes.NewBuffer(nil)))
+			}
+		})
+		b.Run("strings", func(b *testing.B) {
+			b.ResetTimer()
+			b.ReportAllocs()
+
+			for b.Loop() {
+				v := ptr_field_value.Strings("arr", arrStrings)
 				v.Encode(encoder.NewJSONEncoder(bytes.NewBuffer(nil)))
 			}
 		})

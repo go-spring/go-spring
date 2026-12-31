@@ -30,6 +30,17 @@ import (
 // testProp is the propagator the tests hand to the operation builder.
 var testProp = traffic.NewDefaultPropagator(traffic.DefaultBinding())
 
+// passExec is the seam fake for a governance-off executor. Production always
+// hands the guarded layer a real executor, so a test that wants no governance
+// gives it one that changes nothing.
+type passExec struct{}
+
+func (passExec) Execute(ctx context.Context, _ chain.Operation, _ *chain.Recorder, fn chain.RoundFunc) error {
+	return fn(ctx, new(chain.Round))
+}
+
+func (passExec) Close() error { return nil }
+
 // fakeSession is the model-neutral session the Client tests drive.
 type fakeSession struct {
 	insertErr error
@@ -100,7 +111,7 @@ func (p *fakePool) close() {
 func newTestClient(pool sessionPool) *Client {
 	return &Client{
 		pool:        pool,
-		chain:       NewGuardCall(NewRawCall(), nil, "iotdb:test"),
+		chain:       NewGuardCall(NewRawCall(), passExec{}, "iotdb:test"),
 		prop:        testProp,
 		pingTimeout: time.Second,
 	}
@@ -331,8 +342,8 @@ func TestHealthCheckContextCanceled(t *testing.T) {
 func TestDestroy(t *testing.T) {
 	pool := &fakePool{session: &fakeSession{}}
 	c := newTestClient(pool)
-	if err := c.Destroy(); err != nil {
-		t.Fatalf("Destroy returned error: %v", err)
+	if err := c.Close(); err != nil {
+		t.Fatalf("Close returned error: %v", err)
 	}
 	if pool.closes != 1 {
 		t.Fatalf("closes=%d, want 1", pool.closes)

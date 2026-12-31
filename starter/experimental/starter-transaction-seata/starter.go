@@ -69,7 +69,9 @@ func init() {
 	// The process-wide client. Its construction is the seata-go init; nothing
 	// injects it (business code uses seata-go directly), so export it as a
 	// gs.Rooter to have the container construct it at startup.
-	gs.Provide(newClient, gs.TagArg("${spring.transaction.seata}")).
+	gs.Provide(newClient,
+		gs.IndexArg(0, gs.ContextArg()),
+		gs.IndexArg(1, gs.TagArg("${spring.transaction.seata}"))).
 		Name("transaction-seata.client").
 		Condition(enabled).
 		As[gs.Rooter]()

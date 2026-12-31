@@ -56,7 +56,8 @@ The container now holds three beans:
 - an `at.Coordinator` — the in-process orchestrator that commits (drops undo
   logs) or rolls back (restores from undo logs) every enrolled branch;
 - an `at.GlobalLock` — the in-memory global row lock providing write-write
-  isolation between concurrent global transactions;
+  isolation between concurrent global transactions. The coordinator holds it and
+  the plugin takes it from the coordinator;
 - a `gs.Runner` — the startup crash-recovery scan that rolls back the undo
   logs a previous run's crash left behind (see `recover-on-start` below).
 
@@ -76,11 +77,11 @@ gs.Provide(func() transaction.Store { return tgorm.NewGormStore(db) })
 
 For every `*gorm.DB` that should participate, migrate the AT table once
 (`at_undo_log`) and install the plugin with a distinct **resource id**
-(recorded in undo logs and lock keys). `coord` and `lock` are the beans above.
+(recorded in undo logs and lock keys). `coord` is the bean above.
 
 ```go
 if err := atgorm.Migrate(db); err != nil { ... }
-if err := db.Use(atgorm.NewPlugin("account-db", coord, lock)); err != nil { ... }
+if err := db.Use(atgorm.NewPlugin("account-db", coord)); err != nil { ... }
 ```
 
 ### 3. Run a global transaction
@@ -156,6 +157,8 @@ Bound under `${spring.transaction.at}` (shared with Saga and TCC under the
 | Key | Default | Description |
 |---|---|---|
 | `spring.transaction.at.enabled` | `true` | Turn the starter's beans on/off. |
+| `spring.transaction.at.retry.max-retries` | `3` | Extra attempts a branch's second-phase commit or rollback gets after its first failure. Both phases are idempotent, so retrying is on by default; `0` leaves a single attempt. |
+| `spring.transaction.at.retry.interval` | `100ms` | Fixed wait before every retry; it does not grow. |
 | `spring.transaction.at.recover-on-start` | `true` | Startup crash recovery. With a `transaction.Store` bean, the coordinator replays each global transaction's recorded decision (`transaction_logs`); then a gs.Runner scans every AT-enrolled database's `at_undo_log` and rolls back whatever remains. Set `false` when reconciliation is handled externally. |
 
 ## License

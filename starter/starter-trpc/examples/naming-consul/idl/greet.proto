@@ -2,7 +2,7 @@ syntax = "proto3";
 
 package trpc.helloworld.naming;
 
-option go_package = "go-spring.org/starter-trpc/examples/naming-consul/idl;greetpb";
+option go_package = "go-spring.org/starter-trpc/examples/naming-consul/idl/proto;greetpb";
 
 // Greeter is provided by several instances at once: the caller reaches it by
 // name, and the registry decides which instance answers.

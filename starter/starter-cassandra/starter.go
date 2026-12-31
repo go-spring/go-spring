@@ -14,6 +14,27 @@
  * limitations under the License.
  */
 
+// Package StarterCassandra provides a Cassandra / ScyllaDB client on top of
+// github.com/gocql/gocql. Blank-importing this package registers, per entry
+// under the "spring.cassandra" prefix, a *Client bean named after the entry
+// and, unless "health" is false, a health.Indicator bean named
+// "cassandra:<name>".
+//
+// [Config] is the per-entry block: contact points ("hosts" plus "port", or
+// "service-name" through service discovery), the proxy rewrite ("proxy",
+// "proxy-dns-ttl", "proxy-resolve-timeout"), "keyspace", credentials,
+// "consistency", "cql-version", the "tls" block, "ping" / "ping-timeout",
+// "health" and the embedded timeout/retry baseline. An entry's "driver" key
+// names the [Driver] bean that assembles the client; the bundled
+// [DefaultDriver] is registered unconditionally, and
+// "spring.cassandra.default-driver" is the family-level default for that key.
+//
+// *Client holds the raw *gocql.Session privately. Query, Bind and NewBatch
+// return [Query] and [Batch], whose Exec, Iter and Scan variants run through
+// the governance executor; [Iterator] fetches every further page as a governed
+// call. The session knobs and metadata calls are plain forwards. Construction
+// requires an *outbound.Runtime; "ping" opts into a startup probe that shares
+// [HealthCheck] with the indicator.
 package StarterCassandra
 
 import (

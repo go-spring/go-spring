@@ -68,14 +68,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"time"
-
-	"go-spring.org/log"
 )
-
-// sourceTag identifies transport-level log lines (reload failures). It
-// names the TRANSPORT, not a root: the document's coordinates (path/URL) are
-// log fields, and the root is named by the center that applies the document.
-var sourceTag = log.RegisterAppTag("capability", "")
 
 // Source is one config root's awareness contract: a provider of that root's
 // document snapshot plus a change subscription. The root's center depends only

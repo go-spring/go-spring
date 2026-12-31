@@ -11,7 +11,7 @@ source "$(git rev-parse --show-toplevel)/scripts/smoke/lib.sh"
 smoke_require_docker -p starter-kitex-naming -f docker-compose.yml
 
 compose up -d consul
-smoke_wait_tcp 127.0.0.1 8500
+smoke_wait_healthy starter-kitex-naming-consul 60
 
 # The HTTP port opens before the dev agent elects itself leader.
 smoke_wait_http http://127.0.0.1:8500/v1/status/leader 30 :8300

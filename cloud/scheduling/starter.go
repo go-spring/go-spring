@@ -28,7 +28,7 @@ func init() {
 	// The package's default [Observer] bean: an application that contributes
 	// its own Observer takes precedence. A job built without one uses the
 	// process default; [WithObserver] overrides it per execution.
-	gs.Provide(NewOTelObserver).Condition(gs.OnMissingBean[Observer]())
+	gs.Provide(NewOTelObserver).Name("scheduling.observer").Condition(gs.OnMissingBean[Observer]())
 
 	// [Server] is registered under a distinct name so it coexists with any
 	// HTTP/RPC server the app also runs. Enabled by default, but only active

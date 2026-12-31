@@ -63,7 +63,7 @@ cd starter/starter-kitex/examples/retry
 go run . -manual
 ```
 
-服务监听 `127.0.0.1:8890`。带重试策略时，`flaky` 消息的 `Echo` 需要三次尝试；不带策略时第一次即失败。
+服务监听 `127.0.0.1:8888`。带重试策略时，`flaky` 消息的 `Echo` 需要三次尝试；不带策略时第一次即失败。
 
 验证完毕后按 `Ctrl+C` 停止服务。
 

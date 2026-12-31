@@ -56,7 +56,7 @@ func init() {
 // Server bean, so the tag difference is two beans, named after their entries.
 type apiServer struct{ rec *recorder }
 
-func (d *apiServer) Build(ctx context.Context, _ string, config StarterKratosGRPC.Config, _ *inbound.Runtime) (*StarterKratosGRPC.Instance, error) {
+func (d *apiServer) Build(ctx context.Context, name string, config StarterKratosGRPC.Config, _ *inbound.Runtime) (*StarterKratosGRPC.Instance, error) {
 	s, err := StarterKratosGRPC.NewInstance(config, kratos.Registrar(d.rec))
 	if err != nil {
 		return nil, err
@@ -68,7 +68,7 @@ func (d *apiServer) Build(ctx context.Context, _ string, config StarterKratosGRP
 
 type adminServer struct{ rec *recorder }
 
-func (d *adminServer) Build(ctx context.Context, _ string, config StarterKratosGRPC.Config, _ *inbound.Runtime) (*StarterKratosGRPC.Instance, error) {
+func (d *adminServer) Build(ctx context.Context, name string, config StarterKratosGRPC.Config, _ *inbound.Runtime) (*StarterKratosGRPC.Instance, error) {
 	s, err := StarterKratosGRPC.NewInstance(config, kratos.Registrar(d.rec))
 	if err != nil {
 		return nil, err

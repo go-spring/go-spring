@@ -61,9 +61,9 @@ func (p *Publisher) SetPublishWrapper(wrap func(InnerPublisher) InnerPublisher) 
 	p.chain = wrap(p.chain)
 }
 
-// newPublisher assembles one outbound instance and waits for its first
+// NewPublisher assembles one outbound instance and waits for its first
 // connection.
-func newPublisher(ctx context.Context, name string, c PublisherConfig, d Driver, runtime *outbound.Runtime) (*Publisher, error) {
+func NewPublisher(ctx context.Context, name string, c PublisherConfig, d Driver, runtime *outbound.Runtime) (*Publisher, error) {
 	conn, err := d.CreatePublisher(ctx, name, c.ConnConfig, runtime)
 	if err != nil {
 		return nil, err
@@ -167,9 +167,7 @@ func (g *governedPublisher) Publish(ctx context.Context, topic string, msg *mess
 // Release tears down the layer under it, then closes the executor this layer owns.
 func (g *governedPublisher) Release() error {
 	err := g.next.Release()
-	if g.exec != nil {
-		_ = g.exec.Close()
-	}
+	_ = g.exec.Close()
 	return err
 }
 

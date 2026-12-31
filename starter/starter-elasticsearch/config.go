@@ -23,6 +23,7 @@ import (
 	"time"
 
 	"go-spring.org/cloud/discovery"
+	"go-spring.org/cloud/governance/dataplane/outbound/connpool"
 	"go-spring.org/cloud/governance/dataplane/outbound/resilience"
 	"go-spring.org/stdlib/errutil"
 )
@@ -116,6 +117,14 @@ type Config struct {
 	// report, e.g. for a backend whose downtime must not pull the pod out of
 	// rotation.
 	Health bool `value:"${health:=true}"`
+
+	// Pool is the shared connection-pool block (see [connpool.Settings]) mapped
+	// onto the instance's own net/http transport: max-active is MaxConnsPerHost,
+	// the ceiling on connections to one node, and max-idle is
+	// MaxIdleConnsPerHost, the keep-alive depth (0 keeps none). max-lifetime
+	// has no counterpart there, since net/http retires a connection by how long
+	// it has sat idle, never by its total age, so that knob is not applied.
+	Pool connpool.Settings `value:"${pool}"`
 
 	// The embedded [resilience.TimeoutRetry] is this instance's STATIC
 	// timeout/retry baseline, seeded into the governance channel at

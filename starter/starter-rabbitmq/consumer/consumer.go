@@ -42,21 +42,11 @@ import (
 	"go.opentelemetry.io/otel/propagation"
 )
 
-// amqpConnection is the slice of *amqp.Connection the consumer uses: opening
-// channels and closing the connection.
-type amqpConnection interface {
-	Channel() (*amqp.Channel, error)
-	Close() error
-}
-
 // Consumer is the inbound server bean. [Consumer.Conn] is the raw connection the
 // subscriptions and Channel calls bottom out in.
 type Consumer struct {
 	// Conn is the raw AMQP connection, held for the channels and the shutdown.
 	Conn *amqp.Connection
-	// conn is the same connection behind the narrow interface the lifecycle
-	// uses.
-	conn amqpConnection
 
 	// inb is the INBOUND governance handle every delivered message runs
 	// through: observe → admission (rate limit / bulkhead / fault) → handler.
@@ -76,9 +66,9 @@ type Consumer struct {
 	stopErr  error
 }
 
-// newConsumer assembles one inbound instance: the connection (via the optional
+// NewConsumer assembles one inbound instance: the connection (via the optional
 // Driver bean), then the opt-in startup probe over it.
-func newConsumer(ctx context.Context, name string, c ConsumerConfig, d Driver, handler messaging.Handler, runtime *inbound.Runtime, mw messaging.Middleware) (*Consumer, error) {
+func NewConsumer(ctx context.Context, name string, c ConsumerConfig, d Driver, handler messaging.Handler, runtime *inbound.Runtime, mw messaging.Middleware) (*Consumer, error) {
 	conn, err := d.CreateConn(ctx, name, c, runtime)
 	if err != nil {
 		return nil, err
@@ -95,7 +85,6 @@ func newConsumer(ctx context.Context, name string, c ConsumerConfig, d Driver, h
 	}
 	return &Consumer{
 		Conn:    conn,
-		conn:    conn,
 		inb:     inb,
 		topics:  append([]string(nil), c.Topics...),
 		prop:    runtime.Traffic,
@@ -120,7 +109,7 @@ func (c *Consumer) Run(ctx context.Context, sig gs.ReadySignal) error {
 		if loopCtx.Err() != nil {
 			return nil
 		}
-		ch, err := c.conn.Channel()
+		ch, err := c.Conn.Channel()
 		if err != nil {
 			return errutil.Explain(err, "rabbitmq: open channel for %q", topic)
 		}
@@ -244,7 +233,7 @@ func (c *Consumer) close() {
 			_ = ch.Close()
 		}
 		c.wg.Wait()
-		c.stopErr = c.conn.Close()
+		c.stopErr = c.Conn.Close()
 	})
 }
 

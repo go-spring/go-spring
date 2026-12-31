@@ -14,6 +14,21 @@
  * limitations under the License.
  */
 
+// Package StarterCasbin integrates Casbin access control: one [Enforcer] bean
+// per entry under spring.casbin.<name>, named after the entry so several
+// enforcers can be injected side by side by bean name. Blank-importing the
+// package declares the "casbin" component and binds [Config] for every entry.
+//
+// The `model` key (required) names the model file. The policy is loaded from
+// exactly one place, the `policy` file or the persist.Adapter bean named by
+// `adapter`; configuring both fails at startup, and so does naming a bean that
+// does not exist. The `watcher` key names a persist.Watcher bean that reloads
+// the policy whenever another instance changes it, and `auto-save` (default
+// true) persists policy mutations back to the storage.
+//
+// [Enforcer] wraps *casbin.Enforcer, so Enforce and the policy methods are
+// promoted unchanged. Its destroy hook closes the watcher, which Casbin does
+// not close on its own.
 package StarterCasbin
 
 import (
@@ -110,20 +125,7 @@ func newEnforcer(ctx context.Context, c Config, adapter persist.Adapter, watcher
 
 	log.Debug(ctx, log.TagAppDef, "creating casbin enforcer")
 
-	// `policy` and `adapter` are mutually exclusive storage selections: the
-	// enforcer must load from exactly one place. Configuring both is almost
-	// certainly a mistake (one of them would be silently ignored), so fail fast
-	// instead of picking a winner.
-	if c.Adapter != "" && c.Policy != "" {
-		return nil, errutil.Explain(nil, "casbin: `policy` and `adapter` are mutually exclusive, configure only one (policy=%q adapter=%q)", c.Policy, c.Adapter)
-	}
-
 	if c.Adapter != "" {
-		// c.Adapter names an adapter bean; a nil here means the application set
-		// the key but provided no such bean.
-		if adapter == nil {
-			return nil, errutil.Explain(nil, "casbin: no adapter bean named %q", c.Adapter)
-		}
 		e, err = casbin.NewEnforcer(c.Model, adapter)
 	} else {
 		e, err = casbin.NewEnforcer(c.Model, c.Policy)

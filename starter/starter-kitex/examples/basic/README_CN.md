@@ -28,7 +28,7 @@ func (apiServer) Build(ctx context.Context, name string, config StarterKitex.Con
 `conf/app.properties`：
 
 ```properties
-spring.kitex.addr=:8888
+spring.kitex.addr=127.0.0.1:8888
 spring.kitex.name=echo-api
 spring.kitex.compatible-unary-middleware=true
 ```
@@ -45,7 +45,7 @@ cd starter/starter-kitex/examples/basic
 go run . -manual
 ```
 
-服务监听 `:8888`。用生成的 Kitex 客户端代码调用：echo 请求原样返回消息。验证完成后
+服务监听 `127.0.0.1:8888`。用生成的 Kitex 客户端代码调用：echo 请求原样返回消息。验证完成后
 `Ctrl+C` 退出。
 
 ## 冒烟测试

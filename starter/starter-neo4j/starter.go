@@ -14,6 +14,31 @@
  * limitations under the License.
  */
 
+// Package StarterNeo4j provides a Neo4j client on top of
+// github.com/neo4j/neo4j-go-driver/v5. Blank-importing this package registers,
+// per entry under the "spring.neo4j" prefix, a *Client bean named after the
+// entry and, unless "health" is false, a health.Indicator bean named
+// "neo4j:<name>".
+//
+// [Config] is the per-entry block: "uri" (required; its scheme selects routing
+// and encryption), credentials ("username", "password", "realm"), the pool
+// ("max-connection-pool-size", "max-connection-lifetime"), the "tls" block for
+// the encrypted schemes, "service-name" / "discovery" / "scheme" for resolving
+// the routing seed through service discovery, "ping" / "ping-timeout", "health"
+// and the embedded timeout/retry baseline. [Config.Validate] rejects
+// "service-name" paired with a direct scheme, where the resolved seed would be
+// pinned. An entry's "driver" key names the [Driver] bean that assembles the
+// client; the bundled [DefaultDriver] is registered unconditionally, and
+// "spring.neo4j.default-driver" is the family-level default for that key.
+//
+// [Client], [Session], [Transaction], [ExplicitTransaction] and [Result] are
+// wrapper types: nothing is embedded, and every governed method places its
+// driver call inside the governance chain; the raw driver, session and result
+// stay reachable through Raw(). The driver exposes no per-command hook, so the
+// wrapper is the only seam. Addressing is not per call: routing across a
+// cluster is the driver's own. A call inside a transaction and a result fetch
+// are never retried; an auto-commit statement follows the configured policy.
+// Construction requires an *outbound.Runtime.
 package StarterNeo4j
 
 import (
@@ -59,7 +84,7 @@ func init() {
 			// newClient reads the authorities off the injected runtime and hands the
 			// runtime straight to the driver, which passes it to [NewClient] — so the
 			// client is assembled complete in one step. The wrapper bean owns the
-			// resulting resilience executor and Destroy tears it down. The entry's
+			// resulting resilience executor and Close tears it down. The entry's
 			// ${discovery} label is bound directly on the config (there is no family-wide
 			// fallback); the driver resolves it against the runtime's discovery directory.
 			// The Driver param (index 3) is selected by the entry's ${driver} key: unset
@@ -72,7 +97,7 @@ func init() {
 				gs.IndexArg(3, gs.TagArg(c.Driver)),
 				// The runtime is the family's sole injection point: it hands
 				// out the resilience/fault/loadbalance authorities.
-			).Name(name).Destroy((*Client).Destroy)
+			).Name(name).Destroy((*Client).Close)
 			// Contribute a health indicator for this instance, injecting the
 			// wrapper just registered above by name. Its probe only calls
 			// HealthCheck (see health.go). Skipped when c.Health is false.
@@ -161,7 +186,7 @@ func newClient(cp context.Context, name string, c Config, d Driver, runtime *out
 			log.Error(cp, log.TagAppDef, err, "neo4j: verify connectivity failed",
 				log.String("uri", displayURI),
 				log.String("service_name", c.ServiceName))
-			_ = client.Destroy()
+			_ = client.Close()
 			return nil, errutil.Explain(err, "failed to verify neo4j connectivity: %s", displayURI)
 		}
 	}

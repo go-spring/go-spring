@@ -16,8 +16,8 @@
 
 // Package StarterSessionRedis contributes Redis-backed
 // [session.SessionStore] beans to a Go-Spring application. Blank-importing this
-// package registers one Store per spring.session.<name>.backend=redis entry; each
-// Store reuses the family *gredis.Client bean named by its `client` field
+// package registers one store per spring.session.<name>.backend=redis entry; each
+// store reuses the family *gredis.Client bean named by its `client` field
 // (provided by a redis starter, starter-redigo, under
 // spring.redis.<client>).
 //
@@ -27,7 +27,7 @@
 // the session backend from Redis to any other distributed store is therefore a
 // blank-import swap — no business code changes.
 //
-// The Store bean is named by the instance alone. session.SessionStore is a
+// The store bean is named by the instance alone. session.SessionStore is a
 // replaceable seam that more than one session backend contributes to, and the
 // instances of all of them share the spring.session table: one name is one
 // entry, so two backends can never register the same (name,

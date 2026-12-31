@@ -48,7 +48,7 @@ func TestDefaultDriverAssembles(t *testing.T) {
 	}
 	runtime := &outbound.Runtime{
 		Resilience:  res,
-		LoadBalance: mustLbManager(t),
+		LoadBalance: newLbManager(),
 		ClientFault: clientfault.NewManager(),
 		Traffic:     traffic.NewDefaultPropagator(traffic.DefaultBinding()),
 		Directory:   discovery.NewManager(nil),
@@ -101,7 +101,7 @@ func TestCustomDriverUsed(t *testing.T) {
 	}
 	runtime := &outbound.Runtime{
 		Resilience:  res,
-		LoadBalance: mustLbManager(t),
+		LoadBalance: newLbManager(),
 		ClientFault: clientfault.NewManager(),
 		Traffic:     traffic.NewDefaultPropagator(traffic.DefaultBinding()),
 		Directory:   discovery.NewManager(nil),
@@ -241,7 +241,7 @@ func TestDriverSelectionIsPerEntry(t *testing.T) {
 // TestDuplicateTargetsRejected proves two entries claiming the same target fail
 // with the duplicate-target error instead of one silently shadowing the other.
 func TestDuplicateTargetsRejected(t *testing.T) {
-	_, err := newDispatchTransport([]*route{
+	_, err := newDispatchTransport(context.Background(), []*route{
 		{target: "10.0.0.1:8080", rt: recordingRT{tag: "one"}},
 		{target: "10.0.0.1:8080", rt: recordingRT{tag: "two"}},
 	})

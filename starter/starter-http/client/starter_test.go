@@ -30,6 +30,8 @@ import (
 	"go-spring.org/cloud/governance/dataplane/outbound/resilience"
 	"go-spring.org/cloud/security"
 	"go-spring.org/cloud/traffic"
+	"go-spring.org/spring/conf"
+	"go-spring.org/stdlib/flatten"
 	"go-spring.org/stdlib/testing/assert"
 )
 
@@ -40,7 +42,7 @@ func TestNewRoute_ResolvesDiscoveryLabel(t *testing.T) {
 	disc := discovery.NewManager(map[string]discovery.Discovery{
 		"default": discovery.NewStaticDiscovery(discovery.Endpoint{Addr: "10.0.0.1:8080", Healthy: true, Weight: 1}),
 	})
-	lb := mustLbManager(t)
+	lb := newLbManager()
 	fact, err := ratelimit.NewFactory([]ratelimit.Provider{ratelimit.NewLocalProvider()})
 	if err != nil {
 		t.Fatal(err)
@@ -85,19 +87,32 @@ func TestServiceLabelFollowsRoutingIdentity(t *testing.T) {
 }
 
 func TestValidateAddressingModes(t *testing.T) {
-	assert.That(t, Config{}.validate() != nil).True()
+	assert.Error(t, Config{}.Validate()).NotNil()
 	// Which one routes — and therefore whether discovery is required — is
 	// decided at the addressing arm (mesh-aware), not by this pure check.
-	assert.That(t, Config{ServiceName: "svc"}.validate() == nil).True()
-	assert.That(t, Config{Addr: "10.0.0.1:8080"}.validate() == nil).True()
-	assert.That(t, Config{Addr: "10.0.0.1:8080", ServiceName: "svc"}.validate() == nil).True()
-	assert.That(t, Config{ServiceName: "svc", Discovery: "nacos"}.validate() == nil).True()
+	assert.Error(t, Config{ServiceName: "svc"}.Validate()).Nil()
+	assert.Error(t, Config{Addr: "10.0.0.1:8080"}.Validate()).Nil()
+	assert.Error(t, Config{Addr: "10.0.0.1:8080", ServiceName: "svc"}.Validate()).Nil()
+	assert.Error(t, Config{ServiceName: "svc", Discovery: "nacos"}.Validate()).Nil()
+}
+
+// The rule is enforced by the binder, not by a hand call: an entry with neither
+// addr nor service-name does not bind, so it is stopped before any bean is
+// built.
+func TestValidateRunsAtBind(t *testing.T) {
+	bind := func(data map[string]string) error {
+		return conf.BindEach(flatten.WithoutMapKeys(flatten.NewProperties(data), "spring.http-client", []string{"default-driver"}), "${spring.http-client}",
+			func(name string, c Config) error { return nil })
+	}
+	assert.Error(t, bind(map[string]string{"spring.http-client.main.oauth2": "idp"})).NotNil()
+	assert.Error(t, bind(map[string]string{"spring.http-client.main.addr": "http://localhost"})).Nil()
 }
 
 // With addr and service-name both bound, service-name routes: it is handed to
-// httpx as the discovery target and addr rides along unused — the family-wide
-// precedence (discovery.Addressing). httpx picks the arm through
-// outbound.Runtime.UsesDiscovery, so mesh mode still ends up dialing addr.
+// NewTransport as the discovery target and addr rides along unused — the
+// family-wide precedence (discovery.Addressing). NewTransport picks the arm
+// through outbound.Runtime.UsesDiscovery, so mesh mode still ends up dialing
+// addr.
 func TestBothSetHandsServiceNameToTransport(t *testing.T) {
 	cfg := Config{Addr: "10.0.0.1:8080", ServiceName: "svc"}.toTransportConfig(nil)
 	assert.That(t, cfg.Addr).Equal("10.0.0.1:8080")
@@ -112,20 +127,21 @@ func TestRouteKeyPrefersServiceName(t *testing.T) {
 	assert.That(t, routeKey(Config{Addr: "10.0.0.1:8080"})).Equal("10.0.0.1:8080")
 }
 
-// The bound tls.* block is handed to httpx verbatim; the TLS surface itself is
-// built by starter-http/client/httpx (covered by its own tests).
+// The bound tls.* block is handed to NewTransport verbatim; the TLS surface
+// itself is built there (covered by transport_test.go).
 func TestTLSConfigPassthrough(t *testing.T) {
 	c := Config{Addr: "10.0.0.1:8080", TLS: security.TLSConfig{Enabled: true, ServerName: "svc.internal"}}
 	cfg := c.toTransportConfig(nil)
 	assert.That(t, cfg.TLS.ServerName).Equal("svc.internal")
 }
 
-// mustLbManager builds the load-balancing authority the test's runtime needs.
-func mustLbManager(t *testing.T) *loadbalance.Manager {
-	t.Helper()
+// newLbManager builds a manager over the built-in strategies alone — the
+// load-balancing authority the container would build with no factory bean
+// contributed. The constructor cannot fail for that input.
+func newLbManager() *loadbalance.Manager {
 	obs, err := loadbalance.NewOTelObserver()
 	if err != nil {
-		t.Fatal(err)
+		panic(err) // the built-in factory cannot fail to register its instruments
 	}
 	return loadbalance.NewManager(loadbalance.NewFactory([]loadbalance.Provider{loadbalance.NewBuiltinProvider()}), obs, loadbalance.ManagerConfig{})
 }

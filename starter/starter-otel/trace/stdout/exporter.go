@@ -21,6 +21,8 @@
 package stdout
 
 import (
+	"context"
+
 	"go-spring.org/starter-otel/trace"
 	"go.opentelemetry.io/otel/exporters/stdout/stdouttrace"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
@@ -33,6 +35,6 @@ func Register() {
 }
 
 // newStdout builds a stdout span exporter that prints spans to stdout.
-func newStdout(_ trace.TraceConfig) (sdktrace.SpanExporter, error) {
+func newStdout(_ context.Context, _ trace.TraceConfig) (sdktrace.SpanExporter, error) {
 	return stdouttrace.New()
 }

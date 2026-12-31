@@ -44,7 +44,7 @@ directly.
   streaming-specific lives in the starter or in `app.properties`.
 
 - **Readiness needs the port, not the bean graph.** Kitex binds its listener inside `Run`, so the
-  self-test waits until `127.0.0.1:8891` accepts a connection before opening a stream. Opening a
+  self-test waits until `127.0.0.1:8888` accepts a connection before opening a stream. Opening a
   stream against a not-yet-listening server can leave the client stuck.
 
 ## Layout
@@ -63,7 +63,7 @@ cd starter/starter-kitex/examples/stream
 go run . -manual
 ```
 
-`Numbers` listens on `:8891`. Call it with the generated `numbers` client (see `main.go`); press
+`Numbers` listens on `127.0.0.1:8888`. Call it with the generated `numbers` client (see `main.go`); press
 `Ctrl+C` to stop.
 
 ## Smoke Test

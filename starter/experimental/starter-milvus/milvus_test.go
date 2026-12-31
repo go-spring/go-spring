@@ -154,7 +154,7 @@ func (r *recordingCall) Release() error { return nil }
 func TestCallWrapperApplies(t *testing.T) {
 	tail := &recordingCall{}
 	slot := &guardSlot{}
-	slot.apply(NewGuardCall(tail, nil, "svc"), testProp)
+	slot.apply(NewGuardCall(tail, &captureExecutor{}, "svc"), testProp)
 	c := &Client{slot: slot}
 	c.SetCallWrapper(func(head InnerCall) InnerCall { return callLayer{InnerCall: head} })
 
@@ -243,7 +243,7 @@ func TestNewClientLazyConstruction(t *testing.T) {
 	if time.Since(start) > time.Second {
 		t.Fatalf("NewClient blocked for %s", time.Since(start))
 	}
-	defer func() { _ = c.Destroy() }()
+	defer func() { _ = c.Close() }()
 
 	ctx, cancel := context.WithTimeout(context.Background(), 500*time.Millisecond)
 	defer cancel()
@@ -258,7 +258,7 @@ func TestNewClientPingSwitch(t *testing.T) {
 
 	c, err := newClient(cp, Config{Addr: "127.0.0.1:1"}, runtime)
 	assert.Error(t, err).Nil()
-	_ = c.Destroy()
+	_ = c.Close()
 
 	_, err = newClient(cp, Config{Addr: "127.0.0.1:1", Ping: true, PingTimeout: 500 * time.Millisecond}, runtime)
 	assert.That(t, err).NotNil()
@@ -291,7 +291,7 @@ func TestLazyClientConnectsOnFirstRPC(t *testing.T) {
 
 	c, err := NewClient(context.Background(), Config{Addr: lis.Addr().String()}, newTestRuntime(t))
 	assert.Error(t, err).Nil()
-	defer func() { _ = c.Destroy() }()
+	defer func() { _ = c.Close() }()
 
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()

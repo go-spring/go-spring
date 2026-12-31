@@ -40,24 +40,26 @@ smoke_cleanup() {
 mkdir -p ./logs
 compose up -d
 
-# Wait for every backend ingress/UI the stack needs before starting the app.
+# Wait for every backend the stack needs before starting the app. The collector
+# has no readiness endpoint of its own, so 4317 is the one port still waited on.
 case "${STACK}" in
 classic | 2-collector)
     smoke_wait_tcp 127.0.0.1 4317 60
-    smoke_wait_tcp 127.0.0.1 16686 60
-    smoke_wait_tcp 127.0.0.1 9099 60
-    smoke_wait_tcp 127.0.0.1 3100 60
+    smoke_wait_http http://127.0.0.1:16686/ 60
+    smoke_wait_http http://127.0.0.1:9099/-/ready 60
+    smoke_wait_http http://127.0.0.1:3100/ready 60
     ;;
 3-lgtm)
     smoke_wait_tcp 127.0.0.1 4317 60
-    smoke_wait_tcp 127.0.0.1 3200 60
-    smoke_wait_tcp 127.0.0.1 9099 60
-    smoke_wait_tcp 127.0.0.1 3100 60
+    smoke_wait_http http://127.0.0.1:3200/ready 60
+    smoke_wait_http http://127.0.0.1:9099/-/ready 60
+    smoke_wait_http http://127.0.0.1:3100/ready 60
     ;;
 5-elastic)
     echo "== waiting for Elasticsearch to warm up (this can take a minute) =="
     smoke_wait_tcp 127.0.0.1 4317 120
-    smoke_wait_tcp 127.0.0.1 9200 120
+    # Elasticsearch opens 9200 before its cluster state is green or yellow.
+    smoke_wait_healthy starter-otel-observability-stack-elastic-es 240
     ;;
 esac
 

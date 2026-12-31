@@ -38,10 +38,12 @@ import (
 	"sync"
 
 	"go-spring.org/cloud/actuator/refresh"
+	obsconf "go-spring.org/cloud/observability/conf"
 	"go-spring.org/log"
 	"go-spring.org/spring/conf"
 	"go-spring.org/spring/conf/reader"
 	"go-spring.org/spring/gs"
+	"go-spring.org/spring/starter"
 	StarterK8s "go-spring.org/starter-k8s"
 	"go-spring.org/stdlib/errutil"
 	"go-spring.org/stdlib/flatten"
@@ -61,6 +63,17 @@ var starterTag = log.RegisterAppTag("config", "k8s")
 // the object changes, turns the informer event into a full property refresh
 // without waiting on kubelet volume projection.
 func init() {
+	// Catalog entry for /components; the full parameter list stays in the
+	// hand-written schema.json.
+	starter.Component("config-k8s",
+		starter.Kind("config"),
+		starter.ConfigSchema(&starter.Schema{
+			Title:       "spring.config.import (k8s)",
+			Type:        "object",
+			Description: "Remote config center behind spring.config.import=optional:k8s:<kind>/<name>; no bound prefix.",
+		}),
+	)
+
 	ctrl := newK8sCtrl()
 	conf.RegisterProvider("k8s", ctrl)
 	gs.Provide(func() refresh.Reporter { return ctrl }).Name("configK8sRefreshReporter")
@@ -82,15 +95,20 @@ type k8sCtrl struct {
 	clientMu sync.Mutex
 	clients  map[string]k8sClient
 
-	tracker   *refresh.Tracker
-	onTrigger func() // test hook; nil in production
+	tracker *refresh.Tracker
+
+	// refreshFn fires the application-wide property refresh when a watched
+	// object changes. newK8sCtrl wires conf.Refresh; a test hands in its own so
+	// it can observe the trigger without an application to refresh.
+	refreshFn func(ctx context.Context) error
 }
 
 func newK8sCtrl() *k8sCtrl {
 	return &k8sCtrl{
-		manager: &watchManager{watched: map[string]struct{}{}},
-		clients: map[string]k8sClient{},
-		tracker: refresh.NewTracker("config"),
+		manager:   &watchManager{watched: map[string]struct{}{}},
+		clients:   map[string]k8sClient{},
+		tracker:   refresh.NewTracker("config"),
+		refreshFn: func(ctx context.Context) error { return obsconf.Refresh(ctx, gs.RefreshProperties) },
 	}
 }
 

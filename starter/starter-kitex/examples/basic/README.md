@@ -32,7 +32,7 @@ func (apiServer) Build(ctx context.Context, name string, config StarterKitex.Con
 `conf/app.properties`:
 
 ```properties
-spring.kitex.addr=:8888
+spring.kitex.addr=127.0.0.1:8888
 spring.kitex.name=echo-api
 spring.kitex.compatible-unary-middleware=true
 ```
@@ -50,7 +50,7 @@ cd starter/starter-kitex/examples/basic
 go run . -manual
 ```
 
-The server listens on `:8888`. Call it with generated Kitex client code; an
+The server listens on `127.0.0.1:8888`. Call it with generated Kitex client code; an
 echo request returns the message unchanged. Press `Ctrl+C` to stop the service.
 
 ## Smoke Test

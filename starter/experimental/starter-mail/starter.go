@@ -14,6 +14,24 @@
  * limitations under the License.
  */
 
+// Package StarterMail sends email over SMTP: one [Mailer] bean per entry under
+// spring.mail.<name>, named after the entry. Blank-importing the package
+// declares the "mail" component and binds [Config] for every entry.
+//
+// [Mailer.Send] delivers one or more [Message] values over a single connection
+// opened for that call and closed afterwards, so the bean holds no long-lived
+// socket. Every send runs through the governance chain built at construction,
+// with the static timeout/retry baseline embedded in [Config] as its floor; a
+// layer of your own goes in with [Mailer.SetMailerWrapper] before the first
+// send, and [Mailer.Close] releases the chain. There is no template engine:
+// the caller renders the HTML and passes the string.
+//
+// The server is described by `host` (required), `port` (default 587),
+// `username`/`password` (empty means no authentication), `auth-type` and the
+// `tls` block, whose `mode` is starttls, tls or none (see [TLSConfig]). The
+// `from` key is the default sender; when it is empty every Message must set
+// its own. `ping` (default false) dials the server once at startup and fails
+// boot when it is unreachable.
 package StarterMail
 
 import (

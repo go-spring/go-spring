@@ -31,7 +31,7 @@ go get go-spring.org/starter-http
 生成的 `Client` 只持有一个 `Target`。本 starter 为每个配置项装配一个
 `http.RoundTripper`,并通过替换 `httpclt.DoRequest`(`stdlib/httpclt` 唯一的发送缝)
 安装一个按调用方 `Target` 分派的 hook,生成客户端与手写调用方都零接线接入。每条
-`http.RoundTripper` 由 [`starter-http/client/httpx`](httpx)
+`http.RoundTripper` 由 `NewTransport`(`transport.go`)
 用三个可组合的 stdlib 抽象装配而成,全部收敛在同一个 `http.RoundTripper` 缝隙上:
 
 * [`discovery`](../../../cloud/discovery) —— 设置了 `service-name` 时,`Resolver`
@@ -105,7 +105,7 @@ _, resp, err := client.Greet(ctx, &proto.GreetReq{Name: "Grace"})
 | `spring.http-client.<name>.addr` | — | 直连 `host:port`,`service-name` 为空时才拨号。同时配了 `service-name` 的条目经发现路由、忽略 `addr`(starter 会告警);mesh 模式下反过来。 |
 | `spring.http-client.<name>.service-name` | — | 经由发现解析的逻辑名——一个寻址选择:只要设置(非 mesh 模式)就由它路由,同时是治理 service label。 |
 | `spring.http-client.<name>.discovery` | — | 已注册的发现后端名,`service-name` 路由时(即非 mesh 模式)必填。没有家族级回退。 |
-| `spring.http-client.<name>.driver` | — | 按名指定装配该实例的 Driver bean。留空表示容器中唯一的 `Driver` bean——仅当只有内置 `DefaultDriver`（始终注册）时成立；应用自己注册了 `Driver` 后留空即歧义报错，须写明用哪个 bean。嵌 `DefaultDriver` 在装配产物外加 auth/metric，或整体替换为自己的 `httpx.NewTransport` 调用。 |
+| `spring.http-client.<name>.driver` | — | 按名指定装配该实例的 Driver bean。留空表示容器中唯一的 `Driver` bean——仅当只有内置 `DefaultDriver`（始终注册）时成立；应用自己注册了 `Driver` 后留空即歧义报错，须写明用哪个 bean。嵌 `DefaultDriver` 在装配产物外加 auth/metric，或整体替换为自己的 `StarterHTTPClient.NewTransport` 调用。 |
 | `spring.http-client.<name>.oauth2` | — | 按名引用一个 `oauth2.TokenSource` bean(即 `spring.security.oauth2.client.registration.<id>` 的注册 id,`starter-oauth2-client` 以该名导出),该实例的每次调用都带上它的 Bearer token;token 层在最外层,下面 transport 的每次重试都是完整且已认证的请求。留空 = 不带凭据。 |
 | `spring.http-client.<name>.tls.enabled` | `false` | 打开该 entry 的 TLS 配置面(完整 `tls.*`:cert-file/key-file/ca-file/server-name/insecure-skip-verify)。 |
 
@@ -115,11 +115,11 @@ cloud/governance/controlplane/source 的 USAGE_CN.md)。治理服务标签只要
 命中该标签的规则上的 `balancer` / `request-failures` / `suspend-for`。
 
 本 starter 在装配期即快速失败:`addr` 与 `service-name` 至少设置其一(`config.go`);
-`service-name` 路由时 `discovery` 必填——由 `starter-http/client/httpx` 施加,mesh 模式也在那里判定。
+`service-name` 路由时 `discovery` 必填——由 `NewTransport` 施加,mesh 模式也在那里判定。
 
 ## 可观测性
 
-可观测能力内置在 [`starter-http/client/httpx`](httpx):底层传输自动包
+可观测能力内置在 `NewTransport` 装配出的 transport 里:底层传输自动包
 [`otelhttp`](https://pkg.go.dev/go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp),
 启用韧性的执行器还会包 fault + observe(outcome 分维指标 + 按
 每次出站请求都会产生一个客户端 span,并通过
@@ -141,7 +141,7 @@ cloud/governance/controlplane/source 的 USAGE_CN.md)。治理服务标签只要
   `spring.http-client.<name>` 下的具名实例；再加一个只是配置变更。
 * **`Target` 是分派键，不是路由。** 调用方的 `Target` 指名的是条目——设了 `service-name`
   就是它,否则是 `addr`(路由身份)——分派 transport 按它查出装配好的 transport;请求
-  物理上发到哪里(某个发现端点或固定 addr)由 `httpx` 决定,`Target` 除了选中条目
+  物理上发到哪里(某个发现端点或固定 addr)由 `NewTransport` 决定,`Target` 除了选中条目
   之外**不影响寻址**。
 * **刷新会回收资源。** transport 是 `io.Closer`；starter 的 destroy 会释放其后的
   服务发现 watch 与 resilience executor，故刷新时移除的实例不会留下 goroutine。

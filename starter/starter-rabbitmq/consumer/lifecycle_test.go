@@ -18,12 +18,12 @@ package StarterRabbitMQConsumer
 
 import (
 	"context"
-	"sync"
 	"testing"
 	"time"
 
 	amqp "github.com/rabbitmq/amqp091-go"
 	"go-spring.org/spring/gs"
+	"go-spring.org/starter-rabbitmq/internal/amqptest"
 )
 
 type readySignal chan struct{}
@@ -36,31 +36,26 @@ func readyNow() gs.ReadySignal {
 	return readySignal(ch)
 }
 
-type lifecycleAMQPConn struct {
-	mu     sync.Mutex
-	closes int
-}
-
-func (f *lifecycleAMQPConn) Channel() (*amqp.Channel, error) { return nil, nil }
-
-func (f *lifecycleAMQPConn) Close() error {
-	f.mu.Lock()
-	f.closes++
-	f.mu.Unlock()
-	return nil
-}
-
-func (f *lifecycleAMQPConn) closeCount() int {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	return f.closes
+// dialTestPeer opens a real connection to the in-process AMQP peer.
+func dialTestPeer(t *testing.T) *amqp.Connection {
+	t.Helper()
+	srv, err := amqptest.Start()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = srv.Close() })
+	conn, err := amqp.Dial(srv.URL())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return conn
 }
 
 func TestRunStopsOnContextCancelAndStop(t *testing.T) {
 	for _, via := range []string{"ctx", "stop"} {
 		t.Run(via, func(t *testing.T) {
-			conn := &lifecycleAMQPConn{}
-			c := &Consumer{conn: conn}
+			conn := dialTestPeer(t)
+			c := &Consumer{Conn: conn}
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
 			done := make(chan error, 1)
@@ -94,18 +89,22 @@ func TestRunStopsOnContextCancelAndStop(t *testing.T) {
 				t.Fatal("Run did not return")
 			}
 
-			want := 1
-			if via == "ctx" {
-				want = 0 // Run does not clean up; Stop owns teardown
+			if via == "ctx" && conn.IsClosed() {
+				t.Fatal("connection closed by Run; Stop owns teardown")
 			}
-			if conn.closeCount() != want {
-				t.Fatalf("connection closed %d times, want %d", conn.closeCount(), want)
+			if via == "stop" && !conn.IsClosed() {
+				t.Fatal("connection not closed by Stop")
 			}
+			if err := c.Stop(context.Background()); err != nil {
+				t.Fatalf("Stop: %v", err)
+			}
+			// A nil error here also proves the connection was closed only
+			// once: closing a real connection twice answers ErrClosed.
 			if err := c.Stop(context.Background()); err != nil {
 				t.Fatalf("second Stop: %v", err)
 			}
-			if conn.closeCount() != 1 {
-				t.Fatalf("connection closed %d times after second Stop, want 1", conn.closeCount())
+			if !conn.IsClosed() {
+				t.Fatal("connection not closed after Stop")
 			}
 		})
 	}

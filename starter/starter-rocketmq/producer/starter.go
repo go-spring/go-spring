@@ -18,6 +18,22 @@
 // and one messaging.Publisher bean per ${spring.messaging.publisher.<name>}
 // entry whose backend is rocketmq.
 
+// Package StarterRocketMQProducer is the outbound half of the rocketmq
+// messaging backend. Blank-importing it declares the rocketmq-producer
+// component, registers the bundled [DefaultDriver] bean, and binds one
+// [Publisher] per ${spring.messaging.publisher.<name>} entry whose backend is
+// rocketmq, as a [messaging.Publisher] bean named <name>; unless health=false,
+// each instance also contributes a health.Indicator named
+// rocketmq-producer:<name>.
+//
+// [PublisherConfig] embeds [common.ConnConfig] and adds driver (falling back
+// to spring.rocketmq.producer.default-driver) and the top-level
+// [resilience.TimeoutRetry] keys. The [Driver] bean named by ${driver} returns
+// a started producer; the [Publisher] owns its shutdown and sends
+// synchronously to a topic chosen per call through an [InnerPublisher] chain
+// (identity over governance over the raw producer), reorganizable with
+// [Publisher.SetPublishWrapper]. The shared connection config, probes and
+// identity values live in go-spring.org/starter-rocketmq/common.
 package StarterRocketMQProducer
 
 import (
@@ -51,7 +67,7 @@ func init() {
 			return err
 		}
 		for name, c := range claimed {
-			r.Provide(newPublisher,
+			r.Provide(NewPublisher,
 				gs.IndexArg(0, gs.ContextArg()),
 				gs.IndexArg(1, gs.ValueArg(name)),
 				gs.IndexArg(2, gs.ValueArg(c)),

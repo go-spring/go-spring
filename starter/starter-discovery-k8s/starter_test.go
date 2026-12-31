@@ -22,6 +22,8 @@ import (
 	"testing"
 
 	"go-spring.org/log"
+	"go-spring.org/spring/conf"
+	"go-spring.org/stdlib/flatten"
 	"go-spring.org/stdlib/testing/assert"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
@@ -107,6 +109,20 @@ func floatGaugeValue(t *testing.T, name string, want map[string]string) float64 
 	}
 	t.Fatalf("no %s gauge for %v", name, want)
 	return 0
+}
+
+// The mode rule is enforced by the binder, not by a hand call: a dns entry
+// with neither port-name nor port does not bind, so it is stopped before any
+// bean is built. A disabled entry binds however it is filled in.
+func TestValidateRunsAtBind(t *testing.T) {
+	bind := func(data map[string]string) error {
+		_, err := conf.BindByBackend[Config](flatten.NewProperties(data), "${spring.discovery}", "k8s")
+		return err
+	}
+	assert.Error(t, bind(map[string]string{"spring.discovery.a.backend": "k8s"})).NotNil()
+	assert.Error(t, bind(map[string]string{"spring.discovery.a.backend": "k8s", "spring.discovery.a.port-name": "grpc"})).Nil()
+	assert.Error(t, bind(map[string]string{"spring.discovery.a.backend": "k8s", "spring.discovery.a.mode": "endpointslice"})).Nil()
+	assert.Error(t, bind(map[string]string{"spring.discovery.a.backend": "k8s", "spring.discovery.a.enabled": "false"})).Nil()
 }
 
 // The tag name is a user-facing config key: USAGE documents tuning this

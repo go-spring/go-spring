@@ -14,6 +14,25 @@
  * limitations under the License.
  */
 
+// Package StarterBigCache provides an in-process cache backed by
+// github.com/allegro/bigcache/v3. Blank-importing this package registers, per
+// entry under the "spring.bigcache" prefix, a *Cache bean named after the entry
+// and a lazy cache.Cache bean named "bigcache:<name>" for the cloud/cache
+// abstraction.
+//
+// [Config] is the per-entry block: shard count, life-window and clean-window,
+// the pre-allocation hints, hard-max-cache-size and stats-enabled. There is no
+// address to configure, because the cache lives in this process. An entry's
+// "driver" key names the [Driver] bean that builds the instance; the bundled
+// [DefaultDriver] is registered unconditionally, and
+// "spring.bigcache.default-driver" is the family-level default for that key.
+//
+// [Cache] wraps the raw *bigcache.BigCache privately. Get, Set and Delete run
+// through an [InnerCache] chain that emits the operation's metrics; the rest of
+// the raw surface (Len, Capacity, Stats, KeyMetadata, Iterator) is delegated
+// as-is. Values are []byte, and life-window is one TTL for the whole instance.
+// No governance applies: an in-process cache has no external dependency to
+// protect, so it takes no *outbound.Runtime and writes no access log.
 package StarterBigCache
 
 import (

@@ -38,6 +38,8 @@
 package StarterTransactionGorm
 
 import (
+	"context"
+
 	"go-spring.org/cloud/experimental/transaction"
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
@@ -50,7 +52,7 @@ func init() {
 	starter.Component("transaction-gorm",
 		starter.Kind("transaction"),
 		starter.Claims("${spring.transaction.gorm}", ""),
-		starter.Config[gormConfig](),
+		starter.Config[Config](),
 	)
 	// Register the durable Store when either model selected gorm, exported under
 	// the transaction.Store interface so it satisfies OnMissingBean in both
@@ -58,8 +60,9 @@ func init() {
 	// container: spring.transaction.gorm.db-ref names the bean when several
 	// exist, and an empty value falls back to the single *gormcore.DB.
 	gs.Provide(newGormStore,
-		gs.IndexArg(0, gs.TagArg("${spring.transaction.gorm}")),
-		gs.IndexArg(1, gs.TagArg("${spring.transaction.gorm.db-ref:=}")),
+		gs.IndexArg(0, gs.ContextArg()),
+		gs.IndexArg(1, gs.TagArg("${spring.transaction.gorm}")),
+		gs.IndexArg(2, gs.TagArg("${spring.transaction.gorm.db-ref:=}")),
 	).
 		Name("transaction-gorm.store").
 		Condition(enabled).
@@ -77,11 +80,11 @@ var enabled = gs.Or(
 // newGormStore builds the durable store from the bound config and the selected
 // *gormcore.DB and returns it as the concrete [GormStore], creating the
 // transaction_logs table if absent (fail-fast on error).
-func newGormStore(_ gormConfig, db *gormcore.DB) (*GormStore, error) {
+func newGormStore(ctx context.Context, _ Config, db *gormcore.DB) (*GormStore, error) {
 	if err := Migrate(db.DB); err != nil {
-		log.Error(log.RootFields(), log.TagAppDef, err, "auto-migrate transaction_logs failed")
+		log.Error(ctx, log.TagAppDef, err, "auto-migrate transaction_logs failed")
 		return nil, err
 	}
-	log.Info(log.RootFields(), log.TagAppDef, "create gorm transaction store success")
+	log.Info(ctx, log.TagAppDef, "create gorm transaction store success")
 	return NewGormStore(db.DB), nil
 }

@@ -2,7 +2,7 @@ syntax = "proto3";
 
 package trpc.helloworld.trace;
 
-option go_package = "go-spring.org/starter-trpc/examples/tracing/idl;greetpb";
+option go_package = "go-spring.org/starter-trpc/examples/tracing/idl/proto;greetpb";
 
 // Greeter is observed three ways at once: every call is traced, counted, and
 // kept in the admin server's rpcz store.

@@ -152,7 +152,7 @@ gs.Run()
   │     每个条目都是实例）
   ├─ 每个实例：
   │    ├─ r.Provide(newClient, IndexArg(1, ValueArg(c)), IndexArg(2, TagArg(c.Driver)))
-  │    │      .Name(name).Destroy((*Client).Destroy).Caller(1)
+  │    │      .Name(name).Destroy((*Client).Close).Caller(1)
   │    ├─ r.Provide(健康指示器).Name("s3:"+name).As[health.Indicator]()
   │    │      —— .Name 保证多实例 (Name,Type) 键唯一
   │    ├─ newClient：Driver bean（必填——始终存在；条目按名选择：
@@ -170,7 +170,7 @@ gs.Run()
   │    ├─ 仅 ping=true：fail-fast 探测 client.Probe(ctx)——一次直达连接池（不过
   │    │      executor）的 ListBuckets；端点不可达或凭据被拒都会中止启动并释放 client
   ├─ Run / 服务：readyz 并入每个 s3:<name> 指示器（需 starter-actuator）
-  └─ SIGTERM：pool observer 的 PreStop 一次性注销全部池指标；Destroy() 再关闭
+  └─ SIGTERM：pool observer 的 PreStop 一次性注销全部池指标；Close() 再关闭
         空闲连接和 resilience executor；minio 侧无会话可关
 ```
 
@@ -234,7 +234,7 @@ ctor 绑定的 `Config` key（config.go）带前缀 `spring.s3.<name>.*`。
 | `secret-access-key` | string | — | **必填**；静态 SigV4 凭据。 | 同上。 |
 | `session-token` | string | — | 可选第三要素（临时凭据）。 | 永久凭据配过期 token → 首次使用时（`ping=true` 时为启动探测）签名被拒。 |
 | `region` | string | us-east-1 | 传给 minio.Options 的 bucket region。 | region 错误 → region 敏感端点上出现签名/重定向错误（对不敏感的 MinIO 可能过了探测、之后按桶失败）。 |
-| `use-ssl` | bool | false | 对端点启用 HTTPS。 | 对只收 TLS 的端点配 false（或对明文端点配 true）→ 启动探测失败。 |
+| `use-ssl` | bool | false | 对端点启用 HTTPS（`minio.Options` 的 `Secure`）。这是唯一的 TLS key：`transport.go` 构建的 transport 不设 `TLSClientConfig`，所以自定义 CA、客户端证书、server-name 覆盖和 skip-verify 都无法配置，由主机根证书库校验服务端。 | 对只收 TLS 的端点配 false（或对明文端点配 true）→ 启动探测失败。服务端证书不是主机根签的 → 每个请求都握手失败，没有 key 可解。 |
 | `bucket-lookup` | string | auto | `auto` \| `virtual-host`/`dns`（别名，`BucketLookupDNS`）\| `path`。 | 部分 S3 兼容云只支持 path 风格 → 风格错导致逐请求寻址失败；未知值 → 启动报错列出合法值。 |
 | `ping` | bool | `false` | 启动连通探活：true 时构造期跑一次 `HealthCheck`（一次 `ListBuckets`），出错则启动失败，恢复 fail-fast。默认关闭，使尚未就绪的端点不阻塞启动。 | `ping=true` 且端点错/凭据被拒 → 启动报 "failed to reach s3 endpoint …"。 |
 | `ping-timeout` | duration | `1500ms` | `ping` 启动探测的预算：一次拨号 + TLS 握手 + 鉴权 + 一个最简请求。只在握手确实慢时调大；服务端没起来应该关 `ping`，而不是拉长等待。 | 太小 → 握手慢的后端启动失败；太大 → 后端宕机时启动缓慢。 |

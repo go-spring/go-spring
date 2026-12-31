@@ -161,7 +161,7 @@ import starter-elasticsearch
               （前缀即实现名，每个条目都是实例）
               ├─ Provide(newClient, IndexArg(1, ValueArg(c)),
               │            IndexArg(2, TagArg(c.Driver))).Name(<name>)
-              │      .Destroy((*Client).Destroy).Caller(1)
+              │      .Destroy((*Client).Close).Caller(1)
               └─ Provide health.Indicator，名为 "elasticsearch:<name>"
                      .As[health.Indicator]()
 
@@ -185,9 +185,9 @@ gs.Run()
   │    │      然后装入传输层：声明层在最外层，resilience 在其内；同时构建并保留
   │    │      走同一 base 连接池的裸探针 client（picker 寻址、不走 executor）供 HealthCheck 使用
   │    └─ 仅 ping=true：fail-fast 探测 HealthCheck(ctx, client)——经保留的裸探针 client
-  │        （picker 寻址、不走 executor）发一次 Info；失败则释放 client（Destroy）并中止启动
+  │        （picker 寻址、不走 executor）发一次 Info；失败则释放 client（Close）并中止启动
   ├─ 就绪：指示器转 UP（经 HealthCheck 执行裸 client.Info）
-  └─ SIGTERM → Destroy：exec.Close → client.Close
+  └─ SIGTERM → Close：exec.Close → client.Close
 ```
 
 集群不可达、service-name 无端点，都会让启动失败——进程不会带着坏的

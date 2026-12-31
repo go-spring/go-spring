@@ -21,9 +21,9 @@
 package otlp
 
 import (
+	"context"
 	"time"
 
-	"go-spring.org/log"
 	"go-spring.org/starter-otel/internal/probe"
 	"go-spring.org/starter-otel/trace"
 	"go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracegrpc"
@@ -42,7 +42,7 @@ func Register() {
 // optional - empty falls back to the exporter's localhost:4317 default. The
 // exporter connects lazily, so a startup probe WARNs once if the endpoint is
 // not reachable (see internal/probe).
-func newGRPC(cfg trace.TraceConfig) (sdktrace.SpanExporter, error) {
+func newGRPC(ctx context.Context, cfg trace.TraceConfig) (sdktrace.SpanExporter, error) {
 	opts := []otlptracegrpc.Option{}
 	if cfg.Endpoint != "" {
 		opts = append(opts, otlptracegrpc.WithEndpoint(cfg.Endpoint))
@@ -50,15 +50,15 @@ func newGRPC(cfg trace.TraceConfig) (sdktrace.SpanExporter, error) {
 	if cfg.Insecure {
 		opts = append(opts, otlptracegrpc.WithInsecure())
 	}
-	probe.WarnOnce("trace", orDefault(cfg.Endpoint, "localhost:4317"), 3*time.Second)
-	return otlptracegrpc.New(log.RootFields(), opts...)
+	probe.WarnOnce(ctx, "trace", orDefault(cfg.Endpoint, "localhost:4317"), 3*time.Second)
+	return otlptracegrpc.New(ctx, opts...)
 }
 
 // newHTTP builds an OTLP/HTTP span exporter from the trace config. Endpoint is
 // optional - empty falls back to the exporter's localhost:4318 default. The
 // exporter connects lazily, so a startup probe WARNs once if the endpoint is
 // not reachable (see internal/probe).
-func newHTTP(cfg trace.TraceConfig) (sdktrace.SpanExporter, error) {
+func newHTTP(ctx context.Context, cfg trace.TraceConfig) (sdktrace.SpanExporter, error) {
 	opts := []otlptracehttp.Option{}
 	if cfg.Endpoint != "" {
 		opts = append(opts, otlptracehttp.WithEndpoint(cfg.Endpoint))
@@ -66,8 +66,8 @@ func newHTTP(cfg trace.TraceConfig) (sdktrace.SpanExporter, error) {
 	if cfg.Insecure {
 		opts = append(opts, otlptracehttp.WithInsecure())
 	}
-	probe.WarnOnce("trace", orDefault(cfg.Endpoint, "localhost:4318"), 3*time.Second)
-	return otlptracehttp.New(log.RootFields(), opts...)
+	probe.WarnOnce(ctx, "trace", orDefault(cfg.Endpoint, "localhost:4318"), 3*time.Second)
+	return otlptracehttp.New(ctx, opts...)
 }
 
 func orDefault(endpoint, def string) string {

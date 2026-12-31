@@ -59,7 +59,7 @@ const (
 // [Client.SetCallWrapper].
 //
 // Release follows the chain protocol: every layer takes away its OWN resources
-// and tears down the layer under it; [Client.Destroy] is the head's Release().
+// and tears down the layer under it; [Client.Close] is the head's Release().
 type InnerCall interface {
 	// Run executes one SDK call declared as kind/op/ns, with fn doing the
 	// actual work under the per-round context.
@@ -77,7 +77,7 @@ type RawCall struct{}
 func NewRawCall() *RawCall { return &RawCall{} }
 
 // Release is the protocol's pass-through: the raw client is disconnected by
-// [Client.Destroy], not the chain.
+// [Client.Close], not the chain.
 func (r *RawCall) Release() error { return nil }
 
 // Run executes fn with the per-round context.
@@ -99,8 +99,7 @@ func (r *RawCall) Run(ctx context.Context, _ OpKind, _, _ string, fn func(contex
 //     re-runs the whole transaction callback on a transient error, and a
 //     governance retry inside it would interleave with that.
 //
-// Reads outside a transaction follow the configured policy as usual. A nil
-// executor (hand-built, governance off) runs fn inline.
+// Reads outside a transaction follow the configured policy as usual.
 type GuardCall struct {
 	next        InnerCall
 	exec        chain.Executor
@@ -109,8 +108,7 @@ type GuardCall struct {
 	retryWrites bool
 }
 
-// NewGuardCall builds the guarded layer over next. exec may be nil (a bare
-// client in tests): the call then runs inline.
+// NewGuardCall builds the guarded layer over next.
 func NewGuardCall(next InnerCall, exec chain.Executor, service string,
 	prop traffic.Propagator, retryWrites bool) *GuardCall {
 	return &GuardCall{next: next, exec: exec, service: service, prop: prop, retryWrites: retryWrites}
@@ -118,9 +116,6 @@ func NewGuardCall(next InnerCall, exec chain.Executor, service string,
 
 // Run declares and executes one call.
 func (g *GuardCall) Run(ctx context.Context, kind OpKind, op, ns string, fn func(context.Context) error) error {
-	if g.exec == nil {
-		return fn(ctx)
-	}
 	o := chain.DBOp(ctx, g.prop, mongodbSystem, op, ns)
 	o.Service = g.service
 	o.Observe.Log.Tag = accessTag
@@ -137,9 +132,7 @@ func (g *GuardCall) Run(ctx context.Context, kind OpKind, op, ns string, fn func
 // owns.
 func (g *GuardCall) Release() error {
 	err := g.next.Release()
-	if g.exec != nil {
-		_ = g.exec.Close()
-	}
+	_ = g.exec.Close()
 	return err
 }
 

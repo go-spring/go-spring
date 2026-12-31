@@ -229,7 +229,7 @@ The toolchain lives under gs, described in [gs/README.md](gs/README.md):
 - The project is not released. APIs and boundaries will change; breaking changes are allowed, and principles come before compatibility.
 - The per-push CI runs static checks only and does not run `go test`, because most starters need containers for their tests. Unit tests run per module. Real-backend smoke is nightly, not a PR gate.
 - The RPC family's observability is still mid-migration; self-built spans are not yet all routed through the single emission point.
-- What is explicitly not built is listed in [KNOWN_ISSUES.md](KNOWN_ISSUES.md), including removed components and why.
+- What is explicitly not built is listed in [ARCHITECTURE_CN.md](ARCHITECTURE_CN.md) §4.1 (currently Chinese only), including removed components and why.
 
 ## Is This for You
 

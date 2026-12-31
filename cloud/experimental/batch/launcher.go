@@ -110,9 +110,6 @@ func (l *Launcher) Init() error {
 // so callers can inspect status and counts. An unknown job name is a clear
 // error rather than a silent no-op.
 func (l *Launcher) Launch(ctx context.Context, name string, params Params) (*JobExecution, error) {
-	if l == nil {
-		return nil, errutil.Explain(nil, "batch: launcher is nil")
-	}
 	def, ok := l.defs[name]
 	if !ok {
 		return nil, errutil.Explain(nil, "batch: unknown job %q (no JobDefinition bean of that name is registered)", name)
@@ -131,9 +128,6 @@ func (l *Launcher) Launch(ctx context.Context, name string, params Params) (*Job
 // that need to query execution status (for a `/jobs/<id>` endpoint, say) can
 // share the same store the runner uses.
 func (l *Launcher) Repository() JobRepository {
-	if l == nil {
-		return nil
-	}
 	return l.repo
 }
 
@@ -141,9 +135,6 @@ func (l *Launcher) Repository() JobRepository {
 // for diagnostics (an actuator endpoint, a log line at boot); the order is
 // unspecified.
 func (l *Launcher) Names() []string {
-	if l == nil {
-		return nil
-	}
 	out := make([]string, 0, len(l.defs))
 	for name := range l.defs {
 		out = append(out, name)

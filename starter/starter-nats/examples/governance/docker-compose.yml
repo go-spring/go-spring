@@ -2,7 +2,10 @@ services:
   nats:
     image: nats:2.10
     container_name: starter-nats-governance
-    command: ["-js"]
+    command: ["-js", "-m", "8222"]
     ports:
       - "127.0.0.1:4222:4222"
+      # Monitoring endpoint, so the smoke test can wait on /healthz instead of
+      # the TCP port: the image has no shell, so it can carry no healthcheck.
+      - "127.0.0.1:8222:8222"
 

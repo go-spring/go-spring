@@ -19,7 +19,7 @@ package main
 import (
 	"context"
 
-	greet "go-spring.org/starter-dubbo/examples/observability-stack/idl"
+	greet "go-spring.org/starter-dubbo/examples/observability-stack/idl/proto"
 )
 
 // GreetProvider implements the GreetServiceHandler interface generated from

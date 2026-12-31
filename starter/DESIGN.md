@@ -248,6 +248,21 @@ Database, cache, and message-queue clients (`redigo`, `gorm-*`, `mongodb`,
   error-prone and the conditional singleton semantics were opaque. The
   application selects an instance by name (`autowire:"a"`), and adding a second
   instance is a pure-config change.
+- **Each client owns its connection pool (2026-12-30).** A client bean builds
+  its own pool and never hands the process-global `http.DefaultTransport`, or
+  any other shared pool, to its driver: each instance's settings then apply to
+  that instance alone, and one instance's traffic, limits and shutdown leave
+  the others alone. When the library underneath has a pool of its own, expose
+  it through the shared `connpool.Settings` block (`pool.max-active`,
+  `pool.max-idle`, `pool.max-lifetime`), as `s3`, `tdengine`, `iotdb`, `redigo`
+  and `cloud/redis` do; map each field onto the library's own knob and say in
+  the field's comment what it maps to. The upstream libraries work this way
+  themselves: `database/sql` keeps the pool on each `*sql.DB`, the Kubernetes
+  client builds a transport per config, and `elastic-transport-go` clones
+  `http.DefaultTransport` per client. A starter that passes the global object
+  in gives up the isolation the library had by default. Check: search a client
+  starter for `http.DefaultTransport`; it may appear only as something being
+  cloned, never as the transport handed to the driver.
 - **Config namespace: one entry per instance; `backend` only when the user's
   contract is a capability.** A client family prefix holds `<family>.<name>`
   entries and nothing else. The shape is decided by **what application code
@@ -428,7 +443,7 @@ Database, cache, and message-queue clients (`redigo`, `gorm-*`, `mongodb`,
   argument, never as a `Config.Name` field (Config stays a pure projection of
   the entry's properties). A driver may use it for logs, errors and labels, and
   pass it down unchanged to what it builds (`gopool.NewPool(name, …)`,
-  `NewCacheWithObserver(client, name, …)`); it must NOT branch on it — no
+  `NewCache(client, name, …)`); it must NOT branch on it — no
   `name == …`, no `switch name`, no indexing another config tree by it. There
   are exactly two outlets for a difference between instances: per-instance
   differences go through `Config`, picking another implementation goes through
@@ -702,7 +717,7 @@ Database, cache, and message-queue clients (`redigo`, `gorm-*`, `mongodb`,
   always takes two args: to drop nullability write `gs.IndexArg(N, gs.TagArg(""))`
   (`gs.IndexArg(N)` does not compile).
 - **A multi-instance health indicator's `.Name` is globally unique across
-  starters.** Provide it as `.Name(module-prefix + ":" + name)` (e.g. `"mongo:" +
+  starters.** Provide it as `.Name(module-prefix + ":" + name)` (e.g. `"mongodb:" +
   name`). General rule: every bean that `.As[SharedInterface]()` must
   have a globally unique Name, and the lightest way is the module prefix.
 - **dubbo has no config model any more (2026-12-08).** `starter-dubbo` is a plain server library: `Config{addr, name, protocol}`; registries, consumer references and everything else are dubbo-go native options the application passes to `NewServer` or its own client. The former `*Instance` tree, `RegisterService` / `RegisterReference` helpers and the consumer wrapper are gone.
@@ -907,6 +922,22 @@ baseline (its identity, wire vocabulary, error catalog, standard drivers).
   no indicator, because a probe that cannot fail is a constant term in an
   AND-aggregated readiness and carries no signal. TLS is a nested `TLSConfig`
   (`enabled` + cert/key/CA), off by default.
+  - **A starter that owns the connection to a remote peer offers the shared
+    `tls` block (2026-12-31).** A private CA, a client certificate or an audit
+    requirement is common in production. Without the block the only way out is
+    to drop the starter's client and build one by hand, and the resilience,
+    metrics and token handling that ride on that client go with it. When the
+    SDK takes TLS only through its own options, the block is mapped into those
+    options in one place, so that our keys stay the same when the SDK's names
+    change. When the TLS is not ours to configure, the rule does not reach
+    there. That is the case in four ways: the connection rides another
+    starter's client, it rides a kubeconfig, the whole connection is handed to
+    the framework's own configuration file through one key (trpc, dubbo,
+    go-zero rest), or the SDK has no TLS at all. USAGE then names that,
+    instead of leaving the reader to find out. Starters that already expose
+    TLS under keys of their own are not migrated by this rule. To check, list
+    the starters whose own code never mentions `security.TLSConfig` and
+    confirm that each one is one of the four cases or one of those.
 - **Shared helpers live in their natural homes, not in a starter-shared
   package.** The three concerns every starter touches - TLS config, health
   indicator construction, fail-fast validation - each have a single home

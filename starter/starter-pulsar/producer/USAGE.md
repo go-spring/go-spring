@@ -18,10 +18,10 @@ bean. Each instance also registers a readiness/startup health indicator (named
 import _ "go-spring.org/starter-pulsar/producer"
   └─ gs.Module(OnProperty("spring.messaging.publisher")) fires
         └─ conf.BindByBackend("${spring.messaging.publisher}", "pulsar")
-              └─ Provide(newPublisher, IndexArg name/config/driver).Name(name)
+              └─ Provide(NewPublisher, IndexArg name/config/driver).Name(name)
                    .Destroy((*Publisher).Close).As[messaging.Publisher]()
 
-newPublisher
+NewPublisher
   1. bundled DefaultDriver bean, registered unconditionally — the entry's `driver` key selects it or a company bean by name
   2. d.CreateProducerClient: ClientOptions (timeouts, auth, TLS) + pulsar.NewClient
   3. common.Probe when ping=true; a failed probe closes the just-built client

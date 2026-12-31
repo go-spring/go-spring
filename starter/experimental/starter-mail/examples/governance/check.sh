@@ -9,7 +9,7 @@ cd "$(dirname "${BASH_SOURCE[0]}")"
 source "$(git rev-parse --show-toplevel)/scripts/smoke/lib.sh"
 smoke_require_docker -p gs-mail-governance
 compose up -d mailhog
-smoke_wait_tcp 127.0.0.1 1025 60
+smoke_wait_http http://127.0.0.1:8025/ 60
 smoke_wait_http http://127.0.0.1:8025/api/v2/messages 30
 smoke_run_go_example 60
 grep -q "mail governance OK" "${SMOKE_OUT}" || {

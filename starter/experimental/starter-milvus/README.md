@@ -59,6 +59,10 @@ The wrapper embeds the SDK's `client.Client` interface, so every method
   gRPC dial options (unary + stream interceptors), so rate-limit / breaker / bulkhead /
   retry / timeout apply to every RPC with no call-site change; governance is consumed
   through the shared `spring.governance.*` rules.
+- **TLS to the cluster** — the shared `tls` block (`spring.milvus.<name>.tls.*`: `enabled`,
+  `cert-file`, `key-file`, `ca-file`, `server-name`, `insecure-skip-verify`) is mapped into
+  the SDK's gRPC dial options, so a private CA or a client certificate needs no code; off
+  by default.
 
 ## Observability
 

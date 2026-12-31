@@ -22,7 +22,10 @@ import (
 
 	"github.com/zeromicro/go-zero/core/conf"
 	"github.com/zeromicro/go-zero/zrpc"
+	"go-spring.org/cloud/security"
 	"go-spring.org/stdlib/errutil"
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/credentials"
 )
 
 // Config is the go-zero zrpc server's endpoint and configuration, bound from
@@ -33,7 +36,9 @@ import (
 // an endpoint. Everything the native zrpc.RpcServerConf carries — the service
 // name, etcd registration, timeouts, health, auth, middlewares and the
 // tracing/metrics agents — comes from the native config file, not from
-// parallel Go-Spring keys.
+// parallel Go-Spring keys. TLS is the exception: the native RpcServerConf has
+// no TLS field (go-zero passes it as a grpc.ServerOption in code), so the
+// shared tls block is the key for it.
 type Config struct {
 	// Addr is the listen address passed to RpcServerConf.ListenOn.
 	Addr string `value:"${addr}" expr:"$ != ''"`
@@ -49,9 +54,32 @@ type Config struct {
 	// is replaced by Addr.
 	//
 	// The file is the one path for RpcServerConf. There is no second,
-	// code-level mirror of its fields; TLS and other grpc.ServerOptions are
-	// native code the [Server] bean hands to [NewInstance].
+	// code-level mirror of its fields; other grpc.ServerOptions are native
+	// code the [Server] bean hands to [NewInstance].
 	ConfigFile string `value:"${config-file:=}"`
+
+	// TLS turns the gRPC listener into a TLS one. cert-file and key-file are
+	// the server pair (both required); ca-file is the bundle of CAs trusted to
+	// sign client certificates, so setting it requires and verifies client
+	// certificates. server-name and insecure-skip-verify are client-side knobs
+	// and have no effect here. Off by default: the server is plaintext, and
+	// the Server bean keeps the native way (a grpc.Creds option) open.
+	TLS security.TLSConfig `value:"${tls}"`
+}
+
+// tlsServerOption builds the grpc.ServerOption that carries the tls block's
+// server *tls.Config, or nil when the block is off. It is added before the
+// options the [Server] bean hands [NewInstance], so those can still replace
+// the credentials.
+func (c Config) tlsServerOption() (grpc.ServerOption, error) {
+	tlsCfg, err := c.TLS.BuildServer()
+	if err != nil {
+		return nil, errutil.Explain(err, "go-zero zrpc: build tls")
+	}
+	if tlsCfg == nil {
+		return nil, nil
+	}
+	return grpc.Creds(credentials.NewTLS(tlsCfg)), nil
 }
 
 // checkAddr validates Addr as host:port with a port in 1..65535, so a bad

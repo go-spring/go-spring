@@ -551,7 +551,7 @@ Frequently used attributes of each plugin beyond `type` (unlisted ones use defau
 | Attribute | Default | Description |
 |-----------|---------|-------------|
 | `level` | all | Log level range |
-| `tag` | `*` | List of tags to match |
+| `tag` | - | List of tags to match (required for every logger except root) |
 | `bufferSize` | `10000` | Buffered event count for async mode, minimum 100 (Async only) |
 | `onBufferFull` | `discard` | Buffer-full strategy: `block` / `discard` / `drop-oldest` (Async only) |
 

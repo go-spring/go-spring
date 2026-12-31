@@ -25,20 +25,21 @@ import (
 	gredis "go-spring.org/cloud/redis"
 )
 
-// Store is a Redis-backed [session.SessionStore]. It embeds the interface value
-// produced by [session.FromByteStore] over a [redisByteStore], so it is a named,
-// exportable concrete type while all session (de)serialization stays in the
-// stdlib.
-type Store struct {
+// store is a Redis-backed [session.SessionStore]. It embeds the interface value
+// produced by [session.FromByteStore] over a [redisByteStore], so the registered
+// bean has a concrete type while all session (de)serialization stays in the
+// stdlib. It adds nothing to the interface, so it stays unexported: applications
+// inject the bean as a session.SessionStore.
+type store struct {
 	session.SessionStore
 }
 
-// newStore builds a Store over an already-constructed family *gredis.Client. The
+// newStore builds a store over an already-constructed family *gredis.Client. The
 // client's lifecycle (Ping, Close, ...) is owned by the redis starter; this
 // store never closes it, hence no destroy hook.
-func newStore(c Config, client *gredis.Client) *Store {
+func newStore(c Config, client *gredis.Client) *store {
 	bs := &redisByteStore{client: client, prefix: c.KeyPrefix}
-	return &Store{SessionStore: session.FromByteStore(bs)}
+	return &store{SessionStore: session.FromByteStore(bs)}
 }
 
 // redisByteStore implements [session.ByteStore] on the family client. Sessions are

@@ -36,101 +36,30 @@ Verified dependency facts (do not violate):
   general-purpose utility library (a completion of the Go standard library:
   types, encoding, collections, ...); beyond utilities it also hosts **pure
   semantic pieces with no ecosystem dependency** (`httpsvr`, `httpclt`).
-  Adding a subpackage needs **all three**: the pattern appears twice or more in
-  the repo (an extraction, not a speculation), the helpers share one verb (one
-  package, one concern — no grab-bag), and the standard library genuinely lacks
-  it. Utility package names point at the standard-library package they wrap
-  (`timeutil`→`time`, `md5util`→`md5`, `randutil`→`crypto/rand`).
+  The conditions a new subpackage must meet, and how a utility package is named
+  after the standard-library package it wraps (`timeutil` for `time`), are stated
+  only in [stdlib/README.md](stdlib/README.md).
 - `log/` depends on `stdlib/` (plus an ANTLR parser for its config grammar); it is
   a foundation module, not part of `spring`.
 - `spring/` depends on `log/` and `stdlib/` only, and contains **only the pure
   core**: `gs` (IoC container, lifecycle) and `conf` (layered configuration
-  engine). No third-party business package, no capability families.
-- `cloud/` (module `go-spring.org/cloud`) is the **ecosystem abstraction
-  library**: the governance runtime (`cloud/governance`: the control plane plus the
-  data-plane packages for governance, traffic, discovery, loadbalance and
-  observability), cache, repository, migration, i18n, validation,
-  event/scheduling/batch, lock, messaging, transaction, actuator, ... The **capability abstractions are
-  container-free** — their types, drivers and seams work with or without a
-  container — but the packages that own a default bean register it: the
-  governance packages below, plus the family roots (`cache`, `lock`, `discovery`,
-  `scheduling`, `experimental/batch`, `experimental/transaction`) each register
-  their default Observer/Manager. `spring` appears in those and nowhere else in
-  `cloud/`:
-
-  - The packages that own a type register its default:
-    `cloud/governance/dataplane/outbound/resilience` registers `*resilience.Manager` (and the bundled driver),
-    `cloud/governance/dataplane/outbound/loadbalance` registers `*loadbalance.Manager`, and
-    `cloud/governance/dataplane/{outbound,inbound}/fault` register `*clientfault.Manager` and
-    `*serverfault.Manager`. The rule is **the package that owns the type registers its
-    default**: a client that injects one has already imported that package for
-    the type, so there is no separate "governance import" to forget.
-  - The data-plane packages register the two composition roots over exactly the
-    authorities of their direction — `*outbound.Runtime` by
-    `cloud/governance/dataplane/outbound`, `*inbound.Runtime` by
-    `cloud/governance/dataplane/inbound` — and wire them into gs. The control plane is a set of
-    PEER config roots under `controlplane/` — the policy domains `timeoutretry`,
-    `circuitbreaker`, `ratelimit`, `loadbalance` and `admission`, plus `fault`
-    (experiments) — sharing one generic transport, `capability/source`. Each
-    root registers its own source adapters and owns its own decoder; a document
-    is bound through `spring/conf`'s value-tag machinery (the document format is
-    the framework's, and a per-backend parser would let the backends drift
-    apart). The roots do not import each other, and `capability/source`
-    imports none of them.
-  - **Layout follows the planes.** `controlplane/` holds the control plane (the
-    config roots above, plus `registration`, which publishes this process's
-    endpoint state); `dataplane/` holds only the two direction trees `outbound/`
-    and `inbound/` (each direction's contract, execution, authority and
-    composition); `capability/` is the plane-neutral tier beside them —
-    mechanisms and concepts neither plane owns (`circuitbreaker`, `bulkhead`,
-    `ratelimit`, `fault`, `label`, `matcher`, and the shared transport `source`).
-    Shared, plane-neutral vocabulary (`propagate`, `mesh`) and the packages with
-    consumers outside the governance runtime (`discovery`, `traffic`) stay at the
-    `cloud/` top level; a package moves out of `governance/` only when a consumer
-    outside the request path also needs it (which is why
-    `cloud/observability/attrs` and `cloud/observability/conf` sit outside). The
-    directory split does not change dependency direction: the control plane may
-    import the data plane and the capability tier, the data plane may import the
-    capability tier, but a data-plane or capability package must never import the
-    control-plane root — that is the one way the split can create an import cycle.
-    Two couplings are accepted rather than fixed: the governance document embeds
-    data-plane policy types (an in-process control plane values type/config unity
-    over schema independence), and `registration.Instance` / `discovery.Endpoint`
-    remain two vocabularies synced by the backend starters. The per-plane
-    reference model is in [cloud/governance/README.md](cloud/governance/README.md).
-  - **Client and server are separate authorities, and they no longer share a
-    shape.** Outbound calls run through `chain.Executor`: one around-function,
-    N retry attempts, an `Operation` declaration and a `Recorder` write-back.
-    Inbound requests run through `cloud/governance/dataplane/inbound/admission`: one instance-bound `Guard` with
-    its own long-lived state, one judgment (`Admit`) and one completion
-    (`Done`), no retry and no `chain` types. `inbound.Runtime` owns the inbound
-    `admission.Manager`; the control plane pushes it the server half of the
-    document, and adapters get one `Guard` per server instance from
-    `admission.Manager.GuardFor`. The neutral organs behind both are shared —
-    `capability/circuitbreaker` owns the breaker state machine and
-    `capability/ratelimit` the rate-limit vocabulary, local budget and counting
-    algorithms — but sharing an organ does not merge authorities: each direction
-    still maps its own policy into the shared spec.
-  - **A service label is a governance convention, not a per-starter helper.**
-    Both directions and every protocol adapter spell it with
-    `cloud/governance/capability/label.ServiceLabel`; a starter must never re-implement the
-    join, because a client rule and an inbound admission match on the same string.
-  - `resilience.Driver` is outbound-only (`NewExecutor`); the `Driver`-based
-    backends (`starter-governance-sentinel`, `starter-luohua`) contribute outbound
-    behavior only, their inbound implementations having been retired because the
-    framework's inbound policy fields are fully covered by admission's bundled
-    engine. `outbound.Runtime` / `inbound.Runtime` are deliberately holders of one
-    direction's data-plane objects each, not a combined authority;
-    `security.TLSConfig` (a config value with two build methods) is a
-    non-authority. Adding a new combined manager elsewhere is a regression.
-
-  Everything else in `cloud/` stays gs-free. A family root registers only the
-  defaults it owns; a single-implementation family folds its one runtime in too
-  (`cloud/scheduling` registers the `Server` that drives its `Job` beans, and
-  `cloud/experimental/batch` the runner `Server` / `Launcher` that drives its
-  `JobDefinition` beans — a separate starter would only be an import to forget),
-  while a family with interchangeable backends keeps each backend's gs wiring in
-  its starter (the `starter-lock-*` and `starter-batch-redis` backends).
+  engine). The only other thing in it is a very small `starter` package, which lets
+  a starter declare its component name, config family and `Config` in one call to
+  `starter.Component` from its own `init()`. No third-party business package, no
+  capability families.
+- `cloud/` (module `go-spring.org/cloud`) is the **ecosystem abstraction library**:
+  the governance runtime `cloud/governance` (the control plane, the data plane and
+  the composition roots), plus capability families such as cache, discovery, lock,
+  messaging, scheduling, actuator, security and traffic. The capability abstractions
+  do not require a container, but a package that owns a default bean registers it
+  through `gs` in its own `starter.go`, as `cloud/cache`, `cloud/discovery`,
+  `cloud/lock`, `cloud/scheduling` and `cloud/experimental/batch` do.
+  `cloud/scheduling` and `cloud/experimental/batch` also fold in their single
+  `Server` / runner, while interchangeable backends (such as `starter-lock-*` and
+  `starter-batch-redis`) keep their gs wiring in the starter. So it depends on
+  `stdlib`, `log` and `spring`, but **never on a `starter`**. The plane layout inside
+  the governance runtime is in
+  [cloud/governance/README.md](cloud/governance/README.md).
 - `starter-*` and `gs-*` sit on top and may pull third-party packages.
 - Nothing in a lower layer may import a higher layer. A `starter` importing
   another `starter`, or `spring`/`cloud` importing a `starter`, is a layering
@@ -148,10 +77,10 @@ on an in-workspace module sends `go mod tidy` to the proxy and 404s. See the
 | `stdlib/` | foundation | Zero-dependency general-purpose utilities (a completion of the Go standard library) | Pure Go helpers — types, encoding, collections, hashing, text, ... | Any third-party import; capability abstractions / driver registries (those live in `cloud/`); container/DI logic | [stdlib/README.md](stdlib/README.md) |
 | `log/` | foundation | Structured logging model, config grammar, adapters | The logging model, appenders, field encoding, log config parser | Business logging; hard deps on `spring` | [log/README.md](log/README.md) |
 | `spring/` | core | IoC container, dependency injection, app lifecycle, layered config engine — the pure core (`gs` + `conf`) | Bean model, injection, start/stop state machine, config binding/refresh | Third-party business packages; capability abstractions (those live in `cloud/`); integration code that wires a real backend | [spring/README.md](spring/README.md) |
-| `cloud/` | ecosystem | Capability abstractions: governance, discovery, cache, repository, i18n/validation, ... | Ecosystem interfaces + driver seams usable with or without the container; the packages that own a default bean register it (the governance packages, and the family roots `cache`/`lock`/`discovery`/`scheduling`/`batch`/`transaction` for their Observer/Manager — `scheduling` and `experimental/batch` also their single-implementation runners/`Server`) | Spring imports beyond those; third-party SDKs; gs wiring for a pluggable backend (that belongs in its starter) | [cloud/](cloud/) per-family docs |
+| `cloud/` | ecosystem | Capability abstractions: governance, discovery, cache, lock, messaging, scheduling, ... | Ecosystem interfaces + driver seams usable with or without the container; the default wiring that a package owning a default bean ships in its own `starter.go` | Spring imports beyond those; third-party SDKs; gs wiring for a pluggable backend (that belongs in its starter) | [cloud/](cloud/) per-family docs |
 | `starter/` | integration | One module per third-party service/framework, wired into the IoC container | `starter-*` modules following the five archetypes; the family design guide; one single-process example per capability under `starter/<family>/examples/` | Business logic; deployment scaffolding; a *new* shared-helper package living only to serve starters (use an existing natural home instead - see trap below) | [starter/DESIGN.md](starter/DESIGN.md) |
 | `gs/` | tooling | Dev tools: scaffolding (`gs`), the governance-rule workbench (`gs-console`), schema checks (`gs-schema`), code generation (`gs-http-gen`), mocking (`gs-mock`) | CLI/codegen/tooling that operates *on* projects; the `gs/experimental/` area | Runtime framework code; anything imported by a running app | [gs/README.md](gs/README.md) |
-| `contrib/` | demo | Runnable examples a starter example cannot show | A registry-backend tour (`discovery/`), two-process e2e probes and the cross-starter contract tests (`conformance/`) | Anything a starter example can show (that lives under `starter/<family>/examples/`); reusable modules (those become `starter-*`); deployment scaffolding | [contrib/DIRECTORY_CONVENTIONS.md](contrib/DIRECTORY_CONVENTIONS.md) §0 |
+| `contrib/` | demo | Runnable examples a starter example cannot show | Two-process e2e probes and the cross-starter contract tests (`conformance/`) | Anything a starter example can show (that lives under `starter/<family>/examples/`); reusable modules (those become `starter-*`); deployment scaffolding | [contrib/DIRECTORY_CONVENTIONS.md](contrib/DIRECTORY_CONVENTIONS.md) §0 |
 | `layout/` | template | The project skeleton `gs init` stamps out | Template files, agent rules, per-protocol IDL layout | Framework implementation; anything not meant to be copied into a user project | [layout/DESIGN.en.md](layout/DESIGN.en.md) |
 | `website/` | site | Documentation site **source** (Node.js) | Markdown content, site config, assets | Build output (that is `docs/`) | — |
 | `docs/` | site | **Published** site output (GitHub Pages; has `CNAME`) | Generated HTML/assets | Hand-authored source (edit `website/` instead) | — |
@@ -164,8 +93,8 @@ Answer top-down; the first match wins.
 
 1. **Is it a runnable demo or reference app, not meant to be imported?**
    - Demonstrates a starter → `starter/<family>/examples/<feature>/`.
-   - What a starter example cannot show (a registry tour, a two-process e2e)
-     → `contrib/`.
+   - What a starter example cannot show (a two-process e2e, the cross-starter
+     contract tests) → `contrib/`.
 2. **Does it integrate a specific third-party service/framework** (Redis, GORM,
    Kafka, a web/RPC framework, a config center, ...)?
    → a `starter-*` module under `starter/`. Pick the archetype from
@@ -190,7 +119,7 @@ Two recurring traps:
   shared helper packages are disallowed when no natural home exists
   ([starter/DESIGN.md §3](starter/DESIGN.md)). First check whether one of the
   existing natural homes covers it - `cloud/security` (TLS config),
-  `cloud/actuator/health.NewIndicator` (health indicator factory),
+  `cloud/actuator/health.Indicator` (the health indicator),
   `stdlib/errutil.RequireField`/`RequireAny` (fail-fast validation). If yes,
   import it. If no, inline per-starter; a shared package materializes only
   when its nature points at a real home, not when two starters happen to
@@ -219,28 +148,92 @@ These are deliberate limits. Expanding past them is drift, not progress.
   deployment scaffolding, no cross-starter abstractions.
 - **`contrib/` is a demo, not a product.** It exists for smoke
   testing and integration demonstration. Do not add deployment scaffolding
-  (`build.sh`, `bootstrap.sh`, extra `script/` dirs); keep to source +
-  `smoke-test.sh` / `check.sh` / `gen.sh`.
+  (`build.sh`, `bootstrap.sh`, extra `script/` dirs); keep to the source plus the
+  standard scripts that [contrib/DIRECTORY_CONVENTIONS.md](contrib/DIRECTORY_CONVENTIONS.md)
+  lists.
 - **Prefer framework-native mechanisms; unify only where none exists.** Do not
   layer a Go-Spring abstraction over a capability each framework already ships
   (e.g. RPC provider registration). The reasoning and the current
   have-native-vs-candidate breakdown are in
   [starter/DESIGN.md §3](starter/DESIGN.md).
 
-The following are decided **not to be built** — do not propose them again:
+### 4.1 Closed proposals (do not re-propose)
 
-- Annotation caching (`@Cacheable`) with L1/L2 multi-level cache, and
-  region/zone multi-level affinity (2026-08-27).
-- Not done for ecosystem reasons: sharding, a generalized Cloud Bus, batch
-  skip/flow, cluster rate limiting / hot-parameter limiting, actuator
-  `/shutdown` and `/mappings`, a canary-release platform, persistent scheduling
-  / misfire, and an HTTP-pull config source.
-- The filter: skip it if the ecosystem is outdated, if another ecosystem
-  already does it, or if it is unrelated to the Go ecosystem.
-- Cloud-audit verdict **"leave as-is"** (do not re-raise): `health.Indicator`'s
-  four fields (`Name` / `Probe` / `Groups` / `Optional`), the podinfo directory
-  ownership, `traffic.Propagator`'s customizable key, resilience's dual registry
+This section records **proposals that are closed**. An entry here means that no
+code is added for it, that a deleted component is not revived, and that it is not
+treated as a gap again. If the environment or the requirement really changes later,
+then update this section first before starting work.
+
+#### Explicitly not built (product / capability)
+- An in-process event bus: not built; bean order relies on `DependsOn`.
+- A distributed ID: not built; the business picks snowflake or leaf itself.
+- WebSocket gets no go-spring capability layer (2026-12-08). There are two reasons.
+  First, the neutral `Conn` was lossy, with no ping/pong, no close code and no read
+  limit. Second, nothing had grown on top of it, no governance and no server. When
+  an application needs it, then an upgrader built from config is a few lines of
+  `gs.Provide`, and the application uses the library directly. The framework-owned
+  transports, `starter-goframe/ws` and `starter-kratos/ws`, stay.
+- A parameter-validation capability layer (`cloud/validation` / validator): not
+  built; it belongs to http-gen at generation time.
+- Delayed messages and a unified transactional-message abstraction: not built; point
+  to each MQ starter's native capability.
+- Rate limiting does not select rules by metadata; metadata can only be a
+  bucket-key dimension.
+- An inbound server `Config` gets no `shutdown-timeout`; draining relies on the
+  per-request timeout plus the grace period on the deployment side.
+- Outbound concurrency limits and full-probe probing: see F-6 / F-8 in `STATUS.md` (deferred; do
+  not treat them as a gap again).
+- gs-schema `-docs` validation, deduplication of Redis scripts through EVALSHA, and
+  validation of unclaimed gorm backends: deferred.
+- Service governance does not connect to `gs_dync` / `RefreshProperties`; dynamic
+  values go through capability/source only.
+- `@Cacheable` annotation caching with an L1/L2 multi-level cache, and region/zone
+  multi-level affinity (2026-08-27).
+- Also not built for ecosystem reasons: database and table sharding, a generalized
+  Cloud Bus, batch skip/flow, cluster rate limiting and hot-parameter limiting,
+  actuator's `/shutdown` and `/mappings`, a canary-release platform, persistent
+  scheduling with misfire handling, and an HTTP-pull config source. The filter is to
+  skip what the ecosystem has left behind, to skip what another ecosystem already
+  does, and to build only what concerns the Go ecosystem.
+- Items the cloud audit verdicted **"leave as-is"**: the four fields of
+  `health.Indicator` (`Name`, `Probe`, `Groups`, `Optional`), the directory ownership
+  of podinfo, the customizable key of `traffic.Propagator`, resilience's dual registry
   not merging types, and contract's pure-HTTP shape (2026-08-26).
+
+#### Deleted components (do not revive)
+- `starter-go-redis` and every go-redis dependency: deleted; only redigo is kept.
+- The Kafka sarama version: deleted; only franz-go is kept, split into a producer
+  and a consumer starter.
+- `starter-memcached`: deleted; reviving it needs a Dapr-style state-store
+  abstraction first.
+- `cloud/websocket` and the gorilla and coder starters: deleted.
+- The old outbound `PoolObserver` and the connpool event seam (unrelated to the
+  current `outbound.Runtime.PoolObserver` / `connpool.Observer` metric seam), and
+  the server-side `resilience` Driver: deleted, not revived.
+- The `serving` global signal of `actuator/endpoint`, that is `MarkServing()` and
+  `IsServing()`, was deleted wholesale (2026-10-03). An `*endpoint.Endpoint` bean that
+  nobody collects is simply not assembled and stays silent. Do not add the signal
+  back under a "startup detection" name.
+- dubbo's former outbound timeout and retries bridge, its `fault` filters and its
+  consumer wrapper were deleted together with the client side on 2026-12-08. Do not
+  restore them.
+
+#### Kept unchanged (decided; do not propose deleting them, 2026-09-08)
+- `starter-gateway`'s `RegisterFilter(name, FilterFactory)`, and `starter-otel`'s
+  `RegisterSpanExporter`, `RegisterMeterExporter` and `RegisterPropagator`.
+- `cache.Codec`, which is a deliberate user extension point, and each client
+  starter's Driver interface, which is the multi-implementation convention.
+
+#### Family boundaries (do not propose merging or restoring them)
+- RPC servers: kitex and go-zero are single-instance, dubbo has many Servers on one
+  Instance, goframe, grpc and thrift are multi-instance, and trpc is the
+  process-level special case. There is no server-only library, and `ServiceRegister`
+  has been deleted.
+- discovery, lock, gorm and session use the capability table
+  `spring.<capability>.<name>.backend=...`; the other `BindEach` families do not
+  follow.
+- lock has no `instances` or `default` level, and gorm's `backend` does not go into
+  Config.
 
 ## 5. Extensibility Is the Framework's Contract
 
@@ -295,8 +288,8 @@ fixed feature set and hope it fits. So in the framework layers — `stdlib/`,
   is wrong, not the built-in".
 - **This is a framework-layer duty, not a universal one.** Downstream business
   code (apps stamped from `layout/`, and `contrib/`) follows YAGNI
-  instead: leave a seam only when a real second case crosses the line (see the
-  coding-style guide, "Extensibility and Extension Points"). The framework's line
+  instead: leave a seam only when a real second case crosses the line (see
+  [CODING_GUIDELINES.md §1.1](CODING_GUIDELINES.md)). The framework's line
   is crossed almost by definition; a business app's rarely is.
 - **Aggregator starters are the consumers that keep this honest.** A company
   baseline starter (`starter-luohua`, DESIGN §2.6) re-bases a whole fleet onto one
@@ -335,7 +328,9 @@ collection point answers a real need — legitimate.
 - **No `autoconfig.exclude`.** Starters register under a configuration-key
   condition and are off by default (no config = no assembly). There is no
   exclude / blacklist / disable-list mechanism; a new starter must gate
-  registration on a config key, `init()` must never `Provide` unconditionally,
+  registration on a config key, `init()` must never `Provide` unconditionally
+  (`starter.Component` only declares metadata and registers no bean, so it does not
+  count),
   and a component that should be on by default needs explicit user sign-off plus
   an explicit `enabled` switch (the pprof precedent). The one thing a starter
   may register unconditionally is a default implementation that a config key
@@ -353,17 +348,31 @@ collection point answers a real need — legitimate.
   entry is built by the `Server` bean named after it, and an entry without one
   fails construction (`starter/DESIGN.md` §2.1). Nothing is displaced
   implicitly; the application names the bean to use.
+- **A selection key resolves from properties alone, and a family-wide default
+  is a property.** An entry's selection key (`${driver}`, …) is a pure function
+  of the entry's properties and the compiled-in defaults, never of what the
+  container happens to hold: one candidate is the default, and two are an
+  error. The key is made required only when omission is itself likely a mistake
+  (no bundled implementation to default to), and then zero candidates fail too.
+  Do not turn this into "every entry must set the key" — a pasted value is not
+  a decision, and the conflict error is what forces the re-decision when a
+  second implementation arrives. When every entry would otherwise name the same
+  value, add a family-level selection key (`spring.<family>.default-driver`)
+  instead of making the key mandatory, and instead of letting a bean's presence
+  change the default (`OnMissingBean`-style). The key is for selection only,
+  never a bucket of shared values. The mechanics are in `starter/DESIGN.md`
+  §2.2 (2026-12-16).
 
 ### 6.2 The onion, applied
 
 §5 states the onion as the framework's extensibility contract. The families that
-embody it: `cloud/lock.ObservedLocker`, `outbound/observe.WrapClientExecutor`,
-`clientfault.Manager.WrapClientExecutor`.
+embody it: `cloud/lock.ObservedLocker`, `observe.WrapClientExecutor` on both the
+inbound and the outbound side of the governance runtime, and
+`WrapExec` and `WrapTransport` on `TransportConfig` in `starter-http/client`.
 
-- **Killed by this principle (do not revive):** the `actuator/endpoint` `serving`
-  global signal (`MarkServing()` / `IsServing()`) was deleted wholesale; do not
-  add it back under a "startup detection" name. An `*endpoint.Endpoint` bean
-  nobody collects is simply not assembled and stays silent (2026-10-03).
+- An `*endpoint.Endpoint` bean that nobody collects is simply not assembled and
+  stays silent. Adding a global serving signal for it is a closed proposal, recorded
+  in §4.1.
 
 ### 6.3 Method-level cross-cutting concerns
 
@@ -372,6 +381,36 @@ Method-level concerns that wrap a business method (transactions, security) do
 minimal decorator shape, composed by ordinary function nesting (the middleware
 pattern) — `cloud/experimental/aspect` was deleted for this reason.
 
+- **The governance runtime is laid out by plane.** Under `cloud/governance/`,
+  `controlplane/` holds the control plane, `dataplane/` holds the two direction
+  trees (outbound and inbound), and `capability/` holds the neutral mechanisms that
+  both planes consume and neither owns; the ownership criterion is in §6.12.
+  Dependencies only point down: the control plane may import the data plane and the
+  capability tier, the data plane may import the capability tier, and never the
+  reverse. A data-plane package importing the control-plane root package is the one
+  way this layering can create an import cycle. Packages with consumers outside the
+  planes (`discovery`, `traffic`, `observability/attrs`, `observability/conf`) rise
+  to the top level of `cloud/`. Two couplings are kept on purpose: the control-plane
+  document embeds the data-plane policy types it is responsible for, and the two
+  vocabularies `registration.Instance` and `discovery.Endpoint` are kept in sync by
+  the backend starters. Details are in
+  [cloud/governance/README.md](cloud/governance/README.md).
+- **Client and server are two separate authorities, and they no longer share a
+  shape.** Outbound goes through `chain.Executor`, which is one around-function, N
+  retries, an `Operation` declaration and a `Recorder` write-back. Inbound goes
+  through `cloud/governance/dataplane/inbound/admission`, which is a `Guard` bound to
+  one server instance: one judgment (`Admit`) and one completion (`Done`), no retry,
+  and no `chain` types. An adapter gets one Guard per server instance from
+  `admission.Manager.GuardFor`. `outbound.Runtime` and `inbound.Runtime` each hold
+  the data-plane objects of one direction and are deliberately not merged.
+  `resilience.Driver` answers for outbound only, and `starter-governance-sentinel`
+  and `starter-luohua` contribute outbound behavior only. A new manager elsewhere
+  that merges inbound and outbound is a regression.
+- **A service label is a governance convention, not a private helper of each
+  starter.** Both directions and every protocol adapter must build it with
+  `cloud/governance/capability/label.ServiceLabel`. A starter must never implement
+  the join itself, because a client rule and inbound admission match on the same
+  string.
 - Do not propose any "unified interceptor chain / AOP protocol" package,
   including for future method-level governance / idempotency / method-level
   locks — when such a case appears, that family carries its own decorator.
@@ -451,16 +490,7 @@ abstraction layer only where a domain has multiple interchangeable components
     carries the middleware kit. Details in
     [starter/DESIGN.md §2.1](starter/DESIGN.md).
   - Do not propose adding governance, registration seams or middleware back to
-    these libraries. dubbo's former outbound timeout/retries bridge, `fault`
-    filters and consumer wrapper were removed with its client side on
-    2026-12-08; do not restore them.
-  - WebSocket has no go-spring capability layer (2026-12-08): `cloud/websocket`
-    and the gorilla/coder starters were removed. The neutral `Conn` was lossy
-    (no ping/pong, close codes, read limits) and nothing was built on top (no
-    governance, no server); an upgrader built from config is a few lines of
-    `gs.Provide`. Applications use the library directly. The framework-owned
-    transports (`starter-goframe/ws`, `starter-kratos/ws`) stay, as plain
-    server libraries like the rest.
+    these libraries. The removal of dubbo's former bridges is recorded in §4.1.
 
 ### 6.6 The stability quintuplet
 
@@ -516,8 +546,6 @@ Every component in the ecosystem must meet a stability baseline of five:
   uniqueness, not just business reads (a multi-instance starter registering
   `health.Indicator` with `.Name(...)` has a real consumer — the container's
   dedup) (2026-09-23).
-- Audited and kept: `cache.Codec` (a deliberate user extension point), each
-  client starter's Driver interface (multi-implementation convention).
 
 ### 6.8 Global registries and bean escape
 
@@ -532,12 +560,10 @@ Every component in the ecosystem must meet a stability baseline of five:
   `cloud/security`'s `RegisterValidator`/`GetValidator` were deleted (moved to
   beans), and `starter-casbin`'s `RegisterAdapter`/`Watcher` became config
   `adapter`/`watcher` = bean names (2026-09-08).
-- **Kept, unchanged** (decided; do not propose deleting them, 2026-09-08):
-  `starter-gateway`'s `RegisterFilter(name, FilterFactory)`, `starter-otel`'s
-  `RegisterSpanExporter`/`RegisterMeterExporter`/`RegisterPropagator`.
-- Deleting public API has a cost: `cloud/messaging` / `cloud/security` are
-  released `go-spring.org/cloud` modules, so removing public API needs a version
-  bump.
+- Three global registries were kept after an audit; they are recorded under
+  "Kept unchanged" in §4.1.
+- Before deleting public API, read [STATUS.md](STATUS.md). The whole stack is not
+  released yet, so a public API deleted now needs no version bump.
 - The config-source family (`conf.RegisterProvider` in init) is not a
   to-be-governed escape but a structural seam: `spring.config.import` is parsed
   before the container exists (the container is built from this config — chicken
@@ -610,8 +636,8 @@ the mechanism detail lives in the owning module's doc.
   call path; the per-instance switch is on by default and can be turned off
   (2026-08-28).
 - **Registration self-healing:** after an etcd lease keepalive death / zk session
-  expiry, re-register automatically (backoff 1s doubling to 1min, exit only on
-  `Close`); consul self-recovers via `UpdateTTL` and needs no change (2026-08-28).
+  expiry, re-register automatically (a fixed 1s retry, exit only on
+  `Close`, 2026-12-31); consul self-recovers via `UpdateTTL` and needs no change (2026-08-28).
   Skeleton preference: prefer a family-shared skeleton; if starters implement it
   independently, write a small local helper rather than a new cross-module
   dependency.
@@ -620,9 +646,12 @@ the mechanism detail lives in the owning module's doc.
   do three states (2026-08-28).
 - **General rule:** delete dead config, fail loudly on semantic conflicts, turn
   silent failures into WARN / ERROR (2026-08-28).
-- **Observability pipeline ownership:** protocol starters always connect to the
-  `starter-otel` global pipeline and never build their own; applies to any future
-  protocol starter (2026-08-28).
+- **There is one observability pipeline, the global one in `starter-otel`, and
+  nobody builds another.** A protocol starter grows no tracing, metrics or
+  access-log bridge of its own (see §6.5). An application that adds observability in
+  its own `Server` bean connects to that same pipeline, and the code must not
+  contain an emission point it created itself, such as its own `otel.Tracer`.
+  `scripts/check-observability.sh` does the checking (revised 2026-12-19).
 - **Admin-plane auth = a shared guard** (`cloud/security.Guard`, no JWT); the
   admin-ui activation semantic = configuring `addr` activates it.
 - The "governance is call-path-independent" extension: the admission authority covers the
@@ -672,7 +701,9 @@ not a tutorial; the "why" is the precedent that makes it cheap to keep.
 
 ## 7. Related Documents
 
-- [AGENTS.md](AGENTS.md) — when to record a convention; output & coding rules.
+- [AGENTS.md](AGENTS.md) — output format, the rule map, and maintaining conventions.
+- [AI_COLLABORATION.md](AI_COLLABORATION.md), [CODING_GUIDELINES.md](CODING_GUIDELINES.md)
+  — the AI collaboration rules and the coding guidelines.
 - [starter/DESIGN.md](starter/DESIGN.md) — the five starter archetypes and every
   cross-cutting constraint (the deepest ruleset in the repo).
 - [cloud/governance/README.md](cloud/governance/README.md) — the governance
@@ -682,5 +713,10 @@ not a tutorial; the "why" is the precedent that makes it cheap to keep.
 - [spring/README.md](spring/README.md), [log/README.md](log/README.md),
   [layout/DESIGN.en.md](layout/DESIGN.en.md) — per-module internal design.
 - [layout/docs/agent-rules/common-rules.en.md](layout/docs/agent-rules/common-rules.en.md)
-  — shared design/coding/testing rules for projects built on Go-Spring.
+  — the template project's design principles and code hygiene; its coding style
+  points at this repository's coding guidelines.
+- [PRINCIPLES_CN.md](PRINCIPLES_CN.md) — the design principles, answering why each
+  rule is the way it is (Chinese only).
+- [STATUS.md](STATUS.md), [KNOWN_ISSUES.md](KNOWN_ISSUES.md) — the status of the
+  project and of each family, and the known issues.
 - [MANIFESTO.md](MANIFESTO.md) — the long-term "Process as Code" direction.

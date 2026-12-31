@@ -2,9 +2,9 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "spring.config.import (vault)",
   "type": "object",
-  "description": "The vault provider has no bound prefix; it is consumed via spring.config.import=optional:vault:<host>:<port>/<mount>/<path>?scheme=&namespace=&key=&format=&prefix=&kv-version=&poll-ms=&timeout-ms=&token=&token-file=",
+  "description": "The vault provider is consumed via spring.config.import=optional:vault:<host>:<port>/<mount>/<path>?scheme=&namespace=&key=&format=&prefix=&kv-version=&poll-ms=&timeout-ms=&token=&token-file=. The only bound prefix is spring.config.vault, which carries the shared tls block for the connection to Vault.",
   "properties": {
-    "scheme": { "type": "string", "default": "http" },
+    "scheme": { "type": "string", "default": "http", "description": "http or https; spring.config.vault.tls.enabled=true implies https unless scheme names one" },
     "namespace": { "type": "string", "description": "Vault Enterprise namespace" },
     "key": { "type": "string", "description": "read one secret field holding a whole document; default read the whole secret" },
     "format": { "type": "string", "description": "properties/yaml/json/toml; default properties" },
@@ -13,6 +13,18 @@
     "poll-ms": { "type": "string", "description": "watcher poll interval in milliseconds; default 5000" },
     "timeout-ms": { "type": "string", "description": "request timeout in milliseconds; default 5000" },
     "token": { "type": "string", "description": "Vault token; falls back to VAULT_TOKEN, then token-file / VAULT_TOKEN_FILE" },
-    "token-file": { "type": "string", "description": "file holding the Vault token" }
+    "token-file": { "type": "string", "description": "file holding the Vault token" },
+    "tls": {
+      "type": "object",
+      "description": "The spring.config.vault.tls.* block: the shared tls block for the connection to Vault, off by default. The SDK loads the files at client creation, so a bad path fails startup.",
+      "properties": {
+        "enabled": { "type": "boolean", "default": false, "description": "turns TLS on and implies the https scheme unless scheme names one" },
+        "cert-file": { "type": "string", "default": "", "description": "PEM client certificate presented when Vault requires one; both cert-file and key-file or neither" },
+        "key-file": { "type": "string", "default": "", "description": "PEM private key for cert-file" },
+        "ca-file": { "type": "string", "default": "", "description": "PEM bundle of root CAs used to verify the Vault certificate; empty uses the host's default root set" },
+        "server-name": { "type": "string", "default": "", "description": "name checked against the Vault certificate when dialing by IP" },
+        "insecure-skip-verify": { "type": "boolean", "default": false, "description": "skips server certificate verification; local testing only" }
+      }
+    }
   }
 }

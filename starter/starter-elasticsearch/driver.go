@@ -138,7 +138,7 @@ func (DefaultDriver) CreateClient(ctx context.Context, name string, config Confi
 		}
 		config.Addresses = addrs
 	}
-	dyn := newDynamicTransport()
+	dyn := newDynamicTransport(newPool(config.Pool))
 	cfg := newElasticsearchConfig(config, dyn, true)
 	// The library's own pool stands over the seeded addresses. It still hands
 	// each request a starting URL, but the governance stack rewrites it onto the
@@ -151,7 +151,7 @@ func (DefaultDriver) CreateClient(ctx context.Context, name string, config Confi
 		}
 		return nil, err
 	}
-	return NewClient(client, dyn, config, runtime)
+	return NewClient(ctx, client, dyn, config, runtime)
 }
 
 // resolveAddresses resolves c.ServiceName through the discovery backend the

@@ -14,13 +14,43 @@
  * limitations under the License.
  */
 
+// Package StarterGateway is a standalone API gateway starter (Server class,
+// self-owned port). It brings the Spring Cloud Gateway Route/Predicate/Filter
+// model to Go-Spring using idiomatic Go rather than a runtime DSL: a Predicate
+// is a func(*http.Request) bool, a Filter is a func(next http.Handler)
+// http.Handler, and routing is plain function composition.
+//
+// Routes are declared under spring.gateway.routes.<id> and are hot-reloadable:
+// the route table binds them through a gs.Dync field, so any standard config
+// refresh (starter-config-file volume watch, starter-config-nacos, ...) rebinds
+// them with no gateway-specific machinery. Each route is recompiled lazily when
+// a request reaches it with a changed raw value; a route that fails to compile
+// keeps serving its previous compiled version (if any) and the other routes are
+// unaffected, so a bad edit never takes the gateway down.
+//
+// Upstreams are either direct (http(s)://host:port) or discovery-backed
+// (lb://<service>), the latter reusing cloud/discovery + cloud/governance/dataplane/outbound/loadbalance.
+// Forwarding runs through cloud/governance/dataplane/outbound/resilience for retry/circuit-breaking; its
+// metrics ride the OTel pipeline, exposed by starter-otel's Prometheus exporter on the actuator /metrics port.
 package StarterGateway
 
 import (
 	"go-spring.org/spring/gs"
+	"go-spring.org/spring/starter"
 )
 
 func init() {
+	// Catalog entry for /components; the route table's full shape stays in the
+	// hand-written schema.json.
+	starter.Component("gateway",
+		starter.Kind("gateway"),
+		starter.ConfigSchema(&starter.Schema{
+			Title:       "spring.gateway",
+			Type:        "object",
+			Description: "Reverse proxy route table under spring.gateway, hot-reloadable; binds no single config struct.",
+		}),
+	)
+
 	// Shared instrument set for the route table. Its metrics ride the OTel
 	// pipeline; there is no private endpoint to keep in sync with it.
 	gs.Provide(NewOTelObserver).
@@ -48,8 +78,8 @@ func init() {
 	// The listen-port server, wired into graceful drain as a gs.Server. Named
 	// so it coexists with the application's main HTTP server (which also
 	// exports gs.Server) without a duplicate-bean clash.
-	gs.Provide(newGatewayServer).
-		Name("gatewayServer").
+	gs.Provide(newGatewayServer, gs.IndexArg(0, gs.ContextArg())).
+		Name("gateway.server").
 		As[gs.Server]().
 		Condition(gs.OnProperty("spring.gateway.server.addr"))
 

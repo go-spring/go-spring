@@ -160,9 +160,6 @@ type etcdBackend struct {
 // ctx is the application's context: the entry's logs, its startup probe and
 // the lifetime context of its watch loops all derive from it.
 func newEtcdBackend(ctx context.Context, c EtcdConfig, name string, discFactory discovery.ObserverFactory, regFactory registration.ObserverFactory) (*etcdBackend, error) {
-	if len(c.Endpoints) == 0 {
-		return nil, errutil.Explain(nil, "discovery-etcd: endpoints is required")
-	}
 	cli, err := StarterEtcd.New(c.Settings)
 	if err != nil {
 		log.Error(ctx, starterTag, err, "create etcd client failed", log.Strings("endpoints", c.Endpoints))

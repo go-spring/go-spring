@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-package gormresilience
+package resilience
 
 import (
 	"context"
@@ -26,7 +26,7 @@ import (
 	"go-spring.org/cloud/governance/capability/matcher"
 	"go-spring.org/cloud/governance/capability/ratelimit"
 	"go-spring.org/cloud/governance/dataplane/outbound/chain"
-	"go-spring.org/cloud/governance/dataplane/outbound/resilience"
+	govresilience "go-spring.org/cloud/governance/dataplane/outbound/resilience"
 	"go-spring.org/stdlib/testing/assert"
 	"gorm.io/gorm"
 	"gorm.io/gorm/callbacks"
@@ -40,45 +40,45 @@ func newExec(t *testing.T, p any) chain.Executor {
 	if err != nil {
 		t.Fatal(err)
 	}
-	m, err := resilience.NewManager(fact)
+	m, err := govresilience.NewManager(fact)
 	if err != nil {
 		t.Fatal(err)
 	}
 	switch v := p.(type) {
 	case nil:
-	case resilience.TimeoutRetry:
-		assert.Error(t, m.ApplyTimeoutRetry(resilience.TimeoutRetrySettings{Services: []resilience.TimeoutRetryService{{
+	case govresilience.TimeoutRetry:
+		assert.Error(t, m.ApplyTimeoutRetry(govresilience.TimeoutRetrySettings{Services: []govresilience.TimeoutRetryService{{
 			Service: "svc",
-			Rules: []resilience.TimeoutRetryRule{{
+			Rules: []govresilience.TimeoutRetryRule{{
 				ActionMatch:  matcher.ActionMatch{Exact: matcher.ServiceScopeAction},
 				TimeoutRetry: v,
 			}},
 		}}})).Nil()
-	case resilience.BreakerPolicy:
-		assert.Error(t, m.ApplyBreaker(resilience.BreakerSettings{Services: []resilience.BreakerService{{
+	case govresilience.BreakerPolicy:
+		assert.Error(t, m.ApplyBreaker(govresilience.BreakerSettings{Services: []govresilience.BreakerService{{
 			Service: "svc",
-			Rules: []resilience.BreakerRule{{
+			Rules: []govresilience.BreakerRule{{
 				ActionMatch:   matcher.ActionMatch{Exact: matcher.ServiceScopeAction},
 				BreakerPolicy: v,
 			}},
 		}}})).Nil()
 	case ratelimit.Policy:
-		assert.Error(t, m.ApplyRateLimit(resilience.RateLimitSettings{Services: []resilience.RateLimitService{{
+		assert.Error(t, m.ApplyRateLimit(govresilience.RateLimitSettings{Services: []govresilience.RateLimitService{{
 			Service: "svc",
-			Rules: []resilience.RateLimitRule{{
+			Rules: []govresilience.RateLimitRule{{
 				ActionMatch: matcher.ActionMatch{Exact: matcher.ServiceScopeAction},
 				Policy:      v,
 			}},
 		}}})).Nil()
 	}
-	return m.Wrap("svc", nil, resilience.TimeoutRetry{})
+	return m.Wrap("svc", nil, govresilience.TimeoutRetry{})
 }
 
 // TestRunGuardRecordNotFoundNeverTripsBreaker is the gorm-specific nuance:
 // gorm.ErrRecordNotFound is a normal outcome, not a failure, so no amount of
 // misses may open the circuit.
 func TestRunGuardRecordNotFoundNeverTripsBreaker(t *testing.T) {
-	exec := newExec(t, resilience.BreakerPolicy{ErrorThreshold: 2})
+	exec := newExec(t, govresilience.BreakerPolicy{ErrorThreshold: 2})
 	defer func() { _ = exec.Close() }()
 
 	for range 10 {
@@ -111,7 +111,7 @@ func (f fakeTranslator) Translate(err error) error {
 // outcome — while the caller still receives the driver's own error.
 func TestRunGuardConstraintNeverTripsBreaker(t *testing.T) {
 	dupKey := errors.New("Error 1062: Duplicate entry")
-	exec := newExec(t, resilience.BreakerPolicy{ErrorThreshold: 1, OpenDuration: time.Hour})
+	exec := newExec(t, govresilience.BreakerPolicy{ErrorThreshold: 1, OpenDuration: time.Hour})
 	defer func() { _ = exec.Close() }()
 	translator := fakeTranslator{driverErr: dupKey, verdict: gorm.ErrDuplicatedKey}
 
@@ -132,7 +132,7 @@ func TestRunGuardConstraintNeverTripsBreaker(t *testing.T) {
 // statement gorm never sent — are no evidence against the database, while the
 // caller still receives the error.
 func TestRunGuardLocalVerdictNeverTripsBreaker(t *testing.T) {
-	exec := newExec(t, resilience.BreakerPolicy{ErrorThreshold: 1, OpenDuration: time.Hour})
+	exec := newExec(t, govresilience.BreakerPolicy{ErrorThreshold: 1, OpenDuration: time.Hour})
 	defer func() { _ = exec.Close() }()
 
 	call := func() error {
@@ -174,7 +174,7 @@ func TestIsConstraintVerdict(t *testing.T) {
 // TestRunGuardRealErrorsTripBreaker confirms genuine failures open the circuit
 // and the rejection is surfaced to the caller.
 func TestRunGuardRealErrorsTripBreaker(t *testing.T) {
-	exec := newExec(t, resilience.BreakerPolicy{ErrorThreshold: 2})
+	exec := newExec(t, govresilience.BreakerPolicy{ErrorThreshold: 2})
 	defer func() { _ = exec.Close() }()
 
 	boom := errors.New("connection reset")
@@ -255,7 +255,7 @@ func newFailingDB(t *testing.T, opts ...Option) (*gorm.DB, *failingPool) {
 	pool := &failingPool{}
 	db, err := gorm.Open(failingDialector{pool}, &gorm.Config{DryRun: false, DisableAutomaticPing: true})
 	assert.Error(t, err).Nil("gorm open")
-	exec := newExec(t, resilience.TimeoutRetry{Retry: resilience.Retry{MaxRetries: 2}})
+	exec := newExec(t, govresilience.TimeoutRetry{Retry: govresilience.Retry{MaxRetries: 2}})
 	t.Cleanup(func() { _ = exec.Close() })
 	opFor := func(*gorm.DB, string) chain.Operation { return chain.Operation{Service: "svc"} }
 	assert.Error(t, ApplyCallbacks(db, exec, "svc", opFor, opts...)).Nil("apply callbacks")
@@ -300,7 +300,7 @@ func TestApplyCallbacksRowContextSurvivesReturn(t *testing.T) {
 	pool := &rowCapturePool{onQueryRow: func(ctx context.Context) { seenCtx = ctx }}
 	db, err := gorm.Open(failingDialector{pool}, &gorm.Config{DryRun: false, DisableAutomaticPing: true})
 	assert.Error(t, err).Nil("gorm open")
-	exec := newExec(t, resilience.TimeoutRetry{Timeout: time.Second})
+	exec := newExec(t, govresilience.TimeoutRetry{Timeout: time.Second})
 	t.Cleanup(func() { _ = exec.Close() })
 	opFor := func(*gorm.DB, string) chain.Operation { return chain.Operation{Service: "svc"} }
 	assert.Error(t, ApplyCallbacks(db, exec, "svc", opFor)).Nil("apply callbacks")

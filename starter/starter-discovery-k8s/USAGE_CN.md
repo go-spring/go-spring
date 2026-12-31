@@ -119,8 +119,9 @@ DNS，集群外解析会以 lookup 错误失败（examples/basic/ 把它当警�
    `conf.BindByBackend`，只留下 `backend` 为 `k8s` 的条目，一条目提供一个命名 bean——`<name>`——并挂
    `Destroy(destroyBackendBean)`（`starter.go:46-65`）。声明发生在任一 client starter 的 bean 构造函数之前，所以客户端可以在
    自己的配置里直接引用 `<name>`，不必与声明赛跑。
-2. **构造推迟到注入时**（`newBackendBean`，`starter.go:82-91`）：只有被引用时才构建后端。因此非法
-   mode 或连不上的 API server 会在第一次注入时报错，而不是在启动时序里。
+2. **构造推迟到注入时**（`newBackendBean`，`starter.go:82-91`）：只有被引用时才构建后端。因此连不上的
+   API server 会在第一次注入时报错，而不是在启动时序里。配置规则（`Config.Validate`：dns 模式要有
+   `port-name` 或 `port`）更早，在条目绑定时报错。
 3. `spring.discovery` 下的一个名字就是一个条目，不论 `backend` 是什么，因此两个条目永远不会得到同一个 bean 名；bean 名重复仍由容器拒绝，绝不静默遮蔽。
 4. 关闭时调 bean 析构函数，仅对实现 `io.Closer` 的后端调 `Close`（`starter.go:96-101`）：dns 后端
    无资源，informer 后端停掉其 watch。

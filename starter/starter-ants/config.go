@@ -44,7 +44,7 @@ type Config struct {
 
 	// ExpiryDuration is how long an idle worker may live before the periodic
 	// purger reclaims it. Ignored when DisablePurge is true.
-	ExpiryDuration time.Duration `value:"${expiry-duration:=1s}"`
+	ExpiryDuration time.Duration `value:"${expiry-duration:=1s}" expr:"int($) >= 0"`
 
 	// PreAlloc pre-allocates memory for the worker queue when true, trading
 	// startup cost for lower allocation churn under load. Requires Size > 0.
@@ -64,12 +64,8 @@ type Config struct {
 }
 
 // Validate checks invariants that single-field expr tags cannot express
-// (time.Duration bounds and cross-field rules). It is invoked automatically by
-// conf.Bind during startup.
+// (cross-field rules). It is invoked automatically by conf.Bind during startup.
 func (c Config) Validate() error {
-	if c.ExpiryDuration < 0 {
-		return errutil.Explain(nil, "ants: expiry-duration must be >= 0, got %s", c.ExpiryDuration)
-	}
 	if c.PreAlloc && c.Size <= 0 {
 		return errutil.Explain(nil, "ants: pre-alloc requires size > 0, got %d", c.Size)
 	}

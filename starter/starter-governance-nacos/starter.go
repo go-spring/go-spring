@@ -63,7 +63,6 @@ import (
 	StarterNacos "go-spring.org/starter-nacos"
 	"go-spring.org/stdlib/errutil"
 	"go-spring.org/stdlib/flatten"
-	"go-spring.org/stdlib/randutil"
 )
 
 // The centers that consume what these sources feed: gs registers beans in
@@ -318,14 +317,12 @@ func (s *NacosSource[T]) Close() error {
 
 // apply parses one delivered document and, when the rules actually changed,
 // pushes it. The caller drops byte-equal re-deliveries; bad values push
-// nothing. The listener ctx already carries the group/dataId fields; the
-// error line adds a trace_id of its own, while the pushed snapshot keeps the
-// listener ctx as is.
+// nothing. The listener ctx already carries the group/dataId fields, and the
+// pushed snapshot keeps that ctx.
 func (s *NacosSource[T]) apply(ctx context.Context, data string) {
 	cfg, err := source.Parse[T](s.dataID, []byte(data), s.format)
 	if err != nil {
-		log.Error(ctx, starterTag, err, "governance nacos source published an invalid document (keeping last good config)",
-			log.String("trace_id", randutil.Hex(16)))
+		log.Error(ctx, starterTag, err, "governance nacos source published an invalid document (keeping last good config)")
 		return
 	}
 	s.doc = data

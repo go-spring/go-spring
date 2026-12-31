@@ -155,7 +155,7 @@ import starter-tdengine
               → one Config per <name> entry
               ├─ Provide(newClient, IndexArg(1, ValueArg(c)),
               │         IndexArg(2, TagArg(c.Driver))).Name(<name>)
-              │       .Destroy((*Client).Destroy).Caller(1)
+              │       .Destroy((*Client).Close).Caller(1)
               └─ Provide health.Indicator named "tdengine:<name>", exported as
                   health.Indicator (registered unless the instance sets health=false)
 
@@ -184,7 +184,7 @@ gs.Run()
   │       by 10s, run AFTER assembly; on error the half-built client is Destroyed and
   │       the boot fails
   ├─ readiness: indicator runs HealthCheck (a db.PingContext) per instance
-  └─ SIGTERM → PreStop (pool observer): unregister pool metrics; Destroy: exec.Close → db.Close
+  └─ SIGTERM → PreStop (pool observer): unregister pool metrics; Close: exec.Close → db.Close
 ```
 
 A wrong DSN, wrong credentials, or a server older than the driver's minimum fails the boot —
@@ -293,7 +293,7 @@ starter-Pool rule). Complete list, verified against `grep -rhoE 'value:"[^"]+"'`
 |-----|------|---------|-------------------------|------------------------------|
 | `driver` | string | `` | Names the `Driver` bean that assembles the client. Empty inherits `spring.tdengine.default-driver`; when that is empty too, the single `Driver` bean in the container — fine while the bundled `DefaultDriver` is the only one; once the application registers its own `Driver`, an empty key is an ambiguity error, so name the bean to use. | Typo → boot error. |
 | `spring.tdengine.default-driver` | string | `` | Family-level key beside the entries (an instance cannot be named `default-driver`): the Driver bean every entry with an empty `driver` is built through. Set it once in the organization's baseline instead of on every entry; an entry's own `driver` overrides. | Typo → the first entry that inherits it fails at boot. A map under this key → boot error. |
-| `dsn` | string | — | **required** (expr `$ != ''` [config.go:41]). Driver's unified DSN `[user[:password]@]ws(host:port)/[dbname][?params]`. Also the source of the resilience service label (§2.3) and of boot error messages. TLS is expressed here (`wss(...)`, cert params) — there is no `tls.*` block. | Empty → boot error at bind. Wrong addr/credentials → error on first use (or the fail-fast ping error "failed to reach tdengine at <addr>" when `ping=true`). |
+| `dsn` | string | — | **required** (expr `$ != ''` [config.go:41]). Driver's unified DSN `[user[:password]@]ws(host:port)/[dbname][?params]`. Also the source of the resilience service label (§2.3) and of boot error messages. TLS is expressed here as the `wss(...)` scheme plus the DSN parameter `skipVerify=true`; the driver (`ws/unified/dsn.go`) has no certificate parameters, so there is no `tls.*` block. | Empty → boot error at bind. Wrong addr/credentials → error on first use (or the fail-fast ping error "failed to reach tdengine at <addr>" when `ping=true`). |
 | `pool.max-active` | int | 10 | `db.SetMaxOpenConns` on the embedded pool (0 = unlimited). The shared `connpool.Settings` block, translated onto database/sql. | Too low → statements queue waiting for a free conn. |
 | `pool.max-idle` | int | 5 | `db.SetMaxIdleConns`. ⚠ Should be ≤ max-active (database/sql silently caps it, but a value above is a config smell). | Larger than open conns → clamped, idle churn. |
 | `pool.max-lifetime` | duration | 2m | `db.SetConnMaxLifetime`: a connection's total age. The family's default; there is no discovery to follow here, so a longer value is safe. | — |

@@ -87,6 +87,15 @@ res, err := s.ES.Search(s.ES.Search.WithIndex("index"), s.ES.Search.WithBody(que
   局限：这是**启动时的一次性解析**——节点列表在客户端生命周期内固定。ES 集群地址通常是稳定的 VIP，
   因此一般足够；若不满足，请留空 `service-name` 并直接配置 `addresses`。
 
+* **连接池** — 每个实例独占自己的连接池，不使用进程级的 `http.DefaultTransport`，通过共享的 `pool` 块配置：
+
+  ```properties
+  spring.elasticsearch.docs.pool.max-active=20   # 每节点连接上限；超出的请求排队
+  spring.elasticsearch.docs.pool.max-idle=10     # 每节点 keep-alive 深度；0 不驻留
+  ```
+
+  `pool.max-lifetime` 接受但不生效：net/http 按连接空闲多久（90s）退役，不看总年龄。
+
 ## 设计说明
 
 * **在启动期失败，而不是首次使用时。** 构造时跑一次 `Info` 探针，坏地址、坏证书或坏凭据都会在启动期

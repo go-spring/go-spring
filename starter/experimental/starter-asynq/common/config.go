@@ -18,6 +18,16 @@
 // property name: the outbound (client) and inbound (server) sides never share
 // a bean, but they connect to Redis over these same keys.
 
+// Package common holds what the Asynq client and server starters share: the
+// Redis connection block both directions embed and the helpers that turn it
+// into a connection. It declares no init() and registers no bean, so importing
+// it alone is inert.
+//
+// [ConnConfig] binds the keys addr, username, password, db and tls under an
+// instance's prefix. [RedisConnOpt] turns it into an asynq.RedisConnOpt,
+// enabling TLS only when requested, and [Ping] sends Redis's own PING through a
+// fresh client built from those options, which is the probe behind both
+// starters' health indicators. The Driver seam stays with each direction.
 package common
 
 import "go-spring.org/cloud/security"

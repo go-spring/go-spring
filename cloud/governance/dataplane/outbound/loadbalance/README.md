@@ -323,7 +323,7 @@ and by the governance translation rather than implied by an empty name. The
 channel.
 
 Covered clients: every discovery-mode `loadbalance.Pool` consumer —
-`httpx`/`gateway`, all four gorm dialects, `redigo`, `mongodb`,
+`http-client`/`gateway`, all four gorm dialects, `redigo`, `mongodb`,
 `grpc`.
 
 > Self-check: **does this client pick an endpoint again on every request /

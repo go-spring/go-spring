@@ -24,6 +24,8 @@
 package prometheus
 
 import (
+	"context"
+
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 	"go-spring.org/starter-otel/metric"
@@ -42,7 +44,7 @@ func Register() {
 // The otelprom exporter is itself a Reader; the handler renders the dedicated
 // registry. The starter serves that handler through the actuator and, when
 // metrics.port>0, through a dedicated scrape server bean.
-func newPrometheus(_ metric.MetricsConfig) (sdkmetric.Reader, *metric.PromServe, error) {
+func newPrometheus(_ context.Context, _ metric.MetricsConfig) (sdkmetric.Reader, *metric.PromServe, error) {
 	reg := prometheus.NewRegistry()
 	exp, err := otelprom.New(otelprom.WithRegisterer(reg))
 	if err != nil {

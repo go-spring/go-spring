@@ -159,41 +159,22 @@ rate-limit vocabulary is shared today: the `Policy`, local budget,
 policy into them. The circuit breaker is an outbound organ
 (`cloud/governance/capability/circuitbreaker`) with no inbound consumer.
 
-## Migration plan
+## Wiring
 
-1. **Shape** (done): public types, policy shapes, package contract.
-2. **Engine** (done): per-instance state manager, default stages, tests.
-    - `engine.go` — fixed-policy `New`, managed `Manager.GuardFor`, Admit/Done
-    - `ratelimit.go` — policy → shared `cloud/governance/capability/ratelimit` budget
-    - `manager.go` — push registry (no shared state)
-3. **Wiring** (done): `inbound.Runtime.InboundFor` composes `observability`
-   (outer) around `admission` (inner) and injects the inbound fault stage.
-    - What drives admission today is the messaging consumers — kafka, mqtt,
-      nats, pulsar, rabbitmq, rocketmq. Each calls `InboundFor` and wraps every
-      delivery in `Inbound.Run`.
-    - No HTTP or RPC starter wires it. The gin and echo adapters were removed
-      on 2026-12-08, and nothing replaced them for hertz, http-server, grpc,
-      trpc or thrift. A Server bean's `Build` receives the runtime, so an
-      application can wire it itself; for a net/http server that is
-      `ServerPolicy` from starter-http/server, which no example uses yet.
-      Whether the adapter comes back as one shared function is still open.
-    - dubbo is the documented exception: it keeps its own URL-param governance
-      model and fires its own inbound fault shell, with no admission and therefore no
-      second injection path.
-    - Adapters map `inbound.Refusal.Verdict()` instead of
-      `resilience.Rejection`.
-4. **Deletion** (done): the server half of `resilience` is gone
-   (`Manager` / `ServerEngine` / `ServerPolicy` / `ServerSettings` /
-   `Rejection` / `Driver.NewServerExecutor`). `resilience` is outbound-only.
-   sentinel and luohua contribute outbound behavior only; their inbound
-   implementations were retired.
-5. **Inbound circuit breaking removed** (2026-10-24): the per-instance breaker
-   stage, its policy fields (`ErrorThreshold`, `BreakerStrategy`,
-   `ErrorRateThreshold`, `MinRequests`, `BreakerWindow`,
-   `SlowCallDurationThreshold`, `SlowCallRateThreshold`, `HalfOpenRequests`,
-   `HalfOpenTimeout`, `OpenDuration`, `DegradeOnOpen`), verdicts
-   (`VerdictCircuitOpen`, `VerdictDegraded`), `Outcome` classification,
-   breaker metrics and `errHTTP5xx`-to-breaker feedback were all deleted.
+`inbound.Runtime.InboundFor` composes `observability` (outer) around `admission`
+(inner) and injects the inbound fault stage.
+
+- The messaging consumers drive admission today: kafka, mqtt, nats, pulsar,
+  rabbitmq and rocketmq. Each calls `InboundFor` and wraps every delivery in
+  `Inbound.Run`.
+- No HTTP or RPC starter wires it. A Server bean's `Build` receives the
+  runtime, so an application can wire it itself. For a net/http server that is
+  `ServerPolicy` from starter-http/server, which no example uses yet. Whether
+  the adapter comes back as one shared function is still open.
+- dubbo is the documented exception: it keeps its own URL-param governance
+  model and fires its own inbound fault shell, with no admission and therefore
+  no second injection path.
+- Adapters map `inbound.Refusal.Verdict()`.
 
 ## Open items
 

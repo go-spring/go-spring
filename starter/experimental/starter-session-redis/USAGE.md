@@ -142,10 +142,10 @@ import starter-redigo + starter-session-redis
 gs.Run()
   ├─ config bind: ${spring.session.<name>} → Config (value tags)
   ├─ newStore: no dialing — the *gredis.Client bean is injected ready-made.
-  │    Store embeds session.FromByteStore(&redisByteStore{client, prefix}):
+  │    store embeds session.FromByteStore(&redisByteStore{client, prefix}):
   │    all session (de)serialization stays in the stdlib abstraction; the
-  │    concrete type is only a named, exportable wrapper (gs beans cannot
-  │    return unexported interface impls).
+  │    concrete type is only a named wrapper, unexported — applications
+  │    inject the session.SessionStore it is exported as.
   ├─ bean wiring: consumers' autowire:"<name>" resolved
   └─ on SIGTERM: nothing to release — no destroy hook; sessions persist in
                  Redis and expire via key TTL. The redis client's Close belongs
@@ -244,7 +244,7 @@ layout/TTL, id rotation and idle expiry, then exits non-zero on any mismatch.
 go test ./...               # wiring/contract only; no Redis required
 ```
 
-Unit tests cover config binding, bean registration and the `Store`'s
+Unit tests cover config binding, bean registration and the store's
 `session.SessionStore` lift. They deliberately do not attempt real Redis
 behavior; that is what `examples/basic/check.sh` is for.
 

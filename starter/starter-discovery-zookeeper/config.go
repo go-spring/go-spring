@@ -16,7 +16,11 @@
 
 package StarterDiscoveryZookeeper
 
-import "time"
+import (
+	"time"
+
+	"go-spring.org/cloud/security"
+)
 
 // ZookeeperConfig binds the ZooKeeper ensemble connection under
 // ${spring.discovery}.
@@ -61,4 +65,12 @@ type ZookeeperConfig struct {
 	// for this entry (readiness/startup probes via starter-actuator). On by
 	// default; set false to keep it out of the aggregated health report.
 	Health bool `value:"${health:=true}"`
+
+	// TLS configures the certificate surface of the session to the ensemble:
+	// a CA bundle (tls.ca-file) for a privately signed server, a client pair
+	// (tls.cert-file / tls.key-file) when the ensemble requires client
+	// certificates, the expected peer name (tls.server-name) and an insecure
+	// escape hatch. Off by default, so the entries keep ZooKeeper's plain TCP
+	// transport.
+	TLS security.TLSConfig `value:"${tls}"`
 }

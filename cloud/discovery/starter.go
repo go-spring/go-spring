@@ -37,9 +37,10 @@ func init() {
 	// other authority.
 	gs.Provide(func(backends map[string]Discovery) *Manager {
 		return NewManager(backends)
-	}, gs.TagArg("?"))
+	}, gs.TagArg("?")).Name("discovery.manager")
 
 	// The package's default ObserverFactory bean: an application that
 	// contributes its own factory takes precedence.
-	gs.Provide(NewOTelObserverFactory).Condition(gs.OnMissingBean[ObserverFactory]())
+	gs.Provide(NewOTelObserverFactory).Name("discovery.observerFactory").
+		Condition(gs.OnMissingBean[ObserverFactory]())
 }

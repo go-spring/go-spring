@@ -36,8 +36,8 @@ import (
 	"go-spring.org/cloud/smoke"
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
+	StarterEtcd "go-spring.org/starter-etcd"
 	_ "go-spring.org/starter-governance-etcd"
-	clientv3 "go.etcd.io/etcd/client/v3"
 )
 
 const (
@@ -164,7 +164,7 @@ func runTest(ctx context.Context, ts *struct {
 
 // publish writes the rules document to the watched etcd key.
 func publish(ctx context.Context, doc string) error {
-	cli, err := clientv3.New(clientv3.Config{
+	cli, err := StarterEtcd.New(StarterEtcd.Settings{
 		Endpoints:   []string{etcdAddr},
 		DialTimeout: 5 * time.Second,
 	})
@@ -174,6 +174,6 @@ func publish(ctx context.Context, doc string) error {
 	defer func() { _ = cli.Close() }()
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
-	_, err = cli.Put(ctx, etcdKey, doc)
+	_, err = cli.Put(ctx, etcdKey, doc, 0)
 	return err
 }

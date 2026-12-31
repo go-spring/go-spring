@@ -191,7 +191,7 @@ gs.Run()
   │      "gorm:sqlserver" + service-name/host）→ *DB bean，名为 <entry>
   ├─ ping 时启动探测：gormcore.HealthCheck（受 ping-timeout 约束）
   ├─ 运行；每个治理轮路由到被选中端点自己的池
-  └─ SIGTERM → DB.Destroy(): executor → closers → 关闭所有端点池
+  └─ SIGTERM → DB.Close(): executor → closers → 关闭所有端点池
 ```
 
 ### 2.2 Discovery 寻址 —— 每端点一个池

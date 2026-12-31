@@ -118,6 +118,7 @@ tok, _ := s.Login.Exchange(ctx, auth, code)  // the caller stores it per user
 | `redirect-uri` | — | The authorization_code callback URL |
 | `login-path` | — | Non-empty enables the login flow: this path starts it, the path of `redirect-uri` is the callback |
 | `default-target-url` | `/` | Where to land after sign-in when no return URL was given |
+| `tls.*` | off | Certificate settings for the business calls the client's `HTTPClient()` sends (`ca-file`, `server-name`, `insecure-skip-verify`); the provider's endpoints use the provider's `tls.*` |
 | `token-params.<k>` | — | Extra parameters on every token request (Auth0 `audience`, Azure `resource`) |
 | `timeout` / `connect-timeout` / `retry.*` | — | Static timeout/retry baseline for business calls; pushed governance rules win |
 

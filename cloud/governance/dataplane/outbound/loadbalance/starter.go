@@ -43,16 +43,16 @@ import (
 // it. gs destroys beans in reverse construction order, and chains are built
 // after the manager, so they are already gone by the time Close runs.
 func init() {
-	gs.Provide(NewBuiltinProvider)
-	gs.Provide(NewFactory)
+	gs.Provide(NewBuiltinProvider).Name("loadbalance.provider")
+	gs.Provide(NewFactory).Name("loadbalance.factory")
 	// The OTel-backed [Observer] is the process default; an application that
 	// contributes its own Observer bean takes precedence (OnMissingBean), so the
 	// layer's observability can be adapted without touching the manager.
-	gs.Provide(NewOTelObserver).Condition(gs.OnMissingBean[Observer]())
+	gs.Provide(NewOTelObserver).Name("loadbalance.observer").Condition(gs.OnMissingBean[Observer]())
 	// The manager's static configuration is bound once, under its own prefix —
 	// never from the pushed selection document. The selection root consumes
 	// spring.governance.client.loadbalance; these are operational switches.
 	gs.Provide(NewManager,
 		gs.IndexArg(2, gs.TagArg("${spring.governance.loadbalance}")),
-	).Destroy((*Manager).Close)
+	).Name("loadbalance.manager").Destroy((*Manager).Close)
 }

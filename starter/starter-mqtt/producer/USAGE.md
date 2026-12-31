@@ -18,10 +18,10 @@ bean. Each instance also registers a readiness/startup health indicator (named
 import _ "go-spring.org/starter-mqtt/producer"
   └─ gs.Module(OnProperty("spring.messaging.publisher")) fires
         └─ conf.BindByBackend("${spring.messaging.publisher}", "mqtt")
-              └─ Provide(newPublisher, IndexArg name/config/driver).Name(name)
+              └─ Provide(NewPublisher, IndexArg name/config/driver).Name(name)
                    .Destroy((*Publisher).Close).As[messaging.Publisher]()
 
-newPublisher
+NewPublisher
   1. bundled DefaultDriver bean, registered unconditionally — the entry's `driver` key selects it or a company bean by name
   2. d.CreatePublisher → common.Dial: broker URL, MQTT 5 options (client id,
      credentials, clean start, keep-alive, connect timeout, TLS), lifecycle

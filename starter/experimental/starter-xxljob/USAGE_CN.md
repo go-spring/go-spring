@@ -91,6 +91,10 @@ spring.xxljob.a.registry-interval=5s
 spring.xxljob.a.log-dir=./logs
 # 仅当 admin 设置了 token 时配置（发送 XXL-JOB-ACCESS-TOKEN 头）。
 # spring.xxljob.a.access-token=...
+# 共享 tls 块（默认关闭），用于走 HTTPS 且用私有证书的 admin；
+# 此时 admin-addresses 写 https:// 地址：
+# spring.xxljob.a.tls.enabled=true
+# spring.xxljob.a.tls.ca-file=/etc/certs/internal-ca.pem
 ```
 
 **验证**（与 `examples/basic/check.sh` 同构）：
@@ -134,7 +138,7 @@ gs.Run()
   │   │   registryOnce() 向每个 admin 的 /api/registry POST
   │   │   {"registryGroup":"EXECUTOR","registryKey":app-name,
   │   │   "registryValue":"http://<ip>:<port>/"}；POST 失败记录日志
-  │   ├─ sig.TriggerAndWait() → 就绪
+  │   ├─ <-sig.TriggerAndWait() → 等就绪屏障
   │   └─ srv.Serve 直到 Stop 关闭 server
   └─ SIGTERM 时：Stop → 停注册循环 → 5s 超时内摘除 admin 注册
        → 取消运行中的任务 → http.Server.Shutdown(ctx)（排空回调）
@@ -145,7 +149,8 @@ gs.Run()
 - **端口必填、无默认**："an executor server must be reachable by the admin to receive
   trigger callbacks, so the port is an explicit operator decision"（config.go:37-41）。
 - **协议手写、无 SDK**："It speaks the xxl-job executor protocol to an admin ... over
-  plain HTTP, hand-rolled (no third-party SDK)"（config.go:25-27）。
+  HTTP, hand-rolled with no third-party SDK; the `tls` block upgrades the admin
+  calls to HTTPS"（config.go:25-28）。
 - **任务跑独立 goroutine、ctx 可取消**："`/kill` can interrupt a long task; a panic in a
   task is recovered through the shared goutil panic chain"（executor.go:17-21；执行路径用
   `goutil.SafeRun` 包裹，executor.go:167-169）。
@@ -189,6 +194,11 @@ gs.Run()
 | `registry-interval` | duration | 10s | 重注册/心跳周期。⚠ 须明显小于 admin 的注册过期（原版 xxl-job 默认 90s），否则 executor 掉线抖动。 | 过大 → admin 视角 executor 周期性离线；触发被路由到别处。 |
 | `log-dir` | string | `./logs` | `/log` 以 `<logId>.log` 服务该目录；目录缺失时 starter 会创建。⚠ 职责分工：starter 只负责**读**这一侧——写 `<log-dir>/<logId>.log` 由你的 TaskFunc 负责。 | admin 控制台日志为空。 |
 | `health` | bool | true | 为该实例贡献名为 `xxljob:<name>` 的 `health.Indicator`（经 starter-actuator 的就绪探测）。置 false 可让它不出现在聚合健康报告里。 | false → 该实例探针缺失；就绪状态不再反映它。 |
+| `tls.enabled` | bool | false | 为所有 executor→admin 调用（注册、心跳、回调、注销）打开共享 `tls` 块。关闭（或不配）时走 executor 自己克隆的 Go 默认 transport。`admin-addresses` 自带 scheme：`http://` 条目不受该块影响。 | 对 `http://` admin 打开 → 无效果；对 `https://` admin 打开但材料不可用 → 每次 admin 调用失败（`xxljob: POST ... failed`）。 |
+| `tls.cert-file` / `tls.key-file` | string | — | admin 要求客户端证书时，executor 出示的 PEM 密钥对。要么都配，要么都不配。 | 只配其一 → 构造报错 `xxljob: build tls`。文件不可读 → 同上。 |
+| `tls.ca-file` | string | — | 校验 admin 证书的根 CA PEM 包；为空用主机默认根证书集。 | `https://` admin 用私有证书又没配 `ca-file` → 注册永远不成功（每个周期告警一次）。 |
+| `tls.server-name` | string | — | `admin-addresses` 以 IP 或内部标签拨号时，用来核对 admin 证书的名字。 | 名字不对 → 每次 admin 调用握手失败。 |
+| `tls.insecure-skip-verify` | bool | false | 跳过 admin 证书校验。仅限本地测试。 | ⚠ 生产环境等于敞开中间人攻击。 |
 
 ---
 
@@ -253,7 +263,7 @@ executor 记录日志而不是静默丢弃；注册请求在下一个周期重�
 
 | 指标 | 数值 |
 |------|------|
-| 配置 key 总数 | 7 |
+| 配置 key 总数 | 13（7 + 共享 `tls.*` 的 6 个） |
 | 其中必填 | 3（app-name、admin-addresses、port） |
 | quickstart 前置外部依赖数 | 1（xxl-job admin；examples/basic/ 用 mock） |
 | 注意/坑条数 | 4 |

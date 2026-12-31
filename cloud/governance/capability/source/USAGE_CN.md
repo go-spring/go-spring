@@ -412,12 +412,12 @@ cd example && go run . -manual
 sed -i '' 's/timeout: 100ms/timeout: 77ms/' conf/governance.yaml   # ~1s 内生效
 ```
 
-负向演练 —— 坏编辑保留上一份好配置（看日志 tag `governance`）：
+负向演练 —— 坏编辑保留上一份好配置（看默认日志 tag `_app_def`）：
 
 ```bash
 echo "spring.governance: {client: {default: {timeout: 1s}}}" > conf/governance.yaml  # 截断：仍带 spring.governance key
 printf '' > conf/governance.yaml                              # 空：无 spring.governance.* key → reload 错误
-# log: governance file source: reload conf/governance.yaml failed (keeping last good config): ...
+# log: file source: reload failed (keeping last good config): ...
 ```
 
 关治理的正确姿势是发布一份什么都不配的文档——空的 `client`/`server`、无规则——但仍要带一个 `spring.governance.*` key（如 `spring.governance.client.resilience.timeout=1s`）；绝不是清空文件。
@@ -492,7 +492,7 @@ source；中心从不合并——整体替换；换 source 即重启。
 | 症状 | 可能原因 | 处置 |
 |------|----------|------|
 | 全配了却没治理 | 没有规则匹配调用的 label | 给该服务配一条匹配规则——没有总开关。 |
-| 改了规则文件 policy 不动 | 路径错；或目录监听漏掉的罕见 symlink 场景 | 核对启动时 arm 的路径；看日志 tag `governance` 有没有 `reload ... failed`。 |
+| 改了规则文件 policy 不动 | 路径错；或目录监听漏掉的罕见 symlink 场景 | 核对启动时 arm 的路径；看默认日志 tag `_app_def` 有没有 `reload ... failed`。 |
 | 日志出现 `reload ... failed (keeping last good config)` | 文档被截断/清空（无 `spring.governance.*` key）或语法错 | 修文档；"关"是一份什么都不配、但仍带 `spring.governance.*` key 的文档，不是空文件。 |
 | 启动报错 `governance source: ... contains no spring.governance.* keys` | 首次加载到空文档 | 同上，发生在构造期——刻意设计。 |
 | 自定义 Source bean 被静默忽略 | 少了 `.As[source.Source[governance.Config]]()` | 补上 .As[T]()——没有它 bean 对接口注入不可见。 |

@@ -16,10 +16,10 @@
 import _ "go-spring.org/starter-nats/producer"
   └─ gs.Module(OnProperty("spring.messaging.publisher")) 触发
         └─ conf.BindByBackend("${spring.messaging.publisher}", "nats")
-              └─ Provide(newPublisher, IndexArg name/config/driver).Name(name)
+              └─ Provide(NewPublisher, IndexArg name/config/driver).Name(name)
                    .Destroy((*Publisher).Close).As[messaging.Publisher]()
 
-newPublisher
+NewPublisher
   1. 内置 DefaultDriver bean，无条件注册——条目的 `driver` key 按名选它或公司 bean
   2. d.CreateProducerConn：重连/超时回调、认证、TLS、nats.Connect
   3. ping=true 时执行 common.CheckStartupConnectivity；失败会 drain 连接并让启动失败

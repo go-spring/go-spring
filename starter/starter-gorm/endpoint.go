@@ -94,7 +94,7 @@ type endpointPool struct {
 
 // newEndpointPool builds the router over the seed pool (already open) and the
 // per-address opener. resolver feeds both selection (through picker) and the
-// reclamation sweep; it must not be nil.
+// reclamation sweep.
 func newEndpointPool(service string, seedAddr string, seed *sql.DB,
 	open func(addr string) (*sql.DB, error), picker loadbalance.Picker,
 	resolver discovery.Resolver, pool PoolConfig) *endpointPool {
@@ -174,9 +174,6 @@ func (p *endpointPool) poolFor(addr string) (*sql.DB, error) {
 // pool when the snapshot is unreadable: a registry hiccup must not tear down
 // working pools.
 func (p *endpointPool) sweep(ctx context.Context, keep string) {
-	if p.resolver == nil {
-		return
-	}
 	p.mu.Lock()
 	if p.closed || (!p.lastSweep.IsZero() && time.Since(p.lastSweep) < endpointSweepInterval) {
 		p.mu.Unlock()
@@ -258,14 +255,6 @@ func (p *endpointPool) QueryRowContext(ctx context.Context, query string, args .
 // wrapper that settles the peer exactly once at Commit or Rollback. gorm accepts
 // any [gorm.ConnPool] here, so the settlement rides the commit path.
 func (p *endpointPool) BeginTx(ctx context.Context, opts *sql.TxOptions) (gorm.ConnPool, error) {
-	if p.picker == nil {
-		// No selection configured: the seed endpoint is the only target.
-		tx, err := p.seed.BeginTx(ctx, opts)
-		if err != nil {
-			return nil, err
-		}
-		return &txConn{tx: tx, ctx: ctx}, nil
-	}
 	peer, err := p.picker.Pick(ctx, balancer.PickInfo{}, nil)
 	if err != nil {
 		return nil, err
@@ -289,21 +278,16 @@ func (p *endpointPool) BeginTx(ctx context.Context, opts *sql.TxOptions) (gorm.C
 // open an operation span or spend limiter/budget, only settle the picked peer
 // with the probe's outcome.
 func (p *endpointPool) Ping(ctx context.Context) error {
-	if p.picker != nil {
-		peer, err := p.picker.Pick(ctx, balancer.PickInfo{}, nil)
-		if err == nil {
-			db, derr := p.poolFor(peer.Addr)
-			if derr == nil {
-				derr = db.PingContext(ctx)
-			}
-			peer.Complete(ctx, derr)
-			if derr == nil {
-				return nil
-			}
-			return derr
-		}
+	peer, err := p.picker.Pick(ctx, balancer.PickInfo{}, nil)
+	if err != nil {
+		return p.seed.PingContext(ctx)
 	}
-	return p.seed.PingContext(ctx)
+	db, derr := p.poolFor(peer.Addr)
+	if derr == nil {
+		derr = db.PingContext(ctx)
+	}
+	peer.Complete(ctx, derr)
+	return derr
 }
 
 // Stats aggregates the pools' database/sql counters. MaxOpenConnections reports

@@ -34,7 +34,7 @@ thrift service is the real-world use: it never links the service's stubs.
 `conf/app.properties`:
 
 ```properties
-spring.kitex.addr=127.0.0.1:8895
+spring.kitex.addr=127.0.0.1:8888
 spring.kitex.name=echo-generic
 spring.kitex.compatible-unary-middleware=true
 ```
@@ -46,7 +46,7 @@ cd starter/starter-kitex/examples/generic
 go run . -manual
 ```
 
-The server listens on `:8895` and answers both typed thrift clients and the
+The server listens on `127.0.0.1:8888` and answers both typed thrift clients and the
 generic one.
 
 ## Smoke Test

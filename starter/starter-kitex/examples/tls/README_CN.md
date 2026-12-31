@@ -74,7 +74,7 @@ cd starter/starter-kitex/examples/tls
 go run . -manual
 ```
 
-服务监听 `127.0.0.1:8891`。Kitex 客户端必须使用 gonet 传输层和 TLS dialer，信任 `certs/ca.crt`、
+服务监听 `127.0.0.1:8888`。Kitex 客户端必须使用 gonet 传输层和 TLS dialer，信任 `certs/ca.crt`、
 `ServerName` 为 `localhost`；`certs/` 下有 CA 与服务端证书对。
 
 验证完毕后按 `Ctrl+C` 停止服务。

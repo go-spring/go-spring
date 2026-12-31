@@ -148,7 +148,7 @@ gs.Run()
   ├─ if ping: startup probe: gormcore.HealthCheck (delegates to Ping, bounded
   │                 by ping-timeout) — after assembly
   ├─ run; readiness folds in the gorm:sqlite:<name> PING indicator
-  └─ SIGTERM → DB.Destroy(): executor close → closers (none for sqlite) → pool close
+  └─ SIGTERM → DB.Close(): executor close → closers (none for sqlite) → pool close
 ```
 
 No TLS registration (no transport) and no discovery dialer (the "server" is a file path) —

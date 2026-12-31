@@ -18,22 +18,29 @@ package StarterKratosGRPC
 import (
 	"time"
 
+	"go-spring.org/cloud/security"
+
 	kgrpc "github.com/go-kratos/kratos/v2/transport/grpc"
 )
 
 // Config is one kratos gRPC server instance's listen and transport settings, bound
 // from ${spring.kratos-grpc.<name>}. Addr must be explicitly configured;
 // the server does not start without it. Network empty means kratos' default
-// (tcp); Timeout is the transport's per-request timeout.
+// (tcp); Timeout is the transport's per-request timeout. TLS carries the
+// server pair: cert-file and key-file, and ca-file requires and verifies
+// client certificates.
 type Config struct {
-	Addr    string        `value:"${addr}" expr:"$ != ''"`
-	Name    string        `value:"${name:=kratos-grpc}"`
-	Network string        `value:"${network:=}"`
-	Timeout time.Duration `value:"${timeout:=1s}"`
+	Addr    string             `value:"${addr}" expr:"$ != ''"`
+	Name    string             `value:"${name:=kratos-grpc}"`
+	Network string             `value:"${network:=}"`
+	Timeout time.Duration      `value:"${timeout:=1s}"`
+	TLS     security.TLSConfig `value:"${tls}"`
 }
 
 // ServerOptions maps the bound Config onto kgrpc.ServerOption values for the
-// transport server [NewInstance] builds.
+// transport server [NewInstance] builds. TLS is not among them: [NewInstance]
+// appends kgrpc.TLSConfig from [Config.TLS], so a Server bean that builds its own
+// transport adds that option itself.
 func (c Config) ServerOptions() []kgrpc.ServerOption {
 	opts := []kgrpc.ServerOption{kgrpc.Address(c.Addr)}
 	if c.Network != "" {

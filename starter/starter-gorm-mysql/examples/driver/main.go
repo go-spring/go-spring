@@ -67,7 +67,7 @@ func (corpDriver) CreateClient(ctx context.Context, name string, c StarterGormMy
 		return nil, err
 	}
 	if err := db.Use(tagPlugin{}); err != nil {
-		_ = db.Destroy()
+		_ = db.Close()
 		return nil, err
 	}
 	return db, nil

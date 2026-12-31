@@ -3,7 +3,7 @@
 gorm clients whose MySQL statements participate in Seata **AT** global
 transactions. Each entry under `spring.transaction.seata.datasource` becomes
 one `*gormcore.DB` — the same governed bean `starter-gorm-mysql` produces
-(observe plugin, resilience callbacks, health, `Destroy`) — opened on
+(observe plugin, resilience callbacks, health, `Close`) — opened on
 seata-go's `seata-at-mysql` driver, which captures before-images, writes undo
 logs and registers a branch with the TC on local commit whenever the
 statement's context carries a Seata XID.

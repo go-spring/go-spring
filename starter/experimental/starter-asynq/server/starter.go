@@ -17,6 +17,23 @@
 // starter.go is the inbound starter's entry point: the component declaration
 // and one gs.Server per ${spring.asynq.server.<name>} entry.
 
+// Package StarterAsynqServer registers Asynq workers: one [Server] bean per
+// entry under spring.asynq.server.<name>, exported as gs.Server and built
+// through a [Driver] bean. Blank-importing the package declares the
+// "asynq-server" component, registers the bundled [DefaultDriver] and binds
+// [Config] for every entry.
+//
+// The application registers its handlers with [Server.RegisterHandler] before
+// the container runs the server; [Server.Run] starts the worker and blocks
+// until the context is cancelled, and [Server.Stop] shuts it down, draining
+// in-flight tasks for up to `shutdown-timeout`. Concurrency (`concurrency`,
+// default 10) and the queue priorities (`queues`) come from [Config]; the
+// Redis connection comes from the embedded common.ConnConfig keys (addr,
+// username, password, db, tls). The entry's `driver` key names the [Driver]
+// bean, the family-level `spring.asynq.server.default-driver` supplies its
+// default, and an empty value selects the single Driver bean in the container.
+// With `health` on (the default) each instance also contributes a
+// health.Indicator that sends Redis's own PING.
 package StarterAsynqServer
 
 import (

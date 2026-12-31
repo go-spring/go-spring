@@ -24,7 +24,8 @@ Seata AT 的效果——由资源侧捕获的 before-image 自动派生 undo / r
   个资源在同 XID 下写多次也只 commit / rollback 一次。
 - **`GlobalLock` 接口。** 内建 `MemoryGlobalLock` 覆盖单进程(进程内并发全
   局事务的真写-写隔离);分布式部署换共享后端(redis / db)。传 nil = 关
-  隔离,只有单写场景 / 测试可以这么做。
+  隔离,只有单写场景 / 测试可以这么做。资源 interceptor 的锁从
+  `Coordinator.GlobalLock` 取,拿锁和 coordinator 放锁用的是同一把。
 - **XID 挂 context。** `Begin` 生成 XID,通过 `WithXID` 塞进 ctx。资源
   interceptor 用 `XIDFromContext` 读:"没有" = 不在全局事务里,starter 保
   持透明。

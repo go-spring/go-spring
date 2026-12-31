@@ -47,10 +47,11 @@ import (
 )
 
 const (
-	// watchReArmBase/watchReArmCap pace the watch re-arm after etcd cancels a
-	// watch: 1s doubling up to 1min, matching the registry's self-heal pacing.
-	watchReArmBase = time.Second
-	watchReArmCap  = time.Minute
+	// watchReArmInterval paces the watch re-arm after a watch ends: a fixed
+	// 1s, not a backoff. Nothing tells the loop that etcd is serving again, so
+	// it finds out by trying, and a growing wait would leave it at its cap
+	// just when etcd came back — the retry interval turned recovery latency.
+	watchReArmInterval = time.Second
 
 	// fetchTimeout bounds one snapshot read, derived from the backend's own
 	// lifetime context so a fetch in flight stops when the backend closes.
@@ -152,7 +153,6 @@ func (d *etcdDiscovery) Resolve(ctx context.Context, name string) ([]discovery.E
 // of only ever appearing as a warn line.
 func (d *etcdDiscovery) watchLoop(name string, e *serviceEntry) {
 	prefix := d.servicePrefix(name)
-	backoff := watchReArmBase
 	for d.bgCtx.Err() == nil {
 		wch := d.client.Watch(d.bgCtx, prefix, clientv3.WithPrefix())
 		err := d.drainWatch(name, e, prefix, wch)
@@ -168,14 +168,9 @@ func (d *etcdDiscovery) watchLoop(name string, e *serviceEntry) {
 			log.String("service", name),
 			log.String("operation", "sync"),
 			log.String("status", discovery.StatusOf(err)),
-			log.String("prefix", prefix),
-			log.String("backoff", backoff.String()))
-		if !timeutil.Sleep(d.bgCtx, backoff) {
+			log.String("prefix", prefix))
+		if !timeutil.Sleep(d.bgCtx, watchReArmInterval) {
 			return
-		}
-		backoff *= 2
-		if backoff > watchReArmCap {
-			backoff = watchReArmCap
 		}
 	}
 }

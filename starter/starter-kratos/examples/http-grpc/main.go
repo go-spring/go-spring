@@ -54,7 +54,7 @@ type httpServer struct {
 	g *Greeter
 }
 
-func (d *httpServer) Build(ctx context.Context, _ string, config StarterKratosHTTP.Config, _ *inbound.Runtime) (*StarterKratosHTTP.Instance, error) {
+func (d *httpServer) Build(ctx context.Context, name string, config StarterKratosHTTP.Config, _ *inbound.Runtime) (*StarterKratosHTTP.Instance, error) {
 	s, err := StarterKratosHTTP.NewInstance(config)
 	if err != nil {
 		return nil, err
@@ -80,7 +80,7 @@ type grpcServer struct {
 	g *Greeter
 }
 
-func (d *grpcServer) Build(ctx context.Context, _ string, config StarterKratosGRPC.Config, _ *inbound.Runtime) (*StarterKratosGRPC.Instance, error) {
+func (d *grpcServer) Build(ctx context.Context, name string, config StarterKratosGRPC.Config, _ *inbound.Runtime) (*StarterKratosGRPC.Instance, error) {
 	s, err := StarterKratosGRPC.NewInstance(config)
 	if err != nil {
 		return nil, err

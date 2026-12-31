@@ -53,6 +53,16 @@ Query parameters:
 | `pollMs`    | `5000`         | Polling interval for change detection, in milliseconds             |
 | `token`      | (empty)        | Vault token — **discouraged**, prefer `VAULT_TOKEN` (see below)    |
 
+TLS is the one thing not in the import string: the `spring.config.vault.tls.*` block (the
+shared `tls` block, off by default) covers the connection to Vault with `enabled`,
+`cert-file`, `key-file`, `ca-file`, `server-name` and `insecure-skip-verify`. `enabled=true`
+implies `https`, so a Vault with a private certificate needs only:
+
+```properties
+spring.config.vault.tls.enabled=true
+spring.config.vault.tls.ca-file=/etc/certs/vault-ca.pem
+```
+
 **Two content modes:**
 
 - **Whole-secret (default):** every field of the secret becomes a property.

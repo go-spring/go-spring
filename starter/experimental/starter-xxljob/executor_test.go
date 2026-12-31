@@ -20,14 +20,18 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"encoding/pem"
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	"go-spring.org/cloud/security"
 	"go-spring.org/stdlib/testing/assert"
 )
 
@@ -50,12 +54,9 @@ func newTestExecutor(t *testing.T, adminURL string) (*Executor, *atomic.Value) {
 	if adminURL == "" {
 		adminURL = admin.URL
 	}
-	return &Executor{
-		cfg:      Config{AdminAddresses: []string{adminURL}},
-		registry: map[string]TaskFunc{},
-		running:  map[int64][]*runEntry{},
-		baseCtx:  context.Background(),
-	}, &lastBody
+	e, err := newExecutor(context.Background(), "test", Config{AdminAddresses: []string{adminURL}})
+	assert.Error(t, err).Nil()
+	return e, &lastBody
 }
 
 // TestKillByJobIDNotLogID pins the /kill fix: the running table is keyed by
@@ -169,11 +170,12 @@ func TestPostAdmin(t *testing.T) {
 			w.WriteHeader(http.StatusOK)
 		}))
 		defer admin.Close()
-		e := &Executor{cfg: Config{
+		e, err := newExecutor(nil, "test", Config{
 			AdminAddresses: []string{admin.URL, admin.URL},
 			AccessToken:    "secret",
-		}}
-		err := e.postAdmin(context.Background(), "/api/registry", RegistryParam{
+		})
+		assert.Error(t, err).Nil()
+		err = e.postAdmin(context.Background(), "/api/registry", RegistryParam{
 			RegistryGroup: "EXECUTOR",
 			RegistryKey:   "app",
 		})
@@ -204,8 +206,9 @@ func TestPostAdmin(t *testing.T) {
 		down := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
 		downURL := down.URL
 		down.Close()
-		e := &Executor{cfg: Config{AdminAddresses: []string{downURL, fail.URL, healthy.URL}}}
-		err := e.postAdmin(context.Background(), "/api/callback", []HandleCallbackParam{{LogID: 1}})
+		e, err := newExecutor(nil, "test", Config{AdminAddresses: []string{downURL, fail.URL, healthy.URL}})
+		assert.Error(t, err).Nil()
+		err = e.postAdmin(context.Background(), "/api/callback", []HandleCallbackParam{{LogID: 1}})
 		assert.Error(t, err).Matches("returned 500")
 		assert.Error(t, err).Matches("/api/callback")
 		assert.That(t, failCalls.Load()).Equal(int32(1))
@@ -213,16 +216,76 @@ func TestPostAdmin(t *testing.T) {
 	})
 }
 
+// TestAdminCallIsBounded pins the admin client's timeout: an admin that
+// accepts the connection and never answers fails the call within
+// adminTimeout, instead of hanging the registry loop and with it Stop.
+func TestAdminCallIsBounded(t *testing.T) {
+	// The mock holds every request until the test releases it: a server cannot
+	// see a client give up while the request body is still unread, so the
+	// handler cannot simply wait for its own ctx.
+	release := make(chan struct{})
+	hung := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, _ *http.Request) {
+		<-release
+	}))
+	defer func() {
+		close(release)
+		hung.Close()
+	}()
+	old := adminTimeout
+	adminTimeout = 50 * time.Millisecond
+	t.Cleanup(func() { adminTimeout = old })
+
+	e, err := newExecutor(context.Background(), "test", Config{AdminAddresses: []string{hung.URL}})
+	assert.Error(t, err).Nil()
+	start := time.Now()
+	assert.Error(t, e.registryOnce(context.Background())).NotNil()
+	assert.That(t, time.Since(start) < 2*time.Second).True("an unanswered admin must fail within the timeout")
+}
+
+// TestRegistryHonorsTLS proves the tls block reaches the admin connection: an
+// admin behind a private certificate rejects the registry POST until
+// tls.ca-file names it, and the executor's admin client is built by
+// newExecutor from the block alone.
+func TestRegistryHonorsTLS(t *testing.T) {
+	admin := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer admin.Close()
+	caFile := filepath.Join(t.TempDir(), "ca.pem")
+	ca := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: admin.TLS.Certificates[0].Certificate[0]})
+	assert.Error(t, os.WriteFile(caFile, ca, 0o600)).Nil()
+
+	cfg := Config{AppName: "app", Port: 9999, AdminAddresses: []string{admin.URL}}
+	e, err := newExecutor(nil, "test", cfg)
+	assert.Error(t, err).Nil()
+	// TLS off: the executor still owns its pool, a clone of the default
+	// transport rather than the process-global one.
+	assert.That(t, e.admin.Transport).NotNil()
+	assert.That(t, e.admin.Transport == http.DefaultTransport).False()
+	assert.That(t, e.registryOnce(context.Background()) != nil).True()
+
+	cfg.TLS = security.TLSConfig{Enabled: true, CAFile: caFile}
+	e, err = newExecutor(nil, "test", cfg)
+	assert.Error(t, err).Nil()
+	assert.Error(t, e.registryOnce(context.Background())).Nil()
+
+	// A tls block that cannot be built fails the constructor, not every later call.
+	cfg.TLS.CAFile = filepath.Join(t.TempDir(), "missing.pem")
+	_, err = newExecutor(nil, "test", cfg)
+	assert.Error(t, err).Matches("xxljob: build tls")
+}
+
 func TestAdminPostFailuresAreReturned(t *testing.T) {
 	admin := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusInternalServerError)
 	}))
 	defer admin.Close()
-	e := &Executor{cfg: Config{
+	e, err := newExecutor(nil, "test", Config{
 		AppName:        "app",
 		Port:           9999,
 		AdminAddresses: []string{admin.URL},
-	}}
+	})
+	assert.Error(t, err).Nil()
 
 	assert.Error(t, e.registryOnce(context.Background())).Matches("/api/registry returned 500")
 	assert.Error(t, e.registryRemove(context.Background())).Matches("/api/registry/remove returned 500")

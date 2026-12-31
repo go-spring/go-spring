@@ -37,6 +37,7 @@ import (
 	"go-spring.org/spring/conf"
 	"go-spring.org/spring/conf/reader"
 	"go-spring.org/spring/gs"
+	"go-spring.org/spring/starter"
 	StarterNacos "go-spring.org/starter-nacos"
 	"go-spring.org/stdlib/errutil"
 	"go-spring.org/stdlib/flatten"
@@ -46,6 +47,17 @@ import (
 var starterTag = log.RegisterAppTag("config", "nacos")
 
 func init() {
+	// Catalog entry for /components; the full parameter list stays in the
+	// hand-written schema.json.
+	starter.Component("config-nacos",
+		starter.Kind("config"),
+		starter.ConfigSchema(&starter.Schema{
+			Title:       "spring.config.import (nacos)",
+			Type:        "object",
+			Description: "Remote config center behind spring.config.import=optional:nacos:<host>:<port>/<data-id>; no bound prefix.",
+		}),
+	)
+
 	ctrl := newNacosCtrl()
 	conf.RegisterProvider("nacos", ctrl)
 	gs.Provide(func() refresh.Reporter { return ctrl }).Name("configNacosRefreshReporter")

@@ -22,14 +22,13 @@ import (
 	"go-spring.org/cloud/discovery"
 	"go-spring.org/cloud/governance/capability/label"
 	"go-spring.org/cloud/security"
-	"go-spring.org/starter-http/client/httpx"
 	"go-spring.org/stdlib/errutil"
 	"golang.org/x/oauth2"
 )
 
 // Config binds one declarative-HTTP-client entry under
 // "${spring.http-client.<name>}". Each entry contributes a route whose transport is
-// assembled by stdlib/httpx: service discovery + load balancing when
+// assembled by [NewTransport]: service discovery + load balancing when
 // ServiceName is set, or a fixed address otherwise, optionally protected by
 // resilience and always traced through the OTel globals. All entries are served
 // by one process-wide httpclt.DoRequest replacement; a generated client routes
@@ -97,15 +96,16 @@ type Config struct {
 // Keep governance retry counts at 0 unless requests are idempotent: the client may
 // issue POSTs and other non-idempotent verbs, and a retry re-sends them.
 
-// validate enforces the fail-fast rule shared by client starters: at least one
-// of addr or service-name must be set. Which of them routes — and therefore
-// whether a discovery backend is required — is decided at the addressing arm
-// (service-name wins, see discovery.Addressing; httpx fails loud when it routes
+// Validate enforces the fail-fast rule shared by client starters: at least one
+// of addr or service-name must be set. It is the conf.Validator hook, so
+// conf.BindEach runs it as the entry binds and a bad entry stops startup
+// before any bean is built. Which of them routes — and therefore whether a
+// discovery backend is required — is decided at the addressing arm
+// (service-name wins, see discovery.Addressing; [NewTransport] fails loud when it routes
 // and names no backend), because "routes" depends on mesh mode, a runtime fact
-// this pure function of the config cannot see. go-spring's expr: tag validates
-// one field at a time, so even this cross-field rule lives here rather than in
-// a tag.
-func (c Config) validate() error {
+// a check on the config cannot see. go-spring's expr: tag validates one field
+// at a time, so even this cross-field rule lives here rather than in a tag.
+func (c Config) Validate() error {
 	return errutil.RequireAny("http-client",
 		errutil.Field{Name: "addr", Value: c.Addr},
 		errutil.Field{Name: "service-name", Value: c.ServiceName},
@@ -123,18 +123,16 @@ func tokenSourceNames(tokens map[string]oauth2.TokenSource) []string {
 	return names
 }
 
-// toTransportConfig maps the bound Config onto the starter-http/client/httpx assembler input.
+// toTransportConfig maps the bound Config onto [NewTransport]'s input.
 // backend is the discovery backend the starter wiring resolved from the
 // Discovery label (nil when the entry does not cite one). ServiceName and Addr
-// are handed through as bound: httpx takes the discovery arm when ServiceName
+// are handed through as bound: NewTransport takes the discovery arm when ServiceName
 // routes (outbound.Runtime.UsesDiscovery — so mesh mode still ends up on
 // Addr) and the fixed-address arm otherwise, the same precedence every client
 // family applies. Service is the routing identity, so a governance rule keeps
-// matching the entry whichever arm serves it. Everything — TLS surface, trace
-// layer, governance-resolved resilience executor, fault + observe wrap, base
-// dialer — is implemented by starter-http/client/httpx.
-func (c Config) toTransportConfig(backend discovery.Discovery) httpx.Config {
-	return httpx.Config{
+// matching the entry whichever arm serves it.
+func (c Config) toTransportConfig(backend discovery.Discovery) TransportConfig {
+	return TransportConfig{
 		ServiceName: c.ServiceName,
 		Addr:        c.Addr,
 		Discovery:   backend,

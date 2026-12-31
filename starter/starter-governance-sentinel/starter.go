@@ -31,9 +31,19 @@ import (
 	sentinel "github.com/alibaba/sentinel-golang/api"
 	"go-spring.org/cloud/governance/capability/ratelimit"
 	"go-spring.org/spring/gs"
+	"go-spring.org/spring/starter"
 )
 
 func init() {
+	starter.Component("governance-sentinel",
+		starter.Kind("governance"),
+		starter.ConfigSchema(&starter.Schema{
+			Title:       "spring.governance.ratelimit.sentinel",
+			Type:        "object",
+			Description: "Blank-import only: initializes sentinel and contributes the sentinel:flow rate-limit algorithm; declares no configuration keys of its own.",
+		}),
+	)
+
 	// Initialise sentinel once at import time. A misconfigured environment fails
 	// loudly here rather than on first use.
 	if err := sentinel.InitDefault(); err != nil {

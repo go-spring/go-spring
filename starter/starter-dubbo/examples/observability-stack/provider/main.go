@@ -23,7 +23,7 @@ import (
 	"go-spring.org/cloud/smoke"
 	"go-spring.org/spring/gs"
 	StarterDubbo "go-spring.org/starter-dubbo"
-	greet "go-spring.org/starter-dubbo/examples/observability-stack/idl"
+	greet "go-spring.org/starter-dubbo/examples/observability-stack/idl/proto"
 )
 
 func init() {

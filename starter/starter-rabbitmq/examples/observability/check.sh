@@ -7,7 +7,7 @@ cd "$(dirname "${BASH_SOURCE[0]}")"
 source "$(git rev-parse --show-toplevel)/scripts/smoke/lib.sh"
 smoke_require_docker
 compose up -d rabbitmq
-smoke_wait_tcp 127.0.0.1 5672 60
+smoke_wait_healthy starter-rabbitmq-observability 120
 sleep 3
 smoke_run_go_example 40
 grep -q '"SpanContext"' "${SMOKE_OUT}" || { echo "ERROR: no trace span exported to stdout" >&2; exit 1; }

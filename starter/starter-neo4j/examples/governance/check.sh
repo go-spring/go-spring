@@ -10,8 +10,8 @@ source "$(git rev-parse --show-toplevel)/scripts/smoke/lib.sh"
 smoke_require_docker
 compose up -d neo4j
 
-# Wait for Neo4j to accept Bolt connections (up to 120s).
-smoke_wait_tcp 127.0.0.1 7687 120
+# Wait for Neo4j to pass its health check, which runs a query (up to 120s).
+smoke_wait_healthy starter-neo4j-governance 120
 
 # The Bolt port opens before the database is ready to serve queries.
 sleep 10

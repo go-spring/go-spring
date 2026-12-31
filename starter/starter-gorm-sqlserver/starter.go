@@ -32,10 +32,8 @@ import (
 	mssql "github.com/microsoft/go-mssqldb"
 	"github.com/microsoft/go-mssqldb/msdsn"
 	"go-spring.org/cloud/actuator/health"
-	"go-spring.org/cloud/discovery"
 	"go-spring.org/cloud/governance/capability/label"
 	"go-spring.org/cloud/governance/dataplane/outbound"
-	"go-spring.org/cloud/governance/dataplane/outbound/loadbalance"
 	"go-spring.org/log"
 	"go-spring.org/spring/conf"
 	"go-spring.org/spring/gs"
@@ -79,7 +77,7 @@ func init() {
 				gs.IndexArg(1, gs.ValueArg(name)),
 				gs.IndexArg(2, gs.ValueArg(c)),
 				gs.IndexArg(3, gs.TagArg(c.Driver)),
-			).Name(name).Destroy((*gormcore.DB).Destroy)
+			).Name(name).Destroy((*gormcore.DB).Close)
 
 			// Contribute a health indicator for this instance unless the user
 			// disabled it (health=false), injecting the bean just registered above
@@ -102,12 +100,9 @@ func newClient(ctx context.Context, name string, c Config, d Driver, runtime *ou
 	if err != nil {
 		return nil, err
 	}
-	if db == nil {
-		return nil, errutil.Explain(nil, "gorm: driver %s returned a nil db", name)
-	}
 	if c.Ping {
 		if err := gormcore.StartupPing(ctx, db, c.PingTimeout); err != nil {
-			_ = db.Destroy()
+			_ = db.Close()
 			return nil, errutil.Explain(err, "failed to create gorm client")
 		}
 	}
@@ -146,11 +141,8 @@ func build(ctx context.Context, c Config, runtime *outbound.Runtime) (gormcore.S
 	service := label.ServiceLabel("gorm:sqlserver", c.ServiceName, c.Host)
 
 	var (
-		dialector    gorm.Dialector
-		picker       *loadbalance.Chain
-		resolver     discovery.Resolver
-		seedAddr     string
-		openEndpoint func(addr string) (*sql.DB, error)
+		dialector gorm.Dialector
+		disc      *gormcore.Discovery
 	)
 
 	// Mesh mode wins over a configured service-name: the sidecar owns
@@ -161,11 +153,11 @@ func build(ctx context.Context, c Config, runtime *outbound.Runtime) (gormcore.S
 			log.Error(ctx, log.TagAppDef, err, "gorm sqlserver build discovery resolver failed")
 			return gormcore.Spec{}, err
 		}
-		picker, resolver = lb, ld
-		seedAddr, err = gormcore.SeedEndpoint(ctx, resolver, "gorm sqlserver", c.ServiceName)
+		seedAddr, err := gormcore.SeedEndpoint(ctx, ld, "gorm sqlserver", c.ServiceName)
 		if err != nil {
 			return gormcore.Spec{}, err
 		}
+		disc = &gormcore.Discovery{Picker: lb, Resolver: ld, SeedAddr: seedAddr}
 		host, port, err := net.SplitHostPort(seedAddr)
 		if err != nil {
 			return gormcore.Spec{}, errutil.Explain(err, "gorm sqlserver: seed endpoint %q", seedAddr)
@@ -179,7 +171,7 @@ func build(ctx context.Context, c Config, runtime *outbound.Runtime) (gormcore.S
 		}
 		connector := mssql.NewConnectorConfig(msCfg)
 		connector.Dialer = roundDialer{}
-		openEndpoint = func(addr string) (*sql.DB, error) {
+		disc.OpenEndpoint = func(addr string) (*sql.DB, error) {
 			host, port, err := net.SplitHostPort(addr)
 			if err != nil {
 				return nil, errutil.Explain(err, "gorm sqlserver: endpoint %q", addr)
@@ -201,14 +193,11 @@ func build(ctx context.Context, c Config, runtime *outbound.Runtime) (gormcore.S
 	}
 
 	return gormcore.Spec{
-		Engine:       "microsoft.sql_server",
-		Dialector:    dialector,
-		Picker:       picker,
-		OpenEndpoint: openEndpoint,
-		SeedAddr:     seedAddr,
-		Resolver:     resolver,
-		Pool:         c.Pool(),
-		Service:      service,
+		Engine:    "microsoft.sql_server",
+		Dialector: dialector,
+		Discovery: disc,
+		Pool:      c.Pool(),
+		Service:   service,
 	}, nil
 }
 

@@ -181,7 +181,7 @@ selection, mirroring the nacos adapter.
   backends — and waits for readiness, then `Register`s the instance into every
   center: it grants a **lease** per center, writes the key under that lease,
   and keeps the lease alive with a background keep-alive. If a lease dies
-  server-side, the registry re-registers with backoff — the entry comes back
+  server-side, the registry re-registers, retrying every second — the entry comes back
   without operator action.
 - On shutdown `PreStop` deregisters the instance from every center (stops the
   keep-alives and revokes the leases, deleting the keys) before the pre-stop

@@ -9,8 +9,8 @@ source "$(git rev-parse --show-toplevel)/scripts/smoke/lib.sh"
 smoke_require_docker
 compose up -d kafka
 
-# Wait for Kafka to accept connections (up to 60s; broker boot is slow).
-smoke_wait_tcp 127.0.0.1 9092 60
+# Wait for Kafka to pass its health check (up to 120s; broker boot is slow).
+smoke_wait_healthy starter-kafka 120
 # The producer does not retry a produce, so the topic must exist before the
 # example publishes; auto-creation races the first publish.
 echo "== creating topic hello =="

@@ -12,7 +12,7 @@ below is go-spring's increment.
 prefix check). The `spring.mongodb` prefix names the implementation, so every
 `spring.mongodb.<name>` entry is an instance and creates one `*StarterMongoDB.Client` bean
 named `<name>` — a governed wrapper over `*mongo.Client`, see §2 — plus a health indicator
-named `mongo:<name>`. There is no `backend` discriminator.
+named `mongodb:<name>`. There is no `backend` discriminator.
 
 ---
 
@@ -158,7 +158,7 @@ collector on :4317 if you enable the trace exporter):
 
 ```bash
 go run .                          # boot fails fast if the server is unreachable (startup ping; needs ping=true, off by default)
-curl -s :9370/readyz | jq .       # components include "mongo:a" and "mongo:disc"
+curl -s :9370/readyz | jq .       # components include "mongodb:a" and "mongodb:disc"
 curl -s :9464/metrics | grep db.client   # the family's db.client.* series, db.system=mongodb
 grep _app_mongodb_access app.log | tail -3   # one access record per command
 # Jaeger UI (http://localhost:16686): spans named find/insert/..., attr db.system=mongodb
@@ -180,8 +180,8 @@ import starter-mongodb
   └─ gs.Module(OnProperty("spring.mongodb")) fires when any spring.mongodb.* key exists
         └─ conf.BindEach("${spring.mongodb}") → one Config per <name> entry
               (the prefix names the implementation; every entry is an instance)
-              ├─ Provide(newClient).Name(<name>).Destroy((*Client).Destroy)
-              └─ Provide health.Indicator named "mongo:<name>", exported As[health.Indicator]
+              ├─ Provide(newClient).Name(<name>).Destroy((*Client).Close)
+              └─ Provide health.Indicator named "mongodb:<name>", exported As[health.Indicator]
 
 gs.Run()
   ├─ ctor newClient [starter.go]: ApplyURI → timeouts/pool/auth → tls.Build
@@ -192,8 +192,8 @@ gs.Run()
   │     exec = runtime.ExecutorFor("mongodb", label, nil, cfg.TimeoutRetry) — the four
   │     authorities in one executor (fault → addressing[nil here] → resilience → observe)
   │   → ping=true only: fail-fast probe HealthCheck — raw.Ping, bypassing the executor
-  ├─ readiness: mongo:<name> indicator runs HealthCheck (raw.Ping) against the live server
-  └─ SIGTERM → Destroy [client.go]: exec.Close → raw.Disconnect
+  ├─ readiness: mongodb:<name> indicator runs HealthCheck (raw.Ping) against the live server
+  └─ SIGTERM → Close [client.go]: exec.Close → raw.Disconnect
       (the discovery chain holds no resources, so nothing discovery-related is released)
 ```
 
@@ -301,7 +301,7 @@ discriminator). There are no observability keys — observation is unconditional
 | `tls.*` | group | off | Shared `security` block (enabled/ca-file/cert-file/key-file/server-name/insecure-skip-verify); `tls.Build` error fails the boot [starter.go:129-137]. Enabled=false → no TLS unless the URI itself requests it (`mongodbs://` / `tls=true`). | Partial config → boot error "mongodb: build TLS". |
 | `ping` | bool | `false` | Startup connectivity probe: when true the ctor pings the server once (`HealthCheck`) and fails the boot if unreachable, restoring fail-fast. Off by default so a server that is not up yet does not block startup — connectivity problems surface on first use. | `ping=true` against a down server → boot error `mongodb: ping <uri>: ...`. |
 | `ping-timeout` | duration | `1500ms` | Budget of the `ping` startup probe: one dial, TLS handshake, auth and a trivial request. Raise it only for a genuinely slow handshake; a server that is not up yet is a reason to leave `ping` off. | Too small → boot fails on a slow handshake; huge → slow boot when the server is down. |
-| `health` | bool | `true` | Whether this instance contributes a `health.Indicator` (name `mongo:<name>`) for the actuator's readiness/startup probes. Set false to keep the instance out of the aggregated health report. | `health=false` → no `mongo:<name>` component in `/readyz`. |
+| `health` | bool | `true` | Whether this instance contributes a `health.Indicator` (name `mongodb:<name>`) for the actuator's readiness/startup probes. Set false to keep the instance out of the aggregated health report. | `health=false` → no `mongodb:<name>` component in `/readyz`. |
 | `retry-writes` | bool | `false` | Lifts the governance layer's no-retry guard on write commands (insert/update/delete/findAndModify/bulkWrite/create/drop). Off by default: the driver's own retryable writes are server-idempotent by txnNumber, a governance retry is a NEW command — an insert whose reply was lost would land twice. | `true` + a non-idempotent write + a retry rule → duplicate writes. The configurer owns idempotency. |
 | `timeout`, `connect-timeout`, `retry.*` | group | conservative floor | The static timeout/retry baseline every command runs under when no pushed rule names the instance's label; a pushed rule wins. Same shape as every other client starter ([resilience.TimeoutRetry]). | — |
 
@@ -372,7 +372,7 @@ There is no `driver` key — this starter has no driver registry ([driver.go]).
 ### 4.1 Health via actuator
 
 ```bash
-curl -s :9370/readyz | jq .      # components include "mongo:a", "mongo:disc"
+curl -s :9370/readyz | jq .      # components include "mongodb:a", "mongodb:disc"
 docker stop <mongo>              # indicator runs HealthCheck (client.Ping) → component flips DOWN
 curl -s :9370/readyz             # 503 OUT_OF_SERVICE
 docker start <mongo>
@@ -425,7 +425,7 @@ records) — only the `find` is.
 Scale/move the backing instance; every **new** connection asks the loader-backed `Pool` for a
 live endpoint. With `max-conn-idle-time=5m` the pool fully migrates within that window without a
 restart. Verify via `_app_mongodb_access` records or by stopping the old endpoint and watching
-`mongo:<name>` health stay UP.
+`mongodb:<name>` health stay UP.
 
 ---
 

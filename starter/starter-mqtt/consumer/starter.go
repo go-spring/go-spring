@@ -18,6 +18,23 @@
 // and one gs.Server per ${spring.messaging.consumer.<name>} entry whose backend
 // is mqtt.
 
+// Package StarterMQTTConsumer is the inbound half of the mqtt messaging
+// backend. Blank-importing it declares the mqtt-consumer component, registers
+// the bundled [DefaultDriver] bean, and binds one [Consumer] per
+// ${spring.messaging.consumer.<name>} entry whose backend is mqtt, as a
+// [gs.Server] named messaging.consumer.<name>; unless health=false, each
+// instance also contributes a health.Indicator named mqtt-consumer:<name>.
+//
+// [ConsumerConfig] embeds [common.ConnConfig] and adds driver (falling back to
+// spring.mqtt.consumer.default-driver), topics and an optional group, which
+// turns each topic into an MQTT 5 shared subscription. The [Driver] bean named
+// by ${driver} returns a [ConsumerConn], the connection that carries the
+// delivery route and the reconnect restore because autopaho fixes its
+// callbacks at construction; the [Consumer] installs them, subscribes every
+// topic and delivers each message to the application's single
+// [messaging.Handler] through the inbound governance handle. The shared
+// connection helpers and identity values live in
+// go-spring.org/starter-mqtt/common.
 package StarterMQTTConsumer
 
 import (
@@ -51,7 +68,7 @@ func init() {
 			return err
 		}
 		for name, c := range claimed {
-			r.Provide(newConsumer,
+			r.Provide(NewConsumer,
 				gs.IndexArg(0, gs.ContextArg()),
 				gs.IndexArg(1, gs.ValueArg(name)),
 				gs.IndexArg(2, gs.ValueArg(c)),

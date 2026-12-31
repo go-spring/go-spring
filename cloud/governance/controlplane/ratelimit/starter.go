@@ -30,7 +30,7 @@ import (
 func init() {
 	gs.Provide(func() source.Source[resilience.RateLimitSettings] {
 		return source.NewPushSource(resilience.RateLimitSettings{}, "default")
-	}).Condition(gs.OnMissingBean[source.Source[resilience.RateLimitSettings]]())
+	}).Name("rateLimit.source").Condition(gs.OnMissingBean[source.Source[resilience.RateLimitSettings]]())
 
 	gs.Provide(NewCenter, gs.ContextArg()).
 		Name("rateLimitCenter").

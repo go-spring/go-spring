@@ -53,9 +53,8 @@ func newScrapeServer(port int, path string, handler http.Handler) *scrapeServer 
 }
 
 // Run binds the listener immediately so a bind failure surfaces at startup,
-// then serves the scrape handler until Stop shuts the server down. It is
-// operator-facing, so it serves during startup and does not hold readiness on
-// its own channel.
+// waits on the ready signal like every other gs.Server, then serves the
+// scrape handler until Stop shuts the server down.
 func (s *scrapeServer) Run(ctx context.Context, sig gs.ReadySignal) error {
 	ln, err := net.Listen("tcp", s.addr)
 	if err != nil {
@@ -63,7 +62,7 @@ func (s *scrapeServer) Run(ctx context.Context, sig gs.ReadySignal) error {
 	}
 	log.Info(ctx, log.TagAppDef, "prometheus scrape server listening",
 		log.String("addr", ln.Addr().String()), log.String("path", s.path))
-	_ = sig.TriggerAndWait()
+	<-sig.TriggerAndWait()
 	if err := s.svr.Serve(ln); err != nil && !errutil.IsServerClosed(err) {
 		return errutil.Explain(err, "observability: serve prometheus scrape on %s", s.addr)
 	}

@@ -14,6 +14,22 @@
  * limitations under the License.
  */
 
+// Package StarterAnts provides an in-process goroutine pool backed by
+// github.com/panjf2000/ants/v2. Blank-importing this package registers one
+// *gopool.Pool bean per entry under the "spring.ants" prefix, each named after
+// its entry and released on shutdown.
+//
+// [Config] is the per-entry block: sizing (size, pre-alloc, max-blocking-tasks,
+// nonblocking) and worker expiry (expiry-duration, disable-purge). There is no
+// address to configure, because the pool lives in this process. An entry's
+// "driver" key names the [Driver] bean that assembles the pool; the bundled
+// [DefaultDriver] is registered unconditionally, and
+// "spring.ants.default-driver" is the family-level default for that key.
+//
+// The bean is the family's *gopool.Pool, not the raw *ants.Pool: Submit,
+// SubmitValue, panic recovery and metrics are gopool's. A custom [Driver]
+// chooses the backend behind it and nothing else. Metrics are exported through
+// a [gopool.Observer] bean, replaced by providing another one.
 package StarterAnts
 
 import (

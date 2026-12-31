@@ -29,7 +29,7 @@ import (
 // example a propagator that carries its named business headers (X-Tenant, ...)
 // — by calling RegisterPropagator from an init, then listing it in the
 // ${spring.observability.trace.propagator} spec (see NewPropagator). Every
-// transport (httpx, gin/echo/grpc) extracts/injects through the OTel process
+// transport (http-client, gin/echo/grpc) extracts/injects through the OTel process
 // global, so a propagator registered here rides every inbound and outbound hop
 // once it is composed into that global by setupTrace.
 var (

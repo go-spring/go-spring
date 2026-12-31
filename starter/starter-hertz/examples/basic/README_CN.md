@@ -7,7 +7,7 @@
 
 ## 功能
 
-- 一个 server 条目 `spring.hertz.api`，监听 :8003
+- 一个 server 条目 `spring.hertz.api`，监听 `127.0.0.1:8003`
 - 一个与条目同名、名为 `api` 的 `Server` bean；没有自己 bean 的条目构建失败
 - bean 在 `Instance.Hertz` 上挂 `/ping`（纯文本）和 `/echo/:name`（JSON）
 
@@ -16,7 +16,7 @@
 `conf/app.properties`：
 
 ```properties
-spring.hertz.api.addr=:8003
+spring.hertz.api.addr=127.0.0.1:8003
 ```
 
 ## 手动测试

@@ -211,7 +211,9 @@ Apollo 发布 → agollo long-poll 触发 ChangeEvent / FullChangeEvent
    （`starter.go`）。
 3. `clientFor` 构造缓存 key `server|appId|cluster|secret|namespace`；未命中则
    `agollo.StartWithConfig` 创建 client，`IsBackupConfig: false`（不落本地缓存文件）、
-   指向 `http://<server>`（`starter.go`）。
+   指向 `http://<server>`（`starter.go`）。scheme 是固定的：import 字符串只贡献 host，
+   agollo v4.4.0 没有证书选项——URL scheme 为 `https` 时它自己设 `InsecureSkipVerify`
+   （`protocol/http/request.go`）——所以 starter 不提供 https，也没有 TLS key。
 4. 先注册 change listener，再 `GetConfigContent` 取内容；内容为空且 optional →
    warn 跳过；为空且 required → 报错（`starter.go`）。
 5. `reader.Read(format, content)` 解析、`flatten.Flatten` 把嵌套格式拍平成 dotted key，
@@ -236,7 +238,7 @@ Apollo 发布 → agollo long-poll 触发 ChangeEvent / FullChangeEvent
 |------|------|--------|-------------|----------|
 | `optional:` | flag | 缺省 | namespace 为空*或从未同步*时打 warn（`optional apollo namespace %s is empty (skipped)`，`starter.go`）且不贡献任何 key。 | 不加时同样情况是启动错误——预期中的 fail-fast；若 namespace 会晚些创建则反直觉。 |
 | `apollo` | 名字 | — | starter init 注册的 provider key。 | 拼错 → 启动报 `unsupported provider type ...`（`provider.go`）。 |
-| host[:port] | string | — | Apollo meta/config server；以 `http://<host>` 传给 agollo。占位符（`${APOLLO_ADDR}`）先行解析。 | 缺失（source 以 `/` 开头）→ `missing apollo server address in ...`（`starter.go`）。地址错 → agollo 拉取失败（required 启动失败 / optional 静默跳过）。 |
+| host[:port] | string | — | Apollo meta/config server；以 `http://<host>` 传给 agollo——裸 HTTP，没有 TLS key（见 §2.3）。占位符（`${APOLLO_ADDR}`）先行解析。 | 缺失（source 以 `/` 开头）→ `missing apollo server address in ...`（`starter.go`）。地址错 → agollo 拉取失败（required 启动失败 / optional 静默跳过）。 |
 | namespace | string | — | 每个 import 条目恰好一个 namespace。其文件扩展名决定默认 format。 | 缺失 → `missing namespace in ...`（`starter.go`）。访问非公开 namespace 未带 `secret` 得到空内容 → 后果取决于 `optional:`。 |
 | `appId` | string | — | 必填，无默认。 | 缺失 → `missing appId in ...`（`starter.go`）。 |
 | `cluster` | string | `default` | 参与client 缓存 key——同 appId+namespace 在两个 cluster 是两个 client、两个 import，不去重。 | 拼错会静默读到另一个（可能为空的）cluster；叠加 `optional:` 时*安静地*失败。 |

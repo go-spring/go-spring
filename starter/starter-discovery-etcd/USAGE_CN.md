@@ -226,7 +226,7 @@ gs.Run()
   will not be renewed"(registry.go)。续约节奏是 clientv3 的(≈ TTL/3),本 starter
   不提供配置。
 - **keep-alive 失联自愈**:若 lease 在服务端死亡(etcd 重启/压缩、lease 被带外 revoke),
-  keep-alive 通道关闭,watcher goroutine 以指数退避(基数 1s 翻倍、封顶 1min)重跑
+  keep-alive 通道关闭,watcher goroutine 以固定 1s 的间隔重跑
   publish 步骤(重新 grant lease + 重写上次 payload),直到实例重新注册——条目总能自行
   回来,无需运维干预(`watchKeepAlive`,registry.go)。
 - Deregister = 取消 keep-alive + revoke lease(key 立即删除,不等 TTL)
@@ -248,7 +248,7 @@ gs.Run()
 |-----|------|--------|-----------|----------|
 | `backend` | string | — | 每个条目必填;`etcd` 即选中本 starter。跨所有后端一个名字只对应一个条目,bean 名不会在后端之间冲突。 | 未设:启动失败并报 `backend is required`,指明该条目;写了别的后端 → 不是本 starter 的条目(这里什么都不建) |
 | `enabled` | bool | true | 设为 `false` 可关闭该条目而无需删除:不建客户端、不注册、不发现、无健康指标。 | `false` → 该条目不贡献任何 bean;注册仍进其余中心 |
-| `endpoints` | []string | — | 每条目必填。`ping=true` 时启动对 `endpoints[0]` 做 `Status` 探活。 | 未设:条目构造期报错(`endpoints is required`);`ping=true` 且不可达:启动失败 `discovery-etcd: startup probe failed`(starter.go) |
+| `endpoints` | []string | — | 每条目必填。`ping=true` 时启动对 `endpoints[0]` 做 `Status` 探活。 | 未设:条目绑定失败(`validation failed at path spring.discovery.<n>.endpoints with expr "len($) > 0"`);`ping=true` 且不可达:启动失败 `discovery-etcd: startup probe failed`(starter.go) |
 | `username` / `password` | string | "" | etcd 认证凭据。 | 开 auth 的集群未配 →(`ping=true` 时)启动探活失败 |
 | `dial-timeout` | duration | 5s | 约束 client dial 与 `ping=true` 时的启动探活超时。 | 过小 → 慢网络下启动偶发失败 |
 | `ttl` | duration | 15s | lease TTL;向上取整到整秒、最小 1s。⚠ `<=0` 静默变 15s,不是绑定期报错。 | 过长 → 崩溃驱逐延迟到 ~TTL;0 不会禁用任何东西 |
@@ -328,7 +328,7 @@ client starter 按 bean 名引用(`spring.http-client.instances.<n>.discovery=ma
 6. **lease 死亡自愈**:应用运行期间重启 etcd 容器(或先
    `etcdctl get <key> -w json | jq .kvs[0].lease` 拿到 lease id 再
    `etcdctl lease revoke <id>`):key 在 TTL 后消失,随后 registry 的 keep-alive watcher
-   带退避重跑 publish 步骤,key 回来(`watchKeepAlive`,registry.go)——无需运维干预、
+   每秒重跑一次 publish 步骤,key 回来(`watchKeepAlive`,registry.go)——无需运维干预、
    无需重启进程。消费方经 watch 短暂驱逐,随后端点回归。
 
 7. **刷新降级**:服务已缓存后短暂断掉 etcd(如 iptables drop 2379):刷新 Get 失败
@@ -379,8 +379,8 @@ discovery backend name=...`。经 `logger.<name>.tag=_app_discovery_etcd` 单独
 
 1. provider 注册的条目与 consumer 引用的条目之间 `key-prefix` 耦合只有文档约束、从不校验
    (单条目内两半共享一个 prefix;跨条目不一致仍可能)。
-2. ~~lease keep-alive 死亡 = TTL 后静默消失~~ 已解决:keep-alive watcher 以指数退避
-   重注册(`watchKeepAlive`,registry.go)。
+2. ~~lease keep-alive 死亡 = TTL 后静默消失~~ 已解决:keep-alive watcher 重注册直到成功
+   (`watchKeepAlive`,registry.go)。
 3. 后台刷新失败有日志,但 etcd 长期不可达时会一直服务陈旧快照。
 4. `ttl<=0` 静默变 15s,而不是绑定期报错。
 5. README 的 weight 行暗示配置 `weight:=0` 可摘流——实际永远存 1(被钳位);摘流只有

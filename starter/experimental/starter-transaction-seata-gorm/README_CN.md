@@ -2,7 +2,7 @@
 
 让 gorm 客户端的 MySQL 语句参与 Seata **AT** 全局事务。`spring.transaction.seata.datasource`
 下的每个条目成为一个 `*gormcore.DB`——与 `starter-gorm-mysql` 产出的受治理 bean 相同
-（observe 插件、resilience 回调、health、`Destroy`）——开在 seata-go 的 `seata-at-mysql`
+（observe 插件、resilience 回调、health、`Close`）——开在 seata-go 的 `seata-at-mysql`
 驱动上：当语句的 context 携带 Seata XID 时，驱动记录前镜像、写 undo log，并在本地提交时
 向 TC 注册分支。
 

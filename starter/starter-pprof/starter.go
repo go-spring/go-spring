@@ -14,6 +14,20 @@
  * limitations under the License.
  */
 
+// Package StarterPProf exposes the standard net/http/pprof endpoints on a
+// dedicated HTTP server managed as a gs.Server bean. The server is on by
+// default; "spring.pprof.enabled=false" opts out.
+//
+// [Config] is the "spring.pprof" block: "addr" (":9981" by default), an
+// optional bearer "token", and "username" / "password" for Basic auth, which
+// must be set together. The registered bean is a [SimplePProfServer] named
+// "pprof", built through [NewSimplePProfServer]; it binds its listener before
+// the readiness signal, like every other server bean.
+//
+// The handlers are the standard ones under /debug/pprof/ (index, cmdline,
+// profile, symbol, trace). They expose runtime internals, so the endpoints must
+// not be reachable unauthenticated off-host: bind to loopback or set a token or
+// credentials.
 package StarterPProf
 
 import (
@@ -40,7 +54,6 @@ func init() {
 	// (all gathered into the []Server collection by type).
 	gs.Provide(
 		NewSimplePProfServer,
-		gs.IndexArg(0, gs.ContextArg()),
-		gs.IndexArg(1, gs.TagArg("${spring.pprof}")),
+		gs.TagArg("${spring.pprof}"),
 	).Name("pprof").Condition(enablePProfServer).As[gs.Server]()
 }

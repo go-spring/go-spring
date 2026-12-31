@@ -162,9 +162,6 @@ func newClient(ctx context.Context, name string, c Config, d Driver,
 		log.Error(ctx, log.TagAppDef, err, "redigo create client failed")
 		return nil, errutil.Explain(err, "failed to create redis client")
 	}
-	if w == nil {
-		return nil, errutil.Explain(nil, "redis driver returned a nil pool")
-	}
 
 	// Fail fast (opt-in, e.g. ping=true): the redigo pool dials lazily, so when
 	// Ping is set, probe the target once at startup. A misconfigured address or

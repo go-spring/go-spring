@@ -24,9 +24,9 @@ import (
 )
 
 var (
-	errNoKeySource        = errors.New("no verification key source configured (set one of issuer-uri, jwk-set-uri, public-key/public-key-file, secret)")
-	errMultipleKeySources = errors.New("multiple verification key sources configured (set exactly one of issuer-uri, jwk-set-uri, public-key/public-key-file, secret)")
-	errAudience           = errors.New("token audience not accepted")
+	errNoKeySource        = errors.New("oauth2-resourceserver: no verification key source configured (set one of issuer-uri, jwk-set-uri, public-key/public-key-file, secret)")
+	errMultipleKeySources = errors.New("oauth2-resourceserver: multiple verification key sources configured (set exactly one of issuer-uri, jwk-set-uri, public-key/public-key-file, secret)")
+	errAudience           = errors.New("oauth2-resourceserver: token audience not accepted")
 )
 
 // Config configures one JWT resource-server entry bound under

@@ -24,6 +24,8 @@ import (
 	"github.com/seata/seata-go/pkg/rm"
 	"github.com/seata/seata-go/pkg/rm/tcc"
 	"github.com/seata/seata-go/pkg/tm"
+
+	"go-spring.org/spring/gs"
 	"go-spring.org/stdlib/testing/assert"
 )
 
@@ -97,4 +99,23 @@ func TestTCCRunner_RegisterResourceIsTheDefault(t *testing.T) {
 	res, err := tcc.ParseTCCResource(&a)
 	assert.Error(t, err).Nil()
 	assert.That(t, res.GetResourceId()).Equal("AccountService")
+}
+
+// TestClientIsWiredThroughTheContainer runs the registration through the
+// container: the client takes the startup context in its first slot and the
+// bound configuration in its second. The TC address points nowhere; the test
+// only proves the bean is built, and seata-go's own init is idempotent.
+func TestClientIsWiredThroughTheContainer(t *testing.T) {
+	gs.Configure(func(app gs.App) {
+		app.Property("spring.transaction.seata.enabled", "true")
+		app.Property("spring.transaction.seata.application-id", "wiring-test")
+		app.Property("spring.transaction.seata.tx-service-group", "wiring-test-group")
+		app.Property("spring.transaction.seata.tc-address", "127.0.0.1:1")
+	}).RunTest(t, func(ts *struct {
+		Client *Client `autowire:"transaction-seata.client"`
+	}) {
+		if ts.Client == nil {
+			t.Fatal("client bean transaction-seata.client is missing")
+		}
+	})
 }

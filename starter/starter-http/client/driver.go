@@ -22,7 +22,6 @@ import (
 
 	"go-spring.org/cloud/discovery"
 	"go-spring.org/cloud/governance/dataplane/outbound"
-	"go-spring.org/starter-http/client/httpx"
 )
 
 // Driver defines how to create one client entry's transport — THE extension
@@ -41,15 +40,15 @@ import (
 // The driver owns the FULL assembly and returns the assembled RoundTripper
 // together with the close function that releases its discovery watch and
 // resilience executor. The bundled DefaultDriver simply delegates to
-// [httpx.NewTransport] — the one-shot standard assembly (trace + TLS +
+// [NewTransport] — the one-shot standard assembly (trace + TLS +
 // discovery/LB + governance resilience + fault/observe + traffic). Two
 // customization shapes:
 //
-//   - ADD to the default: embed DefaultDriver (or call httpx.NewTransport via
+//   - ADD to the default: embed DefaultDriver (or call [NewTransport] via
 //     the standard config mapping), then wrap the returned RoundTripper with
 //     your extras — auth headers, custom metrics, request filters.
 //   - REPLACE: build the transport entirely your own way — e.g. call
-//     [httpx.NewTransport] with a custom Base (proxy, pool tuning) or wrap the
+//     [NewTransport] with a custom Base (proxy, pool tuning) or wrap the
 //     whole chain; you simply own what the standard assembly would have done,
 //     including the returned teardown.
 //
@@ -64,21 +63,20 @@ import (
 // runtime bean exists).
 // It is handed to the driver rather than read from a package-level seam, so
 // a custom driver can wrap, replace or simply forward it; the bundled
-// DefaultDriver forwards it to [httpx.NewTransport] verbatim. The load-test
+// DefaultDriver forwards it to [NewTransport] verbatim. The load-test
 // convention rides on it as [outbound.Runtime.Traffic].
 type Driver interface {
 	CreateTransport(ctx context.Context, name string, config Config, backend discovery.Discovery, runtime *outbound.Runtime) (rt http.RoundTripper, close func() error, err error)
 }
 
 // DefaultDriver is the default implementation of the Driver interface: the
-// standard starter-http/client/httpx assembly driven by the bound Config.
+// standard [NewTransport] assembly driven by the bound Config.
 type DefaultDriver struct{}
 
-// CreateTransport maps the bound Config onto the starter-http/client/httpx assembler input
-// and assembles the transport. Everything — trace, TLS surface,
-// governance-resolved resilience executor, fault + observe wrap — is owned by
-// starter-http/client/httpx; see [httpx.NewTransport]. runtime is forwarded
-// verbatim: httpx owns how its authorities are used and what a nil means.
+// CreateTransport maps the bound Config onto [NewTransport]'s input and
+// assembles the transport. Everything — trace, TLS surface, the
+// governance-resolved resilience executor, the fault and observe wrap — is
+// [NewTransport]'s. runtime is forwarded verbatim.
 func (DefaultDriver) CreateTransport(ctx context.Context, name string, config Config, backend discovery.Discovery, runtime *outbound.Runtime) (http.RoundTripper, func() error, error) {
-	return httpx.NewTransportContext(ctx, config.toTransportConfig(backend), runtime)
+	return NewTransport(ctx, config.toTransportConfig(backend), runtime)
 }

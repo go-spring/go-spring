@@ -176,7 +176,7 @@ import starter-gorm-mysql + starter-transaction-saga + starter-transaction-gorm
         [cond: OnProperty("spring.transaction.saga.store").HavingValue("gorm")]
         │
 gs.Run()
-  ├─ config bind: ${spring.transaction.gorm} → gormConfig (1 value tag)
+  ├─ config bind: ${spring.transaction.gorm} → Config (1 value tag)
   ├─ *gormcore.DB autowired into newGormStore's second ctor arg: named by
   │  spring.transaction.gorm.db-ref, or the only *gormcore.DB when empty
   ├─ store construction: db.AutoMigrate(&transactionLogRow{}) — creates

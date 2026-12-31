@@ -43,5 +43,5 @@ func init() {
 		Condition(gs.OnMissingBean[Observer]())
 	gs.Provide(func(factory *ratelimit.Factory, obs Observer) (*Manager, error) {
 		return NewManager(factory, WithObserver(obs))
-	}).Destroy((*Manager).Close)
+	}).Name("admission.manager").Destroy((*Manager).Close)
 }

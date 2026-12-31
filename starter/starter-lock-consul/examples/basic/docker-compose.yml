@@ -5,4 +5,9 @@ services:
     command: ["agent", "-dev", "-client=0.0.0.0"]
     ports:
       - "127.0.0.1:8500:8500"
+    healthcheck:
+      test: ["CMD", "consul", "members"]
+      interval: 2s
+      timeout: 2s
+      retries: 30
 

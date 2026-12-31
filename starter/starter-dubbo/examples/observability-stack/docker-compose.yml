@@ -18,3 +18,8 @@ services:
 
   # Prometheus scrapes the provider's :9090/metrics. Its own UI is mapped to 9099
   # on the host to avoid colliding with the provider's 9090.
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/etcdctl", "endpoint", "health"]
+      interval: 1s
+      timeout: 3s
+      retries: 30

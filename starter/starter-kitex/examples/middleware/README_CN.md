@@ -53,7 +53,7 @@ thrift 方法的请求是生成的 args 结构体，这里是 `*echo.EchoService
 ## 配置
 
 ```properties
-spring.kitex.addr=127.0.0.1:8889
+spring.kitex.addr=127.0.0.1:8888
 spring.kitex.name=echo-middleware
 spring.kitex.compatible-unary-middleware=true
 ```

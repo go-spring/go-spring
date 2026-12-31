@@ -24,7 +24,8 @@
 // After that the container holds three beans:
 //
 //   - an at.GlobalLock — the in-memory global row lock providing write-write
-//     isolation between concurrent global transactions;
+//     isolation between concurrent global transactions. The coordinator holds
+//     it and the plugin takes it from there, so an application never injects it;
 //   - an at.Coordinator — the bundled in-process orchestrator that, on success,
 //     drops every branch's undo logs (second-phase commit) and, on failure,
 //     restores every changed row from its recorded before-image (second-phase
@@ -38,7 +39,7 @@
 // per database — migrate the AT tables and install the plugin:
 //
 //	if err := atgorm.Migrate(db); err != nil { ... }
-//	if err := db.Use(atgorm.NewPlugin("account-db", coord, lock)); err != nil { ... }
+//	if err := db.Use(atgorm.NewPlugin("account-db", coord)); err != nil { ... }
 //
 // then run business writes inside an [at.GlobalAT] decorator (or an explicit
 // coord.Begin/Commit/Rollback) so the plugin sees the global transaction id on
@@ -71,6 +72,8 @@
 package StarterTransactionATGorm
 
 import (
+	"context"
+
 	"go-spring.org/cloud/experimental/transaction"
 	"go-spring.org/cloud/experimental/transaction/at"
 	"go-spring.org/cloud/traffic"
@@ -88,8 +91,8 @@ func init() {
 	)
 	// The default global row lock: in-memory, so the framework stays standalone. It
 	// steps aside (OnMissingBean) the moment a durable-lock starter contributes its
-	// own at.GlobalLock. Exported under the interface so both the coordinator and
-	// application plugin installation depend on the abstraction.
+	// own at.GlobalLock. Exported under the interface so the coordinator depends
+	// on the abstraction.
 	gs.Provide(func() at.GlobalLock { return &at.MemoryGlobalLock{} }).
 		Name("transaction-at-gorm.memory-global-lock").
 		Condition(enabled, gs.OnMissingBean[at.GlobalLock]()).
@@ -104,8 +107,9 @@ func init() {
 	// transaction's branches and phase-two decision, so startup recovery
 	// follows the recorded decision instead of always inferring rollback.
 	gs.Provide(newCoordinator,
-		gs.IndexArg(0, gs.TagArg("${spring.transaction.at}")),
-		gs.IndexArg(2, gs.TagArg("?")),
+		gs.IndexArg(0, gs.ContextArg()),
+		gs.IndexArg(1, gs.TagArg("${spring.transaction.at}")),
+		gs.IndexArg(3, gs.TagArg("?")),
 	).
 		Name("transaction-at-gorm.coordinator").
 		Condition(enabled).
@@ -131,12 +135,13 @@ var recoverOnStart = gs.OnProperty("spring.transaction.at.recover-on-start").Hav
 // global lock and, when the application contributes one, the durable Store. It
 // returns the concrete [at.AtCoordinator], exported as at.Coordinator at
 // registration.
-func newCoordinator(c Config, lock at.GlobalLock, store transaction.Store, metrics transaction.MetricsObserver, prop traffic.Propagator) *at.AtCoordinator {
+func newCoordinator(ctx context.Context, c Config, lock at.GlobalLock, store transaction.Store, metrics transaction.MetricsObserver, prop traffic.Propagator) *at.AtCoordinator {
 	coord := at.NewCoordinator()
 	coord.Lock = lock
 	coord.Store = store
 	coord.Metrics = metrics
 	coord.Prop = prop
-	log.Debug(log.RootFields(), log.TagAppDef, "creating at coordinator")
+	coord.Retry = at.Retry{MaxRetries: c.Retry.MaxRetries, InitialInterval: c.Retry.Interval}
+	log.Debug(ctx, log.TagAppDef, "creating at coordinator")
 	return coord
 }

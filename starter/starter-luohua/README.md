@@ -28,7 +28,7 @@ is wrong.
 | --- | --- | --- |
 | `enabled` | `true` | Master switch for the whole baseline. |
 | `propagate.load-test-header` | (empty) | Override the propagator's header name so load-test detection/injection uses luohua's own header (the G1 seam). The gRPC metadata key is derived by lower-casing. |
-| `propagate.headers` | (empty) | Business headers a luohua named-header propagator carries across every hop (`X-Tenant`, `X-User`, …). They ride the OTel global propagator, so httpx / gin / echo / grpc all honour them. |
+| `propagate.headers` | (empty) | Business headers a luohua named-header propagator carries across every hop (`X-Tenant`, `X-User`, …). They ride the OTel global propagator, so http-client / gin / echo / grpc all honour them. |
 | `observability.fields` | (empty) | Context fields luohua surfaces on every span (same names as `propagate.headers`, e.g. `X-Tenant`). Attached to the request context when the headers are extracted. |
 
 The named-header propagator is registered into `starter-otel/trace` under the

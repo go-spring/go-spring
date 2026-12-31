@@ -52,9 +52,6 @@ type EtcdConfig struct {
 // second. etcd leases refuse TTLs below one second.
 func (c EtcdConfig) ttlSeconds() int64 {
 	d := c.TTL
-	if d <= 0 {
-		d = 15 * time.Second
-	}
 	s := int64(d / time.Second)
 	if d%time.Second != 0 {
 		s++

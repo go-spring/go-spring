@@ -59,7 +59,7 @@ func main() { gs.Run() }
 ```
 
 That is the whole application: the starter's `init()` declares `starter.Component("admin-ui", ...)`
-and registers `NewServer` as bean `adminUIServer`, binding `${spring.admin-ui}` into `Config`
+and registers `NewServer` as bean `admin-ui`, binding `${spring.admin-ui}` into `Config`
 and exporting `gs.Server`.
 
 **conf/app.properties** — complete, commented surface (from the examples/basic/):
@@ -115,7 +115,7 @@ DOWN pill with the error message within one `interval`.
 import starter-admin-ui
   └─ init():
        - starter.Component("admin-ui", Kind("admin-ui"), Claims("${spring.admin-ui}", ""), Config[Config]())
-       - gs.Provide(NewServer, gs.TagArg("${spring.admin-ui}")).Name("adminUIServer")
+       - gs.Provide(NewServer, gs.TagArg("${spring.admin-ui}")).Name("admin-ui")
            .Condition(And(OnProperty("spring.admin-ui.enabled")=true|missing,
                           OnProperty("spring.admin-ui.addr")))
            .As[gs.Server]()
@@ -126,11 +126,13 @@ gs.Run()
   ├─ Server.Run(ctx, sig):
   │    1. net.Listen(addr)            — port conflict fails fast before readiness barrier
   │    2. pollCtx, cancel := WithCancel(ctx)
-  │    3. s.refresh(seedCtx)          — synchronous seed poll bounded by Timeout
-  │    4. newHandler(ctx): GET /{$} and GET /api/status, wrapped by security.Guard;
+  │    3. newHandler(ctx): GET /{$} and GET /api/status, wrapped by security.Guard;
   │       WARN when unguarded on non-loopback addr
-  │    5. sig.TriggerAndWait()        — triggers readiness without blocking, so the
-  │                                     dashboard stays reachable during startup
+  │    4. <-sig.TriggerAndWait()      — like every gs.Server, serves only after the
+  │                                     readiness barrier
+  │    5. s.refresh(seedCtx)          — synchronous seed poll bounded by Timeout; after
+  │                                     the barrier, so an unreachable instance never
+  │                                     delays the app's readiness
   │    6. go pollLoop(pollCtx); Serve
   ├─ steady state: one poller goroutine; handlers read the last snapshot under RWMutex
   └─ SIGTERM: Stop(ctx) → cancel pollCtx (aborts in-flight polls) → wait <-done → http.Server.Shutdown(ctx)

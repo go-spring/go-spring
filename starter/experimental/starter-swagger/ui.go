@@ -17,6 +17,7 @@
 package StarterSwagger
 
 import (
+	"context"
 	"html/template"
 	"net/http"
 	"os"
@@ -68,7 +69,7 @@ type UI struct {
 
 // NewUI builds a UI from Config, reading the OpenAPI spec once so a missing or
 // unreadable file fails fast at startup rather than after the server is live.
-func NewUI(cfg Config) (*UI, error) {
+func NewUI(ctx context.Context, cfg Config) (*UI, error) {
 	base := "/" + strings.Trim(cfg.BasePath, "/")
 
 	spec, err := os.ReadFile(cfg.SpecFile)
@@ -86,7 +87,7 @@ func NewUI(cfg Config) (*UI, error) {
 		return nil, errutil.Explain(err, "swagger: rendering page")
 	}
 
-	log.Info(log.RootFields(), log.TagAppDef, "swagger ui configured",
+	log.Info(ctx, log.TagAppDef, "swagger ui configured",
 		log.String("base_path", cfg.BasePath),
 		log.String("spec_file", cfg.SpecFile))
 	return &UI{

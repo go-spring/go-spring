@@ -56,7 +56,7 @@ client:
 
 | Key | 默认值 | 说明 |
 | --- | --- | --- |
-| `spring.trpc.conf` | `trpc_go.yaml` | 框架配置文件 `trpc_go.yaml` 的路径。其余一切都配置在这个文件里，用 tRPC-Go 自己的键 |
+| `spring.trpc.conf` | `trpc_go.yaml` | 框架配置文件 `trpc_go.yaml` 的路径。其余一切都配置在这个文件里，用 tRPC-Go 自己的键；TLS 也在其中——service 与 client 条目的 `tls_cert`、`tls_key`、`ca_cert`、`tls_server_name`，没有 `spring.trpc.*.tls` 键 |
 
 server bean 名为 `trpc`。只有应用提供同名 `Server` bean 时它才存在；starter 自己不启动任何东西。
 
@@ -88,7 +88,7 @@ bean `trpc`，由它负责生命周期。它返回错误会让 server 构造失�
 | 目录 | 演示什么 |
 | --- | --- |
 | [`examples/basic/`](examples/basic/) | 基础：框架文件、filter、插件、链路透传、超时、admin、业务错误码、异步处理 |
-| [`examples/tls/`](examples/tls/) | TLS 与双向 TLS：服务端、客户端条目各自携带证书对与 CA |
+| [`examples/tls/`](examples/tls/) | 在 `trpc_go.yaml` 里配置的 TLS 与双向 TLS：服务端、客户端条目各自携带证书对与 CA |
 | [`examples/validation/`](examples/validation/) | 由 `validate` 注解声明、`validation` filter 执行的请求参数校验 |
 | [`examples/retry/`](examples/retry/) | `slime` 插件的重试与对冲：按错误码重试，第一次响应前就发起第二次尝试 |
 | [`examples/stream/`](examples/stream/) | 服务端流、客户端流、双向流，以及两端的流式 filter |

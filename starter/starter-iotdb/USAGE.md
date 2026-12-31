@@ -175,7 +175,7 @@ import starter-iotdb
         └─ hide `spring.iotdb.default-driver` from the binder
         └─ conf.BindEach(p, "${spring.iotdb}", ...)
               ├─ Provide(newClient, name, Config, Driver, *outbound.Runtime).Name(<name>)
-              │       .Destroy((*Client).Destroy)
+              │       .Destroy((*Client).Close)
               └─ Provide health.Indicator named "iotdb:<name>" (unless health=false)
 
 gs.Run()
@@ -187,7 +187,7 @@ gs.Run()
   │           ExecutorFor("iotdb", "iotdb:<address>", nil, TimeoutRetry)
   │           wrapped by GuardCall over RawCall
   ├─ ping=true only: HealthCheck runs once; failure destroys the client
-  └─ SIGTERM / shutdown: Client.Destroy releases the chain and closes the pool
+  └─ SIGTERM / shutdown: Client.Close releases the chain and closes the pool
 ```
 
 The configuration is validated at bind time: `Config.Validate` rejects an
@@ -197,7 +197,7 @@ limits. The default driver validates a hand-built `Config` again. Pool creation
 does not open a connection; the first session acquisition opens one.
 
 `newClient` has no `Init` phase: the Driver returns a complete `*Client`
-(identity, executor and chain) and `Client.Destroy` is the single teardown
+(identity, executor and chain) and `Client.Close` is the single teardown
 point. A failed startup probe destroys the client instead of leaving its pool
 behind.
 
@@ -271,7 +271,7 @@ The common client API is:
 | `Exec(ctx, sql)` | table SQL, e.g. `CREATE TABLE`, `SELECT` through `Query` | tree SQL, e.g. `CREATE TIMESERIES` |
 | `Query(ctx, sql, fn)` | `*Rows` is handed to `fn`; `Rows.Next(ctx)` is governed, the embedded `*client.SessionDataSet` promotes typed getters; the starter closes it | same |
 | `HealthCheck(ctx, client)` | a read-only `SHOW DATABASES` query | the session's `Ping` |
-| `Destroy()` | releases the executor and closes the table pool | releases the executor and closes the tree pool |
+| `Close()` | releases the executor and closes the table pool | releases the executor and closes the tree pool |
 
 Tree-specific shortcuts such as `InsertRecord`, `InsertRecords`,
 `InsertAlignedTablet`, `DeleteData` and time-zone setters are not part of the

@@ -58,7 +58,7 @@ name it in `filter`.
 
 | Key | Default | Description |
 | --- | --- | --- |
-| `spring.trpc.conf` | `trpc_go.yaml` | Path of the framework file `trpc_go.yaml`. Everything else is configured there, in tRPC-Go's own keys |
+| `spring.trpc.conf` | `trpc_go.yaml` | Path of the framework file `trpc_go.yaml`. Everything else is configured there, in tRPC-Go's own keys; TLS included — the service and client entries' `tls_cert`, `tls_key`, `ca_cert` and `tls_server_name`, so there is no `spring.trpc.*.tls` key |
 
 The server bean is named `trpc`. It exists only when the application provides a `Server` bean with
 that name; the starter alone starts nothing.
@@ -93,7 +93,7 @@ Never branch on `name` inside a `Server` bean — `scripts/check-driver-name.sh`
 | Directory | What it shows |
 | --- | --- |
 | [`examples/basic/`](examples/basic/) | the basics: the framework file, filters, a plugin, metadata, timeouts, the admin server, business error codes, asynchronous work |
-| [`examples/tls/`](examples/tls/) | TLS and mutual TLS: the service and client entries carry their certificate pairs and CAs |
+| [`examples/tls/`](examples/tls/) | TLS and mutual TLS, configured in `trpc_go.yaml`: the service and client entries carry their certificate pairs and CAs |
 | [`examples/validation/`](examples/validation/) | request validation from `validate` annotations, enforced by the `validation` filter |
 | [`examples/retry/`](examples/retry/) | retry and hedging from the `slime` plugin: error-code retry, and a second attempt before the first answers |
 | [`examples/stream/`](examples/stream/) | server, client and bidirectional streaming, with stream filters on both sides |

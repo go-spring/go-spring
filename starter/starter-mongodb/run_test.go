@@ -45,6 +45,17 @@ func (e *captureExec) Execute(ctx context.Context, op chain.Operation, _ *chain.
 
 func (e *captureExec) Close() error { return nil }
 
+// passExec is the seam fake for a governance-off executor. Production always
+// hands the guarded layer a real executor, so a test that wants no governance
+// gives it one that changes nothing.
+type passExec struct{}
+
+func (passExec) Execute(ctx context.Context, _ chain.Operation, _ *chain.Recorder, fn chain.RoundFunc) error {
+	return fn(ctx, new(chain.Round))
+}
+
+func (passExec) Close() error { return nil }
+
 var testProp = traffic.NewDefaultPropagator(traffic.DefaultBinding())
 
 // newRetryManager builds a resilience manager whose "svc" rule retries
@@ -91,10 +102,10 @@ func offlineClient(t *testing.T) *mongo.Client {
 	return raw
 }
 
-// TestRunPassThrough proves the zero-config stance: a Client with no executor
-// (governance off) runs fn inline, unchanged.
+// TestRunPassThrough proves the zero-config stance: a Client whose executor
+// passes calls through (governance off) runs fn unchanged.
 func TestRunPassThrough(t *testing.T) {
-	c := &Client{chain: NewGuardCall(NewRawCall(), nil, "", testProp, false)}
+	c := &Client{chain: NewGuardCall(NewRawCall(), passExec{}, "", testProp, false)}
 	got, err := run(context.Background(), c, ReadOp, "find", "test.kv", func(context.Context) (int, error) {
 		return 7, nil
 	})

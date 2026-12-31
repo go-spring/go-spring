@@ -60,6 +60,10 @@ gs.Provide(&accountTCC{}).As[rm.TwoPhaseInterface]()
 
 seata-go 其余设置（RM 上报、undo 序列化、XA、getty 会话）一律保持 seata-go 自己的默认值。
 
+没有 TLS key。`github.com/seata/seata-go` v1.2.0 在 `pkg/remoting/getty/rpc_client.go` 里用固定的选项列表
+（server 地址、连接数、重连间隔、任务池）构建 getty TCP client，remoting `Config` 也没有 TLS 字段，所以到 TC 的
+连接是裸 TCP，starter 无从暴露。唯一触及连接的 key 是 `tc-address`。
+
 ## AT 模式
 
 AT 的拦截在 SQL 驱动层，所以数据源必须开在 Seata 的驱动上——那是

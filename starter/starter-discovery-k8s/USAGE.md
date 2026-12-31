@@ -122,8 +122,9 @@ Lifecycle (all in `starter.go`):
    (`starter.go:46-65`). Declaring happens before any client starter's bean
    constructor runs, so a client may cite `<name>` in its own config without racing the declaration.
 2. **Construction is deferred to injection time** (`newBackendBean`, `starter.go:82-91`): a backend is built
-   only when something cites its bean name. An invalid mode or an unreachable API server therefore fails the
-   first injection, not startup ordering.
+   only when something cites its bean name. An unreachable API server therefore fails the
+   first injection, not startup ordering. The config rules (`Config.Validate`: dns mode needs
+   `port-name` or `port`) fail earlier, when the entry binds.
 3. One name under `spring.discovery` is one entry, whatever its `backend`, so two entries can never yield the same bean name; a duplicate bean name is still rejected by the container, never silently shadowed.
 4. Shutdown calls the bean destructor, which invokes `Close` only on backends implementing `io.Closer`
    (`starter.go:96-101`): dns backends hold nothing, informer-backed ones stop their watches.

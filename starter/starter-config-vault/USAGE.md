@@ -204,9 +204,9 @@ Key timings verified from source:
 
 ## 3. Per-key behavior reference
 
-There are **no property keys** in this starter — `grep -rhoE 'value:"[^"]+"'` over the
-package returns zero tags (the `demo.*` keys in the examples/basic/poolflow.go are examples/basic/poolflow.go data keys, not
-starter surface). The entire surface is the import string:
+The import string carries every knob but one: the only bound prefix is `spring.config.vault`,
+which holds the shared `tls` block for the connection (§3.4; the `demo.*` keys in
+examples/basic/poolflow.go are example data keys, not starter surface).
 
 ```
 [optional:]vault:<host>:<port>/<mount>/<path>?<query params>
@@ -229,7 +229,7 @@ first `/` (both parts non-empty).
 | Param | Type | Default | Behavior / interactions | Misconfiguration consequence |
 |-------|------|---------|--------------------------|------------------------------|
 | `kvVersion` | int | `2` | `1` → `cli.KVv1(mount).Get`; `2` → `cli.KVv2(mount).Get`. Only 1 or 2 accepted. | Anything else → startup error `kvVersion must be 1 or 2`. v1 secret read as v2 → 404-style failure. |
-| `scheme` | string | `http` | Prepended to build `scheme://host:port`. ⚠ lives in the query, not the URL scheme. | Forgetting it against an HTTPS Vault → connection reset/cleartext-to-TLS-port errors. |
+| `scheme` | string | `http` | Prepended to build `scheme://host:port`. ⚠ lives in the query, not the URL scheme. `spring.config.vault.tls.enabled=true` implies `https` (§3.4). | Forgetting it against an HTTPS Vault (and leaving the tls block off) → connection reset/cleartext-to-TLS-port errors. |
 | `namespace` | string | empty | `cli.SetNamespace` — Vault Enterprise only. | Set against OSS Vault → request errors. |
 | `key` | string | empty | **Single-field mode**: read only that field of the secret; it must exist and be a string; its content is parsed with `format` and the result flattened. | Field missing / non-string → startup error naming the field. |
 | `format` | string | `properties` | Parser for single-field mode (`reader.Read`: properties/yaml/json/toml...). Ignored without `key`. | Mismatched format → parse error at startup. |
@@ -248,6 +248,25 @@ starts with zero keys from that source; without it the first bad read aborts sta
 
 Env: `VAULT_TOKEN`, `VAULT_TOKEN_FILE`, plus decryption `GS_CONFIG_DECRYPT_AES_KEY` /
 `GS_CONFIG_DECRYPT_AES_KEY_FILE` when the document contains `ENC(aes:...)` values.
+
+### 3.4 The `spring.config.vault` block
+
+The block carries the shared `tls` block (starter/DESIGN.md §3) and nothing else: the
+address, scheme and token stay in the import string, so a source keeps its shape with or
+without the block. The block binds only when the prefix is present in configuration; an
+untouched configuration behaves exactly as before. Its certificate material is mapped into
+the Vault SDK's `api.TLSConfig` in one place (`vaultTLS` in starter.go) and applied through
+`(*api.Config).ConfigureTLS`, which loads the files at client creation — so a bad path fails
+startup with `vault: configure tls for <address> failed`, even under `optional:` (client
+creation runs before the optional check). The block is part of the client cache key.
+
+| Key | Type | Default | Behavior / interactions | Misconfiguration consequence |
+|-----|------|---------|--------------------------|------------------------------|
+| `tls.enabled` | bool | `false` | Turns TLS on for the Vault connection and implies the `https` scheme unless `scheme=` already names one. | `https` Vault with the block off and no `scheme=https` → cleartext-to-TLS-port errors. |
+| `tls.cert-file` / `tls.key-file` | string | empty | PEM key pair presented when Vault requires a client certificate. Both or neither. | Only one set → startup error `both client cert and client key must be provided` under `vault: configure tls ...`. |
+| `tls.ca-file` | string | empty | PEM bundle of root CAs used to verify the Vault certificate; empty uses the host's default root set. | Private CA without it → `certificate signed by unknown authority` on every read: required → startup error, optional → warn + skip. |
+| `tls.server-name` | string | empty | Name checked against the Vault certificate when the import dials by IP. | Wrong name → handshake failure on every read. |
+| `tls.insecure-skip-verify` | bool | `false` | Skips Vault certificate verification. Local testing only. | ⚠ Silent MITM exposure in production. |
 
 ---
 
@@ -323,7 +342,9 @@ Fails even with `optional:` (§3.3).
 | `vault path must be <mount>/<path>` | Path with fewer than two segments (e.g. `vault:...:8200/secret`) | Ensure `<host>:<port>/<mount>/<path>`. |
 | App starts, but Vault-sourced values stay at defaults | `optional:` swallowed a read failure, or wrong `prefix` | Grep startup logs for `optional config ... (skipped)`; check prefix vs your `${...}` keys. |
 | Secret rotated in Vault, app never updates | Field is a plain value (not `gs.Dync`), or poll failing (revoked token — WARN on first failure) | Bind via `gs.Dync[T]`; run the §4.4 drill; restart to recover a dead token. |
-| Connection reset / TLS errors | HTTPS Vault without `&scheme=https` | Add it — the default is `http`. |
+| Connection reset / TLS errors | HTTPS Vault without `&scheme=https` and without the tls block | Add `scheme=https`, or turn on `spring.config.vault.tls.enabled=true` — the default is plain `http`. |
+| `certificate signed by unknown authority` on every read | Vault certificate issued by a private CA, no `tls.ca-file` | Point `spring.config.vault.tls.ca-file` at the CA bundle. |
+| `vault: configure tls for ... failed` at startup | Half a client key pair, or a `tls.*-file` path that does not exist | Set both `tls.cert-file` and `tls.key-file` or neither; fix the paths. Fails even under `optional:`. |
 | `parse vault field "x" as properties failed` or `has no field "x"` | Single-field mode mismatch | `key=` must name an existing string field; `format=` must match its content. |
 | `kvVersion must be 1 or 2` / `invalid pollMs` | Non-numeric or out-of-range query params | Fix values; both are validated at parse time. |
 | Fields flash correct then revert after refresh | A lower-priority layer (app file) overrides the Vault layer | Remember override order: later-loaded imports override earlier; profile layers beat app layers. |
@@ -334,7 +355,7 @@ Fails even with `optional:` (§3.3).
 
 | Metric | Value |
 |--------|-------|
-| Property keys | 0 (entire surface is the import string) |
+| Property keys | 6 (the shared `tls.*` under `spring.config.vault`); every other knob is the import string |
 | Import-string params | 10 (3 path parts + 7 query) |
 | Required parts | 3 path parts + a token from any of 4 slots |
 | Quickstart external deps | 1 (Vault) |
@@ -345,6 +366,8 @@ Design suspects (for the audit ledger; first three carried over from the previou
 
 1. Largest source-string surface of the config family (10 params); `token`/`prefix`/`pollMs`
    would read better as property keys → candidate split of "connection" params into keys.
+   Partly done 2026-12-31: the certificate material moved into the `spring.config.vault`
+   block (§3.4); address, scheme and token still ride in the import string.
 2. Poll-only change detection: no sys/leases notify, KV v2 version numbers ignored —
    same-content rewrite does not refresh; undocumented behavior confirmed by
    `fingerprint()` (content hash only).

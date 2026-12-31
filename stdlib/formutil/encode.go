@@ -70,8 +70,18 @@ func EncodeUintPtr[T ~uint64 | ~uint32 | ~uint16 | ~uint8 | ~uint](m url.Values,
 }
 
 // EncodeFloat encodes a floating-point value into url.Values.
+//
+// A float32 is formatted at 32-bit precision, so it prints the shortest
+// string that reads back as the same value. At 64-bit precision it would
+// print the expansion of its float64 conversion, for example 0.1 as
+// 0.10000000149011612.
 func EncodeFloat[T ~float64 | ~float32](m url.Values, key string, val T) error {
-	m.Add(key, strconv.FormatFloat(float64(val), 'f', -1, 64))
+	bitSize := 64
+	switch any(val).(type) {
+	case float32:
+		bitSize = 32
+	}
+	m.Add(key, strconv.FormatFloat(float64(val), 'f', -1, bitSize))
 	return nil
 }
 
@@ -79,7 +89,7 @@ func EncodeFloat[T ~float64 | ~float32](m url.Values, key string, val T) error {
 // If the pointer is nil, the field is omitted.
 func EncodeFloatPtr[T ~float64 | ~float32](m url.Values, key string, val *T) error {
 	if val != nil {
-		m.Add(key, strconv.FormatFloat(float64(*val), 'f', -1, 64))
+		return EncodeFloat(m, key, *val)
 	}
 	return nil
 }

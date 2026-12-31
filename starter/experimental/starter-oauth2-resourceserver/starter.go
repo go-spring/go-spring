@@ -14,6 +14,26 @@
  * limitations under the License.
  */
 
+// Package StarterOAuth2ResourceServer verifies the bearer tokens an OAuth2
+// authorization server issued, behind the security.TokenValidator seam.
+// Blank-importing it declares the "oauth2-resourceserver" component and binds
+// two tables, each yielding one validator bean per entry, named after the
+// entry and exported as security.TokenValidator:
+//   - spring.security.oauth2.resourceserver.jwt.<name>: a [Validator] that
+//     verifies JWTs locally. Exactly one of `issuer-uri`, `jwk-set-uri`,
+//     `public-key`/`public-key-file` or `secret` must be set; a missing or
+//     ambiguous key source fails at startup.
+//   - spring.security.oauth2.resourceserver.opaque-token.<name>: an
+//     [OpaqueValidator] that takes each token back to the authorization
+//     server's RFC 7662 introspection endpoint; `introspection-uri` and
+//     `client-id` are required. The endpoint is not contacted at
+//     construction, so misconfiguration surfaces on the first request.
+//
+// Configuration is the enable switch: an empty table registers nothing. A
+// validator holds no goroutine and no closable connection, so there is no
+// destroy hook. Whether a missing token is rejected or passed through is not
+// the validator's decision; it belongs to the middleware the bean is composed
+// with.
 package StarterOAuth2ResourceServer
 
 import (

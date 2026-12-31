@@ -21,10 +21,10 @@ rest to the `Server` bean. Design notes live in the package docs
   its own native server, with its own listener, port and `kratos.App`. Kratos runs several
   transports per process, so the starter does too; entries are not flattened into one
   server.
-- **The starter binds the endpoint and identity only.** `addr` is the one required key;
-  `name`, `network`, `timeout` (gRPC and HTTP) and `path` (WebSocket) are the only others.
-  Everything kratos expresses as code — registries, TLS, interceptors, middleware,
-  tracing, metrics — stays native code inside the `Server` bean.
+- **The starter binds the endpoint, identity and the shared `tls` block.** `addr` is the one
+  required key; `name`, `network`, `timeout` (gRPC and HTTP), `path` (WebSocket) and `tls.*`
+  are the only others. Everything kratos expresses as code — registries, interceptors,
+  middleware, tracing, metrics — stays native code inside the `Server` bean.
 - **One code seam assembles the application.** Every sub-package exports the same
   `Server` interface. The application provides one `Server` bean per entry, named after
   the entry; the bean calls `NewInstance` for the standard assembly and registers routes or
@@ -80,6 +80,10 @@ servers.
 | `spring.kratos-grpc.<name>.name` | `kratos-grpc` | kratos app name |
 | `spring.kratos-grpc.<name>.network` | | listen network; empty means kratos' default (`tcp`) |
 | `spring.kratos-grpc.<name>.timeout` | `1s` | transport per-request timeout |
+| `spring.kratos-grpc.<name>.tls.enabled` | `false` | serve gRPC over TLS |
+| `spring.kratos-grpc.<name>.tls.cert-file` | | server certificate |
+| `spring.kratos-grpc.<name>.tls.key-file` | | server private key |
+| `spring.kratos-grpc.<name>.tls.ca-file` | | trusted client CA; when set, client certificates are required (mTLS) |
 
 ### `spring.kratos-http.<name>`
 
@@ -89,6 +93,10 @@ servers.
 | `spring.kratos-http.<name>.name` | `kratos-http` | kratos app name |
 | `spring.kratos-http.<name>.network` | | listen network; empty means kratos' default (`tcp`) |
 | `spring.kratos-http.<name>.timeout` | `1s` | transport per-request timeout |
+| `spring.kratos-http.<name>.tls.enabled` | `false` | serve HTTP over TLS |
+| `spring.kratos-http.<name>.tls.cert-file` | | server certificate |
+| `spring.kratos-http.<name>.tls.key-file` | | server private key |
+| `spring.kratos-http.<name>.tls.ca-file` | | trusted client CA; when set, client certificates are required (mTLS) |
 
 ### `spring.kratos-ws.<name>`
 
@@ -98,6 +106,17 @@ servers.
 | `spring.kratos-ws.<name>.name` | `kratos-ws` | kratos app name |
 | `spring.kratos-ws.<name>.network` | | listen network; empty means the transport's default |
 | `spring.kratos-ws.<name>.path` | `/` | WebSocket upgrade path |
+| `spring.kratos-ws.<name>.tls.enabled` | `false` | serve WebSocket over TLS |
+| `spring.kratos-ws.<name>.tls.cert-file` | | server certificate |
+| `spring.kratos-ws.<name>.tls.key-file` | | server private key |
+| `spring.kratos-ws.<name>.tls.ca-file` | | trusted client CA; when set, client certificates are required (mTLS) |
+
+The `tls` block is the shared one (`security.TLSConfig`). `NewInstance` builds the server
+certificate pair from `cert-file`/`key-file` and hands it to the transport's own TLS option
+(`kgrpc.TLSConfig`, `khttp.TLSConfig`, `kws.WithTLSConfig`); `ca-file` turns on mutual TLS.
+The block's `tls.server-name` and `tls.insecure-skip-verify` are client-side knobs; a server
+binds them and ignores them. Off by default, a server is exactly what it was without the
+block.
 
 The application's `Server` bean is named `<name>`, and the `gs.Server` each starter
 exports is named `kratos-grpc.<name>`, `kratos-http.<name>` or `kratos-ws.<name>`: an
@@ -126,11 +145,11 @@ Every example is its own module and self-asserts with a real client. All but
 | [`ws/examples/basic`](ws/examples/basic/) | one WebSocket server, one `Server` bean, and a framed message handler |
 | [`examples/http-grpc`](examples/http-grpc/) | HTTP and gRPC in one process: one shared `Greeter` bean behind both protocols, verified with real HTTP and gRPC clients |
 
-Two topics from the wider starter matrix are absent. **TLS** is a native transport option
-(`kgrpc.TLSConfig`/`khttp.TLSConfig`): `Config` does not carry it, and no example shows a
-`Server` bean building the transport itself for it. **Retry** has no native kratos
-middleware in v2.9.2, so a hand-rolled retry loop would teach no framework seam. Both are
-extensions, not Go-Spring keys.
+**TLS** is the `tls` block on each entry, handed to the transport's own TLS option by
+`NewInstance`; no example shows it, because the test suite does (`TestServerStarterTLS` in
+each sub-package). One topic from the wider starter matrix is absent. **Retry** has no
+native kratos middleware in v2.9.2, so a hand-rolled retry loop would teach no framework
+seam. It is an extension, not a Go-Spring key.
 
 ## Building the server
 
@@ -173,7 +192,8 @@ bean — `scripts/check-driver-name.sh` rejects it.
 ## Lifecycle
 
 `NewInstance` builds the native transport and the `kratos.App`; the `Server` bean hands
-it the options and registers on the result. An error from the `Server` fails construction.
+it the options and registers on the result. An error from the `Server`, or a `tls` block that
+cannot be built, fails construction.
 `Run` starts `app.Run()` after the readiness signal; kratos binds the listener there, so a
 port conflict surfaces at `Run`. `Stop` signals `Run`, which tears the App down with
 `app.Stop()`.
@@ -183,10 +203,10 @@ port conflict surfaces at `Run`. `Stop` signals `Run`, which tears the App down 
 - **The transport is bare.** Recovery, tracing, metrics, access logs, request IDs, the
   kratos log bridge and governance are not installed; the application adds them, which
   means owning their policy.
-- **No TLS key.** Kratos expresses TLS as a native transport option, while `Config` is
-  endpoint and identity only and `NewInstance` takes app-level `kratos.Option`s. A
-  `Server` bean that needs TLS builds the transport with the native package itself.
-  Not a Go-Spring key.
+- **TLS is the `tls` block and nothing more.** Kratos' other native transport options are
+  not Go-Spring keys: a `Server` bean that needs one builds the transport with
+  `kgrpc.NewServer`/`khttp.NewServer`/`kws.NewServer` itself, and adds its own
+  `TLSConfig` option instead of the block.
 - **WebSocket entries need distinct paths.** kratos-transport registers its upgrade
   handler on the process-global default `http.ServeMux`, so two WebSocket entries in one
   process must use different `path` values; the same path panics at construction even when

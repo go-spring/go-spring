@@ -199,7 +199,7 @@ gs.Run()
   │      插件（db.system=clickhouse）+ resilience 回调（resource
   │      "gorm:clickhouse" + service-name/addr）→ *DB bean，名为 <entry>
   ├─ ping 时启动探测：gormcore.HealthCheck（受 ping-timeout 约束）
-  └─ SIGTERM → DB.Destroy(): executor → closers → 关闭所有端点池
+  └─ SIGTERM → DB.Close(): executor → closers → 关闭所有端点池
 ```
 
 为什么有两条路径（源码注释，starter.go:73-76）：URL 风格 DSN 既表达不了自定义

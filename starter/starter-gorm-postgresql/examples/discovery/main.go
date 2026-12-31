@@ -47,12 +47,12 @@ func main() {
 func runTest(ctx context.Context, ts *struct {
 	Service *Service `autowire:""`
 }) {
-	discoveryRoundTrip(ts.Service.DB)
-	discoverySwitch(ts.Service.DB)
+	discoveryRoundTrip(ts.Service.DB.WithContext(ctx))
+	discoverySwitch(ts.Service.DB.WithContext(ctx))
 }
 
 // discoveryRoundTrip proves the discovery backend resolved postgres-cluster.
-func discoveryRoundTrip(db *gormcore.DB) {
+func discoveryRoundTrip(db *gorm.DB) {
 	var version string
 	if err := db.Raw("SELECT version()").Scan(&version).Error; err != nil {
 		smoke.Fail("discovery query: %v", err)
@@ -70,7 +70,7 @@ func discoveryRoundTrip(db *gormcore.DB) {
 // that forwards to the real PostgreSQL and counts connections, so the assertion
 // is about WHERE the statement went — a failed switch would keep hitting the
 // real pool and the proxy count would stay zero.
-func discoverySwitch(db *gormcore.DB) {
+func discoverySwitch(db *gorm.DB) {
 	const realEndpoint = "127.0.0.1:5432"
 
 	proxyAddr, proxied, stop := startProxy(realEndpoint)

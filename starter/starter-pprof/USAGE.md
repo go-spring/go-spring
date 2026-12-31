@@ -93,17 +93,18 @@ import starter-pprof
 
 gs.Run()
   ├─ config bind: ${spring.pprof} → Config (value tags on pprof.go:35-48)
-  ├─ bean construction: NewSimplePProfServer
-  │    ├─ mux: registers /debug/pprof/{,cmdline,profile,symbol,trace} (pprof.go:68-72)
-  │    ├─ warn check: !guard.Enabled() && !httpauth.IsLoopback(addr) →
-  │    │   log.Warn(ctx, log.TagAppDef, "pprof server listening without authentication; ...")  [pprof.go:74-78]
-  │    └─ guard: httpauth.Guard token/basic-auth wrapper around the mux (stdlib/httpauth)
+  ├─ bean construction: NewSimplePProfServer keeps the Config
+  ├─ Run: net.Listen, then buildHandler
+  │    ├─ mux: registers /debug/pprof/{,cmdline,profile,symbol,trace}
+  │    ├─ warn check: !guard.Enabled() && !netutil.IsLoopback(addr) →
+  │    │   log.Warn(ctx, log.TagAppDef, "pprof server listening without authentication; ...")  [pprof.go:119-122]
+  │    └─ guard: security.Guard token/basic-auth wrapper around the mux (cloud/security)
   ├─ Run: the gs.Server collection starts it with the main HTTP server
   └─ SIGTERM: rides the framework's graceful server drain
 ```
 
-Note the ctor shape: two args (`ctx context.Context`, `c Config`) bound via `gs.ContextArg()` and
-`gs.IndexArg(1, gs.TagArg(...))` — a zero-config blank import still gets defaults bound.
+Note the ctor shape: one arg (`c Config`) bound via `gs.TagArg("${spring.pprof}")` — a zero-config blank
+import still gets defaults bound.
 
 ### 2.2 One request, step by step
 
@@ -116,8 +117,8 @@ Note the ctor shape: two args (`ctx context.Context`, `c Config`) bound via `gs.
    (`subtle.ConstantTimeCompare`) so timing does not leak the secret. A `?token=`
    query parameter is NOT accepted — header only.
 3. Match → stdlib pprof handler renders; mismatch → `401 unauthorized`.
-4. With no scheme configured, `guard` returns the handler unchanged — but the constructor
-   has already logged the no-auth warning if the bind is non-loopback (pprof.go:74-78).
+4. With no scheme configured, `guard` returns the handler unchanged — `Run` has already logged the
+   no-auth warning if the bind is non-loopback (pprof.go:119-122).
 
 **gs.Server, not Runner**: the bean is exported as `gs.Server` (starter.go:37) and collected
 into the `[]Server` slice by type — the framework runs it like any server. This matters:
@@ -175,7 +176,7 @@ go tool pprof -sample_index=alloc_space -top demo-binary heap.pb
 ### 4.4 No-auth exposure drill
 
 Remove `token` from the config and set `spring.pprof.addr=:9981`; at startup the log shows
-(pprof.go:75-77):
+(pprof.go:120-121):
 
 ```
 WARN ... pprof server listening on ":9981" without authentication; set ${spring.pprof.token} or ${spring.pprof.username}/${spring.pprof.password}
@@ -196,7 +197,7 @@ only signal. Restore loopback or auth to extinguish.
 |---------|--------------|-----|
 | 401 on every request | token/basic misconfigured or wrong credential | Check which scheme is active; remember token takes precedence over basic. |
 | Basic auth always 401 | `token` is also set — basic path unreachable | Clear `token`, set both `username` and `password`. |
-| Startup warning "without authentication" | `:9981` bind + no auth | Set `spring.pprof.addr=127.0.0.1:9981` or configure auth (pprof.go:74-78). |
+| Startup warning "without authentication" | `:9981` bind + no auth | Set `spring.pprof.addr=127.0.0.1:9981` or configure auth (pprof.go:119-122). |
 | Port :9981 already in use | Another process or a second gs app on the host | Change `addr` or disable via `spring.pprof.enabled=false`. |
 | Server not running at all | `spring.pprof.enabled=false` somewhere in the config chain | Remove/flip the key; absent means enabled. |
 | `go tool pprof` can't fetch profile behind auth | It does not send credentials from URL in some setups | Download with curl (§4.3) and pass the file to `go tool pprof`. |

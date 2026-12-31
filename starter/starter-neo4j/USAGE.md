@@ -173,7 +173,7 @@ import starter-neo4j
         └─ conf.BindEach("${spring.neo4j}") → one Config per <name> entry
               (the prefix names the implementation; every entry is an instance)
               ├─ Provide(newClient).Name(<name>)
-              │    .Destroy((*Client).Destroy).Caller(1)
+              │    .Destroy((*Client).Close).Caller(1)
               └─ Provide health.Indicator named "neo4j:<name>", exported
                  (injects the wrapper by name; probes the raw driver it holds)
                  [health.go]
@@ -205,13 +205,13 @@ gs.Run()
   │      bounded by ping-timeout; on failure the client is destroyed
   │      and the boot aborts
   ├─ readiness: indicator runs [HealthCheck] per probe
-  └─ SIGTERM → [Client.Destroy]: exec.Close →
+  └─ SIGTERM → [Client.Close]: exec.Close →
       driver.Close(context.Background())
 ```
 
 There is no `Init` hook: the wrapper is complete when `newClient` returns — governance is applied
 inside the constructor (`NewClient`), not patched on afterwards. A probe failure destroys an
-already-governed client (`Destroy`) rather than leaking the executor.
+already-governed client (`Close`) rather than leaking the executor.
 
 **Assembly extension point**: client assembly is owned by a `Driver` (interface,
 `driver.go`). A company/umbrella starter may provide its own `Driver` as a **named
@@ -232,9 +232,10 @@ The module registers its implementation; the config selects which one is used.
 An unreachable server, or bad TLS material fails the boot — the process never reaches "serving"
 with a dead Neo4j.
 
-Teardown is named `Destroy`, not `Close`: `Client` no longer implements
-`neo4j.DriverWithContext` (nothing is embedded), so the gs lifecycle method is free to take
-its plain name; `Destroy` releases the executor and closes the raw driver (client.go).
+Teardown is named `Close`, the same word every client starter uses for it: `Client` does not
+embed `neo4j.DriverWithContext` (it is the private `raw` field), so the wrapper's own
+`Close() error` does not collide with the driver's `Close(ctx)`; `Close` releases the executor
+and closes the raw driver (client.go).
 
 ### 2.2 What governance covers — and how
 

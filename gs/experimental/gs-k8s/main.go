@@ -64,7 +64,11 @@ func main() {
 		case "--port":
 			i++
 			if i < len(args) {
-				port, _ = strconv.Atoi(args[i])
+				p, err := strconv.Atoi(args[i])
+				if err != nil {
+					log.Fatalf("gs-k8s: invalid port %q", args[i])
+				}
+				port = p
 			}
 		case "--image":
 			i++

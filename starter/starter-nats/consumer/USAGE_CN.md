@@ -16,10 +16,10 @@
 import _ "go-spring.org/starter-nats/consumer"
   └─ gs.Module(OnProperty("spring.messaging.consumer")) 触发
         └─ conf.BindByBackend("${spring.messaging.consumer}", "nats")
-              └─ Provide(newConsumer, IndexArg name/config/driver/middleware)
+              └─ Provide(NewConsumer, IndexArg name/config/driver/middleware)
                    .Name(name).As[gs.Server]()
 
-newConsumer
+NewConsumer
   1. 内置 DefaultDriver bean，无条件注册——条目的 `driver` key 按名选它或公司 bean
   2. d.CreateConsumerConn：重连/超时回调、认证、TLS、nats.Connect
   3. ping=true 时执行 common.CheckStartupConnectivity；失败会 drain 连接并让启动失败

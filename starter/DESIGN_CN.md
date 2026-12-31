@@ -167,6 +167,7 @@ key/group 下管理 Go-Spring 自家出向客户端与业务侧治理,封装的 
   bean。它把前缀下的配置绑成 `map[string]Config`,每个条目注册一个具名 bean。原因:
   默认单例 + 多实例双注册易误用,且条件单例语义隐晦。应用按名选实例
   (`autowire:"a"`),新增一个实例是纯配置改动。
+- **连接池归各个客户端自己（2026-12-30）。** 一个客户端 bean 自己建连接池，不把进程级的 `http.DefaultTransport`、或任何共享的池交给驱动：这样每个实例的配置只作用于自己，一个实例的流量、上限和关闭不影响别的实例。底层库自带连接池的，通过公共的 `connpool.Settings` 配置块（`pool.max-active`、`pool.max-idle`、`pool.max-lifetime`）暴露出来，`s3`、`tdengine`、`iotdb`、`redigo`、`cloud/redis` 都是这样做的；每个字段映射到库自己的参数上，在字段注释里写明映射到了什么。上游库自己也是这么做的：`database/sql` 把连接池放在每个 `*sql.DB` 上，Kubernetes 客户端按每份配置建一个传输层，`elastic-transport-go` 给每个客户端克隆一份 `http.DefaultTransport`。starter 如果把全局对象传进去，就丢掉了库默认就有的隔离。检查方法：在 client starter 里搜 `http.DefaultTransport`，它只能出现在被克隆的地方，不能作为交给驱动的传输层。
 - **配置命名:每个实例一个条目;只有用户契约是能力时才加 `backend`。** 家族前缀下只有
   `<family>.<name>` 条目,别无其它。形状由**应用代码注入什么**决定,不由现在有几个实现决定:
 
@@ -286,7 +287,7 @@ key/group 下管理 Go-Spring 自家出向客户端与业务侧治理,封装的 
 - **Driver 收到的 name 是不透明的。** 每个 `Driver` 构造函数都以参数形式收 `name string` ——
   配置条目的 map key(`spring.redis.<name>`)—— 绝不做成 `Config.Name` 字段(Config 只做条目
   属性的纯投影)。driver 可以拿它写日志、拼错误、做 label,可以原样传给自己构建的组件
-  (`gopool.NewPool(name, …)`、`NewCacheWithObserver(client, name, …)`);但**不得按它分叉** ——
+  (`gopool.NewPool(name, …)`、`NewCache(client, name, …)`);但**不得按它分叉** ——
   不写 `name == …`、不 `switch name`、不拿它去索引另一棵配置树。实例之间的差异只有两个出口:
   同一实现内的差异走 `Config`,换实现走条目的 `${driver}` key。按 name 分叉是第三个出口,
   等于把配置硬编码进 driver,条目一改名就静默失配;拿 name 回读 `spring.x.<name>.*` 则让
@@ -458,7 +459,7 @@ key/group 下管理 Go-Spring 自家出向客户端与业务侧治理,封装的 
   `ratelimit.Limiter`、gorm `disc`,nil 是有意义状态)。`gs.IndexArg` 必须两参:去可空写
   `gs.IndexArg(N, gs.TagArg(""))`(`gs.IndexArg(N)` 编译不过)。
 - **多实例 health indicator 的 `.Name` 跨 starter 全局唯一。** 提供成 `.Name(模块前缀 + ":" + name)`
-  (如 `"mongo:" + name`)。通用规则:凡 `.As[共享接口]()` 的 bean,其 Name 必须跨 starter 唯一,
+  (如 `"mongodb:" + name`)。通用规则:凡 `.As[共享接口]()` 的 bean,其 Name 必须跨 starter 唯一,
   最轻做法是模块前缀。
 - **dubbo 不再有配置模型(2026-12-08)。** `starter-dubbo` 是纯 server 库:`Config{addr, name, protocol}`;注册中心、consumer 引用等全部是应用传给 `NewServer` 或自己 client 的 dubbo-go 原生 option。原先的 `*Instance` 配置树、`RegisterService` / `RegisterReference` helper 与 consumer 封装均已删除。
 - **dubbo 恢复配置模型(2026-12-13),取代上一条。** `starter-dubbo` 重新持有一个进程级 instance:`spring.dubbo.global.config-file` 指向原生 `dubbogo.yaml`,其 `dubbo:` 块直接反序列化进 dubbo-go 的 `InstanceOptions`——文件是应用身份与 RPC 级配置的唯一持有者;每个 `spring.dubbo.server.<name>` 条目(`addr`、`protocol` 必填)贡献一个以条目命名的 `gs.Server` bean。以条目命名的 `Server` bean(见 §2.1)注入导出的 `*Assembly`(私有 instance bundle 之后的单方法类型),通过 `Assembly.NewServer(name, c)` 构建 server,并在 `Instance.Native` 上注册服务;starter 同时提供进程级 `*client.Client` 供 typed reference 使用。标准之外的原生 `server.Option` 走同一个 `Assembly.NewServer(name, c, opts...)`。
@@ -596,6 +597,18 @@ key/group 下管理 Go-Spring 自家出向客户端与业务侧治理,封装的 
   (bigcache)不贡献 indicator——一个不可能失败的探针,在 AND 聚合的 readiness 里是个
   恒真项,不携带任何信号。TLS 是一个嵌套的 `TLSConfig`
   (`enabled` + cert/key/CA),默认关闭。
+  - **自己持有到远端连接的 starter，要提供共享的 `tls` 块（2026-12-31）。** 私有 CA、
+    客户端证书、审计要求在生产里都是很常见的。如果没有这个块，那么唯一的出路就是
+    不用 starter 的 client、自己再拼一个，跟着这个 client 走的 resilience、指标和
+    token 附加也就一起丢了。如果 SDK 只认它自己的 TLS 选项，那么就在一个地方把 `tls`
+    块映射进去，这样即使 SDK 的叫法变了，我们的配置键也不用变。如果 TLS 不归我们
+    配置，那么这条规则管不到那里。这样的情况有四种：连接用的是别的 starter 的
+    client、连接走的是 kubeconfig、整条连接通过一个键交给了框架自己的配置文件
+    （trpc、dubbo、go-zero rest）、SDK 本身就没有 TLS。遇到这四种情况，就在 USAGE
+    里写明，而不是让读的人自己去发现。已经用自己的一套键来暴露 TLS 的 starter，这条
+    规则不去迁它们。检查的时候，可以先列出自己的代码里没有出现过
+    `security.TLSConfig` 的 starter，再逐个确认每一个要么属于上面四种情况，要么属于
+    已有自己一套键的那一类。
 - **现阶段容忍重复优先于过早抽象。** 公共能力(health、TLS、fail-fast)刻意在每个模块
   各写一份,而不抽到公共包。后续可能有统一收敛的一轮重构;在那之前不要建跨 starter 的
   helper 包。判据是 helper 的**性质**,不是谁在用它:`cloud/governance/controlplane/source.Parse`(规则文档

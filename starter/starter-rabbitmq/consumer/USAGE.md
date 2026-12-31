@@ -18,10 +18,10 @@ instance also registers a readiness/startup health indicator (named
 import _ "go-spring.org/starter-rabbitmq/consumer"
   └─ gs.Module(OnProperty("spring.messaging.consumer")) fires
         └─ conf.BindByBackend("${spring.messaging.consumer}", "rabbitmq")
-              └─ Provide(newConsumer, IndexArg name/config/driver/middleware)
+              └─ Provide(NewConsumer, IndexArg name/config/driver/middleware)
                    .Name(name).As[gs.Server]()
 
-newConsumer
+NewConsumer
   1. bundled DefaultDriver bean, registered unconditionally — the entry's `driver` key selects it or a company bean by name
   2. d.CreateConn: TLS build, amqp.Dial/DialConfig, connection-state bridge
   3. common.Probe when ping=true; a failed probe closes the connection and

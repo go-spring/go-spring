@@ -43,7 +43,7 @@ func init() {
 	// provides its own Source[Document] (the condition runs after modules).
 	gs.Provide(func() source.Source[Document] {
 		return source.NewPushSource(Document{}, "default")
-	}).Condition(gs.OnMissingBean[source.Source[Document]]())
+	}).Name("fault.source").Condition(gs.OnMissingBean[source.Source[Document]]())
 
 	// The CENTER is constructor-injected: gs hands it the two authority beans and
 	// this root's source, and [NewCenter] arms it on the spot. A bad document

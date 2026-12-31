@@ -762,7 +762,7 @@ check_baseline() {
 # ── 委托段:可观测完全由共享层提供的组件 ────────────────────────────────
 #
 # 这些组件自己不建仪器、也不发每调用信号 —— 信号全部来自它们装配的共享层
-# (starter-http/client:metric 与 span 由 httpx 包里的 otelhttp 发出,每调用的日志由
+# (starter-http/client:metric 与 span 由 `NewTransport` 装的 otelhttp 发出,每调用的日志由
 # cloud/governance/dataplane/outbound/resilience 的发射点发)。
 # 因此这里能查的**不是**"词汇齐不齐",而是"接线还在不在":每条登记必须能 grep 到全部
 # 接入点,少一处即报错。
@@ -788,7 +788,7 @@ DELEGATES="
   starter-transaction-tcc:\.WithObserver\(transaction\.TccObserver\{\}\)
 "
 # starter-http/client / starter-oauth2-client 的每调用日志**来自 resilience 发射点**:
-# http-client 经 httpx 用注入的 Manager 的 ExecutorFor 拿执行器(包裹与观测都在
+# http-client 经 `NewTransport` 用注入的 Manager 的 ExecutorFor 拿执行器(包裹与观测都在
 # Manager 内完成);oauth2-client 则用 resilience.NewRoundTripper 把执行器装到自己的
 # http.Client 上。两者都在装配处把执行器接上,拆掉这条接线,日志与指标会一起消失。
 #

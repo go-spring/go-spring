@@ -18,6 +18,21 @@
 // and one messaging.Publisher bean per ${spring.messaging.publisher.<name>}
 // entry whose backend is kafka.
 
+// Package StarterKafkaProducer is the outbound half of the kafka messaging
+// backend. Blank-importing it declares the kafka-producer component, registers
+// the bundled [DefaultDriver] bean, and binds one [Publisher] per
+// ${spring.messaging.publisher.<name>} entry whose backend is kafka, as a
+// [messaging.Publisher] bean named <name>; unless health=false, each instance
+// also contributes a health.Indicator named kafka-producer:<name>.
+//
+// [PublisherConfig] embeds [common.ConnConfig] and adds driver (falling back
+// to spring.kafka.producer.default-driver) and the top-level
+// [resilience.TimeoutRetry] keys. A [Publisher] owns its own franz-go client
+// and publishes synchronously to a topic chosen per call through an
+// [InnerPublisher] chain (identity over governance over the raw client),
+// reorganizable with [Publisher.SetPublishWrapper]. The [Driver] bean named
+// by ${driver} builds the client; the shared connection, record and identity
+// helpers live in go-spring.org/starter-kafka/common.
 package StarterKafkaProducer
 
 import (

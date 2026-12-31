@@ -16,11 +16,16 @@
 
 package StarterXXLJob
 
-import "time"
+import (
+	"time"
+
+	"go-spring.org/cloud/security"
+)
 
 // Config defines one xxl-job executor instance. It speaks the xxl-job
-// executor protocol to an admin (registry/heartbeat/run/kill) over plain
-// HTTP, hand-rolled (no third-party SDK).
+// executor protocol to an admin (registry/heartbeat/run/kill) over HTTP,
+// hand-rolled with no third-party SDK; the `tls` block upgrades the admin
+// calls to HTTPS.
 type Config struct {
 	// AppName is the executor app name as registered with the admin. Required.
 	AppName string `value:"${app-name}" expr:"$ != ''"`
@@ -54,4 +59,13 @@ type Config struct {
 	// for this instance (readiness/startup probes via starter-actuator). On by
 	// default; set false to keep it out of the aggregated health report.
 	Health bool `value:"${health:=true}"`
+
+	// TLS configures the certificate surface of the executor's calls to the
+	// admin (registry/heartbeat/callback): a CA bundle (tls.ca-file) for an
+	// admin with a private certificate, the expected peer name
+	// (tls.server-name) and an insecure escape hatch. Off by default — the
+	// admin calls then go through a clone of Go's default transport.
+	// admin-addresses stays plain `http(s)://host:port`; the block only
+	// supplies certificates.
+	TLS security.TLSConfig `value:"${tls}"`
 }

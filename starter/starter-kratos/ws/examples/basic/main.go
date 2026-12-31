@@ -50,7 +50,7 @@ func init() {
 // NewInstance.
 type apiServer struct{}
 
-func (apiServer) Build(ctx context.Context, _ string, config StarterKratosWS.Config, _ *inbound.Runtime) (*StarterKratosWS.Instance, error) {
+func (apiServer) Build(ctx context.Context, name string, config StarterKratosWS.Config, _ *inbound.Runtime) (*StarterKratosWS.Instance, error) {
 	s, err := StarterKratosWS.NewInstance(config)
 	if err != nil {
 		return nil, err

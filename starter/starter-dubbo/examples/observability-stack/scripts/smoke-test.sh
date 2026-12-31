@@ -44,7 +44,7 @@ mkdir -p ./logs
 compose up -d
 
 # Wait for etcd (registry) and the OTLP ingress (Jaeger directly owns :4317).
-smoke_wait_tcp 127.0.0.1 2379
+smoke_wait_healthy starter-dubbo-observability-stack-etcd 60
 
 # Start the provider; it registers into etcd, serves Triple on :20000 and
 # exposes Prometheus metrics on :9090. Build to a temp binary and run it

@@ -18,7 +18,7 @@ requires a zero exit and confirms both listeners were released.
 
 ## Features
 
-- **Multi-instance**: `spring.gin.api` on :8001 and `spring.gin.admin` on :8002, one `gs.Server`
+- **Multi-instance**: `spring.gin.api` on `127.0.0.1:8001` and `spring.gin.admin` on `127.0.0.1:8002`, one `gs.Server`
   bean per entry, each named after its entry
 - **One server type, two beans**: `api` and `admin` are both `appServer{}`; the bean must carry
   the entry's name, so a shared assembly is one type registered once per entry

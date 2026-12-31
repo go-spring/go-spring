@@ -66,7 +66,7 @@ func init() {
 	// The package's default [Observer] bean: an application that contributes its
 	// own Observer takes precedence; a Job built without one falls back to the
 	// process default.
-	gs.Provide(NewOTelObserver).Condition(gs.OnMissingBean[Observer]())
+	gs.Provide(NewOTelObserver).Name("batch.observer").Condition(gs.OnMissingBean[Observer]())
 
 	// The Launcher bean. Its exported fields (Config, Defs, Repos) are
 	// autowired by the container; Init resolves them into (repo, defs) at
@@ -123,10 +123,13 @@ type Server struct {
 // perform wiring — the Launcher's Init already validated everything at boot, so
 // Run has nothing left to fail on.
 func (s *Server) Run(ctx context.Context, sig gs.ReadySignal) error {
-	<-sig.TriggerAndWait()
-
+	// The cancel handle is stored before the ready wait: Stop reads it, and the
+	// kernel may call Stop as soon as readiness has been reported, so a write
+	// after the wait would race that read.
 	runCtx, cancel := context.WithCancel(ctx)
 	s.cancel = cancel
+
+	<-sig.TriggerAndWait()
 
 	// Fire startup launches ("Cloud Task" jobs) in the background so a
 	// long-running one does not block the application from serving other work.

@@ -19,6 +19,7 @@ package StarterKitex
 import (
 	"context"
 
+	"github.com/cloudwego/kitex/pkg/remote/trans/gonet"
 	"github.com/cloudwego/kitex/server"
 	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/log"
@@ -42,6 +43,8 @@ type Server interface {
 
 // Instance is what a Kitex server serves with: the native server.Server the
 // generated RegisterService functions take, and the address it listens on.
+// With the tls block on the address is the one actually bound (a :0 port
+// resolved), since the listener exists from construction on.
 type Instance struct {
 	Server server.Server
 	Addr   string
@@ -53,13 +56,35 @@ type Instance struct {
 //
 // An unresolvable Addr is a construction error, so a bad address stops
 // startup instead of surfacing on the first call.
+//
+// With the tls block on, the listener is built here: bound on Addr, wrapped
+// as a TLS listener and handed to kitex through server.WithListener, which
+// takes precedence over the service address. The transport switches to gonet
+// for it: the default netpoll transport reads the socket's fd directly and
+// cannot see the TLS layer, while gonet accepts from a tls.Listener. A Server
+// bean that replaces the transport factories with its own options must make
+// the same switch itself. Because the listener exists from construction on,
+// a port conflict surfaces here rather than at Run, and [Instance.Addr] is
+// the bound address.
 func NewInstance(c Config, opts ...server.Option) (*Instance, error) {
 	configured, err := c.ServerOptions()
 	if err != nil {
 		return nil, err
 	}
+	addr := c.Addr
+	ln, err := c.listen()
+	if err != nil {
+		return nil, err
+	}
+	if ln != nil {
+		configured = append(configured,
+			server.WithTransServerFactory(gonet.NewTransServerFactory()),
+			server.WithTransHandlerFactory(gonet.NewSvrTransHandlerFactory()),
+			server.WithListener(ln))
+		addr = ln.Addr().String()
+	}
 	svr := server.NewServer(append(configured, opts...)...)
-	return &Instance{Server: svr, Addr: c.Addr}, nil
+	return &Instance{Server: svr, Addr: addr}, nil
 }
 
 // ServerStarter adapts a Kitex [Instance] to the Go-Spring server lifecycle.

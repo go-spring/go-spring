@@ -176,7 +176,7 @@ func setupTrace(ctx context.Context, cfg trace.TraceConfig, res *resource.Resour
 		return nil
 	}
 
-	tp, err := trace.NewTracerProvider(cfg, res)
+	tp, err := trace.NewTracerProvider(ctx, cfg, res)
 	if err != nil {
 		return err
 	}
@@ -200,7 +200,7 @@ func setupMetrics(ctx context.Context, r gs.BeanProvider, cfg metric.MetricsConf
 		return nil
 	}
 
-	mp, ps, err := metric.NewMeterProvider(cfg, res)
+	mp, ps, err := metric.NewMeterProvider(ctx, cfg, res)
 	if err != nil {
 		return err
 	}

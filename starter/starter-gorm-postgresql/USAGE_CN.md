@@ -154,9 +154,9 @@ gs.Run()
   │       -> 治理：资源 "gorm:postgresql:<host|service-name>" 的 resilience/fault executor 回调
   │       -> *DB
   ├─ ping 时启动探测：gormcore.HealthCheck（受 ping-timeout 约束）
-  ├─ Provide *DB .Name(<entry>).Destroy((*DB).Destroy)
+  ├─ Provide *DB .Name(<entry>).Destroy((*DB).Close)
   ├─ 健康指示器 "gorm:postgresql:<name>" 以 health.Indicator 导出
-  └─ DB.Destroy（SIGTERM）：关 executor -> 关闭所有端点池
+  └─ DB.Close（SIGTERM）：关 executor -> 关闭所有端点池
 ```
 
 **一次查询逐层走读**（引入 starter-otel）：
@@ -184,7 +184,7 @@ peer，并从**该端点自己的** `*sql.DB` 取连接（重试重新选点，�
 | `host` | string | — | DSN `host=`。未设 `service-name` 时**必填**。⚠ 发现模式下是死 key（不会被拨号）但仍参与解析。 | 两者都不设 → build 报 `one of host or service-name must be set`。 |
 | `port` | string | `5432` | DSN `port=`。⚠ 发现模式：不会被拨号，但必须是合法 TCP 端口（`pgx.ParseConfig` 先跑）。 | 非数字端口即使在发现模式下也让 build 失败。 |
 | `user` | string | — | DSN `user=`。**必填**（无 expr 校验）。 | 首次查询（或 `ping=true` 时启动探测）认证失败。 |
-| `password` | string | — | DSN `password=`。**必填。** 含空格的值会破坏空格分隔的 DSN——不做任何引号/转义处理。 | 认证失败，或带空格密码导致 DSN 解析错误。 |
+| `password` | string | — | DSN `password=`。**必填。** 含空白、引号或反斜杠的值会加引号并转义。 | 认证失败（首次查询，或 `ping=true` 时启动探测）。 |
 | `db` | string | — | DSN `dbname=`。**必填。** | ping 能过；首次查询失败（`does not exist` / 进错库）。 |
 | `sslmode` | string | `disable` | DSN `sslmode=`——主要的 TLS 开关（libpq 取值：`disable`/`allow`/`prefer`/`require`/`verify-ca`/`verify-full`；语义见 [pgx/libpq 文档](https://www.postgresql.org/docs/current/libpq-connect.html#LIBPQ-CONNECT-SSLMODE)）。2026-08 起新增与 mysql 对称的 `tls.*` 块：启用时向 pgx 连接注入 `*tls.Config`；`sslmode` 仍决定是否协商——`tls.enabled=true` 且 `sslmode=disable` 启动即报错。 | 对仅 TLS 的服务端留着 `disable` → 连接被拒；`require` 不配根证书 → 不校验服务端证书。 |
 | `sslrootcert` | string | "" | DSN `sslrootcert=`（PEM CA 路径）。对 `verify-ca`/`verify-full` 有意义。 | 路径不可读 → 首次使用时 pgx 连接错误。 |
@@ -193,7 +193,7 @@ peer，并从**该端点自己的** `*sql.DB` 取连接（重试重新选点，�
 | `connect-timeout` | duration | 0 | DSN `connect_timeout=`，取整**秒**（**向上取整**：500ms → 1、2500ms → 3，2026-08 修复；原先截断会让亚秒值变 0 = 无上限）。 | 0 = 不设上限（OS 默认）。 |
 
 方言侧 ⚠ 耦合：`sslmode` 门控 `sslrootcert`/`sslcert`/`sslkey`；`tls.enabled` + `sslmode=disable` → 启动报错；发现模式废掉 `host`/`port` 的
-拨号但保留其解析；这些 key 无法表达含空格的 DSN 值。
+拨号但保留其解析。
 
 配置核对（本 starter 的 value tag）：`host`、`port`、`user`、`password`、`db`、`sslmode`、
 `timezone`、`connect-timeout`、`sslrootcert`、`sslcert`、`sslkey`、`tls.*`——与上表一一对应，无多余项。
@@ -241,7 +241,6 @@ etcd discovery 后端；注册 `/services/postgres-cluster/<id>` key，值为
 | 服务端要求 TLS，连接被拒 | 默认 `sslmode=disable` | 设 `sslmode=require`（或校验模式 + `sslrootcert`）。 |
 | 设了 `sslcert`/`sslkey` 但连接仍是明文 | `sslmode` 还是 `disable`——模式不要求时这些 key 是死的 | 提升 `sslmode`。 |
 | 启动正常，首次查询报 `database ... does not exist` | `db` 缺失/写错——ping 不碰库 | 正确设置 `db`。 |
-| 带空格的密码导致启动失败 | 空格分隔 DSN，未做引号处理 | 改密码，或记入设计问题。 |
 | 发现型 client 拨的是配置 `host` | 未设 `service-name`——走了直连路径 | 设 `service-name`（把 `discovery` 设为后端 bean 名）。 |
 | 每查询无 db.* span/指标/访问日志 | 缺 starter-otel | 引入 starter-otel；observe 插件始终安装，provider 就绪时每个操作都会声明自己的身份。 |
 | `connect_timeout` 对亚秒值看似无效 | 截断到整秒（1500ms → 1） | 用整秒 duration。 |
@@ -253,8 +252,8 @@ etcd discovery 后端；注册 `/services/postgres-cluster/<id>` key，值为
 | 配置 key 总数 | 11 个方言专有（+10 共享 Common、+1 wrapper `observability`） |
 | 其中必填 | 3（`user`/`password`/`db`）+ `host`/`service-name` 二选一 |
 | quickstart 前置外部依赖 | 1（PostgreSQL；trace 另需 Jaeger） |
-| "注意/坑"条数 | 6（tls/sslmode 冲突守卫、sslmode 门控、占位端口解析、ping 不校验 db、带空格密码、connect_timeout 取整） |
+| "注意/坑"条数 | 5（tls/sslmode 冲突守卫、sslmode 门控、占位端口解析、ping 不校验 db、connect_timeout 取整） |
 
-设计嫌疑：`user`/`password`/`db` 缺 expr `Require` 校验（空值以驱动错误暴露在 ping/首次查询）；
-DSN 值不做空格转义。（与 mysql 的 TLS 词汇不一致、`connect-timeout` 亚秒截断均已于
-2026-08 修复：新增 `tls.*` 块，亚秒值向上取整。）
+设计嫌疑：`user`/`password`/`db` 缺 expr `Require` 校验（空值以驱动错误暴露在 ping/首次查询）。
+（与 mysql 的 TLS 词汇不一致、`connect-timeout` 亚秒截断、DSN 值不加引号均已修复：
+新增了 `tls.*` 块，亚秒值向上取整，含空白的值会加引号。）

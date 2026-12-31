@@ -476,7 +476,7 @@ err := log.RefreshConfig(map[string]string{
 | 属性 | 默认值 | 说明 |
 |------|--------|------|
 | `level` | 全部 | 日志级别范围 |
-| `tag` | `*` | 匹配的标签列表 |
+| `tag` | - | 匹配的标签列表（root 以外的 logger 必填） |
 | `bufferSize` | `10000` | 异步缓冲事件数，最小 100（仅 Async） |
 | `onBufferFull` | `discard` | 缓冲区满策略：`block` / `discard` / `drop-oldest`（仅 Async） |
 

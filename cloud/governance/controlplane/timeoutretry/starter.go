@@ -34,7 +34,7 @@ func init() {
 	// Default source, stepping aside when a company-level starter provides one.
 	gs.Provide(func() source.Source[resilience.TimeoutRetrySettings] {
 		return source.NewPushSource(resilience.TimeoutRetrySettings{}, "default")
-	}).Condition(gs.OnMissingBean[source.Source[resilience.TimeoutRetrySettings]]())
+	}).Name("limits.source").Condition(gs.OnMissingBean[source.Source[resilience.TimeoutRetrySettings]]())
 
 	// The center is constructor-injected with the outbound resilience authority
 	// and this root's source; [NewCenter] arms it on the spot. It is exported as

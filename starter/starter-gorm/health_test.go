@@ -30,7 +30,7 @@ import (
 func TestGormHealth(t *testing.T) {
 	ok, err := Open(Spec{Engine: "fake", Dialector: fakeDialector{}, Pool: PoolConfig{PingTimeout: time.Second}}, testCenter(t))
 	assert.Error(t, err).Nil("open")
-	defer func() { _ = ok.Destroy() }()
+	defer func() { _ = ok.Close() }()
 
 	ind := NewClientHealth("gorm:fake:", "main", ok)
 	if ind.Name != "gorm:fake:main" {
@@ -44,7 +44,7 @@ func TestGormHealth(t *testing.T) {
 	// (e.g. server gone away) is simulated by closing the pool.
 	closed, err := Open(Spec{Engine: "fake", Dialector: fakeDialector{}, Pool: PoolConfig{PingTimeout: time.Second}}, testCenter(t))
 	assert.Error(t, err).Nil("open")
-	if err := closed.Destroy(); err != nil {
+	if err := closed.Close(); err != nil {
 		t.Fatalf("destroy: %v", err)
 	}
 	ind2 := NewClientHealth("gorm:fake:", "closed", closed)

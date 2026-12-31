@@ -66,7 +66,8 @@ which is v1.8.0 with two changes:
   one extra share, and an instance of weight 1 placed last was never chosen at all, which showed
   up here as 20:80 or 0:100 instead of 10:90.
 
-Drop the `replace` once a server that answers both requests is released.
+The fork is the dependency this example stays on; the `replace` does not wait for an upstream
+release.
 
 ## Smoke Test
 

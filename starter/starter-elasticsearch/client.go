@@ -16,7 +16,7 @@
 
 // client.go is the "resource entity" concept of this starter: the Client
 // wrapper Elasticsearch clients are injected as, its construction ([NewClient])
-// and teardown ([Client.Destroy]), the service label, and the
+// and teardown ([Client.Close]), the service label, and the
 // dynamicTransport indirection that lets the resilience transport
 // be installed after the raw client — whose transport is fixed at construction
 // — has been built. The request's semantic identity is [operation], also here.
@@ -33,6 +33,7 @@ import (
 	"go-spring.org/cloud/governance/capability/label"
 	"go-spring.org/cloud/governance/dataplane/outbound"
 	"go-spring.org/cloud/governance/dataplane/outbound/chain"
+	"go-spring.org/cloud/governance/dataplane/outbound/connpool"
 	"go-spring.org/cloud/governance/dataplane/outbound/loadbalance"
 	"go-spring.org/cloud/governance/dataplane/outbound/resilience"
 	balancer "go-spring.org/cloud/loadbalance"
@@ -104,6 +105,10 @@ type Client struct {
 	// over the base transport), swapped into dyn on construction. It is the head
 	// a custom layer wraps with [Client.SetTransportWrapper].
 	transport http.RoundTripper
+	// pool is the instance's own connection pool (see [newPool]), under both
+	// the governed stack and the probe client. Nobody else in the process
+	// shares it.
+	pool *http.Transport
 }
 
 // SetTransportWrapper installs wrap over the complete request stack from now
@@ -154,7 +159,7 @@ func (c *Client) SetTransportWrapper(wrap func(http.RoundTripper) http.RoundTrip
 // same picker driving addressing but no executor — [HealthCheck] probes through
 // it. A custom driver that installed no indirection already has an ungoverned
 // client, so that client is kept as the probe road.
-func NewClient(client *elasticsearch.Client, transport http.RoundTripper, cfg Config, runtime *outbound.Runtime) (*Client, error) {
+func NewClient(ctx context.Context, client *elasticsearch.Client, transport http.RoundTripper, cfg Config, runtime *outbound.Runtime) (*Client, error) {
 	c := &Client{
 		Client: client,
 	}
@@ -168,13 +173,20 @@ func NewClient(client *elasticsearch.Client, transport http.RoundTripper, cfg Co
 		first = cfg.Addresses[0]
 	}
 	c.serviceLabel = label.ServiceLabel("elasticsearch", cfg.ServiceName, cfg.CloudID, netutil.RedactURL(first))
-	picker, err := pickerFor(cfg, c.serviceLabel, runtime)
+	picker, err := pickerFor(ctx, cfg, c.serviceLabel, runtime)
 	if err != nil {
 		return nil, err
 	}
-	// The probe goes straight to the base pool through its own client: same
+	// The instance's own pool carries both roads. The driver's indirection
+	// already sits on the one it built; a custom driver that installed no
+	// indirection gets a fresh one here.
+	base := newPool(cfg.Pool)
+	if c.dyn != nil {
+		base = c.dyn.pool
+	}
+	c.pool = base
+	// The probe goes straight to the pool through its own client: same
 	// config/auth/TLS, picker-driven addressing, no resilience round-tripper.
-	base := http.DefaultTransport
 	if c.dyn != nil {
 		raw, err := elasticsearch.NewClient(newElasticsearchConfig(cfg, &probeTransport{base: base, picker: picker}, false))
 		if err != nil {
@@ -232,9 +244,9 @@ func (t *probeTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 // failover exclusion (a fixed set never suspends). A Cloud ID or an empty
 // address list leaves selection to the library: it resolves its single
 // endpoint itself and there is nothing for go-spring to choose.
-func pickerFor(cfg Config, serviceLabel string, runtime *outbound.Runtime) (loadbalance.Picker, error) {
+func pickerFor(ctx context.Context, cfg Config, serviceLabel string, runtime *outbound.Runtime) (loadbalance.Picker, error) {
 	if runtime.UsesDiscovery(cfg.ServiceName) {
-		return runtime.DiscoveryChain(log.RootFields(), "elasticsearch", cfg.Discovery, cfg.ServiceName, cfg.Scheme)
+		return runtime.DiscoveryChain(ctx, "elasticsearch", cfg.Discovery, cfg.ServiceName, cfg.Scheme)
 	}
 	if len(cfg.Addresses) == 0 {
 		return nil, nil
@@ -280,34 +292,60 @@ func (c *Client) installTransport() {
 	c.dyn.Swap(c.transport)
 }
 
-// Destroy releases the resilience executor and closes the underlying client.
+// Close releases the resilience executor and closes the underlying client.
 // Discovery runs inside the backend (the loader has no resources), so nothing
 // discovery-related is released here. It is the gs destroy method.
-func (c *Client) Destroy() error {
-	if c.exec != nil {
-		_ = c.exec.Close()
-	}
+func (c *Client) Close() error {
+	_ = c.exec.Close()
+	c.pool.CloseIdleConnections()
 	return c.Client.Close(log.RootFields())
+}
+
+// newPool builds the instance's connection pool from the shared settings
+// block: net/http's default transport shape, cloned, with the pool knobs
+// replaced (the mapping is on [Config.Pool]). It is never the global
+// http.DefaultTransport itself: that object is one pool for the whole process,
+// so the settings would apply to everybody and the other users' traffic would
+// run through this client's ceiling and shutdown. The upstream transport
+// clones the default per client for the same reason.
+func newPool(s connpool.Settings) *http.Transport {
+	t := http.DefaultTransport.(*http.Transport).Clone()
+	t.MaxConnsPerHost = s.MaxActive
+	t.MaxIdleConnsPerHost = idlePerHost(s.MaxIdle)
+	return t
+}
+
+// idlePerHost maps the shared idle depth onto net/http's knob: 0 parks
+// nothing, which net/http writes as -1 (no idle connection kept), as in the
+// s3 starter.
+func idlePerHost(maxIdle int) int {
+	if maxIdle == 0 {
+		return -1
+	}
+	return maxIdle
 }
 
 // dynamicTransport is a thin http.RoundTripper indirection whose behavior can
 // be swapped after construction. elasticsearch fixes the transport at
 // construction time, so to keep resilience hot-swappable the fixed transport is
 // this indirection and [Client.installTransport] swaps in the
-// resilience transport. Until then it passes straight through to
-// http.DefaultTransport.
+// resilience transport. Until then it passes straight through to the
+// instance's pool.
 //
 // The slot is guarded by a RWMutex rather than an atomic.Value because the
-// active round-tripper can be any of several distinct concrete types
-// (http.DefaultTransport, the resilience round-tripper), and
-// atomic.Value requires every stored value to have the same concrete type.
+// active round-tripper can be any of several distinct concrete types (the
+// pool's *http.Transport, the resilience round-tripper), and atomic.Value
+// requires every stored value to have the same concrete type.
 type dynamicTransport struct {
-	mu  sync.RWMutex
-	cur http.RoundTripper
+	// pool is the instance's own connection pool, the base under whichever
+	// round-tripper is active.
+	pool *http.Transport
+	mu   sync.RWMutex
+	cur  http.RoundTripper
 }
 
-func newDynamicTransport() *dynamicTransport {
-	return &dynamicTransport{cur: http.DefaultTransport}
+func newDynamicTransport(pool *http.Transport) *dynamicTransport {
+	return &dynamicTransport{pool: pool, cur: pool}
 }
 
 // Swap atomically replaces the active round-tripper.

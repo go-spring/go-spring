@@ -427,6 +427,18 @@ func TestExpiry(t *testing.T) {
 	assert.That(t, introspect(t, srv.URL, tok.RefreshToken, "refresh_token")["active"]).Equal(false)
 }
 
+// TestJWKSRejectsNonGet pins the method check the metadata endpoint has: the
+// key set is a read-only document, so only GET serves it.
+func TestJWKSRejectsNonGet(t *testing.T) {
+	srv := httptest.NewServer(newTestServer(t).Handler())
+	defer srv.Close()
+
+	resp, err := http.Post(srv.URL+"/jwks", "application/octet-stream", nil)
+	assert.Error(t, err).Nil()
+	defer func() { _ = resp.Body.Close() }()
+	assert.That(t, resp.StatusCode).Equal(http.StatusMethodNotAllowed)
+}
+
 func TestJWKS(t *testing.T) {
 	// HMAC signs symmetrically: there is no public key to publish.
 	s := newTestServer(t)

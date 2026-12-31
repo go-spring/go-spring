@@ -40,5 +40,6 @@ func init() {
 
 	// The package's default ObserverFactory bean: an application that
 	// contributes its own factory takes precedence.
-	gs.Provide(NewOTelObserverFactory).Condition(gs.OnMissingBean[ObserverFactory]())
+	gs.Provide(NewOTelObserverFactory).Name("registration.observerFactory").
+		Condition(gs.OnMissingBean[ObserverFactory]())
 }

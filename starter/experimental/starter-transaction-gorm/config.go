@@ -16,9 +16,9 @@
 
 package StarterTransactionGorm
 
-// gormConfig binds ${spring.transaction.gorm}. It configures the durable,
+// Config binds ${spring.transaction.gorm}. It configures the durable,
 // gorm-backed transaction-log Store contributed by this starter.
-type gormConfig struct {
+type Config struct {
 	// DBRef names the *gormcore.DB bean whose database stores the transaction
 	// log. When empty and exactly one *gormcore.DB bean exists, that one is
 	// used; when empty and several exist it is a fail-fast error (naming avoids

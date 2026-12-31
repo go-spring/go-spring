@@ -18,10 +18,10 @@ instance also registers a readiness/startup health indicator (named
 import _ "go-spring.org/starter-rocketmq/consumer"
   └─ gs.Module(OnProperty("spring.messaging.consumer")) fires
         └─ conf.BindByBackend("${spring.messaging.consumer}", "rocketmq")
-              └─ Provide(newConsumer, IndexArg name/config/driver/middleware)
+              └─ Provide(NewConsumer, IndexArg name/config/driver/middleware)
                    .Name(name).As[gs.Server]()
 
-newConsumer
+NewConsumer
   1. bundled DefaultDriver bean, registered unconditionally — the entry's `driver` key selects it or a company bean by name
   2. d.CreatePushConsumer: credential-pair check, consumer options, group,
      NewPushConsumer (UNSTARTED)
@@ -72,6 +72,12 @@ All keys live under `spring.messaging.consumer.<name>.`.
 | `ping` | bool | false | Startup TCP probe: first reachable name server wins, one `ping-timeout` budget for the whole sweep; failure fails boot. |
 | `ping-timeout` | duration | `1500ms` | Budget of the startup probe. |
 | `health` | bool | true | Contribute a readiness/startup indicator (`rocketmq-consumer:<name>`, probe = `(*Consumer).Ping`). |
+
+No TLS key exists. `github.com/apache/rocketmq-client-go/v2` v2.1.2 has no TLS support: it
+imports no `crypto/tls` and dials name servers and brokers through
+`net.Dialer.DialContext` on a plain TCP connection (`internal/remote/tcp_conn.go`), so the
+starter has nothing to expose. `access-key`/`secret-key` are ACL credentials, not transport
+security.
 
 ### 3.2 Consumer identity
 

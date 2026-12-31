@@ -4,7 +4,7 @@ cd "$(dirname "${BASH_SOURCE[0]}")"
 source "$(git rev-parse --show-toplevel)/scripts/smoke/lib.sh"
 smoke_require_docker
 compose up -d consul
-smoke_wait_tcp 127.0.0.1 8500 60
+smoke_wait_healthy starter-lock-consul 60
 sleep 2
 smoke_run_go_example 45
 grep -q '"SpanContext"' "${SMOKE_OUT}" || { echo "ERROR: no trace span exported to stdout" >&2; exit 1; }

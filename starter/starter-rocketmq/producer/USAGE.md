@@ -18,10 +18,10 @@ bean. Each instance also registers a readiness/startup health indicator (named
 import _ "go-spring.org/starter-rocketmq/producer"
   └─ gs.Module(OnProperty("spring.messaging.publisher")) fires
         └─ conf.BindByBackend("${spring.messaging.publisher}", "rocketmq")
-              └─ Provide(newPublisher, IndexArg name/config/driver).Name(name)
+              └─ Provide(NewPublisher, IndexArg name/config/driver).Name(name)
                    .Destroy((*Publisher).Close).As[messaging.Publisher]()
 
-newPublisher
+NewPublisher
   1. bundled DefaultDriver bean, registered unconditionally — the entry's `driver` key selects it or a company bean by name
   2. d.CreateProducer: credential-pair check, producer options, NewProducer, Start
   3. common.Probe when ping=true: TCP sweep of the name servers under
@@ -67,6 +67,12 @@ All keys live under `spring.messaging.publisher.<name>.`.
 | `ping` | bool | false | Startup TCP probe: first reachable name server wins, one `ping-timeout` budget for the whole sweep; failure fails boot. |
 | `ping-timeout` | duration | `1500ms` | Budget of the startup probe. |
 | `health` | bool | true | Contribute a readiness/startup indicator (`rocketmq-producer:<name>`, probe = `(*Publisher).Ping`). |
+
+No TLS key exists. `github.com/apache/rocketmq-client-go/v2` v2.1.2 has no TLS support: it
+imports no `crypto/tls` and dials name servers and brokers through
+`net.Dialer.DialContext` on a plain TCP connection (`internal/remote/tcp_conn.go`), so the
+starter has nothing to expose. `access-key`/`secret-key` are ACL credentials, not transport
+security.
 
 ### 3.2 Governance baseline
 

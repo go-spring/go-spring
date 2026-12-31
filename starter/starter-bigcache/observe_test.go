@@ -368,9 +368,9 @@ func TestObserverSeam(t *testing.T) {
 		t.Fatalf("bigcache.New: %v", err)
 	}
 	obs := &recordingObserver{}
-	c, err := NewCacheWithObserver(raw, "hot", obs)
+	c, err := NewCache(raw, "hot", obs)
 	if err != nil {
-		t.Fatalf("NewCacheWithObserver: %v", err)
+		t.Fatalf("NewCache: %v", err)
 	}
 	if err := c.Set(context.Background(), "k", []byte("v")); err != nil {
 		t.Fatalf("Set: %v", err)

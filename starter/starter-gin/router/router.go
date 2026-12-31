@@ -18,7 +18,6 @@
 // a net/http server, so mounting is a path pattern translation and a closure
 // that hands each generated handler gin's writer and a request carrying the
 // gin context, which NewRequestContext reads the path parameters through.
-
 package router
 
 import (

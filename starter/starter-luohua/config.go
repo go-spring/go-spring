@@ -77,7 +77,7 @@ type PropagateConfig struct {
 
 	// Headers lists the luohua business headers a named-header propagator
 	// carries across every hop (e.g. X-Tenant, X-User). They ride the OTel
-	// global propagator, so httpx / gin / echo / grpc all honour them.
+	// global propagator, so http-client / gin / echo / grpc all honour them.
 	Headers []string `value:"${headers:=}"`
 }
 

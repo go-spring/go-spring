@@ -151,7 +151,7 @@ config.
 ## Testing
 
 * `go test ./...` covers wiring and contract only: config binding, bean
-  registration, and the `Store`'s `session.SessionStore` lift. It uses
+  registration, and the store's `session.SessionStore` lift. It uses
   substitutes and needs no Redis.
 * Real Redis behavior — cross-replica sharing, prefixed key layout and TTL,
   id rotation, idle expiry — is proven by the self-asserting

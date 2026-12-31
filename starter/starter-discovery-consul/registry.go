@@ -55,11 +55,6 @@ type consulRegistry struct {
 // TTL and auto-deregistration window. It does NOT close client — the Consul
 // api client needs no closing.
 func newConsulRegistry(c ConsulConfig, client *StarterConsul.Client, obs registration.Observer) (*consulRegistry, error) {
-	// A non-positive TTL would make the heartbeat's ticker panic, so reject it
-	// at construction where the misconfiguration is still attributable.
-	if c.TTL <= 0 {
-		return nil, errutil.Explain(nil, "discovery-consul: ttl must be positive, got %s", c.TTL)
-	}
 	return &consulRegistry{
 		client:                  client,
 		ttl:                     c.TTL,

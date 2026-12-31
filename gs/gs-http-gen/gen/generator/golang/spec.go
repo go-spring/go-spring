@@ -350,7 +350,7 @@ func convertType(spec GoSpec, t httpidl.Type) (Type, error) {
 			return Type{}, errutil.Explain(nil, "field %s in type %s is required but has pointer type", f.Name, r.Name)
 		}
 		if !f.Required && IsNotNullable(typeKind[0]) {
-			return Type{}, errutil.Explain(nil, "field %s in type %s is not required but has nullable type", f.Name, r.Name)
+			return Type{}, errutil.Explain(nil, "field %s in type %s is not required but has non-nullable type", f.Name, r.Name)
 		}
 
 		var defaultValue any

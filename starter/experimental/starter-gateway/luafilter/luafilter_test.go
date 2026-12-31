@@ -17,6 +17,7 @@
 package luafilter
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -58,17 +59,17 @@ end
 func TestFilter(t *testing.T) {
 
 	t.Run("missing script", func(t *testing.T) {
-		_, err := New(filepath.Join(t.TempDir(), "nope.lua"))
+		_, err := New(context.Background(), filepath.Join(t.TempDir(), "nope.lua"))
 		assert.Error(t, err).Matches(`read script`)
 	})
 
 	t.Run("broken script", func(t *testing.T) {
-		_, err := New(writeScript(t, "this is not lua"))
+		_, err := New(context.Background(), writeScript(t, "this is not lua"))
 		assert.Error(t, err).Matches(`compile script`)
 	})
 
 	t.Run("deny and pass", func(t *testing.T) {
-		f, err := New(writeScript(t, guard))
+		f, err := New(context.Background(), writeScript(t, guard))
 		assert.That(t, err).Nil()
 		defer f.Close()
 
@@ -84,7 +85,7 @@ func TestFilter(t *testing.T) {
 
 	t.Run("reload swaps the script", func(t *testing.T) {
 		path := writeScript(t, guard)
-		f, err := New(path)
+		f, err := New(context.Background(), path)
 		assert.That(t, err).Nil()
 		defer f.Close()
 
@@ -96,7 +97,7 @@ func TestFilter(t *testing.T) {
 
 	t.Run("a broken reload keeps the running script", func(t *testing.T) {
 		path := writeScript(t, guard)
-		f, err := New(path)
+		f, err := New(context.Background(), path)
 		assert.That(t, err).Nil()
 		defer f.Close()
 
@@ -106,7 +107,7 @@ func TestFilter(t *testing.T) {
 	})
 
 	t.Run("a runtime error is a 500", func(t *testing.T) {
-		f, err := New(writeScript(t, "error(\"boom\")"))
+		f, err := New(context.Background(), writeScript(t, "error(\"boom\")"))
 		assert.That(t, err).Nil()
 		defer f.Close()
 

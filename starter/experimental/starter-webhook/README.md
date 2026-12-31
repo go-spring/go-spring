@@ -32,6 +32,9 @@ instance; there is no `backend` discriminator.
 ```properties
 # Generic receiver (self-built endpoints)
 spring.webhook.ops.url=https://alerts.examples/basic/.com/hook
+# Shared tls block (off by default); a receiver with a private certificate needs its CA:
+# spring.webhook.ops.tls.enabled=true
+# spring.webhook.ops.tls.ca-file=/etc/certs/internal-ca.pem
 spring.webhook.ops.channel=generic
 
 # DingTalk group robot (加签 secret optional)
@@ -90,6 +93,9 @@ is the body. Non-2xx answers (and vendor error bodies) surface as errors.
   OTel globals are no-ops.
 - **Stateless by design** — no connections held, no health indicator, no
   destroy hook; see Design Notes below for why there is no startup probe.
+- **TLS** — the shared `tls.*` block (`enabled`, `cert-file`, `key-file`,
+  `ca-file`, `server-name`, `insecure-skip-verify`) covers the POST; off by
+  default, the default transport is used untouched.
 
 ## Advanced Features
 

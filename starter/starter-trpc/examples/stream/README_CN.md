@@ -9,7 +9,7 @@ Go-Spring 只负责启动和生命周期。
 
 - **流式不需要特殊配置**。`trpc_go.yaml` 里的 `Numbers` 就是一个普通 service 条目，生成代码里的
   `StreamHandle` 会让框架按流式分发。
-- **三种模式的接口形状不同**（由 `trpc create` 生成，见 `idl/stream.trpc.go`）：
+- **三种模式的接口形状不同**（由 `trpc create` 生成，见 `idl/proto/stream.trpc.go`）：
 
   | 模式 | 服务端方法 | 客户端调用 |
   | --- | --- | --- |

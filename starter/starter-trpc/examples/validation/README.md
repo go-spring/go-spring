@@ -60,7 +60,7 @@ set `PROTOBUF_INCLUDE` if `protoc` does not ship them.
 ## Layout
 
 - `idl/greet.proto`: the service with its validation annotations
-- `idl/greet.pb.validate.go`: the generated `Validate` methods
+- `idl/proto/greet.pb.validate.go`: the generated `Validate` methods
 - `main.go`: the handler and the self-test
 - `trpc_go.yaml`: the `validation` filter and the service entry
 

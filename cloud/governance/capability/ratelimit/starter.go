@@ -29,6 +29,6 @@ import (
 // This file is only the container wiring — importing the package links it. The
 // counting code itself stays dependency-free.
 func init() {
-	gs.Provide(NewLocalProvider)
-	gs.Provide(NewFactory)
+	gs.Provide(NewLocalProvider).Name("ratelimit.provider")
+	gs.Provide(NewFactory).Name("ratelimit.factory")
 }

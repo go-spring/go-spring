@@ -31,7 +31,7 @@ import (
 func TestRegisterMeterExporter(t *testing.T) {
 	const name = "test-noop"
 	wantPull := &PromServe{}
-	RegisterMeterExporter(name, func(_ MetricsConfig) (sdkmetric.Reader, *PromServe, error) {
+	RegisterMeterExporter(name, func(_ context.Context, _ MetricsConfig) (sdkmetric.Reader, *PromServe, error) {
 		// A manual reader is the simplest standalone Reader for a test.
 		return sdkmetric.NewManualReader(), wantPull, nil
 	})
@@ -43,14 +43,14 @@ func TestRegisterMeterExporter(t *testing.T) {
 
 	res := resource.NewSchemaless()
 
-	mp, ps, err := NewMeterProvider(MetricsConfig{Exporter: name}, res)
+	mp, ps, err := NewMeterProvider(context.Background(), MetricsConfig{Exporter: name}, res)
 	assert.Error(t, err).Nil()
 	assert.That(t, mp).NotNil()
 	assert.That(t, ps).Same(wantPull)
 	_ = mp.Shutdown(context.Background())
 
 	// Unknown exporter yields an error naming the registered set.
-	_, _, err = NewMeterProvider(MetricsConfig{Exporter: "does-not-exist"}, res)
+	_, _, err = NewMeterProvider(context.Background(), MetricsConfig{Exporter: "does-not-exist"}, res)
 	assert.Error(t, err).NotNil()
 	assert.String(t, err.Error()).Contains(name)
 }

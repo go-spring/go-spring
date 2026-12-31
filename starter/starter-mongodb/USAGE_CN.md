@@ -11,7 +11,7 @@ go-spring 的增量。
 **激活条件**：出现任意 `spring.mongodb.*` key（模块为 `OnProperty("spring.mongodb")` 前缀
 检查）。`spring.mongodb` 前缀即实现名，因此每个 `spring.mongodb.<name>` 条目都是一个
 实例，创建一个名为 `<name>` 的 `*StarterMongoDB.Client` bean——包在 `*mongo.Client` 外面的
-治理 wrapper，见 §2——并附带名为 `mongo:<name>` 的健康指示器。没有 `backend` 判别字段。
+治理 wrapper，见 §2——并附带名为 `mongodb:<name>` 的健康指示器。没有 `backend` 判别字段。
 
 ---
 
@@ -154,7 +154,7 @@ spring.observability.metrics.path=/metrics
 
 ```bash
 go run .                          # server 不可达则启动直接失败（startup ping；需 ping=true，默认关闭）
-curl -s :9370/readyz | jq .       # components 含 "mongo:a" 与 "mongo:disc"
+curl -s :9370/readyz | jq .       # components 含 "mongodb:a" 与 "mongodb:disc"
 curl -s :9464/metrics | grep db.client   # 家族统一的 db.client.* 序列，db.system=mongodb
 grep _app_mongodb_access app.log | tail -3   # 每条命令一条访问记录
 # Jaeger UI（http://localhost:16686）：span 以 find/insert/... 命名，属性 db.system=mongodb
@@ -175,8 +175,8 @@ import starter-mongodb
   └─ gs.Module(OnProperty("spring.mongodb")) 在出现任意 spring.mongodb.* key 时触发
         └─ conf.BindEach("${spring.mongodb}") → 每个 <name> 条目一个 Config
               （前缀即实现名；每个条目都是一个实例）
-              ├─ Provide(newClient).Name(<name>).Destroy((*Client).Destroy)
-              └─ 提供 health.Indicator，名为 "mongo:<name>"，导出为 As[health.Indicator]
+              ├─ Provide(newClient).Name(<name>).Destroy((*Client).Close)
+              └─ 提供 health.Indicator，名为 "mongodb:<name>"，导出为 As[health.Indicator]
 
 gs.Run()
   ├─ 构造 newClient [starter.go]：ApplyURI → 超时/池/鉴权 → tls.Build
@@ -187,8 +187,8 @@ gs.Run()
   │     exec = runtime.ExecutorFor("mongodb", label, nil, cfg.TimeoutRetry)——四个 authority
   │     合成一个 executor（放火 → 寻址[此处为 nil] → resilience → observe）
   │   → 仅 ping=true：fail-fast 探测 HealthCheck——raw.Ping，绕过 executor
-  ├─ readiness：mongo:<name> 指示器对活 server 跑 HealthCheck（raw.Ping）
-  └─ SIGTERM → Destroy [client.go]：exec.Close → raw.Disconnect
+  ├─ readiness：mongodb:<name> 指示器对活 server 跑 HealthCheck（raw.Ping）
+  └─ SIGTERM → Close [client.go]：exec.Close → raw.Disconnect
       （发现 chain 不持有资源，发现侧无需释放）
 ```
 
@@ -282,7 +282,7 @@ change stream、`Watch`、带 session 参数的变体）；凡走 `Raw()` 的调
 | `tls.*` | group | off | 共享 `security` 块（enabled/ca-file/cert-file/key-file/server-name/insecure-skip-verify）；`tls.Build` 报错直接失败启动 [starter.go:129-137]。enabled=false → 不启 TLS，除非 URI 自己要求（`mongodbs://` / `tls=true`）。 | 配一半 → 启动报 "mongodb: build TLS"。 |
 | `ping` | bool | `false` | 启动连通探活：true 时构造期 ping 一次 server（`HealthCheck`），不可达则启动失败，恢复 fail-fast。默认关闭，使尚未就绪的 server 不阻塞启动——连通问题推迟到首次使用暴露。 | `ping=true` 且 server 已挂 → 启动报 `mongodb: ping <uri>: ...`。 |
 | `ping-timeout` | duration | `1500ms` | `ping` 启动探测的预算：一次拨号 + TLS 握手 + 鉴权 + 一个最简请求。只在握手确实慢时调大；服务端没起来应该关 `ping`，而不是拉长等待。 | 太小 → 握手慢的后端启动失败；太大 → 后端宕机时启动缓慢。 |
-| `health` | bool | `true` | 本实例是否贡献 `health.Indicator`（名 `mongo:<name>`）供 actuator 就绪/启动探测。置 false 可把该实例排除在聚合健康报告之外。 | `health=false` → `/readyz` 无 `mongo:<name>` 组件。 |
+| `health` | bool | `true` | 本实例是否贡献 `health.Indicator`（名 `mongodb:<name>`）供 actuator 就绪/启动探测。置 false 可把该实例排除在聚合健康报告之外。 | `health=false` → `/readyz` 无 `mongodb:<name>` 组件。 |
 | `retry-writes` | bool | `false` | 解除治理层对写命令（insert/update/delete/findAndModify/bulkWrite/create/drop）的不重跑护栏。默认关闭：驱动自己的 retryable writes 靠 txnNumber 在服务端幂等，治理重跑是一条**新命令**——回包丢了的 insert 会落两条。 | `true` + 非幂等写 + 重试规则 → 重复写入。幂等由配置者自己负责。 |
 | `timeout`、`connect-timeout`、`retry.*` | 组 | 保守下限 | 每条命令在没有推送规则命中实例标签时跑的静态超时/重试基线；推送的规则优先。与其他 client starter 同形（[resilience.TimeoutRetry]）。 | — |
 
@@ -344,7 +344,7 @@ driver 自己的内部命令（`hello`、心跳）不会，这点不同于 Comma
 ### 4.1 经 actuator 看健康
 
 ```bash
-curl -s :9370/readyz | jq .      # components 含 "mongo:a"、"mongo:disc"
+curl -s :9370/readyz | jq .      # components 含 "mongodb:a"、"mongodb:disc"
 docker stop <mongo>              # 指示器跑 HealthCheck（client.Ping）→ 组件翻 DOWN
 curl -s :9370/readyz             # 503 OUT_OF_SERVICE
 docker start <mongo>
@@ -390,7 +390,7 @@ resilience: 5 inserts admitted, 35 rejected with ErrRateLimited (other=0)
 
 扩缩/迁移后端实例；每条**新**连接都向 loader-backed `Pool` 要活端点。配 `max-conn-idle-time=5m`，
 池在该窗口内无重启完成迁移。用 `_app_mongodb_access` 记录验证，或停掉旧端点看
-`mongo:<name>` 健康保持 UP。
+`mongodb:<name>` 健康保持 UP。
 
 ---
 

@@ -5,4 +5,9 @@ services:
     command: ["mosquitto", "-c", "/mosquitto-no-auth.conf"]
     ports:
       - "127.0.0.1:1883:1883"
+    healthcheck:
+      test: ["CMD-SHELL", "timeout 5 mosquitto_pub -h 127.0.0.1 -p 1883 -q 1 -t healthcheck -m ok >/dev/null 2>&1"]
+      interval: 5s
+      timeout: 10s
+      retries: 12
 

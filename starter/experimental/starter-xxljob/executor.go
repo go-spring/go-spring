@@ -58,6 +58,12 @@ type Executor struct {
 	// health.Indicator name (matching the bean name, like sibling starters).
 	instanceName string
 	registry     map[string]TaskFunc
+	// admin is the client every outbound call goes through: to the admin
+	// (registry, heartbeat, callback, de-registration), and to the executor's
+	// own callback server for the health probe. Its transport is the executor's
+	// own clone of the default transport, carrying the tls block when it is on,
+	// and every call is bounded by [adminTimeout].
+	admin *http.Client
 
 	mu      sync.Mutex
 	running map[int64][]*runEntry // jobId -> running runs, for /kill & /idleBeat
@@ -87,14 +93,29 @@ func (e *Executor) RegisterHandler(name string, fn TaskFunc) {
 	e.mu.Unlock()
 }
 
+// adminTimeout bounds every call the executor's admin client makes, so an
+// admin that stops answering cannot stall the registry loop, and with it
+// Stop. A deadline the caller passes in ctx still wins when it is shorter.
+var adminTimeout = 10 * time.Second
+
 // newExecutor builds the executor with the handler registry and callback
 // server routes.
 func newExecutor(ctx context.Context, name string, c Config) (*Executor, error) {
+	tr, err := c.TLS.BuildClientTransport()
+	if err != nil {
+		return nil, errutil.Explain(err, "xxljob: build tls")
+	}
+	if tr == nil {
+		// The executor owns its pool: net/http's default transport, cloned,
+		// instead of the process-global one shared with everybody else.
+		tr = http.DefaultTransport.(*http.Transport).Clone()
+	}
 	e := &Executor{
 		cfg:          c,
 		instanceName: name,
 		registry:     map[string]TaskFunc{},
 		running:      map[int64][]*runEntry{},
+		admin:        &http.Client{Timeout: adminTimeout, Transport: tr},
 	}
 	if ctx != nil {
 		e.baseCtx = ctx
@@ -113,8 +134,9 @@ func newExecutor(ctx context.Context, name string, c Config) (*Executor, error) 
 	return e, nil
 }
 
-// Run implements gs.Server: register with the admin, then serve callbacks
-// until Stop shuts the callback server down.
+// Run implements gs.Server: wait for the ready signal like every server, then
+// register with the admin and serve callbacks until Stop shuts the callback
+// server down.
 func (e *Executor) Run(ctx context.Context, sig gs.ReadySignal) error {
 	if err := e.prepare(); err != nil {
 		return err
@@ -125,11 +147,12 @@ func (e *Executor) Run(ctx context.Context, sig gs.ReadySignal) error {
 	}
 	e.listening.Store(true)
 	defer e.listening.Store(false)
-	if !e.startRegistry(ctx) {
-		_ = ln.Close()
-		return nil
-	}
-	sig.TriggerAndWait()
+	<-sig.TriggerAndWait()
+	// The admin may dispatch a job as soon as the executor is registered, so
+	// registration waits for the ready signal like serving does. When Stop has
+	// already run, no loop starts and Serve returns at once, because the
+	// callback server has been shut down.
+	e.startRegistry(ctx)
 	err = e.srv.Serve(ln)
 	if errutil.IsServerClosed(err) {
 		return nil
@@ -152,6 +175,7 @@ func (e *Executor) Stop(ctx context.Context) error {
 		}
 	}
 	e.cancelRunning()
+	e.admin.CloseIdleConnections()
 	return e.srv.Shutdown(ctx)
 }
 
@@ -349,7 +373,7 @@ func (e *Executor) postAdmin(ctx context.Context, path string, body any) error {
 		if e.cfg.AccessToken != "" {
 			req.Header.Set("XXL-JOB-ACCESS-TOKEN", e.cfg.AccessToken)
 		}
-		resp, err := http.DefaultClient.Do(req)
+		resp, err := e.admin.Do(req)
 		if err != nil {
 			errs = append(errs, errutil.Explain(err, "xxljob: POST %s%s failed", base, path))
 			continue
@@ -376,7 +400,7 @@ func (e *Executor) Health() *health.Indicator {
 		if err != nil {
 			return errutil.Explain(err, "xxljob: build callback probe failed")
 		}
-		resp, err := http.DefaultClient.Do(req)
+		resp, err := e.admin.Do(req)
 		if err != nil {
 			return errutil.Explain(err, "xxljob: callback server is not reachable")
 		}

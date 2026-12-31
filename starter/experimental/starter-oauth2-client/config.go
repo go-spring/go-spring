@@ -149,6 +149,13 @@ type RegistrationConfig struct {
 	// when the request it intercepted named no return URL. Default "/".
 	DefaultTargetURL string `value:"${default-target-url:=/}"`
 
+	// TLS configures the certificate surface of the business calls this
+	// registration's HTTPClient sends. They reach the resource servers and not
+	// the provider: a CA bundle (tls.ca-file) for a private resource server, the
+	// expected peer name (tls.server-name) and an insecure escape hatch. The
+	// provider's own endpoints use the provider entry's tls block. Off by default.
+	TLS security.TLSConfig `value:"${tls}"`
+
 	// The embedded [resilience.TimeoutRetry] is this registration's STATIC
 	// timeout/retry baseline, seeded into the governance channel at
 	// construction: the policy a call runs under when the pushed document

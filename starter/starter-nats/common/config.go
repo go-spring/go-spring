@@ -18,6 +18,19 @@
 // property name: the outbound (publisher) and inbound (consumer) sides never
 // share a bean, but they dial over these same keys.
 
+// Package common holds what the nats producer and consumer packages share.
+// [ConnConfig] is the connection block both direction configs embed by
+// property name (backend, url, the auth and reconnect keys, tls, ping,
+// ping-timeout, health), so an entry keeps its keys when it switches to
+// backend=nats; the two sides never share a bean. [Options] and [Dial] dial
+// one *nats.Conn from it, logging and counting its connection-state events;
+// [CheckStartupConnectivity] and [Ping] are the opt-in startup check and the
+// runtime health round trip. [ToNatsMsg] and [FromNatsMsg] map a
+// [messaging.Message] to and from a nats.Msg, and [InjectW3C] and [ExtractW3C]
+// carry the trace context in its headers. [System], [AccessTag] and
+// [ServiceLabel] fix the identity every operation declares. The package
+// declares no init and registers no bean; the Driver interface and the
+// direction beans live in producer and consumer.
 package common
 
 import (

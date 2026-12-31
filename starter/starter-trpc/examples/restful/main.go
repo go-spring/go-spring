@@ -37,7 +37,7 @@ import (
 	"go-spring.org/cloud/smoke"
 	"go-spring.org/spring/gs"
 	StarterTRPC "go-spring.org/starter-trpc"
-	greetpb "go-spring.org/starter-trpc/examples/restful/idl"
+	greetpb "go-spring.org/starter-trpc/examples/restful/idl/proto"
 	_ "trpc.group/trpc-go/trpc-filter/recovery"
 	"trpc.group/trpc-go/trpc-go/errs"
 	thttp "trpc.group/trpc-go/trpc-go/http"

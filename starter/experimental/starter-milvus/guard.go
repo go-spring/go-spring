@@ -82,7 +82,7 @@ func (s *guardSlot) load() (InnerCall, traffic.Propagator) {
 // ONLY way to modify what happens under it. Install a custom layer with
 // [Client.SetCallWrapper].
 //
-// Release follows the chain protocol; [Client.Destroy] is the head's
+// Release follows the chain protocol; [Client.Close] is the head's
 // Release().
 type InnerCall interface {
 	// Unary opens a unary call declared as op, with invoke doing the RPC.
@@ -102,7 +102,7 @@ type RawCall struct{}
 func NewRawCall() *RawCall { return &RawCall{} }
 
 // Release is the protocol's pass-through: the connection is closed by
-// [Client.Destroy], not the chain.
+// [Client.Close], not the chain.
 func (r *RawCall) Release() error { return nil }
 
 // Unary opens the call with the per-round context.
@@ -124,8 +124,7 @@ type GuardCall struct {
 	service string
 }
 
-// NewGuardCall builds the guarded layer over next. exec may be nil (a bare
-// client in tests): the RPC then runs inline.
+// NewGuardCall builds the guarded layer over next.
 func NewGuardCall(next InnerCall, exec chain.Executor, service string) *GuardCall {
 	return &GuardCall{next: next, exec: exec, service: service}
 }
@@ -150,9 +149,7 @@ func (g *GuardCall) Stream(ctx context.Context, op chain.Operation, invoke func(
 // Release tears down the layer under it, then closes the executor this layer owns.
 func (g *GuardCall) Release() error {
 	err := g.next.Release()
-	if g.exec != nil {
-		_ = g.exec.Close()
-	}
+	_ = g.exec.Close()
 	return err
 }
 

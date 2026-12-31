@@ -19,7 +19,7 @@ package main
 import (
 	"context"
 
-	greet "go-spring.org/starter-dubbo/examples/discovery-etcd/idl"
+	greet "go-spring.org/starter-dubbo/examples/discovery-etcd/idl/proto"
 )
 
 // GreetProvider implements the GreetServiceHandler interface generated from

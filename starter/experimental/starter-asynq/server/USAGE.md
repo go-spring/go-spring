@@ -23,7 +23,7 @@ import go-spring.org/starter-asynq/server
         └─ conf.BindEach("${spring.asynq.server}", per <name>):
              ├─ expr validation on Config (addr != '' — fail at BIND time)
              ├─ Provide(NewServer).Name("asynq.server."+<name>).
-             │    .Destroy((*Server).Destroy).As[gs.Server]()
+             │    .Destroy((*Server).Close).As[gs.Server]()
              └─ unless health=false → Provide(health.Indicator).Name("asynq-server:"+<name>).
                 As[health.Indicator]()
 gs.Run()
@@ -33,8 +33,8 @@ gs.Run()
   ├─ Rooter Init phase: app Service.Init registers handlers (mux created lazily;
   │  registration may also happen later, but handlers are fixed once the worker
   │  starts consuming)
-  ├─ Server.Run: srv.Start(mux), sig.TriggerAndWait() → ready, then blocks on
-  │    <-ctx.Done()
+  ├─ Server.Run: srv.Start(mux), <-sig.TriggerAndWait() → waits for the readiness
+  │    barrier, then blocks on <-ctx.Done()
   └─ on SIGTERM: Server.Stop → srv.Shutdown() drains in-flight tasks bounded by
        shutdown-timeout
 ```

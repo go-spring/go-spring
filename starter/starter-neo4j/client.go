@@ -109,9 +109,9 @@ func (c *Client) VerifyConnectivity(ctx context.Context) error {
 	return err
 }
 
-// Destroy releases the governance executor and closes the raw driver. It is
+// Close releases the governance executor and closes the raw driver. It is
 // the gs destroy method.
-func (c *Client) Destroy() error {
+func (c *Client) Close() error {
 	_ = c.chain.Release()
 	return c.raw.Close(log.RootFields())
 }

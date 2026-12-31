@@ -46,7 +46,7 @@ and asserts the message round-trips.
 `conf/app.properties`:
 
 ```properties
-spring.kitex.addr=127.0.0.1:8894
+spring.kitex.addr=127.0.0.1:8888
 spring.kitex.name=echo-protobuf
 ```
 
@@ -57,7 +57,7 @@ cd starter/starter-kitex/examples/protobuf
 go run . -manual
 ```
 
-The server listens on `:8894` and answers both KitexProtobuf and gRPC clients.
+The server listens on `127.0.0.1:8888` and answers both KitexProtobuf and gRPC clients.
 
 ## Smoke Test
 

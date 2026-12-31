@@ -103,7 +103,7 @@ func (corpDriver) CreateClient(ctx context.Context, name string, c StarterGormMy
         return nil, err
     }
     if err := db.Use(corpPlugin{}); err != nil {
-        _ = db.Destroy()
+        _ = db.Close()
         return nil, err
     }
     return db, nil
@@ -212,14 +212,14 @@ gs.Run()
   │    │                     executor → ApplyCallbacks replaces six gorm processors
   │    ├─ if ping: startup probe: gormcore.StartupPing (HealthCheck → Ping, bounded
   │    │                  by ping-timeout) — after assembly
-  │    ├─ Provide *DB .Name(<entry>).Destroy((*DB).Destroy)
+  │    ├─ Provide *DB .Name(<entry>).Destroy((*DB).Close)
   │    └─ unless health=false → Provide health.Indicator "gorm:mysql:<name>" (injects the *DB by name,
   │       exports as health.Indicator)  ← .Name is required: multi-instance beans
   │          share type (Indicator, *DB); without distinct names the container
   │          reports duplicate (Name,Type) keys
   ├─ bean wiring: gs assembles the *DB wrapper beans by name
   ├─ Run / readiness: actuator aggregates the indicators → /readyz UP
-  └─ SIGTERM: DB.Destroy → both executors.Close → dialect closers
+  └─ SIGTERM: DB.Close → both executors.Close → dialect closers
      (TLS deregistration) → every endpoint *sql.DB pool closed
 ```
 

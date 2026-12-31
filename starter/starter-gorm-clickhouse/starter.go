@@ -30,10 +30,8 @@ import (
 
 	ch "github.com/ClickHouse/clickhouse-go/v2"
 	"go-spring.org/cloud/actuator/health"
-	"go-spring.org/cloud/discovery"
 	"go-spring.org/cloud/governance/capability/label"
 	"go-spring.org/cloud/governance/dataplane/outbound"
-	"go-spring.org/cloud/governance/dataplane/outbound/loadbalance"
 	"go-spring.org/log"
 	"go-spring.org/spring/conf"
 	"go-spring.org/spring/gs"
@@ -77,7 +75,7 @@ func init() {
 				gs.IndexArg(1, gs.ValueArg(name)),
 				gs.IndexArg(2, gs.ValueArg(c)),
 				gs.IndexArg(3, gs.TagArg(c.Driver)),
-			).Name(name).Destroy((*gormcore.DB).Destroy)
+			).Name(name).Destroy((*gormcore.DB).Close)
 
 			// Contribute a health indicator for this instance unless the user
 			// disabled it (health=false), injecting the bean just registered above
@@ -100,12 +98,9 @@ func newClient(ctx context.Context, name string, c Config, d Driver, runtime *ou
 	if err != nil {
 		return nil, err
 	}
-	if db == nil {
-		return nil, errutil.Explain(nil, "gorm: driver %s returned a nil db", name)
-	}
 	if c.Ping {
 		if err := gormcore.StartupPing(ctx, db, c.PingTimeout); err != nil {
-			_ = db.Destroy()
+			_ = db.Close()
 			return nil, errutil.Explain(err, "failed to create gorm client")
 		}
 	}
@@ -149,16 +144,14 @@ func build(ctx context.Context, c Config, runtime *outbound.Runtime) (gormcore.S
 	// over a configured service-name (the sidecar owns discovery+LB) but may
 	// still need native for TLS.
 	useDiscovery := runtime.UsesDiscovery(c.ServiceName)
-	var picker *loadbalance.Chain
 
 	var (
 		dialector gorm.Dialector = clickhouse.New(clickhouse.Config{
 			DSN:                       c.DSN(),
 			SkipInitializeWithVersion: true,
 		})
-		resolver     discovery.Resolver
-		seedAddr     string
-		openEndpoint func(addr string) (*sql.DB, error)
+		disc     *gormcore.Discovery
+		seedAddr string
 	)
 
 	// Both dialector paths skip the driver's construction-time SELECT version()
@@ -172,11 +165,11 @@ func build(ctx context.Context, c Config, runtime *outbound.Runtime) (gormcore.S
 				log.Error(ctx, log.TagAppDef, derr, "gorm clickhouse build discovery resolver failed")
 				return gormcore.Spec{}, derr
 			}
-			picker, resolver = lb, ld
-			seedAddr, derr = gormcore.SeedEndpoint(ctx, resolver, "gorm clickhouse", c.ServiceName)
+			seedAddr, derr = gormcore.SeedEndpoint(ctx, ld, "gorm clickhouse", c.ServiceName)
 			if derr != nil {
 				return gormcore.Spec{}, derr
 			}
+			disc = &gormcore.Discovery{Picker: lb, Resolver: ld, SeedAddr: seedAddr}
 		}
 		opts := &ch.Options{
 			Addr: []string{seedAddr},
@@ -206,7 +199,7 @@ func build(ctx context.Context, c Config, runtime *outbound.Runtime) (gormcore.S
 				nd := &net.Dialer{}
 				return nd.DialContext(ctx, "tcp", addr)
 			}
-			openEndpoint = func(addr string) (*sql.DB, error) {
+			disc.OpenEndpoint = func(addr string) (*sql.DB, error) {
 				o := *opts
 				o.Addr = []string{addr}
 				return ch.OpenDB(&o), nil
@@ -216,13 +209,10 @@ func build(ctx context.Context, c Config, runtime *outbound.Runtime) (gormcore.S
 	}
 
 	return gormcore.Spec{
-		Engine:       "clickhouse",
-		Dialector:    dialector,
-		Picker:       picker,
-		OpenEndpoint: openEndpoint,
-		SeedAddr:     seedAddr,
-		Resolver:     resolver,
-		Pool:         c.Pool(),
-		Service:      service,
+		Engine:    "clickhouse",
+		Dialector: dialector,
+		Discovery: disc,
+		Pool:      c.Pool(),
+		Service:   service,
 	}, nil
 }

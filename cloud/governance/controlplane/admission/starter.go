@@ -29,7 +29,7 @@ import (
 func init() {
 	gs.Provide(func() source.Source[admission.Settings] {
 		return source.NewPushSource(admission.Settings{}, "default")
-	}).Condition(gs.OnMissingBean[source.Source[admission.Settings]]())
+	}).Name("admission.source").Condition(gs.OnMissingBean[source.Source[admission.Settings]]())
 
 	gs.Provide(NewCenter, gs.ContextArg()).
 		Name("admissionCenter").

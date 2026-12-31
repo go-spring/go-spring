@@ -63,7 +63,6 @@ import (
 	StarterEtcd "go-spring.org/starter-etcd"
 	"go-spring.org/stdlib/errutil"
 	"go-spring.org/stdlib/flatten"
-	"go-spring.org/stdlib/randutil"
 	clientv3 "go.etcd.io/etcd/client/v3"
 )
 
@@ -243,13 +242,15 @@ func (h *etcdHub) Close() error {
 // EtcdSource is a source.Source[T] backed by one etcd key. The initial Get
 // seeds the snapshot (a missing key or bad document fails construction, so a
 // misconfigured path surfaces at startup); the Watch stream then delivers each
-// PUT, which re-parses through source.Parse and pushes when the rules
-// actually changed. A bad value keeps the last good snapshot and logs.
+// PUT from the revision that Get observed onward, which re-parses through
+// source.Parse and pushes when the rules actually changed. A bad value keeps
+// the last good snapshot and logs.
 type EtcdSource[T any] struct {
 	hub    *etcdHub
 	key    string
 	format string
 	doc    string // latest document bytes (for dedupe before parsing)
+	rev    int64  // cluster revision the last read observed; the watch starts after it
 
 	// source.PushSource[T] is embedded so this transport inherits the [Source]
 	// read and subscribe pair (the watch stream feeds it through apply).
@@ -283,7 +284,7 @@ func newEtcdSource[T any](seedCtx context.Context, hub *etcdHub, key string, opt
 			return nil, errutil.Explain(nil, "governance etcd source: key %s is empty", key)
 		}
 		ps := source.NewPushSource(*new(T), "etcd:"+key)
-		return &EtcdSource[T]{hub: hub, key: key, format: format, PushSource: ps}, nil
+		return &EtcdSource[T]{hub: hub, key: key, format: format, rev: resp.Header.Revision, PushSource: ps}, nil
 	}
 	kvFirst := resp.Kvs[0]
 	doc := string(kvFirst.Value)
@@ -296,23 +297,39 @@ func newEtcdSource[T any](seedCtx context.Context, hub *etcdHub, key string, opt
 		Value:   cfg,
 		Version: strconv.FormatInt(kvFirst.ModRevision, 10),
 	})
-	return &EtcdSource[T]{hub: hub, key: key, format: format, doc: doc, PushSource: ps}, nil
+	return &EtcdSource[T]{hub: hub, key: key, format: format, doc: doc, rev: resp.Header.Revision, PushSource: ps}, nil
 }
 
-// Init opens the watch stream (the gs bean lifecycle hook). The stream runs
-// until Close; watch responses without events (compactions, auth refreshes)
-// are ignored. The stream ctx carries the key field once, so every delivery
-// apply handles logs with it.
+// Init starts the watch (the gs bean lifecycle hook). The stream ctx carries
+// the key field once, so every delivery apply handles logs with it.
 func (s *EtcdSource[T]) Init() error {
 	ctx, cancel := context.WithCancel(log.RootFields(
 		log.String("source", "etcd"),
 		log.String("key", s.key),
 	))
 	s.cancel = cancel
+	go s.watch(ctx)
+	return nil
+}
 
-	ch := s.hub.cli.Watch(ctx, s.key)
-	go func() {
-		for wr := range ch {
+// watch streams the key's changes until Close. Each subscription starts right
+// after the revision the last read observed, so a change that landed between
+// that read and the subscription is replayed instead of lost. Watch responses
+// without events (auth refreshes) are ignored.
+func (s *EtcdSource[T]) watch(ctx context.Context) {
+	for {
+		var opts []clientv3.OpOption
+		if s.rev > 0 {
+			opts = append(opts, clientv3.WithRev(s.rev+1))
+		}
+		for wr := range s.hub.cli.Watch(ctx, s.key, opts...) {
+			if wr.CompactRevision != 0 {
+				// The revisions since rev were compacted away, so the events in
+				// between cannot be replayed: re-read the key once, then
+				// subscribe again from where that read landed.
+				s.reseed(ctx)
+				break
+			}
 			for _, ev := range wr.Events {
 				if ev.Type == clientv3.EventTypePut {
 					if data := string(ev.Kv.Value); data != s.doc {
@@ -321,8 +338,31 @@ func (s *EtcdSource[T]) Init() error {
 				}
 			}
 		}
-	}()
-	return nil
+		// A stream that ends while ctx is still live ended on its own (an
+		// unrecoverable error): subscribe again from the revision the last read
+		// observed, replaying whatever was missed.
+		if ctx.Err() != nil {
+			return
+		}
+	}
+}
+
+// reseed re-reads the key and pushes what it holds now. It runs after a
+// compaction. When the read fails the next subscription starts at the current
+// revision instead of asking again for one that no longer exists.
+func (s *EtcdSource[T]) reseed(ctx context.Context) {
+	rctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	resp, err := s.hub.cli.Get(rctx, s.key)
+	if err != nil {
+		log.Warn(ctx, starterTag, "governance etcd source: re-read after compaction failed; watching from the current revision", log.Err(err))
+		s.rev = 0
+		return
+	}
+	s.rev = resp.Header.Revision
+	for _, kv := range resp.Kvs {
+		s.apply(ctx, string(kv.Value), strconv.FormatInt(kv.ModRevision, 10))
+	}
 }
 
 // Close stops the watch stream. The client belongs to the hub and is closed
@@ -335,14 +375,12 @@ func (s *EtcdSource[T]) Close() error {
 }
 
 // apply parses one delivered value and, when the rules actually changed,
-// pushes it. The caller drops byte-equal re-deliveries; bad values push
-// nothing. The stream ctx already carries the key field; the error line adds
-// a trace_id of its own, while the pushed snapshot keeps the stream ctx as is.
+// pushes it. Bad values push nothing and keep the last good snapshot. The
+// stream ctx already carries the key field, and the pushed snapshot keeps it.
 func (s *EtcdSource[T]) apply(ctx context.Context, data, version string) {
 	cfg, err := source.Parse[T](s.key, []byte(data), s.format)
 	if err != nil {
-		log.Error(ctx, starterTag, err, "governance etcd source got an invalid value (keeping last good config)",
-			log.String("trace_id", randutil.Hex(16)))
+		log.Error(ctx, starterTag, err, "governance etcd source got an invalid value (keeping last good config)")
 		return
 	}
 	s.doc = data

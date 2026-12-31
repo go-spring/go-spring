@@ -16,10 +16,10 @@
 import _ "go-spring.org/starter-pulsar/producer"
   └─ gs.Module(OnProperty("spring.messaging.publisher")) 触发
         └─ conf.BindByBackend("${spring.messaging.publisher}", "pulsar")
-              └─ Provide(newPublisher, IndexArg name/config/driver).Name(name)
+              └─ Provide(NewPublisher, IndexArg name/config/driver).Name(name)
                    .Destroy((*Publisher).Close).As[messaging.Publisher]()
 
-newPublisher
+NewPublisher
   1. 内置 DefaultDriver bean，无条件注册——条目的 `driver` key 按名选它或公司 bean
   2. d.CreateProducerClient：ClientOptions（超时、认证、TLS）+ pulsar.NewClient
   3. ping=true 时执行 common.Probe；失败会关闭刚建好的 client 并让启动失败

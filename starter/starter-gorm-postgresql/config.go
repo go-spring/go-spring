@@ -70,34 +70,34 @@ type Config struct {
 func (c Config) DSN() string {
 	var sb strings.Builder
 	sb.WriteString("host=")
-	sb.WriteString(c.Host)
+	sb.WriteString(quoteDSNValue(c.Host))
 	sb.WriteString(" port=")
 	sb.WriteString(c.Port)
 	sb.WriteString(" user=")
-	sb.WriteString(c.User)
+	sb.WriteString(quoteDSNValue(c.User))
 	sb.WriteString(" password=")
-	sb.WriteString(c.Password)
+	sb.WriteString(quoteDSNValue(c.Password))
 	sb.WriteString(" dbname=")
-	sb.WriteString(c.DB)
+	sb.WriteString(quoteDSNValue(c.DB))
 	sb.WriteString(" sslmode=")
 	sb.WriteString(c.SSLMode)
 
 	if c.SSLRootCert != "" {
 		sb.WriteString(" sslrootcert=")
-		sb.WriteString(c.SSLRootCert)
+		sb.WriteString(quoteDSNValue(c.SSLRootCert))
 	}
 	if c.SSLCert != "" {
 		sb.WriteString(" sslcert=")
-		sb.WriteString(c.SSLCert)
+		sb.WriteString(quoteDSNValue(c.SSLCert))
 	}
 	if c.SSLKey != "" {
 		sb.WriteString(" sslkey=")
-		sb.WriteString(c.SSLKey)
+		sb.WriteString(quoteDSNValue(c.SSLKey))
 	}
 
 	if c.TimeZone != "" {
 		sb.WriteString(" TimeZone=")
-		sb.WriteString(c.TimeZone)
+		sb.WriteString(quoteDSNValue(c.TimeZone))
 	}
 
 	if c.ConnectTimeout != 0 {
@@ -106,6 +106,18 @@ func (c Config) DSN() string {
 	}
 
 	return sb.String()
+}
+
+// quoteDSNValue quotes a keyword/value DSN value when pgx would not read it
+// back as-is: an unquoted value ends at whitespace, treats backslash as an
+// escape and a trailing backslash as an error. A quoted value runs to the
+// closing quote, with backslash escaping the next character. Values without
+// whitespace, quotes or backslashes are written bare so the DSN stays readable.
+func quoteDSNValue(v string) string {
+	if !strings.ContainsAny(v, " \t\n\r'\\") {
+		return v
+	}
+	return "'" + strings.NewReplacer(`\`, `\\`, `'`, `\'`).Replace(v) + "'"
 }
 
 // ceilSeconds rounds a positive duration up to whole seconds. The libpq-style

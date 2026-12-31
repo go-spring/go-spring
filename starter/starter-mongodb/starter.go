@@ -14,6 +14,30 @@
  * limitations under the License.
  */
 
+// Package StarterMongoDB provides a MongoDB client on top of
+// go.mongodb.org/mongo-driver/v2. Blank-importing this package registers, per
+// entry under the "spring.mongodb" prefix, a *Client bean named after the entry
+// and, unless "health" is false, a health.Indicator bean named
+// "mongodb:<name>". There is no Driver seam: the starter builds the client
+// itself.
+//
+// [Config] is the per-entry block: "uri" (required), credentials ("username",
+// "password", "auth-source", "auth-mechanism"), the pool and timeouts
+// ("connect-timeout", "server-selection-timeout", "max-pool-size",
+// "min-pool-size", "max-conn-idle-time"), the "tls" block, "service-name" /
+// "discovery" / "scheme" for addressing through service discovery, "ping" /
+// "ping-timeout", "health", "retry-writes" and the embedded timeout/retry
+// baseline.
+//
+// [Client], [Database], [Collection] and [Cursor] are wrapper types: nothing is
+// embedded, and every command method places its driver call inside the
+// governance chain. The raw *mongo.Client, *mongo.Database and
+// *mongo.Collection stay reachable through Raw() for the sub-APIs the wrappers
+// do not cover; whatever goes through Raw() is neither governed nor observed.
+// Addressing is not per command: endpoint selection rides the dialer, so the
+// executor is built without a picker. Writes are not retried unless
+// "retry-writes" is set, and nothing is retried inside a transaction.
+// Construction requires an *outbound.Runtime.
 package StarterMongoDB
 
 import (
@@ -51,7 +75,7 @@ func init() {
 	gs.Module(gs.OnProperty("spring.mongodb"), func(ctx context.Context, r gs.BeanProvider, p flatten.Storage) error {
 		return conf.BindEach(p, "${spring.mongodb}", func(name string, c Config) error {
 			// The wrapper bean owns the governance executor: newClient builds
-			// it and Destroy tears it down, so there is no Init hook. The
+			// it and Close tears it down, so there is no Init hook. The
 			// entry's ${discovery} label is bound directly on the config (there
 			// is no family-wide fallback) and resolved against the center's
 			// discovery directory. The runtime is the family's sole injection
@@ -60,17 +84,17 @@ func init() {
 				gs.IndexArg(1, gs.ValueArg(c)),
 				// The runtime is the family's sole injection point: it hands
 				// out the resilience/fault/loadbalance authorities.
-			).Name(name).Destroy((*Client).Destroy)
+			).Name(name).Destroy((*Client).Close)
 
 			// Contribute a health indicator for this instance, injecting the
 			// client just registered above by name. The probe goes straight to
 			// the wrapper's raw client. Skipped when c.Health is false.
 			if c.Health {
 				r.Provide(func(w *Client) *health.Indicator {
-					return &health.Indicator{Name: "mongo:" + name, Probe: func(ctx context.Context) error {
+					return &health.Indicator{Name: "mongodb:" + name, Probe: func(ctx context.Context) error {
 						return HealthCheck(ctx, w)
 					}}
-				}, gs.TagArg(name)).Name("mongo:" + name)
+				}, gs.TagArg(name)).Name("mongodb:" + name)
 			}
 			return nil
 		})
@@ -203,7 +227,7 @@ func newClient(ctx context.Context, c Config, runtime *outbound.Runtime) (*Clien
 			log.Error(ctx, log.TagAppDef, err, "mongodb: ping failed",
 				log.String("uri", displayURI),
 				log.String("service_name", c.ServiceName))
-			_ = w.Destroy()
+			_ = w.Close()
 			return nil, errutil.Explain(err, "mongodb: ping %s", displayURI)
 		}
 	}

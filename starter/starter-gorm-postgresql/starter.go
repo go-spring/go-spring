@@ -32,10 +32,8 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/stdlib"
 	"go-spring.org/cloud/actuator/health"
-	"go-spring.org/cloud/discovery"
 	"go-spring.org/cloud/governance/capability/label"
 	"go-spring.org/cloud/governance/dataplane/outbound"
-	"go-spring.org/cloud/governance/dataplane/outbound/loadbalance"
 	"go-spring.org/log"
 	"go-spring.org/spring/conf"
 	"go-spring.org/spring/gs"
@@ -78,7 +76,7 @@ func init() {
 				gs.IndexArg(1, gs.ValueArg(name)),
 				gs.IndexArg(2, gs.ValueArg(c)),
 				gs.IndexArg(3, gs.TagArg(c.Driver)),
-			).Name(name).Destroy((*gormcore.DB).Destroy)
+			).Name(name).Destroy((*gormcore.DB).Close)
 
 			// Contribute a health indicator for this instance unless the user
 			// disabled it (health=false), injecting the bean just registered above
@@ -101,12 +99,9 @@ func newClient(ctx context.Context, name string, c Config, d Driver, runtime *ou
 	if err != nil {
 		return nil, err
 	}
-	if db == nil {
-		return nil, errutil.Explain(nil, "gorm: driver %s returned a nil db", name)
-	}
 	if c.Ping {
 		if err := gormcore.StartupPing(ctx, db, c.PingTimeout); err != nil {
-			_ = db.Destroy()
+			_ = db.Close()
 			return nil, errutil.Explain(err, "failed to create gorm client")
 		}
 	}
@@ -156,24 +151,19 @@ func build(ctx context.Context, c Config, runtime *outbound.Runtime) (gormcore.S
 
 	// Mesh mode wins over a configured service-name: the sidecar owns
 	// discovery+LB, so the configured Host is used as-is and no pool is built.
-	var (
-		picker       *loadbalance.Chain
-		resolver     discovery.Resolver
-		seedAddr     string
-		openEndpoint func(addr string) (*sql.DB, error)
-	)
+	var disc *gormcore.Discovery
 	dc := c
 	if useDiscovery {
-		var err error
-		picker, resolver, err = c.NewPickPool(ctx, runtime, service)
+		picker, resolver, err := c.NewPickPool(ctx, runtime, service)
 		if err != nil {
 			log.Error(ctx, log.TagAppDef, err, "gorm postgresql build discovery resolver failed")
 			return gormcore.Spec{}, err
 		}
-		seedAddr, err = gormcore.SeedEndpoint(ctx, resolver, "gorm postgresql", c.ServiceName)
+		seedAddr, err := gormcore.SeedEndpoint(ctx, resolver, "gorm postgresql", c.ServiceName)
 		if err != nil {
 			return gormcore.Spec{}, err
 		}
+		disc = &gormcore.Discovery{Picker: picker, Resolver: resolver, SeedAddr: seedAddr}
 		host, port, err := net.SplitHostPort(seedAddr)
 		if err != nil {
 			return gormcore.Spec{}, errutil.Explain(err, "gorm postgresql: seed endpoint %q", seedAddr)
@@ -196,11 +186,11 @@ func build(ctx context.Context, c Config, runtime *outbound.Runtime) (gormcore.S
 		}
 		pgxCfg.TLSConfig = tlsCfg
 	}
-	if resolver != nil {
+	if disc != nil {
 		// Every per-endpoint pool dials on its own, so the round's connect budget
 		// rides the dial context rather than a shared DialFunc that re-picks.
 		pgxCfg.DialFunc = dialInRound
-		openEndpoint = func(addr string) (*sql.DB, error) {
+		disc.OpenEndpoint = func(addr string) (*sql.DB, error) {
 			host, port, err := net.SplitHostPort(addr)
 			if err != nil {
 				return nil, errutil.Explain(err, "gorm postgresql: endpoint %q", addr)
@@ -217,14 +207,11 @@ func build(ctx context.Context, c Config, runtime *outbound.Runtime) (gormcore.S
 	}
 	dialector := postgres.New(postgres.Config{Conn: stdlib.OpenDB(*pgxCfg)})
 	return gormcore.Spec{
-		Engine:       "postgresql",
-		Dialector:    dialector,
-		Picker:       picker,
-		OpenEndpoint: openEndpoint,
-		SeedAddr:     seedAddr,
-		Resolver:     resolver,
-		Pool:         c.Pool(),
-		Service:      service,
+		Engine:    "postgresql",
+		Dialector: dialector,
+		Discovery: disc,
+		Pool:      c.Pool(),
+		Service:   service,
 	}, nil
 }
 

@@ -11,8 +11,8 @@ source "$(git rev-parse --show-toplevel)/scripts/smoke/lib.sh"
 smoke_require_docker -p gs-milvus-example
 compose up -d
 
-# Wait for the gRPC port (up to 120s; milvus boot is slow).
-smoke_wait_tcp 127.0.0.1 19530 120
+# Wait for Milvus to pass its health check (up to 240s; milvus boot is slow).
+smoke_wait_healthy milvus-standalone 240
 smoke_run_go_example 90
 grep -q "Milvus round trip OK:" "${SMOKE_OUT}" || {
     echo "ERROR: expected success marker not found in output" >&2

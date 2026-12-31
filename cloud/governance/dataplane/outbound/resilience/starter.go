@@ -32,5 +32,5 @@ import (
 // policy on every call, so it works with no center anywhere. A governance
 // center, when one is linked, only pushes policy into it.
 func init() {
-	gs.Provide(NewManager).Destroy((*Manager).Close)
+	gs.Provide(NewManager).Name("resilience.manager").Destroy((*Manager).Close)
 }

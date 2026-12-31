@@ -24,6 +24,7 @@ package StarterConfigVault
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/url"
 	"os"
 	"strconv"
@@ -33,10 +34,12 @@ import (
 
 	"github.com/hashicorp/vault/api"
 	"go-spring.org/cloud/actuator/refresh"
+	"go-spring.org/cloud/security"
 	"go-spring.org/log"
 	"go-spring.org/spring/conf"
 	"go-spring.org/spring/conf/reader"
 	"go-spring.org/spring/gs"
+	"go-spring.org/spring/starter"
 	"go-spring.org/stdlib/errutil"
 	"go-spring.org/stdlib/flatten"
 	"go-spring.org/stdlib/netutil"
@@ -45,6 +48,17 @@ import (
 var starterTag = log.RegisterAppTag("config", "vault")
 
 func init() {
+	// Catalog entry for /components; the full parameter list stays in the
+	// hand-written schema.json.
+	starter.Component("config-vault",
+		starter.Kind("config"),
+		starter.ConfigSchema(&starter.Schema{
+			Title:       "spring.config.import (vault)",
+			Type:        "object",
+			Description: "Remote config center behind spring.config.import=optional:vault:<host>:<port>/<mount>/<path>; the spring.config.vault block carries tls.*.",
+		}),
+	)
+
 	ctrl := newVaultCtrl()
 	conf.RegisterProvider("vault", ctrl)
 	gs.Provide(func() refresh.Reporter { return ctrl }).Name("configVaultRefreshReporter")
@@ -100,8 +114,29 @@ func (c *vaultCtrl) Close() {
 	c.clientMu.Unlock()
 }
 
+// settingsPrefix is the fixed property block for the vault config provider's
+// transport settings, bound only when the key is present in configuration.
+const settingsPrefix = "spring.config.vault"
+
+// Settings is the spring.config.vault block. It carries the shared tls block
+// and nothing else: the server address, scheme and token stay in the import
+// string, so a source keeps its shape whether or not the block is present.
+// TLS.Enabled implies the https scheme unless the source already names a
+// non-http scheme, so a private Vault is reached with the block alone.
+type Settings struct {
+	// TLS configures the certificate surface of the Vault connection: a CA
+	// bundle (tls.ca-file) for a Vault with a private certificate, a client
+	// key pair (tls.cert-file / tls.key-file) when Vault requires one, the
+	// expected peer name (tls.server-name) and an insecure escape hatch. Off
+	// by default — the connection is then plain http and untouched by the SDK.
+	TLS security.TLSConfig `value:"${tls}"`
+}
+
 // configSource holds the parsed components of a vault provider source string.
+// The transport settings live in the [Settings] block, bound from
+// [settingsPrefix] when configuration carries it.
 type configSource struct {
+	Settings
 	address   string
 	namespace string
 	token     string
@@ -120,7 +155,10 @@ type configSource struct {
 
 // parseSource parses a provider source of the form
 // <host>:<port>/<mount>/<path>?kvVersion=..&token=..&namespace=..&scheme=..&key=..&format=..&prefix=..&pollMs=..&timeoutMs=..
-func parseSource(source string) (configSource, error) {
+//
+// When storage carries the [settingsPrefix] block, the [Settings] bind from
+// it; the query keeps every other knob.
+func parseSource(source string, storage flatten.Storage) (configSource, error) {
 	u, err := url.Parse("vault://" + source)
 	if err != nil {
 		return configSource{}, errutil.Explain(netutil.RedactURLInError(err, "vault://"+source), "invalid vault source %q", netutil.RedactURL(source))
@@ -134,23 +172,31 @@ func parseSource(source string) (configSource, error) {
 		return configSource{}, errutil.Explain(nil, "vault path must be <mount>/<path>, got %q", full)
 	}
 
+	var cs configSource
+	if storage != nil && storage.Exists(settingsPrefix) {
+		if err := conf.Bind(storage, &cs.Settings, "${"+settingsPrefix+"}"); err != nil {
+			return configSource{}, errutil.Explain(err, "bind vault settings %q failed", settingsPrefix)
+		}
+	}
+
 	q := u.Query()
 	scheme := q.Get("scheme")
 	if scheme == "" {
 		scheme = "http"
 	}
-	cs := configSource{
-		address:   scheme + "://" + u.Host,
-		namespace: q.Get("namespace"),
-		mount:     mount,
-		path:      path,
-		key:       q.Get("key"),
-		format:    q.Get("format"),
-		prefix:    q.Get("prefix"),
-		kvVersion: 2,
-		pollMs:    5000,
-		timeoutMs: 5000,
+	if cs.TLS.Enabled && scheme == "http" {
+		scheme = "https"
 	}
+	cs.address = scheme + "://" + u.Host
+	cs.namespace = q.Get("namespace")
+	cs.mount = mount
+	cs.path = path
+	cs.key = q.Get("key")
+	cs.format = q.Get("format")
+	cs.prefix = q.Get("prefix")
+	cs.kvVersion = 2
+	cs.pollMs = 5000
+	cs.timeoutMs = 5000
 	if cs.format == "" {
 		cs.format = "properties"
 	}
@@ -208,9 +254,28 @@ func resolveToken(q url.Values) (string, error) {
 	return "", errutil.Explain(nil, "no vault token found (set VAULT_TOKEN, VAULT_TOKEN_FILE, or the token query parameter)")
 }
 
-// clientKey builds a cache key for a client.
+// clientKey builds a cache key for a client. The tls block is part of it:
+// two sources on the same address with different certificates need two clients.
 func clientKey(cs configSource) string {
-	return cs.address + "|" + cs.namespace + "|" + cs.token
+	return cs.address + "|" + cs.namespace + "|" + cs.token + "|" + fmt.Sprintf("%+v", cs.TLS)
+}
+
+// vaultTLS maps the shared tls block into the SDK's api.TLSConfig: the one
+// place our key names meet the SDK's. It answers nil while the block is off,
+// so an untouched config never reaches ConfigureTLS. The file paths are
+// handed over as they are — the SDK loads them, so a bad path fails at client
+// creation instead of at the first read.
+func vaultTLS(t security.TLSConfig) *api.TLSConfig {
+	if !t.Enabled {
+		return nil
+	}
+	return &api.TLSConfig{
+		CACert:        t.CAFile,
+		ClientCert:    t.CertFile,
+		ClientKey:     t.KeyFile,
+		TLSServerName: t.ServerName,
+		Insecure:      t.InsecureSkipVerify,
+	}
 }
 
 // clientFor returns a cached client for the source, creating one if necessary.
@@ -227,6 +292,11 @@ func (c *vaultCtrl) clientFor(ctx context.Context, cs configSource) (vaultClient
 
 	cfg := api.DefaultConfig()
 	cfg.Address = cs.address
+	if tlsCfg := vaultTLS(cs.TLS); tlsCfg != nil {
+		if err := cfg.ConfigureTLS(tlsCfg); err != nil {
+			return nil, errutil.Explain(err, "vault: configure tls for %s failed", cs.address)
+		}
+	}
 	cli, err := api.NewClient(cfg)
 	if err != nil {
 		return nil, errutil.Explain(err, "create vault client for %s failed", cs.address)
@@ -250,9 +320,9 @@ func (c *vaultCtrl) clientFor(ctx context.Context, cs configSource) (vaultClient
 // Load implements conf/provider.Provider. It reads a KV secret, turns it into
 // a flattened property map, and installs a polling watcher that triggers an
 // application property refresh when the secret changes.
-func (c *vaultCtrl) Load(ctx context.Context, optional bool, source string, _ flatten.Storage) (map[string]string, error) {
+func (c *vaultCtrl) Load(ctx context.Context, optional bool, source string, storage flatten.Storage) (map[string]string, error) {
 	display := netutil.RedactURL(source)
-	cs, err := parseSource(source)
+	cs, err := parseSource(source, storage)
 	if err != nil {
 		c.watch.tracker.Record(display, "", err)
 		log.Error(ctx, starterTag, err, "parse vault source failed",

@@ -48,5 +48,5 @@ import (
 // and a center's Apply pushes to whatever is registered by the time it runs.
 // Ordering here would guard a constraint the data plane does not have.
 func init() {
-	gs.Provide(&Runtime{})
+	gs.Provide(&Runtime{}).Name("outbound.runtime")
 }

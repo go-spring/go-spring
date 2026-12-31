@@ -19,6 +19,8 @@ package StarterConfigVault
 import (
 	"context"
 	"encoding/json"
+	"encoding/pem"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -32,6 +34,7 @@ import (
 
 	"github.com/hashicorp/vault/api"
 	"go-spring.org/cloud/actuator/refresh"
+	"go-spring.org/stdlib/flatten"
 	"go-spring.org/stdlib/netutil"
 	"go-spring.org/stdlib/testing/assert"
 )
@@ -39,7 +42,7 @@ import (
 func TestParseSource(t *testing.T) {
 	// Full form: every query knob spelled out.
 	t.Setenv("VAULT_TOKEN", "tk")
-	cs, err := parseSource("127.0.0.1:8200/secret/app?scheme=https&namespace=ns&kvVersion=1&key=conf&format=yaml&prefix=db&pollMs=500&token=tk")
+	cs, err := parseSource("127.0.0.1:8200/secret/app?scheme=https&namespace=ns&kvVersion=1&key=conf&format=yaml&prefix=db&pollMs=500&token=tk", nil)
 	assert.That(t, err).Nil()
 	assert.That(t, cs.address).Equal("https://127.0.0.1:8200")
 	assert.That(t, cs.namespace).Equal("ns")
@@ -53,7 +56,7 @@ func TestParseSource(t *testing.T) {
 	assert.That(t, cs.token).Equal("tk")
 
 	// Defaults: http scheme, kv-v2, properties format, 5s poll.
-	cs, err = parseSource("127.0.0.1:8200/secret/app?token=tk")
+	cs, err = parseSource("127.0.0.1:8200/secret/app?token=tk", nil)
 	assert.That(t, err).Nil()
 	assert.That(t, cs.address).Equal("http://127.0.0.1:8200")
 	assert.That(t, cs.kvVersion).Equal(2)
@@ -66,19 +69,34 @@ func TestParseSource(t *testing.T) {
 		"127.0.0.1:8200/one", // mount but no path
 		"/secret/app",        // no server address
 	} {
-		_, err = parseSource(bad + "?token=tk")
+		_, err = parseSource(bad+"?token=tk", nil)
 		assert.That(t, err).NotNil()
 	}
 
 	// Out-of-range knobs are rejected instead of silently coerced.
-	_, err = parseSource("127.0.0.1:8200/secret/app?kvVersion=3&token=tk")
+	_, err = parseSource("127.0.0.1:8200/secret/app?kvVersion=3&token=tk", nil)
 	assert.That(t, err).NotNil()
-	_, err = parseSource("127.0.0.1:8200/secret/app?kvVersion=x&token=tk")
+	_, err = parseSource("127.0.0.1:8200/secret/app?kvVersion=x&token=tk", nil)
 	assert.That(t, err).NotNil()
-	_, err = parseSource("127.0.0.1:8200/secret/app?pollMs=0&token=tk")
+	_, err = parseSource("127.0.0.1:8200/secret/app?pollMs=0&token=tk", nil)
 	assert.That(t, err).NotNil()
-	_, err = parseSource("127.0.0.1:8200/secret/app?pollMs=-1&token=tk")
+	_, err = parseSource("127.0.0.1:8200/secret/app?pollMs=-1&token=tk", nil)
 	assert.That(t, err).NotNil()
+
+	// The spring.config.vault block turns TLS on and implies the https scheme.
+	storage := flatten.NewProperties(map[string]string{
+		"spring.config.vault.tls.enabled": "true",
+		"spring.config.vault.tls.ca-file": "/etc/certs/ca.pem",
+	})
+	cs, err = parseSource("127.0.0.1:8200/secret/app?token=tk", storage)
+	assert.That(t, err).Nil()
+	assert.That(t, cs.address).Equal("https://127.0.0.1:8200")
+	assert.That(t, cs.TLS.Enabled).True()
+	assert.That(t, cs.TLS.CAFile).Equal("/etc/certs/ca.pem")
+	// An explicit non-http scheme is kept as named.
+	cs, err = parseSource("127.0.0.1:8200/secret/app?token=tk&scheme=https", storage)
+	assert.That(t, err).Nil()
+	assert.That(t, cs.address).Equal("https://127.0.0.1:8200")
 }
 
 func TestResolveToken(t *testing.T) {
@@ -177,8 +195,11 @@ func (e errText) Error() string { return string(e) }
 
 func TestClientAndWatchKey(t *testing.T) {
 	cs := configSource{address: "http://h:1", namespace: "ns", token: "tk", mount: "m", path: "p"}
-	assert.That(t, clientKey(cs)).Equal("http://h:1|ns|tk")
-	assert.That(t, watchKey(cs)).Equal("http://h:1|ns|tk|m|p")
+	assert.That(t, clientKey(cs)).Equal("http://h:1|ns|tk|" + fmt.Sprintf("%+v", cs.TLS))
+	assert.That(t, watchKey(cs)).Equal("http://h:1|ns|tk|" + fmt.Sprintf("%+v", cs.TLS) + "|m|p")
+	// The tls block is part of the key: same address, different certificates.
+	cs.TLS.Enabled = true
+	assert.That(t, strings.HasPrefix(clientKey(cs), "http://h:1|ns|tk|{Enabled:true")).True()
 }
 
 // fakeVault is an in-process Vault KV server backed by httptest. It serves one
@@ -198,7 +219,23 @@ func newFakeVault() *fakeVault {
 		kv2: map[string]map[string]any{},
 		kv1: map[string]map[string]any{},
 	}
-	f.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	f.srv = httptest.NewServer(f.handler())
+	return f
+}
+
+// newFakeVaultTLS is the same fake behind TLS, for the tls block: its
+// certificate is private, so a client trusts it only through tls.ca-file.
+func newFakeVaultTLS() *fakeVault {
+	f := &fakeVault{
+		kv2: map[string]map[string]any{},
+		kv1: map[string]map[string]any{},
+	}
+	f.srv = httptest.NewTLSServer(f.handler())
+	return f
+}
+
+func (f *fakeVault) handler() http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		f.reads.Add(1)
 		f.mu.Lock()
 		defer f.mu.Unlock()
@@ -214,8 +251,7 @@ func newFakeVault() *fakeVault {
 		}
 		data, found := f.kv1[strings.TrimPrefix(r.URL.Path, "/v1/")]
 		writeSecret(w, data, found, false)
-	}))
-	return f
+	})
 }
 
 func writeSecret(w http.ResponseWriter, data map[string]any, found, kv2 bool) {
@@ -275,7 +311,7 @@ func TestLoadKVv2AndV1(t *testing.T) {
 	assert.That(t, m["port"]).Equal("3306")
 
 	// The same source hits the client cache: one client entry, no error.
-	cs, _ := parseSource(f.source("secret", "app") + "&kvVersion=2")
+	cs, _ := parseSource(f.source("secret", "app")+"&kvVersion=2", nil)
 	cli, err := c.clientFor(context.Background(), cs)
 	assert.That(t, err).Nil()
 	cli2, _ := c.clientFor(context.Background(), cs)
@@ -325,6 +361,46 @@ func TestLoadNotFoundAndOptional(t *testing.T) {
 	f.mu.Lock()
 	f.failAll = false
 	f.mu.Unlock()
+}
+
+// TestLoadHonorsTLS proves the spring.config.vault tls block reaches the
+// connection: the same source against a TLS Vault fails without the block
+// and loads once the block names the server's certificate as tls.ca-file.
+func TestLoadHonorsTLS(t *testing.T) {
+	f := newFakeVaultTLS()
+	defer f.Close()
+	f.mu.Lock()
+	f.kv2["secret/app"] = map[string]any{"greeting": "hi"}
+	f.mu.Unlock()
+	caFile := filepath.Join(t.TempDir(), "ca.pem")
+	ca := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: f.srv.TLS.Certificates[0].Certificate[0]})
+	assert.Error(t, os.WriteFile(caFile, ca, 0o600)).Nil()
+	u, _ := url.Parse(f.srv.URL)
+	src := u.Host + "/secret/app?token=tk&pollMs=50"
+
+	c := newVaultCtrl()
+	defer c.Close()
+
+	// Without the block the address stays http, and the TLS port refuses it.
+	_, err := c.Load(context.Background(), false, src, nil)
+	assert.That(t, err).NotNil()
+
+	// With the block: tls.enabled implies https, and the private CA verifies.
+	storage := flatten.NewProperties(map[string]string{
+		"spring.config.vault.tls.enabled": "true",
+		"spring.config.vault.tls.ca-file": caFile,
+	})
+	m, err := c.Load(context.Background(), false, src, storage)
+	assert.Error(t, err).Nil()
+	assert.That(t, m["greeting"]).Equal("hi")
+
+	// A ca-file that cannot be loaded fails client creation, not the first read.
+	storage = flatten.NewProperties(map[string]string{
+		"spring.config.vault.tls.enabled": "true",
+		"spring.config.vault.tls.ca-file": filepath.Join(t.TempDir(), "missing.pem"),
+	})
+	_, err = c.Load(context.Background(), false, src, storage)
+	assert.Error(t, err).Matches("vault: configure tls")
 }
 
 func TestCloseStopsPollersAndRearms(t *testing.T) {
@@ -419,7 +495,7 @@ func TestReadSecretThroughFakeClient(t *testing.T) {
 	c := newVaultCtrl()
 	defer c.Close()
 
-	cs, err := parseSource("127.0.0.1:8200/secret/app?token=tk&kvVersion=2")
+	cs, err := parseSource("127.0.0.1:8200/secret/app?token=tk&kvVersion=2", nil)
 	assert.That(t, err).Nil()
 	data, err := c.readSecret(context.Background(), f, cs)
 	assert.That(t, err).Nil()

@@ -41,9 +41,9 @@ func init() {
 	// The Lua filter is a plain library: the app builds it from a script and
 	// exports it as the FilterWrapper bean the "admin" route names in
 	// filters=lua(guard). Destroy closes the filter's Lua VMs on shutdown.
-	gs.Provide(func() (*luafilter.Filter, error) {
-		return luafilter.New("./scripts/guard.lua")
-	}).As[gateway.FilterWrapper]().Name("guard").Destroy((*luafilter.Filter).Close)
+	gs.Provide(func(ctx context.Context) (*luafilter.Filter, error) {
+		return luafilter.New(ctx, "./scripts/guard.lua")
+	}, gs.IndexArg(0, gs.ContextArg())).As[gateway.FilterWrapper]().Name("guard").Destroy((*luafilter.Filter).Close)
 }
 
 func main() {

@@ -18,6 +18,23 @@
 // and one messaging.Publisher bean per ${spring.messaging.publisher.<name>}
 // entry whose backend is rabbitmq.
 
+// Package StarterRabbitMQProducer is the outbound half of the rabbitmq
+// messaging backend. Blank-importing it declares the rabbitmq-producer
+// component, registers the bundled [DefaultDriver] bean, and binds one
+// [Publisher] per ${spring.messaging.publisher.<name>} entry whose backend is
+// rabbitmq, as a [messaging.Publisher] bean named <name>; unless health=false,
+// each instance also contributes a health.Indicator named
+// rabbitmq-producer:<name>.
+//
+// [PublisherConfig] embeds [common.ConnConfig] and adds driver (falling back
+// to spring.rabbitmq.producer.default-driver) and the top-level
+// [resilience.TimeoutRetry] keys. A [Publisher] owns its AMQP connection,
+// exported as [Publisher.Conn], declares the queue and opens one channel
+// lazily per topic, and publishes to it through the default exchange through
+// an [InnerPublisher] chain (identity over governance over the raw
+// connection), reorganizable with [Publisher.SetPublishWrapper]. The [Driver]
+// bean named by ${driver} dials the connection; the shared connection helpers
+// and identity values live in go-spring.org/starter-rabbitmq/common.
 package StarterRabbitMQProducer
 
 import (
@@ -51,7 +68,7 @@ func init() {
 			return err
 		}
 		for name, c := range claimed {
-			r.Provide(newPublisher,
+			r.Provide(NewPublisher,
 				gs.IndexArg(0, gs.ContextArg()),
 				gs.IndexArg(1, gs.ValueArg(name)),
 				gs.IndexArg(2, gs.ValueArg(c)),

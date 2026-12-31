@@ -224,7 +224,10 @@ Two properties of this path worth knowing:
    `properties` (`starter.go`).
 3. `clientFor` builds a cache key `server|appId|cluster|secret|namespace`; on miss,
    `agollo.StartWithConfig` creates a client with `IsBackupConfig: false` (no local
-   cache file) pointed at `http://<server>` (`starter.go`).
+   cache file) pointed at `http://<server>` (`starter.go`). The scheme is fixed: the
+   import string contributes only the host, and agollo v4.4.0 has no certificate options
+   — when its URL scheme is `https` it sets `InsecureSkipVerify` itself
+   (`protocol/http/request.go`) — so the starter offers no https and exposes no TLS key.
 4. The change listener is registered, then `GetConfigContent` fetches the namespace
    content; empty content + optional → warn and skip; empty + required → error
    (`starter.go`).
@@ -251,7 +254,7 @@ later entries override earlier ones on key collision.
 |------|------|---------|-------------------------|------------------------------|
 | `optional:` | flag | absent | Empty *or never-synced* namespace logs a warn (`optional apollo namespace %s is empty (skipped)`, `starter.go`) and contributes no keys. | Without it, an empty/missing namespace is a startup error — intended fail-fast, surprising if the namespace is created later. |
 | `apollo` | name | — | Provider key registered by the starter's `init`. | Typo → `unsupported provider type ...` at startup (`provider.go`). |
-| host[:port] | string | — | Apollo meta/config server; passed to agollo as `http://<host>`. Placeholders (`${APOLLO_ADDR}`) resolve first. | Missing (source starts with `/`) → `missing apollo server address in ...` (`starter.go`). Wrong address → agollo fetch failure at startup (required) or silent skip (optional). |
+| host[:port] | string | — | Apollo meta/config server; passed to agollo as `http://<host>` — plain HTTP, no TLS key (§2.3). Placeholders (`${APOLLO_ADDR}`) resolve first. | Missing (source starts with `/`) → `missing apollo server address in ...` (`starter.go`). Wrong address → agollo fetch failure at startup (required) or silent skip (optional). |
 | namespace | string | — | Exactly ONE namespace per import entry. Its file extension drives the default format. | Missing → `missing namespace in ...` (`starter.go`). Asking for a non-public namespace without `secret` yields empty content → depends on `optional:`. |
 | `appId` | string | — | Required, no default. | Missing → `missing appId in ...` (`starter.go`). |
 | `cluster` | string | `default` | Part of the client cache key — same appId+namespace in two clusters are two clients/two imports, no dedup. | Typo silently reads a different (possibly empty) cluster; combined with `optional:` this fails *quietly*. |

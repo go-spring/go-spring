@@ -14,82 +14,6 @@
  * limitations under the License.
  */
 
-// Package StarterTRPC runs a tRPC server as a Go-Spring starter bean, exported
-// as a gs.Server and named "trpc". The tRPC side is configured the tRPC-Go
-// way, in a trpc_go.yaml file, and the starter translates none of it:
-// listening, filters, the client backends, plugins and the admin server are
-// all that file's. The starter starts the file the way trpc.NewServer does.
-//
-// # Configuration
-//
-// The family has one key, the path of the framework file:
-//
-//	spring.trpc.conf=trpc_go.yaml
-//
-// [Config] carries that path and nothing else.
-//
-// The file is loaded once per process, by the starter's module, as soon as
-// spring.trpc is configured: the global Config is published, the plugins are
-// set up, the client backends registered and GOMAXPROCS sized to the
-// container — the startup sequence of trpc.NewServer up to the server. A
-// process that only calls tRPC services needs nothing more; its proxies find
-// their plugins and backends the way they do in a server.
-//
-// The process serves when the application provides a [Server] bean named
-// "trpc"; there is no selection key, and without the bean no server exists.
-// The bundled [NewInstance] is the standard assembly — the server the loaded
-// file describes, no service registered — and is not registered as a bean.
-// The application's Server bean calls it and registers its services on what
-// comes back, the same calls it would make on what trpc.NewServer returns:
-//
-//	type apiServer struct{ repo *Repo }
-//
-//	func (s *apiServer) Build(ctx context.Context, name string, config Config, runtime *inbound.Runtime) (*Instance, error) {
-//		instance, err := NewInstance()
-//		if err != nil {
-//			return nil, err
-//		}
-//		greet.RegisterGreetServiceService(instance, &GreetServiceImpl{repo: s.repo})
-//		return instance, nil
-//	}
-//
-//	gs.Provide(func(repo *Repo) Server { return &apiServer{repo} }).Name("trpc")
-//
-// The starter wraps the returned [Instance] as the [ServerStarter] bean
-// "trpc", which owns the lifecycle.
-//
-// # Building the server
-//
-// [Server] is the one code seam, and it owns the full assembly. Services,
-// admin commands and per-server tuning live on the embedded *server.Server of
-// [Instance]; a Server bean that wants tRPC options overriding the file calls
-// [NewInstance] with them (REPLACE of the option list), then registers its
-// services on the result. The lifecycle contract is the starter's:
-// [ServerStarter.Run] serves after the ready signal, [ServerStarter.Stop]
-// closes. Never branch on the name a Server bean is handed.
-//
-// # Lifecycle
-//
-// A file that cannot be loaded, or a plugin named but never imported, fails
-// the module before any bean is constructed. A filter named but never
-// imported, or an error from the [Server] bean, fails at construction.
-// [ServerStarter.Run] calls Serve in a goroutine after the readiness signal
-// and parks until the server exits; [ServerStarter.Stop] closes the server,
-// unblocks Serve and makes Run return. The plugins are closed by the stopper
-// the module registered, after the servers have stopped.
-//
-// # Limits worth knowing
-//
-//   - One process, one file. tRPC-Go holds a single global Config per
-//     process; a process that serves several tRPC services lists them under
-//     the one file's server.service.
-//   - No hot restart. SIGUSR2 makes Serve fork a new process, which does not
-//     fit a Go-Spring container.
-//   - Two log systems. tRPC-Go's own logger and Go-Spring's are separate; the
-//     output of both appears on the console.
-//   - Two signal paths. Serve installs tRPC-Go's own OS signal handlers
-//     beside Go-Spring's; a direct SIGTERM is caught by both, and whichever
-//     fires first tears the server down.
 package StarterTRPC
 
 import (
@@ -202,7 +126,9 @@ func (s *ServerStarter) Stop(ctx context.Context) error {
 // load the file, publish it as the global Config, set plugins up, register
 // the client backends and size GOMAXPROCS to the container. It returns the
 // function that closes the plugins, which the caller arranges to run when the
-// process is done. It is run once per process, by the starter's module.
+// process is done. Every step after the load changes process state, which is
+// forced by tRPC-Go holding one framework Config per process. It is run once
+// per process, by the starter's module.
 func loadFramework(c Config) (func() error, error) {
 	cfg, err := trpc.LoadConfig(c.Conf)
 	if err != nil {

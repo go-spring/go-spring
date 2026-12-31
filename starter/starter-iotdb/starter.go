@@ -14,6 +14,29 @@
  * limitations under the License.
  */
 
+// Package StarterIoTDB provides an Apache IoTDB client on top of
+// github.com/apache/iotdb-client-go/v2. Blank-importing this package registers,
+// per entry under the "spring.iotdb" prefix, a *Client bean named after the
+// entry and, unless "health" is false, a health.Indicator bean named
+// "iotdb:<name>".
+//
+// [Config] is the per-entry block: "model" selects the table or the tree data
+// model ("table" by default); the address comes from "host" plus "port", from
+// "node-urls", or from "service-name" through service discovery. The rest
+// covers credentials, "database", "fetch-size", "time-zone",
+// "connect-retry-max", the "pool" block ([PoolSettings]), the "tls" block,
+// "ping" / "ping-timeout", "health", "retry-writes" and the embedded
+// timeout/retry baseline. An entry's "driver" key names the [Driver] bean that
+// assembles the client; the bundled [DefaultDriver] is registered
+// unconditionally, and "spring.iotdb.default-driver" is the family-level
+// default for that key.
+//
+// One *Client type serves both models: the driver builds the model's native
+// session pool and [Client] exposes the operations they share, [Client.Insert],
+// [Client.Exec] and [Client.Query], each a governed call that borrows a session
+// from the pool. [NewTableClient] and [NewTreeClient] wrap a pool a custom
+// [Driver] built itself. Writes are not retried unless "retry-writes" is set.
+// Construction requires an *outbound.Runtime.
 package StarterIoTDB
 
 import (
@@ -56,7 +79,7 @@ func init() {
 				gs.IndexArg(1, gs.ValueArg(name)),
 				gs.IndexArg(2, gs.ValueArg(c)),
 				gs.IndexArg(3, gs.TagArg(c.Driver)),
-			).Name(name).Destroy((*Client).Destroy)
+			).Name(name).Destroy((*Client).Close)
 
 			// Contribute a health indicator for this instance. Skipped when
 			// c.Health is false.
@@ -96,15 +119,12 @@ func newClient(ctx context.Context, name string, c Config, d Driver, runtime *ou
 		log.Error(ctx, log.TagAppDef, err, "iotdb create client failed", log.String("address", address))
 		return nil, errutil.Explain(err, "failed to create iotdb client")
 	}
-	if cl == nil {
-		return nil, errutil.Explain(nil, "iotdb driver returned a nil client")
-	}
 	if c.Ping {
 		pctx, cancel := context.WithTimeout(ctx, c.PingTimeout)
 		defer cancel()
 		if err := HealthCheck(pctx, cl); err != nil {
 			log.Error(ctx, log.TagAppDef, err, "iotdb: startup probe failed", log.String("address", address))
-			_ = cl.Destroy()
+			_ = cl.Close()
 			return nil, errutil.Explain(err, "failed to reach iotdb at %s", address)
 		}
 	}

@@ -314,6 +314,12 @@ type Coordinator interface {
 	// logs before the application starts serving traffic.
 	Enrolled() []Branch
 
+	// GlobalLock returns the lock a resource interceptor acquires its row keys on
+	// before a write — the same one Commit and Rollback release, so a write is
+	// always locked where the coordinator unlocks. It is nil when the coordinator
+	// provides no write-write isolation; an interceptor then acquires nothing.
+	GlobalLock() GlobalLock
+
 	// Register enrols a branch under xid. It is called by a resource interceptor
 	// the first time that resource writes within the transaction; later writes from
 	// the same resource are deduplicated by [Branch.ID]. Registering under an

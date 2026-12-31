@@ -691,6 +691,9 @@ func (t *Tracker) suspends() bool {
 }
 
 // suspendedCountLocked reports how many tracked addresses are out of rotation.
+// Only the tests call it: the tracker acts on one address at a time and never
+// needs the count, and the tests use it to assert how many addresses went out
+// of rotation.
 // Caller holds t.mu.
 func (t *Tracker) suspendedCountLocked() int {
 	count := 0

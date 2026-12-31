@@ -16,10 +16,10 @@
 import _ "go-spring.org/starter-pulsar/consumer"
   └─ gs.Module(OnProperty("spring.messaging.consumer")) 触发
         └─ conf.BindByBackend("${spring.messaging.consumer}", "pulsar")
-              └─ Provide(newConsumer, IndexArg name/config/driver/middleware)
+              └─ Provide(NewConsumer, IndexArg name/config/driver/middleware)
                    .Name(name).As[gs.Server]()
 
-newConsumer
+NewConsumer
   1. 内置 DefaultDriver bean，无条件注册——条目的 `driver` key 按名选它或公司 bean
   2. d.CreateConsumerClient：ClientOptions（超时、认证、TLS）+ pulsar.NewClient
   3. ping=true 时执行 common.Probe；失败会关闭刚建好的 client 并让启动失败

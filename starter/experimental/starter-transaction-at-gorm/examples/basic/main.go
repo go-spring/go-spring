@@ -56,8 +56,8 @@ type stock struct {
 func (stock) TableName() string { return "stock" }
 
 // BankService owns the two databases and the global transaction coordinator the
-// starter contributes. The coordinator and global lock are autowired; the two
-// databases are opened and enrolled in AT in the constructor.
+// starter contributes. The coordinator is autowired; the two databases are
+// opened and enrolled in AT in the constructor.
 type BankService struct {
 	coord     at.Coordinator
 	accountDB *gorm.DB
@@ -66,8 +66,9 @@ type BankService struct {
 
 // newBankService opens the two in-memory databases, migrates the business and
 // undo-log tables, installs the AT plugin on each (with a distinct resource id),
-// and seeds one row per table. coord and lock are the beans the starter provides.
-func newBankService(coord at.Coordinator, lock at.GlobalLock) (*BankService, error) {
+// and seeds one row per table. coord is the bean the starter provides; the
+// plugin takes the global lock from it.
+func newBankService(coord at.Coordinator) (*BankService, error) {
 	accountDB, err := openDB("account-db")
 	if err != nil {
 		return nil, err
@@ -88,10 +89,10 @@ func newBankService(coord at.Coordinator, lock at.GlobalLock) (*BankService, err
 	if err := StarterTransactionATGorm.Migrate(stockDB); err != nil {
 		return nil, err
 	}
-	if err := accountDB.Use(StarterTransactionATGorm.NewPlugin("account-db", coord, lock)); err != nil {
+	if err := accountDB.Use(StarterTransactionATGorm.NewPlugin("account-db", coord)); err != nil {
 		return nil, err
 	}
-	if err := stockDB.Use(StarterTransactionATGorm.NewPlugin("stock-db", coord, lock)); err != nil {
+	if err := stockDB.Use(StarterTransactionATGorm.NewPlugin("stock-db", coord)); err != nil {
 		return nil, err
 	}
 	if err := accountDB.Create(&account{ID: 1, Balance: 100}).Error; err != nil {
@@ -117,6 +118,23 @@ func openDB(name string) (*gorm.DB, error) {
 	}
 	sqlDB.SetMaxOpenConns(1)
 	return db, nil
+}
+
+// Close closes both databases. It is registered as the bean's Destroy hook, so
+// the container calls it on shutdown.
+func (s *BankService) Close() error {
+	accountSQL, err := s.accountDB.DB()
+	if err != nil {
+		return err
+	}
+	stockSQL, err := s.stockDB.DB()
+	if err != nil {
+		return err
+	}
+	if err := accountSQL.Close(); err != nil {
+		return err
+	}
+	return stockSQL.Close()
 }
 
 // purchase runs one global transaction: debit `cost` from the account and
@@ -172,7 +190,7 @@ func (s *BankService) undoRows() int64 {
 }
 
 func main() {
-	gs.Provide(newBankService).As[gs.Rooter]()
+	gs.Provide(newBankService).As[gs.Rooter]().Destroy((*BankService).Close)
 
 	smoke.Run(runTest)
 }

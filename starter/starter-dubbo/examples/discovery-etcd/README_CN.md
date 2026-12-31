@@ -22,10 +22,12 @@ smoke 脚本启动 etcd 和 provider，再运行**不知道地址**的 consumer�
 
 ```
 examples/discovery-etcd/
-├── idl/greet.proto          # protobuf IDL
-├── idl/greet.pb.go          # protoc 生成的消息(请勿编辑)
-├── idl/greet.triple.go      # Triple 生成的桩代码(请勿编辑)
-├── idl/gen.sh               # 从 IDL 重新生成 idl/*.go
+├── idl/
+│   ├── greet.proto             # protobuf IDL
+│   ├── gen.sh                  # 从 IDL 重新生成 idl/proto/*.go
+│   └── proto/
+│       ├── greet.pb.go             # protoc 生成的消息(请勿编辑)
+│       └── greet.triple.go         # Triple 生成的桩代码(请勿编辑)
 ├── provider/handler.go      # GreetProvider + Server bean(服务注册;注册中心来自 conf/dubbogo.yaml)
 ├── provider/main.go         # gs.Run();长期运行,注册进 etcd
 ├── provider/conf/app.properties  # provider 配置(监听地址 + 原生配置文件)

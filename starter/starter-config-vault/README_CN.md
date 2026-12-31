@@ -50,6 +50,15 @@ spring.config.import=optional:vault:127.0.0.1:8200/secret/gs-config-demo?kvVersi
 | `pollMs`    | `5000`       | 变更检测的轮询间隔（毫秒）                                  |
 | `token`      | （空）         | Vault token —— **不推荐**，优先用 `VAULT_TOKEN`（见下）     |
 
+TLS 是唯一不在 import 字符串里的配置：`spring.config.vault.tls.*` 块（共享 `tls` 块，默认关闭）
+覆盖到 Vault 的连接，含 `enabled`、`cert-file`、`key-file`、`ca-file`、`server-name` 和
+`insecure-skip-verify`。`enabled=true` 蕴含 `https`，因此用私有证书的 Vault 只需要：
+
+```properties
+spring.config.vault.tls.enabled=true
+spring.config.vault.tls.ca-file=/etc/certs/vault-ca.pem
+```
+
 **两种内容模式：**
 
 - **整 secret（默认）：** secret 的每个字段成为一个属性。

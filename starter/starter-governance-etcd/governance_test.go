@@ -26,6 +26,7 @@ import (
 	"go-spring.org/cloud/governance/capability/source"
 	"go-spring.org/cloud/governance/dataplane/outbound/loadbalance"
 	StarterEtcd "go-spring.org/starter-etcd"
+	"go.etcd.io/etcd/api/v3/etcdserverpb"
 	"go.etcd.io/etcd/api/v3/mvccpb"
 	clientv3 "go.etcd.io/etcd/client/v3"
 )
@@ -42,19 +43,33 @@ type fakeKV struct {
 	val   string
 	rev   int64
 	watch chan clientv3.WatchResponse
+
+	mu   sync.Mutex
+	opts []int // options passed to each Watch call, in order
 }
 
 func (f *fakeKV) Get(context.Context, string, ...clientv3.OpOption) (*clientv3.GetResponse, error) {
 	return &clientv3.GetResponse{
-		Kvs: []*mvccpb.KeyValue{{Value: []byte(f.val), ModRevision: f.rev}},
+		Header: &etcdserverpb.ResponseHeader{Revision: f.rev},
+		Kvs:    []*mvccpb.KeyValue{{Value: []byte(f.val), ModRevision: f.rev}},
 	}, nil
 }
 
-func (f *fakeKV) Watch(context.Context, string, ...clientv3.OpOption) clientv3.WatchChan {
+func (f *fakeKV) Watch(_ context.Context, _ string, opts ...clientv3.OpOption) clientv3.WatchChan {
+	f.mu.Lock()
+	f.opts = append(f.opts, len(opts))
+	f.mu.Unlock()
 	return f.watch
 }
 
 func (f *fakeKV) Close() error { return nil }
+
+// watchOptions reports how many options each Watch call received.
+func (f *fakeKV) watchOptions() []int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]int(nil), f.opts...)
+}
 
 // put simulates an etcd PUT on the watched key.
 func (f *fakeKV) put(val string) {
@@ -75,6 +90,64 @@ func newGovTestSource(t *testing.T, val string) (*EtcdSource[loadbalance.Setting
 		t.Fatal(err)
 	}
 	return src, fake
+}
+
+// TestEtcdSource_WatchStartsAfterSeed pins the resume point: the subscription
+// asks for the revision right after the one the seed read observed, so a
+// change that landed between that read and the subscription is replayed.
+func TestEtcdSource_WatchStartsAfterSeed(t *testing.T) {
+	src, fake := newGovTestSource(t, govRulesV1)
+	if src.rev != 1 {
+		t.Fatalf("seed revision = %d, want 1", src.rev)
+	}
+	if err := src.Init(); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = src.Close() }()
+
+	deadline := time.Now().Add(time.Second)
+	for len(fake.watchOptions()) == 0 && time.Now().Before(deadline) {
+		time.Sleep(5 * time.Millisecond)
+	}
+	if got := fake.watchOptions(); len(got) != 1 || got[0] != 1 {
+		t.Fatalf("watch options = %v, want one call carrying WithRev", got)
+	}
+}
+
+// TestEtcdSource_CompactionReseed pins recovery from a compacted start
+// revision: the source re-reads the key, pushes what it holds now, and
+// subscribes again from the revision that read landed on.
+func TestEtcdSource_CompactionReseed(t *testing.T) {
+	src, fake := newGovTestSource(t, govRulesV1)
+	if err := src.Init(); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = src.Close() }()
+
+	pushed := make(chan string, 8)
+	src.Subscribe(func(_ context.Context, sn source.Snapshot[loadbalance.Settings]) {
+		pushed <- sn.Value.Balancer
+	})
+
+	// Revision 2 was compacted away while the key had already moved to V2.
+	fake.val, fake.rev = govRulesV2, 7
+	fake.watch <- clientv3.WatchResponse{CompactRevision: 7}
+	if balancer := <-pushed; balancer != "least_conn" {
+		t.Fatalf("after compaction balancer = %q, want the re-read value least_conn", balancer)
+	}
+
+	// The new subscription starts after revision 7, so later PUTs still arrive.
+	fake.put(govRulesV1)
+	if balancer := <-pushed; balancer != "round_robin" {
+		t.Fatalf("after resubscribe balancer = %q, want round_robin", balancer)
+	}
+	deadline := time.Now().Add(time.Second)
+	for len(fake.watchOptions()) < 2 && time.Now().Before(deadline) {
+		time.Sleep(5 * time.Millisecond)
+	}
+	if got := fake.watchOptions(); len(got) != 2 || got[1] != 1 {
+		t.Fatalf("watch options = %v, want a second call carrying WithRev", got)
+	}
 }
 
 // TestEtcdSource_PushChain covers the direct-watch chain: seed, PUT → parse →

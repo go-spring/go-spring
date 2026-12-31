@@ -23,7 +23,7 @@ import go-spring.org/starter-asynq/server
         └─ conf.BindEach("${spring.asynq.server}", per <name>):
              ├─ expr 校验 Config（addr != '' —— 在 BIND 阶段失败）
              ├─ Provide(NewServer).Name("asynq.server."+<name>).
-             │    .Destroy((*Server).Destroy).As[gs.Server]()
+             │    .Destroy((*Server).Close).As[gs.Server]()
              └─ 除非 health=false → Provide(health.Indicator).Name("asynq-server:"+<name>).
                 As[health.Indicator]()
 gs.Run()
@@ -32,7 +32,7 @@ gs.Run()
   │    Config{Concurrency, Queues, ShutdownTimeout}) —— 没有 Init 钩子
   ├─ Rooter Init 阶段：应用 Service.Init 注册 handler（mux 延迟创建；也可稍后注册，
   │  但 worker 开始消费后 handler 集合即固定）
-  ├─ Server.Run：srv.Start(mux)，sig.TriggerAndWait() → 就绪，然后阻塞在
+  ├─ Server.Run：srv.Start(mux)，<-sig.TriggerAndWait() → 等就绪屏障，然后阻塞在
   │    <-ctx.Done()
   └─ SIGTERM 时：Server.Stop → srv.Shutdown() 在 shutdown-timeout 内排空在飞任务
 ```

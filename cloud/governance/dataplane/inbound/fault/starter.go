@@ -31,5 +31,5 @@ import (
 // because it owns the one document that drives them, but each direction is still
 // an independent object with its own API.
 func init() {
-	gs.Provide(NewManager)
+	gs.Provide(NewManager).Name("inboundFault.manager")
 }

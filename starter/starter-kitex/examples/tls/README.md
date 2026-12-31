@@ -79,7 +79,7 @@ cd starter/starter-kitex/examples/tls
 go run . -manual
 ```
 
-The service listens on `127.0.0.1:8891`. A Kitex client must connect with the gonet transport and a
+The service listens on `127.0.0.1:8888`. A Kitex client must connect with the gonet transport and a
 TLS dialer trusting `certs/ca.crt` with `ServerName` `localhost`; `certs/` holds the CA and the
 server pair.
 

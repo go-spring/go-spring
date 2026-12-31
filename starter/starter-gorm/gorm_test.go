@@ -38,7 +38,7 @@ import (
 // dialector backed by a minimal database/sql driver (a Pinger-only Conn). That
 // keeps this module dependency-free while exercising the full shared chain:
 // gorm.Open → applyPoolSQL → wrapper (+ observe plugin) →
-// governance (resilience callbacks) → Destroy.
+// governance (resilience callbacks) → Close.
 
 // fakeConnector adapts the fake driver to database/sql.
 type fakeConnector struct {
@@ -174,7 +174,7 @@ func TestOpenLifecycle(t *testing.T) {
 		Closers:   []func(){func() { closerRan = true }},
 	}, testCenter(t))
 	assert.Error(t, err).Nil("open")
-	defer func() { _ = db.Destroy() }()
+	defer func() { _ = db.Close() }()
 
 	// Open installs both the observe plugin and the resilience callbacks, so the
 	// DB is complete on return — nothing patches it here. The executor comes from
@@ -188,7 +188,7 @@ func TestOpenLifecycle(t *testing.T) {
 		t.Fatalf("stats: %v", err)
 	}
 
-	if err := db.Destroy(); err != nil {
+	if err := db.Close(); err != nil {
 		t.Fatalf("destroy: %v", err)
 	}
 	if !closerRan {
@@ -196,7 +196,7 @@ func TestOpenLifecycle(t *testing.T) {
 	}
 	// Ping after close proves the underlying pool was actually closed.
 	if err := Ping(context.Background(), db.DB); err == nil {
-		t.Fatal("expected ping to fail after Destroy closed the pool")
+		t.Fatal("expected ping to fail after Close closed the pool")
 	}
 }
 
@@ -214,7 +214,7 @@ func TestOpenDoesNotAutoPing(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Open must not ping automatically, got %v", err)
 	}
-	defer func() { _ = db.Destroy() }()
+	defer func() { _ = db.Close() }()
 	if err := Ping(context.Background(), db.DB); err == nil || !strings.Contains(err.Error(), "ping refused") {
 		t.Fatalf("want the fake backend's ping to fail, got %v", err)
 	}

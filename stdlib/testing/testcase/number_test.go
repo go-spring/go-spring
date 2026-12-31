@@ -1689,6 +1689,24 @@ func TestNumber_InDelta(t *testing.T) {
 	assert.String(t, m.String()).Equal(`fatal# Assertion failed: expected number to be within ±0.3 of 5, but it is 5.6
  message: "index is 0"`)
 
+	// Test NaN value, NaN expected value and NaN delta
+	m.Reset()
+	assert.Number(m, math.NaN()).InDelta(5.0, 0.3)
+	assert.String(t, m.String()).Equal(`error# Assertion failed: expected number to be within ±0.3 of 5, but it is NaN`)
+
+	m.Reset()
+	assert.Number(m, 5.0).InDelta(math.NaN(), 0.3)
+	assert.String(t, m.String()).Equal(`error# Assertion failed: expected number to be within ±0.3 of NaN, but it is 5`)
+
+	m.Reset()
+	assert.Number(m, 5.0).InDelta(5.0, math.NaN())
+	assert.String(t, m.String()).Equal(`error# Assertion failed: expected number to be within ±NaN of 5, but it is 5`)
+
+	// Test +Inf against +Inf, which has no distance but is not a NaN
+	m.Reset()
+	assert.Number(m, math.Inf(1)).InDelta(math.Inf(1), 0.3)
+	assert.String(t, m.String()).Equal("")
+
 	// Test with different numeric types - one success case and one failure case for each type
 	m.Reset()
 	assert.Number(m, int8(5)).InDelta(int8(4), int8(2))

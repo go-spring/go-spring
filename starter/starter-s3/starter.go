@@ -14,6 +14,28 @@
  * limitations under the License.
  */
 
+// Package StarterS3 provides an S3-protocol object storage client on top of
+// github.com/minio/minio-go/v7, so one config surface covers MinIO, AWS S3 and
+// other S3-compatible endpoints. Blank-importing this package registers, per
+// entry under the "spring.s3" prefix, a *Client bean named after the entry and,
+// unless "health" is false, a health.Indicator bean named "s3:<name>" whose
+// probe is [Client.Probe].
+//
+// [Config] is the per-entry block: "endpoint" (host:port, no scheme), the
+// static credentials ("access-key-id", "secret-access-key", optional
+// "session-token"), "region", "use-ssl", "bucket-lookup", the "pool" block
+// ([connpool.Settings]), "ping" / "ping-timeout", "health" and the embedded
+// timeout/retry baseline. An entry's "driver" key names the [Driver] bean that
+// assembles the client; the bundled [DefaultDriver] is registered
+// unconditionally, and "spring.s3.default-driver" is the family-level default
+// for that key.
+//
+// *Client embeds the raw *minio.Client, so its whole S3 surface promotes
+// unchanged. Governance and request naming ride the client's HTTP transport,
+// which [NewClient] installs through a [DynamicTransport]; every promoted call
+// goes through it, while [Client.Probe] routes around it on purpose.
+// [Client.SetTransportWrapper] adds a layer outside that stack. Construction
+// requires an *outbound.Runtime.
 package StarterS3
 
 import (
@@ -56,7 +78,7 @@ func init() {
 		p = flatten.WithoutMapKeys(p, "spring.s3", []string{"default-driver"})
 		return conf.BindEach(p, "${spring.s3}", func(name string, c Config) error {
 			// The wrapper bean owns the resilience executor, so the ctor builds it from
-			// the injected runtime and Destroy tears it down. The Driver param (index 3)
+			// the injected runtime and Close tears it down. The Driver param (index 3)
 			// is selected by the entry's ${driver} key: unset → the single Driver bean
 			// (an error when more than one is registered — then name the one to use); set
 			// → that bean name, and naming a bean that does not exist fails loud.
@@ -66,7 +88,7 @@ func init() {
 				gs.IndexArg(3, gs.TagArg(c.Driver)),
 				// The runtime is the family's sole injection point: it hands
 				// out the resilience/fault/loadbalance authorities.
-			).Name(name).Destroy((*Client).Destroy)
+			).Name(name).Destroy((*Client).Close)
 			// Contribute a health indicator for this instance, injecting the
 			// client just registered above by name. Skipped when c.Health is
 			// false.
@@ -114,9 +136,6 @@ func newClient(cp context.Context, name string, c Config, d Driver, runtime *out
 		log.Error(cp, log.TagAppDef, err, "s3 create client failed")
 		return nil, errutil.Explain(err, "failed to create s3 client")
 	}
-	if client == nil {
-		return nil, errutil.Explain(nil, "s3 driver returned a nil client")
-	}
 	// The Driver returned the client complete — identity and governance both
 	// applied while it was built. There is no Init hook and nothing else runs
 	// after this — the bean is complete when this ctor returns.
@@ -133,7 +152,7 @@ func newClient(cp context.Context, name string, c Config, d Driver, runtime *out
 		defer cancel()
 		if err := client.Probe(pctx); err != nil {
 			log.Error(cp, log.TagAppDef, err, "s3: startup probe failed")
-			_ = client.Destroy()
+			_ = client.Close()
 			return nil, errutil.Explain(err, "failed to reach s3 endpoint %s", c.Endpoint)
 		}
 	}

@@ -20,7 +20,7 @@
 ## 配置
 
 ```properties
-spring.goframe-tcp.api.addr=:18003
+spring.goframe-tcp.api.addr=127.0.0.1:18003
 spring.goframe-tcp.api.name=goframe-tcp-example
 ```
 

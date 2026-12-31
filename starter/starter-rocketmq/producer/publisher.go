@@ -57,10 +57,10 @@ func (p *Publisher) SetPublishWrapper(wrap func(InnerPublisher) InnerPublisher) 
 	p.chain = wrap(p.chain)
 }
 
-// newPublisher assembles one outbound instance: one started producer via the
+// NewPublisher assembles one outbound instance: one started producer via the
 // optional Driver bean, then the producer head attached HERE at the direction
 // bean — identity over governance over the raw producer.
-func newPublisher(ctx context.Context, name string, c PublisherConfig, d Driver, runtime *outbound.Runtime) (*Publisher, error) {
+func NewPublisher(ctx context.Context, name string, c PublisherConfig, d Driver, runtime *outbound.Runtime) (*Publisher, error) {
 	p, err := d.CreateProducer(ctx, name, c.ConnConfig, runtime,
 		producer.WithGroupName("go-spring-"+name))
 	if err != nil {
@@ -171,8 +171,7 @@ type governedProducer struct {
 	service string
 }
 
-// newGovernedProducer builds the governed head over next. exec may be nil (a
-// bare Publisher in tests): chain.Run then invokes the send directly.
+// newGovernedProducer builds the governed head over next.
 func newGovernedProducer(next InnerPublisher, exec chain.Executor, prop traffic.Propagator, service string) *governedProducer {
 	return &governedProducer{next: next, exec: exec, prop: prop, service: service}
 }
@@ -193,8 +192,6 @@ func (g *governedProducer) SendSync(ctx context.Context, msg *primitive.Message)
 // owns.
 func (g *governedProducer) Release() error {
 	err := g.next.Release()
-	if g.exec != nil {
-		_ = g.exec.Close()
-	}
+	_ = g.exec.Close()
 	return err
 }

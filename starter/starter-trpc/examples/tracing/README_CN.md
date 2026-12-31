@@ -36,7 +36,7 @@ tracer 来自插件安装的全局 provider，业务代码不写任何后端。
 
 示例通过 `go.mod` 的 `replace` 使用一个带了这 6 行修复的 fork
 （`github.com/lvan100/go-opentelemetry`）。补丁只动两个 metric exporter 和它们的 reader，trace 导出没有改。
-上游如果发布了适配新版的版本，去掉这行 `replace` 即可。
+这个示例的依赖就一直走这个 fork，这行 `replace` 不等上游发版。
 
 通过内网代理第一次拉这个 fork 时，可能会连续两次返回 `504 Gateway Time-out`，第三次才成功。
 这是代理去 GitHub 取模块慢，重试即可，之后会走缓存。

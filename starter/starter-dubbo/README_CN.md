@@ -53,7 +53,7 @@ dubbo:
 
 | Key | 默认值 | 说明 |
 | --- | --- | --- |
-| `spring.dubbo.global.config-file` | —（必填） | 原生 `dubbogo.yaml` 的路径。应用身份由该文件持有：`application.name` 必填 |
+| `spring.dubbo.global.config-file` | —（必填） | 原生 `dubbogo.yaml` 的路径。应用身份（`application.name` 必填）与 TLS（`tls_config`）都由该文件持有，没有 `spring.dubbo.*.tls` 键 |
 
 ### `spring.dubbo.server.<name>` —— 一个 server
 
@@ -144,7 +144,7 @@ reference 级参数是代码，不是配置。
 
 | Dubbo 能力 | 在 Go-Spring 里怎么用 |
 | --- | --- |
-| application、registries、config-center、metadata-report、metrics、otel tracing、TLS、shutdown、logger、router、provider/consumer 默认值、custom、profiles | 原生 `dubbogo.yaml` |
+| application、registries、config-center、metadata-report、metrics、otel tracing、TLS（`tls_config`）、shutdown、logger、router、provider/consumer 默认值、custom、profiles | 原生 `dubbogo.yaml` |
 | 协议调优（triple keep-alive、消息大小、协议参数） | 文件里的 `protocols:`，按条目的协议种类匹配 |
 | 端点与 protocol id | `spring.dubbo.server.<name>.addr/protocol` |
 | 服务注册与服务级配置（group、version、集群、负载均衡、重试、序列化、accesslog、tps/execute limit、token、auth、filter） | `Server` bean → `instance.Native.Register(..., server.With...)` |

@@ -55,10 +55,6 @@ func newEtcdLocker(ctx context.Context, c Config) (*etcdLocker, error) {
 		}
 	})
 
-	if len(c.Endpoints) == 0 {
-		return nil, errutil.Explain(nil, "lock-etcd: endpoints is required")
-	}
-
 	cli, err := StarterEtcd.New(c.Settings)
 	if err != nil {
 		log.Error(ctx, log.TagAppDef, err, "lock-etcd: create client failed")

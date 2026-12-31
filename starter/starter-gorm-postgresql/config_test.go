@@ -21,6 +21,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/jackc/pgx/v5"
 )
 
 // TestDSN pins the space-separated key=value PostgreSQL DSN: base fields in a
@@ -47,6 +49,25 @@ func TestDSN(t *testing.T) {
 		if !strings.Contains(got, part) {
 			t.Fatalf("dsn %q must contain %q", got, part)
 		}
+	}
+}
+
+// TestDSNValuesSurviveParsing proves a value with whitespace, a quote or a
+// backslash reaches pgx unchanged. pgx reads an unquoted value up to the next
+// whitespace and unescapes backslashes, so a password or a certificate path
+// containing either would fail to parse or come back altered.
+func TestDSNValuesSurviveParsing(t *testing.T) {
+	c := Config{
+		Host: "h", Port: "5432", User: "u", SSLMode: "disable",
+		Password: "p ss 'x\\y=z",
+		DB:       "my db",
+	}
+	parsed, err := pgx.ParseConfig(c.DSN())
+	if err != nil {
+		t.Fatalf("parse %q: %v", c.DSN(), err)
+	}
+	if parsed.Password != c.Password || parsed.Database != c.DB {
+		t.Fatalf("password=%q database=%q, want %q and %q", parsed.Password, parsed.Database, c.Password, c.DB)
 	}
 }
 

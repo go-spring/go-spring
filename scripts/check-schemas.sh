@@ -45,8 +45,8 @@ is_manual() {
 }
 
 # has_component_decl reports whether dir's non-test Go files contain a
-# starter.Component(...) call. MANUAL dirs usually have none; when one does,
-# gs-schema -json validates the declaration even though no schema is generated.
+# starter.Component(...) call. A MANUAL dir that has one gets it validated by
+# gs-schema -json; its schema.json stays hand-written and is not compared.
 has_component_decl() {
 	local d="$1" f
 	while IFS= read -r f; do

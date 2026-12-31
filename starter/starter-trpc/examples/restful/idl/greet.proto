@@ -4,7 +4,7 @@ package trpc.helloworld.rest;
 
 import "trpc/api/annotations.proto";
 
-option go_package = "go-spring.org/starter-trpc/examples/restful/idl;greetpb";
+option go_package = "go-spring.org/starter-trpc/examples/restful/idl/proto;greetpb";
 
 // Greeter is served over three protocols at once, from this one definition:
 // the tRPC protocol, the generic HTTP RPC protocol, and RESTful.

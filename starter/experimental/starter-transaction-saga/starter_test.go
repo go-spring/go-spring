@@ -22,6 +22,7 @@ import (
 	"testing"
 
 	"go-spring.org/cloud/experimental/transaction"
+	"go-spring.org/spring/gs"
 	"go-spring.org/stdlib/testing/assert"
 )
 
@@ -92,4 +93,19 @@ func TestRecoveryRunner_NoOpWhenNothingPending(t *testing.T) {
 		Coord:    coord,
 	}
 	assert.Error(t, r.Run(context.Background())).Nil()
+}
+
+// TestCoordinatorIsWiredThroughTheContainer runs the registration through the
+// container: the coordinator takes the startup context in its first slot and
+// the bound configuration in its second, over the default in-memory Store.
+func TestCoordinatorIsWiredThroughTheContainer(t *testing.T) {
+	gs.Configure(func(app gs.App) {
+		app.Property("spring.transaction.saga.enabled", "true")
+	}).RunTest(t, func(ts *struct {
+		Coord transaction.Coordinator `autowire:"transaction-saga.coordinator"`
+	}) {
+		if ts.Coord == nil {
+			t.Fatal("coordinator bean transaction-saga.coordinator is missing")
+		}
+	})
 }

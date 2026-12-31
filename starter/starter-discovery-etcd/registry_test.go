@@ -49,8 +49,6 @@ func TestKeyFor(t *testing.T) {
 }
 
 func TestTTLSeconds(t *testing.T) {
-	// Zero falls back to the 15s default.
-	assert.That(t, EtcdConfig{}.ttlSeconds()).Equal(int64(15))
 	// Whole seconds pass through.
 	assert.That(t, EtcdConfig{TTL: 30 * time.Second}.ttlSeconds()).Equal(int64(30))
 	// Sub-second values round up to the one-second minimum etcd allows.
@@ -262,7 +260,7 @@ func newHealRegistry() (*etcdRegistry, *fakeKV) {
 }
 
 // A keep-alive channel closing (etcd restart / lease lost) must trigger a
-// re-publish: failures are retried with backoff until one succeeds, which puts
+// re-publish: failures are retried until one succeeds, which puts
 // the key back under a fresh lease.
 func TestWatchKeepAliveReRegistersAfterKeepaliveDeath(t *testing.T) {
 	r, f := newHealRegistry()
@@ -279,7 +277,8 @@ func TestWatchKeepAliveReRegistersAfterKeepaliveDeath(t *testing.T) {
 		t.Fatal("watcher exited without re-registering")
 	case <-time.After(2 * time.Second):
 	}
-	// Both scripted failures were consumed (with backoff sleeps) and the third
+	// Both scripted failures were consumed (with a retry sleep before each next
+	// attempt) and the third
 	// attempt went through the real publish step, so the instance is back in the
 	// center — asserted on the write itself, not on the loop's bookkeeping.
 	waitFor(t, func() bool { return f.writes() == 1 }, "the self-heal never re-published the key")
@@ -324,26 +323,6 @@ func TestHoldStopIdempotent(t *testing.T) {
 	h.stop()
 	h.stop() // must not panic on double close
 	assert.That(t, h.stopped()).True()
-}
-
-// The backoff sequence doubles from base and is capped: 5ms,10ms,20ms,20ms...
-func TestBackoffGrowthCapped(t *testing.T) {
-	r := &etcdRegistry{backoffBase: 5 * time.Millisecond, backoffCap: 20 * time.Millisecond}
-	seen := []time.Duration{}
-	// Reuse the retry loop shape from watchKeepAlive by exercising the
-	// arithmetic directly: it is trivial, but pinning it prevents accidental
-	// changes to the recovery pacing.
-	b := r.backoffBase
-	for i := 0; i < 4; i++ {
-		seen = append(seen, b)
-		b *= 2
-		if b > r.backoffCap {
-			b = r.backoffCap
-		}
-	}
-	assert.That(t, seen).Equal([]time.Duration{
-		5 * time.Millisecond, 10 * time.Millisecond, 20 * time.Millisecond, 20 * time.Millisecond,
-	})
 }
 
 // A failed initial publish must be counted and must leave the instance reported
@@ -487,17 +466,16 @@ func TestRegisterEmitsClientSpan(t *testing.T) {
 	t.Fatal("no register span with system=etcd was emitted")
 }
 
-// newTestRegistry wires a registry over client with test-sized backoff. Tests
-// build through here rather than through a struct literal so the construction
-// defaults live in one place: a literal skips newEtcdRegistry entirely, which
-// is how the live weight test ended up with a zero backoff — a retry loop that
-// spins hot instead of pacing.
+// newTestRegistry wires a registry over client with a test-sized retry
+// interval. Tests build through here rather than through a struct literal so
+// the construction defaults live in one place: a literal skips newEtcdRegistry
+// entirely, which is how the live weight test ended up with a zero retry
+// interval — a retry loop that spins hot instead of pacing.
 func newTestRegistry(client registryKV, keyPrefix string) *etcdRegistry {
 	r, err := newEtcdRegistry(context.Background(), EtcdConfig{KeyPrefix: keyPrefix}, client, newTestRegObserver())
 	if err != nil {
 		panic(err)
 	}
-	r.backoffBase = 5 * time.Millisecond
-	r.backoffCap = 20 * time.Millisecond
+	r.retryInterval = 5 * time.Millisecond
 	return r
 }

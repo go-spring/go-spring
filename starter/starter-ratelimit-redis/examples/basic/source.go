@@ -17,7 +17,10 @@
 package main
 
 import (
+	"context"
+
 	"go-spring.org/cloud/governance/capability/source"
+
 	// Importing the root links its center: gs has no classpath scan, and the
 	// source bean below feeds nobody unless the consumer exists in the binary.
 	// A source starter does this on the app's behalf; an example wiring its own
@@ -30,9 +33,9 @@ import (
 // This example wires the rate-limit root's file source. The root is isolated, so
 // its keys are unprefixed and its file is its own.
 func init() {
-	gs.Provide(func() (*source.FileSource[resilience.RateLimitSettings], error) {
-		return source.NewFileSource[resilience.RateLimitSettings]("conf/ratelimit.properties")
-	}).
+	gs.Provide(func(ctx context.Context) (*source.FileSource[resilience.RateLimitSettings], error) {
+		return source.NewFileSource[resilience.RateLimitSettings](ctx, "conf/ratelimit.properties")
+	}, gs.IndexArg(0, gs.ContextArg())).
 		Name("example.ratelimit.source").
 		Destroy((*source.FileSource[resilience.RateLimitSettings]).Close).
 		As[source.Source[resilience.RateLimitSettings]]().As[gs.Runner]()

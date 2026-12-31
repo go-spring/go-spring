@@ -19,7 +19,6 @@
 // handler that hands each generated handler the raw response writer and a
 // request carrying the echo context, which NewRequestContext reads the path
 // parameters through.
-
 package router
 
 import (
@@ -47,7 +46,7 @@ var _ httpsvr.RequestContext = (*echoRequestContext)(nil)
 // NewRequestContext is the httpsvr.NewRequestContext the generated Routers
 // take: it recovers the echo context Mount stored on the request.
 func NewRequestContext(r *http.Request, _ http.ResponseWriter) httpsvr.RequestContext {
-	c, _ := r.Context().Value(ctxKey{}).(echo.Context)
+	c := r.Context().Value(ctxKey{}).(echo.Context)
 	return &echoRequestContext{c: c}
 }
 

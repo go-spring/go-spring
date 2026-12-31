@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Regenerates stream.pb.go and stream.trpc.go under idl/ from stream.proto using
+# Regenerates stream.pb.go and stream.trpc.go under idl/proto/ from stream.proto using
 # the tRPC command-line tool. Run this after editing stream.proto. Requires:
 #
 #   go install trpc.group/trpc-go/trpc-cmdline/trpc@latest
@@ -12,4 +12,4 @@
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"
 
-trpc create --rpconly --nogomod --mock=false --protofile stream.proto -o .
+trpc create --rpconly --nogomod --mock=false --protofile stream.proto -o proto

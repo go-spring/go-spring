@@ -53,7 +53,7 @@ func init() {
 // difference is two beans, named after their entries.
 type apiServer struct{ rec *recorder }
 
-func (d *apiServer) Build(ctx context.Context, _ string, config StarterKratosHTTP.Config, _ *inbound.Runtime) (*StarterKratosHTTP.Instance, error) {
+func (d *apiServer) Build(ctx context.Context, name string, config StarterKratosHTTP.Config, _ *inbound.Runtime) (*StarterKratosHTTP.Instance, error) {
 	s, err := StarterKratosHTTP.NewInstance(config, kratos.Registrar(d.rec))
 	if err != nil {
 		return nil, err
@@ -65,7 +65,7 @@ func (d *apiServer) Build(ctx context.Context, _ string, config StarterKratosHTT
 
 type adminServer struct{ rec *recorder }
 
-func (d *adminServer) Build(ctx context.Context, _ string, config StarterKratosHTTP.Config, _ *inbound.Runtime) (*StarterKratosHTTP.Instance, error) {
+func (d *adminServer) Build(ctx context.Context, name string, config StarterKratosHTTP.Config, _ *inbound.Runtime) (*StarterKratosHTTP.Instance, error) {
 	s, err := StarterKratosHTTP.NewInstance(config, kratos.Registrar(d.rec))
 	if err != nil {
 		return nil, err

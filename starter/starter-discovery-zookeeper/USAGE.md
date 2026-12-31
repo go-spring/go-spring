@@ -226,6 +226,11 @@ discovery config: the backend bean IS the entry's bean, named `<name>` (`starter
 | `spring.discovery.<n>.health` | bool | `true` | Contributes a `health.Indicator` bean named `discovery-zookeeper:<name>` probing the ensemble with one `Exists("/")` call (same check as the startup probe). Only instantiated when a collector (e.g. starter-actuator) autowires it. | `false` → the ensemble's health is invisible to readiness probes |
 | `spring.discovery.<n>.username` | string | `` | digest auth, applied via `AddAuth("digest", user:pass)`; set together with `password` | ⚠ one set, one empty → auth scheme error / ACL-denied writes |
 | `spring.discovery.<n>.password` | string | `` | digest password (see above) | as above |
+| `spring.discovery.<n>.tls.enabled` | bool | `false` | Turns TLS on for the session's connections. The client `*tls.Config` from the block is handed to `zk.Connect` as a `WithDialer` dialer (`starter.go` `tlsDialer`), so every (re)connection the library makes — a session that migrates to another server included — dials TLS within the library's own connect timeout. Off leaves the library's plain TCP dialer untouched. | on with unreadable files → construction error `discovery-zookeeper: build tls ...`; the entry's bean is not created. A TLS client against a plain ensemble → the session never connects (`ping=true` surfaces it at boot). |
+| `spring.discovery.<n>.tls.cert-file` / `spring.discovery.<n>.tls.key-file` | string | `` | Client key pair (PEM) presented when the ensemble requires client certificates; set both or neither. | one set, one empty → `tls: cert-file is set but key-file is empty` (or the reverse) at construction. |
+| `spring.discovery.<n>.tls.ca-file` | string | `` | PEM bundle of root CAs used to verify the ensemble's servers; empty uses the host's default root set. | private CA without it → every dial fails verification (`x509: certificate signed by unknown authority`), the session never connects. |
+| `spring.discovery.<n>.tls.server-name` | string | `` | Name verified against the server certificate; empty verifies the dialed host. | mismatch → handshake failure `x509: certificate is valid for ..., not ...`. |
+| `spring.discovery.<n>.tls.insecure-skip-verify` | bool | `false` | Skips server certificate verification. Local testing only. | on in production → the session accepts any server, silently. |
 | `spring.registration.service-name` | string | `` | logical name; becomes the znode directory and what discovery clients resolve. **Registration intent signal**: unset with entries configured → a valid pure consumer | set with `addr` empty: Run returns `discovery: ${spring.registration.service-name} and ${spring.registration.addr} are required` — after the app is otherwise up |
 | `spring.registration.addr` | string | `` (required when registering) | advertised `host:port`; never guessed | empty: same Run error; malformed is NOT validated (no numeric-port check unlike consul) — stored verbatim, consumers fail to dial |
 | `spring.registration.id` | string | `` | instance-id override; empty derives `<service-name>-<addr>` so restarts replace the same znode (`registry.go`) | ⚠ duplicate ids across processes → one process's Register deletes and replaces the other's node |
@@ -301,7 +306,7 @@ shared registration lifecycle lines. Observability: registration and discovery e
 
 | metric | value |
 |--------|-------|
-| config keys | 11 (6 per-entry connection + 5 instance) |
+| config keys | 17 (12 per-entry connection incl. 6 `tls.*` + 5 instance) |
 | required | 2 per entry (`backend`, `servers`) + 2 when registering (`service-name`, `addr`) |
 | quickstart external deps | 1 (ZooKeeper, docker) |
 | "notes/gotchas" | 4 (session-expiry silence; weight normalization; restart replacement; id collision) |

@@ -38,6 +38,10 @@ const (
 )
 
 // Field represents a structured log field with a key and it's value.
+//
+// The field layout is the one this variant had in the design contest recorded
+// by BenchmarkFields, so it is not kept in step with go-spring.org/log.Field,
+// which later moved the string out of Str into a length plus a data pointer.
 type Field struct {
 	Key  string
 	Type ValueType

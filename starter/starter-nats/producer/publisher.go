@@ -60,9 +60,9 @@ func (p *Publisher) SetPublishWrapper(wrap func(InnerPublisher) InnerPublisher) 
 	p.chain = wrap(p.chain)
 }
 
-// newPublisher dials one outbound connection via the optional Driver bean and
+// NewPublisher dials one outbound connection via the optional Driver bean and
 // applies the opt-in startup connectivity check.
-func newPublisher(ctx context.Context, name string, c PublisherConfig, d Driver,
+func NewPublisher(ctx context.Context, name string, c PublisherConfig, d Driver,
 	runtime *outbound.Runtime) (*Publisher, error) {
 
 	raw, err := d.CreateProducerConn(ctx, name, c, runtime)
@@ -172,8 +172,7 @@ type governedConn struct {
 	service string
 }
 
-// newGovernedConn builds the governed head over next. exec may be nil (a bare
-// Publisher in tests): chain.Run then invokes the call directly.
+// newGovernedConn builds the governed head over next.
 func newGovernedConn(next InnerPublisher, exec chain.Executor, prop traffic.Propagator, service string) *governedConn {
 	return &governedConn{next: next, exec: exec, prop: prop, service: service}
 }
@@ -194,8 +193,6 @@ func (g *governedConn) Publish(ctx context.Context, topic string, msg *messaging
 // owns.
 func (g *governedConn) Release() error {
 	err := g.next.Release()
-	if g.exec != nil {
-		_ = g.exec.Close()
-	}
+	_ = g.exec.Close()
 	return err
 }

@@ -57,7 +57,7 @@ invalid GreetRequest.Age: value must be inside range [0, 150]
 ## 目录
 
 - `idl/greet.proto`：带校验注解的服务定义
-- `idl/greet.pb.validate.go`：生成的 `Validate` 方法
+- `idl/proto/greet.pb.validate.go`：生成的 `Validate` 方法
 - `main.go`：实现与自测
 - `trpc_go.yaml`：`validation` filter 与服务条目
 

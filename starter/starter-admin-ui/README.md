@@ -165,8 +165,6 @@ there is nothing to flip on drain.
 * **The instance list is static.** There is no discovery integration — the target
   set is `spring.admin-ui.instances`, aimed at a known small fleet (on-prem /
   bring-up), not fleet-wide scanning.
-* **It serves during startup.** Like the actuator it does not block on the ready
-  signal, so operators can watch the aggregate transition.
 * **Each sweep is capped at the poll interval,** so a wedged instance can never
   let consecutive sweeps overlap.
 * **Partial failure is rendered, not raised.** `/info` and `/components` failures

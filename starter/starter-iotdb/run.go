@@ -29,7 +29,7 @@ import (
 // InnerCall is the seam every wrapped IoTDB operation runs through, one chain
 // per client. Install a custom layer with [Client.SetCallWrapper].
 //
-// Release follows the chain protocol; [Client.Destroy] is the head's
+// Release follows the chain protocol; [Client.Close] is the head's
 // Release().
 type InnerCall interface {
 	// Run executes one call declared as op, with fn doing the work under the
@@ -53,7 +53,7 @@ func (r *RawCall) Run(ctx context.Context, _ chain.Operation, fn func(context.Co
 }
 
 // Release is the protocol's pass-through: the pool is closed by
-// [Client.Destroy], not the chain.
+// [Client.Close], not the chain.
 func (r *RawCall) Release() error { return nil }
 
 // GuardCall is the governed layer: it names the service on the operation and
@@ -65,8 +65,7 @@ type GuardCall struct {
 	service string
 }
 
-// NewGuardCall builds the guarded layer over next. exec may be nil (a bare
-// client in tests): the call then runs inline.
+// NewGuardCall builds the guarded layer over next.
 func NewGuardCall(next InnerCall, exec chain.Executor, service string) *GuardCall {
 	return &GuardCall{next: next, exec: exec, service: service}
 }
@@ -83,8 +82,6 @@ func (g *GuardCall) Run(ctx context.Context, op chain.Operation, fn func(context
 // Release tears down the layer under it, then closes the executor this layer owns.
 func (g *GuardCall) Release() error {
 	err := g.next.Release()
-	if g.exec != nil {
-		_ = g.exec.Close()
-	}
+	_ = g.exec.Close()
 	return err
 }

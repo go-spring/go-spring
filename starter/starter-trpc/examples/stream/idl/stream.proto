@@ -2,7 +2,7 @@ syntax = "proto3";
 
 package trpc.helloworld.stream;
 
-option go_package = "go-spring.org/starter-trpc/examples/stream/idl;streampb";
+option go_package = "go-spring.org/starter-trpc/examples/stream/idl/proto;streampb";
 
 // Numbers is a service with one RPC in each streaming mode.
 service Numbers {

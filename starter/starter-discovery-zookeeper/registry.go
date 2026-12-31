@@ -55,7 +55,8 @@ type instanceValue struct {
 // (ensemble restart, network partition longer than the session timeout), the
 // nodes vanish too — so a monitor goroutine watches the session state and
 // re-creates every registered node once the session is re-established, with
-// exponential backoff. Session changes arrive on the event channel returned by
+// retries at a fixed interval. Session changes arrive on the event channel
+// returned by
 // zk.Connect; the events are only wake-up signals, the state itself is always
 // read through Conn.State.
 type zkRegistry struct {
@@ -68,11 +69,12 @@ type zkRegistry struct {
 	// center) every reported attempt and log line is labelled with.
 	obs registration.Observer
 
-	// backoffBase/backoffCap pace the re-register retry loop after a session
-	// recovery: 1s doubling up to 1min. Fields (not constants) so tests shrink
-	// them.
-	backoffBase time.Duration
-	backoffCap  time.Duration
+	// retryInterval paces the re-register retry loop after a session recovery:
+	// a fixed 1s, not a backoff. Nothing tells that loop the ensemble is serving
+	// again, so it finds out by trying, and a growing wait would leave it at
+	// its cap just when the ensemble came back — the retry interval turned
+	// recovery latency. A field (not a constant) so tests shrink it.
+	retryInterval time.Duration
 
 	// state and reRegister are the session monitor's seams: the real
 	// implementations read Conn.State and re-run the node-creation step, and
@@ -107,16 +109,15 @@ func (r *zkRegistry) Close() {
 // It does NOT close conn — the backend's bean destructor does.
 func newZookeeperRegistry(bgCtx context.Context, c ZookeeperConfig, conn *zk.Conn, events <-chan zk.Event, obs registration.Observer) (*zkRegistry, error) {
 	r := &zkRegistry{
-		conn:        conn,
-		events:      events,
-		basePath:    normalizeBasePath(c.BasePath),
-		acl:         zk.WorldACL(zk.PermAll),
-		backoffBase: time.Second,
-		backoffCap:  time.Minute,
-		obs:         obs,
-		regs:        map[string]discovery.Instance{},
-		done:        make(chan struct{}),
-		bgCtx:       bgCtx,
+		conn:          conn,
+		events:        events,
+		basePath:      normalizeBasePath(c.BasePath),
+		acl:           zk.WorldACL(zk.PermAll),
+		retryInterval: time.Second,
+		obs:           obs,
+		regs:          map[string]discovery.Instance{},
+		done:          make(chan struct{}),
+		bgCtx:         bgCtx,
 	}
 	r.state = r.conn.State
 	r.reRegister = func(reg discovery.Instance) error { return r.createNode(reg) }
@@ -322,13 +323,12 @@ func reconcileSession(degraded bool, st zk.State) (stillDegraded, heal bool) {
 }
 
 // healAll re-creates every registered node after a session recovery. A failed
-// attempt (the session is not usable yet) is retried with exponential backoff
-// (1s doubling, capped at 1min) until all nodes are back or Close is called.
+// attempt (the session is not usable yet) is retried every retryInterval until
+// all nodes are back or Close is called.
 func (r *zkRegistry) healAll() {
 	if r.tracked() == 0 {
 		return
 	}
-	backoff := r.backoffBase
 	for {
 		select {
 		case <-r.done:
@@ -349,17 +349,12 @@ func (r *zkRegistry) healAll() {
 				log.String("operation", "register"),
 				log.String("reason", registration.ReasonSelfHeal),
 				log.String("service", service),
-				log.String("status", registration.StatusOf(err)),
-				log.String("backoff", backoff.String()))
+				log.String("status", registration.StatusOf(err)))
 		}
 		select {
 		case <-r.done:
 			return
-		case <-time.After(backoff):
-		}
-		backoff *= 2
-		if backoff > r.backoffCap {
-			backoff = r.backoffCap
+		case <-time.After(r.retryInterval):
 		}
 	}
 }

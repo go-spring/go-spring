@@ -83,15 +83,15 @@ type stock struct {
 }
 func (stock) TableName() string { return "stock" }
 
-// The two starter beans are autowired into the constructor: the Coordinator
-// (begin/commit/rollback) and the GlobalLock (write-write isolation).
+// The starter's Coordinator bean (begin/commit/rollback) is autowired into the
+// constructor. The plugin takes the global lock (write-write isolation) from it.
 type BankService struct {
     coord     at.Coordinator
     accountDB *gorm.DB
     stockDB   *gorm.DB
 }
 
-func newBankService(coord at.Coordinator, lock at.GlobalLock) (*BankService, error) {
+func newBankService(coord at.Coordinator) (*BankService, error) {
     accountDB, err := openDB("account-db")
     if err != nil { return nil, err }
     stockDB, err := openDB("stock-db")
@@ -109,8 +109,8 @@ func newBankService(coord at.Coordinator, lock at.GlobalLock) (*BankService, err
     // Enrollment step 2: the AT plugin, with a DISTINCT resource id per database —
     // it is the branch id in undo logs and lock keys, and the coordinator
     // deduplicates branches by it.
-    if err := accountDB.Use(StarterTransactionATGorm.NewPlugin("account-db", coord, lock)); err != nil { return nil, err }
-    if err := stockDB.Use(StarterTransactionATGorm.NewPlugin("stock-db", coord, lock)); err != nil { return nil, err }
+    if err := accountDB.Use(StarterTransactionATGorm.NewPlugin("account-db", coord)); err != nil { return nil, err }
+    if err := stockDB.Use(StarterTransactionATGorm.NewPlugin("stock-db", coord)); err != nil { return nil, err }
 
     // Optional: persist the coordinator's global log (branches + phase-two
     // decision). Contribute it as a bean BEFORE the coordinator is built; with it,
@@ -159,8 +159,8 @@ func (s *BankService) purchase(ctx context.Context, cost, qty int, failStock boo
 [examples/basic/main.go](examples/basic/main.go) — copy from there; each sqlite handle uses
 `MaxOpenConns(1)` so the shared in-memory database is not duplicated per connection.)
 
-**conf/app.properties** — the complete, commented surface (both keys are defaults, shown
-for discoverability):
+**conf/app.properties** — the complete, commented surface (every key shown is a default,
+written out for discoverability):
 
 ```properties
 # --- AT distributed transaction ----------------------------------------------
@@ -177,6 +177,13 @@ spring.transaction.at.enabled=true
 # Runner scans every enrolled database's at_undo_log and rolls back whatever
 # remains. Set false only when recovery is handled externally.
 spring.transaction.at.recover-on-start=true
+
+# Second-phase retry. A branch's commit or rollback gets max-retries extra attempts
+# after a first failure and waits interval before each of them (a fixed wait, no
+# backoff). Both phases are idempotent, so retrying is on by default; 0 leaves a
+# single attempt.
+spring.transaction.at.retry.max-retries=3
+spring.transaction.at.retry.interval=100ms
 
 # --- observability (starter-otel, optional; from example-otel) ---------------
 spring.observability.enable=true
@@ -214,8 +221,10 @@ gs.Run()
   ├─ lock bean: in-memory MemoryGlobalLock; a durable-lock bean from the
   │  container makes it step aside (OnMissingBean)         (starter.go:77-79)
   ├─ coordinator bean: at.NewCoordinator() → *at.AtCoordinator, then
-  │  coord.Lock = lock [, coord.Store = store] (exported as at.Coordinator)
-  ├─ your bean constructor runs: Migrate(db) + db.Use(NewPlugin(resource, coord, lock))
+  │  coord.Lock = lock, coord.Retry = retry [, coord.Store = store]
+  │                                                    (exported as at.Coordinator)
+  ├─ your bean constructor runs: Migrate(db) + db.Use(NewPlugin(resource, coord));
+  │  the plugin takes the global lock from coord.GlobalLock()             (NewPlugin)
   │  per database — enrollment is CODE wiring, invisible in configuration; the
   │  plugin registers the handle for the recovery scan (plugin.go Initialize)
   └─ recovery Runner: with a Store, first replays each global transaction's
@@ -284,7 +293,9 @@ top-level absolute keys under that prefix. Verified against
 
 | Key | Type | Default | Behavior / interactions | Misconfiguration consequence |
 |-----|------|---------|-------------------------|------------------------------|
-| `spring.transaction.at.enabled` | bool | `true` | `OnProperty(...).HavingValue("true").MatchIfMissing()` (starter.go:70). `false` contributes neither bean — import without assembly. | `false` → autowiring `at.Coordinator`/`at.GlobalLock` fails at container assembly (no such bean); runtime writes run without capture, silently non-AT. |
+| `spring.transaction.at.enabled` | bool | `true` | `OnProperty(...).HavingValue("true").MatchIfMissing()` (starter.go:70). `false` contributes neither bean — import without assembly. | `false` → autowiring `at.Coordinator` fails at container assembly (no such bean); runtime writes run without capture, silently non-AT. |
+| `spring.transaction.at.retry.max-retries` | int | `3` | Extra attempts a branch's second-phase commit or rollback gets after its first failure (`RetryConfig` in config.go, written to `AtCoordinator.Retry`). Both phases are idempotent, so every error is retried unless it opts out with `Retryable() == false`. | `0` → a single attempt: a transient phase-two failure resolves the transaction with `StatusCommitFailed` / `StatusRollbackFailed` and leaves its undo logs for the next startup recovery. Negative is rejected at binding (`$ >= 0`). |
+| `spring.transaction.at.retry.interval` | duration | `100ms` | Fixed wait before every retry; it does not grow from one retry to the next. With the default count the retries add at most 300ms to a commit or rollback. | Worst-case added latency is `max-retries` × `interval` on the request's commit path, so size the two together. Negative is rejected at binding (`int($) >= 0`). |
 | `spring.transaction.at.recover-on-start` | bool | `true` | Registers the crash-recovery gs.Runner (starter.go, recovery.go). At startup it first replays the coordinator's recorded decisions (`transaction_logs`, when a Store bean is contributed), then scans every AT-enrolled database's `at_undo_log` and rolls back whatever remains (see §4.3). | `false` → orphaned undo logs from a crash are NOT replayed: `at_undo_log` keeps growing and phase-one business changes stay applied until reconciled manually. |
 
 No enum keys; no coupled keys. Note the *enrollment* knobs (resource id, which databases
@@ -402,6 +413,4 @@ Design suspects (kept from the previous audit + new):
   consistent), rollback failure = possible inconsistency needing alerting
   (at.go:176-182) — but the starter exposes no metric/alarm hook to tell them apart
   beyond span error status.
-- `Retry` exists on the core coordinator (`AtCoordinator.Retry`) but the starter wires no
-  configuration for it — a second-phase retry is unreachable via properties.
 - Undo-log growth monitoring is left entirely to the user (no metric on undo-log count).

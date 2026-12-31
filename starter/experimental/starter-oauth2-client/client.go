@@ -25,7 +25,6 @@ import (
 	"go-spring.org/cloud/governance/dataplane/outbound"
 	"go-spring.org/cloud/governance/dataplane/outbound/chain"
 	"go-spring.org/cloud/governance/dataplane/outbound/resilience"
-	"go-spring.org/cloud/security"
 	"go-spring.org/cloud/traffic"
 	"go-spring.org/log"
 	"golang.org/x/oauth2"
@@ -105,7 +104,7 @@ func newClient(ctx context.Context, id string, c RegistrationConfig, p *Provider
 	// traced base — so the token is already on the request when the resilience
 	// layer runs and each protected retry is a complete request. No
 	// http.Client.Timeout: the call's budget is the governance plane's.
-	base, err := otelTransport(security.TLSConfig{})
+	base, err := otelTransport(c.TLS)
 	if err != nil {
 		return nil, err
 	}

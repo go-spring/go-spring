@@ -174,9 +174,9 @@ func (c *Client) WithTransaction(ctx context.Context, fn func(context.Context) (
 	return out, err
 }
 
-// Destroy releases the call chain (the guarded layer closes its executor) and
+// Close releases the call chain (the guarded layer closes its executor) and
 // disconnects the raw client. It is the gs destroy method.
-func (c *Client) Destroy() error {
+func (c *Client) Close() error {
 	_ = c.chain.Release()
 	return c.raw.Disconnect(log.RootFields())
 }
@@ -487,25 +487,26 @@ func (cur *Cursor) TryNext(ctx context.Context) bool {
 
 // All decodes every remaining document into results (a pointer to a slice)
 // through [Cursor.Next], so the whole iteration is governed batch by batch,
-// and closes the cursor.
+// and closes the cursor. results ends up holding exactly the decoded
+// documents: whatever it held before is dropped.
 func (cur *Cursor) All(ctx context.Context, results any) error {
 	defer func() { _ = cur.Close(ctx) }()
 	rv := reflect.ValueOf(results)
 	if rv.Kind() != reflect.Pointer || rv.Elem().Kind() != reflect.Slice {
 		return fmt.Errorf("results must be a pointer to a slice, got %T", results)
 	}
-	sv := rv.Elem()
+	// The slice starts over from zero, as the driver's own All does: whatever
+	// the caller passed in is replaced, and spare capacity is reused.
+	sv := rv.Elem().Slice(0, 0)
 	elemType := sv.Type().Elem()
-	var n int
 	for cur.Next(ctx) {
 		ev := reflect.New(elemType)
 		if err := cur.raw.Decode(ev.Interface()); err != nil {
 			return err
 		}
 		sv = reflect.Append(sv, ev.Elem())
-		n++
 	}
-	rv.Elem().Set(sv.Slice(0, n))
+	rv.Elem().Set(sv)
 	return cur.raw.Err()
 }
 

@@ -12,7 +12,7 @@ source "$(git rev-parse --show-toplevel)/scripts/smoke/lib.sh"
 smoke_require_docker
 compose up -d
 
-smoke_wait_tcp 127.0.0.1 2379 60
+smoke_wait_healthy gs-console-smoke-etcd 60
 sleep 2
 
 BIN="$(mktemp)"

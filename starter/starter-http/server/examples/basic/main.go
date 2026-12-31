@@ -113,13 +113,9 @@ func runTest(ctx context.Context, ts *struct {
 
 	// CSRF: the safe GET issues the cookie, and an unsafe POST echoing the
 	// cookie token in the header is accepted while a bare POST is rejected.
-	client := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	resp, err := client.Get(base + "/session")
-	if err != nil {
-		smoke.Fail("session GET: %v", err)
-	}
+	issued := smoke.Get(base + "/session")
 	var token string
-	for _, c := range resp.Cookies() {
+	for _, c := range (&http.Response{Header: issued.Header}).Cookies() {
 		if c.Name == security.DefaultCSRFCookieName {
 			token = c.Value
 		}
@@ -130,9 +126,7 @@ func runTest(ctx context.Context, ts *struct {
 	req, _ := http.NewRequest(http.MethodPost, base+"/session", nil)
 	req.AddCookie(&http.Cookie{Name: security.DefaultCSRFCookieName, Value: token})
 	req.Header.Set(security.DefaultCSRFHeaderName, token)
-	if resp, err = client.Do(req); err != nil || resp.StatusCode != http.StatusOK {
-		smoke.Fail("session POST with token: err = %v status = %v, want 200", err, respStatus(resp))
-	}
+	smoke.Do(req).AssertStatus(http.StatusOK)
 }
 
 // do sends GET base+path, carrying token as a bearer header unless it is
@@ -143,11 +137,4 @@ func do(base, path, token string) smoke.Resp {
 		req.Header.Set("Authorization", "Bearer "+token)
 	}
 	return smoke.Do(req)
-}
-
-func respStatus(resp *http.Response) int {
-	if resp == nil {
-		return -1
-	}
-	return resp.StatusCode
 }

@@ -184,6 +184,8 @@ func (a *NumberAssertion[T]) NotBetween(lower, upper T, msg ...string) *NumberAs
 }
 
 // InDelta asserts that the number value is within the delta range of the expected value.
+// It reports an error if the value, the expected value or the delta is NaN,
+// since no distance can be computed from a NaN.
 func (a *NumberAssertion[T]) InDelta(expect T, delta T, msg ...string) *NumberAssertion[T] {
 	a.t.Helper()
 	var diff T
@@ -192,7 +194,7 @@ func (a *NumberAssertion[T]) InDelta(expect T, delta T, msg ...string) *NumberAs
 	} else {
 		diff = expect - a.v
 	}
-	if diff > delta { // todo (lvan100) 精度问题
+	if isNaN(a.v) || isNaN(expect) || isNaN(delta) || diff > delta {
 		str := fmt.Sprintf(`expected number to be within ±%v of %v, but it is %v`, delta, expect, a.v)
 		Fail(a.t, a.fatalOnFailure, str, msg...)
 	}

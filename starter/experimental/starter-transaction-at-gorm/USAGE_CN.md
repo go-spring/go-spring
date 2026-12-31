@@ -80,15 +80,15 @@ type stock struct {
 }
 func (stock) TableName() string { return "stock" }
 
-// starter 提供的两个 bean 直接注入构造函数：Coordinator（begin/commit/rollback）
-// 与 GlobalLock（写-写隔离）。
+// starter 提供的 Coordinator bean（begin/commit/rollback）直接注入构造函数；
+// 写-写隔离用的全局锁由 plugin 从它那里取。
 type BankService struct {
     coord     at.Coordinator
     accountDB *gorm.DB
     stockDB   *gorm.DB
 }
 
-func newBankService(coord at.Coordinator, lock at.GlobalLock) (*BankService, error) {
+func newBankService(coord at.Coordinator) (*BankService, error) {
     accountDB, err := openDB("account-db")
     if err != nil { return nil, err }
     stockDB, err := openDB("stock-db")
@@ -104,8 +104,8 @@ func newBankService(coord at.Coordinator, lock at.GlobalLock) (*BankService, err
 
     // 接入第 2 步：安装 AT plugin，每个数据库用互不相同的 resource id ——
     // 它是 undo log 与 lock key 里的 branch id，Coordinator 也按它去重 branch。
-    if err := accountDB.Use(StarterTransactionATGorm.NewPlugin("account-db", coord, lock)); err != nil { return nil, err }
-    if err := stockDB.Use(StarterTransactionATGorm.NewPlugin("stock-db", coord, lock)); err != nil { return nil, err }
+    if err := accountDB.Use(StarterTransactionATGorm.NewPlugin("account-db", coord)); err != nil { return nil, err }
+    if err := stockDB.Use(StarterTransactionATGorm.NewPlugin("stock-db", coord)); err != nil { return nil, err }
 
     if err := accountDB.Create(&account{ID: 1, Balance: 100}).Error; err != nil { return nil, err }
     if err := stockDB.Create(&stock{ID: 1, Count: 10}).Error; err != nil { return nil, err }
@@ -145,7 +145,7 @@ func (s *BankService) purchase(ctx context.Context, cost, qty int, failStock boo
 [examples/basic/main.go](examples/basic/main.go)——直接照抄；每个 sqlite 句柄设
 `MaxOpenConns(1)`，避免共享内存库被每连接复制。）
 
-**conf/app.properties** —— 完整带注释的配置面（两个 key 均为默认值，写出来便于发现）：
+**conf/app.properties** —— 完整带注释的配置面（写出的 key 均为默认值，便于发现）：
 
 ```properties
 # --- AT 分布式事务 -----------------------------------------------------------
@@ -161,6 +161,11 @@ spring.transaction.at.enabled=true
 # （transaction_logs）；随后 Runner 扫描每个已接入库的 at_undo_log 并回滚剩余项。
 # 仅当恢复由外部处理时才设 false。
 spring.transaction.at.recover-on-start=true
+
+# 二阶段重试。branch 的 commit / rollback 首次失败后再试 max-retries 次，每次之前等
+# interval（固定间隔，不退避）。两个阶段都幂等，所以默认开启；设 0 则只试一次。
+spring.transaction.at.retry.max-retries=3
+spring.transaction.at.retry.interval=100ms
 
 # --- 可观测（starter-otel，可选；取自 example-otel）--------------------------
 spring.observability.enable=true
@@ -198,8 +203,10 @@ gs.Run()
   ├─ lock bean: 进程内 MemoryGlobalLock；容器里出现 durable-lock bean 时
   │  它让位（OnMissingBean）                              (starter.go:77-79)
   ├─ coordinator bean: at.NewCoordinator() → *at.AtCoordinator，再设
-  │  coord.Lock = lock（有 Store 时再设 coord.Store）(导出为 at.Coordinator)
-  ├─ 你的 bean 构造函数执行: 每库 Migrate(db) + db.Use(NewPlugin(resource, coord, lock))
+  │  coord.Lock = lock、coord.Retry = retry（有 Store 时再设 coord.Store）
+  │                                                    (导出为 at.Coordinator)
+  ├─ 你的 bean 构造函数执行: 每库 Migrate(db) + db.Use(NewPlugin(resource, coord))；
+  │  全局锁由 plugin 调 coord.GlobalLock() 取                          （NewPlugin）
   │  —— 接入是代码接线，配置里看不见；plugin 同时把句柄登记给恢复扫描
   │  （plugin.go Initialize）
   └─ 恢复 Runner：有 Store 时先按记录的决策重放（transaction_logs），再扫描每个已接入库的 at_undo_log，回滚剩余项
@@ -253,11 +260,13 @@ gs.Run()
 
 前缀 `${spring.transaction.at}`——共享的 `spring.transaction` 能力命名空间，Saga
 （`spring.transaction.saga.*`）与 TCC 可并存。wrapper 的 `value` tag 是该前缀下的
-顶层绝对 key。已用 `grep -rhoE 'value:"[^"]+"' --include='*.go'` 核对——恰好这两个：
+顶层绝对 key。已用 `grep -rhoE 'value:"[^"]+"' --include='*.go'` 核对——恰好这三个：
 
 | Key | 类型 | 默认值 | 行为 / 联动 | 配错后果 |
 |-----|------|--------|-------------|----------|
-| `spring.transaction.at.enabled` | bool | `true` | `OnProperty(...).HavingValue("true").MatchIfMissing()`（starter.go:70）。`false` 不装配任何 bean——只引入模块。 | `false` → 容器装配时注入 `at.Coordinator`/`at.GlobalLock` 失败（无此 bean）；运行期写入不被捕获、静默退化为非 AT。 |
+| `spring.transaction.at.enabled` | bool | `true` | `OnProperty(...).HavingValue("true").MatchIfMissing()`（starter.go:70）。`false` 不装配任何 bean——只引入模块。 | `false` → 容器装配时注入 `at.Coordinator` 失败（无此 bean）；运行期写入不被捕获、静默退化为非 AT。 |
+| `spring.transaction.at.retry.max-retries` | int | `3` | branch 二阶段 commit / rollback 首次失败后的额外尝试次数（config.go 的 `RetryConfig`，写入 `AtCoordinator.Retry`）。两个阶段都幂等，所以任何错误都重试，除非错误自己声明 `Retryable() == false`。 | `0` → 只试一次：阶段二遇到瞬时故障时事务以 `StatusCommitFailed` / `StatusRollbackFailed` 定局，undo log 留给下次启动恢复。负数在绑定期被拒（`$ >= 0`）。 |
+| `spring.transaction.at.retry.interval` | duration | `100ms` | 每次重试前的固定等待，逐次不增长。按默认次数，重试最多给一次 commit / rollback 增加 300ms。 | 最坏多出的延迟是 `max-retries` × `interval`，落在请求的提交路径上，两个值要一起定。负数在绑定期被拒（`int($) >= 0`）。 |
 | `spring.transaction.at.recover-on-start` | bool | `true` | 注册崩溃恢复 gs.Runner（starter.go、recovery.go）。启动时先按协调器的记录决策重放（有 Store 时的 `transaction_logs`），再扫描每个已接入库的 `at_undo_log`，回滚剩余项（见 §4.3）。 | `false` → 崩溃遗留的孤儿 undo log 不被回放：`at_undo_log` 持续增长，一阶段的业务变更保持已应用，需人工对账。 |
 
 无枚举 key；无联动 key。注意"接入"旋钮（resource id、哪些库加入）是**代码不是配置**——
@@ -362,6 +371,4 @@ rolled back` INFO，且 `SELECT COUNT(*) FROM at_undo_log` → 0。
 - 二阶段失败语义不对称：commit 失败=清理失败（数据一致），rollback 失败=可能不一致、
   需要告警（at.go:176-182）——但 starter 除 span error 状态外没有暴露区分两者的
   指标/告警钩子。
-- 核心 coordinator 有 `Retry` 字段（`AtCoordinator.Retry`）但 starter 未接任何配置——二阶段
-  重试经属性不可达。
 - undo-log 增长监控完全留给用户（无 undo-log 数量指标）。

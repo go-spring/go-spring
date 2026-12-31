@@ -16,6 +16,7 @@
 package StarterOAuth2Client
 
 import (
+	"context"
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
@@ -247,7 +248,7 @@ func TestLoginConstructionFailFast(t *testing.T) {
 	assert.Error(t, err).Nil()
 
 	// No userinfo endpoint on the provider: identity cannot be read.
-	p, err := newProvider("corp", ProviderConfig{TokenURI: as.URL + "/token", AuthorizationURI: as.URL + "/authorize"}, nil)
+	p, err := newProvider(context.Background(), "corp", ProviderConfig{TokenURI: as.URL + "/token", AuthorizationURI: as.URL + "/authorize"}, nil)
 	assert.Error(t, err).Nil()
 	cl, err := newClient(testCP, "r", RegistrationConfig{ClientID: "x", ClientSecret: "s"}, p, nil)
 	assert.Error(t, err).Nil()

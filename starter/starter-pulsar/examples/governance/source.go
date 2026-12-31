@@ -17,6 +17,8 @@
 package main
 
 import (
+	"context"
+
 	"go-spring.org/cloud/governance/capability/source"
 	_ "go-spring.org/cloud/governance/controlplane/circuitbreaker"
 	_ "go-spring.org/cloud/governance/controlplane/ratelimit"
@@ -28,23 +30,23 @@ import (
 // This example wires one file source per control-plane root: the roots are
 // isolated, so each reads its own file and its keys carry no capability prefix.
 func init() {
-	gs.Provide(func() (*source.FileSource[resilience.TimeoutRetrySettings], error) {
-		return source.NewFileSource[resilience.TimeoutRetrySettings]("conf/timeoutretry.properties")
-	}).
+	gs.Provide(func(ctx context.Context) (*source.FileSource[resilience.TimeoutRetrySettings], error) {
+		return source.NewFileSource[resilience.TimeoutRetrySettings](ctx, "conf/timeoutretry.properties")
+	}, gs.IndexArg(0, gs.ContextArg())).
 		Name("example.timeoutretry.source").
 		Destroy((*source.FileSource[resilience.TimeoutRetrySettings]).Close).
 		As[source.Source[resilience.TimeoutRetrySettings]]().As[gs.Runner]()
 
-	gs.Provide(func() (*source.FileSource[resilience.BreakerSettings], error) {
-		return source.NewFileSource[resilience.BreakerSettings]("conf/breaker.properties")
-	}).
+	gs.Provide(func(ctx context.Context) (*source.FileSource[resilience.BreakerSettings], error) {
+		return source.NewFileSource[resilience.BreakerSettings](ctx, "conf/breaker.properties")
+	}, gs.IndexArg(0, gs.ContextArg())).
 		Name("example.circuitbreaker.source").
 		Destroy((*source.FileSource[resilience.BreakerSettings]).Close).
 		As[source.Source[resilience.BreakerSettings]]().As[gs.Runner]()
 
-	gs.Provide(func() (*source.FileSource[resilience.RateLimitSettings], error) {
-		return source.NewFileSource[resilience.RateLimitSettings]("conf/ratelimit.properties")
-	}).
+	gs.Provide(func(ctx context.Context) (*source.FileSource[resilience.RateLimitSettings], error) {
+		return source.NewFileSource[resilience.RateLimitSettings](ctx, "conf/ratelimit.properties")
+	}, gs.IndexArg(0, gs.ContextArg())).
 		Name("example.ratelimit.source").
 		Destroy((*source.FileSource[resilience.RateLimitSettings]).Close).
 		As[source.Source[resilience.RateLimitSettings]]().As[gs.Runner]()

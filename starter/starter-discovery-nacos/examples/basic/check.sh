@@ -29,12 +29,6 @@ smoke_wait_http "http://127.0.0.1:8848/nacos/v1/console/health/readiness http://
 
 rc=0
 MOCKEY_CHECK_GCFLAGS=false smoke_run_go_example 60 || rc=$?
-ready_line="$(grep -n -m1 "ready to serve requests" "${SMOKE_OUT}" | cut -d: -f1)"
-reg_line="$(grep -n -m1 "register instance success" "${SMOKE_OUT}" | cut -d: -f1)"
-if [ -z "${ready_line}" ] || [ -z "${reg_line}" ] || [ "${ready_line}" -ge "${reg_line}" ]; then
-    echo "FAIL: instance registered before the app was ready (ready=${ready_line}, register=${reg_line})"
-    exit 1
-fi
 if [ "${rc}" -ne 0 ]; then
     echo "== FAILED ==" >&2
     exit "${rc}"

@@ -39,7 +39,7 @@ Kitex 为 Thrift 支持的三种流式模式各一个方法：服务端流、客
   注册生成的服务。starter 与 `app.properties` 里没有任何流式专用配置。
 
 - **就绪要看端口，不是 bean 图。** Kitex 在 `Run` 内部绑定监听器，因此自断言先等到
-  `127.0.0.1:8891` 可以建立连接再打开流。对尚未监听的 server 打开流可能让客户端卡住。
+  `127.0.0.1:8888` 可以建立连接再打开流。对尚未监听的 server 打开流可能让客户端卡住。
 
 ## 代码结构
 
@@ -57,7 +57,7 @@ cd starter/starter-kitex/examples/stream
 go run . -manual
 ```
 
-`Numbers` 监听 `:8891`。用生成的 `numbers` 客户端调用（见 `main.go`）；`Ctrl+C` 退出。
+`Numbers` 监听 `127.0.0.1:8888`。用生成的 `numbers` 客户端调用（见 `main.go`）；`Ctrl+C` 退出。
 
 ## 冒烟测试
 

@@ -53,21 +53,20 @@ import (
 // serviceName is the name the server registers under and the client resolves.
 const serviceName = "echo-service"
 
-// native is the server the Server bean built. The self-test stops it
-// directly to observe deregistration; the container still owns the starter's
-// lifecycle and will call its one-shot Stop at shutdown.
-var native server.Server
-
 func init() {
-	gs.Provide(func() StarterKitex.Server { return apiServer{} }).Name("kitex")
+	gs.Provide(func() *apiServer { return &apiServer{} }).Name("kitex").As[StarterKitex.Server]()
 }
 
 // apiServer registers this example's services on a server built by NewInstance.
-type apiServer struct{}
+// It is a bean, injected into the self-test, which stops the native server it
+// built to observe the deregistration.
+type apiServer struct {
+	native server.Server
+}
 
 // Build passes the Consul registry as a native option, keeps the native server
 // for the self-test, then registers the service.
-func (apiServer) Build(ctx context.Context, name string, config StarterKitex.Config, _ *inbound.Runtime) (*StarterKitex.Instance, error) {
+func (s *apiServer) Build(ctx context.Context, name string, config StarterKitex.Config, _ *inbound.Runtime) (*StarterKitex.Instance, error) {
 	r, err := consul.NewConsulRegister(consulAddr())
 	if err != nil {
 		return nil, err
@@ -76,7 +75,7 @@ func (apiServer) Build(ctx context.Context, name string, config StarterKitex.Con
 	if err != nil {
 		return nil, err
 	}
-	native = instance.Server
+	s.native = instance.Server
 	return instance, echoservice.RegisterService(instance.Server, &EchoServiceImpl{})
 }
 
@@ -103,7 +102,13 @@ func main() {
 
 // runTest asserts registration, resolution by name and deregistration against
 // the real Consul started by check.sh.
-func runTest(ctx context.Context) {
+//
+// It is given the Server bean, whose native server it stops to observe the
+// deregistration.
+func runTest(ctx context.Context, ts *struct {
+	Srv *apiServer `autowire:"kitex"`
+}) {
+
 	resolver, err := consul.NewConsulResolver(consulAddr())
 	if err != nil {
 		smoke.Fail("create consul resolver: %v", err)
@@ -135,7 +140,7 @@ func runTest(ctx context.Context) {
 	fmt.Println("call by name succeeded:", rsp)
 
 	// ---- stop the native server: Kitex's Stop deregisters it ----
-	if err := native.Stop(); err != nil {
+	if err := ts.Srv.native.Stop(); err != nil {
 		smoke.Fail("stop server: %v", err)
 	}
 

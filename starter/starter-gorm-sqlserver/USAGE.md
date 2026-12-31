@@ -195,7 +195,7 @@ gs.Run()
   │      "gorm:sqlserver" + service-name/host) → *DB bean, named <entry>
   ├─ if ping: startup probe: gormcore.HealthCheck (bounded by ping-timeout)
   ├─ run; every governed round routes to the picked endpoint's own pool
-  └─ SIGTERM → DB.Destroy(): executor → closers → close every endpoint pool
+  └─ SIGTERM → DB.Close(): executor → closers → close every endpoint pool
 ```
 
 ### 2.2 Discovery addressing — one pool per endpoint

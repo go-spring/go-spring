@@ -172,7 +172,7 @@ type Resolver func(ctx context.Context) ([]Endpoint, error)
 // NewResolver binds the Discovery backend d to the service name, narrowed by
 // scheme, and returns a Resolver that re-reads the live snapshot on every call. It
 // is the single constructor every infrastructure client starter (Redis, MySQL,
-// MongoDB, ...) and discovery-aware transport (httpx, the gateway) reuses: the
+// MongoDB, ...) and discovery-aware transport (http-client, the gateway) reuses: the
 // starter injects the backend bean its config cites and hands it here together
 // with the service name.
 //

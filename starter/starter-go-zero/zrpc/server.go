@@ -65,12 +65,14 @@ type Instance struct {
 type ServiceRegistrar func(name string, s *grpc.Server) error
 
 // NewInstance builds the standard [Instance]: the native RpcServerConf comes
-// from the config file (or go-zero's defaults) with shared applied on top, any
-// opts are the native gRPC server options, and register is run by zrpc when
-// the server starts. It registers no service of the application's; a Server
-// bean calls it and hands it the registrar.
+// from the config file (or go-zero's defaults) with shared applied on top, the
+// tls block becomes the server's grpc.Creds option, any opts are the native
+// gRPC server options after it, and register is run by zrpc when the server
+// starts. It registers no service of the application's; a Server bean calls
+// it and hands it the registrar.
 //
-// A bad config file, a bad address or a bad option is a construction error.
+// A bad config file, a bad address, a bad tls block or a bad option is a
+// construction error.
 // zrpc runs its register callback when the server starts, not when it is
 // constructed, so a ServiceRegistrar error cannot fail NewInstance: it is
 // recorded and Run returns it as a start failure.
@@ -87,6 +89,10 @@ func NewInstance(c Config, shared *service.ServiceConf, register ServiceRegistra
 		Addr:    conf.ListenOn,
 		regDone: make(chan struct{}),
 	}
+	tlsOpt, err := c.tlsServerOption()
+	if err != nil {
+		return nil, err
+	}
 	s.RPC, err = zrpc.NewServer(conf, func(grpcSvr *grpc.Server) {
 		defer close(s.regDone)
 		if register != nil {
@@ -95,6 +101,9 @@ func NewInstance(c Config, shared *service.ServiceConf, register ServiceRegistra
 	})
 	if err != nil {
 		return nil, errutil.Explain(err, "go-zero zrpc: create server")
+	}
+	if tlsOpt != nil {
+		s.RPC.AddOptions(tlsOpt)
 	}
 	s.RPC.AddOptions(opts...)
 	return s, nil
@@ -118,9 +127,16 @@ func NewServerStarter(name string, instance *Instance) *ServerStarter {
 }
 
 // Run serves once Go-Spring signals readiness. zrpc's Start blocks until the
-// grpc server is stopped, so it runs in a goroutine while Run parks on the done
-// channel. go-zero binds the listener inside Start and panics on a bind
-// failure; that is the native behaviour and it is left as is.
+// grpc server is stopped, so it runs in a goroutine while Run parks until Start
+// returns or Stop is called. go-zero binds the listener inside Start, so the
+// address is not probed at construction: one it cannot listen on panics out of
+// Start, and the panic escapes Run, because Go-Spring's recover only wraps Run
+// and not the goroutine. The process exits with the panic instead of following
+// Go-Spring's shutdown path; that is the native behaviour and it is left as
+// is.
+//
+// zrpc runs the [ServiceRegistrar] inside Start, before serving, so its error
+// cannot fail construction; Run returns it as a start failure.
 func (s *ServerStarter) Run(ctx context.Context, sig gs.ReadySignal) error {
 	<-sig.TriggerAndWait()
 	log.Info(ctx, serverTag, "go-zero zrpc server starting",

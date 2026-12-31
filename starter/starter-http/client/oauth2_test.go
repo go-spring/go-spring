@@ -52,7 +52,7 @@ func newRuntime(t *testing.T) *outbound.Runtime {
 	assert.Error(t, err).Nil()
 	return &outbound.Runtime{
 		Resilience:  res,
-		LoadBalance: mustLbManager(t),
+		LoadBalance: newLbManager(),
 		ClientFault: clientfault.NewManager(),
 		Traffic:     traffic.NewDefaultPropagator(traffic.DefaultBinding()),
 		Directory:   discovery.NewManager(nil),

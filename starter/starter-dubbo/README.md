@@ -55,7 +55,7 @@ dubbo:
 
 | Key | Default | Description |
 | --- | --- | --- |
-| `spring.dubbo.global.config-file` | — (required) | path to a native `dubbogo.yaml`. The file owns the application identity: `application.name` is required |
+| `spring.dubbo.global.config-file` | — (required) | path to a native `dubbogo.yaml`. The file owns the application identity (`application.name` is required) and TLS (`tls_config`), so there is no `spring.dubbo.*.tls` key |
 
 ### `spring.dubbo.server.<name>` — one server
 
@@ -162,7 +162,7 @@ Reference options are code, not configuration.
 
 | Dubbo capability | How to use it under Go-Spring |
 | --- | --- |
-| application, registries, config center, metadata report, metrics, otel tracing, TLS, shutdown, logger, router, provider/consumer defaults, custom, profiles | native `dubbogo.yaml` |
+| application, registries, config center, metadata report, metrics, otel tracing, TLS (`tls_config`), shutdown, logger, router, provider/consumer defaults, custom, profiles | native `dubbogo.yaml` |
 | protocol tuning (triple keep-alive, message-size limits, protocol params) | `protocols:` in the file, matched by the entry's protocol kind |
 | endpoints and protocol id | `spring.dubbo.server.<name>.addr/protocol` |
 | service registration and service-level config (group, version, cluster, load balance, retries, serialization, accesslog, tps/execute limit, token, auth, filter) | `Server` bean → `instance.Native.Register(..., server.With...)` |

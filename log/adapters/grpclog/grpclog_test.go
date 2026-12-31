@@ -139,6 +139,10 @@ func takeEvents(t *testing.T) []event {
 
 // stubExit replaces the process exit for the duration of the test and returns
 // a pointer to the recorded code.
+//
+// This is the one reason the test file is an internal package, where the other
+// adapters test through a <package>_test package: exit stays unexported, so no
+// test hook is added to the exported API just to stub it.
 func stubExit(t *testing.T) *int {
 	t.Helper()
 	old := exit

@@ -18,6 +18,20 @@
 // and one messaging.Publisher bean per ${spring.messaging.publisher.<name>}
 // entry whose backend is pulsar.
 
+// Package StarterPulsarProducer is the outbound half of the pulsar messaging
+// backend. Blank-importing it declares the pulsar-producer component,
+// registers the bundled [DefaultDriver] bean, and binds one [Publisher] per
+// ${spring.messaging.publisher.<name>} entry whose backend is pulsar, as a
+// [messaging.Publisher] bean named <name>; unless health=false, each instance
+// also contributes a health.Indicator named pulsar-producer:<name>.
+//
+// [PublisherConfig] embeds [common.ConnConfig] and adds driver (falling back
+// to spring.pulsar.producer.default-driver) and the top-level
+// [resilience.TimeoutRetry] keys. A [Publisher] owns its pulsar.Client and the
+// outbound executor; Pulsar binds a producer to one topic, so it creates one
+// lazily per topic and caches it, and Close releases them all. The [Driver]
+// bean named by ${driver} creates the client; the shared connection, message
+// and identity helpers live in go-spring.org/starter-pulsar/common.
 package StarterPulsarProducer
 
 import (
@@ -51,7 +65,7 @@ func init() {
 			return err
 		}
 		for name, c := range claimed {
-			r.Provide(newPublisher,
+			r.Provide(NewPublisher,
 				gs.IndexArg(0, gs.ContextArg()),
 				gs.IndexArg(1, gs.ValueArg(name)),
 				gs.IndexArg(2, gs.ValueArg(c)),

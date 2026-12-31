@@ -373,8 +373,8 @@ works out of the box; a caller that wants sentinel builds its executor from
   against retry re-invocation of an already-served request; the response is
   committed after the first `Write`.
 - Outbound concurrency isolation (a client-side bulkhead) is NOT part of the
-  bundled engine today; see `KNOWN_ISSUES.md` §2 (F-6) for the design and why
-  it is deferred. A backend that brings its own isolation rules may still
+  bundled engine today; see `STATUS_CN.md`, "未完成的框架项" (F-6; currently
+  Chinese only), for the design and why it is deferred. A backend that brings its own isolation rules may still
   return `chain.ErrBulkheadFull`; adapters already map it.
 - `redis.Nil` / `gorm.ErrRecordNotFound`-style "no data" errors from a
   client adapter must not feed the breaker; the adapter maps them to
@@ -486,7 +486,7 @@ works out of the box; a caller that wants sentinel builds its executor from
   `Manager.Wrap`; none builds its own via `Subscribe` +
   `NewExecutor`. Don't give a single client a "needs to see the resolved policy"
   escape (that forces it around the manager) — change things at the govern-rule
-  layer instead. httpx was the only client that bypassed the manager with a
+  layer instead. http-client was the only client that bypassed the manager with a
   `min-requests=5` floor; that client-specific floor is deleted and it now uses
   `ExecutorFor("http", service)`. The policy-level default is now 5 (Sentinel's
   `minRequestAmount`).
@@ -504,7 +504,7 @@ works out of the box; a caller that wants sentinel builds its executor from
   `*Pool`), and it is the template this was aligned to.
   Two consequences worth stating. **Evict + rebuild of the EXECUTOR is still not
   an option outbound**: a client caches the executor its constructor got
-  (`gorm`, `redigo`, `httpx` all hold it for life). What
+  (`gorm`, `redigo`, `http-client` all hold it for life). What
   moves is the state behind the executor, never the object. And **a call already
   in flight when a generation moves settles against the generation it loaded**,
   which costs one lost sample and nothing else.

@@ -61,8 +61,8 @@ func TestCtxStopCh_ClosesOnParentDone(t *testing.T) {
 // TestKeyPrefix_DefaultAndApplied proves the lock/ key-prefix default and that
 // it is prepended in buildLock's LockOptions.
 func TestKeyPrefix_DefaultAndApplied(t *testing.T) {
-	// The default prefix is "lock/" (see newConsulLocker); resolved options keep
-	// the starter TTL layered beneath per-call opts.
+	// The default prefix "lock/" is the key-prefix tag on Config; resolved options
+	// keep the starter TTL layered beneath per-call opts.
 	l := &consulLocker{defaults: lock.DefaultOptions{TTL: 20 * time.Second}, ctx: context.Background()}
 	o := lock.Resolve(l.defaults)
 	assert.That(t, o.TTL).Equal(20 * time.Second)

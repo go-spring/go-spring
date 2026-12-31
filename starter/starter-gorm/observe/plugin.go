@@ -14,12 +14,12 @@
  * limitations under the License.
  */
 
-// Package gormobservability is the GORM instrumentation plugin shared by the
+// Package observe is the GORM instrumentation plugin shared by the
 // go-spring gorm starters. It BUILDS what one Create/Query/Update/Delete
 // operation IS — its name, its db.system/db.operation labels, its SQL statement
 // and its access tag — as a [chain.Operation]; it emits nothing itself.
 //
-//	db.Use(gormobserve.NewPlugin("mysql", prop))
+//	db.Use(observe.NewPlugin("mysql", prop))
 //
 // The signals — the call span, the call- and attempt-level duration histograms,
 // the in-flight gauge and the one access log — are emitted by the resilience
@@ -30,7 +30,7 @@
 // operation ([Plugin.Operation]) and passes it to chain.Run. Building
 // rather than emitting is what the plugin alone can do: only it knows these
 // calls reach a database through gorm, and only it knows the operation's kind.
-package gormobservability
+package observe
 
 import (
 	"context"

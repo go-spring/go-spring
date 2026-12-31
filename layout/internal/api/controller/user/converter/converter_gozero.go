@@ -17,8 +17,8 @@ func FromGozeroRegisterUserReq(req *types.RegisterUserReq) *dto.CreateUserReq {
 	}
 }
 
-// ToGozeroUser converts an application UserDTO to a go-zero User. Email is
-// carried on the request side because UserDTO does not persist it.
+// ToGozeroUser converts an application UserDTO and request-specific email to a
+// go-zero User.
 func ToGozeroUser(u *dto.UserDTO, email string) *types.User {
 	return &types.User{
 		Id:    strconv.FormatInt(u.ID, 10),

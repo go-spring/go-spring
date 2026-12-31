@@ -70,7 +70,7 @@ const (
 // over a raw adapter ([RawCall]); install a custom layer with
 // [Client.SetCallWrapper].
 //
-// Release follows the chain protocol; [Client.Destroy] is the head's
+// Release follows the chain protocol; [Client.Close] is the head's
 // Release().
 type InnerCall interface {
 	// Run executes one driver call declared as kind/op/cypher, with fn doing
@@ -89,7 +89,7 @@ type RawCall struct{}
 func NewRawCall() *RawCall { return &RawCall{} }
 
 // Release is the protocol's pass-through: the raw driver is closed by
-// [Client.Destroy], not the chain.
+// [Client.Close], not the chain.
 func (r *RawCall) Release() error { return nil }
 
 // Run executes fn with the per-round context.
@@ -100,8 +100,6 @@ func (r *RawCall) Run(ctx context.Context, _ OpKind, _, _ string, fn func(contex
 // GuardCall is the governed layer: it builds each call's identity, applies the
 // transaction retry guard, and runs the call under the client's executor. It
 // owns the executor, so its Release closes it.
-//
-// A nil executor (hand-built, governance off) runs fn inline.
 type GuardCall struct {
 	next    InnerCall
 	exec    chain.Executor
@@ -109,8 +107,7 @@ type GuardCall struct {
 	prop    traffic.Propagator
 }
 
-// NewGuardCall builds the guarded layer over next. exec may be nil (a bare
-// client in tests): the call then runs inline.
+// NewGuardCall builds the guarded layer over next.
 func NewGuardCall(next InnerCall, exec chain.Executor, service string, prop traffic.Propagator) *GuardCall {
 	return &GuardCall{next: next, exec: exec, service: service, prop: prop}
 }
@@ -131,9 +128,7 @@ func (g *GuardCall) Run(ctx context.Context, kind OpKind, op, cypher string, fn 
 // Release tears down the layer under it, then closes the executor this layer owns.
 func (g *GuardCall) Release() error {
 	err := g.next.Release()
-	if g.exec != nil {
-		_ = g.exec.Close()
-	}
+	_ = g.exec.Close()
 	return err
 }
 

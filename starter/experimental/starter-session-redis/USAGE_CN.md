@@ -142,9 +142,9 @@ import starter-redigo + starter-session-redis
 gs.Run()
   ├─ 配置绑定：${spring.session.<name>} → Config（value tag）
   ├─ newStore：不拨号——注入现成的 *gredis.Client bean。
-  │    Store 内嵌 session.FromByteStore(&redisByteStore{client, prefix})：
-  │    session（反）序列化全部留在 stdlib 抽象里；具体类型只是
-  │    可导出命名的包装（gs bean 不能返回未导出的接口实现）。
+  │    store 内嵌 session.FromByteStore(&redisByteStore{client, prefix})：
+  │    session（反）序列化全部留在 stdlib 抽象里；具体类型只是未导出的
+  │    具名包装，应用按它导出成的 session.SessionStore 注入。
   ├─ bean 装配：消费方 autowire:"<name>" 解析
   └─ SIGTERM：无需释放——没有 destroy 钩子；session 留在 Redis 里
                  由 key TTL 过期。redis client 的 Close 属于 starter-redigo。
@@ -241,7 +241,7 @@ examples/basic/ 会断言跨副本共享、key-prefix 隔离、Redis key 布局/
 go test ./...               # 只覆盖接线/契约；不需要 Redis
 ```
 
-单测覆盖配置绑定、bean 注册与 `Store` 到 `session.SessionStore` 的抬升，刻意不模拟
+单测覆盖配置绑定、bean 注册与 store 到 `session.SessionStore` 的抬升，刻意不模拟
 真实 Redis 行为——那一层由 `examples/basic/check.sh` 负责。
 
 ---

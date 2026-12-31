@@ -14,6 +14,16 @@
  * limitations under the License.
  */
 
+// Package StarterGoZero loads the process-wide go-zero service.ServiceConf that
+// the rest and zrpc server starters (go-spring.org/starter-go-zero/rest and
+// go-spring.org/starter-go-zero/zrpc) share. It registers no server itself.
+//
+// When "spring.go-zero.config-file" is set, [NewServiceConf] loads the native
+// file with go-zero's own conf.Load and provides the result as a
+// *service.ServiceConf bean named "go-zero-service-conf"; a Server bean that
+// wants it injects it as an optional bean. [Config] carries that one key.
+// [ApplyServiceConf] overlays the shared conf onto a protocol server's own
+// ServiceConf while preserving its Name.
 package StarterGoZero
 
 import (

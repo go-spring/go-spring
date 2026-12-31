@@ -242,7 +242,7 @@ func TestClientRegistersPool(t *testing.T) {
 	assert.That(t, len(obs.stats)).Equal(1)
 	assert.That(t, obs.stats["s3:127.0.0.1:9000"]().MaxActive).Equal(4)
 
-	assert.Error(t, c.Destroy()).Nil()
+	assert.Error(t, c.Close()).Nil()
 }
 
 // TestClientWithoutPoolObserver proves a runtime that carries no pool
@@ -258,7 +258,7 @@ func TestClientWithoutPoolObserver(t *testing.T) {
 	}
 	c, err := NewClient(&minio.Client{}, NewDynamicTransport(NewTransport(connpool.Settings{})), Config{Endpoint: "e"}, runtime)
 	assert.Error(t, err).Nil()
-	assert.Error(t, c.Destroy()).Nil()
+	assert.Error(t, c.Close()).Nil()
 }
 
 // waitFor polls cond for a short while, failing the test when it never holds.

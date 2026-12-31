@@ -18,6 +18,20 @@
 // and one gs.Server per ${spring.messaging.consumer.<name>} entry whose backend
 // is pulsar.
 
+// Package StarterPulsarConsumer is the inbound half of the pulsar messaging
+// backend. Blank-importing it declares the pulsar-consumer component,
+// registers the bundled [DefaultDriver] bean, and binds one [Consumer] per
+// ${spring.messaging.consumer.<name>} entry whose backend is pulsar, as a
+// [gs.Server] named messaging.consumer.<name>; unless health=false, each
+// instance also contributes a health.Indicator named pulsar-consumer:<name>.
+//
+// [ConsumerConfig] embeds [common.ConnConfig] and adds driver (falling back to
+// spring.pulsar.consumer.default-driver), group and topics. A [Consumer] opens
+// one pulsar.Consumer per topic under the required shared subscription name
+// and delivers each message to the application's single [messaging.Handler]
+// through the inbound governance handle. The [Driver] bean named by ${driver}
+// creates the client; the shared connection, message and identity helpers live
+// in go-spring.org/starter-pulsar/common.
 package StarterPulsarConsumer
 
 import (
@@ -51,7 +65,7 @@ func init() {
 			return err
 		}
 		for name, c := range claimed {
-			r.Provide(newConsumer,
+			r.Provide(NewConsumer,
 				gs.IndexArg(0, gs.ContextArg()),
 				gs.IndexArg(1, gs.ValueArg(name)),
 				gs.IndexArg(2, gs.ValueArg(c)),

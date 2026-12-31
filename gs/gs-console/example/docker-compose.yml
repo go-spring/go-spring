@@ -10,3 +10,8 @@ services:
       - --listen-client-urls=http://0.0.0.0:2379
     ports:
       - "127.0.0.1:2379:2379"
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/etcdctl", "endpoint", "health"]
+      interval: 1s
+      timeout: 3s
+      retries: 30

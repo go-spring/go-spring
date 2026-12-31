@@ -17,9 +17,9 @@
 - **保留 kratos 的多 server 模型。** 每个 `${spring.kratos-<proto>.<name>}` 条目都是独立原生 server，
   有自己的监听、端口和 `kratos.App`。kratos 每进程可跑多种 transport，starter 也一样；条目不会被压成一个
   server。
-- **starter 只绑定 endpoint 与身份。** `addr` 是唯一必填 key；其余只有 `name`、`network`、gRPC/HTTP 的
-  `timeout` 和 WebSocket 的 `path`。kratos 用代码表达的东西——registry、TLS、拦截器、middleware、tracing、
-  metrics——都留在 `Server` bean 里的原生代码中。
+- **starter 只绑定 endpoint、身份和共享的 `tls` 块。** `addr` 是唯一必填 key；其余只有 `name`、`network`、
+  gRPC/HTTP 的 `timeout`、WebSocket 的 `path` 和 `tls.*`。kratos 用代码表达的东西——registry、拦截器、
+  middleware、tracing、metrics——都留在 `Server` bean 里的原生代码中。
 - **唯一的代码接缝负责装配。** 每个子包导出同一个 `Server` 接口。应用每个条目提供一个 `Server` bean，
   名字就是条目名；bean 调 `NewInstance` 得到标准装配，再在返回的原生 transport 上挂路由或注册服务。
 
@@ -71,6 +71,10 @@ func (s *apiServer) Build(ctx context.Context, name string, config StarterKratos
 | `spring.kratos-grpc.<name>.name` | `kratos-grpc` | kratos app 名 |
 | `spring.kratos-grpc.<name>.network` | | 监听网络；留空用 kratos 默认（`tcp`） |
 | `spring.kratos-grpc.<name>.timeout` | `1s` | transport 单请求超时 |
+| `spring.kratos-grpc.<name>.tls.enabled` | `false` | 以 TLS 提供 gRPC |
+| `spring.kratos-grpc.<name>.tls.cert-file` | | 服务端证书 |
+| `spring.kratos-grpc.<name>.tls.key-file` | | 服务端私钥 |
+| `spring.kratos-grpc.<name>.tls.ca-file` | | 受信客户端 CA；设置后要求客户端证书（mTLS） |
 
 ### `spring.kratos-http.<name>`
 
@@ -80,6 +84,10 @@ func (s *apiServer) Build(ctx context.Context, name string, config StarterKratos
 | `spring.kratos-http.<name>.name` | `kratos-http` | kratos app 名 |
 | `spring.kratos-http.<name>.network` | | 监听网络；留空用 kratos 默认（`tcp`） |
 | `spring.kratos-http.<name>.timeout` | `1s` | transport 单请求超时 |
+| `spring.kratos-http.<name>.tls.enabled` | `false` | 以 TLS 提供 HTTP |
+| `spring.kratos-http.<name>.tls.cert-file` | | 服务端证书 |
+| `spring.kratos-http.<name>.tls.key-file` | | 服务端私钥 |
+| `spring.kratos-http.<name>.tls.ca-file` | | 受信客户端 CA；设置后要求客户端证书（mTLS） |
 
 ### `spring.kratos-ws.<name>`
 
@@ -89,6 +97,15 @@ func (s *apiServer) Build(ctx context.Context, name string, config StarterKratos
 | `spring.kratos-ws.<name>.name` | `kratos-ws` | kratos app 名 |
 | `spring.kratos-ws.<name>.network` | | 监听网络；留空用传输层默认 |
 | `spring.kratos-ws.<name>.path` | `/` | WebSocket 升级路径 |
+| `spring.kratos-ws.<name>.tls.enabled` | `false` | 以 TLS 提供 WebSocket |
+| `spring.kratos-ws.<name>.tls.cert-file` | | 服务端证书 |
+| `spring.kratos-ws.<name>.tls.key-file` | | 服务端私钥 |
+| `spring.kratos-ws.<name>.tls.ca-file` | | 受信客户端 CA；设置后要求客户端证书（mTLS） |
+
+`tls` 块是共享的那一个（`security.TLSConfig`）。`NewInstance` 从 `cert-file`/`key-file` 构建服务端证书对，
+交给 transport 自己的 TLS 选项（`kgrpc.TLSConfig`、`khttp.TLSConfig`、`kws.WithTLSConfig`）；`ca-file`
+打开双向 TLS。块里的 `tls.server-name` 和 `tls.insecure-skip-verify` 是客户端侧参数，server 绑定后忽略。
+默认关闭，不配块时 server 与没有这个块时完全一样。
 
 应用的 `Server` bean 名为 `<name>`，每个 starter 导出的 `gs.Server` 名为 `kratos-grpc.<name>`、
 `kratos-http.<name>` 或 `kratos-ws.<name>`：http、grpc、ws 条目可能共用同一个实例名，裸名会在不同 family
@@ -114,9 +131,9 @@ WebSocket 帧为对称二进制：`<4 字节小端 uint32 消息类型><JSON pay
 | [`ws/examples/basic`](ws/examples/basic/) | 一个 WebSocket server、一个 `Server` bean、framed 消息 handler |
 | [`examples/http-grpc`](examples/http-grpc/) | HTTP 与 gRPC 同进程：一个共享 `Greeter` bean 挂在两个协议后面，真实客户端自断言 |
 
-更宽的 starter 矩阵里有两项缺席。**TLS** 是原生 transport 选项（`kgrpc.TLSConfig`/`khttp.TLSConfig`）：
-`Config` 不带它，也没有示例展示 `Server` bean 自己构建 transport。**Retry** 在 kratos v2.9.2 没有原生
-middleware，手写重试循环教不到框架 seam。两者都是扩展，不是 Go-Spring key。
+**TLS** 是每个条目上的 `tls` 块，由 `NewInstance` 交给 transport 自己的 TLS 选项；没有示例展示它，
+因为测试已经覆盖（每个子包的 `TestServerStarterTLS`）。更宽的 starter 矩阵里有一项缺席。**Retry** 在
+kratos v2.9.2 没有原生 middleware，手写重试循环教不到框架 seam。它是扩展，不是 Go-Spring key。
 
 ## 装配 server
 
@@ -150,16 +167,16 @@ server 之间的差异放 `Config`；路由不同的 server 就是另一个 `Ser
 
 ## 生命周期
 
-`NewInstance` 构建原生 transport 与 `kratos.App`；`Server` bean 交给它选项并在结果上注册。`Server` 返回错误在
-构造期失败。`Run` 在 readiness 信号后启动 `app.Run()`；kratos 在这里绑定 listener，所以端口冲突在 `Run`
-暴露。`Stop` 通知 `Run`，`Run` 用 `app.Stop()` 拆除 App。
+`NewInstance` 构建原生 transport 与 `kratos.App`；`Server` bean 交给它选项并在结果上注册。`Server` 返回错误、
+或 `tls` 块构建失败，在构造期失败。`Run` 在 readiness 信号后启动 `app.Run()`；kratos 在这里绑定 listener，所以端口冲突在
+`Run` 暴露。`Stop` 通知 `Run`，`Run` 用 `app.Stop()` 拆除 App。
 
 ## 需要知道的边界
 
 - **transport 是裸的。** recovery、tracing、metrics、访问日志、请求 ID、kratos 日志桥和治理都不内置；应用
   自己添加，也就自己承担策略。
-- **没有 TLS key。** kratos 把 TLS 表达为原生 transport 选项，而 `Config` 只含 endpoint 与身份、`NewInstance`
-  接受的是 app 级 `kratos.Option`。需要 TLS 的 `Server` bean 用原生包自己构建 transport。不是 Go-Spring key。
+- **TLS 只有 `tls` 块。** kratos 其余原生 transport 选项不是 Go-Spring key：需要的 `Server` bean 用
+  `kgrpc.NewServer`/`khttp.NewServer`/`kws.NewServer` 自己构建 transport，并自己加 `TLSConfig` 选项替代这个块。
 - **WebSocket 条目需要不同 path。** kratos-transport 把升级 handler 注册在进程级默认 `http.ServeMux` 上，
   所以同进程的两个 WebSocket 条目必须用不同 `path`；同 path 即使地址不同也会在构造期 panic。
 - **端口冲突在 Run 才发现，不在构造期。** `kratos.App` 启动前不探测地址。

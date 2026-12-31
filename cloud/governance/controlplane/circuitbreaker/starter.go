@@ -30,7 +30,7 @@ import (
 func init() {
 	gs.Provide(func() source.Source[resilience.BreakerSettings] {
 		return source.NewPushSource(resilience.BreakerSettings{}, "default")
-	}).Condition(gs.OnMissingBean[source.Source[resilience.BreakerSettings]]())
+	}).Name("breaker.source").Condition(gs.OnMissingBean[source.Source[resilience.BreakerSettings]]())
 
 	gs.Provide(NewCenter, gs.ContextArg()).
 		Name("breakerCenter").

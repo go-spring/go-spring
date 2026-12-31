@@ -6,7 +6,7 @@ cd "$(dirname "${BASH_SOURCE[0]}")"
 source "$(git rev-parse --show-toplevel)/scripts/smoke/lib.sh"
 smoke_require_docker
 compose up -d
-smoke_wait_tcp 127.0.0.1 7687 60
+smoke_wait_healthy starter-neo4j-load 120
 
 # The Bolt port opens before the database is ready to serve queries.
 sleep 10

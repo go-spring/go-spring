@@ -100,6 +100,9 @@ spring.webhook.alert.timeout=5s
 # --- notifier "report"：向自建 receiver 的纯 JSON POST -------------------------
 spring.webhook.report.url=http://127.0.0.1:18080/hook
 spring.webhook.report.channel=generic
+# 共享 tls 块（默认关闭）。接收方用私有证书时把它的 CA 配进来：
+# spring.webhook.report.tls.enabled=true
+# spring.webhook.report.tls.ca-file=/etc/certs/internal-ca.pem
 
 # --- 可观测（starter-otel）----------------------------------------------------
 spring.observability.service-name=demo
@@ -217,6 +220,11 @@ wrapper-field tag）。前缀即实现名，因此每个条目都是一个实例
 | `channel` | string | generic | `generic`\|`dingtalk`\|`feishu`\|`wecom`\|`slack`；决定 payload 构建器、签名方案，以及 resilience 标签第三段。 | 未知值 → 绑定期校验报错（expr）。 |
 | `secret` | string | — | DingTalk 加签（SEC...）或 Feishu 签名密钥；generic/wecom/slack **忽略**。 | ⚠ 配在错误渠道被静默忽略——未签名消息在 Send 时被接收方拒绝。 |
 | `timeout` | duration | 5s | 约束一次 POST（`http.Client.Timeout`）。 | 过小 → 慢平台出现客户端超时；executor（按治理策略）可能重试放大负载。 |
+| `tls.enabled` | bool | false | 为该 POST 打开共享 `tls` 块。关闭（或不配）时 Go 默认 transport 原样不动。 | 打开但下面的材料不可用 → 每次 Send 握手失败。 |
+| `tls.cert-file` / `tls.key-file` | string | — | 接收方要求客户端证书时，通知器出示的 PEM 密钥对。要么都配，要么都不配。 | 只配其一 → 构造报错 `webhook: build tls`。文件不可读 → 同上。 |
+| `tls.ca-file` | string | — | 校验接收方证书的根 CA PEM 包；为空用主机默认根证书集。 | 接收方用私有证书又没配 `ca-file` → 每次 Send 报 `webhook: post failed`（unknown authority）。 |
+| `tls.server-name` | string | — | URL 以 IP 或内部标签拨号时，用来核对接收方证书的名字。 | 名字不对 → 每次 Send 握手失败。 |
+| `tls.insecure-skip-verify` | bool | false | 跳过接收方证书校验。仅限本地测试。 | ⚠ 生产环境等于敞开中间人攻击。 |
 
 ---
 
@@ -285,7 +293,7 @@ examples/basic/ 的 generic receiver 也能当 slack/wecom/feishu 的 payload �
 
 | 指标 | 数值 |
 |------|------|
-| 配置 key 总数 | 6 |
+| 配置 key 总数 | 10（4 + 共享 `tls.*` 的 6 个） |
 | 其中必填 | 1（`url`） |
 | quickstart 前置外部依赖 | 0（examples/basic/ 自带 receiver） |
 | "注意/坑" 条数 | 4 |

@@ -48,10 +48,12 @@ smoke 脚本拉起 etcd 与 Prometheus/Jaeger/Loki/Promtail，启动 provider �
 
 ```
 starter/starter-dubbo/examples/observability-stack/
-├── idl/greet.proto          # Protobuf IDL
-├── idl/greet.pb.go          # protoc 生成的消息(请勿手改)
-├── idl/greet.triple.go      # Triple 生成的桩代码(请勿手改)
-├── idl/gen.sh               # 从 IDL 重新生成 idl/*.go
+├── idl/
+│   ├── greet.proto             # Protobuf IDL
+│   ├── gen.sh                  # 从 IDL 重新生成 idl/proto/*.go
+│   └── proto/
+│       ├── greet.pb.go             # protoc 生成的消息(请勿手改)
+│       └── greet.triple.go         # Triple 生成的桩代码(请勿手改)
 ├── provider/handler.go      # GreetProvider + Server bean(服务注册;registry/metrics/tracing 来自 conf/dubbogo.yaml)
 ├── provider/main.go         # gs.Run(),长驻并注册到 etcd
 ├── provider/conf/app.properties  # provider 配置(server 角色 + 注册中心 + 可观测,metrics :9090)

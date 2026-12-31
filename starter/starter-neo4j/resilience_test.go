@@ -164,6 +164,17 @@ func (c *captureExec) Execute(ctx context.Context, op chain.Operation, rec *chai
 }
 func (c *captureExec) Close() error { return c.next.Close() }
 
+// passExec is the seam fake for a governance-off executor. Production always
+// hands the guarded layer a real executor, so a test that wants no governance
+// gives it one that changes nothing.
+type passExec struct{}
+
+func (passExec) Execute(ctx context.Context, _ chain.Operation, _ *chain.Recorder, fn chain.RoundFunc) error {
+	return fn(ctx, new(chain.Round))
+}
+
+func (passExec) Close() error { return nil }
+
 func newManager(t *testing.T) *resilience.Manager {
 	fact, err := ratelimit.NewFactory([]ratelimit.Provider{ratelimit.NewLocalProvider()})
 	assert.Error(t, err).Nil()
@@ -210,7 +221,7 @@ var (
 // TestRunInline proves the no-executor stance: a hand-built Client runs the
 // call as is.
 func TestRunInline(t *testing.T) {
-	c := &Client{chain: NewGuardCall(NewRawCall(), nil, "", testProp)}
+	c := &Client{chain: NewGuardCall(NewRawCall(), passExec{}, "", testProp)}
 	raw := &fakeSession{}
 	s := &Session{raw: raw, c: c}
 	_, err := s.Run(context.Background(), "RETURN 1", nil)

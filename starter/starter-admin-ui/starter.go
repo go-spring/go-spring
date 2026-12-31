@@ -78,7 +78,7 @@ func init() {
 	// starter-actuator contract: enabled defaults to true (opts OUT), while
 	// spring.admin-ui.addr must be configured (opts IN).
 	gs.Provide(NewServer, gs.TagArg("${spring.admin-ui}")).
-		Name("adminUIServer").
+		Name("admin-ui").
 		Condition(gs.And(
 			gs.OnProperty("spring.admin-ui.enabled").HavingValue("true").MatchIfMissing(),
 			gs.OnProperty("spring.admin-ui.addr"),
@@ -132,9 +132,9 @@ func NewServer(cfg Config) *Server {
 // serves the dashboard.
 //
 // The order matters: bind first (so a port conflict fails fast during
-// startup, before the readiness barrier), then TriggerAndWait (so the app
-// can proceed past its own readiness), then Serve. Once Serve returns
-// gracefully via Stop, ErrServerClosed is swallowed.
+// startup, before the readiness barrier), then wait on the ready signal like
+// every other gs.Server, then Serve. Once Serve returns gracefully via Stop,
+// ErrServerClosed is swallowed.
 func (s *Server) Run(ctx context.Context, sig gs.ReadySignal) error {
 	ln, err := net.Listen("tcp", s.cfg.Addr)
 	if err != nil {
@@ -145,22 +145,21 @@ func (s *Server) Run(ctx context.Context, sig gs.ReadySignal) error {
 	s.stopCancel = cancel
 	s.done = make(chan struct{})
 
-	// Seed the snapshot synchronously so the first page load — which may arrive
-	// before the first tick — shows real data rather than an empty table.
-	// Endpoints per instance run concurrently, so this is bounded by one Timeout.
-	seedCtx, seedCancel := context.WithTimeout(pollCtx, s.cfg.Timeout)
-	s.refresh(seedCtx)
-	seedCancel()
-
 	s.svr = &http.Server{
 		Handler:           s.newHandler(ctx),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 
-	// Trigger readiness (participate in the aggregate) but do NOT block on
-	// the returned channel: the dashboard should be reachable during startup
-	// so operators can watch the transition.
-	_ = sig.TriggerAndWait()
+	<-sig.TriggerAndWait()
+
+	// Seed the snapshot synchronously so the first page load — which may arrive
+	// before the first tick — shows real data rather than an empty table.
+	// Endpoints per instance run concurrently, so this is bounded by one Timeout.
+	// It runs after the barrier so an unreachable instance delays only the first
+	// page load, never the app's readiness.
+	seedCtx, seedCancel := context.WithTimeout(pollCtx, s.cfg.Timeout)
+	s.refresh(seedCtx)
+	seedCancel()
 
 	go s.pollLoop(pollCtx)
 

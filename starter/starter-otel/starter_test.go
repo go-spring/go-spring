@@ -33,8 +33,7 @@ import (
 	runtimemetrics "go.opentelemetry.io/contrib/instrumentation/runtime"
 )
 
-// readySignal marks readiness immediately; the scrape server is
-// operator-facing and serves during startup.
+// readySignal marks readiness immediately.
 type readySignal struct{}
 
 func (readySignal) TriggerAndWait() <-chan struct{} {
@@ -62,7 +61,7 @@ func TestRuntimeMetricsExposed(t *testing.T) {
 	res, err := trace.NewResource("runtime-smoke")
 	assert.Error(t, err).Nil()
 
-	mp, ps, err := metric.NewMeterProvider(cfg, res)
+	mp, ps, err := metric.NewMeterProvider(context.Background(), cfg, res)
 	assert.Error(t, err).Nil()
 	assert.That(t, ps).NotNil()
 	assert.That(t, ps.Handler).NotNil()

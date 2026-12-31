@@ -25,7 +25,6 @@ import (
 	"go-spring.org/cloud/lock"
 	gredis "go-spring.org/cloud/redis"
 	"go-spring.org/log"
-	"go-spring.org/stdlib/errutil"
 )
 
 // unlockScript releases the key only when it still carries the caller's token
@@ -77,9 +76,6 @@ type redisLocker struct {
 // The client's lifecycle (Ping, Close, ...) is owned by the redis starter;
 // this locker never closes it.
 func newRedisLocker(ctx context.Context, c Config, client *gredis.Client) (*redisLocker, error) {
-	if err := validateConfig(c); err != nil {
-		return nil, err
-	}
 	log.Debug(ctx, log.TagAppDef, "creating redis locker", func() []log.Field {
 		return []log.Field{
 			log.String("client", c.Client),
@@ -93,23 +89,6 @@ func newRedisLocker(ctx context.Context, c Config, client *gredis.Client) (*redi
 		ctx:    ctx,
 		stop:   make(chan struct{}),
 	}, nil
-}
-
-// validateConfig rejects a starter-level renew interval that is not shorter
-// than the lease: the first refresh would arrive only after the lease had
-// already expired, so every acquisition would be unrenewable. Zero means "use
-// the package default (TTL/3)" and a negative value disables auto-renew, so
-// both are left alone.
-//
-// It validates only this starter's own config. A per-call
-// lock.WithRenewInterval is the caller's to get right.
-func validateConfig(c Config) error {
-	o := lock.Resolve(lock.DefaultOptions{TTL: c.TTL, RenewInterval: c.RenewInterval})
-	if o.RenewInterval > 0 && o.RenewInterval >= o.TTL {
-		return errutil.Explain(nil,
-			"lock-redis: renew-interval %s must be shorter than ttl %s", o.RenewInterval, o.TTL)
-	}
-	return nil
 }
 
 // key applies KeyPrefix so multiple apps can safely share a Redis instance.
