@@ -1,0 +1,139 @@
+CODING_GUIDELINES.md
+  s_ed0a2396afa7eb::t_c6dfc0e77bbc8d 21,43,81
+CODING_GUIDELINES_CN.md
+  s_ed0a2396afa7eb::t_69f04842e5d3a7 21,43,81
+cloud/experimental/batch/examples/basic/check.sh
+  s_ef16f28b8a614b::t_6f2f772bb5191f 20
+cloud/experimental/batch/examples/basic/docker-compose.yml
+  s_ef16f28b8a614b::t_28f6c224dca803 10-14
+gs/gs-console/example/check.sh
+  s_ef16f28b8a614b::t_c71487e78891f5 15
+gs/gs-console/example/docker-compose.yml
+  s_ef16f28b8a614b::t_71deaea2a6468a 13-17
+starter/experimental/starter-session-redis/examples/basic/check.sh
+  s_ef16f28b8a614b::t_3fa894a95cb41e 13
+starter/experimental/starter-session-redis/examples/basic/docker-compose.yml
+  s_ef16f28b8a614b::t_bc7d1aa64a258e 9-13
+starter/starter-dubbo/examples/classic-dubbo/docker-compose.yml
+  s_ef16f28b8a614b::t_a748fe0e8210c8 21-25
+starter/starter-dubbo/examples/classic-dubbo/scripts/smoke-test.sh
+  s_ef16f28b8a614b::t_c1ad008d63fbc9 41
+starter/starter-dubbo/examples/discovery-etcd/docker-compose.yml
+  s_ef16f28b8a614b::t_1a2a5a3f6a61d3 12-16
+starter/starter-dubbo/examples/discovery-etcd/scripts/smoke-test.sh
+  s_ef16f28b8a614b::t_f8421d35485177 27
+starter/starter-dubbo/examples/jsonrpc/docker-compose.yml
+  s_ef16f28b8a614b::t_d7f1ed53a0c312 21-25
+starter/starter-dubbo/examples/jsonrpc/scripts/smoke-test.sh
+  s_ef16f28b8a614b::t_fbe568b971e5a4 50
+starter/starter-dubbo/examples/observability-stack/docker-compose.yml
+  s_ef16f28b8a614b::t_a22789643e5327 21-25
+starter/starter-dubbo/examples/observability-stack/scripts/smoke-test.sh
+  s_ef16f28b8a614b::t_7e20cb063cc3f4 47
+starter/starter-dubbo/examples/rest/docker-compose.yml
+  s_ef16f28b8a614b::t_934079edb30b68 24-28
+starter/starter-dubbo/examples/rest/scripts/smoke-test.sh
+  s_ef16f28b8a614b::t_12be02932776e5 47
+starter/starter-gorm-postgresql/USAGE.md
+  s_ed0a2396afa7eb::t_f357a2f61a8af8 192,201,265,268-271
+starter/starter-gorm-postgresql/USAGE_CN.md
+  s_ed0a2396afa7eb::t_7312493484bf0c 187,196,255,257-259
+starter/starter-gorm-postgresql/config.go
+  s_ed0a2396afa7eb::t_a5634ee45fd6ad 73,77,79,81,87,91,95,100,111-122
+starter/starter-gorm-postgresql/config_test.go
+  s_ed0a2396afa7eb::t_ccb55666831d58 24-25,55-73
+starter/starter-gorm/module.go
+  s_722fa76dd96a15::t_19cb7e977fba6e 48-49
+starter/starter-gorm/observe/plugin.go
+  s_722fa76dd96a15::t_24e909c792c655 17,22,33
+starter/starter-gorm/observe/plugin_test.go
+  s_722fa76dd96a15::t_050e8f4346fd50 17,30,127
+starter/starter-gorm/open.go
+  s_722fa76dd96a15::t_c8381ab3b8acd8 23-24,119,133,140,142
+starter/starter-gorm/open_test.go
+  s_722fa76dd96a15::t_4c0cfd717d662a 80
+starter/starter-gorm/resilience/callbacks.go
+  s_722fa76dd96a15::t_28c30c98d426dd 17,31,38,62,68,144,147
+starter/starter-gorm/resilience/callbacks_test.go
+  s_722fa76dd96a15::t_0a4a87a95330ad 17,29,43,49-50,52,57-58,60,66,68,74,81,114,135,177,258,303
+starter/starter-governance-etcd/examples/basic/check.sh
+  s_ef16f28b8a614b::t_41e0c120e2f810 13-14
+starter/starter-governance-etcd/examples/basic/docker-compose.yml
+  s_ef16f28b8a614b::t_262227f3491c65 13-17
+starter/starter-lock-consul/examples/basic/check.sh
+  s_ef16f28b8a614b::t_bba422a58a11b7 7
+starter/starter-lock-consul/examples/basic/docker-compose.yml
+  s_ef16f28b8a614b::t_8980b6a96116a4 8-12
+starter/starter-lock-etcd/examples/basic/check.sh
+  s_ef16f28b8a614b::t_ccdf79b201071d 7
+starter/starter-lock-etcd/examples/basic/docker-compose.yml
+  s_ef16f28b8a614b::t_db78958b6a1be4 11-15
+starter/starter-lock-redis/examples/basic/check.sh
+  s_ef16f28b8a614b::t_9930f7b0bf6f31 7
+starter/starter-lock-redis/examples/basic/docker-compose.yml
+  s_ef16f28b8a614b::t_5062838bf681de 9-13
+starter/starter-ratelimit-redis/examples/basic/check.sh
+  s_ef16f28b8a614b::t_455ce2b8805568 13
+starter/starter-ratelimit-redis/examples/basic/docker-compose.yml
+  s_ef16f28b8a614b::t_5bb3d572beee63 9-13
+starter/starter-redigo/examples/basic/check.sh
+  s_ef16f28b8a614b::t_a7ba62049c2b72 11
+starter/starter-redigo/examples/basic/docker-compose.yml
+  s_ef16f28b8a614b::t_3a8cc83d8e235e 11-15
+starter/starter-redigo/examples/discovery/check.sh
+  s_ef16f28b8a614b::t_633c2ca48a4c2d 11
+starter/starter-redigo/examples/discovery/docker-compose.yml
+  s_ef16f28b8a614b::t_cc242b64f9f037 7-11
+starter/starter-redigo/examples/driver/check.sh
+  s_ef16f28b8a614b::t_6374fcf7f5f954 12
+starter/starter-redigo/examples/driver/docker-compose.yml
+  s_ef16f28b8a614b::t_d6ad1d700e3c70 7-11
+starter/starter-redigo/examples/governance/check.sh
+  s_ef16f28b8a614b::t_150eac1933740a 12
+starter/starter-redigo/examples/governance/docker-compose.yml
+  s_ef16f28b8a614b::t_9c929e9ef5b233 7-11
+starter/starter-redigo/examples/load/check.sh
+  s_ef16f28b8a614b::t_d4d638a7fa86db 10
+starter/starter-redigo/examples/load/docker-compose.yml
+  s_ef16f28b8a614b::t_e75fc9a998343b 7-11
+starter/starter-redigo/examples/observability/check.sh
+  s_ef16f28b8a614b::t_ede29541cb48d1 12
+starter/starter-redigo/examples/observability/docker-compose.yml
+  s_ef16f28b8a614b::t_5f44c4becc063c 7-11
+starter/starter-trpc/examples/naming-consul/check.sh
+  s_ef16f28b8a614b::t_000ed79df40fd2 45-46
+starter/starter-trpc/examples/naming-consul/docker-compose.yml
+  s_ef16f28b8a614b::t_7ccf040f2c67e5 14-18
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.10",
+  "base_commit_sha": "f23619704c89399daf7b12563ccf0b8cda0bfa3f",
+  "prompts": {},
+  "sessions": {
+    "s_722fa76dd96a15": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "52198f4e-5e17-458b-a342-7d2e9688d68f",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    },
+    "s_ed0a2396afa7eb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1c67cf3a-2b6a-4856-acaf-09f33ce78891",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    },
+    "s_ef16f28b8a614b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e6cdeed3-2371-4fa6-a0f7-28afeb4110e8",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
