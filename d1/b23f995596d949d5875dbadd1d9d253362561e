@@ -1,0 +1,47 @@
+cloud/governance/dataplane/inbound/inbound.go
+  s_9ddd9e13c2def4::t_0ad24154ad822a 40-43
+cloud/governance/dataplane/inbound/admission/observe.go
+  s_9ddd9e13c2def4::t_13b7cbfaaea4f7 84-86,88
+cloud/governance/dataplane/outbound/connpool/pool.go
+  s_9ddd9e13c2def4::t_e6adf353ac8a9a 57,61,92-94,96-97,191,444,459,465-470
+cloud/governance/dataplane/outbound/connpool/pool_test.go
+  s_9ddd9e13c2def4::t_9630f5b54f186d 145,380,436,484,494
+cloud/governance/dataplane/outbound/connpool/settings.go
+  s_9ddd9e13c2def4::t_676f27edb3a08c 31-32
+starter/starter-http/server/README.md
+  s_9ddd9e13c2def4::t_f4e5519281e116 127-129
+starter/starter-http/server/README_CN.md
+  s_9ddd9e13c2def4::t_e6ac6ef6713641 116-118
+starter/starter-http/server/USAGE.md
+  s_9ddd9e13c2def4::t_666cd19c4c1fbc 81-82
+starter/starter-http/server/USAGE_CN.md
+  s_9ddd9e13c2def4::t_ad0740cc9a87c9 73-75
+starter/starter-http/server/server_policy.go
+  s_9ddd9e13c2def4::t_2f30355a13ff09 22,173-176,178-186
+starter/starter-http/server/server_policy_test.go
+  s_9ddd9e13c2def4::t_476fa48ff61f77 75-95
+starter/starter-redigo/client.go
+  s_9ddd9e13c2def4::t_2ff2a5bf3a35f9 96
+stdlib/httpsvr/errors.go
+  s_9ddd9e13c2def4::t_78136216904017 22-23,55
+stdlib/httpsvr/errors_test.go
+  s_9ddd9e13c2def4::t_d9097ab5699c56 53-57
+stdlib/httpsvr/handler.go
+  s_9ddd9e13c2def4::t_5612d2ba5fb319 284-291
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.10",
+  "base_commit_sha": "d1b23f995596d949d5875dbadd1d9d253362561e",
+  "prompts": {},
+  "sessions": {
+    "s_9ddd9e13c2def4": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "93cf19f7-2be7-40b3-ae99-7d823df158aa",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
