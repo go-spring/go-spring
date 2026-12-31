@@ -241,7 +241,7 @@ passing-only queries keep unhealthy instances out of the snapshot.
 7. **Unregistered UpdateWeight**: calling `UpdateWeight` before Run registers returns
    `discovery: instance not registered yet` (starter-discovery `starter.go`).
 
-All runtime logs carry the tag `_app_discovery_consul` (`log.RegisterAppTag("discovery_consul", "")`):
+All runtime logs carry the tag `_app_discovery_consul` (`log.RegisterAppTag("discovery", "consul")`):
 `creating consul registry`, `registering service=...`, `registered %q at %s`, `deregister %q`
 (Warn). Tune verbosity via `logger.<name>.tag=_app_discovery_consul`.
 

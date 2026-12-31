@@ -95,8 +95,15 @@ it is a tuning handle. Register a custom tag only when you can answer the questi
 Naming: `subType` is a short technology or product name (no `starter_` or family prefixes — the
 `_app_` prefix already conveys that, and the 4-segment budget is scarce); the optional `action`
 names a log population narrower than the module itself. An access log keeps `access` even when it
-is the module's only population, because the kind is what an operator tunes; the module's own
-lifecycle and assembly logs take the empty action (e.g. `gin` `access` vs. lifecycle).
+is the module's only population, because the kind is what an operator tunes. A module that registers
+no tag — the default — logs assembly, lifecycle and one-off errors under `log.TagAppDef`; a
+registered `("<name>", "")` tag is only for a module-wide population an operator tunes on its own
+(background runner output, a debug trace behind its own switch), and it is documented like any other
+config contract (2026-12-31).
+When one family has a tag per backend, put the family in `subType` and the backend in `action` —
+`("config", "apollo")`, `("discovery", "nacos")`, `("governance", "etcd")` — rather than joining
+them into `subType` (`"discovery_nacos"`); both spell the same `_app_` tag, and the split keeps the
+call shape uniform across families.
 
 ### Logger
 

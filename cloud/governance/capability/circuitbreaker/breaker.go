@@ -456,29 +456,31 @@ func (b *Breaker) RecordIgnored(p Permit) {
 // Unlike the trial model, every admitted call (Closed, an Open probe, or a
 // half-open ramp call) feeds the window, and the state is driven by the live
 // failure ratio:
-//   - Closed trips to Open once the ratio reaches the threshold with enough
-//     samples.
+//   - Closed trips to Open once the strategy reports a trip (ratio at the
+//     threshold with enough samples).
 //   - Open returns to HalfOpen once the unit looks healthy again — the ratio is
 //     under threshold and either enough samples arrived or the cool-down
 //     elapsed — beginning a fresh recover window.
 //   - HalfOpen re-opens the moment the ratio reaches the threshold, and closes
 //     (resetting the window) once the recover window elapses while healthy.
 func (b *Breaker) recordProgressive(success bool, duration time.Duration) {
-	b.strategy.record(success, duration) // keep the window fresh in every state
-	rate, total := b.ratioer.ratio()
-	healthy := rate < b.failureRate
-
+	// The strategy records the outcome in every state and reports the trip
+	// verdict; Closed consumes it directly instead of recomputing the ratio.
+	trip := b.strategy.record(success, duration)
 	switch b.state {
 	case StateClosed:
-		if !healthy && total >= float64(b.minSamples) {
+		if trip {
 			b.toOpen()
 		}
 	case StateOpen:
-		if healthy && (total >= float64(b.minSamples) || time.Since(b.openedAt) >= b.openDuration) {
+		rate, total := b.ratioer.ratio()
+		if rate < b.failureRate &&
+			(total >= float64(b.minSamples) || time.Since(b.openedAt) >= b.openDuration) {
 			b.toHalfOpen()
 		}
 	case StateHalfOpen:
-		if !healthy {
+		rate, _ := b.ratioer.ratio()
+		if rate >= b.failureRate {
 			b.toOpen()
 			return
 		}

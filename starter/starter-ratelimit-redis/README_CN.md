@@ -31,7 +31,7 @@ spring.redis-ratelimit.client=cache
 ```
 
 配置块存在即打开本 starter；只 import 未配置则什么都不贡献，每个 executor 保持自己的私有预算。限流参数
-（`rate-limit`、`burst`、`limiter`、`window`、`rate-limit-max-wait`）是治理规则文档上的
+（`rate-limit`、`burst`、`limiter`、`window`、`max-wait`）是治理规则文档上的
 [`resilience.Policy`](../../../cloud/governance/dataplane/outbound/resilience/policy.go) 字段，不是 starter 配置。
 
 ## 使用方式

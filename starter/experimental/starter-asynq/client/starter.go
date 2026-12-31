@@ -76,9 +76,9 @@ func init() {
 			// unset → the single Driver bean (an error when more than one is
 			// registered — then name the one to use); set → that bean name, and
 			// naming a bean that does not exist fails loud.
-			r.Provide(newClient, gs.IndexArg(0, gs.ContextArg()),
-				gs.IndexArg(1, gs.ValueArg(c)),
-				gs.IndexArg(2, gs.TagArg(c.Driver)),
+			r.Provide(newClient, gs.ContextArg(),
+				gs.ValueArg(c),
+				gs.TagArg(c.Driver),
 				// The runtime is the family's sole injection point: it hands
 				// out the resilience/fault/loadbalance authorities.
 			).Name(name).Destroy((*Client).Close)
@@ -96,7 +96,7 @@ func init() {
 							return common.Ping(pctx, connOpt, name)
 						},
 					}, nil
-				}, gs.IndexArg(0, gs.ContextArg()), gs.IndexArg(1, gs.TagArg(c.Driver))).Name("asynq-client:" + name)
+				}, gs.ContextArg(), gs.TagArg(c.Driver)).Name("asynq-client:" + name)
 			}
 			return nil
 		})

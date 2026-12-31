@@ -57,7 +57,7 @@ func init() {
 			return err
 		}
 		for name, c := range claimed {
-			r.Provide(newLocker, gs.IndexArg(0, gs.ContextArg()), gs.IndexArg(1, gs.ValueArg(c))).
+			r.Provide(newLocker, gs.ContextArg(), gs.ValueArg(c)).
 				Name(name).
 				As[lock.Locker]().
 				Destroy((*lockerBean).Close)

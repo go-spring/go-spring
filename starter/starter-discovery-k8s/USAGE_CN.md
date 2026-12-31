@@ -230,7 +230,7 @@ get/list/watch）。客户端的 `discovery:` 字段要填 bean 名，即裸实�
    单测覆盖：`dns_test.go`、`endpointslice_test.go`（fake resolver + fake clientset 演练解析、
    端口选择、ready/zone 元数据、缓存刷新——这正是 `check.sh` 真正断言的）。
 
-运行期日志都带 tag `_app_discovery_k8s`（`log.RegisterAppTag("discovery_k8s", "")`，`starter.go:71`），
+运行期日志都带 tag `_app_discovery_k8s`（`log.RegisterAppTag("discovery", "k8s")`，`starter.go:71`），
 经 `logger.<name>.tag=_app_discovery_k8s` 单独调级。本 starter 的读侧只产出指标、不产出 span
 （`discovery.sync_total` / `discovery.cache.age_seconds`，定义在 `cloud/discovery/observe.go`）；
 客户端通过自己的池观测。

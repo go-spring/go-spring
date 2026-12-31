@@ -128,7 +128,7 @@ func init() {
 		// One client per process, shared by every root's source; the sources
 		// only own their watch. gs destroys the sources before the hub, so no
 		// watch outlives the client.
-		r.Provide(newEtcdHub, gs.IndexArg(0, gs.ContextArg()), gs.IndexArg(1, gs.ValueArg(c))).Name("governance-etcd.hub").Destroy((*etcdHub).Close)
+		r.Provide(newEtcdHub, gs.ContextArg(), gs.ValueArg(c)).Name("governance-etcd.hub").Destroy((*etcdHub).Close)
 		return nil
 	})
 }

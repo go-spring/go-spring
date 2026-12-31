@@ -33,7 +33,6 @@ harness 自己不结束进程,裁定失败之后做什么由调用方决定。
 res := loadtest.New().
     Driver(loadtest.Ramp(100, 1000, time.Minute, 500)). // 开环线性爬坡
     Duration(2 * time.Minute).
-    CaptureGC(true).
     Assert("qps-floor", loadtest.AssertMinQPS(500)).
     Assert("error-ceiling", loadtest.AssertErrorRateBelow(0.01)).
     Assert("p99", loadtest.AssertP99Below(200*time.Millisecond)).
@@ -66,8 +65,7 @@ res.Print(os.Stdout)
 ## 给出裁定
 
 `Assert` 是 `func(ctx, *Result) error`,nil 即通过。内建:
-`AssertMinQPS`、`AssertErrorRateBelow`、`AssertP99Below`、
-`AssertGCPauseAvgBelow`(需 `Runner.CaptureGC(true)`)。自定义断言可读
+`AssertMinQPS`、`AssertErrorRateBelow`、`AssertP99Below`。自定义断言可读
 `Result` 与 runtime 的一切——"熔断器开过"、"指标注册表有了样本"、"无
 goroutine 泄漏"。
 

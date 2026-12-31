@@ -104,7 +104,7 @@ func init() {
 			return nil
 		}
 
-		r.Provide(newDispatchTransport, gs.IndexArg(0, gs.ContextArg())).
+		r.Provide(newDispatchTransport, gs.ContextArg()).
 			Name("http-client.dispatch-transport").As[gs.Rooter]()
 		return nil
 	})

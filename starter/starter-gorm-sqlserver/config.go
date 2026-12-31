@@ -23,6 +23,7 @@ import (
 	"time"
 
 	gormcore "go-spring.org/starter-gorm"
+	"go-spring.org/stdlib/errutil"
 )
 
 // Config holds the configuration parameters for a SQL Server connection. The
@@ -131,4 +132,13 @@ func ceilSeconds(d time.Duration) int {
 		return 0
 	}
 	return int((d + time.Second - 1) / time.Second)
+}
+
+// Validate is the conf.Validator hook: an entry needs a fixed host or a
+// service-name to resolve through discovery.
+func (c Config) Validate() error {
+	if c.Host == "" && c.ServiceName == "" {
+		return errutil.Explain(nil, "gorm sqlserver: one of host or service-name must be set")
+	}
+	return nil
 }

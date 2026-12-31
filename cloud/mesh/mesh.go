@@ -51,6 +51,10 @@ var envPrefixes = []string{
 // "on"/"off" force the answer; any other value (including unset and "auto")
 // infers it from sidecar-injected environment variables via [Detect]. The value
 // is matched case-insensitively after trimming surrounding whitespace.
+//
+// It reads the process environment directly and deliberately stays out of the
+// config property layer: mesh mode is a deployment trait the operator sets per
+// deployment, not application configuration (ARCHITECTURE.md §6.11).
 func Enabled() bool {
 	switch strings.ToLower(strings.TrimSpace(os.Getenv(ModeEnv))) {
 	case "on":

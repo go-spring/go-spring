@@ -106,7 +106,7 @@ type opInstrumentSet struct {
 // downstream got slower". The active-requests gauge is in-flight CALLS, so it
 // lives here beside the call level, not on the attempt.
 func buildOpInstrumentSet(prefix string) *opInstrumentSet {
-	m := otel.Meter(instrument.ComponentName)
+	m := otel.Meter(instrument.Scope)
 	s := &opInstrumentSet{}
 	var err error
 	s.duration, err = m.Float64Histogram(prefix+".operation.duration",

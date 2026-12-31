@@ -93,7 +93,7 @@ func (t *terminal) useConn(ctx context.Context, addr string,
 		if reusable {
 			ref.Release()
 		} else {
-			ref.Close()
+			ref.Discard()
 		}
 	}()
 	reusable, err = fn(rc)

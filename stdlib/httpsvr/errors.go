@@ -17,9 +17,10 @@
 package httpsvr
 
 import (
-	"encoding/json"
 	"errors"
 	"net/http"
+
+	"go-spring.org/stdlib/jsonflow"
 )
 
 // RequestError is an error ReadRequest returns: the request could not be
@@ -51,5 +52,5 @@ func JSONErrorHandler(_ *http.Request, w http.ResponseWriter, err error) {
 	}
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(map[string]string{"error": err.Error()})
+	_ = jsonflow.MarshalWrite(w, map[string]string{"error": err.Error()})
 }

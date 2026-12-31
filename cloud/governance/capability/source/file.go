@@ -62,14 +62,17 @@ type FileSource[T any] struct {
 	// directly.
 	PushSource[T]
 
-	// watcher and stopped are touched only by Run and Close, with no lock: gs
-	// invokes Run once after wiring and Close once at shutdown, in that order
-	// (the watchLoop goroutine reads stopped, an immutable channel, and
+	// watcher, stopped and done are touched only by Run and Close, with no
+	// lock: gs invokes Run once after wiring and Close once at shutdown, in that
+	// order (the watchLoop goroutine reads stopped, an immutable channel, and
 	// synchronizes through its close, not a field). Close additionally tolerates
 	// a source that was never started — a caller may build one, read its
 	// snapshot and drop it without watching.
 	watcher *fsnotify.Watcher
 	stopped chan struct{}
+	// done is closed when watchLoop returns; Close waits on it so a retired
+	// source can no longer reload or push after Close returns.
+	done chan struct{}
 }
 
 // NewFileSource loads path once through [Parse] and returns a FileSource holding
@@ -117,7 +120,8 @@ func (s *FileSource[T]) Run(ctx context.Context) error {
 
 	// The source's own identity rides on its loop context: the lines below name
 	// the file without repeating it.
-	go s.watchLoop(log.RootFields(log.String("path", s.path)), w)
+	s.done = make(chan struct{})
+	go s.watchLoop(log.RootFields(log.String("path", s.path)), w, s.done)
 	return nil
 }
 
@@ -131,13 +135,16 @@ func (s *FileSource[T]) Close() error {
 	close(s.stopped)
 	w := s.watcher
 	s.watcher = nil
-	return w.Close()
+	err := w.Close()
+	<-s.done
+	return err
 }
 
 // watchLoop coalesces directory events into reloads. Reacting to every event
 // (not just the rules file's name) is deliberate: an atomic-rename update
 // surfaces as events on temp names or the "..data" symlink, not on the file.
-func (s *FileSource[T]) watchLoop(ctx context.Context, w *fsnotify.Watcher) {
+func (s *FileSource[T]) watchLoop(ctx context.Context, w *fsnotify.Watcher, done chan<- struct{}) {
+	defer close(done)
 	for {
 		select {
 		case <-s.stopped:

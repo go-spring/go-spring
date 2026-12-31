@@ -31,8 +31,9 @@ type Registry interface {
 ```
 
 `Server` collects **every** backend's `Registry` from the container and drives
-them in lockstep: any center failing to register fails startup (split consumer
-views are worse than a failed start); deregistration is idempotent per center;
+them in lockstep: any center failing to register shuts the application down
+with an error after it becomes ready (split consumer views are worse than a
+failed process); deregistration is idempotent per center;
 `UpdateWeight` keeps an instance discoverable while it drains. `discoveryServer`
 is the one `gs.Server` bean and is activated only when
 `${spring.registration.service-name}` is set — set means "publish this process",

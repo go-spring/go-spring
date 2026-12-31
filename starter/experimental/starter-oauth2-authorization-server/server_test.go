@@ -265,6 +265,24 @@ func TestTokenCustomizer(t *testing.T) {
 	assert.That(t, claims["aud"]).Equal("https://api.example.com")
 	assert.That(t, claims["tenant"]).Equal("svc")
 
+	// exp and jti belong to the server: a customizer that deletes or rewrites
+	// them cannot extend the lifetime or break revocation.
+	s.customizer = TokenCustomizerFunc(func(_ context.Context, _ *TokenContext, claims jwt.MapClaims) error {
+		delete(claims, "exp")
+		claims["jti"] = "forged"
+		return nil
+	})
+	tok2 := postToken(t, srv.URL, url.Values{
+		"grant_type":    {"client_credentials"},
+		"client_id":     {"svc"},
+		"client_secret": {"svc-secret"},
+	}, http.StatusOK)
+	claims2 := parseToken(t, tok2.AccessToken)
+	exp, err := claims2.GetExpirationTime()
+	assert.Error(t, err).Nil()
+	assert.That(t, exp != nil).True()
+	assert.That(t, claims2["jti"] != "forged").True()
+
 	// A customizer error aborts issuance.
 	s.customizer = TokenCustomizerFunc(func(context.Context, *TokenContext, jwt.MapClaims) error {
 		return errors.New("no")
@@ -354,6 +372,13 @@ func TestIntrospectAndRevoke(t *testing.T) {
 	assert.That(t, introspect(t, srv.URL, "garbage", "")["active"]).Equal(false)
 	foreign := signForeign(t)
 	assert.That(t, introspect(t, srv.URL, foreign, "")["active"]).Equal(false)
+
+	// A token without exp is rejected outright, so revoking it is a 200 no-op.
+	noExpToken := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.MapClaims{"sub": "x", "client_id": "spa", "jti": "no-exp"})
+	noExpRaw, err := noExpToken.SignedString([]byte(testSecret))
+	assert.Error(t, err).Nil()
+	assert.That(t, introspect(t, srv.URL, noExpRaw, "")["active"]).Equal(false)
+	assert.That(t, revoke(t, srv.URL, url.Values{"token": {noExpRaw}, "client_id": {"spa"}})).Equal(http.StatusOK)
 
 	// Only authenticated confidential clients may introspect.
 	resp, err := http.Post(srv.URL+"/introspect", "application/x-www-form-urlencoded",
@@ -487,26 +512,27 @@ func mustRegistry(t *testing.T, clients map[string]ClientConfig) ClientRegistry 
 }
 
 func TestSigningKeyFailFast(t *testing.T) {
+	assert.Error(t, (Config{}).Validate()).Matches("no signing key")
+	assert.Error(t, (Config{Secret: "s", PrivateKey: "p"}).Validate()).Matches("multiple signing keys")
+	assert.Error(t, (Config{Secret: "s", PrivateKeyFile: "f"}).Validate()).Matches("multiple signing keys")
+	assert.Error(t, (Config{PrivateKey: "p", PrivateKeyFile: "f"}).Validate()).Matches("multiple signing keys")
+
 	mk := func(c Config) error {
 		_, err := NewAuthServer(testCP, c, mustRegistry(t, nil), NewMemoryStore(), nil, nil)
 		return err
 	}
-	assert.Error(t, mk(Config{})).NotNil()                                 // none
-	assert.Error(t, mk(Config{Secret: "s", PrivateKey: "p"})).NotNil()     // two
-	assert.Error(t, mk(Config{Secret: "s", PrivateKeyFile: "f"})).NotNil() // two
-	assert.Error(t, mk(Config{Secret: "s", Algorithm: "RS256"})).NotNil()  // incompatible algorithm
-	assert.Error(t, mk(Config{PrivateKey: "p", PrivateKeyFile: "f"})).NotNil()
+	assert.Error(t, mk(Config{Secret: "s", Algorithm: "RS256"})).NotNil() // incompatible algorithm
 	assert.Error(t, mk(Config{PrivateKey: "not-a-pem"})).NotNil()
 }
 
 func TestClientRegistryValidation(t *testing.T) {
-	_, err := NewConfigClientRegistry(map[string]ClientConfig{"a": {}})
+	err := (ClientConfig{}).Validate()
 	assert.Error(t, err).Matches("requires a secret")
 
-	_, err = NewConfigClientRegistry(map[string]ClientConfig{"a": {Secret: "s", RedirectURIs: nil}})
+	err = (ClientConfig{Secret: "s", RedirectURIs: nil}).Validate()
 	assert.Error(t, err).Matches("redirect-uri")
 
-	_, err = NewConfigClientRegistry(map[string]ClientConfig{"a": {Secret: "s", GrantTypes: []string{"client_credentials"}}})
+	err = (ClientConfig{Secret: "s", GrantTypes: []string{"client_credentials"}}).Validate()
 	assert.Error(t, err).Nil()
 
 	r, err := NewConfigClientRegistry(map[string]ClientConfig{"a": {Public: true, RedirectURIs: []string{"https://a/cb"}}})

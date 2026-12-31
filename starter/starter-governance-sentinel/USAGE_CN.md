@@ -80,7 +80,7 @@ starter 的 `init` 注册；需要空导入（或导入一个链接了它的包�
 **`Burst` 没效果** —— 预期行为：sentinel 的 flow 规则没有突发项。用
 `RateLimit` + `Window`（需要排队时加 `MaxWait`）。
 
-**`sentinel: flow: rate-limit-warm-up-duration requires rate-limit >= 1 per second`**
+**`sentinel: flow: warm-up requires rate-limit >= 1 per second`**
 —— sentinel 的预热是按秒的坡道，无法放行一"部分"请求。提高速率或去掉预热；文档在
 应用时被整体拒绝，原策略继续生效。
 

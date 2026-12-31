@@ -53,23 +53,6 @@ type signer struct {
 // newSigner resolves the single configured key source and signing algorithm
 // and precomputes the JWKS document.
 func newSigner(c Config) (*signer, error) {
-	sources := 0
-	if c.Secret != "" {
-		sources++
-	}
-	if c.PrivateKey != "" {
-		sources++
-	}
-	if c.PrivateKeyFile != "" {
-		sources++
-	}
-	switch {
-	case sources == 0:
-		return nil, errNoSigningKey
-	case sources > 1:
-		return nil, errMultiSigning
-	}
-
 	s := &signer{kid: c.KeyID, issuer: c.Issuer}
 	if s.kid == "" {
 		s.kid = "default"
@@ -116,6 +99,7 @@ func (s *signer) sign(claims jwt.MapClaims) (string, error) {
 func (s *signer) verify(raw string) (jwt.MapClaims, error) {
 	opts := []jwt.ParserOption{
 		jwt.WithValidMethods([]string{s.method.Alg()}),
+		jwt.WithExpirationRequired(),
 		jwt.WithTimeFunc(now),
 	}
 	if s.issuer != "" {

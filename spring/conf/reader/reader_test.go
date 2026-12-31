@@ -48,7 +48,7 @@ func TestRegisterDuplicateExt(t *testing.T) {
 
 	assert.Panic(t, func() {
 		Register(dummy, ext)
-	}, "file extension "+ext+" has been registered")
+	}, "file extension "+ext+" already exists")
 }
 
 func TestHas(t *testing.T) {

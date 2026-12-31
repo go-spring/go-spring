@@ -1413,8 +1413,8 @@
         g.appendChild(fieldText("速率上限", "rate-limit", rule["rate-limit"], (v) => { rule["rate-limit"] = v; }, { type: "number", step: "any", placeholder: "100", transform: numOrEmpty }));
         g.appendChild(fieldText("统计窗口", "window", rule.window, (v) => { rule.window = v; }, { placeholder: "1s" }));
         g.appendChild(fieldText("突发容量", "burst", rule.burst, (v) => { rule.burst = v; }, { type: "number", placeholder: "20", transform: intOrEmpty }));
-        g.appendChild(fieldText("最大排队等待", "rate-limit-max-wait", rule["rate-limit-max-wait"], (v) => { rule["rate-limit-max-wait"] = v; }, { placeholder: "可选，如 50ms" }));
-        g.appendChild(fieldText("预热时长", "rate-limit-warm-up-duration", rule["rate-limit-warm-up-duration"], (v) => { rule["rate-limit-warm-up-duration"] = v; }, { placeholder: "可选，如 10s" }));
+        g.appendChild(fieldText("最大排队等待", "max-wait", rule["max-wait"], (v) => { rule["max-wait"] = v; }, { placeholder: "可选，如 50ms" }));
+        g.appendChild(fieldText("预热时长", "warm-up", rule["warm-up"], (v) => { rule["warm-up"] = v; }, { placeholder: "可选，如 10s" }));
         rb.appendChild(g);
       },
     });

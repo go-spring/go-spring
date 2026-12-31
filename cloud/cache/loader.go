@@ -58,9 +58,6 @@ import (
 // leader's options, while every waiter decodes with its own.
 func Load[T any](ctx context.Context, c *Cache, key string, ttlSeconds int, load func(context.Context) (T, error), opts ...Option) (T, error) {
 	var zero T
-	if c == nil || c.flights == nil {
-		return zero, errutil.Explain(nil, "cache: Load needs a Cache built by New")
-	}
 	cfg := c.configFor(opts)
 
 	// Fast path: a hit never touches the flight group.

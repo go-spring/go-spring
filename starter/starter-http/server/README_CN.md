@@ -113,8 +113,9 @@ server 的服务标签，比如 `http-server::9090`。
 
 一次请求产出：
 
-- 一个 server span，名为 `<METHOD> <path>`，带 `http.request.method`、`url.path`，退出时
-  再带 `http.response.status_code` 与 `status`；
+- 一个 server span，名为 `<METHOD> <route>`——中间件挂在 mux 路由内时取匹配到的 `ServeMux`
+  pattern，否则取具体 URL path——带 `http.request.method`、`url.path`，退出时再带
+  `http.response.status_code` 与 `status`；
 - `http.server.request.duration`（Float64Histogram，秒）与 `http.server.active_requests`
   （Int64UpDownCounter），label 为 `http.request.method`、`http.response.status_code` 与 `status`；
 - 一行访问日志，tag `_app_http_server_access`（`log.RegisterAppTag("http_server", "access")`），

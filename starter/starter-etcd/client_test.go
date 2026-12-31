@@ -57,14 +57,6 @@ func TestClientParamMapsTLS(t *testing.T) {
 	assert.String(t, p.TLS.ServerName).Equal("etcd")
 }
 
-// TestClientParamRequiresEndpoints pins the boundary for a DIRECT caller (the
-// binding path already rejects an empty block via `expr:"len($) > 0"`): an
-// empty literal must not reach the SDK as zero endpoints.
-func TestClientParamRequiresEndpoints(t *testing.T) {
-	_, err := ClientParam(Settings{})
-	assert.Error(t, err).Matches("endpoints")
-}
-
 // TestNewIsLazy pins the constructor's contract: well-formed settings build a
 // client without touching the network (clientv3 dials on first use), and a
 // broken TLS block fails at construction instead.

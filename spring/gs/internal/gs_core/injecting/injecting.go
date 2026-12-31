@@ -18,7 +18,6 @@ package injecting
 
 import (
 	"bytes"
-	"container/list"
 	"context"
 	"errors"
 	"fmt"
@@ -186,7 +185,9 @@ func (c *Injecting) run(ctx context.Context, roots, beans []*gs_bean.BeanDefinit
 		return err
 	}
 
-	// Step 5: Clean up metadata.
+	// Step 5: Clean up metadata. With no dynamic values the properties storage
+	// is never needed again; drop the reference so the container does not retain
+	// the configuration snapshot.
 	if c.props.ObjectsCount() == 0 {
 		c.props = nil
 	}
@@ -1108,21 +1109,6 @@ func (s *Stack) popBean() {
 	s.beanStack = s.beanStack[:len(s.beanStack)-1]
 }
 
-// getBeforeDeps returns beanDeps that the given beanDep depends on.
-// These must appear BEFORE it in topological sort order (creation order).
-// Inversion happens later when we iterate from Back() for destruction.
-func getBeforeDeps(beanDeps *list.List, elem any) *list.List {
-	d := elem.(*beanDep)
-	result := list.New()
-	for e := beanDeps.Front(); e != nil; e = e.Next() {
-		c := e.Value.(*beanDep)
-		if d.isDependOn(c.current) {
-			result.PushBack(c)
-		}
-	}
-	return result
-}
-
 // getSortedDestroyers returns the destroy callbacks in safe execution order.
 //
 // Dependency: A depends on B (A → B)
@@ -1145,9 +1131,9 @@ func (s *Stack) getSortedDestroyers(ctx context.Context) ([]func(), error) {
 		}
 	}
 
-	beanDeps := list.New()
-	for _, d := range s.beanDepMap {
-		beanDeps.PushBack(d)
+	beans := make([]*gs_bean.BeanDefinition, 0, len(s.beanDepMap))
+	for b := range s.beanDepMap {
+		beans = append(beans, b)
 	}
 
 	// Topological sort produces creation order (dependencies first).
@@ -1156,14 +1142,16 @@ func (s *Stack) getSortedDestroyers(ctx context.Context) ([]func(), error) {
 	// dependencies up front (the StatusCreating check), so the dependency
 	// graph recorded in beanDepMap is acyclic and the sort cannot fail. The
 	// branch is kept only as a safety net.
-	beanDeps, err := gs_util.TopologicalSort(beanDeps, getBeforeDeps)
+	sorted, err := gs_util.TopologicalSort(beans, func(b *gs_bean.BeanDefinition) []*gs_bean.BeanDefinition {
+		return s.beanDepMap[b].depends
+	})
 	if err != nil {
 		return nil, errutil.Explain(err, "sort destroy callbacks failed")
 	}
 
 	var ret []func()
-	for e := beanDeps.Back(); e != nil; e = e.Prev() {
-		d := e.Value.(*beanDep).current
+	for i := len(sorted) - 1; i >= 0; i-- {
+		d := sorted[i]
 		if d.GetDestroy() != nil {
 			ret = append(ret, destroy(d.GetValue(), d.GetDestroy()))
 		}

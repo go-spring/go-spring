@@ -22,7 +22,7 @@ inert，不显式开启不会装配任何 bean。
   - `ClientRegistry`（默认 `ConfigClientRegistry`，`OnMissingBean` 可替换为数据库等动态来源）
   - `AuthorizationStore`（默认内存 `MemoryStore`，`OnMissingBean` 可替换为 Redis / SQL 支持多节点）
   - `ResourceOwnerAuthenticator`（可空注入，接入应用自己的登录/会话；未注册时 `/authorize` 返回 503）
-  - `TokenCustomizer`（可空注入，签发前增改自定义声明，如 `aud` / `tenant`）
+  - `TokenCustomizer`（可空注入，签发前增改自定义声明，如 `aud` / `tenant`；`exp` 和 `jti` 归服务端所有）
 
 ## 快速开始
 

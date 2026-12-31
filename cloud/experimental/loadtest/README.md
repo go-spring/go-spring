@@ -36,7 +36,6 @@ An open-loop ramp with more of the knobs:
 res := loadtest.New().
     Driver(loadtest.Ramp(100, 1000, time.Minute, 500)). // open-loop ramp
     Duration(2 * time.Minute).
-    CaptureGC(true).
     Assert("qps-floor", loadtest.AssertMinQPS(500)).
     Assert("error-ceiling", loadtest.AssertErrorRateBelow(0.01)).
     Assert("p99", loadtest.AssertP99Below(200*time.Millisecond)).
@@ -72,8 +71,7 @@ started invoke finished (no lost tail latency).
 ## Making a verdict
 
 `Assert` is `func(ctx, *Result) error`; nil = pass. Built-ins:
-`AssertMinQPS`, `AssertErrorRateBelow`, `AssertP99Below`,
-`AssertGCPauseAvgBelow` (needs `Runner.CaptureGC(true)`). Write your own for
+`AssertMinQPS`, `AssertErrorRateBelow`, `AssertP99Below`. Write your own for
 anything `Result` or the runtime exposes — "breaker opened", "metric
 registry gained samples", "no goroutine leak".
 

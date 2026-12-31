@@ -35,7 +35,7 @@ spring.redis-ratelimit.client=cache
 
 The block's presence is what turns the starter on; an imported but unconfigured starter contributes
 nothing and each executor keeps counting in a private budget of its own. The rate-limit knobs
-(`rate-limit`, `burst`, `limiter`, `window`, `rate-limit-max-wait`) are
+(`rate-limit`, `burst`, `limiter`, `window`, `max-wait`) are
 [`resilience.Policy`](../../../cloud/governance/dataplane/outbound/resilience/policy.go)
 fields on the governance rule document, not starter configuration.
 

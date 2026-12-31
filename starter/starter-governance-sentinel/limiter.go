@@ -68,7 +68,7 @@ func (Provider) Algorithms() []string { return []string{LimiterAlgorithm} }
 func (Provider) Validate(_ string, p ratelimit.Policy) error {
 	if p.WarmUp > 0 && p.RateLimit < 1 {
 		return fmt.Errorf(
-			"sentinel: flow: rate-limit-warm-up-duration requires rate-limit >= 1 per second, got %v",
+			"sentinel: flow: warm-up requires rate-limit >= 1 per second, got %v",
 			p.RateLimit)
 	}
 	return nil
@@ -115,7 +115,7 @@ func (l *flowLimiter) Allow(ctx context.Context, p ratelimit.Policy, n int) (boo
 	}
 	// A queued charge: sentinel decides whether this instant has a turn
 	// (Throttling with an empty queueing budget), and the wait is taken here,
-	// where both the ctx and rate-limit-max-wait bound it. Sentinel's own
+	// where both the ctx and max-wait bound it. Sentinel's own
 	// queueing sleeps inside Entry, where neither can reach it.
 	deadline := time.Now().Add(p.MaxWait)
 	for {
@@ -235,7 +235,7 @@ func (g geometry) spacingFor(n int) time.Duration {
 func geometryFor(p ratelimit.Policy) geometry {
 	if p.WarmUp > 0 {
 		// Warm-up is a per-second ramp (see [Provider.Validate]): the interval
-		// stays one second, the threshold is the rate, and rate-limit-max-wait
+		// stays one second, the threshold is the rate, and max-wait
 		// is dropped — the ramp bounds admission better than the queue would.
 		return geometry{statMs: 1000, threshold: p.RateLimit}
 	}

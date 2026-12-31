@@ -38,7 +38,7 @@
 //	# spring.redis-ratelimit.client=cache
 //
 // The rate-limit knobs themselves (rate-limit/burst/algorithm/window/
-// rate-limit-max-wait) are ratelimit.Policy fields on the governance rule
+// max-wait) are ratelimit.Policy fields on the governance rule
 // document, not starter configuration: this starter only decides WHERE the
 // counters live.
 //
@@ -88,7 +88,7 @@ func init() {
 		// kinds a rule may name ("redis:token-bucket"). The bean is named after the
 		// PROVIDER, not its algorithm: one provider may export several algorithms,
 		// and the factory indexes them by Algorithms(), not by bean name.
-		r.Provide(func(client gs.Lazy[*gredis.Client]) (*gredis.RateLimitProvider, error) {
+		r.Provide(func(client gs.Lazy[*gredis.Client]) *gredis.RateLimitProvider {
 			return gredis.NewRateLimitProvider(client)
 		}, gs.TagArg(c.Client)).Name("redis").
 			As[ratelimit.Provider]()

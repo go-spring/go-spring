@@ -129,3 +129,10 @@ func TestSettingsBindServerList(t *testing.T) {
 	err = conf.Bind(flatten.MapProperties(map[string]any{}), &missing)
 	assert.Error(t, err).Matches("is not set")
 }
+
+// TestSettingsRejectsBadLogLevel pins the log-level rule at binding time.
+func TestSettingsRejectsBadLogLevel(t *testing.T) {
+	var c struct{ Settings }
+	p := flatten.MapProperties(map[string]any{"server": "10.0.0.1:8848", "log-level": "verbose"})
+	assert.Error(t, conf.Bind(p, &c)).Matches("validation failed")
+}

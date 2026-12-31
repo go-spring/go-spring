@@ -72,10 +72,10 @@ func TestDSNValuesSurviveParsing(t *testing.T) {
 }
 
 // TestBuildValidation proves the required-address rule: with neither host nor
-// service-name the build fails instead of producing an empty-DSN dialector.
+// service-name the binding fails instead of producing an empty-DSN dialector.
 func TestBuildValidation(t *testing.T) {
-	if _, err := build(context.Background(), Config{User: "u", Password: "p", DB: "test"}, nil); err == nil {
-		t.Fatal("build must require host or service-name")
+	if err := (Config{User: "u", Password: "p", DB: "test"}).Validate(); err == nil {
+		t.Fatal("Validate must require host or service-name")
 	}
 }
 

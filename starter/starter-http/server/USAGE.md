@@ -78,7 +78,8 @@ mux.Handle("/api/me", httpsvr.Chain(
 
 One request produces:
 
-- a server span named `<METHOD> <path>`, with attributes `http.request.method`
+- a server span named `<METHOD> <route>` — the matched `ServeMux` pattern when the middleware
+  runs inside a mux route, else the concrete URL path — with attributes `http.request.method`
   and `url.path`, plus `http.response.status_code` and `status` on the way out;
 - two metrics: `http.server.request.duration` (Float64Histogram, seconds) and
   `http.server.active_requests` (Int64UpDownCounter), labelled

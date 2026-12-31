@@ -47,6 +47,10 @@ func TestClassifyRound(t *testing.T) {
 		{fmt.Errorf("wrapped: %w", chain.ConnectError(errors.New("refused"))), connectFailed},
 		{chain.ResourceError(errors.New("pool exhausted")), resourceExhausted},
 		{fmt.Errorf("wrapped: %w", chain.ResourceError(errors.New("resource_exhausted"))), resourceExhausted},
+		// A local resource failure is no evidence about the peer even when the
+		// wrapped cause is a timeout: the mark wins over the timeout arm.
+		{chain.ResourceError(ioTimeoutErr{}), resourceExhausted},
+		{chain.ResourceError(context.DeadlineExceeded), resourceExhausted},
 		{os.ErrDeadlineExceeded, timeoutFailed},
 		{fmt.Errorf("wrapped: %w", os.ErrDeadlineExceeded), timeoutFailed},
 		{ioTimeoutErr{}, timeoutFailed},

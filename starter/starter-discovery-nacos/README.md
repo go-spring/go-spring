@@ -52,8 +52,8 @@ Importing this starter imports the registration core
 `gs.Server` collects ALL registry beans — across ALL backends — and registers
 the instance into EVERY configured center once the app is ready, deregisters
 from all of them as shutdown begins (via `PreStop`), and broadcasts
-`UpdateWeight`. Any registration failure fails startup, so the centers can
-never split consumers' views.
+`UpdateWeight`. Any registration failure shuts the application down with an
+error, so the centers can never split consumers' views.
 
 Registration intent is `spring.registration.service-name` (plus
 `spring.registration.addr`), shared by all centers. A pure consumer app configures

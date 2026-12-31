@@ -98,12 +98,13 @@ res, err := s.ES.Search(s.ES.Search.WithIndex("index"), s.ES.Search.WithBody(que
 
 ## 设计说明
 
-* **在启动期失败，而不是首次使用时。** 构造时跑一次 `Info` 探针，坏地址、坏证书或坏凭据都会在启动期
-  暴露；健康指示器与该探针共用同一个 `HealthCheck`。
-* **供给模式只能三选一。** 节点列表来自 `addresses`、`cloud-id` 或 `service-name`——恰好一种；
-  三者都留空则启动失败，因为探针无处可去。
-* **v8 客户端没有 `Close`。** 它的 transport 复用空闲 `net/http` 连接，因此 destroy 回调刻意是空实现——
-  与其他 client starter 的生命周期对称，而非疏漏。
+* **启动探针是可选的。** 设 `ping=true` 时构造期跑一次 `Info` 探针，坏地址、坏证书或坏凭据都会在
+  启动期暴露；健康指示器与该探针共用同一个 `HealthCheck`。默认关闭，后端尚未起来时不阻塞启动，
+  连通性问题留到首次使用时暴露。
+* **至少一种供给来源。** 节点列表来自 `addresses`、`cloud-id` 或 `service-name`，三者都留空则启动
+  失败；`cloud-id` 与 `addresses` 同时配置时以 `cloud-id` 为准。
+* **`Close` 会真正释放资源。** `Client.Close` 释放 executor、关闭客户端独占连接池的空闲连接，并关闭
+  底层客户端；destroy 回调指向它。
 * **自定义 `Driver` 按名逐实例选用。** starter 始终注册内置 `DefaultDriver`；`driver` 留空表示容器中
   唯一的 `Driver` bean，因此应用自己注册了 `Driver` 后须给 bean 起名，并在每个经它构建的实例上设置
   `spring.elasticsearch.<name>.driver`——留空即启动歧义报错。自定义 driver 应委托

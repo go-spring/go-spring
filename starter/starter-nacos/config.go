@@ -64,7 +64,7 @@ type Settings struct {
 	// debug / info / warn / error; empty means info.
 	LogDir   string `value:"${log-dir:=}"`
 	CacheDir string `value:"${cache-dir:=}"`
-	LogLevel string `value:"${log-level:=}"`
+	LogLevel string `value:"${log-level:=}" expr:"$ == '' || $ in ['debug', 'info', 'warn', 'error']"`
 
 	// TLS configures optional transport-layer security for a TLS-enabled Nacos
 	// server. Off by default. Uses the shared spring/cloud/security block so

@@ -87,7 +87,7 @@ counter by rule identity, not by service alone. Give each rule its own `action`
 **`Burst` has no effect** — expected: sentinel's flow rule has no burst term.
 Use `RateLimit` + `Window` (and `MaxWait` for queueing).
 
-**`sentinel: flow: rate-limit-warm-up-duration requires rate-limit >= 1 per second`**
+**`sentinel: flow: warm-up requires rate-limit >= 1 per second`**
 — sentinel's warm-up is a per-second ramp and cannot admit a fraction of a
 charge. Raise the rate or drop the warm-up; the document is refused at apply
 time, so the previous policy keeps serving.

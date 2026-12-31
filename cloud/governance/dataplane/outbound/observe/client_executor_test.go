@@ -289,6 +289,35 @@ func TestProducedObservabilityReachesEverySignal(t *testing.T) {
 	assert.Number(t, len(rec.Rounds[0].Observed.LogFields)).Equal(1)
 }
 
+// TestServiceLabelUnifiedAcrossSignals proves the calls counter and the call
+// histogram carry the same resolved target under "service", matching the span
+// and access log, even when the operation declares its own target.
+func TestServiceLabelUnifiedAcrossSignals(t *testing.T) {
+	rdr := withMeter(t)
+	exec := WrapClientExecutor(oneRound, "redis", "svc-default", mustMetrics(t))
+	op := dbOperation()
+	op.Service = "svc-target"
+	assert.Error(t, exec.Execute(context.Background(), op, new(chain.Recorder), func(context.Context, *chain.Round) error { return nil })).Nil()
+
+	got := collect(t, rdr)
+	calls, ok := got["resilience.client.calls"]
+	assert.That(t, ok).True()
+	sum, ok := calls.Data.(metricdata.Sum[int64])
+	assert.That(t, ok).True()
+	assert.Number(t, len(sum.DataPoints)).Equal(1)
+	var svc string
+	for _, kv := range sum.DataPoints[0].Attributes.ToSlice() {
+		if kv.Key == "service" {
+			svc = kv.Value.AsString()
+		}
+	}
+	assert.String(t, svc).Equal("svc-target")
+
+	call, ok := got["db.client.operation.duration"]
+	assert.That(t, ok).True()
+	assert.String(t, histAttrs(t, call)[0]["service"]).Equal("svc-target")
+}
+
 // TestDeclaredSpanKind proves the emitter opens the call's span with the kind the
 // client declared — the producer edge a publish adds to a trace, the consumer
 // edge a consume adds — and that an ordinary call of a client falls back to the

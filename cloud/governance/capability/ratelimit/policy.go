@@ -79,7 +79,7 @@ type Policy struct {
 	// turns queued calls into bounded waits, smoothing bursts instead of
 	// failing them. The wait also ends when the caller's ctx is done. A shared
 	// store that cannot queue ignores it.
-	MaxWait time.Duration `value:"${rate-limit-max-wait:=0}" expr:"int($) >= 0"`
+	MaxWait time.Duration `value:"${max-wait:=0}" expr:"int($) >= 0"`
 
 	// WarmUp is the cold-start protection period, in Guava's stored-permit
 	// sense: the bucket starts full and cold, and while traffic keeps its
@@ -89,12 +89,12 @@ type Policy struct {
 	// either. The warm-up derives its own stockpile capacity from the period
 	// and RateLimit (Burst is ignored while WarmUp is set). 0 disables
 	// warm-up.
-	WarmUp time.Duration `value:"${rate-limit-warm-up-duration:=0}" expr:"int($) >= 0"`
+	WarmUp time.Duration `value:"${warm-up:=0}" expr:"int($) >= 0"`
 
 	// ColdFactor shapes the ramp-in: the coldest permit costs ColdFactor times
 	// its steady price. 0 means the backend's default (3). Meaningful only
 	// while WarmUp is set.
-	ColdFactor int `value:"${warm-up-cold-factor:=0}" expr:"$ >= 0"`
+	ColdFactor int `value:"${cold-factor:=0}" expr:"$ >= 0"`
 	// DenyOnFailure flips the shared-store failure mode: by default a store
 	// error is not a budget decision — the call proceeds (fail-open, the
 	// Envoy default) so an unreachable counter backend cannot become an
@@ -102,7 +102,7 @@ type Policy struct {
 	// (fail-closed, Envoy's failure_mode_deny): the budget is enforced at
 	// the cost of availability. Meaningful only for shared stores; a local
 	// counter cannot fail.
-	DenyOnFailure bool `value:"${rate-limit-deny-on-failure:=false}"`
+	DenyOnFailure bool `value:"${deny-on-failure:=false}"`
 }
 
 // IsZero reports whether this rate-limit policy configures nothing.

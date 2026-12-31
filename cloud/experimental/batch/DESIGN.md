@@ -54,9 +54,7 @@ a separate starter that supplies a `JobRepository` bean.
   by `ctx.Err() != nil` is recorded as `StatusStopped` (not `StatusFailed`), so
   a deliberate shutdown is restartable and telemetry does not treat it as an
   incident.
-- **Repository implementations must be safe for concurrent use** and must
-  return deep-enough copies so callers cannot mutate stored state via a
-  returned pointer (see `cloneJob`/`cloneStep`).
+- **Repository implementations must be safe for concurrent use.**
 
 ## 4. Trade-offs and Alternatives Rejected
 

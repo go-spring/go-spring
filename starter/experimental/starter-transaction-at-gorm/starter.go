@@ -76,7 +76,6 @@ import (
 
 	"go-spring.org/cloud/experimental/transaction"
 	"go-spring.org/cloud/experimental/transaction/at"
-	"go-spring.org/cloud/traffic"
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	"go-spring.org/spring/starter"
@@ -135,12 +134,11 @@ var recoverOnStart = gs.OnProperty("spring.transaction.at.recover-on-start").Hav
 // global lock and, when the application contributes one, the durable Store. It
 // returns the concrete [at.AtCoordinator], exported as at.Coordinator at
 // registration.
-func newCoordinator(ctx context.Context, c Config, lock at.GlobalLock, store transaction.Store, metrics transaction.MetricsObserver, prop traffic.Propagator) *at.AtCoordinator {
+func newCoordinator(ctx context.Context, c Config, lock at.GlobalLock, store transaction.Store, metrics transaction.MetricsObserver) *at.AtCoordinator {
 	coord := at.NewCoordinator()
 	coord.Lock = lock
 	coord.Store = store
 	coord.Metrics = metrics
-	coord.Prop = prop
 	coord.Retry = at.Retry{MaxRetries: c.Retry.MaxRetries, InitialInterval: c.Retry.Interval}
 	log.Debug(ctx, log.TagAppDef, "creating at coordinator")
 	return coord

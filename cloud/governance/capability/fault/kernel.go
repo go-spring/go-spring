@@ -25,11 +25,11 @@ import (
 	"go-spring.org/stdlib/timeutil"
 )
 
-// kernel.go is the SHARED injection sequence and the guardrail state model. A
-// direction package owns its own [Kernel] instance (instantiated with its own
-// configuration type) and its own rule type; the sequence — ordered selection,
-// guardrails, latency, effect — is written once here so the two directions can
-// never drift apart.
+// kernel.go is the SHARED injection sequence, the runtime record it produces
+// and the guardrail state model. A direction package owns its own [Kernel]
+// instance (instantiated with its own configuration type) and its own rule
+// type; the sequence — ordered selection, guardrails, latency, effect — is
+// written once here so the two directions can never drift apart.
 
 // Rule is the mechanism seam between the shared kernel and a direction's rule
 // type: the kernel matches, draws and guards through its [RuleCore], and the
@@ -44,6 +44,91 @@ type Rule interface {
 	// for the caller to return instead of running the real operation.
 	Roll(Dose) (Result, error)
 }
+
+// Result is what one attempt drew from the rule that governed it: which drill
+// ([RunID]), which rule ([Name]), and the dose itself — an injected error
+// ([Inject]/[Error]/[Class]) and/or a latency ([Delay]). There is deliberately
+// no nested "effect" type: the dose never travels apart from its attribution,
+// so one flat value says the whole sentence.
+//
+// It is the SHARED RUNTIME RECORD, not configuration: both directions report it
+// to their observers, and the outbound chain keeps it on the round. Each
+// direction's rule decides what [Error]/[Class] mean; an inbound response does
+// not use them the way an outbound error does.
+//
+// Rules are an ORDERED list: the first one whose conditions match governs the
+// attempt and evaluation stops there. Later rules never run, so a result
+// carries AT MOST one rule's dose and one call is never affected by more than
+// one experiment. Order IS precedence among rules on the same service — put
+// the specific ones first.
+//
+// A governing rule that does not fire (Rate draw missed, guardrail tripped,
+// blast radius full) still terminates selection but leaves the attempt untouched:
+// the result is then the zero value. Matching decides governance; the draw
+// decides whether the fault is applied, and there is no fall-through to the
+// next match.
+//
+// It is delivered PER ATTEMPT, not per call: the kernel runs once inside the
+// resilience executor's retry loop, so a call that retried produces one Result
+// per attempt and nothing in this package aggregates them. A caller that needs
+// "what happened to this call" must read the rounds (which is what the client
+// seam writes each of these into, and what the observe kit reads back); a caller
+// that captures only the LAST Result will miss a fire that happened on an
+// earlier attempt and lost nothing on the final one.
+//
+// It carries no error: whether the call may proceed is the ERROR the kernel
+// returns, so there is exactly one place to look and no second copy that could
+// disagree.
+type Result struct {
+	// RunID is the direction document's RunID — the drill execution this result
+	// belongs to, empty when the document carries none. It is what lets a span, a
+	// call record or a counter snapshot be grouped into "this drill" across
+	// replicas, since the rule's Name is the rule's stable identity, not a run.
+	RunID string
+
+	// Name is the governing rule's configured Name — the rule's identity
+	// and the key a platform joins telemetry on. Empty on the zero value.
+	Name string
+
+	// Inject reports whether the governing rule drew the effect for this attempt.
+	Inject bool
+
+	// Error is the injected error's kind ([ErrorGeneric], [ErrorTimeout],
+	// [ErrorReset], [ErrorRefused]) — the word the call record and the observe
+	// tags carry. Empty unless Inject. It is an OUTBOUND shape; an inbound
+	// response rule fills its own effect instead.
+	Error string
+
+	// Class is the failure class an outbound rule declared ([ClassTransient],
+	// [ClassPermanent]); empty means [ClassTransient]. An inbound injection has
+	// no class — it declares [Status] instead.
+	Class string
+
+	// Status is the inbound response status a server rule declared (400–599):
+	// the code the server answers with instead of running the handler. Zero
+	// when no inbound response was injected (an outbound rule never sets it).
+	Status int
+
+	// Body is the response message a server rule declared, used with [Status].
+	// HTTP adapters write it as the response body, RPC adapters use it as the
+	// status message. Empty means "no declared body".
+	Body string
+
+	// ContentType is the HTTP content type for [Body]. HTTP-only; an RPC
+	// adapter ignores it.
+	ContentType string
+
+	// Delay is the latency the rule applied, already including the jitter draw.
+	// It is the sleep that was ASKED for: when the attempt's context is cancelled
+	// mid-sleep, the result still reports the requested delay and the kernel
+	// returns the context error.
+	Delay time.Duration
+}
+
+// Fired reports whether this attempt was actually affected — an effect injected
+// or a latency applied. A cancelled latency still counts as fired: the fire was
+// set, the call was affected, and the call record carries it.
+func (r Result) Fired() bool { return r.Inject || r.Delay > 0 }
 
 // Kernel is one traffic direction's injection kernel: the stable shell a push
 // swaps by publishing a new [generation].

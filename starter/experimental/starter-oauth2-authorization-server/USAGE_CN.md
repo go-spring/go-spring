@@ -53,7 +53,7 @@ import starter-oauth2-authorization-server
 - **替换客户端注册表**：注册一个导出 `ClientRegistry` 的 bean，默认 `ConfigClientRegistry` 自动让步。
 - **替换令牌存储（多节点必需）**：注册一个导出 `AuthorizationStore` 的 bean（Redis/SQL 实现 `SaveCode`/`ConsumeCode`/`SaveRefresh`/`ConsumeRefresh`/`LookupRefresh`/`DeleteRefresh`/`RevokeAccess`/`IsAccessRevoked`），默认 `MemoryStore` 自动让步。
 - **接入用户登录态**：用构造函数返回 `ResourceOwnerAuthenticator`（函数适配器 `ResourceOwnerAuthenticatorFunc` 需包在构造函数里，不能直接传给 `gs.Provide`，因为 `gs.Provide` 把函数视作构造器）。
-- **自定义声明**：同理，构造函数返回 `TokenCustomizer`（如 `TokenCustomizerFunc`），在签名前给 `claims` 添加 `aud`、租户 ID 等。
+- **自定义声明**：同理，构造函数返回 `TokenCustomizer`（如 `TokenCustomizerFunc`），在签名前给 `claims` 添加 `aud`、租户 ID 等。`exp` 和 `jti` 归服务端所有，customizer 对它们的改动会在签名前被覆盖回去。
 
 ---
 

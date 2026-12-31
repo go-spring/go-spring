@@ -56,7 +56,7 @@ func Register(r Reader, ext ...string) {
 			panic("file extension cannot be empty")
 		}
 		if _, ok := readers[s]; ok {
-			panic("file extension " + s + " has been registered")
+			panic("file extension " + s + " already exists")
 		}
 		readers[s] = r
 	}

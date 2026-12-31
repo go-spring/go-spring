@@ -96,7 +96,7 @@ func init() {
 		for _, pl := range plans {
 			governanceRoots[pl.root](r, pl.root, pl.key, pl.optional)
 		}
-		r.Provide(newConsulHub, gs.IndexArg(0, gs.ContextArg()), gs.IndexArg(1, gs.ValueArg(c))).Name("governance-consul.hub")
+		r.Provide(newConsulHub, gs.ContextArg(), gs.ValueArg(c)).Name("governance-consul.hub")
 		return nil
 	})
 }

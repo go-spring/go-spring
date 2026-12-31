@@ -88,8 +88,8 @@
 - 新子包必须同时满足三个条件：仓内出现两处以上（提取而非预埋）、各 helper
   共享同一动词（一包一职）、标准库确实没有。
 - 包名指向它所包装的标准库包（`timeutil` → `time`、`randutil` → `crypto/rand`）。
-- 零引用包保留、不删：`fileutil`、`iterutil`、`md5util`、`textstyle` 即使
-  仓内无任何引用也保留——别再提议删除。
+- 零引用包保留、不删：`bufutil`、`fileutil`、`iterutil`、`listutil`、`md5util`、`textstyle`
+  即使仓内无任何引用也保留——别再提议删除。
 
 ## 许可证
 

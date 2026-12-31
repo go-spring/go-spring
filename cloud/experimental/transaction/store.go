@@ -19,7 +19,6 @@ package transaction
 import (
 	"context"
 	"errors"
-	"maps"
 	"sync"
 	"time"
 )
@@ -137,20 +136,18 @@ type MemoryStore struct {
 	logs map[logKey]Log
 }
 
-// Save implements [Store]. It stores a copy so later mutations of log by the
-// caller do not alias stored state.
+// Save implements [Store].
 func (m *MemoryStore) Save(_ context.Context, log Log) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.logs == nil {
 		m.logs = make(map[logKey]Log)
 	}
-	m.logs[logKey{mode: log.Mode, id: log.ID}] = cloneLog(log)
+	m.logs[logKey{mode: log.Mode, id: log.ID}] = log
 	return nil
 }
 
-// Load implements [Store]. It returns a copy, so the caller cannot mutate stored
-// state through the returned log.
+// Load implements [Store].
 func (m *MemoryStore) Load(_ context.Context, mode Mode, id string) (Log, error) {
 	m.mu.RLock()
 	log, ok := m.logs[logKey{mode: mode, id: id}]
@@ -158,7 +155,7 @@ func (m *MemoryStore) Load(_ context.Context, mode Mode, id string) (Log, error)
 	if !ok {
 		return Log{}, ErrLogNotFound
 	}
-	return cloneLog(log), nil
+	return log, nil
 }
 
 // Delete implements [Store].
@@ -169,29 +166,15 @@ func (m *MemoryStore) Delete(_ context.Context, mode Mode, id string) error {
 	return nil
 }
 
-// List implements [Store], returning copies of every log in mode.
+// List implements [Store].
 func (m *MemoryStore) List(_ context.Context, mode Mode) ([]Log, error) {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 	var out []Log
 	for key, log := range m.logs {
 		if key.mode == mode {
-			out = append(out, cloneLog(log))
+			out = append(out, log)
 		}
 	}
 	return out, nil
-}
-
-// cloneLog deep-copies the slice/map fields so stored and returned logs do not
-// share backing arrays with the caller.
-func cloneLog(log Log) Log {
-	if log.Done != nil {
-		log.Done = append([]string(nil), log.Done...)
-	}
-	if log.Results != nil {
-		results := make(map[string]any, len(log.Results))
-		maps.Copy(results, log.Results)
-		log.Results = results
-	}
-	return log
 }

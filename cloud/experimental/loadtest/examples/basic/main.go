@@ -40,11 +40,6 @@ import (
 )
 
 func main() {
-	// Unset env vars that leak from the developer shell so runs are reproducible
-	// and consistent with sibling examples.
-	_ = os.Unsetenv("_")
-	_ = os.Unsetenv("TERM")
-	_ = os.Unsetenv("TERM_SESSION_ID")
 	if err := run(); err != nil {
 		fmt.Println("FAIL:", err)
 		os.Exit(1)
@@ -116,7 +111,6 @@ func healthyRun(svr *httptest.Server, client *http.Client) error {
 	res := loadtest.New().
 		Driver(loadtest.Ramp(200, 1000, 3*time.Second, 200)).
 		Duration(3*time.Second).
-		CaptureGC(true).
 		Assert("qps-floor", loadtest.AssertMinQPS(150)).
 		Assert("p99-ceiling", loadtest.AssertP99Below(500*time.Millisecond)).
 		Assert("zero-errors", loadtest.AssertErrorRateBelow(0.02)).

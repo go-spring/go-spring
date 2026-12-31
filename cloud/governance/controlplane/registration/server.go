@@ -33,8 +33,9 @@ import (
 // spring.discovery.<name>.backend=<impl> entry; [Server] collects them all and
 // drives them in lockstep — registered everywhere once the app is ready,
 // deregistered everywhere as shutdown begins, weight changes broadcast to all.
-// A backend missing from one center would split consumers' views, so any
-// registration failure fails startup.
+// A backend missing from one center would split consumers' views, so a
+// registration failure shuts the application down with an error (non-zero exit)
+// rather than letting it serve while only half published.
 //
 // It is a global / infrastructure-archetype component: it opens no port. Its
 // bean is a [gs.Server], so registration plugs into the server lifecycle — the

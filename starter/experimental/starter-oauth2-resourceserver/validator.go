@@ -44,14 +44,8 @@ type Validator struct {
 // resolved through discovery. Remote keys themselves are loaded lazily on the
 // first validation (see jwksCache).
 func newValidator(c Config) (*Validator, error) {
-	src, err := c.source()
-	if err != nil {
-		return nil, err
-	}
-	methods, err := validMethods(c, src)
-	if err != nil {
-		return nil, err
-	}
+	src, _ := c.source()
+	methods := acceptedMethods(c, src)
 
 	v := &Validator{cfg: c}
 
@@ -86,6 +80,7 @@ func newValidator(c Config) (*Validator, error) {
 
 	opts := []jwt.ParserOption{
 		jwt.WithValidMethods(methods),
+		jwt.WithExpirationRequired(),
 		jwt.WithLeeway(c.Leeway),
 	}
 	if iss := c.issuer(); iss != "" {
@@ -95,27 +90,34 @@ func newValidator(c Config) (*Validator, error) {
 	return v, nil
 }
 
+// allowedMethods returns the signing algorithms the key source permits.
+// HMAC algorithms are never allowed for an asymmetric source, which blocks the
+// classic "sign with the public key as an HMAC secret" algorithm-confusion
+// attack.
+func allowedMethods(src keySource) []string {
+	if src == sourceHMAC {
+		return []string{"HS256", "HS384", "HS512"}
+	}
+	return []string{"RS256", "RS384", "RS512", "ES256", "ES384", "ES512", "PS256", "PS384", "PS512"}
+}
+
+// acceptedMethods returns the algorithms a validated Config accepts: the pinned
+// Algorithm alone, or the source's full compatible set.
+func acceptedMethods(c Config, src keySource) []string {
+	if c.Algorithm != "" {
+		return []string{strings.ToUpper(c.Algorithm)}
+	}
+	return allowedMethods(src)
+}
+
 // validMethods returns the signing algorithms accepted for the key source. When
 // Algorithm is pinned it must be compatible with the source; otherwise the full
-// compatible set is allowed. HMAC algorithms are never allowed for an asymmetric
-// source, which blocks the classic "sign with the public key as an HMAC secret"
-// algorithm-confusion attack.
+// compatible set is allowed.
 func validMethods(c Config, src keySource) ([]string, error) {
-	asymmetric := []string{"RS256", "RS384", "RS512", "ES256", "ES384", "ES512", "PS256", "PS384", "PS512"}
-	hmac := []string{"HS256", "HS384", "HS512"}
-
-	allowed := asymmetric
-	if src == sourceHMAC {
-		allowed = hmac
+	if c.Algorithm != "" && !slices.Contains(allowedMethods(src), strings.ToUpper(c.Algorithm)) {
+		return nil, errutil.Explain(nil, "oauth2-resourceserver: algorithm %q is not compatible with the configured key source", c.Algorithm)
 	}
-	if c.Algorithm == "" {
-		return allowed, nil
-	}
-	alg := strings.ToUpper(c.Algorithm)
-	if slices.Contains(allowed, alg) {
-		return []string{alg}, nil
-	}
-	return nil, errutil.Explain(nil, "oauth2-resourceserver: algorithm %q is not compatible with the configured key source", c.Algorithm)
+	return acceptedMethods(c, src), nil
 }
 
 // parsePEMPublicKey loads the PEM public key from the inline value or the file,

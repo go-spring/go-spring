@@ -54,11 +54,11 @@ type PoolConfig[C any] struct {
 	CloseConn func(C) error
 
 	// MaxActive is the concurrent-connection ceiling PER ENDPOINT. 0 adopts
-	// the default (8).
+	// the default (10), matching [Settings.MaxActive].
 	MaxActive int
 
 	// MaxIdle is the idle-connection ceiling per endpoint. 0 adopts the
-	// default (2).
+	// default (5), matching [Settings.MaxIdle].
 	MaxIdle int
 
 	// IdleTimeout is how long an idle connection survives before a sweep
@@ -89,10 +89,12 @@ type PoolConfig[C any] struct {
 	MaxLifetime time.Duration
 }
 
-// Pool-level defaults.
+// Pool-level defaults. MaxActive and MaxIdle must match the [Settings] tags so
+// a directly built PoolConfig and a starter-bound Settings share one family
+// default.
 const (
-	defaultMaxActive     = 8
-	defaultMaxIdle       = 2
+	defaultMaxActive     = 10
+	defaultMaxIdle       = 5
 	defaultIdleTimeout   = 5 * time.Minute
 	defaultValidateAfter = time.Second
 )
@@ -186,7 +188,7 @@ func NewPool[C any](cfg PoolConfig[C]) (*Pool[C], error) {
 }
 
 // ConnRef is one acquired connection. The holder returns it with
-// [ConnRef.Release] (park it for reuse) or discards it with [ConnRef.Close].
+// [ConnRef.Release] (park it for reuse) or discards it with [ConnRef.Discard].
 // Both are idempotent; the first call wins.
 type ConnRef[C any] struct {
 	pool   *Pool[C]
@@ -439,7 +441,7 @@ func (p *Pool[C]) park(ep *endpointPool[C], ic idleConn[C], now time.Time) bool 
 }
 
 // Raw returns the acquired connection itself. The holder runs its protocol on
-// it and then returns the ref with [ConnRef.Release] or [ConnRef.Close].
+// it and then returns the ref with [ConnRef.Release] or [ConnRef.Discard].
 func (r *ConnRef[C]) Raw() C { return r.conn }
 
 // Release returns the connection to the pool: parked for reuse when the
@@ -454,16 +456,18 @@ func (r *ConnRef[C]) Release() {
 		return
 	}
 	// Not parked (stack full, pool closed, or over age): discard it HERE. A
-	// call to r.Close would no-op — done is already set — leaking both the
+	// call to r.Discard would no-op — done is already set — leaking both the
 	// connection and its slot.
 	_ = r.pool.closeConn(r.conn)
 	r.pool.releaseSlot(r.ep, r.addr)
 }
 
-// Close discards the connection outright: the holder knows the connection is
-// bad (a protocol error, a broken stream), so parking it would hand the next
-// acquirer a dead connection. Idempotent.
-func (r *ConnRef[C]) Close() {
+// Discard throws the connection away: the holder knows the connection is bad
+// (a protocol error, a broken stream), so parking it would hand the next
+// acquirer a dead connection. Named Discard rather than Close so it cannot be
+// confused with database/sql's Conn.Close (return to the pool) or [Pool.Close]
+// (shut the pool down). Idempotent.
+func (r *ConnRef[C]) Discard() {
 	if r == nil || r.done {
 		return
 	}

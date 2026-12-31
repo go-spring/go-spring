@@ -23,6 +23,7 @@ import (
 
 	"go-spring.org/cloud/security"
 	gormcore "go-spring.org/starter-gorm"
+	"go-spring.org/stdlib/errutil"
 )
 
 // Config holds the configuration parameters for a ClickHouse connection. The
@@ -79,4 +80,13 @@ func (c Config) DSN() string {
 
 	s := sb.String()
 	return s[:len(s)-1]
+}
+
+// Validate is the conf.Validator hook: an entry needs a fixed addr or a
+// service-name to resolve through discovery.
+func (c Config) Validate() error {
+	if c.Addr == "" && c.ServiceName == "" {
+		return errutil.Explain(nil, "gorm clickhouse: one of addr or service-name must be set")
+	}
+	return nil
 }

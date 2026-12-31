@@ -362,6 +362,25 @@ collection point answers a real need — legitimate.
   change the default (`OnMissingBean`-style). The key is for selection only,
   never a bucket of shared values. The mechanics are in `starter/DESIGN.md`
   §2.2 (2026-12-16).
+- **DI is an ecosystem-layer decision, not a component one (2026-12-31).** A
+  single component or library — a `cloud` capability, a `stdlib` helper, any
+  reusable piece — is designed without dependency injection: it takes its
+  collaborators through explicit constructor parameters, fields or setters, and
+  can be built, run and tested without the container. Which bean fills a
+  collaborator, which default bean steps aside, and which lifecycle contract a
+  component joins are decisions of the ecosystem layer, made in the starters
+  and in the `starter.go` of a package that owns a default bean. Both layers may
+  live in one package, but the component files do not carry bean registration
+  and do not assume their collaborators arrive by injection. Consequences: a
+  component used both standalone and inside the container defaults to
+  go-spring's implementation in its standalone constructor or fallback and
+  exposes a field or setter so the container can pass the process bean; whether
+  a dependency can be nil is decided by production assembly, so the component
+  adds no nil check for a value the assembly always supplies (see the guard
+  order in `CODING_GUIDELINES.md` §4). Why: a library that assumes DI can only
+  be used inside the container, and a component that builds its own default
+  instead of taking the process bean silently drifts from the application's
+  convention.
 
 ### 6.2 The onion, applied
 
@@ -656,6 +675,15 @@ the mechanism detail lives in the owning module's doc.
   admin-ui activation semantic = configuring `addr` activates it.
 - The "governance is call-path-independent" extension: the admission authority covers the
   unified "transparent protection per request" posture.
+- **Deployment traits are read from the environment, not the property layer.**
+  A switch that describes the deployment environment — mesh mode
+  (`GS_MESH_MODE` in `cloud/mesh`), sidecar detection — stays out of application
+  configuration: the same artifact is deployed in and out of the mesh and the
+  operator sets it, so it is not a config key. Application configuration —
+  anything an author tunes in a config file — goes through `value` / `conf`
+  binding. A deployment trait is read directly from the process environment
+  (`os.Getenv` / `os.Environ`) at its one consumer, with a comment saying why
+  it is not a property (2026-12-31).
 
 ### 6.12 Design maxims
 

@@ -255,9 +255,8 @@ func TestLoginConstructionFailFast(t *testing.T) {
 	_, err = newLoginHandler(RegistrationConfig{LoginPath: "/login", RedirectURI: "https://app/cb"}, cl, mgr)
 	assert.Error(t, err).Matches("no userinfo endpoint")
 
-	// No callback path to serve.
-	cl = newTestClient(t, as, RegistrationConfig{ClientID: "x"})
-	_, err = newLoginHandler(RegistrationConfig{LoginPath: "/login", RedirectURI: "https://app"}, cl, mgr)
+	// No callback path to serve: rejected at binding.
+	err = (RegistrationConfig{LoginPath: "/login", RedirectURI: "https://app"}).Validate()
 	assert.Error(t, err).Matches("redirect-uri with a path")
 
 }

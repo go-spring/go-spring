@@ -115,16 +115,16 @@ func TestComponentPanics(t *testing.T) {
 		expr string
 		fn   func()
 	}{
-		{"empty name", "component name can't be empty", func() {
+		{"empty name", "component name cannot be empty", func() {
 			starter.Component("")
 		}},
-		{"empty kind", "kind can't be empty", func() {
+		{"empty kind", "kind cannot be empty", func() {
 			starter.Component("x", starter.Kind(""))
 		}},
 		{"kind twice", "kind declared twice", func() {
 			starter.Component("x", starter.Kind("a"), starter.Kind("b"))
 		}},
-		{"empty claim prefix", "claim prefix can't be empty", func() {
+		{"empty claim prefix", "claim prefix cannot be empty", func() {
 			starter.Component("x", starter.Claims("", "redis"))
 		}},
 		{"nil schema", "schema is nil", func() {

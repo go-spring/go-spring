@@ -161,7 +161,7 @@ type Client struct {
 	// registration, built around this client as its sink.
 	Commands
 
-	exec         chain.Executor     // the executor every command runs under; nil runs bare (tests)
+	exec         chain.Executor     // the executor every command runs under
 	system       string             // the system word on the executor and each operation's db.system
 	serviceLabel string             // the service key exec scopes limiter/breaker state by
 	prop         traffic.Propagator // the process traffic convention, read when an operation is built
@@ -292,10 +292,8 @@ func (c *Client) Close() error {
 			r.Release()
 		}
 		err := c.terminal.Close()
-		if c.exec != nil {
-			if e := c.exec.Close(); err == nil {
-				err = e
-			}
+		if e := c.exec.Close(); err == nil {
+			err = e
 		}
 		c.closeErr = err
 	})

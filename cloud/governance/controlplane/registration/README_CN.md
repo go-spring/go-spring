@@ -26,8 +26,8 @@ type Registry interface {
 }
 ```
 
-`Server` 收集容器中**全部**后端贡献的 `Registry`,统一驱动:任一中心注册失败即
-启动失败(消费方视图分裂比启动失败更糟);反注册对每个中心幂等;`UpdateWeight`
+`Server` 收集容器中**全部**后端贡献的 `Registry`,统一驱动:任一中心注册失败会让
+应用在就绪后报错退出(消费方视图分裂比进程失败更糟);反注册对每个中心幂等;`UpdateWeight`
 让实例在摘流时仍保持可发现。`discoveryServer` 是唯一 `gs.Server` bean,仅在
 `${spring.registration.service-name}` 有值时激活——有值即"发布本进程",无值即纯消费端。
 

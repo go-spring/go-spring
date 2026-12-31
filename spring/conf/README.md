@@ -28,7 +28,9 @@ value:"${key:=default}"
 Where:
 
 - `${key}` - references the configuration key
-- `:=default` - optional default value if the key is not found
+- `:=default` - optional default value if the key is not found; a key that
+  exists with an empty value is not missing — it binds as the type's zero value
+  (`""`, `0`, `false`) and does not fall back to the default
 
 Features:
 

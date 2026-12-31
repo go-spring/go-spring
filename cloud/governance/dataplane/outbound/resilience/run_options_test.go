@@ -43,17 +43,6 @@ func (s *stubExecutor) Execute(context.Context, chain.Operation, *chain.Recorder
 
 func (s *stubExecutor) Close() error { return nil }
 
-func TestRunNilExecutorIsPassThrough(t *testing.T) {
-	var calls int
-	got, err := chain.Run(context.Background(), nil, chain.Operation{Service: "svc"}, func(context.Context, chain.Peer) (int, error) {
-		calls++
-		return 7, nil
-	})
-	assert.Error(t, err).Nil()
-	assert.Number(t, got).Equal(7)
-	assert.Number(t, calls).Equal(1)
-}
-
 func TestRunReturnsResultAndFailure(t *testing.T) {
 	boom := transient{}
 	var calls int

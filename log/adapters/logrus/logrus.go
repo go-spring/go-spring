@@ -51,7 +51,7 @@ func Level(fn func(logrus.Level) log.Level) Option {
 // one log config governs both sources.
 func Hook(tag *log.Tag, opts ...Option) logrus.Hook {
 	if tag == nil {
-		panic("logrusadapter: tag can't be nil")
+		panic("logrusadapter: tag cannot be nil")
 	}
 	h := &hook{tag: tag, level: DefaultLevel}
 	for _, opt := range opts {

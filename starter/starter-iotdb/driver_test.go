@@ -46,19 +46,19 @@ func TestNewClientsRequireRuntime(t *testing.T) {
 	}
 }
 
-func TestDefaultDriverRejectsInvalidConfig(t *testing.T) {
+func TestConfigValidateRejectsInvalidConfig(t *testing.T) {
 	c := validConfig()
 	c.Host = ""
-	if _, err := (DefaultDriver{}).CreateClient(context.Background(), "x", c, nil); err == nil {
-		t.Fatal("DefaultDriver.CreateClient accepted a config with no address")
+	if err := c.Validate(); err == nil {
+		t.Fatal("Config.Validate accepted a config with no address")
 	}
 }
 
-func TestDefaultDriverRejectsUnknownModel(t *testing.T) {
+func TestConfigValidateRejectsUnknownModel(t *testing.T) {
 	c := validConfig()
 	c.Model = "graph"
-	if _, err := (DefaultDriver{}).CreateClient(context.Background(), "x", c, nil); err == nil {
-		t.Fatal("DefaultDriver.CreateClient accepted an unknown model")
+	if err := c.Validate(); err == nil {
+		t.Fatal("Config.Validate accepted an unknown model")
 	}
 }
 

@@ -76,7 +76,7 @@ func init() {
 func registerEnforcer(r gs.BeanProvider, name string, c Config) {
 	b := r.Provide(func(ctx context.Context, a persist.Adapter, w persist.Watcher) (*Enforcer, error) {
 		return newEnforcer(ctx, c, a, w)
-	}, gs.IndexArg(0, gs.ContextArg()), gs.IndexArg(1, adapterArg(c)), gs.IndexArg(2, watcherArg(c)))
+	}, gs.ContextArg(), adapterArg(c), watcherArg(c))
 	b.Name(name).Destroy(destroyEnforcer)
 }
 

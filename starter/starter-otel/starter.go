@@ -87,7 +87,7 @@ func init() {
 	// installs go-spring's default convention there; this hook swaps in the
 	// container's bean before serving. Exported as a gs.Rooter so gs
 	// instantiates it even though nothing autowires it.
-	gs.Provide(newLoadTestHook, gs.IndexArg(0, gs.TagArg("?"))).
+	gs.Provide(newLoadTestHook, gs.TagArg("?")).
 		Name("otel.load-test-hook").
 		As[gs.Rooter]()
 }
@@ -231,9 +231,9 @@ func setupMetrics(ctx context.Context, r gs.BeanProvider, cfg metric.MetricsConf
 		r.Provide(&endpoint.Endpoint{Pattern: cfg.Path, Handler: ps.Handler}).Name("otel.metrics-endpoint")
 		if cfg.Port > 0 {
 			r.Provide(newScrapeServer,
-				gs.IndexArg(0, gs.ValueArg(cfg.Port)),
-				gs.IndexArg(1, gs.ValueArg(cfg.Path)),
-				gs.IndexArg(2, gs.ValueArg(ps.Handler)),
+				gs.ValueArg(cfg.Port),
+				gs.ValueArg(cfg.Path),
+				gs.ValueArg(ps.Handler),
 			).Name("otel.metrics-scrape").As[gs.Server]()
 		}
 	}

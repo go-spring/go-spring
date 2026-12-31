@@ -24,8 +24,8 @@
 // ping, ping-timeout, health), so an entry keeps its keys when it switches to
 // backend=rocketmq; the two sides never share a bean. The library has no
 // client-wide object, so nothing is dialed here: [Prepare] only logs the
-// construction and checks that access-key and secret-key are set together,
-// and each direction turns the keys into producer or consumer options itself.
+// construction, and each direction turns the keys into producer or consumer
+// options itself.
 // [Probe] and [Ping] are the opt-in startup probe and the runtime health round
 // trip, both a bounded TCP dial over the name-server list. [System],
 // [AccessTag] and [ServiceLabel] fix the identity every operation declares.
@@ -33,7 +33,11 @@
 // the direction beans live in producer and consumer.
 package common
 
-import "time"
+import (
+	"time"
+
+	"go-spring.org/stdlib/errutil"
+)
 
 // ConnConfig is the connection-level half shared, by property name, by the
 // outbound (publisher) and inbound (consumer) sides. The two sides never share
@@ -92,4 +96,14 @@ type ConnConfig struct {
 	// of the aggregated health report, e.g. when the broker's downtime must not
 	// pull the pod out of rotation.
 	Health bool `value:"${health:=true}"`
+}
+
+// Validate is the conf.Validator hook: access-key and secret-key must be set
+// together, since either half alone enables no credential and fails far from
+// the configuration that caused it.
+func (c ConnConfig) Validate() error {
+	if (c.AccessKey == "") != (c.SecretKey == "") {
+		return errutil.Explain(nil, "rocketmq: access-key and secret-key must be set together")
+	}
+	return nil
 }

@@ -156,7 +156,7 @@ func TestRateLimit(t *testing.T) {
 }
 
 func TestRateLimitQueueing(t *testing.T) {
-	// rate-limit-max-wait turns an over-limit call into a bounded wait: a
+	// max-wait turns an over-limit call into a bounded wait: a
 	// 1/s bucket with burst 1 admits call 1 immediately, and call 2 — which
 	// maxWait=0 would reject — instead waits for the next token and succeeds.
 	e := newBuiltin(t, ratelimit.Policy{Limiter: ratelimit.TokenBucketAlgorithm, RateLimit: 20, Burst: 1, MaxWait: 200 * time.Millisecond})

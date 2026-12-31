@@ -81,11 +81,11 @@ func NewOTelObserver() (*otelObserver, error) {
 	}
 	// One callback per adapter, not one per guard: a second creation-time
 	// callback on the same instrument descriptor would be dropped.
-	if reg, err := m.RegisterCallback(o.collect, usage, queued); err != nil {
-		instrument.ReportInstrumentError("resilience.server.bulkhead.usage_ratio", err)
-	} else {
-		o.reg = reg
+	reg, err := m.RegisterCallback(o.collect, usage, queued)
+	if err != nil {
+		return nil, errutil.Explain(err, "admission: register resilience.server.bulkhead callback")
 	}
+	o.reg = reg
 	return o, nil
 }
 

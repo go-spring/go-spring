@@ -50,21 +50,9 @@ import (
 // ClientParam translates s into the SDK's parameter block: the addresses become
 // ServerConfigs, every other setting a ClientOption. It touches no network.
 //
-// This is also the boundary for a DIRECTLY built Settings: an empty address
-// list or an unknown log level is rejected here. The binding path already
-// rejects both (see [Settings]), so this guards literal callers only.
-//
-// A zero-valued optional knob maps to nothing, keeping the SDK default.
+// The servers and log-level rules are enforced at binding by [Settings]. A
+// zero-valued optional knob maps to nothing, keeping the SDK default.
 func ClientParam(s Settings) (vo.NacosClientParam, error) {
-	if len(s.Servers) == 0 {
-		return vo.NacosClientParam{}, errutil.Explain(nil, "nacos: server is required (host:port, comma-separated for a cluster)")
-	}
-	switch s.LogLevel {
-	case "", "debug", "info", "warn", "error":
-	default:
-		return vo.NacosClientParam{}, errutil.Explain(nil, "nacos: invalid log-level %q (want debug|info|warn|error)", s.LogLevel)
-	}
-
 	// Server-level options apply to every address alike.
 	serverOpts := make([]constant.ServerOption, 0, 3)
 	if s.Scheme != "" {

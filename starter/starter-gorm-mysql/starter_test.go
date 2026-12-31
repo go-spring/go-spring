@@ -80,6 +80,15 @@ func TestDSN(t *testing.T) {
 		}
 	})
 
+	t.Run("db name escaped", func(t *testing.T) {
+		c := Config{User: "u", Password: "p", Addr: "127.0.0.1:3306", DB: "a/b%c"}
+		got := c.DSN()
+		want := "u:p@tcp(127.0.0.1:3306)/a%2Fb%25c"
+		if got != want {
+			t.Fatalf("got %q want %q", got, want)
+		}
+	})
+
 	t.Run("explicit network", func(t *testing.T) {
 		c := Config{User: "u", Password: "p", Network: "unix", Addr: "/tmp/mysql.sock", DB: "test"}
 		if got := c.DSN(); !strings.HasPrefix(got, "u:p@unix(/tmp/mysql.sock)/test") {
@@ -106,9 +115,9 @@ func TestDSN(t *testing.T) {
 }
 
 func TestBuildValidation(t *testing.T) {
-	// Neither addr nor service-name: must be rejected before anything registers.
-	if _, err := build(context.Background(), Config{User: "u", Password: "p", DB: "test"}, nil); err == nil {
-		t.Fatal("build must require addr or service-name")
+	// Neither addr nor service-name: rejected at binding before anything registers.
+	if err := (Config{User: "u", Password: "p", DB: "test"}).Validate(); err == nil {
+		t.Fatal("Validate must require addr or service-name")
 	}
 
 	// A broken TLS config must fail the build, not leak into a bad DSN.

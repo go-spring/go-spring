@@ -45,8 +45,7 @@ XML/注解 DSL。持久化后端(Redis / 数据库)由 starter 单独贡献
   `ErrNoWriter`)。
 - **context 取消 = 干净停止,不是失败。** `ctx.Err() != nil` 时 step 记为
   `StatusStopped` 而非 `StatusFailed`,主动关机能重启且监控不会误报。
-- **repository 实现必须并发安全**,并且必须返回足够深的拷贝,防止调用方通
-  过返回指针改到内部状态(见 `cloneJob` / `cloneStep`)。
+- **repository 实现必须并发安全**。
 
 ## 4. 取舍与被否决方案
 

@@ -212,7 +212,7 @@ slow-threshold / service-name/scheme/discovery — are in
 | `user` | string | — | DSN user part. **Required** (no expr validation; empty user yields `":pass@..."` and a driver auth error). | Auth failure on the first query (or the startup probe with `ping=true`). |
 | `password` | string | — | DSN password part. **Required**, no URL-escaping applied (go-sql-driver requires percent-encoding of `:` `/` etc. — escape it yourself). | Auth failure; a password with special chars breaks parsing unless escaped. |
 | `db` | string | — | Database name. **Required.** | `No database selected` on first query (ping passes — ping doesn't touch the db). |
-| `addr` | string | — | `host:port` inside `tcp(...)`. Required **unless** `service-name` is set. ⚠ In discovery mode `addr` is dead — the seed endpoint resolved from discovery replaces it. | Empty with no `service-name` → build error `one of addr or service-name must be set`. |
+| `addr` | string | — | `host:port` inside `tcp(...)`. Required **unless** `service-name` is set. ⚠ In discovery mode `addr` is dead — the seed endpoint resolved from discovery replaces it. | Empty with no `service-name` → binding validation error `one of addr or service-name must be set`. |
 | `net` | string | "" | DSN network word; empty renders as `tcp`. ⚠ In discovery mode forced to `tcp` — the seed DSN is rebuilt per endpoint. Only meaningful value other than tcp is `unix` (addr = socket path). | Setting `net=udp` etc. → driver dial error. |
 | `timeout` | duration | 0 | DSN `timeout=` (dial + auth bound), `time.Duration.String()` format. | 0 = driver default (OS-dependent); too low → intermittent dial failures. |
 | `read-timeout` / `write-timeout` | duration | 0 | DSN `readTimeout=` / `writeTimeout=`. | readTimeout < slowest legitimate query → `invalid connection` mid-read. |
@@ -279,7 +279,7 @@ Remove `parseTime=true`, run a model with a `time.Time` field → every scan of 
 
 | Symptom | Likely cause | Fix |
 |---------|--------------|-----|
-| Build error `one of addr or service-name must be set` | Neither key configured | Set `addr` or `service-name`. |
+| Binding validation error `one of addr or service-name must be set` | Neither key configured | Set `addr` or `service-name`. |
 | Startup fails `gorm ping:` | Wrong addr/credentials, or DB down within `ping-timeout` | Fix config or raise `ping-timeout`; this is the fail-fast ping, not a runtime failure. |
 | `unsupported Scan ... []uint8 ... time.Time` | `parse-time` default false | Set `parseTime=true` (+ `loc` if needed). |
 | Discovery client dials the config `addr`, not the discovery backend's endpoints | `service-name` unset — plain-addr path | Set `service-name` (set `discovery` to the discovery bean name, i.e. the instance name under `spring.discovery`). |

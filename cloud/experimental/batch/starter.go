@@ -114,8 +114,6 @@ type Server struct {
 
 	// wg tracks in-flight startup launches so Stop can drain them.
 	wg sync.WaitGroup
-	// cancel cancels every in-flight launch on Stop.
-	cancel context.CancelFunc
 }
 
 // Run blocks until the application shuts down, having launched any run-on-
@@ -123,12 +121,6 @@ type Server struct {
 // perform wiring — the Launcher's Init already validated everything at boot, so
 // Run has nothing left to fail on.
 func (s *Server) Run(ctx context.Context, sig gs.ReadySignal) error {
-	// The cancel handle is stored before the ready wait: Stop reads it, and the
-	// kernel may call Stop as soon as readiness has been reported, so a write
-	// after the wait would race that read.
-	runCtx, cancel := context.WithCancel(ctx)
-	s.cancel = cancel
-
 	<-sig.TriggerAndWait()
 
 	// Fire startup launches ("Cloud Task" jobs) in the background so a
@@ -146,13 +138,13 @@ func (s *Server) Run(ctx context.Context, sig gs.ReadySignal) error {
 		s.wg.Add(1)
 		go func() {
 			defer s.wg.Done()
-			log.Info(runCtx, starterTag, "batch: launching job on startup", log.String("job", jobName))
-			je, err := s.Launcher.Launch(runCtx, jobName, params)
+			log.Info(ctx, starterTag, "batch: launching job on startup", log.String("job", jobName))
+			je, err := s.Launcher.Launch(ctx, jobName, params)
 			if err != nil {
-				log.Error(runCtx, starterTag, err, "batch: job failed", log.String("job", jobName))
+				log.Error(ctx, starterTag, err, "batch: job failed", log.String("job", jobName))
 				return
 			}
-			log.Info(runCtx, starterTag, "batch: job finished",
+			log.Info(ctx, starterTag, "batch: job finished",
 				log.String("job", jobName),
 				log.String("status", je.Status.String()))
 		}()
@@ -165,16 +157,14 @@ func (s *Server) Run(ctx context.Context, sig gs.ReadySignal) error {
 	return nil
 }
 
-// Stop cancels in-flight startup launches and waits for them to finish,
-// bounded by the configured drain timeout. It is called during graceful
-// shutdown with the framework's shutdown context. On-demand launches triggered
-// through the shared Launcher after Run has returned are not tracked here -
-// their lifetime is owned by their caller (e.g. the scheduler, which drains its
-// own goroutines).
+// Stop waits for in-flight startup launches to finish, bounded by the
+// configured drain timeout. The kernel has cancelled the Run context before
+// calling Stop, so the launches are already being cancelled; Stop gives them
+// the drain window to return. It is called during graceful shutdown with the
+// framework's shutdown context. On-demand launches triggered through the shared
+// Launcher after Run has returned are not tracked here - their lifetime is
+// owned by their caller (e.g. the scheduler, which drains its own goroutines).
 func (s *Server) Stop(ctx context.Context) error {
-	if s.cancel != nil {
-		s.cancel()
-	}
 	timeout := s.Config.DrainTimeout
 	done := make(chan struct{})
 	go func() {

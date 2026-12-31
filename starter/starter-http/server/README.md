@@ -124,8 +124,9 @@ service label this server is addressed as, for examples/basic/ `http-server::909
 
 One request produces:
 
-- a server span named `<METHOD> <path>`, carrying `http.request.method`, `url.path` and, on
-  exit, `http.response.status_code` plus `status`;
+- a server span named `<METHOD> <route>` — the matched `ServeMux` pattern when the middleware
+  runs inside a mux route, else the concrete URL path — carrying `http.request.method`,
+  `url.path` and, on exit, `http.response.status_code` plus `status`;
 - `http.server.request.duration` (Float64Histogram, seconds) and
   `http.server.active_requests` (Int64UpDownCounter), labelled `http.request.method`,
   `http.response.status_code` and `status`;

@@ -144,6 +144,7 @@ func TestValidate_HMAC(t *testing.T) {
 	}{
 		{"wrong-secret", func(c jwt.MapClaims) {}}, // re-signed with another secret below
 		{"expired", func(c jwt.MapClaims) { c["exp"] = now.Add(-time.Hour).Unix() }},
+		{"missing-exp", func(c jwt.MapClaims) { delete(c, "exp") }},
 		{"not-yet-valid", func(c jwt.MapClaims) { c["nbf"] = now.Add(time.Hour).Unix() }},
 		{"issuer-mismatch", func(c jwt.MapClaims) { c["iss"] = "https://evil.example.com" }},
 		{"audience-mismatch", func(c jwt.MapClaims) { c["aud"] = "other-api" }},
@@ -216,7 +217,7 @@ func TestAlgConfusion(t *testing.T) {
 	_, err = v.Validate(ctx, forged)
 	assert.Error(t, err).NotNil()
 
-	_, err = newValidator(Config{PublicKey: pemBytes, Algorithm: "hs256"})
+	err = (Config{PublicKey: pemBytes, Algorithm: "hs256"}).Validate()
 	assert.Error(t, err).Matches("not compatible")
 }
 
@@ -467,15 +468,18 @@ func TestRFC8414Discovery(t *testing.T) {
 	assert.Error(t, err).Nil()
 }
 
+func TestConfigValidate(t *testing.T) {
+	assert.Error(t, (Config{}).Validate()).Matches("no verification key source")
+	assert.Error(t, (Config{Secret: "s", JWKSetURI: "http://x"}).Validate()).Matches("multiple verification key sources")
+	assert.Error(t, (Config{Secret: "s", Algorithm: "RS256"}).Validate()).Matches("not compatible")
+	assert.Error(t, (Config{PublicKey: "pem", Algorithm: "hs256"}).Validate()).Matches("not compatible")
+	assert.Error(t, (Config{Secret: "s", Algorithm: "HS256"}).Validate()).Nil()
+	assert.Error(t, (Config{JWKSetURI: "http://x"}).Validate()).Nil()
+}
+
 func TestNewValidatorErrors(t *testing.T) {
-	_, err := newValidator(Config{})
-	assert.Error(t, err).Matches("no verification key source")
-
-	_, err = newValidator(Config{PublicKey: "not a pem"})
+	_, err := newValidator(Config{PublicKey: "not a pem"})
 	assert.Error(t, err).Matches("neither a valid RSA nor ECDSA PEM")
-
-	_, err = newValidator(Config{Secret: "s", Algorithm: "RS256"})
-	assert.Error(t, err).Matches("not compatible")
 }
 
 func TestClaimStrings(t *testing.T) {

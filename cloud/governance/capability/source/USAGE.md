@@ -380,9 +380,9 @@ Its knobs are:
 
 | Key | Type | Notes |
 |-----|------|-------|
-| `rate-limit` / `burst` / `rate-limit-max-wait` | float / int / duration | ops/sec cap; burst defaults to a small multiple of rate-limit when unset; max-wait queues over-limit requests up to that long instead of rejecting (0 = reject immediately). |
+| `rate-limit` / `burst` / `max-wait` | float / int / duration | ops/sec cap; burst defaults to a small multiple of rate-limit when unset; max-wait queues over-limit requests up to that long instead of rejecting (0 = reject immediately). |
 | `algorithm` / `window` | enum / duration | counting scheme (`token-bucket` when empty, or `sliding-window`) and its rolling interval. |
-| `rate-limit-warm-up-duration` / `warm-up-cold-factor` | duration / int | cold-start ramp-in; 0 disables it. |
+| `warm-up` / `cold-factor` | duration / int | cold-start ramp-in; 0 disables it. |
 | `max-concurrent` / `bulkhead-queue-duration` | int / duration | concurrency cap (the bulkhead) and how long a request finding it full may wait for a slot; 0 concurrency disables the stage, 0 queue refuses immediately. |
 | `timeout` | duration | the handling budget the adapter applies to the handler's context. |
 
@@ -395,7 +395,7 @@ unchanged and still configured under `spring.governance.client.*`.
 
 | Key | Type | Group | Notes |
 |-----|------|-------|-------|
-| `rate-limit` / `burst` / `rate-limit-max-wait` | float / int / duration | ratelimit | ops/sec cap; burst defaults to a small multiple of rate-limit when unset; max-wait queues over-limit calls up to that long instead of rejecting (0 = reject immediately). |
+| `rate-limit` / `burst` / `max-wait` | float / int / duration | ratelimit | ops/sec cap; burst defaults to a small multiple of rate-limit when unset; max-wait queues over-limit calls up to that long instead of rejecting (0 = reject immediately). |
 | `breaker-disabled` | bool | breaker | keep the breaker knobs but switch protection off (an explicit kill switch). Disabled knobs are ignored, not validated. |
 | `error-threshold` / `open-duration` | int / duration | breaker | consecutive/error-count trip count and cool-down. `error-threshold` defaults to 5; `open-duration` defaults to 5s. |
 | `breaker-strategy` | enum | breaker | `consecutive` (default when unset) \| `error-rate` \| `slow-call` \| `error-count`. Required when error-rate/slow-call knobs are set, or when only general knobs are set. |

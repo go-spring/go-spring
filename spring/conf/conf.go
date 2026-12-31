@@ -102,7 +102,8 @@ func Load(ctx context.Context, source string, storage ...flatten.Storage) (*flat
 
 // Bind maps property values from storage into the target object.
 // The target must be a pointer to a struct or a reflect.Value.
-// An optional tag specifies the root property key using ${key} syntax.
+// An optional tag specifies the root property key using ${key} syntax; pass
+// at most one (a second tag is an error, not silently ignored).
 // Supports default values: ${key:=default}.
 // If no tag is provided, uses ${ROOT} (binds from the root).
 // Supports binding to structs, maps, slices, and primitive types.
@@ -113,6 +114,9 @@ func Load(ctx context.Context, source string, storage ...flatten.Storage) (*flat
 // to tell which key actually matched, and hard to debug when one doesn't.
 // Write the key exactly as it appears in the properties source.
 func Bind(p flatten.Storage, i any, tag ...string) error {
+	if len(tag) > 1 {
+		return errutil.Explain(nil, "conf: bind accepts at most one tag, got %d", len(tag))
+	}
 
 	s := "${ROOT}"
 	if len(tag) > 0 {

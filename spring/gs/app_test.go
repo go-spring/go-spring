@@ -79,14 +79,10 @@ func (p *closeRecorderProvider) Close() {
 }
 
 // TestRunTestClosesConfigProviders proves the shutdown path reaches the config
-// providers: a provider registered in init() is closed when the application
-// stops, so its watchers and listeners do not outlive the app (which matters
-// when a process runs several instances, e.g. sequential gs.RunTest runs).
-//
-// Two closes are expected, not one: the graceful shutdown path closes the
-// providers while the container is still alive, and the deferred safety net
-// (which covers a failed start) closes them again. Closing twice must stay
-// harmless — that is part of the Provider contract.
+// providers: a provider registered in init() is closed once when the
+// application stops, so its watchers and listeners do not outlive the app
+// (which matters when a process runs several instances, e.g. sequential
+// gs.RunTest runs).
 func TestRunTestClosesConfigProviders(t *testing.T) {
 	p := &closeRecorderProvider{}
 	conf.RegisterProvider("close-recorder", p)
@@ -98,7 +94,7 @@ func TestRunTestClosesConfigProviders(t *testing.T) {
 		assert.That(t, s.Name).Equal("app")
 	})
 
-	assert.Number(t, p.closes.Load()).Equal(2)
+	assert.Number(t, p.closes.Load()).Equal(1)
 }
 
 type App1Service struct {
@@ -151,6 +147,9 @@ var errFailingRunner = errors.New("failing runner")
 func TestStopperFlushedOnStartFailure(t *testing.T) {
 	resetStoppersForTest()
 
+	p := &closeRecorderProvider{}
+	conf.RegisterProvider("close-recorder-start-failure", p)
+
 	var ran atomic.Bool
 	RegisterStopper("test-start-failure", func(context.Context) error {
 		ran.Store(true)
@@ -180,6 +179,7 @@ func TestStopperFlushedOnStartFailure(t *testing.T) {
 	if code != 1 {
 		t.Fatalf("Run exited with status %d on Start failure, want 1", code)
 	}
+	assert.Number(t, p.closes.Load()).Equal(1)
 }
 
 // failingAfterReadyServer is a gs.Server that reports readiness, then fails

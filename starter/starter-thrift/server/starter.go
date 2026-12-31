@@ -110,10 +110,10 @@ func init() {
 	// collide across them.
 	gs.Module(gs.OnProperty("spring.thrift"), func(ctx context.Context, provider gs.BeanProvider, storage flatten.Storage) error {
 		return conf.BindEach(storage, "${spring.thrift}", func(name string, config Config) error {
-			provider.Provide(newServer, gs.IndexArg(0, gs.ContextArg()),
-				gs.IndexArg(1, gs.ValueArg(name)),
-				gs.IndexArg(2, gs.ValueArg(config)),
-				gs.IndexArg(3, gs.TagArg(name)),
+			provider.Provide(newServer, gs.ContextArg(),
+				gs.ValueArg(name),
+				gs.ValueArg(config),
+				gs.TagArg(name),
 			).Name("thrift." + name)
 			return nil
 		})

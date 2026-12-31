@@ -112,7 +112,8 @@ func TestRecoverThroughGormStore(t *testing.T) {
 
 	_, xid := c.Begin(ctx)
 	assert.Error(t, c.Register(ctx, xid, b)).Nil()
-	assert.Error(t, c.Recover(ctx)).Nil()
+	_, err := c.Recover(ctx)
+	assert.Error(t, err).Nil()
 	assert.That(t, b.rollbacks).Equal(1)
 	entry, err := store.Load(ctx, transaction.ModeAT, xid)
 	assert.Error(t, err).Nil()
@@ -122,7 +123,8 @@ func TestRecoverThroughGormStore(t *testing.T) {
 	assert.Error(t, store.Save(ctx, transaction.Log{
 		ID: "xid-2", Mode: transaction.ModeAT, Status: int(at.StatusCommitting), Done: []string{"db1"},
 	})).Nil()
-	assert.Error(t, c.Recover(ctx)).Nil()
+	_, err = c.Recover(ctx)
+	assert.Error(t, err).Nil()
 	assert.That(t, b.commits).Equal(1)
 	entry, err = store.Load(ctx, transaction.ModeAT, "xid-2")
 	assert.Error(t, err).Nil()

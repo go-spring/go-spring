@@ -50,7 +50,7 @@ func Level(fn func(level int) log.Level) Option {
 // for logr records. Libraries that need them should log through slog instead.
 func Logger(tag *log.Tag, opts ...Option) logr.Logger {
 	if tag == nil {
-		panic("logradapter: tag can't be nil")
+		panic("logradapter: tag cannot be nil")
 	}
 	s := &sink{tag: tag, level: DefaultLevel, callDepth: 1}
 	for _, opt := range opts {

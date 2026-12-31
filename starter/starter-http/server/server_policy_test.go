@@ -72,6 +72,27 @@ func TestServerPolicy_PassThroughRunsHandlerOnce(t *testing.T) {
 	}
 }
 
+func TestOperationActionUsesRoutePattern(t *testing.T) {
+	tests := []struct {
+		name    string
+		pattern string
+		want    string
+	}{
+		{"path pattern", "/users/{id}", "GET /users/{id}"},
+		{"method pattern", "GET /users/{id}", "GET /users/{id}"},
+		{"no pattern", "", "GET /users/42"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodGet, "/users/42", nil)
+			req.Pattern = tt.pattern
+			if got := operation(req, testProp).Action; got != tt.want {
+				t.Fatalf("operation action = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
 // A handler's own 5xx response must survive the filter untouched.
 func TestServerPolicy_Handler5xxSurvives(t *testing.T) {
 	rec, _ := serveServerPolicy(t, func(w http.ResponseWriter, r *http.Request) {

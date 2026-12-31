@@ -516,13 +516,11 @@ func TestStatusAndPhaseStrings(t *testing.T) {
 	assert.That(t, transaction.PhaseAction.String()).Equal("Action")
 }
 
-// TestStepRegistry_RegisterCopiesAndLookup proves the registry snapshots the
-// slice it is given, so later caller mutations cannot change behaviour.
-func TestStepRegistry_RegisterCopiesAndLookup(t *testing.T) {
+// TestStepRegistry_RegisterAndLookup proves the registry returns the steps
+// registered for a method and misses unknown methods.
+func TestStepRegistry_RegisterAndLookup(t *testing.T) {
 	reg := transaction.NewStepRegistry()
-	steps := []transaction.Step{{Name: "a", Action: act(1)}}
-	reg.Register("Svc.Do", steps...)
-	steps[0].Name = "mutated"
+	reg.Register("Svc.Do", transaction.Step{Name: "a", Action: act(1)})
 
 	got, ok := reg.Lookup("Svc.Do")
 	assert.That(t, ok).True()

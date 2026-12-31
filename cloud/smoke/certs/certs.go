@@ -106,12 +106,20 @@ func Write(dir string, opt Options) (Files, error) {
 		ClientCert: filepath.Join(dir, "client.crt"),
 		ClientKey:  filepath.Join(dir, "client.key"),
 	}
+	sKeyPEM, err := pemKey(sKey)
+	if err != nil {
+		return Files{}, err
+	}
+	cKeyPEM, err := pemKey(cKey)
+	if err != nil {
+		return Files{}, err
+	}
 	writes := []write{
 		{files.CA, pemCert(caCert), 0o644},
 		{files.ServerCert, pemCert(sCert), 0o644},
-		{files.ServerKey, pemKey(sKey), 0o600},
+		{files.ServerKey, sKeyPEM, 0o600},
 		{files.ClientCert, pemCert(cCert), 0o644},
-		{files.ClientKey, pemKey(cKey), 0o600},
+		{files.ClientKey, cKeyPEM, 0o600},
 	}
 	if rogueCert != nil {
 		files.RogueCA = filepath.Join(dir, "rogue-ca.crt")
@@ -138,8 +146,12 @@ func newCA(name string) (*ecdsa.PrivateKey, *x509.Certificate, error) {
 	if err != nil {
 		return nil, nil, err
 	}
+	serialNumber, err := serial()
+	if err != nil {
+		return nil, nil, err
+	}
 	tmpl := &x509.Certificate{
-		SerialNumber:          serial(),
+		SerialNumber:          serialNumber,
 		Subject:               pkix.Name{CommonName: name},
 		NotBefore:             time.Now().Add(-time.Hour),
 		NotAfter:              time.Now().Add(10 * 365 * 24 * time.Hour),
@@ -162,8 +174,12 @@ func newLeaf(ca *x509.Certificate, caKey *ecdsa.PrivateKey, name string, ips []n
 	if err != nil {
 		return nil, nil, err
 	}
+	serialNumber, err := serial()
+	if err != nil {
+		return nil, nil, err
+	}
 	tmpl := &x509.Certificate{
-		SerialNumber: serial(),
+		SerialNumber: serialNumber,
 		Subject:      pkix.Name{CommonName: name},
 		NotBefore:    time.Now().Add(-time.Hour),
 		NotAfter:     time.Now().Add(10 * 365 * 24 * time.Hour),
@@ -188,22 +204,22 @@ func create(tmpl, issuer *x509.Certificate, pub any, issuerKey *ecdsa.PrivateKey
 	return x509.ParseCertificate(der)
 }
 
-func serial() *big.Int {
+func serial() (*big.Int, error) {
 	n, err := rand.Int(rand.Reader, new(big.Int).Lsh(big.NewInt(1), 128))
 	if err != nil {
-		panic(fmt.Sprintf("generate serial number: %v", err))
+		return nil, fmt.Errorf("generate serial number: %w", err)
 	}
-	return n
+	return n, nil
 }
 
 func pemCert(cert *x509.Certificate) []byte {
 	return pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: cert.Raw})
 }
 
-func pemKey(key *ecdsa.PrivateKey) []byte {
+func pemKey(key *ecdsa.PrivateKey) ([]byte, error) {
 	der, err := x509.MarshalECPrivateKey(key)
 	if err != nil {
-		panic(fmt.Sprintf("marshal private key: %v", err))
+		return nil, fmt.Errorf("marshal private key: %w", err)
 	}
-	return pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: der})
+	return pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: der}), nil
 }

@@ -168,8 +168,7 @@ type Config struct {
 }
 
 // Validate enforces the cross-field rules the tag expressions cannot express.
-// It is called by conf.Bind, and again at the driver's exported entry for a
-// hand-built Config.
+// It is the conf.Validator hook, so conf.BindEach runs it as the entry binds.
 //
 // The address-source rule: an entry needs at least one source. A service-name
 // entry validates here even with no Hosts because its contact points come from
@@ -181,6 +180,9 @@ type Config struct {
 // for discovery the resolved count is only known at construction and
 // [contactPoints] enforces it.
 func (c Config) Validate() error {
+	if (c.Username == "") != (c.Password == "") {
+		return errutil.Explain(nil, "cassandra username and password must be set together")
+	}
 	if c.ServiceName == "" && len(c.Hosts) == 0 {
 		return errutil.Explain(nil, "cassandra: set hosts, or set service-name to resolve them through discovery")
 	}

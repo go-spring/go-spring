@@ -277,7 +277,7 @@ All zk-side checks work with `zkCli.sh` inside the container (see §1) or any zk
    ensembles (one publication fanned out), and the startup log says `in 2 discovery center(s)`.
 
 Runtime logs carry the tag `_app_discovery_zookeeper`
-(`log.RegisterAppTag("discovery_zookeeper", "")`), tuned via
+(`log.RegisterAppTag("discovery", "zookeeper")`), tuned via
 `logger.<name>.tag=_app_discovery_zookeeper`; the core's `_app_discovery` tag carries the
 shared registration lifecycle lines. Observability: registration and discovery emit OTel metrics through the global providers — a no-op unless `starter-otel` is imported. `register`, `deregister` and `update_weight` each produce a client span plus a `discovery.operation.duration` record labelled `system`/`operation`/`service`/`status`; `discovery.registration.attempts_total` counts attempts by `reason` and `status`; the `discovery.instance.registered` gauge reads 1 while this instance is published and 0 while it is not, so a failed self-heal lands there instead of only in a log line. The discovery half reports every background cache sync to `discovery.sync_total` and keeps `discovery.cache.age_seconds` (seconds since the snapshot was last confirmed fresh), so a dead watch shows a climbing age rather than a silently stale address list. `reason` is `initial` for the first publish and `self_heal` for the background re-registration. A session loss is still logged by the monitor, and now also lands in the metrics above.
 

@@ -269,10 +269,33 @@ func (a *Assertion) NotEqual(expect any, msg ...string) *Assertion {
 	return a
 }
 
+// isComparable reports whether v can be compared with ==, which a nil
+// interface can always be.
+func isComparable(v any) bool {
+	return v == nil || reflect.TypeOf(v).Comparable()
+}
+
+// typeName returns t's string, or "nil" for an untyped nil (no dynamic type).
+func typeName(t reflect.Type) string {
+	if t == nil {
+		return "nil"
+	}
+	return t.String()
+}
+
 // Same asserts that the wrapped value v and expect are the same (using Go ==).
+// Both values must be comparable with ==; an uncomparable type (slice, map,
+// func, ...) fails the assertion instead of panicking.
 // It reports an error if v != expect.
 func (a *Assertion) Same(expect any, msg ...string) *Assertion {
 	a.t.Helper()
+	if !isComparable(a.v) || !isComparable(expect) {
+		str := fmt.Sprintf(`expected values to be same, but they are not comparable with == (use Equal instead)
+  actual: (%T) %s
+expected: (%T) %s`, a.v, ToPrettyString(a.v), expect, ToPrettyString(expect))
+		Fail(a.t, a.fatalOnFailure, str, msg...)
+		return a
+	}
 	if a.v != expect {
 		str := fmt.Sprintf(`expected values to be same, but they are different
   actual: (%T) %s
@@ -283,9 +306,18 @@ expected: (%T) %s`, a.v, ToPrettyString(a.v), expect, ToPrettyString(expect))
 }
 
 // NotSame asserts that the wrapped value v and expect are not the same (using Go !=).
+// Both values must be comparable with ==; an uncomparable type (slice, map,
+// func, ...) fails the assertion instead of panicking.
 // It reports an error if v == expect.
 func (a *Assertion) NotSame(expect any, msg ...string) *Assertion {
 	a.t.Helper()
+	if !isComparable(a.v) || !isComparable(expect) {
+		str := fmt.Sprintf(`expected values to be different, but they are not comparable with == (use NotEqual instead)
+  actual: (%T) %s
+expected: (%T) %s`, a.v, ToPrettyString(a.v), expect, ToPrettyString(expect))
+		Fail(a.t, a.fatalOnFailure, str, msg...)
+		return a
+	}
 	if a.v == expect {
 		str := fmt.Sprintf(`expected values to be different, but they are same
   actual: (%T) %s`, a.v, ToPrettyString(a.v))
@@ -296,46 +328,50 @@ func (a *Assertion) NotSame(expect any, msg ...string) *Assertion {
 
 // TypeOf asserts that the type of the wrapped value v is assignable to the type of expect.
 // It supports pointer to interface types.
+// The wrapped value must not be an untyped nil and expect must carry a type (for
+// example (*T)(nil)); either being nil fails the assertion.
 // It reports an error if the types are not assignable.
 func (a *Assertion) TypeOf(expect any, msg ...string) *Assertion {
 	a.t.Helper()
 
 	e1 := reflect.TypeOf(a.v)
 	e2 := reflect.TypeOf(expect)
+	if e2 == nil {
+		Fail(a.t, a.fatalOnFailure, "expected target type must not be nil (pass a type such as (*T)(nil))", msg...)
+		return a
+	}
 	if e2.Kind() == reflect.Pointer && e2.Elem().Kind() == reflect.Interface {
 		e2 = e2.Elem()
 	}
 
-	if !e1.AssignableTo(e2) {
+	if e1 == nil || !e1.AssignableTo(e2) {
 		str := fmt.Sprintf(`expected type to be assignable to target, but it does not
   actual: %s
-expected: %s`, e1.String(), e2.String())
+expected: %s`, typeName(e1), e2.String())
 		Fail(a.t, a.fatalOnFailure, str, msg...)
 	}
 	return a
 }
 
 // Implements asserts that the type of the wrapped value v implements the interface type of expect.
-// The expect parameter must be an interface or pointer to interface.
+// The expect parameter must be a non-nil pointer to an interface, such as (*io.Reader)(nil).
+// The wrapped value must not be an untyped nil.
 // It reports an error if v does not implement the interface.
 func (a *Assertion) Implements(expect any, msg ...string) *Assertion {
 	a.t.Helper()
 
 	e1 := reflect.TypeOf(a.v)
 	e2 := reflect.TypeOf(expect)
-	if e2.Kind() == reflect.Pointer {
-		if e2.Elem().Kind() == reflect.Interface {
-			e2 = e2.Elem()
-		} else {
-			Fail(a.t, a.fatalOnFailure, "expected target to implement should be interface", msg...)
-			return a
-		}
+	if e2 == nil || e2.Kind() != reflect.Pointer || e2.Elem().Kind() != reflect.Interface {
+		Fail(a.t, a.fatalOnFailure, "expected target to implement should be interface", msg...)
+		return a
 	}
+	e2 = e2.Elem()
 
-	if !e1.Implements(e2) {
+	if e1 == nil || !e1.Implements(e2) {
 		str := fmt.Sprintf(`expected type to implement target interface, but it does not
   actual: %s
-expected: %s`, e1.String(), e2.String())
+expected: %s`, typeName(e1), e2.String())
 		Fail(a.t, a.fatalOnFailure, str, msg...)
 	}
 	return a

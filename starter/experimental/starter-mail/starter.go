@@ -66,9 +66,9 @@ func init() {
 	// default singleton — select one by name (e.g. autowire:"notify").
 	gs.Module(gs.OnProperty("spring.mail"), func(ctx context.Context, r gs.BeanProvider, p flatten.Storage) error {
 		return conf.BindEach(p, "${spring.mail}", func(name string, c Config) error {
-			r.Provide(newMailer, gs.IndexArg(0, gs.ContextArg()),
-				gs.IndexArg(1, gs.ValueArg(name)),
-				gs.IndexArg(2, gs.ValueArg(c)),
+			r.Provide(newMailer, gs.ContextArg(),
+				gs.ValueArg(name),
+				gs.ValueArg(c),
 				// The runtime is the family's sole injection point: it hands
 				// out the resilience/fault/loadbalance authorities.
 			).Name(name).Destroy((*Mailer).Close)

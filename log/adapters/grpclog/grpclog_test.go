@@ -341,5 +341,5 @@ func TestFatalDepthLogsThenExits(t *testing.T) {
 }
 
 func TestRejectsNilTag(t *testing.T) {
-	assert.Panic(t, func() { New(nil) }, "tag can't be nil")
+	assert.Panic(t, func() { New(nil) }, "tag cannot be nil")
 }

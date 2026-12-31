@@ -142,7 +142,7 @@ func TestPoolCloseDiscards(t *testing.T) {
 	assert.That(t, err).Nil()
 
 	// A discarded connection is closed, not parked: the next acquire dials.
-	r1.Close()
+	r1.Discard()
 	assert.Number(t, closed.Load()).Equal(1)
 	r2, err := p.Acquire(context.Background(), "a")
 	assert.That(t, err).Nil()
@@ -377,7 +377,7 @@ func TestPoolReapsEmptyEndpoint(t *testing.T) {
 
 	// Discarding the only connection leaves the endpoint empty: its sub-pool
 	// is forgotten with it.
-	r.Close()
+	r.Discard()
 	assert.Number(t, p.Stats().Endpoints).Equal(0)
 
 	r2, err := p.Acquire(context.Background(), "a")
@@ -433,7 +433,7 @@ func TestPoolConcurrentAcquireChurn(t *testing.T) {
 					t.Error(err)
 					return
 				}
-				r.Close()
+				r.Discard()
 			}
 		}(g)
 	}
@@ -481,7 +481,7 @@ func TestPoolExpiryClosesOutsideLock(t *testing.T) {
 		defer close(done)
 		ra, err := p.Acquire(context.Background(), "a")
 		assert.That(t, err).Nil()
-		ra.Close()
+		ra.Discard()
 	}()
 	<-started // the expired connection's close is in progress, outside the lock
 
@@ -491,7 +491,7 @@ func TestPoolExpiryClosesOutsideLock(t *testing.T) {
 	defer cancel()
 	rb, err := p.Acquire(ctx, "b")
 	assert.That(t, err).Nil()
-	rb.Close()
+	rb.Discard()
 
 	close(release)
 	<-done

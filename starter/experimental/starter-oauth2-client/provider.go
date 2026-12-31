@@ -59,9 +59,6 @@ type Provider struct {
 // governance plane the endpoint executor is read from; nil leaves the
 // endpoints unprotected (a standalone call).
 func newProvider(ctx context.Context, id string, c ProviderConfig, runtime *outbound.Runtime) (*Provider, error) {
-	if err := c.Validate(); err != nil {
-		return nil, errutil.Explain(err, "oauth2-client: provider %q", id)
-	}
 	p := &Provider{
 		id:     id,
 		issuer: c.IssuerURI,

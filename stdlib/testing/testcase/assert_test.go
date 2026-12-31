@@ -645,6 +645,28 @@ expected: (*testcase_test.Person) {Name:"Alice"}`)
 	assert.String(t, m.String()).Equal(`error# Assertion failed: expected values to be same, but they are different
   actual: (*int) nil
 expected: (<nil>) nil`)
+
+	// Uncomparable values fail instead of panicking.
+	m.Reset()
+	assert.That(m, []int{1, 2}).Same([]int{1, 2})
+	assert.String(t, m.String()).Equal(`error# Assertion failed: expected values to be same, but they are not comparable with == (use Equal instead)
+  actual: ([]int) {1, 2}
+expected: ([]int) {1, 2}`)
+
+	// A comparable value compared with an uncomparable one also fails.
+	m.Reset()
+	assert.That(m, "x").Same([]int{1})
+	assert.String(t, m.String()).Equal(`error# Assertion failed: expected values to be same, but they are not comparable with == (use Equal instead)
+  actual: (string) "x"
+expected: ([]int) {1}`)
+
+	// A typed nil of an uncomparable type cannot be compared either.
+	m.Reset()
+	var nilSlice []int
+	assert.That(m, nilSlice).Same(nilSlice)
+	assert.String(t, m.String()).Equal(`error# Assertion failed: expected values to be same, but they are not comparable with == (use Equal instead)
+  actual: ([]int) nil
+expected: ([]int) nil`)
 }
 
 func TestThat_NotSame(t *testing.T) {
@@ -692,6 +714,13 @@ func TestThat_NotSame(t *testing.T) {
 	assert.That(m, nil1).NotSame(nil2)
 	assert.String(t, m.String()).Equal(`error# Assertion failed: expected values to be different, but they are same
   actual: (<nil>) nil`)
+
+	// Uncomparable values fail instead of panicking.
+	m.Reset()
+	assert.That(m, []int{1, 2}).NotSame([]int{1, 2})
+	assert.String(t, m.String()).Equal(`error# Assertion failed: expected values to be different, but they are not comparable with == (use NotEqual instead)
+  actual: ([]int) {1, 2}
+expected: ([]int) {1, 2}`)
 }
 
 func TestThat_TypeOf(t *testing.T) {
@@ -753,6 +782,18 @@ expected: *testcase_test.Person`)
 	var nilVal *int
 	assert.That(m, nilVal).TypeOf((*int)(nil))
 	assert.String(t, m.String()).Equal("")
+
+	// An untyped nil actual has no type to be assignable.
+	m.Reset()
+	assert.That(m, nil).TypeOf((*int)(nil))
+	assert.String(t, m.String()).Equal(`error# Assertion failed: expected type to be assignable to target, but it does not
+  actual: nil
+expected: *int`)
+
+	// A nil expect carries no type.
+	m.Reset()
+	assert.That(m, 1).TypeOf(nil)
+	assert.String(t, m.String()).Equal("error# Assertion failed: expected target type must not be nil (pass a type such as (*T)(nil))")
 }
 
 type Stringer2 interface {
@@ -817,6 +858,22 @@ expected: testcase_test.Stringer`)
 	m.Reset()
 	var buf bytes.Buffer
 	assert.That(m, &buf).Implements((**io.Reader)(nil))
+	assert.String(t, m.String()).Equal("error# Assertion failed: expected target to implement should be interface")
+
+	// An untyped nil actual has no type, so it implements nothing.
+	m.Reset()
+	assert.That(m, nil).Implements((*io.Reader)(nil))
+	assert.String(t, m.String()).Equal(`error# Assertion failed: expected type to implement target interface, but it does not
+  actual: nil
+expected: io.Reader`)
+
+	// A nil or non-interface target is refused without panicking.
+	m.Reset()
+	assert.That(m, new(int)).Implements(nil)
+	assert.String(t, m.String()).Equal("error# Assertion failed: expected target to implement should be interface")
+
+	m.Reset()
+	assert.That(m, new(int)).Implements(0)
 	assert.String(t, m.String()).Equal("error# Assertion failed: expected target to implement should be interface")
 }
 

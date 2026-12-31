@@ -14,6 +14,29 @@
  * limitations under the License.
  */
 
+// Package fault is the direction-neutral MECHANISM of in-process fault
+// injection: the call identity a rule matches ([Target]), the rule core every
+// direction embeds ([RuleCore]), the guardrail state model behind a document
+// push ([Budget]/[Budgets]), the shared injection sequence ([Kernel]) and the
+// runtime record it produces ([Result]).
+//
+// Configuration is NOT shared. Each direction owns its own rule and config types
+// and adds its effect: [go-spring.org/cloud/governance/dataplane/outbound/fault]
+// adds an error kind + class, and
+// [go-spring.org/cloud/governance/dataplane/inbound/fault] adds the response the
+// server returns. A rule therefore cannot express an effect its direction cannot
+// produce.
+//
+// This package depends on nothing of cloud's call vocabulary: traffic
+// classification reaches a rule as one more [Target.Metadata] entry, recorded by
+// the seam that builds the operation, and is matched by the same subset rule as
+// every other targeting dimension.
+//
+// The files split by role: rule.go holds the call identity ([Target]), the
+// shared rule core and its two computations (selection and dose draw),
+// kernel.go the replaceable kernel, the runtime record it produces ([Result])
+// and the guardrail state, and error.go the outcome vocabulary.
+
 package fault
 
 import (
@@ -24,11 +47,68 @@ import (
 	"go-spring.org/stdlib/errutil"
 )
 
-// rule.go is the SHARED rule vocabulary: the targeting axes and dose knobs every
-// fault rule carries, whichever direction it governs. The direction packages
-// embed [RuleCore] in their own rule type and add their effect — an outbound
-// error kind and class, an inbound response status — so a configuration can
-// never express an effect its direction cannot produce.
+// rule.go is the SHARED rule vocabulary: the call identity a rule matches and
+// the targeting axes and dose knobs every fault rule carries, whichever
+// direction it governs. The direction packages embed [RuleCore] in their own
+// rule type and add their effect — an outbound error kind and class, an inbound
+// response status — so a configuration can never express an effect its
+// direction cannot produce.
+
+// Target is one call's identity AS A FAULT RULE SEES IT: what was called, which
+// interface of it, and the caller's own targeting metadata. A rule is matched
+// against these three, so an adapter that can name them can be put on fire —
+// which is what lets the same rule vocabulary serve an outbound client call and
+// an inbound request (see outbound/fault's Manager.WrapClientExecutor and
+// inbound/fault's Server.Fire).
+//
+// It deliberately carries no instance identity: which replica receives a
+// document is decided when the document is DELIVERED, not when a call is matched
+// (see [RuleCore]'s doc for why that axis must not return).
+//
+// It is fault's OWN shape, deliberately not [chain.Operation]: that type is a
+// CLIENT-shaped declaration of a call — it carries the trace/metric/log
+// declarations and the client-edge kind, none of which a fault rule reads — and
+// an inbound request has no meaningful Operation to offer. Passing one was how
+// the server seam silently lost its Action and its Metadata (every inbound rule
+// degraded to a whole-service match); a Target states only what is matched, so
+// a caller cannot omit by accident what a rule needs.
+//
+// It is NOT configuration: nothing here is written by an operator or bound from
+// a {value} tag (that is rule.go's vocabulary). An adapter builds it at call
+// time from what its protocol knows, which is the only side that does.
+type Target struct {
+	// Service is what the call is addressed to — the identity a rule's Service
+	// matches by exact compare, and a governance label the operator writes rules
+	// against: a client names the downstream ("redis:cache", "http:user-svc"), a
+	// server names its own entrance ("gin", "grpc"). Its shape is the starter's to
+	// choose, as it is on [chain.Operation.Service]; it must be non-empty, since
+	// every rule names a service and none can match an empty one.
+	Service string
+
+	// Action is the interface being invoked, in the protocol's own format — the
+	// second filter after Service, and the one that makes INTERFACE-level fault
+	// injection possible: fire one endpoint, one method, instead of a whole
+	// service. Empty means "no interface named", which only a rule that names no
+	// Action matches.
+	//
+	// The format is deliberately not fixed, because "the action" differs by
+	// protocol: an RPC names its method ("/pkg.Svc/Method", trpc's callee method),
+	// an HTTP server names METHOD + path ("GET /users/{id}"), exactly as
+	// [chain.Request.Action] does — the string an interface-precise rule needs.
+	Action string
+
+	// Metadata is the call's key-value targeting set — the third filter, and the
+	// one that separates two calls to the SAME service: a rule's Match must be a
+	// subset of this map (see [RuleCore.MetadataMatch]). It is filled by the seam
+	// that builds the operation — the base constructors record the call's traffic
+	// class under the ordinary key "traffic" — and is matched, never emitted, so
+	// its keys are whatever dimensions the deployment cares about ("tenant",
+	// "region", "canary").
+	//
+	// Nil (the common case) means the call declares nothing, and only rules keyed
+	// on service and action alone can match it.
+	Metadata map[string]string
+}
 
 // RuleCore is the direction-neutral half of a rule: whom it targets and how much
 // it applies. A direction's rule type embeds it and adds the effect; the shared

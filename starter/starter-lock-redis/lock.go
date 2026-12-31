@@ -225,7 +225,7 @@ func (l *redisLocker) renewLoop(h *redisLock, ttl, every time.Duration) {
 				if time.Since(lastRenew) >= ttl {
 					log.Warn(l.ctx, log.TagAppDef,
 						"redis lock lost: renewal failed past ttl",
-						log.String("lock.key", h.key), log.Err(err))
+						log.String("lock_key", h.key), log.Err(err))
 					h.markLost()
 					return
 				}
@@ -239,7 +239,7 @@ func (l *redisLocker) renewLoop(h *redisLock, ttl, every time.Duration) {
 				// the lock. Fire Lost() so the critical section can bail.
 				log.Warn(l.ctx, log.TagAppDef,
 					"redis lock lost: key released or taken over",
-					log.String("lock.key", h.key))
+					log.String("lock_key", h.key))
 				h.markLost()
 				return
 			}

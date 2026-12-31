@@ -72,10 +72,10 @@ func init() {
 			return err
 		}
 		for name, c := range claimed {
-			r.Provide(newClient, gs.IndexArg(0, gs.ContextArg()),
-				gs.IndexArg(1, gs.ValueArg(name)),
-				gs.IndexArg(2, gs.ValueArg(c)),
-				gs.IndexArg(3, gs.TagArg(c.Driver)),
+			r.Provide(newClient, gs.ContextArg(),
+				gs.ValueArg(name),
+				gs.ValueArg(c),
+				gs.TagArg(c.Driver),
 			).Name(name).Destroy((*gormcore.DB).Close)
 
 			// Contribute a health indicator for this instance unless the user
@@ -122,9 +122,6 @@ func newClient(ctx context.Context, name string, c Config, d Driver, runtime *ou
 // discovery+LB, so the configured Addr is used as-is. When c.ServiceName is
 // empty this is a plain Addr dial, unchanged from before.
 func build(ctx context.Context, c Config, runtime *outbound.Runtime) (gormcore.Spec, error) {
-	if c.Addr == "" && c.ServiceName == "" {
-		return gormcore.Spec{}, errutil.Explain(nil, "gorm mysql: one of addr or service-name must be set")
-	}
 
 	// Mesh mode wins over a configured service-name: the sidecar owns
 	// discovery+LB, so the configured Addr is dialed as-is.

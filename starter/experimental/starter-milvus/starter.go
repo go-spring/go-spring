@@ -64,8 +64,8 @@ func init() {
 	// the bean for diagnostics.
 	gs.Module(gs.OnProperty("spring.milvus"), func(ctx context.Context, r gs.BeanProvider, p flatten.Storage) error {
 		return conf.BindEach(p, "${spring.milvus}", func(name string, c Config) error {
-			r.Provide(newClient, gs.IndexArg(0, gs.ContextArg()),
-				gs.IndexArg(1, gs.ValueArg(c)),
+			r.Provide(newClient, gs.ContextArg(),
+				gs.ValueArg(c),
 				// The runtime is the family's sole injection point: it hands
 				// out the resilience/fault/loadbalance authorities.
 			).Name(name).Destroy((*Client).Close)

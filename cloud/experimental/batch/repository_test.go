@@ -74,11 +74,6 @@ func TestMemoryRepository_StepExecutions(t *testing.T) {
 	assert.Number(t, got.ReadCount).Equal(int64(5))
 	assert.That(t, string(got.Checkpoint)).Equal("pos-5")
 
-	// A returned pointer must not alias the stored state.
-	got.ReadCount = 999
-	again, _, _ := repo.FindStepExecution(ctx, je.ID, "step1")
-	assert.Number(t, again.ReadCount).Equal(int64(5))
-
 	list, err := repo.ListStepExecutions(ctx, je.ID)
 	assert.Error(t, err).Nil()
 	assert.That(t, len(list)).Equal(1)

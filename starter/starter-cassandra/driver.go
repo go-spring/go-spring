@@ -84,12 +84,6 @@ type DefaultDriver struct{}
 // starter's lifecycle concern (see newClient in starter.go). runtime is handed
 // straight to [NewClient], so the returned client is complete.
 func (DefaultDriver) CreateClient(ctx context.Context, name string, config Config, runtime *outbound.Runtime) (*Client, error) {
-	// conf.Bind has already validated a bound entry; a hand-built Config
-	// reaches this exported entry without that pass, so the cross-field rules
-	// are checked once here too.
-	if err := config.Validate(); err != nil {
-		return nil, err
-	}
 	hosts, resolve, err := contactPoints(ctx, config, runtime)
 	if err != nil {
 		return nil, err

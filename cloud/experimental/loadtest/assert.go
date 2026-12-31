@@ -31,8 +31,8 @@ import (
 // duration-bounded one), safe for follow-up lookups.
 //
 // Built-in assertions cover the common "held up" checks: [AssertMinQPS],
-// [AssertErrorRateBelow], [AssertP99Below], [AssertGCPauseAvgBelow]. Write your
-// own to assert anything [Result] or runtime exposes — e.g. "breaker opened
+// [AssertErrorRateBelow], [AssertP99Below]. Write your own to assert anything
+// [Result] or runtime exposes — e.g. "breaker opened
 // within N seconds" (Result.Circuit > 0), "the metric registry gained the
 // expected sample count", "no goroutine leak".
 type Assert func(ctx context.Context, r *Result) error
@@ -77,21 +77,6 @@ func AssertP99Below(max time.Duration) Assert {
 		p := r.Percentile(0.99)
 		if p > max {
 			return errutil.Explain(nil, "p99 %s exceeds ceiling %s", p, max)
-		}
-		return nil
-	}
-}
-
-// AssertGCPauseAvgBelow passes when the average per-cycle GC pause over the run
-// is under max. Requires [Runner.CaptureGC] to have been enabled, else NumGC is
-// zero and the assertion passes trivially (no GC data to judge on).
-func AssertGCPauseAvgBelow(max time.Duration) Assert {
-	return func(_ context.Context, r *Result) error {
-		if r.NumGC == 0 {
-			return nil
-		}
-		if r.GCPauseAvg > max {
-			return errutil.Explain(nil, "avg gc pause %s exceeds ceiling %s (over %d cycles)", r.GCPauseAvg, max, r.NumGC)
 		}
 		return nil
 	}

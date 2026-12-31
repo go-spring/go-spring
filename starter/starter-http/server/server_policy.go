@@ -19,6 +19,7 @@ package StarterHTTPServer
 import (
 	"errors"
 	"net/http"
+	"strings"
 
 	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/cloud/governance/dataplane/inbound/admission"
@@ -169,12 +170,20 @@ var accessTag = log.RegisterAppTag("http_server", "access")
 // this package emits nothing itself.
 //
 // What is known up front rides here — the method (bounded, so it labels a
-// metric) and the URL path (drawn from the caller, so it is Detail: span and log
-// only, never a label). What is NOT known up front — the response status code —
-// is recorded by the handler as it answers, through [observability.Response];
-// see the inbound filter below.
+// metric) and the route (the matched [http.Request.Pattern] when the handler
+// ran through a ServeMux, else the concrete URL path). What is NOT known up
+// front — the response status code — is recorded by the handler as it answers,
+// through [observability.Response]; see the inbound filter below.
 func operation(r *http.Request, prop traffic.Propagator) observability.ServerOperation {
-	op := observability.NewServerOperation(r.Context(), prop, r.Method+" "+r.URL.Path)
+	action := r.Method + " " + r.URL.Path
+	if r.Pattern != "" {
+		if strings.HasPrefix(r.Pattern, r.Method+" ") {
+			action = r.Pattern
+		} else {
+			action = r.Method + " " + r.Pattern
+		}
+	}
+	op := observability.NewServerOperation(r.Context(), prop, action)
 	op.Observe = observability.ServerObserve{
 		Metric: observability.ServerMetric{
 			Name: "http.server",

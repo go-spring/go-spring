@@ -75,10 +75,10 @@ func init() {
 	gs.Module(gs.OnProperty("spring.iotdb"), func(ctx context.Context, r gs.BeanProvider, p flatten.Storage) error {
 		p = flatten.WithoutMapKeys(p, "spring.iotdb", []string{"default-driver"})
 		return conf.BindEach(p, "${spring.iotdb}", func(name string, c Config) error {
-			r.Provide(newClient, gs.IndexArg(0, gs.ContextArg()),
-				gs.IndexArg(1, gs.ValueArg(name)),
-				gs.IndexArg(2, gs.ValueArg(c)),
-				gs.IndexArg(3, gs.TagArg(c.Driver)),
+			r.Provide(newClient, gs.ContextArg(),
+				gs.ValueArg(name),
+				gs.ValueArg(c),
+				gs.TagArg(c.Driver),
 			).Name(name).Destroy((*Client).Close)
 
 			// Contribute a health indicator for this instance. Skipped when

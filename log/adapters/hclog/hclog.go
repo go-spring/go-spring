@@ -53,7 +53,7 @@ func Level(fn func(hclog.Level) log.Level) Option {
 // trace_id is not injected.
 func Logger(tag *log.Tag, opts ...Option) hclog.Logger {
 	if tag == nil {
-		panic("hclogadapter: tag can't be nil")
+		panic("hclogadapter: tag cannot be nil")
 	}
 	l := &logger{tag: tag, level: DefaultLevel}
 	for _, opt := range opts {

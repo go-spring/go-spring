@@ -103,20 +103,15 @@ func (s *Server) Run(ctx context.Context, sig gs.ReadySignal) error {
 	return nil
 }
 
-// Stop halts scheduling and drains in-flight runs. It is called during
-// graceful shutdown with the framework's shutdown context; the drain is
-// bounded by whatever that context carries — in production the orchestrator
-// (K8s terminationGracePeriod, systemd TimeoutStopSec) is the real deadline
-// and force-kills the process past it, so no second knob is added here.
+// Stop halts scheduling and drains in-flight runs with the framework's
+// shutdown context, which carries no deadline. The drain therefore waits until
+// the orchestrator (K8s terminationGracePeriod, systemd TimeoutStopSec)
+// force-kills the process; no second knob is added here.
 func (s *Server) Stop(ctx context.Context) error {
 	if s.sched == nil {
 		return nil
 	}
-	if err := s.sched.Stop(ctx); err != nil {
-		log.Warn(ctx, log.TagAppDef, "scheduler drain timed out", log.Err(err))
-		return err
-	}
-	return nil
+	return s.sched.Stop(ctx)
 }
 
 // build turns the registered Job beans into scheduled tasks. Each Job was

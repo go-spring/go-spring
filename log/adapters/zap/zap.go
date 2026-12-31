@@ -51,7 +51,7 @@ func Level(fn func(zapcore.Level) log.Level) Option {
 // config governs both sources.
 func Core(tag *log.Tag, opts ...Option) zapcore.Core {
 	if tag == nil {
-		panic("zapadapter: tag can't be nil")
+		panic("zapadapter: tag cannot be nil")
 	}
 	c := &core{tag: tag, level: DefaultLevel}
 	for _, opt := range opts {

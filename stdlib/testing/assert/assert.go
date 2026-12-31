@@ -17,6 +17,9 @@
 // Package assert provides fluent, type-specific assertion helpers for testing.
 // When an assertion fails, the test will continue running.
 // For assertions that should stop the test on failure, use the `require` package.
+//
+// Assertions are meant to be used fluently at the call site; the assertion
+// types belong to the implementation and are deliberately not a named API.
 package assert
 
 import (

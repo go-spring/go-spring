@@ -207,10 +207,10 @@ func init() {
 		// carries the family prefix so it cannot collide with another family's
 		// entry of the same name.
 		return conf.BindEach(p, "${spring.dubbo.server}", func(name string, c ServerConfig) error {
-			r.Provide(newServer, gs.IndexArg(0, gs.ContextArg()),
-				gs.IndexArg(1, gs.ValueArg(name)),
-				gs.IndexArg(2, gs.ValueArg(c)),
-				gs.IndexArg(3, gs.TagArg(name)),
+			r.Provide(newServer, gs.ContextArg(),
+				gs.ValueArg(name),
+				gs.ValueArg(c),
+				gs.TagArg(name),
 			).Name("dubbo." + name)
 			return nil
 		})

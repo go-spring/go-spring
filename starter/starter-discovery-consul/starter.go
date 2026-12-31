@@ -77,9 +77,9 @@ func init() {
 			if !c.Enabled {
 				continue
 			}
-			r.Provide(newConsulBackend, gs.IndexArg(0, gs.ContextArg()),
-				gs.IndexArg(1, gs.ValueArg(c)),
-				gs.IndexArg(2, gs.ValueArg(name)),
+			r.Provide(newConsulBackend, gs.ContextArg(),
+				gs.ValueArg(c),
+				gs.ValueArg(name),
 			).Name(name).
 				As[discovery.Discovery]().As[discovery.Registry]().As[gs.PreStopper]().
 				Destroy((*consulBackend).Close)
@@ -105,7 +105,7 @@ func init() {
 const obsSystem = "consul"
 
 // starterTag identifies logs emitted by the consul discovery starter.
-var starterTag = log.RegisterAppTag("discovery_consul", "")
+var starterTag = log.RegisterAppTag("discovery", "consul")
 
 // consulBackend is ONE configured discovery center: the
 // ${spring.discovery.<name>} entry made a bean. It owns the single

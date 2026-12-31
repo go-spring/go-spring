@@ -343,6 +343,12 @@ resolves what this section previously recorded as a suspect:
   full replay, so the next boot finishes the job.
 - A failed replay is logged ERROR and its undo logs are kept (nothing is deleted), so
   the situation degrades to the old behavior — visible, with data for manual recovery.
+- **A recorded commit decision wins**: residual undo logs of a transaction whose
+  recorded decision is commit (`StatusCommitting` / `StatusCommitFailed`) are never
+  rolled back by the resource scan — only a commit retry may drop them. When the
+  transaction log itself cannot be read the resource scan is skipped entirely.
+  Verified by `TestATRecovery_SkipsCommittedUndoLogs` and
+  `TestATRecovery_RunnerSkipsScanWhenLogUnreadable`.
 - The Runner never fails startup, and scans each enrolled database independently.
 
 Two limits to know:

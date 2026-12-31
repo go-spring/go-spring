@@ -121,9 +121,9 @@ func init() {
 	// Register the actuator as a gs.Server under a distinct name so it coexists
 	// with the application's main HTTP server (which also exports gs.Server).
 	gs.Provide(NewServer,
-		gs.IndexArg(0, gs.TagArg("${spring.actuator}")),
-		gs.IndexArg(1, gs.TagArg("?")),
-		gs.IndexArg(2, gs.TagArg("?")),
+		gs.TagArg("${spring.actuator}"),
+		gs.TagArg("?"),
+		gs.TagArg("?"),
 	).
 		Name("actuator").
 		Condition(actuatorOn).

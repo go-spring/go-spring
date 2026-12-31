@@ -41,7 +41,7 @@ type Settings struct {
 
 	// Scheme is the URI scheme for the Consul server, "http" or "https".
 	// TLS.Enabled implies "https" unless a non-http scheme is named.
-	Scheme string `value:"${scheme:=http}"`
+	Scheme string `value:"${scheme:=http}" expr:"$ in ['http', 'https']"`
 
 	// Token is the ACL token used for requests, empty for none.
 	Token string `value:"${token:=}"`

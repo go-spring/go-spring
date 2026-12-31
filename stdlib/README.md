@@ -93,9 +93,9 @@ making everyday Go development more convenient and enjoyable.
   (one package, one job), and the standard library genuinely lacks it.
 - A package name points at the standard-library package it wraps
   (`timeutil` → `time`, `randutil` → `crypto/rand`).
-- Zero-reference packages are kept, not deleted: `fileutil`, `iterutil`,
-  `md5util`, and `textstyle` stay even with no in-repo importers — do not
-  propose removing them.
+- Zero-reference packages are kept, not deleted: `bufutil`, `fileutil`, `iterutil`,
+  `listutil`, `md5util`, and `textstyle` stay even with no in-repo importers — do
+  not propose removing them.
 
 ## License
 

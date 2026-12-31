@@ -26,7 +26,6 @@ import (
 	"go-spring.org/cloud/governance/capability/ratelimit"
 	"go-spring.org/cloud/governance/dataplane/outbound/chain"
 	"go-spring.org/cloud/governance/dataplane/outbound/resilience"
-	"go-spring.org/cloud/traffic"
 	"go-spring.org/log"
 	"go-spring.org/stdlib/errutil"
 )
@@ -46,23 +45,18 @@ type SagaCoordinator struct {
 	// production.
 	Store Store
 
-	// Prop is the process traffic convention used to stamp the traffic class on
-	// the operation each step runs under.
-	Prop traffic.Propagator
-
 	// Metrics records the saga's terminal outcome; nil disables the metric.
 	Metrics MetricsObserver
 }
 
 var _ Coordinator = (*SagaCoordinator)(nil)
 
-// NewCoordinator returns a [SagaCoordinator] with the process defaults: the
-// OTel-backed metrics observer and go-spring's standard traffic binding. With
-// no Store it keeps no durable log, which is a valid transparent setup for
-// tests and development.
+// NewCoordinator returns a [SagaCoordinator] with the process default: the
+// OTel-backed metrics observer. With no Store it keeps no durable log, which is
+// a valid transparent setup for tests and development.
 func NewCoordinator() *SagaCoordinator {
 	metrics, _ := NewMetricsOTelObserver()
-	return &SagaCoordinator{Prop: traffic.NewDefaultPropagator(traffic.DefaultBinding()), Metrics: metrics}
+	return &SagaCoordinator{Metrics: metrics}
 }
 
 // completedStep records a step that succeeded, so compensation can replay it in
@@ -214,7 +208,7 @@ func (c *SagaCoordinator) runPhase(ctx context.Context, sagaID string, step Step
 	ctx, end := BeginSagaSpan(ctx, sagaID, step.Name, phase)
 
 	var result any
-	err := runWithPolicy(ctx, c.Prop, step.Retry, step.Name, func(ctx context.Context) error {
+	err := runWithPolicy(ctx, step.Retry, step.Name, func(ctx context.Context) error {
 		var e error
 		result, e = fn(ctx)
 		return e
@@ -295,7 +289,7 @@ func (c *SagaCoordinator) newLog(s Saga, status Status, completed []completedSte
 // reuses [resilience.TimeoutRetry] so Saga step retries and outbound resilience share
 // one knob set instead of duplicating retry logic here; the step's node becomes the
 // executor's policy retry node.
-func runWithPolicy(ctx context.Context, prop traffic.Propagator, p Retry, resource string, fn func(context.Context) error) error {
+func runWithPolicy(ctx context.Context, p Retry, resource string, fn func(context.Context) error) error {
 	if p.IsZero() {
 		return fn(ctx)
 	}
@@ -318,8 +312,7 @@ func runWithPolicy(ctx context.Context, prop traffic.Propagator, p Retry, resour
 	}
 	defer func() { _ = mgr.Close() }()
 	exec := mgr.Wrap(resource, nil, resilience.TimeoutRetry{})
-	op := chain.NewOperation(ctx, prop)
-	op.Service = resource
+	op := chain.Operation{Service: resource}
 	// Declaring a non-zero Retry on the step is the caller's statement that the
 	// step may be repeated, so every business error is retry-eligible unless the
 	// error itself opts out with Retryable() == false.

@@ -27,6 +27,12 @@ import (
 // Options configures how a [Manager] carries the session id in the HTTP cookie
 // and how long an idle session survives. The zero value is not usable; pass it
 // to [NewManager], which fills sensible defaults for any zero field.
+//
+// It is application policy, not store backend config: the session starters
+// deliberately expose no cookie or idle-timeout config keys, because one store
+// may back several Managers (different route prefixes, replicas) and only the
+// application knows its routes. Build the Manager in wiring with these values
+// (or bind an application-owned config struct to them).
 type Options struct {
 	// CookieName is the name of the session cookie. Default "SESSION".
 	CookieName string

@@ -278,5 +278,5 @@ func TestNilContextUsesBackground(t *testing.T) {
 
 // TestRejectsNilTag pins the constructor boundary.
 func TestRejectsNilTag(t *testing.T) {
-	assert.Panic(t, func() { logrusadapter.Hook(nil) }, "tag can't be nil")
+	assert.Panic(t, func() { logrusadapter.Hook(nil) }, "tag cannot be nil")
 }

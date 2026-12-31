@@ -253,7 +253,7 @@ Keys under `spring.gorm.<name>.*`. Common keys (10) and wrapper `observability`:
 
 | Key | Type | Default | Behavior / coupling | Misconfiguration consequence |
 |-----|------|---------|---------------------|------------------------------|
-| `addr` | string | "" | host:port of the **native** protocol (typically 9000 — not the HTTP 8123 port). ⚠ One of `addr`/`service-name` mandatory (build guard). | HTTP port → handshake garbage / connection failure on the first query (or the startup probe with `ping=true`). Both empty → "one of addr or service-name must be set". |
+| `addr` | string | "" | host:port of the **native** protocol (typically 9000 — not the HTTP 8123 port). ⚠ One of `addr`/`service-name` mandatory (binding validation). | HTTP port → handshake garbage / connection failure on the first query (or the startup probe with `ping=true`). Both empty → "one of addr or service-name must be set". |
 | `user` | string | "default" | DSN userinfo / `ch.Auth.Username`. | Wrong user → auth error on the first query (or the startup probe with `ping=true`). |
 | `password` | string | "" | DSN userinfo / `ch.Auth.Password`. | — |
 | `db` | string | "default" | DSN path / `ch.Auth.Database`. | Unknown db → connection failure on the first query (or the startup probe with `ping=true`). |
@@ -343,7 +343,7 @@ by `observability` level.
 
 | Symptom | Likely cause | Fix |
 |------|--------------|------|
-| Startup fails: "one of addr or service-name must be set" | both empty | set one (build guard, starter.go:62-64). |
+| Startup fails: "one of addr or service-name must be set" | both empty | set one (binding validation). |
 | Handshake garbage / immediate query failure | `addr` points at HTTP port 8123, not native 9000 | use the native port. |
 | Connection fails right after enabling TLS (startup probe with `ping=true`, first query otherwise) | server not TLS-enabled on that port | §4.1: use 9440 + tls keys, or disable. |
 | Big analytical queries abort mid-read | `read-timeout` too low | raise or leave 0. |

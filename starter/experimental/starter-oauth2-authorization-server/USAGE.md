@@ -56,7 +56,7 @@ import starter-oauth2-authorization-server
 - **Custom client registry**: provide a bean exporting `ClientRegistry`; the default `ConfigClientRegistry` yields via `OnMissingBean`.
 - **Shared token store (multi-node)**: provide a bean exporting `AuthorizationStore` (Redis/SQL); the default `MemoryStore` yields via `OnMissingBean`.
 - **Resource-owner login**: provide a constructor returning `ResourceOwnerAuthenticator` (wrap `ResourceOwnerAuthenticatorFunc` in a constructor function — passing a function directly to `gs.Provide` is interpreted as a bean constructor).
-- **Custom claims**: provide a constructor returning `TokenCustomizer` (e.g. `TokenCustomizerFunc`) to stamp `aud`, tenant IDs, etc. right before signing.
+- **Custom claims**: provide a constructor returning `TokenCustomizer` (e.g. `TokenCustomizerFunc`) to stamp `aud`, tenant IDs, etc. right before signing. `exp` and `jti` stay server-owned: customizer changes to them are overwritten before signing.
 
 ---
 

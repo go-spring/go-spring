@@ -108,15 +108,17 @@ The [main.go](examples/basic/main.go) file demonstrates the following core Elast
 
 ## Design Notes
 
-* **Fail at boot, not on first use.** A one-shot `Info` probe runs during
-  construction, so a bad address, certificate or credential surfaces at startup;
-  the health indicator and that probe share the same `HealthCheck`.
-* **Exactly one provisioning mode.** The node list comes from `addresses`,
-  `cloud-id` or `service-name` — exactly one; leaving all three empty fails
-  startup, since the probe has nothing to reach.
-* **The v8 client has no `Close`.** Its transport reuses idle `net/http`
-  connections, so the destroy callback is deliberately a no-op — lifecycle
-  symmetry with the other client starters, not an oversight.
+* **Startup probing is opt-in.** Setting `ping=true` runs one `Info` probe during
+  construction and fails startup on a bad address, certificate or credential;
+  the health indicator and that probe share the same `HealthCheck`. The default
+  is off, so a backend that is not up yet does not block startup and
+  connectivity problems surface on first use.
+* **At least one provisioning source.** The node list comes from `addresses`,
+  `cloud-id` or `service-name`; leaving all three empty fails startup.
+  `cloud-id` takes precedence over `addresses` when both are set.
+* **`Close` is real.** `Client.Close` releases the executor, closes idle
+  connections of the client-owned pool, and closes the underlying client; the
+  destroy callback points at it.
 * **A custom `Driver` is selected by name, per instance.** The starter always
   registers its bundled `DefaultDriver`; an empty `driver` key means the single
   `Driver` bean in the container, so once the application registers its own it

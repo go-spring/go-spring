@@ -76,7 +76,7 @@ query(index 长轮询)保鲜,后续 Resolve 读缓存;`Meta["scheme"]` → `Endp
 - `discoveryServer` 来自 [cloud/governance/controlplane/registration](../../cloud/governance/controlplane/registration) 核心(传递依赖),
   `Registries []registration.Registry` 切片收集所有后端的 registry。
 - `UpdateWeight(ctx, w)` 以 `Weights.Passing = w` 逐中心 upsert(0 = 摘流透传;未注册时报错)。
-- 运行期日志带专属 tag `_app_discovery_consul`（`log.RegisterAppTag("discovery_consul", "")`），
+- 运行期日志带专属 tag `_app_discovery_consul`（`log.RegisterAppTag("discovery", "consul")`），
   经 `logger.<name>.tag=_app_discovery_consul` 单独调级（与 discovery-etcd/nacos 一致）。
 - 可观测性：注册与发现经 OTel 全局产出指标——未引入 `starter-otel` 时全部 no-op。`register`、`deregister`、`update_weight` 各有一个 client span 与一条 `discovery.operation.duration`（标签 `system`/`operation`/`service`/`status`）；`discovery.registration.attempts_total` 按 `reason` 与 `status` 计数；`discovery.instance.registered` gauge 在发布中为 1、否则为 0——自愈失败会落在这里，而不只是出现在日志里。发现半边把每次后台缓存同步上报到 `discovery.sync_total`，并维持 `discovery.cache.age_seconds`（距上次确认新鲜的秒数），watch 死掉时表现为持续爬升，而不是静默返回陈旧地址。 `reason` 取 `initial`（初次发布）与 `self_heal`（后台重注册）。
 - 启动探测(`ping=true`):每条目构建时 `Catalog().Services`(5s 超时),`address` 配错启动即失败。

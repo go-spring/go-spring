@@ -181,7 +181,7 @@ peer，并从**该端点自己的** `*sql.DB` 取连接（重试重新选点，�
 
 | Key | 类型 | 默认 | 行为 / 联动 | 配错后果 |
 |-----|------|------|------------|----------|
-| `host` | string | — | DSN `host=`。未设 `service-name` 时**必填**。⚠ 发现模式下是死 key（不会被拨号）但仍参与解析。 | 两者都不设 → build 报 `one of host or service-name must be set`。 |
+| `host` | string | — | DSN `host=`。未设 `service-name` 时**必填**。⚠ 发现模式下是死 key（不会被拨号）但仍参与解析。 | 两者都不设 → 绑定校验报 `one of host or service-name must be set`。 |
 | `port` | string | `5432` | DSN `port=`。⚠ 发现模式：不会被拨号，但必须是合法 TCP 端口（`pgx.ParseConfig` 先跑）。 | 非数字端口即使在发现模式下也让 build 失败。 |
 | `user` | string | — | DSN `user=`。**必填**（无 expr 校验）。 | 首次查询（或 `ping=true` 时启动探测）认证失败。 |
 | `password` | string | — | DSN `password=`。**必填。** 含空白、引号或反斜杠的值会加引号并转义。 | 认证失败（首次查询，或 `ping=true` 时启动探测）。 |
@@ -235,7 +235,7 @@ etcd discovery 后端；注册 `/services/postgres-cluster/<id>` key，值为
 
 | 症状 | 可能原因 | 处置 |
 |------|----------|------|
-| build 报 `one of host or service-name must be set` | 两个 key 都没配 | 设 `host` 或 `service-name`。 |
+| 绑定校验报 `one of host or service-name must be set` | 两个 key 都没配 | 设 `host` 或 `service-name`。 |
 | 发现模式下 build 失败，报端口/DSN 解析错误 | 占位 `port` 不是合法端口（`pgx.ParseConfig` 先于拨号替换运行） | 保留一个合理的 `port=5432`。 |
 | 启动失败 `gorm ping:` | host/凭据错误、服务端未起或 TLS 姿态不匹配 | 修配置；对照服务端检查 `sslmode`；`ping-timeout` 只决定等多久。 |
 | 服务端要求 TLS，连接被拒 | 默认 `sslmode=disable` | 设 `sslmode=require`（或校验模式 + `sslrootcert`）。 |

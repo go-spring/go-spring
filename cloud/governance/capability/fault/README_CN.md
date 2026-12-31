@@ -256,7 +256,7 @@ Traefik、APISIX `vars`）属于流量路由。放火还需要的另一个轴是
 **两个方向，两个 Manager。** `clientfault.Manager` 与 `serverfault.Manager` 是互相独立的职权对象，
 各自持有一份文档与一个内核，所以出站的火与入站的火互不可见、
 互不触发：`Client` 读出站职权对象的内核，`Server` 读入站职权对象的内核。两者共享
-`manager.go` 里的中立内核——规则语义、注入序列、护栏模型——但不共享职权对象与创建 API，
+`rule.go` 里的规则词汇与 `kernel.go` 里的中立内核——规则语义、注入序列、护栏模型——但不共享职权对象与创建 API，
 这是让两侧各自演化自己接缝的前提。两份配置也因此必须拆成两组 key
 （`spring.fault.client.*` / `spring.fault.server.*`），而不是一个块加一个
 per-rule 方向标记——方向是"这场火在哪儿被评估"的属性，而一条规则可能在两侧都成立，

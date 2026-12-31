@@ -59,7 +59,7 @@ func init() {
 		if err := conf.Bind(p, &c, "${spring.luohua:=}"); err != nil {
 			return err
 		}
-		log.Info(ctx, tagAppLuohua, "luohua baseline armed")
+		log.Info(ctx, log.TagAppDef, "luohua baseline armed")
 		return apply(r, c)
 	})
 
@@ -145,11 +145,6 @@ func init() {
 		Name(redigoDriverName).
 		Condition(gs.OnProperty("spring.luohua.redis"), enabled)
 }
-
-// tagAppLuohua is the static log tag luohua stamps on its own startup lines. A
-// company adds its own semantic tags once, here — this is the log-tag
-// vocabulary extension point.
-var tagAppLuohua = log.RegisterAppTag("luohua", "")
 
 // enabled is the master switch, and the one place it is read: the baseline is
 // on unless spring.luohua.enabled is present and is not "true". The keyed bean

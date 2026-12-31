@@ -56,7 +56,7 @@ func Level(fn func(level string) log.Level) Option {
 // records carry no context, so context fields (trace_id) are not injected.
 func Writer(tag *log.Tag, opts ...Option) io.Writer {
 	if tag == nil {
-		panic("zerologadapter: tag can't be nil")
+		panic("zerologadapter: tag cannot be nil")
 	}
 	w := &writer{
 		tag:          tag,

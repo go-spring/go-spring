@@ -74,8 +74,8 @@ func init() {
 	// states it), and several are an ambiguity the application resolves by
 	// providing the Manager itself.
 	gs.Provide(newSessionManager,
-		gs.IndexArg(0, gs.TagArg("${spring.security.oauth2.client.login}")),
-		gs.IndexArg(1, gs.TagArg("?")),
+		gs.TagArg("${spring.security.oauth2.client.login}"),
+		gs.TagArg("?"),
 	).Name("oauth2-client.session-manager").Condition(gs.OnMissingBean[*session.Manager]())
 	// Providers: one *Provider bean per entry under
 	// spring.security.oauth2.client.provider.<id>, named after the entry.
@@ -94,9 +94,9 @@ func init() {
 			// Calls to the provider's endpoints are governed under its own label,
 			// shared by every registration at this provider.
 			r.Provide(newProvider,
-				gs.IndexArg(0, gs.ContextArg()),
-				gs.IndexArg(1, gs.ValueArg(id)),
-				gs.IndexArg(2, gs.ValueArg(c)),
+				gs.ContextArg(),
+				gs.ValueArg(id),
+				gs.ValueArg(c),
 			).Name(id).Destroy((*Provider).close)
 			return nil
 		})
@@ -110,10 +110,10 @@ func init() {
 	gs.Module(gs.OnProperty("spring.security.oauth2.client.registration"), func(ctx context.Context, r gs.BeanProvider, p flatten.Storage) error {
 		return conf.BindEach(p, "${spring.security.oauth2.client.registration}", func(id string, c RegistrationConfig) error {
 			r.Provide(newClient,
-				gs.IndexArg(0, gs.ContextArg()),
-				gs.IndexArg(1, gs.ValueArg(id)),
-				gs.IndexArg(2, gs.ValueArg(c)),
-				gs.IndexArg(3, gs.TagArg(c.Provider)),
+				gs.ContextArg(),
+				gs.ValueArg(id),
+				gs.ValueArg(c),
+				gs.TagArg(c.Provider),
 			).Name(id).Destroy(destroyClient).As[oauth2.TokenSource]()
 
 			// A registration with login-path is also a login provider: a
@@ -122,8 +122,8 @@ func init() {
 			// session Manager (the default above, or the application's own).
 			if c.LoginPath != "" {
 				r.Provide(newLoginHandler,
-					gs.IndexArg(0, gs.ValueArg(c)),
-					gs.IndexArg(1, gs.TagArg(id)),
+					gs.ValueArg(c),
+					gs.TagArg(id),
 				).Name(id)
 			}
 			return nil

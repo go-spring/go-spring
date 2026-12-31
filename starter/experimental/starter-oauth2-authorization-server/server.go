@@ -472,11 +472,9 @@ func (s *AuthServer) handleRevoke(w http.ResponseWriter, r *http.Request) {
 	if claims, err := s.signer.verify(tok); err == nil {
 		if cid, _ := claims["client_id"].(string); cid == client.ID {
 			if jti, _ := claims["jti"].(string); jti != "" {
-				exp := now().Add(s.cfg.AccessTokenTTL)
-				if nd, err := claims.GetExpirationTime(); err == nil && nd != nil {
-					exp = nd.Time
-				}
-				if err := s.store.RevokeAccess(r.Context(), jti, exp); err != nil {
+				// verify requires exp, so the expiry is present.
+				exp, _ := claims.GetExpirationTime()
+				if err := s.store.RevokeAccess(r.Context(), jti, exp.Time); err != nil {
 					tokenError(w, http.StatusInternalServerError, "server_error", "revocation failed")
 					return
 				}
@@ -501,12 +499,13 @@ func (s *AuthServer) issueTokens(
 ) {
 	iat := now()
 	exp := iat.Add(s.cfg.AccessTokenTTL)
+	jti := opaqueToken()
 	claims := jwt.MapClaims{
 		"sub":       subject,
 		"client_id": client.ID,
 		"iat":       iat.Unix(),
 		"exp":       exp.Unix(),
-		"jti":       opaqueToken(),
+		"jti":       jti,
 	}
 	if s.cfg.Issuer != "" {
 		claims["iss"] = s.cfg.Issuer
@@ -531,6 +530,10 @@ func (s *AuthServer) issueTokens(
 			tokenError(w, http.StatusInternalServerError, "server_error", "token customization failed")
 			return
 		}
+		// exp and jti belong to the server: they carry the token lifetime and
+		// the revocation key, so a customizer cannot drop or rewrite them.
+		claims["exp"] = exp.Unix()
+		claims["jti"] = jti
 	}
 
 	access, err := s.signer.sign(claims)

@@ -281,6 +281,14 @@ func HandleStream[Req RequestObject, Resp *Event[T], T any](w http.ResponseWrite
 	done := make(chan struct{})
 	responses := make(chan Resp)
 
+	// Known issue: the error paths below still call ErrorHandler after the
+	// SSE response has started. The status is already committed then, so
+	// JSONErrorHandler cannot change it and appends its JSON body into the
+	// event stream, corrupting the frames (a failed jsonflow.MarshalWrite has
+	// already written "data: "). Errors at this stage also have no observation
+	// hook. Left unchanged for now; the intended fix is to serialize each
+	// frame before writing, terminate the stream on error, cancel the producer,
+	// and report through a separate stream-error hook instead of ErrorHandler.
 	go func() {
 		defer close(done)
 		var res *Event[T]

@@ -202,7 +202,7 @@ gs.Run()
   └─ SIGTERM → DB.Close(): executor → closers → 关闭所有端点池
 ```
 
-为什么有两条路径（源码注释，starter.go:73-76）：URL 风格 DSN 既表达不了自定义
+为什么有两条路径（源码注释）：URL 风格 DSN 既表达不了自定义
 `*tls.Config`，也表达不了 discovery 拨号器 —— 任一出现都强制走 native `ch.OpenDB`
 构造；否则保持原来的 DSN 路径。
 
@@ -247,7 +247,7 @@ key 位于 `spring.gorm.<name>.*`。Common keys（10 个）与 wrapper 级
 
 | Key | 类型 | 默认值 | 行为 / 联动 | 配错后果 |
 |-----|------|--------|------------|---------|
-| `addr` | string | "" | **native** 协议的 host:port（通常 9000 —— 不是 HTTP 的 8123）。⚠ `addr`/`service-name` 二选一强制（build 守卫）。 | 填了 HTTP 端口 → 握手乱码 / 首次查询（或 `ping=true` 时启动探测）失败。两者皆空 → "one of addr or service-name must be set"。 |
+| `addr` | string | "" | **native** 协议的 host:port（通常 9000 —— 不是 HTTP 的 8123）。⚠ `addr`/`service-name` 二选一强制（绑定校验）。 | 填了 HTTP 端口 → 握手乱码 / 首次查询（或 `ping=true` 时启动探测）失败。两者皆空 → "one of addr or service-name must be set"。 |
 | `user` | string | "default" | DSN userinfo / `ch.Auth.Username`。 | 用户错 → 首次查询（或 `ping=true` 时启动探测）认证失败。 |
 | `password` | string | "" | DSN userinfo / `ch.Auth.Password`。 | — |
 | `db` | string | "default" | DSN path / `ch.Auth.Database`。 | 库不存在 → 首次查询（或 `ping=true` 时启动探测）失败。 |
@@ -334,7 +334,7 @@ attempt 级 `db.client.attempt.duration`、`db.client.active_requests`，以及�
 
 | 症状 | 可能原因 | 处置 |
 |------|---------|------|
-| 启动失败："one of addr or service-name must be set" | 两者皆空 | 设置其一（build 守卫，starter.go:62-64）。 |
+| 启动失败："one of addr or service-name must be set" | 两者皆空 | 设置其一（绑定校验）。 |
 | 握手乱码 / 查询立即失败 | `addr` 指向 HTTP 端口 8123 而非 native 9000 | 用 native 端口。 |
 | 开 TLS 后连接失败（`ping=true` 时启动探测，否则首次查询） | 该端口的服务器未开 TLS | §4.1：换 9440 + tls keys，或关闭。 |
 | 大分析查询中途中断 | `read-timeout` 太小 | 调大或保持 0。 |
@@ -349,7 +349,7 @@ attempt 级 `db.client.attempt.duration`、`db.client.active_requests`，以及�
 | 指标 | 数值 |
 |------|------|
 | 方言特有 key | 连接 6 + tls 6 = 12（+10 Common，+1 wrapper） |
-| 必填 | 0 硬性（addr 或 service-name 由 build 守卫） |
+| 必填 | 0 硬性（addr 或 service-name 由 绑定校验） |
 | quickstart 外部依赖 | 1（ClickHouse，docker） |
 | 死绑定 key | 0 |
 | "注意/坑" 条数 | 5 |

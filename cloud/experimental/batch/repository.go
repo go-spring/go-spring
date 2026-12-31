@@ -21,7 +21,6 @@ import (
 	"crypto/sha1"
 	"encoding/hex"
 	"fmt"
-	"maps"
 	"sort"
 	"strings"
 	"sync"
@@ -162,7 +161,7 @@ func (r *memoryRepository) ObtainExecution(_ context.Context, name string, param
 
 	if id, ok := r.byInstance[key]; ok {
 		if je, ok := r.jobs[id]; ok && je.Status != StatusCompleted {
-			return cloneJob(je), true, nil
+			return je, true, nil
 		}
 	}
 
@@ -175,15 +174,15 @@ func (r *memoryRepository) ObtainExecution(_ context.Context, name string, param
 		StartTime: time.Now(),
 	}
 	r.byInstance[key] = je.ID
-	r.jobs[je.ID] = cloneJob(je)
+	r.jobs[je.ID] = je
 	r.steps[je.ID] = map[string]*StepExecution{}
-	return cloneJob(je), false, nil
+	return je, false, nil
 }
 
 func (r *memoryRepository) SaveJobExecution(_ context.Context, je *JobExecution) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.jobs[je.ID] = cloneJob(je)
+	r.jobs[je.ID] = je
 	return nil
 }
 
@@ -195,7 +194,7 @@ func (r *memoryRepository) SaveStepExecution(_ context.Context, se *StepExecutio
 		m = map[string]*StepExecution{}
 		r.steps[se.JobExecutionID] = m
 	}
-	m[se.StepName] = cloneStep(se)
+	m[se.StepName] = se
 	return nil
 }
 
@@ -210,7 +209,7 @@ func (r *memoryRepository) FindStepExecution(_ context.Context, jobExecutionID, 
 	if !ok {
 		return nil, false, nil
 	}
-	return cloneStep(se), true, nil
+	return se, true, nil
 }
 
 func (r *memoryRepository) ListStepExecutions(_ context.Context, jobExecutionID string) ([]*StepExecution, error) {
@@ -219,26 +218,7 @@ func (r *memoryRepository) ListStepExecutions(_ context.Context, jobExecutionID 
 	m := r.steps[jobExecutionID]
 	out := make([]*StepExecution, 0, len(m))
 	for _, se := range m {
-		out = append(out, cloneStep(se))
+		out = append(out, se)
 	}
 	return out, nil
-}
-
-// cloneJob and cloneStep return deep-enough copies so callers cannot mutate the
-// repository's stored state by holding onto a returned pointer.
-func cloneJob(je *JobExecution) *JobExecution {
-	cp := *je
-	if je.Params != nil {
-		cp.Params = make(Params, len(je.Params))
-		maps.Copy(cp.Params, je.Params)
-	}
-	return &cp
-}
-
-func cloneStep(se *StepExecution) *StepExecution {
-	cp := *se
-	if se.Checkpoint != nil {
-		cp.Checkpoint = append(Checkpoint(nil), se.Checkpoint...)
-	}
-	return &cp
 }

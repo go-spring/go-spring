@@ -31,9 +31,9 @@ var (
 
 // Config configures one JWT resource-server entry bound under
 // spring.security.oauth2.resourceserver.jwt.<name>. Exactly one verification
-// key source must be configured; the constructor fails fast when zero or more
-// than one is set, since a resource server that cannot decide how to verify a
-// token is misconfigured.
+// key source must be configured; [Config.Validate] enforces it at binding,
+// since a resource server that cannot decide how to verify a token is
+// misconfigured.
 //
 // Whether a missing bearer token is rejected or passed through is not a
 // property of the validator: it belongs to the middleware the entry is
@@ -101,6 +101,17 @@ type Config struct {
 	// a CA bundle (tls.ca-file) for a private issuer, the expected peer name
 	// (tls.server-name) and an insecure escape hatch. Off by default.
 	TLS security.TLSConfig `value:"${tls}"`
+}
+
+// Validate is the conf.Validator hook: exactly one verification key source
+// must be set, and a pinned Algorithm must be compatible with it.
+func (c Config) Validate() error {
+	src, err := c.source()
+	if err != nil {
+		return err
+	}
+	_, err = validMethods(c, src)
+	return err
 }
 
 // keySource identifies which verification material a Config selects.

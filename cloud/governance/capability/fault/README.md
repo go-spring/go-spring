@@ -336,9 +336,10 @@ is the control plane.
 **Two directions, two Managers.** `clientfault.Manager` and `serverfault.Manager` are
 independent authorities, each holding its own document and published kernel, so
 an outbound fire and an inbound fire never see or trip each other: a `Client`
-reads the outbound authority's kernel, a `Server` the inbound one. The two types share the neutral kernel in `manager.go` — rule
-semantics, injection sequence, guardrail model — but no authority object and no
-creation API, which keeps each side free to evolve its own seam. That is why the two configs
+reads the outbound authority's kernel, a `Server` the inbound one. The two types share the neutral rule vocabulary in `rule.go` and kernel in
+`kernel.go` — rule semantics, injection sequence, guardrail model — but no
+authority object and no creation API, which keeps each side free to evolve its
+own seam. That is why the two configs
 must be separate keys (`spring.fault.client.*` /
 `spring.fault.server.*`) rather than one block with a per-rule
 direction flag — the direction is a property of WHERE the fire is evaluated, and

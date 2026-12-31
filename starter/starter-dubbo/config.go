@@ -17,7 +17,9 @@
 package StarterDubbo
 
 import (
+	"net"
 	"os"
+	"strconv"
 
 	dubbo "dubbo.apache.org/dubbo-go/v3"
 	"github.com/knadh/koanf"
@@ -54,6 +56,27 @@ type GlobalConfig struct {
 type ServerConfig struct {
 	Addr     string `value:"${addr}" expr:"$ != ''"`
 	Protocol string `value:"${protocol}" expr:"$ != ''"`
+}
+
+// Validate is the conf.Validator hook: Addr must be a host:port with a port in
+// 1..65535, so a malformed address fails at binding rather than at server
+// construction.
+func (c ServerConfig) Validate() error {
+	_, _, err := splitServerAddr(c.Addr)
+	return err
+}
+
+// splitServerAddr parses a host:port listen address.
+func splitServerAddr(addr string) (string, int, error) {
+	host, portStr, err := net.SplitHostPort(addr)
+	if err != nil {
+		return "", 0, errutil.Explain(err, "dubbo: addr %q: want host:port", addr)
+	}
+	port, err := strconv.Atoi(portStr)
+	if err != nil || port < 1 || port > 65535 {
+		return "", 0, errutil.Explain(nil, "dubbo: addr %q: port must be 1..65535", addr)
+	}
+	return host, port, nil
 }
 
 // configFile is the parsed native dubbogo.yaml: the koanf tree of the whole

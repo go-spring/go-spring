@@ -77,12 +77,12 @@ func (g Guard) Wrap(next http.Handler) http.Handler {
 }
 
 // bearerMatches reports whether the request carries the expected token in
-// an "Authorization: Bearer <token>" header.
+// an "Authorization: Bearer <token>" header. It parses through
+// [ParseBearerToken] so the Guard accepts the same header forms as the server
+// middleware.
 func bearerMatches(r *http.Request, want string) bool {
-	got := r.Header.Get("Authorization")
-	const prefix = "Bearer "
-	return len(got) > len(prefix) && got[:len(prefix)] == prefix &&
-		constantTimeEqual(got[len(prefix):], want)
+	got := ParseBearerToken(r.Header.Get("Authorization"))
+	return got != "" && constantTimeEqual(got, want)
 }
 
 // constantTimeEqual compares two strings without leaking their length

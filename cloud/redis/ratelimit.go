@@ -98,7 +98,7 @@ var _ ratelimit.Provider = (*RateLimitProvider)(nil)
 // provider (the store rides the governed path), so the provider must be
 // constructible before the client exists: the container hands a
 // gs.Lazy[*Client], filled once wiring completes, and each charge resolves the
-// client then. A nil lazy client is rejected here.
+// client then.
 //
 // The store's traffic rides the client's FULL governed path — timeout,
 // breaker, span, the lot: the store is a real downstream, and its health
@@ -115,11 +115,8 @@ var _ ratelimit.Provider = (*RateLimitProvider)(nil)
 // not offered either: waiting for a token would mean polling Redis, so the
 // store rejects an over-limit unit immediately — keep queueing for the
 // process-local limiter.
-func NewRateLimitProvider(client LazyClient) (*RateLimitProvider, error) {
-	if client == nil {
-		return nil, errutil.Explain(nil, "redis: nil redis rate-limit lazy client")
-	}
-	return &RateLimitProvider{Client: client, Prefix: "ratelimit:"}, nil
+func NewRateLimitProvider(client LazyClient) *RateLimitProvider {
+	return &RateLimitProvider{Client: client, Prefix: "ratelimit:"}
 }
 
 // Algorithms reports the kinds this provider answers: the Redis backend's
@@ -147,11 +144,11 @@ func (f *RateLimitProvider) New(algorithm string, scope string) (ratelimit.Limit
 func (f *RateLimitProvider) Validate(algorithm string, p ratelimit.Policy) error {
 	if p.MaxWait > 0 {
 		return errutil.Explain(nil,
-			"redis: rate-limit cannot queue (rate-limit-max-wait); it rejects an over-limit charge immediately")
+			"redis: rate-limit cannot queue (max-wait); it rejects an over-limit charge immediately")
 	}
 	if p.WarmUp > 0 {
 		return errutil.Explain(nil,
-			"redis: rate-limit does not implement warm-up (rate-limit-warm-up-duration); the script is a plain token bucket")
+			"redis: rate-limit does not implement warm-up (warm-up); the script is a plain token bucket")
 	}
 	return nil
 }

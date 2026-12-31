@@ -20,7 +20,10 @@ import "time"
 
 // Config binds one in-process session store under "spring.session.<name>" with
 // `backend=memory`. The store lives in this process, so there is no address or
-// key space to configure — only how expired sessions are reclaimed.
+// key space to configure — only how expired sessions are reclaimed. Cookie and
+// idle-timeout policy belongs to session.Options and is set by the application
+// where it builds its session.Manager; this starter deliberately exposes no
+// such keys.
 type Config struct {
 	// Backend names this instance's implementation; only backend=memory entries
 	// are claimed by this starter.

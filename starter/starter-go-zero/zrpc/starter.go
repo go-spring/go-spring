@@ -113,9 +113,9 @@ func init() {
 		if err := conf.Bind(p, &c, "${spring.go-zero-zrpc}"); err != nil {
 			return err
 		}
-		r.Provide(newServer, gs.IndexArg(0, gs.ContextArg()),
-			gs.IndexArg(1, gs.ValueArg(c)),
-			gs.IndexArg(2, gs.TagArg("go-zero-zrpc")),
+		r.Provide(newServer, gs.ContextArg(),
+			gs.ValueArg(c),
+			gs.TagArg("go-zero-zrpc"),
 		).Name("go-zero-zrpc")
 		return nil
 	})

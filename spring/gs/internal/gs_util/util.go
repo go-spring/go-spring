@@ -17,52 +17,47 @@
 package gs_util
 
 import (
-	"container/list"
-
 	"go-spring.org/stdlib/errutil"
 )
 
-// GetBeforeItems is a function type that returns the list of items the given
-// current item depends on (those must be processed before the current item).
-type GetBeforeItems func(items *list.List, current any) *list.List
-
-// TopologicalSort returns the items ordered so every dependency appears before
+// TopologicalSort returns items ordered so every dependency appears before
 // the item that depends on it. Independent items keep their input order.
-// Dependencies absent from items are ignored, and a dependency cycle is
-// reported as an error.
-func TopologicalSort(items *list.List, fn GetBeforeItems) (*list.List, error) {
-	inItems := make(map[any]struct{}, items.Len())
-	for e := items.Front(); e != nil; e = e.Next() {
-		inItems[e.Value] = struct{}{}
+// before reports the items item depends on; dependencies absent from items are
+// ignored, and a dependency cycle is reported as an error.
+func TopologicalSort[T comparable](items []T, before func(T) []T) ([]T, error) {
+	inItems := make(map[T]struct{}, len(items))
+	for _, item := range items {
+		inItems[item] = struct{}{}
 	}
-	sorted := list.New()
-	visiting := make(map[any]bool)
-	visited := make(map[any]bool)
-	var visit func(current any) error
-	visit = func(current any) error {
+	sorted := make([]T, 0, len(items))
+	visiting := make(map[T]bool)
+	visited := make(map[T]bool)
+	var visit func(current T) error
+	visit = func(current T) error {
 		if visited[current] {
 			return nil
 		}
 		visiting[current] = true
-		for e := fn(items, current).Front(); e != nil; e = e.Next() {
-			dep := e.Value
-			if visiting[dep] {
-				return errutil.Explain(nil, "dependency cycle detected: %v depends on %v", current, dep)
-			}
-			if _, ok := inItems[dep]; !ok || visited[dep] {
-				continue
-			}
-			if err := visit(dep); err != nil {
-				return err
+		if before != nil {
+			for _, dep := range before(current) {
+				if visiting[dep] {
+					return errutil.Explain(nil, "dependency cycle detected: %v depends on %v", current, dep)
+				}
+				if _, ok := inItems[dep]; !ok || visited[dep] {
+					continue
+				}
+				if err := visit(dep); err != nil {
+					return err
+				}
 			}
 		}
 		visiting[current] = false
 		visited[current] = true
-		sorted.PushBack(current)
+		sorted = append(sorted, current)
 		return nil
 	}
-	for e := items.Front(); e != nil; e = e.Next() {
-		if err := visit(e.Value); err != nil {
+	for _, item := range items {
+		if err := visit(item); err != nil {
 			return nil, err
 		}
 	}

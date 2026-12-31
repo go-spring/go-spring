@@ -205,9 +205,12 @@ func TestProvider_DiscoveryAndOverride(t *testing.T) {
 	assert.String(t, p.Issuer()).Equal("")
 	assert.String(t, p.Endpoint().AuthURL).Equal("https://a")
 
-	// A provider with neither is refused, and so is an issuer with no document.
-	_, err = newProvider(context.Background(), "corp", ProviderConfig{}, nil)
+	// A provider with neither is refused at binding, and so is an issuer with
+	// no document.
+	err = (ProviderConfig{}).Validate()
 	assert.Error(t, err).Matches("one of issuer-uri or token-uri")
+	_, err = newProvider(context.Background(), "corp", ProviderConfig{}, nil)
+	assert.Error(t, err).Matches("no token endpoint")
 	_, err = newProvider(context.Background(), "corp", ProviderConfig{IssuerURI: "https://127.0.0.1:1"}, nil)
 	assert.Error(t, err).Matches("no discovery document")
 

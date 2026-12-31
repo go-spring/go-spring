@@ -178,5 +178,5 @@ func TestSlogHandlerContextFields(t *testing.T) {
 }
 
 func TestSlogHandlerRejectsNilTag(t *testing.T) {
-	assert.Panic(t, func() { SlogHandler(nil) }, "tag can't be nil")
+	assert.Panic(t, func() { SlogHandler(nil) }, "tag cannot be nil")
 }

@@ -64,24 +64,14 @@ type Client struct {
 // ClientParam translates s into the SDK's api.Config: the one place the
 // connection settings become an agent config. It touches no network.
 //
-// This is also the boundary for a DIRECTLY built Settings: an empty address or
-// an unknown scheme is rejected here. The binding path already rejects the
-// former (see [Settings]), so this guards literal callers only. TLS.Enabled
-// implies the https scheme unless a non-http scheme was named, and the TLS
-// material maps only when enabled, so an untouched config behaves exactly as
-// before.
+// The address and scheme rules are enforced at binding by [Settings].
+// TLS.Enabled implies the https scheme unless a non-http scheme was named, and
+// the TLS material maps only when enabled, so an untouched config behaves
+// exactly as before.
 func ClientParam(s Settings) (*api.Config, error) {
-	if s.Address == "" {
-		return nil, errutil.Explain(nil, "consul: address is required (host:port, or scheme://host:port)")
-	}
 	scheme := s.Scheme
 	if scheme == "" {
 		scheme = "http"
-	}
-	switch scheme {
-	case "http", "https":
-	default:
-		return nil, errutil.Explain(nil, "consul: invalid scheme %q (want http|https)", scheme)
 	}
 	if s.TLS.Enabled && scheme == "http" {
 		scheme = "https"

@@ -76,16 +76,12 @@ type Pool struct {
 	observer Observer
 }
 
-// NewPool assembles a pool over a terminal. A nil terminal is a construction
-// error. The stats gauges are registered here, at construction, so a pool is
-// visible before its first submit and a refused registration fails the
-// construction instead of being dropped — in which case the terminal is
-// released, because a pool that was never built owns nothing. A nil observer
-// is the single "off" switch.
+// NewPool assembles a pool over a terminal. The stats gauges are registered
+// here, at construction, so a pool is visible before its first submit and a
+// refused registration fails the construction instead of being dropped — in
+// which case the terminal is released, because a pool that was never built
+// owns nothing. A nil observer is the single "off" switch.
 func NewPool(name string, terminal Terminal, observer Observer) (*Pool, error) {
-	if terminal == nil {
-		return nil, errutil.Explain(nil, "gopool: nil terminal for pool %q", name)
-	}
 	if observer != nil {
 		if err := observer.ObserveStats(name, terminal.Stats); err != nil {
 			terminal.Release()

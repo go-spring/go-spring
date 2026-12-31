@@ -86,9 +86,9 @@ func init() {
 			if !c.Enabled {
 				continue
 			}
-			r.Provide(newZkBackend, gs.IndexArg(0, gs.ContextArg()),
-				gs.IndexArg(1, gs.ValueArg(c)),
-				gs.IndexArg(2, gs.ValueArg(name)),
+			r.Provide(newZkBackend, gs.ContextArg(),
+				gs.ValueArg(c),
+				gs.ValueArg(name),
 			).Name(name).
 				As[discovery.Discovery]().As[discovery.Registry]().As[gs.PreStopper]().
 				Destroy((*zkBackend).Close)
@@ -112,7 +112,7 @@ const obsSystem = "zookeeper"
 
 var (
 	// starterTag identifies logs emitted by the zookeeper discovery starter.
-	starterTag = log.RegisterAppTag("discovery_zookeeper", "")
+	starterTag = log.RegisterAppTag("discovery", "zookeeper")
 )
 
 // zkBackend is ONE configured discovery center: the

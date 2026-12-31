@@ -23,7 +23,7 @@ inert.
   - `ClientRegistry` (default `ConfigClientRegistry` under `OnMissingBean`, replaceable by a DB-backed registry)
   - `AuthorizationStore` (default in-memory `MemoryStore` under `OnMissingBean`, replaceable by Redis / SQL for multi-node deployments)
   - `ResourceOwnerAuthenticator` (nullable-injected; absent disables `/authorize` with 503)
-  - `TokenCustomizer` (nullable-injected; modifies claims right before signing, e.g. `aud` / `tenant`)
+  - `TokenCustomizer` (nullable-injected; modifies claims right before signing, e.g. `aud` / `tenant`; `exp` and `jti` stay server-owned)
 
 ## Quick Start
 

@@ -349,9 +349,9 @@ source starter 自己决定 key 前缀，并把下面的字段绑定在那个前
 
 | Key | 类型 | 说明 |
 |-----|------|------|
-| `rate-limit` / `burst` / `rate-limit-max-wait` | float / int / duration | ops/sec 上限；burst 未设时默认取 rate-limit 的小倍数；max-wait 让超限请求排队等待而非立即拒绝（0 = 立即拒绝）。 |
+| `rate-limit` / `burst` / `max-wait` | float / int / duration | ops/sec 上限；burst 未设时默认取 rate-limit 的小倍数；max-wait 让超限请求排队等待而非立即拒绝（0 = 立即拒绝）。 |
 | `algorithm` / `window` | 枚举 / duration | 计数算法（空 = `token-bucket`，或 `sliding-window`）及其滚动窗口。 |
-| `rate-limit-warm-up-duration` / `warm-up-cold-factor` | duration / int | 冷启动 ramp-in；0 关闭。 |
+| `warm-up` / `cold-factor` | duration / int | 冷启动 ramp-in；0 关闭。 |
 | `max-concurrent` / `bulkhead-queue-duration` | int / duration | 并发上限（bulkhead），以及满时排队等待槽位的最长时间；并发 0 关闭该层，排队 0 表示立即拒绝。 |
 | `timeout` | duration | adapter 施加到 handler context 上的处理预算。 |
 
@@ -363,7 +363,7 @@ source starter 自己决定 key 前缀，并把下面的字段绑定在那个前
 
 | Key | 类型 | 分组 | 说明 |
 |-----|------|------|------|
-| `rate-limit` / `burst` / `rate-limit-max-wait` | float / int / duration | ratelimit | ops/sec 上限；burst 未设时默认取 rate-limit 的小倍数；max-wait 让超限调用排队等待而非立即拒绝（0 = 立即拒绝）。 |
+| `rate-limit` / `burst` / `max-wait` | float / int / duration | ratelimit | ops/sec 上限；burst 未设时默认取 rate-limit 的小倍数；max-wait 让超限调用排队等待而非立即拒绝（0 = 立即拒绝）。 |
 | `breaker-disabled` | bool | breaker | 保留熔断旋钮但显式关闭保护（kill switch）。关闭时旋钮被忽略、不做校验。 |
 | `error-threshold` / `open-duration` | int / duration | breaker | 连续失败/窗口内失败数的跳闸阈值与冷却时长。`error-threshold` 默认 5，`open-duration` 默认 5s。 |
 | `breaker-strategy` | 枚举 | breaker | `consecutive`（未设时默认）\| `error-rate` \| `slow-call` \| `error-count`。设置 error-rate/slow-call 旋钮、或只设置通用旋钮时必须显式选择。 |

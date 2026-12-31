@@ -292,6 +292,21 @@ type GlobalLock interface {
 	Release(ctx context.Context, xid string) error
 }
 
+// RecoverResult reports what [Coordinator.Recover] learned from the transaction
+// log, so a resource-side undo-log scan can tell a committed transaction's
+// residual undo logs from an orphan.
+type RecoverResult struct {
+	// LogRead reports whether the transaction log could be read. When false a
+	// resource-side scan must not infer rollback: an unseen commit decision may
+	// exist. It is true when no Store is configured (there is no log to read).
+	LogRead bool
+
+	// CommitDecided lists the xids whose recorded decision is commit
+	// (StatusCommitting or StatusCommitFailed). Their residual undo logs may
+	// only be dropped by re-running the commit, never rolled back.
+	CommitDecided []string
+}
+
 // Coordinator orchestrates one global AT transaction. The bundled in-process
 // implementation (see [NewCoordinator]) tracks the branches that register during
 // phase one and, in phase two, commits or rolls back each exactly once and
@@ -343,6 +358,8 @@ type Coordinator interface {
 	// persisted rollback (or no decision yet) re-runs the rollback — Seata's
 	// undecided-transaction rule. Branches are resolved by [Branch.ID] from
 	// [Coordinator.Enrolled]; both phases are idempotent. With no Store it is a
-	// no-op.
-	Recover(ctx context.Context) error
+	// no-op. The returned [RecoverResult] tells a resource-side undo-log scan
+	// which residual undo logs belong to a commit decision and must not be rolled
+	// back.
+	Recover(ctx context.Context) (RecoverResult, error)
 }

@@ -78,7 +78,7 @@ func init() {
 	// The listen-port server, wired into graceful drain as a gs.Server. Named
 	// so it coexists with the application's main HTTP server (which also
 	// exports gs.Server) without a duplicate-bean clash.
-	gs.Provide(newGatewayServer, gs.IndexArg(0, gs.ContextArg())).
+	gs.Provide(newGatewayServer, gs.ContextArg()).
 		Name("gateway.server").
 		As[gs.Server]().
 		Condition(gs.OnProperty("spring.gateway.server.addr"))

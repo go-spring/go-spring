@@ -27,7 +27,6 @@ import (
 	"go-spring.org/cloud/governance/capability/ratelimit"
 	"go-spring.org/cloud/governance/dataplane/outbound/chain"
 	"go-spring.org/cloud/governance/dataplane/outbound/resilience"
-	"go-spring.org/cloud/traffic"
 	"go-spring.org/log"
 	"go-spring.org/stdlib/errutil"
 )
@@ -43,10 +42,6 @@ type TccCoordinator struct {
 	// transaction; pass a durable Store in production.
 	Store transaction.Store
 
-	// Prop is the process traffic convention used to stamp the traffic class on
-	// the operation each phase runs under.
-	Prop traffic.Propagator
-
 	// Metrics records the transaction's terminal outcome; nil disables the
 	// metric.
 	Metrics transaction.MetricsObserver
@@ -54,13 +49,12 @@ type TccCoordinator struct {
 
 var _ Coordinator = (*TccCoordinator)(nil)
 
-// NewCoordinator returns a [TccCoordinator] with the process defaults: the
-// OTel-backed metrics observer and go-spring's standard traffic binding. With
-// no Store it uses no durable log, which is a valid transparent setup for
-// tests and development.
+// NewCoordinator returns a [TccCoordinator] with the process default: the
+// OTel-backed metrics observer. With no Store it uses no durable log, which is
+// a valid transparent setup for tests and development.
 func NewCoordinator() *TccCoordinator {
 	metrics, _ := transaction.NewMetricsOTelObserver()
-	return &TccCoordinator{Prop: traffic.NewDefaultPropagator(traffic.DefaultBinding()), Metrics: metrics}
+	return &TccCoordinator{Metrics: metrics}
 }
 
 // triedParticipant records a participant whose Try ran, with the value it
@@ -225,7 +219,7 @@ func (c *TccCoordinator) runPhase(ctx context.Context, txID string, p Participan
 	ctx, end := transaction.BeginTccSpan(ctx, txID, p.Name, phase.TxPhase())
 
 	var result any
-	err := runWithPolicy(ctx, c.Prop, p.Retry, p.Name, func(ctx context.Context) error {
+	err := runWithPolicy(ctx, p.Retry, p.Name, func(ctx context.Context) error {
 		var e error
 		result, e = fn(ctx)
 		return e
@@ -321,7 +315,7 @@ func validate(t Transaction) error {
 // resilience "default" executor (retry, per-attempt timeout, ...) otherwise. It
 // reuses [resilience.TimeoutRetry] so TCC phase retries and outbound resilience share
 // one knob set instead of duplicating retry logic here.
-func runWithPolicy(ctx context.Context, prop traffic.Propagator, p Retry, resource string, fn func(context.Context) error) error {
+func runWithPolicy(ctx context.Context, p Retry, resource string, fn func(context.Context) error) error {
 	if p.IsZero() {
 		return fn(ctx)
 	}
@@ -344,8 +338,7 @@ func runWithPolicy(ctx context.Context, prop traffic.Propagator, p Retry, resour
 	}
 	defer func() { _ = mgr.Close() }()
 	exec := mgr.Wrap(resource, nil, resilience.TimeoutRetry{})
-	op := chain.NewOperation(ctx, prop)
-	op.Service = resource
+	op := chain.Operation{Service: resource}
 	// Declaring a non-zero Retry on the participant is the caller's statement
 	// that the phase may be repeated, so every business error is retry-eligible
 	// unless the error itself opts out with Retryable() == false.

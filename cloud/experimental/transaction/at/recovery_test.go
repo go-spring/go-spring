@@ -68,13 +68,15 @@ func TestRecoverRollsBackUndecided(t *testing.T) {
 	c.Enroll(b)
 
 	// Simulate a crash: no Commit/Rollback runs, only the started log exists.
-	assert.Error(t, c.Recover(context.Background())).Nil()
+	_, err := c.Recover(context.Background())
+	assert.Error(t, err).Nil()
 	assert.That(t, b.rollbacks).Equal(1)
 	assert.That(t, b.commits).Equal(0)
 	assert.That(t, Status(loadLog(t, store, xid).Status)).Equal(StatusRolledBack)
 
 	// The terminal log is skipped by a second scan.
-	assert.Error(t, c.Recover(context.Background())).Nil()
+	_, err = c.Recover(context.Background())
+	assert.Error(t, err).Nil()
 	assert.That(t, b.rollbacks).Equal(1)
 }
 
@@ -90,7 +92,8 @@ func TestRecoverCommitsDecided(t *testing.T) {
 	c := NewCoordinator()
 	c.Store = store
 	c.Enroll(b)
-	assert.Error(t, c.Recover(context.Background())).Nil()
+	_, err := c.Recover(context.Background())
+	assert.Error(t, err).Nil()
 
 	assert.That(t, b.commits).Equal(1)
 	assert.That(t, b.rollbacks).Equal(0)
@@ -109,15 +112,41 @@ func TestRecoverRetriesFailedCommit(t *testing.T) {
 	c := NewCoordinator()
 	c.Store = store
 	c.Enroll(b)
-	assert.Error(t, c.Recover(context.Background())).Matches("commit")
+	res, err := c.Recover(context.Background())
+	assert.Error(t, err).Matches("commit")
 	assert.That(t, b.commits).Equal(1)
-	// The decision is kept so a later scan can retry.
+	// The decision is kept so a later scan can retry, and reported so a
+	// resource-side scan does not roll back the committed transaction's undo
+	// logs.
 	assert.That(t, Status(loadLog(t, store, "xid-1").Status)).Equal(StatusCommitFailed)
+	assert.That(t, res.LogRead).True()
+	assert.That(t, res.CommitDecided).Equal([]string{"xid-1"})
 }
 
 // TestRecoverWithoutStoreIsNoop pins the optional seam: no store, nothing to
 // scan.
 func TestRecoverWithoutStoreIsNoop(t *testing.T) {
 	c := NewCoordinator()
-	assert.Error(t, c.Recover(context.Background())).Nil()
+	res, err := c.Recover(context.Background())
+	assert.Error(t, err).Nil()
+	assert.That(t, res.LogRead).True()
+	assert.That(t, len(res.CommitDecided)).Equal(0)
+}
+
+// failingListStore fails every List, as an unreachable store would.
+type failingListStore struct{ transaction.MemoryStore }
+
+func (s *failingListStore) List(context.Context, transaction.Mode) ([]transaction.Log, error) {
+	return nil, errors.New("store down")
+}
+
+// TestRecoverListFailureReportsUnreadable pins the unreadable-log signal: when
+// the store cannot be listed a commit decision may exist unseen, so LogRead is
+// false and a resource-side scan must not infer rollback.
+func TestRecoverListFailureReportsUnreadable(t *testing.T) {
+	c := NewCoordinator()
+	c.Store = &failingListStore{}
+	res, err := c.Recover(context.Background())
+	assert.Error(t, err).Matches("list transaction logs failed")
+	assert.That(t, res.LogRead).False()
 }

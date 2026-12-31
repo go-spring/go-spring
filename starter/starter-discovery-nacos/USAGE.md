@@ -365,7 +365,7 @@ go run ./provider   # startup aborts: "discovery-nacos: startup probe failed for
 | Negative `weight` silently registers at 1 | write-side normalization clamps only `<0` | Intended guard against misconfiguration; set `0` (or a positive value) instead. |
 | Instance not removed ~15s after crash | instance registered as persistent — not possible via this starter | All registrations are `Ephemeral: true`; check for a foreign writer to the same ip:port. |
 
-Runtime logs carry the tag `_app_discovery_nacos` (`log.RegisterAppTag("discovery_nacos", "")`);
+Runtime logs carry the tag `_app_discovery_nacos` (`log.RegisterAppTag("discovery", "nacos")`);
 tune verbosity via `logger.<name>.tag=_app_discovery_nacos`.
 
 ## 6. Design Health

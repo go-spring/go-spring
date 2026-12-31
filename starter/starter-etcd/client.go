@@ -63,15 +63,9 @@ type Client struct {
 
 // ClientParam translates s into the SDK's clientv3.Config. It touches no
 // network — not even a TLS handshake; the TLS material is only LOADED here.
-//
-// This is also the boundary for a DIRECTLY built Settings: an empty endpoint
-// list is rejected here. The binding path already rejects it (see [Settings]),
-// so this guards literal callers only. A disabled TLS block maps to a nil
-// *tls.Config, keeping the SDK's plaintext default.
+// The endpoints rule is enforced at binding by [Settings]. A disabled TLS
+// block maps to a nil *tls.Config, keeping the SDK's plaintext default.
 func ClientParam(s Settings) (clientv3.Config, error) {
-	if len(s.Endpoints) == 0 {
-		return clientv3.Config{}, errutil.Explain(nil, "etcd: endpoints is required (host:port, comma-separated for a cluster)")
-	}
 	tlsCfg, err := s.TLS.BuildClient()
 	if err != nil {
 		return clientv3.Config{}, errutil.Explain(err, "etcd: build TLS")

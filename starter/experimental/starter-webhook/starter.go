@@ -89,9 +89,9 @@ func init() {
 	// nothing to release at shutdown.
 	gs.Module(gs.OnProperty("spring.webhook"), func(ctx context.Context, r gs.BeanProvider, p flatten.Storage) error {
 		return conf.BindEach(p, "${spring.webhook}", func(name string, c Config) error {
-			r.Provide(newNotifier, gs.IndexArg(0, gs.ContextArg()),
-				gs.IndexArg(1, gs.ValueArg(name)),
-				gs.IndexArg(2, gs.ValueArg(c)),
+			r.Provide(newNotifier, gs.ContextArg(),
+				gs.ValueArg(name),
+				gs.ValueArg(c),
 			).Name(name)
 			return nil
 		})

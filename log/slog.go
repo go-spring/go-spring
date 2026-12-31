@@ -37,7 +37,7 @@ import (
 // the tag's configured logger, so the same log config governs both sources.
 func SlogHandler(tag *Tag, opts ...SlogOption) slog.Handler {
 	if tag == nil {
-		panic("log: SlogHandler tag can't be nil")
+		panic("log: SlogHandler tag cannot be nil")
 	}
 	h := &slogHandler{tag: tag, level: defaultSlogLevel, groupSep: "."}
 	for _, opt := range opts {

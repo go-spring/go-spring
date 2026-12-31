@@ -344,7 +344,6 @@ func (e *callEmitter) target(op chain.Operation) string {
 func (e *callEmitter) callOf(op chain.Operation, attrs []attribute.KeyValue) Call {
 	return Call{
 		System:    e.system,
-		Service:   e.service,
 		Target:    e.target(op),
 		Operation: op.Observe.Metric.Name,
 		Attrs:     attrs,

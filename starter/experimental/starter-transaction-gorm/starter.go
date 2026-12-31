@@ -60,9 +60,9 @@ func init() {
 	// container: spring.transaction.gorm.db-ref names the bean when several
 	// exist, and an empty value falls back to the single *gormcore.DB.
 	gs.Provide(newGormStore,
-		gs.IndexArg(0, gs.ContextArg()),
-		gs.IndexArg(1, gs.TagArg("${spring.transaction.gorm}")),
-		gs.IndexArg(2, gs.TagArg("${spring.transaction.gorm.db-ref:=}")),
+		gs.ContextArg(),
+		gs.TagArg("${spring.transaction.gorm}"),
+		gs.TagArg("${spring.transaction.gorm.db-ref:=}"),
 	).
 		Name("transaction-gorm.store").
 		Condition(enabled).

@@ -346,7 +346,7 @@ go run ./provider   # 启动中止："discovery-nacos: startup probe failed for 
 | 负 `weight` 静默按 1 注册 | 写侧归一仅钳 `<0` | 属配错防护；应设 `0`（或正值）。 |
 | 进程崩溃 ~15s 后实例没被摘 | 实例被注册成 persistent —— 本 starter 不可能 | 本 starter 全部 `Ephemeral: true`；检查是否有外部写入者写同一 ip:port。 |
 
-运行日志携带 tag `_app_discovery_nacos`（`log.RegisterAppTag("discovery_nacos", "")`）；
+运行日志携带 tag `_app_discovery_nacos`（`log.RegisterAppTag("discovery", "nacos")`）；
 经 `logger.<name>.tag=_app_discovery_nacos` 调整级别。
 
 ## 6. 设计体检表

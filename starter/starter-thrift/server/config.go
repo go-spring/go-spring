@@ -35,8 +35,8 @@ import (
 type Config struct {
 	Addr          string             `value:"${addr}" expr:"$ != ''"`
 	ClientTimeout time.Duration      `value:"${client-timeout:=0}"`
-	Protocol      string             `value:"${protocol:=binary}"`
-	Transport     string             `value:"${transport:=none}"`
+	Protocol      string             `value:"${protocol:=binary}" expr:"$ in ['binary', 'compact', 'json', 'header']"`
+	Transport     string             `value:"${transport:=none}" expr:"$ in ['none', 'buffered', 'framed']"`
 	BufferSize    int                `value:"${buffer-size:=4096}"`
 	TLS           security.TLSConfig `value:"${tls}"`
 }

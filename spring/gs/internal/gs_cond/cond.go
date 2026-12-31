@@ -531,11 +531,39 @@ func PropertyValues(ctx context.Context, c gs.Condition, cc gs.ConditionContext)
 	return values
 }
 
-// BeanSelector returns the selector that c looks up when c is an OnBean
-// condition, and whether it is one.
+// BeanSelector returns the selector that c looks up when c is, or wraps, an
+// OnBean condition, and whether one was found. It walks the same wrappers as
+// [PropertyValues] — an OnFuncFor's inner condition and the Not/Or/And/None
+// combinators — so a bean disabled by a wrapped condition gets the same
+// "no bean of type X" diagnosis as one disabled by a bare OnBean.
 func BeanSelector(c gs.Condition) (gs.BeanID, bool) {
-	if x, ok := c.(*onBean); ok {
+	switch x := c.(type) {
+	case *onBean:
 		return x.beanID, true
+	case *onFunc:
+		if x.inner != nil {
+			return BeanSelector(x.inner)
+		}
+	case *onNot:
+		return BeanSelector(x.c)
+	case *onOr:
+		for _, sub := range x.conditions {
+			if id, ok := BeanSelector(sub); ok {
+				return id, true
+			}
+		}
+	case *onAnd:
+		for _, sub := range x.conditions {
+			if id, ok := BeanSelector(sub); ok {
+				return id, true
+			}
+		}
+	case *onNone:
+		for _, sub := range x.conditions {
+			if id, ok := BeanSelector(sub); ok {
+				return id, true
+			}
+		}
 	}
 	return gs.BeanID{}, false
 }

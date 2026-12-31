@@ -50,10 +50,10 @@ type Metrics interface {
 type Call struct {
 	// System is the client's backend name ("redis", "kafka", ...).
 	System string
-	// Service is the per-instance label the emitter was built for.
-	Service string
 	// Target is what the call went TO: the operation's own target when it
-	// declared one, else Service.
+	// declared one, else the label the emitter was built for. It is the
+	// "service" label on every metric signal, matching the span's peer.service
+	// and the access log's service field.
 	Target string
 	// Operation is the operation's metric prefix; "" means the client declared
 	// no per-operation metrics.
@@ -121,7 +121,7 @@ func (o *otelMetrics) Inflight(ctx context.Context, c Call, delta int64) {
 func (o *otelMetrics) Call(ctx context.Context, c Call, status string, errorType chain.ErrorType, d time.Duration) {
 	calls := []attribute.KeyValue{
 		attribute.String("system", c.System),
-		attribute.String("service", c.Service),
+		attribute.String("service", c.Target),
 		attribute.String("status", status),
 	}
 	if errorType != "" {

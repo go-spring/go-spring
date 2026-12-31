@@ -28,7 +28,6 @@ import (
 	"go-spring.org/cloud/governance/capability/ratelimit"
 	"go-spring.org/cloud/governance/dataplane/outbound/chain"
 	"go-spring.org/cloud/governance/dataplane/outbound/resilience"
-	"go-spring.org/cloud/traffic"
 	"go-spring.org/log"
 	"go-spring.org/stdlib/errutil"
 	"go-spring.org/stdlib/randutil"
@@ -58,10 +57,6 @@ type AtCoordinator struct {
 	// opts out by implementing Retryable() with false.
 	Retry Retry
 
-	// Prop is the process traffic convention used to stamp the traffic class on
-	// the operation each branch phase runs under.
-	Prop traffic.Propagator
-
 	// Store is the transaction-log [transaction.Store]. When set, the
 	// coordinator persists each global transaction's branches and phase-two
 	// decision under [transaction.ModeAT], so [Coordinator.Recover] can resolve
@@ -81,14 +76,13 @@ type AtCoordinator struct {
 
 var _ Coordinator = (*AtCoordinator)(nil)
 
-// NewCoordinator returns a [AtCoordinator] with go-spring's standard traffic
-// binding. With no Lock it provides no write-write isolation, which is a valid
-// transparent setup for tests and single-writer development.
+// NewCoordinator returns an [AtCoordinator]. With no Lock it provides no
+// write-write isolation, which is a valid transparent setup for tests and
+// single-writer development.
 func NewCoordinator() *AtCoordinator {
 	return &AtCoordinator{
 		active:   make(map[string][]Branch),
 		enrolled: make(map[string]Branch),
-		Prop:     traffic.NewDefaultPropagator(traffic.DefaultBinding()),
 	}
 }
 
@@ -226,21 +220,31 @@ func (c *AtCoordinator) Rollback(ctx context.Context, xid string) error {
 // Branches are looked up by id among the enrolled resources; a branch the log
 // names but no resource enrolled is reported and skipped (its undo logs remain
 // for the resource-side scan). Every phase is idempotent, so re-running one is
-// safe. With no Store, Recover is a no-op.
-func (c *AtCoordinator) Recover(ctx context.Context) error {
+// safe. With no Store, Recover is a no-op and reports LogRead so the
+// resource-side scan runs.
+//
+// The returned [RecoverResult] carries every commit-decided xid even when its
+// commit replay failed, so a resource-side scan never rolls back a committed
+// transaction's residual undo logs. When the store cannot be listed, LogRead is
+// false and the caller must not scan.
+func (c *AtCoordinator) Recover(ctx context.Context) (RecoverResult, error) {
 	if c.Store == nil {
-		return nil
+		return RecoverResult{LogRead: true}, nil
 	}
 	logs, err := c.Store.List(ctx, transaction.ModeAT)
 	if err != nil {
-		return errutil.Explain(err, "at recovery: list transaction logs failed")
+		return RecoverResult{}, errutil.Explain(err, "at recovery: list transaction logs failed")
 	}
 
+	res := RecoverResult{LogRead: true}
 	var errs []error
 	for _, entry := range logs {
 		status := Status(entry.Status)
 		if status.IsTerminal() {
 			continue
+		}
+		if status == StatusCommitting || status == StatusCommitFailed {
+			res.CommitDecided = append(res.CommitDecided, entry.ID)
 		}
 		branches, missing := c.enrolledByID(entry.Done)
 		if len(missing) > 0 {
@@ -251,7 +255,7 @@ func (c *AtCoordinator) Recover(ctx context.Context) error {
 			errs = append(errs, errutil.Explain(e, "at recovery: xid %q", entry.ID))
 		}
 	}
-	return errors.Join(errs...)
+	return res, errors.Join(errs...)
 }
 
 func (c *AtCoordinator) recoverOne(ctx context.Context, xid string, status Status, branches []Branch) error {
@@ -374,7 +378,7 @@ func (c *AtCoordinator) runPhase(ctx context.Context, xid string, b Branch, phas
 	fn func(context.Context, string) error) error {
 
 	ctx, end := transaction.BeginAtSpan(ctx, xid, b.ID(), phase.TxPhase())
-	err := runWithPolicy(ctx, c.Prop, c.Retry, b.ID(), func(ctx context.Context) error {
+	err := runWithPolicy(ctx, c.Retry, b.ID(), func(ctx context.Context) error {
 		return fn(ctx, xid)
 	})
 	end(err)
@@ -385,7 +389,7 @@ func (c *AtCoordinator) runPhase(ctx context.Context, xid string, b Branch, phas
 // resilience "default" executor (retry, per-attempt timeout, ...) otherwise. It
 // reuses [resilience.TimeoutRetry] so AT phase retries and outbound resilience share
 // one knob set instead of duplicating retry logic here.
-func runWithPolicy(ctx context.Context, prop traffic.Propagator, p Retry, resource string, fn func(context.Context) error) error {
+func runWithPolicy(ctx context.Context, p Retry, resource string, fn func(context.Context) error) error {
 	if p.IsZero() {
 		return fn(ctx)
 	}
@@ -408,8 +412,7 @@ func runWithPolicy(ctx context.Context, prop traffic.Propagator, p Retry, resour
 	}
 	defer func() { _ = mgr.Close() }()
 	exec := mgr.Wrap(resource, nil, resilience.TimeoutRetry{})
-	op := chain.NewOperation(ctx, prop)
-	op.Service = resource
+	op := chain.Operation{Service: resource}
 	// Declaring a non-zero Retry on the coordinator is the caller's statement
 	// that a branch phase may be repeated, so every business error is
 	// retry-eligible unless the error itself opts out with Retryable() == false.

@@ -254,7 +254,7 @@ zk 侧检查均可用容器内 `zkCli.sh`（见 §1）或任意 zk 客户端完�
 7. **双写（两个条目）**：加第二个条目（`spring.discovery.dr.backend=zookeeper` + `spring.discovery.dr.servers=...`）——同一实例
    出现在两个集群下（一次发布扇出），启动日志为 `in 2 discovery center(s)`。
 
-本模块运行期日志带专属 tag `_app_discovery_zookeeper`（`log.RegisterAppTag("discovery_zookeeper", "")`），
+本模块运行期日志带专属 tag `_app_discovery_zookeeper`（`log.RegisterAppTag("discovery", "zookeeper")`），
 经 `logger.<name>.tag=_app_discovery_zookeeper` 单独调级；共享的注册生命周期日志带核心的 `_app_discovery` tag。可观测性：注册与发现经 OTel 全局产出指标——未引入 `starter-otel` 时全部 no-op。`register`、`deregister`、`update_weight` 各有一个 client span 与一条 `discovery.operation.duration`（标签 `system`/`operation`/`service`/`status`）；`discovery.registration.attempts_total` 按 `reason` 与 `status` 计数；`discovery.instance.registered` gauge 在发布中为 1、否则为 0——自愈失败会落在这里，而不只是出现在日志里。发现半边把每次后台缓存同步上报到 `discovery.sync_total`，并维持 `discovery.cache.age_seconds`（距上次确认新鲜的秒数），watch 死掉时表现为持续爬升，而不是静默返回陈旧地址。 `reason` 取 `initial`（初次发布）与 `self_heal`（后台重注册）。 会话丢失本身仍有日志（monitor 的 `zookeeper session lost ...`），且现在也会体现在上面的指标里。
 
 ---

@@ -246,6 +246,9 @@ func BindValue(p flatten.Storage, v reflect.Value, param BindParam, filter Filte
 	if err != nil {
 		return err // the error already names the property
 	}
+	// A present key with an empty (or blank) value binds as the field's zero
+	// value rather than falling back to the tag default: the key was set, it
+	// just says nothing. Only a MISSING key uses the default (see resolve).
 	if val = strings.TrimSpace(val); val == "" {
 		return nil
 	}
@@ -466,7 +469,7 @@ func bindMap(p flatten.Storage, v reflect.Value, t reflect.Type, param BindParam
 	}
 
 	if param.Tag.HasDef && param.Tag.Def != "" {
-		err := errutil.Explain(nil, "map can't have a non-empty default value")
+		err := errutil.Explain(nil, "map cannot have a non-empty default value")
 		return errutil.Explain(err, "failed to bind map at path %s", param.Path)
 	}
 
@@ -534,7 +537,7 @@ func bindMap(p flatten.Storage, v reflect.Value, t reflect.Type, param BindParam
 func bindStruct(p flatten.Storage, v reflect.Value, t reflect.Type, param BindParam, filter Filter) error {
 
 	if param.Tag.HasDef && param.Tag.Def != "" {
-		err := errutil.Explain(nil, "struct can't have a non-empty default value")
+		err := errutil.Explain(nil, "struct cannot have a non-empty default value")
 		return errutil.Explain(err, "failed to bind struct at path %s", param.Path)
 	}
 
@@ -657,6 +660,9 @@ func resolveWithStack(p flatten.Storage, param BindParam, stack *resolveStack) (
 	if p.Exists(param.Key) {
 		return "", errutil.Explain(nil, "property %q is not a simple value", param.Key)
 	}
+	// Only a missing key falls back to the tag default. A key present with an
+	// empty value is a value (an empty string), not a missing key: BindValue
+	// binds it to the field's zero value.
 	if param.Tag.HasDef {
 		return resolveStringWithStack(p, param.Tag.Def, stack)
 	}

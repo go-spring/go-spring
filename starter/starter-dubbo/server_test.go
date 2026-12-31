@@ -84,7 +84,7 @@ func TestAssemblyNewServer(t *testing.T) {
 	assert.String(t, instance.Addr).Equal("127.0.0.1:20000")
 	assert.That(t, instance.Native).NotNil()
 
-	_, err = testAssembly(t).NewServer("api", ServerConfig{Addr: "127.0.0.1", Protocol: "tri"})
+	err = (ServerConfig{Addr: "127.0.0.1", Protocol: "tri"}).Validate()
 	assert.Error(t, err).Matches("addr")
 }
 

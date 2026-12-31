@@ -56,9 +56,6 @@ type Manager struct {
 // opts apply to every Guard this manager creates; a caller can add per-instance
 // options through [Manager.GuardFor].
 func NewManager(factory *ratelimit.Factory, opts ...Option) (*Manager, error) {
-	if factory == nil {
-		return nil, errutil.Explain(nil, "admission: manager requires a non-nil ratelimit.Factory")
-	}
 	o := options{factory: factory}
 	for _, f := range opts {
 		f(&o)

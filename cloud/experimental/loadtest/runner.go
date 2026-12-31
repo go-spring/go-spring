@@ -19,7 +19,6 @@ package loadtest
 import (
 	"context"
 	"maps"
-	"runtime"
 	"slices"
 	"sync"
 	"time"
@@ -35,14 +34,13 @@ import (
 type Classify func(error) string
 
 // Runner is the full-featured load-test entry: pick a scheduling [Driver], a
-// [Duration], any number of [Assert]ions, and optionally a custom [Classify]
-// and GC capture, then call [Runner.Run]. Build one with [New]; methods chain.
+// [Duration], any number of [Assert]ions, and optionally a custom [Classify],
+// then call [Runner.Run]. Build one with [New]; methods chain.
 type Runner struct {
 	driver   Driver
 	duration time.Duration
 	classify Classify
 	prop     traffic.Propagator
-	gc       bool
 	asserts  []namedAssert
 }
 
@@ -96,13 +94,6 @@ func (r *Runner) Classify(c Classify) *Runner {
 	return r
 }
 
-// CaptureGC toggles reading runtime.MemStats before/after the run so [Result]
-// carries GC cycle count + average pause (for [AssertGCPauseAvgBelow]).
-func (r *Runner) CaptureGC(b bool) *Runner {
-	r.gc = b
-	return r
-}
-
 // Assert registers a verdict check run after driving completes. The same Assert
 // may be registered under several names; the first failing one still records.
 func (r *Runner) Assert(name string, fn Assert) *Runner {
@@ -111,7 +102,7 @@ func (r *Runner) Assert(name string, fn Assert) *Runner {
 }
 
 // Run drives op under the configured driver/duration, records latency + error
-// buckets, captures GC if enabled, runs assertions, and returns the [Result].
+// buckets, runs assertions, and returns the [Result].
 // The op's context is tagged as load-test traffic (so downstream clients
 // recognise synthetic load) and bounded by Duration.
 func (r *Runner) Run(ctx context.Context, op Op) *Result {
@@ -124,11 +115,6 @@ func (r *Runner) Run(ctx context.Context, op Op) *Result {
 	runCtx = r.prop.WithKind(runCtx, traffic.KindLoadTest)
 
 	rec := newRecorder(r.classify)
-
-	var pre runtime.MemStats
-	if r.gc {
-		runtime.ReadMemStats(&pre)
-	}
 
 	// invoke wraps op with timing + recording so the Driver only decides timing.
 	invoke := func(icx context.Context) error {
@@ -144,14 +130,6 @@ func (r *Runner) Run(ctx context.Context, op Op) *Result {
 
 	res := rec.result(elapsed)
 	res.Driver = driverName(r.driver)
-	if r.gc {
-		var post runtime.MemStats
-		runtime.ReadMemStats(&post)
-		res.NumGC = int64(post.NumGC - pre.NumGC)
-		if res.NumGC > 0 {
-			res.GCPauseAvg = time.Duration(post.PauseTotalNs-pre.PauseTotalNs) / time.Duration(res.NumGC)
-		}
-	}
 
 	// Assertions run against the finished Result; the original ctx (not the
 	// duration-bounded runCtx) is passed so follow-up lookups aren't cancelled.

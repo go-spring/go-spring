@@ -39,7 +39,7 @@ func init() {
 	)
 
 	gs.Provide(NewServiceConf,
-		gs.IndexArg(0, gs.TagArg("${spring.go-zero}")),
+		gs.TagArg("${spring.go-zero}"),
 	).Condition(gs.OnProperty("spring.go-zero")).
 		Name("go-zero-service-conf")
 }

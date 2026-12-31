@@ -142,7 +142,7 @@ import starter-cassandra
 
 gs.Run()
   ├─ 构造 newClient [starter.go:74]：
-  │     username/password 成对校验 → 条目解析出的 Driver bean：先看条目 ${driver}，
+  │     条目解析出的 Driver bean：先看条目 ${driver}，
   │     再看 spring.cassandra.default-driver，都没有则取容器中唯一的 Driver bean
   │     （内置 DefaultDriver 始终注册；"唯一"仅当它只有一个时成立——应用自己注册后
   │     两处都没写 → "found 2 beans" 启动报错；写了不存在的 bean 名则启动失败）→
@@ -269,7 +269,7 @@ resilience 执行器（限流/熔断/重试核心）→ gocql。fault 注入器
 | `proxy-dns-ttl` | duration | `30s` | 代理域名解析结果的 TTL：既限制每次刷新的 DNS 压力，也决定 DNS 切换多快收敛。discovery 来源不在此缓存——新鲜度归后端。`0` 关闭缓存（每次翻译都重新解析）。 | 负数 → 绑定报错。 |
 | `proxy-resolve-timeout` | duration | `1s` | 单次代理入口解析的预算（DNS 查询或 discovery 快照读）。运行在 gocql 拓扑刷新上，不在语句路径。 | `0` 或负数 → 绑定报错。 | proxy 模式下接触点多于一个 → 启动失败。 |
 | `keyspace` | string | — | session 默认 keyspace。留空则以无 keyspace 连接（比如先跑 `CREATE KEYSPACE`）。 | 名字错 → 每条带 keyspace 的语句报 "Keyspace … does not exist"。 |
-| `username` / `password` | string | — | 两者都设 → `gocql.PasswordAuthenticator`（driver.go:74-76）；都空 → 无认证。⚠ 成对强制：只设其一 → 启动报 "username and password must be set together"（starter.go:77-79）。 | 只设一个 → 启动失败。 |
+| `username` / `password` | string | — | 两者都设 → `gocql.PasswordAuthenticator`（driver.go:74-76）；都空 → 无认证。⚠ 成对强制：只设其一 → 启动报 "username and password must be set together"（config.go `Validate`）。 | 只设一个 → 启动失败。 |
 | `consistency` | string | `local-quorum` | session 默认一致性级别；精确匹配枚举 `any\|one\|two\|three\|quorum\|all\|local-quorum\|each-quorum\|local-one`（driver.go:99-120），无 kebab/camel 变体。 | 拼错 → 启动报错并列出合法值。 |
 | `timeout` | duration | `11s` | gocql 单查询超时 —— `ping=true` 时同时兜底探活的查询回合。 | 过小 → 慢查询被客户端中断。 |
 | `connect-timeout` | duration | `11s` | gocql 建连超时。 | 过小 → 慢网络下启动探活失败。 |
@@ -351,7 +351,7 @@ docker stop cassandra-example && go run .   # 实例需 ping=true
 | 症状 | 可能原因 | 处置 |
 |------|----------|------|
 | 启动报 "failed to reach cassandra cluster" | hosts 不可达 / 凭证错误 / TLS 不匹配 | gocql 在 `CreateSession` 即连接；`ping` 探活仅在 `ping=true` 时执行（默认关闭，§2.2）。修连通性或认证；等 CQL 完全就绪（Cassandra 5 启动慢，check.sh 留 240s）。 |
-| 启动报 "username and password must be set together" | 只配了成对校验的一边 | 两个都配或都不配 [starter.go:77-79]。 |
+| 启动报 "username and password must be set together" | 只配了成对校验的一边 | 两个都配或都不配 [config.go]。 |
 | 启动报 "unknown consistency" | `consistency` 拼错；枚举精确匹配 | 用九个合法值之一 [driver.go:120]。 |
 | Exec 无 span/metric | 未 import starter-otel | 发射的信号搭 OTel 全局件；import starter-otel（access log 仍会输出）。 |
 | 完全没有 access log 行 | logger 级别过滤掉了 Debug/Info，或 `_app_cassandra_access` tag 被过滤 | 检查 logger 级别及其对 `_app_cassandra_access` tag 的过滤。 |

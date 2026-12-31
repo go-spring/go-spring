@@ -69,10 +69,10 @@ func init() {
 		}
 		for name, c := range claimed {
 			r.Provide(NewPublisher,
-				gs.IndexArg(0, gs.ContextArg()),
-				gs.IndexArg(1, gs.ValueArg(name)),
-				gs.IndexArg(2, gs.ValueArg(c)),
-				gs.IndexArg(3, gs.TagArg(c.Driver)),
+				gs.ContextArg(),
+				gs.ValueArg(name),
+				gs.ValueArg(c),
+				gs.TagArg(c.Driver),
 			).Name(name).Destroy((*Publisher).Close).
 				As[messaging.Publisher]()
 

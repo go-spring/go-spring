@@ -83,9 +83,9 @@ func TestDSN(t *testing.T) {
 }
 
 func TestBuild(t *testing.T) {
-	// Neither addr nor service-name: rejected up front.
-	if _, err := build(context.Background(), Config{}, nil); err == nil {
-		t.Fatal("build must require addr or service-name")
+	// Neither addr nor service-name: rejected at binding.
+	if err := (Config{}).Validate(); err == nil {
+		t.Fatal("Validate must require addr or service-name")
 	}
 
 	c := Config{Addr: "127.0.0.1:9000", User: "default", DB: "default"}

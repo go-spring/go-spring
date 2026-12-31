@@ -93,6 +93,18 @@ func TestSettingsRequiresAddress(t *testing.T) {
 	assert.Error(t, err).Matches("validation failed")
 }
 
+// TestSettingsRejectsBadScheme pins the scheme rule at binding time.
+func TestSettingsRejectsBadScheme(t *testing.T) {
+	for _, scheme := range []string{"http", "https"} {
+		var c struct{ Settings }
+		err := conf.Bind(flatten.MapProperties(map[string]any{"address": "10.0.0.1:8500", "scheme": scheme}), &c)
+		assert.That(t, err).Nil()
+	}
+	var c struct{ Settings }
+	err := conf.Bind(flatten.MapProperties(map[string]any{"address": "10.0.0.1:8500", "scheme": "htps"}), &c)
+	assert.Error(t, err).Matches("validation failed")
+}
+
 // TestProbeKeysBindFlatWithSettings pins the probe keys' contract: `ping` /
 // `ping-timeout` live on Settings and bind beside the connection keys at the
 // enclosing block's level.

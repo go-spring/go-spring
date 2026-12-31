@@ -25,19 +25,15 @@ import (
 	"context"
 
 	"go-spring.org/log"
-	"go-spring.org/stdlib/errutil"
 )
 
-// Prepare runs the steps shared by both directions before the SDK object is
-// built: the construction log and the credential-pair check. It never probes:
-// the startup probe is owned by the direction bean, which runs it after the
-// driver has returned the complete client.
+// Prepare runs the step shared by both directions before the SDK object is
+// built: the construction log. It never probes: the startup probe is owned by
+// the direction bean, which runs it after the driver has returned the complete
+// client.
 func Prepare(ctx context.Context, name string, c ConnConfig) error {
 	log.Debug(ctx, log.TagAppDef, "creating rocketmq connection", func() []log.Field {
 		return []log.Field{log.Strings("name_servers", c.NameServers), log.String("name", name)}
 	})
-	if (c.AccessKey == "") != (c.SecretKey == "") {
-		return errutil.Explain(nil, "rocketmq access-key and secret-key must be set together (instance %s)", name)
-	}
 	return nil
 }

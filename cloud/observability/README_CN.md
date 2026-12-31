@@ -21,3 +21,10 @@ scheduling、配置 starter、控制面 registration 使用它们时,不会把�
 依赖规则:顶层中立词汇——`propagate`、`mesh`、`observability/attrs`、
 `observability/conf`——可被两个平面和任何能力依赖;平面之间只允许
 控制面 → 数据面,且永不反向依赖能力 SDK。
+
+## 日志 tag
+
+- `_app_resilience`（`instrument.Tag`）——受治理的出站/入站调用访问日志。
+- `_app_config`（`conf`）——中心所在的属性刷新结果日志行。
+
+两者都是可供单独调整的公开 tag：用 `logger.<name>.tag=<tag>` 绑定单独的 logger。

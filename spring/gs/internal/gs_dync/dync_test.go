@@ -102,6 +102,34 @@ func TestValue_OnChanged(t *testing.T) {
 	assert.That(t, olds[0]).Equal(42)
 }
 
+func TestRefreshListenerCanReadProperties(t *testing.T) {
+	initial := flatten.MapProperties(map[string]any{"cfg.value": "1"})
+	p := New(initial)
+	var v Value[int]
+	err := p.RefreshField(reflect.ValueOf(&v), conf.BindParam{Key: "cfg.value"})
+	assert.That(t, err).Nil()
+
+	var got flatten.Storage
+	var count int
+	v.OnChanged(func(context.Context, int, int) {
+		got = p.Data()
+		count = p.ObjectsCount()
+	})
+
+	next := flatten.MapProperties(map[string]any{"cfg.value": "2"})
+	done := make(chan error, 1)
+	go func() { done <- p.Refresh(context.Background(), next) }()
+	select {
+	case err := <-done:
+		assert.That(t, err).Nil()
+	case <-time.After(2 * time.Second):
+		t.Fatal("Refresh deadlocked while the listener read the Properties")
+	}
+	assert.That(t, got).Equal(next)
+	assert.That(t, count).Equal(1)
+	assert.That(t, v.Value()).Equal(2)
+}
+
 func TestValue_DifferentTypes(t *testing.T) {
 
 	t.Run("string", func(t *testing.T) {

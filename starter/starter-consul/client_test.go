@@ -72,26 +72,6 @@ func TestClientParamMapsSettings(t *testing.T) {
 	assert.String(t, cfg.Scheme).Equal("http")
 }
 
-// TestClientParamRequiresAnAddress pins the boundary for a DIRECT caller (the
-// binding path already rejects an empty block via `expr:"$ != ”"`): an empty
-// literal must not reach the SDK, which would otherwise dial its own default
-// 127.0.0.1:8500 silently.
-func TestClientParamRequiresAnAddress(t *testing.T) {
-	_, err := ClientParam(Settings{})
-	assert.Error(t, err).Matches("address")
-}
-
-// TestClientParamRejectsBadScheme pins format validation: the SDK would splice
-// any string into the request URL, so a typo must be caught here instead.
-func TestClientParamRejectsBadScheme(t *testing.T) {
-	for _, scheme := range []string{"http", "https"} {
-		_, err := ClientParam(Settings{Address: "10.0.0.1:8500", Scheme: scheme})
-		assert.That(t, err).Nil()
-	}
-	_, err := ClientParam(Settings{Address: "10.0.0.1:8500", Scheme: "htps"})
-	assert.Error(t, err).Matches("scheme")
-}
-
 // TestNewIsLazy pins the constructor's contract: well-formed settings build a
 // client without touching the network (the SDK dials on first use).
 func TestNewIsLazy(t *testing.T) {

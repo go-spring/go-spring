@@ -305,16 +305,3 @@ func (prefixCodec) Unmarshal(data []byte, v any) error {
 	}
 	return JSONCodec{}.Unmarshal(data[1:], v)
 }
-
-func TestLoadRequiresConstructedCache(t *testing.T) {
-	_, err := Load[order](context.Background(), nil, "order:1", 60, func(context.Context) (order, error) {
-		return order{}, nil
-	})
-	assert.That(t, err).NotNil()
-
-	// A Cache assembled without New has no flight state.
-	_, err = Load[order](context.Background(), &Cache{ByteCache: newFakeByteCache()}, "order:1", 60, func(context.Context) (order, error) {
-		return order{}, nil
-	})
-	assert.That(t, err).NotNil()
-}

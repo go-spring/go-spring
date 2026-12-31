@@ -23,7 +23,7 @@ package StarterRatelimitRedis
 // it counts through; the starter carries no Redis connection details of its own,
 // it reuses a *gredis.Client bean registered by starter-redigo.
 //
-// The rate-limit knobs (rate-limit/burst/algorithm/window/rate-limit-max-wait)
+// The rate-limit knobs (rate-limit/burst/algorithm/window/max-wait)
 // are NOT here: they are fields of ratelimit.Policy, configured per service on
 // the governance rule document, and read by the executor that spends the
 // budget.

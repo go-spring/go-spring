@@ -309,6 +309,15 @@ func BenchmarkResolve(b *testing.B) {
 
 type nilConverterTarget struct{}
 
+func TestBindRejectsMultipleTags(t *testing.T) {
+	p := flatten.MapProperties(map[string]any{"a.x": "1"})
+	var c struct {
+		X string `value:"${x}"`
+	}
+	err := conf.Bind(p, &c, "${a}", "${a}")
+	assert.Error(t, err).Matches("conf: bind accepts at most one tag, got 2")
+}
+
 func TestRegisterNilConverter(t *testing.T) {
 	var fn conf.Converter[nilConverterTarget]
 	assert.Panic(t, func() {
@@ -327,7 +336,7 @@ func TestRegisterNilValidateFunc(t *testing.T) {
 func TestRegisterValidateFuncEmptyName(t *testing.T) {
 	assert.Panic(t, func() {
 		conf.RegisterValidateFunc("", func(int) (bool, error) { return true, nil })
-	}, "validate function name can't be empty")
+	}, "validate function name cannot be empty")
 }
 
 func TestRegisterValidateFuncDuplicateName(t *testing.T) {

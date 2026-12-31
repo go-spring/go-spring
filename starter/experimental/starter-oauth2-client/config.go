@@ -18,6 +18,7 @@ package StarterOAuth2Client
 
 import (
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
@@ -167,6 +168,20 @@ type RegistrationConfig struct {
 	// transport sends; the token endpoint itself is governed under the
 	// provider's label.
 	resilience.TimeoutRetry
+}
+
+// Validate is the conf.Validator hook: when login-path is set the registration
+// becomes a login provider whose callback is redirect-uri's path, so that URI
+// must parse and carry a path.
+func (c RegistrationConfig) Validate() error {
+	if c.LoginPath == "" {
+		return nil
+	}
+	u, err := url.Parse(c.RedirectURI)
+	if err != nil || u.Path == "" {
+		return errutil.Explain(err, "oauth2-client: registration needs a redirect-uri with a path to serve as its login callback")
+	}
+	return nil
 }
 
 // authStyle maps the configured client-auth-method to an oauth2.AuthStyle. A

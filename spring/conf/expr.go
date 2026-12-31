@@ -32,7 +32,7 @@ type ValidateFunc[T any] func(T) (bool, error)
 // Must be called in init functions only.
 func RegisterValidateFunc[T any](name string, fn ValidateFunc[T]) {
 	if name == "" {
-		panic("validate function name can't be empty")
+		panic("validate function name cannot be empty")
 	}
 	if fn == nil {
 		panic("validate function " + name + " cannot be nil")

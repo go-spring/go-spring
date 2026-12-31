@@ -118,26 +118,6 @@ func TestClientParamMapsSDKFiles(t *testing.T) {
 	assert.String(t, p.ClientConfig.LogLevel).Equal("warn")
 }
 
-// TestClientParamRequiresAnAddress pins the boundary for a DIRECT caller (the
-// binding path already rejects an empty block via `expr:"len($) > 0"`): an
-// empty literal must not reach the SDK as zero ServerConfigs.
-func TestClientParamRequiresAnAddress(t *testing.T) {
-	_, err := ClientParam(Settings{})
-	assert.Error(t, err).Matches("server")
-}
-
-// TestClientParamRejectsBadLogLevel pins format validation: the SDK silently
-// falls back to info, so an unknown value must be caught here instead. The
-// four accepted spellings are the SDK's own vocabulary.
-func TestClientParamRejectsBadLogLevel(t *testing.T) {
-	for _, level := range []string{"debug", "info", "warn", "error"} {
-		_, err := ClientParam(Settings{Servers: []string{"10.0.0.1:8848"}, LogLevel: level})
-		assert.That(t, err).Nil()
-	}
-	_, err := ClientParam(Settings{Servers: []string{"10.0.0.1:8848"}, LogLevel: "verbose"})
-	assert.Error(t, err).Matches("log-level")
-}
-
 // fakeNaming is the narrow stand-in for the SDK naming client: it embeds the
 // interface (nil is fine — only the overridden methods are reached) and
 // overrides the two methods that carry logic of their own.

@@ -289,7 +289,7 @@ func (o *otelMetrics) operationInstruments(prefix string) *opServerInstrumentSet
 	if s, ok := o.ops[prefix]; ok {
 		return s
 	}
-	m := otel.Meter(instrument.ComponentName)
+	m := otel.Meter(instrument.Scope)
 	s := &opServerInstrumentSet{}
 	var err error
 	s.duration, err = m.Float64Histogram(prefix+".request.duration",

@@ -56,13 +56,10 @@ type Driver interface {
 type DefaultDriver struct{}
 
 // CreateClient builds the session pool selected by c.Model and returns a
-// Client over it. It validates the config and does not open a connection; the
-// pool connects when a session is first acquired. The startup probe, when
-// configured with c.Ping, is the starter constructor's concern.
+// Client over it. It does not open a connection; the pool connects when a
+// session is first acquired. The startup probe, when configured with c.Ping,
+// is the starter constructor's concern.
 func (DefaultDriver) CreateClient(ctx context.Context, _ string, c Config, runtime *outbound.Runtime) (*Client, error) {
-	if err := c.Validate(); err != nil {
-		return nil, err
-	}
 	if runtime == nil {
 		return nil, errutil.Explain(nil, "iotdb: governance runtime is required")
 	}

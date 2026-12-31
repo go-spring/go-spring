@@ -78,7 +78,7 @@ func NewRoundTripper(base http.RoundTripper, exec chain.Executor, service string
 		return base
 	}
 	if base == nil {
-		base = http.DefaultTransport
+		base = http.DefaultTransport.(*http.Transport).Clone()
 	}
 	return &roundTripper{base: base, exec: exec, service: service, prop: prop, callFor: callFor}
 }

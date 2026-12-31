@@ -76,9 +76,9 @@ func init() {
 			// unset → the single Driver bean (an error when more than one is
 			// registered — then name the one to use); set → that bean name, and
 			// naming a bean that does not exist fails loud.
-			r.Provide(NewServer, gs.IndexArg(0, gs.ContextArg()),
-				gs.IndexArg(1, gs.ValueArg(c)),
-				gs.IndexArg(2, gs.TagArg(c.Driver)),
+			r.Provide(NewServer, gs.ContextArg(),
+				gs.ValueArg(c),
+				gs.TagArg(c.Driver),
 			).Name("asynq.server." + name).As[gs.Server]()
 
 			// Health indicator sends Redis's own PING, unless disabled.
@@ -94,7 +94,7 @@ func init() {
 							return common.Ping(pctx, connOpt, name)
 						},
 					}, nil
-				}, gs.IndexArg(0, gs.ContextArg()), gs.IndexArg(1, gs.TagArg(c.Driver))).Name("asynq-server:" + name)
+				}, gs.ContextArg(), gs.TagArg(c.Driver)).Name("asynq-server:" + name)
 			}
 			return nil
 		})

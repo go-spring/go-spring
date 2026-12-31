@@ -77,19 +77,16 @@ func init() {
 		// the `driver` tag's default.
 		p = flatten.WithoutMapKeys(p, "spring.ants", []string{"default-driver"})
 		return conf.BindEach(p, "${spring.ants}", func(name string, c Config) error {
-			// IndexArg places name (index 1) and c (index 2) explicitly, and
-			// index 0 (context.Context) gets the startup context via
-			// gs.ContextArg(). Index 3 selects the
-			// Driver bean by ${driver}: unset → the single Driver bean (an error
-			// when more than one is registered — then name the one to use);
-			// set → that bean name, and naming a bean that does not exist fails
-			// loud. Index 4 injects the Observer bean ("?" allows disabling
-			// metrics when nil is supplied explicitly).
-			r.Provide(createPool, gs.IndexArg(0, gs.ContextArg()),
-				gs.IndexArg(1, gs.ValueArg(name)),
-				gs.IndexArg(2, gs.ValueArg(c)),
-				gs.IndexArg(3, gs.TagArg(c.Driver)),
-				gs.IndexArg(4, gs.TagArg("?")),
+			// The Driver param (index 3) is selected by ${driver}: unset → the
+			// single Driver bean (an error when more than one is registered —
+			// then name the one to use); set → that bean name, and naming a bean
+			// that does not exist fails loud. Index 4 injects the Observer bean
+			// ("?" allows disabling metrics when nil is supplied explicitly).
+			r.Provide(createPool, gs.ContextArg(),
+				gs.ValueArg(name),
+				gs.ValueArg(c),
+				gs.TagArg(c.Driver),
+				gs.TagArg("?"),
 			).Name(name).Destroy(func(pool *gopool.Pool) error {
 				// Release stops the purge goroutine and unregisters the
 				// pool's stats observer; queued tasks are dropped.

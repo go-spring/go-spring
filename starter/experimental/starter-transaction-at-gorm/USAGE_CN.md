@@ -310,6 +310,10 @@ examples/basic/ 路径 3：让一个全局事务持有 account 行 1 不放，�
   下次启动会接着做完。
 - 回放失败记 ERROR 且保留该 XID 的 undo log（不删任何东西），退化为旧行为——可见、
   且留有手工恢复所需数据。
+- **已记录的提交决策优先**：事务日志记为 commit 的 XID（`StatusCommitting` /
+  `StatusCommitFailed`）残留的 undo log，资源侧扫描绝不回滚——只有 commit 重试能删掉
+  它们；事务日志本身读不到时整轮资源扫描跳过。`TestATRecovery_SkipsCommittedUndoLogs`
+  和 `TestATRecovery_RunnerSkipsScanWhenLogUnreadable` 钉死。
 - Runner 绝不令启动失败，各库独立扫描。
 
 两个边界须知：

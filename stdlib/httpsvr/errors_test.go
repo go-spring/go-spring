@@ -50,4 +50,9 @@ func TestJSONErrorHandler(t *testing.T) {
 	JSONErrorHandler(nil, rec, errors.New("encode response: broken pipe"))
 	assert.That(t, rec.Code).Equal(http.StatusInternalServerError)
 	assert.That(t, strings.TrimSpace(rec.Body.String())).Equal(`{"error":"encode response: broken pipe"}`)
+
+	// jsonflow defaults: no HTML escaping and no trailing newline.
+	rec = httptest.NewRecorder()
+	JSONErrorHandler(nil, rec, errors.New("a<b&c"))
+	assert.That(t, rec.Body.String()).Equal(`{"error":"a<b&c"}`)
 }

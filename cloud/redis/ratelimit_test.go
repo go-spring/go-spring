@@ -74,10 +74,7 @@ func (s lazyClient) Get() *Client { return s.c }
 func TestOverLimitCacheServesDenialsFromMemory(t *testing.T) {
 	stub := &stubTerm{reply: 0} // the script denies
 	c := NewClient(testRuntime(), ClientConfig{System: "redis", Service: "redis:test"}, stub)
-	p, err := NewRateLimitProvider(lazyClient{c})
-	if err != nil {
-		t.Fatal(err)
-	}
+	p := NewRateLimitProvider(lazyClient{c})
 	lim, err := p.New(TokenBucketLimiter, "cache")
 	if err != nil {
 		t.Fatal(err)
@@ -104,10 +101,7 @@ func TestOverLimitCacheServesDenialsFromMemory(t *testing.T) {
 func TestValidateRefusesQueueing(t *testing.T) {
 	stub := &stubTerm{reply: 1}
 	c := NewClient(testRuntime(), ClientConfig{System: "redis", Service: "redis:test"}, stub)
-	p, err := NewRateLimitProvider(lazyClient{c})
-	if err != nil {
-		t.Fatal(err)
-	}
+	p := NewRateLimitProvider(lazyClient{c})
 	assert.Error(t, p.Validate(TokenBucketLimiter, ratelimit.Policy{RateLimit: 1})).Nil()
 	assert.Error(t, p.Validate(TokenBucketLimiter, ratelimit.Policy{RateLimit: 1, MaxWait: time.Second})).NotNil()
 	assert.Error(t, p.Validate(TokenBucketLimiter, ratelimit.Policy{RateLimit: 1, WarmUp: time.Second})).NotNil()
@@ -118,10 +112,7 @@ func TestValidateRefusesQueueing(t *testing.T) {
 func TestAllowBypassesStoreWithoutBudget(t *testing.T) {
 	stub := &stubTerm{reply: 1}
 	c := NewClient(testRuntime(), ClientConfig{System: "redis", Service: "redis:test"}, stub)
-	p, err := NewRateLimitProvider(lazyClient{c})
-	if err != nil {
-		t.Fatal(err)
-	}
+	p := NewRateLimitProvider(lazyClient{c})
 	lim, err := p.New(TokenBucketLimiter, "api")
 	if err != nil {
 		t.Fatal(err)
@@ -144,10 +135,7 @@ func TestAllowBypassesStoreWithoutBudget(t *testing.T) {
 func TestAllowSendsScriptForTheScope(t *testing.T) {
 	stub := &stubTerm{reply: 1}
 	c := NewClient(testRuntime(), ClientConfig{System: "redis", Service: "redis:test"}, stub)
-	p, err := NewRateLimitProvider(lazyClient{c})
-	if err != nil {
-		t.Fatal(err)
-	}
+	p := NewRateLimitProvider(lazyClient{c})
 	lim, err := p.New(TokenBucketLimiter, "api")
 	if err != nil {
 		t.Fatal(err)
@@ -179,10 +167,7 @@ func TestAllowSendsScriptForTheScope(t *testing.T) {
 func TestAllowFallsBackToEvalWhenScriptIsMissing(t *testing.T) {
 	stub := &stubTerm{reply: 1, err: errors.New("NOSCRIPT No matching script. Please use EVAL.")}
 	c := NewClient(testRuntime(), ClientConfig{System: "redis", Service: "redis:test"}, stub)
-	p, err := NewRateLimitProvider(lazyClient{c})
-	if err != nil {
-		t.Fatal(err)
-	}
+	p := NewRateLimitProvider(lazyClient{c})
 	lim, err := p.New(TokenBucketLimiter, "api")
 	if err != nil {
 		t.Fatal(err)
@@ -248,10 +233,7 @@ func TestStoreDoesNotLimitItself(t *testing.T) {
 		ClientFault: clientfault.NewManager(),
 		Traffic:     testProp,
 	}, ClientConfig{System: "redis", Service: "redis:test"}, stub)
-	p, err := NewRateLimitProvider(lazyClient{c})
-	if err != nil {
-		t.Fatal(err)
-	}
+	p := NewRateLimitProvider(lazyClient{c})
 	late.p = p // the label's limiter now IS this store
 	aerr2 := m.ApplyRateLimit(resilience.RateLimitSettings{Services: []resilience.RateLimitService{{
 		Service: "redis:test",

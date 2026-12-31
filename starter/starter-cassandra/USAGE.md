@@ -146,7 +146,7 @@ import starter-cassandra
 
 gs.Run()
   ├─ ctor newClient [starter.go:74]:
-  │     username/password pairing check → the Driver bean the entry resolves to:
+  │     the Driver bean the entry resolves to:
   │     ${driver} on the entry, else spring.cassandra.default-driver, else the
   │     single Driver bean in the container (the bundled DefaultDriver is always
   │     registered; "single" holds only while it is the only one — once the app
@@ -294,7 +294,7 @@ absolute-property starter-Pool rule. There is no `backend` discriminator.
 | `proxy-dns-ttl` | duration | `30s` | TTL of a resolved proxy NAME; bounds both DNS load per refresh and how fast a DNS switch converges. The discovery source is not cached here — its freshness belongs to the backend. `0` disables caching (re-resolve on every translation). | Negative → bind error. |
 | `proxy-resolve-timeout` | duration | `1s` | Budget of one proxy-entry resolution (DNS lookup or discovery snapshot read). Runs on gocql's topology refresh, never on the statement path. | `0` or negative → bind error. | More than one contact point in proxy mode → boot error. |
 | `keyspace` | string | — | Default keyspace for the session. Leave empty to connect without one (e.g. to run `CREATE KEYSPACE` first). | Wrong name → every keyed statement errors "Keyspace … does not exist". |
-| `username` / `password` | string | — | Both set → `gocql.PasswordAuthenticator` (driver.go:74-76); both empty → no auth. ⚠ Pairing enforced: exactly one set → boot error "username and password must be set together" (starter.go:77-79). | Only one set → boot error. |
+| `username` / `password` | string | — | Both set → `gocql.PasswordAuthenticator` (driver.go:74-76); both empty → no auth. ⚠ Pairing enforced: exactly one set → boot error "username and password must be set together" (config.go `Validate`). | Only one set → boot error. |
 | `consistency` | string | `local-quorum` | Default consistency for the session; exact-match enum `any\|one\|two\|three\|quorum\|all\|local-quorum\|each-quorum\|local-one` (driver.go:99-120). No kebab/camel variants. | Typo → boot error naming the wanted set. |
 | `timeout` | duration | `11s` | gocql per-query timeout — also bounds the probe's query round trip when `ping=true`. | Too low → slow queries aborted client-side. |
 | `connect-timeout` | duration | `11s` | gocql connection-setup timeout. | Too low → boot probe fails on slow networks. |
@@ -378,7 +378,7 @@ docker stop cassandra-example && go run .   # with the instance's ping=true
 | Symptom | Likely cause | Fix |
 |---------|--------------|-----|
 | Boot fails "failed to reach cassandra cluster" | Unreachable hosts / wrong credentials / TLS mismatch | gocql connects in `CreateSession`; the `ping` probe runs only when `ping=true` (default off, §2.2). Fix connectivity or auth; wait for full CQL readiness (Cassandra 5 boots slowly — check.sh allows 240s). |
-| Boot fails "username and password must be set together" | Only one of the pair configured | Set both or neither [starter.go:77-79]. |
+| Boot fails "username and password must be set together" | Only one of the pair configured | Set both or neither [config.go]. |
 | Boot fails "unknown consistency" | Typo in `consistency`; enum is exact-match | Use one of the nine listed values [driver.go:120]. |
 | No spans/metrics from Exec | starter-otel not imported | The emitted signals ride the OTel globals; import starter-otel (access log still emits). |
 | No access-log lines at all | The logger's level filter drops Debug/Info, or the `_app_cassandra_access` tag is filtered | Check the logger's level and its tag filter for `_app_cassandra_access`. |

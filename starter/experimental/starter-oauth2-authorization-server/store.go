@@ -23,7 +23,6 @@ import (
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
-	"go-spring.org/stdlib/errutil"
 	"go-spring.org/stdlib/randutil"
 )
 
@@ -62,14 +61,11 @@ type ConfigClientRegistry struct {
 	clients map[string]RegisteredClient
 }
 
-// NewConfigClientRegistry validates every configured client up front and
-// returns a static registry.
+// NewConfigClientRegistry returns a static registry over the configured
+// clients. Client rules are enforced at binding by [ClientConfig.Validate].
 func NewConfigClientRegistry(clients map[string]ClientConfig) (*ConfigClientRegistry, error) {
 	out := make(map[string]RegisteredClient, len(clients))
 	for id, cfg := range clients {
-		if err := cfg.Validate(); err != nil {
-			return nil, errutil.Explain(err, "client %q", id)
-		}
 		out[id] = cfg.registered(id)
 	}
 	return &ConfigClientRegistry{clients: out}, nil
@@ -297,6 +293,8 @@ type TokenContext struct {
 // TokenCustomizer is an optional bean seam that modifies an access token's
 // claims right before it is signed (for example, adding "aud" or a tenant
 // claim). Returning an error aborts token issuance with 500 server_error.
+// The server owns "exp" and "jti": changes to them are overwritten before
+// signing, since they carry the token lifetime and the revocation key.
 type TokenCustomizer interface {
 	Customize(ctx context.Context, tc *TokenContext, claims jwt.MapClaims) error
 }

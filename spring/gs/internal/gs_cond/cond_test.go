@@ -49,6 +49,39 @@ var (
 	falseCond = OnFunc("always false", func(_ context.Context, ctx gs.ConditionContext) (bool, error) { return false, nil })
 )
 
+// TestBeanSelectorWalksWrappers pins the same wrapper traversal as
+// PropertyValues: a wrapped OnBean still yields its selector for diagnosis.
+func TestBeanSelectorWalksWrappers(t *testing.T) {
+	want := gs.BeanIDFor[any]("a")
+
+	check := func(name string, c gs.Condition) {
+		t.Helper()
+		id, ok := BeanSelector(c)
+		assert.That(t, ok).True(name)
+		assert.That(t, id).Equal(want, name)
+	}
+
+	bare := OnBean[any]("a")
+	check("bare", bare)
+	check("OnFuncFor", OnFuncFor("wrapped", bare, func(context.Context, gs.ConditionContext) (bool, error) {
+		return true, nil
+	}))
+	check("Not", Not(bare))
+	check("And", And(OnProperty("p"), bare))
+	check("Or", Or(OnProperty("p"), bare))
+	check("None", None(OnProperty("p"), bare))
+	check("nested", OnFuncFor("nested", And(OnProperty("p"), Or(bare)), func(context.Context, gs.ConditionContext) (bool, error) {
+		return true, nil
+	}))
+
+	_, ok := BeanSelector(OnProperty("p"))
+	assert.That(t, ok).False("property condition has no bean selector")
+	_, ok = BeanSelector(OnFunc("custom", func(context.Context, gs.ConditionContext) (bool, error) {
+		return true, nil
+	}))
+	assert.That(t, ok).False("func without inner has no bean selector")
+}
+
 func TestConditionString(t *testing.T) {
 
 	c := OnFunc("custom check", func(_ context.Context, ctx gs.ConditionContext) (bool, error) { return false, nil })

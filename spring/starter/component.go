@@ -144,7 +144,7 @@ type Option func(*Descriptor)
 func Kind(kind string) Option {
 	return func(c *Descriptor) {
 		if kind == "" {
-			panic("starter: component " + c.Name + ": kind can't be empty")
+			panic("starter: component " + c.Name + ": kind cannot be empty")
 		}
 		if c.Kind != "" {
 			panic("starter: component " + c.Name + ": kind declared twice")
@@ -158,7 +158,7 @@ func Kind(kind string) Option {
 func Claims(prefix, backend string) Option {
 	return func(c *Descriptor) {
 		if prefix == "" {
-			panic("starter: component " + c.Name + ": claim prefix can't be empty")
+			panic("starter: component " + c.Name + ": claim prefix cannot be empty")
 		}
 		c.Claims = append(c.Claims, Claim{Prefix: prefix, Backend: backend})
 	}
@@ -195,7 +195,7 @@ func ConfigSchema(s *Schema) Option {
 // initialization rather than at first use.
 func Component(name string, opts ...Option) {
 	if name == "" {
-		panic("starter: component name can't be empty")
+		panic("starter: component name cannot be empty")
 	}
 	c := Descriptor{Name: name}
 	for _, opt := range opts {

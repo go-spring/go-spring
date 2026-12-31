@@ -274,5 +274,5 @@ func TestCallerWithCallDepth(t *testing.T) {
 
 // TestRejectsNilTag pins the constructor boundary.
 func TestRejectsNilTag(t *testing.T) {
-	assert.Panic(t, func() { logradapter.Logger(nil) }, "tag can't be nil")
+	assert.Panic(t, func() { logradapter.Logger(nil) }, "tag cannot be nil")
 }

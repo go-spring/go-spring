@@ -17,112 +17,93 @@
 package gs_util
 
 import (
-	"container/list"
 	"testing"
 
-	"go-spring.org/stdlib/listutil"
 	"go-spring.org/stdlib/testing/assert"
 )
 
 func TestTopologicalSort(t *testing.T) {
 
 	t.Run("empty list", func(t *testing.T) {
-		sorting := list.New()
-		sorted, err := TopologicalSort(sorting, nil)
+		sorted, err := TopologicalSort[string](nil, nil)
 		assert.That(t, err).Nil()
-		assert.That(t, sorted.Len()).Equal(0)
+		assert.That(t, sorted).Equal([]string{})
 	})
 
 	t.Run("single element", func(t *testing.T) {
-		getBefore := func(_ *list.List, _ any) *list.List {
-			return list.New()
-		}
-		sorting := listutil.ListOf("A")
-		sorted, err := TopologicalSort(sorting, getBefore)
+		before := func(string) []string { return nil }
+		sorted, err := TopologicalSort([]string{"A"}, before)
 		assert.That(t, err).Nil()
-		assert.That(t, sorted.Len()).Equal(1)
-		assert.That(t, sorted.Front().Value).Equal("A")
+		assert.That(t, sorted).Equal([]string{"A"})
 	})
 
 	t.Run("independent elements", func(t *testing.T) {
 		// A、B、C
-		getBefore := func(_ *list.List, _ any) *list.List {
-			return list.New()
-		}
-		sorting := listutil.ListOf("A", "B", "C")
-		sorted, err := TopologicalSort(sorting, getBefore)
+		before := func(string) []string { return nil }
+		sorted, err := TopologicalSort([]string{"A", "B", "C"}, before)
 		assert.That(t, err).Nil()
-		assert.That(t, listutil.AllOfList[string](sorted)).Equal([]string{"A", "B", "C"})
+		assert.That(t, sorted).Equal([]string{"A", "B", "C"})
 	})
 
 	t.Run("linear dependency", func(t *testing.T) {
 		// A -> B -> C
-		getBefore := func(_ *list.List, current any) *list.List {
-			l := list.New()
+		before := func(current string) []string {
 			switch current {
 			case "A":
-				l.PushBack("B")
+				return []string{"B"}
 			case "B":
-				l.PushBack("C")
+				return []string{"C"}
 			}
-			return l
+			return nil
 		}
-		sorting := listutil.ListOf("A", "B", "C")
-		sorted, err := TopologicalSort(sorting, getBefore)
+		sorted, err := TopologicalSort([]string{"A", "B", "C"}, before)
 		assert.That(t, err).Nil()
-		assert.That(t, listutil.AllOfList[string](sorted)).Equal([]string{"C", "B", "A"})
+		assert.That(t, sorted).Equal([]string{"C", "B", "A"})
 	})
 
 	t.Run("multiple dependencies", func(t *testing.T) {
 		// A -> B&C, B -> C
-		getBefore := func(_ *list.List, current any) *list.List {
-			l := list.New()
+		before := func(current string) []string {
 			switch current {
 			case "A":
-				l.PushBack("B")
-				l.PushBack("C")
+				return []string{"B", "C"}
 			case "B":
-				l.PushBack("C")
+				return []string{"C"}
 			}
-			return l
+			return nil
 		}
-		sorting := listutil.ListOf("A", "B", "C")
-		sorted, err := TopologicalSort(sorting, getBefore)
+		sorted, err := TopologicalSort([]string{"A", "B", "C"}, before)
 		assert.That(t, err).Nil()
-		assert.That(t, listutil.AllOfList[string](sorted)).Equal([]string{"C", "B", "A"})
+		assert.That(t, sorted).Equal([]string{"C", "B", "A"})
 	})
 
 	t.Run("cycle", func(t *testing.T) {
 		// A -> B -> C -> A
-		getBefore := func(_ *list.List, current any) *list.List {
-			l := list.New()
+		before := func(current string) []string {
 			switch current {
 			case "A":
-				l.PushBack("B")
+				return []string{"B"}
 			case "B":
-				l.PushBack("C")
+				return []string{"C"}
 			case "C":
-				l.PushBack("A") // cycle
+				return []string{"A"} // cycle
 			}
-			return l
+			return nil
 		}
-		sorting := listutil.ListOf("A", "B", "C")
-		_, err := TopologicalSort(sorting, getBefore)
+		_, err := TopologicalSort([]string{"A", "B", "C"}, before)
 		assert.Error(t, err).Matches("dependency cycle detected: C depends on A")
 	})
 
 	t.Run("dependency outside items is skipped", func(t *testing.T) {
 		// A depends on B, but only A is in the list: B is silently skipped.
-		getBefore := func(_ *list.List, current any) *list.List {
-			l := list.New()
+		before := func(current string) []string {
 			if current == "A" {
-				l.PushBack("B")
+				return []string{"B"}
 			}
-			return l
+			return nil
 		}
-		sorting := listutil.ListOf("A")
-		sorted, err := TopologicalSort(sorting, getBefore)
+		sorted, err := TopologicalSort([]string{"A"}, before)
 		assert.That(t, err).Nil()
-		assert.That(t, listutil.AllOfList[string](sorted)).Equal([]string{"A"})
+		assert.That(t, sorted).Equal([]string{"A"})
 	})
 }

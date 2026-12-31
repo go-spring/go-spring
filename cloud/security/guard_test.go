@@ -53,14 +53,17 @@ func TestDisabledPassthrough(t *testing.T) {
 func TestBearerToken(t *testing.T) {
 	g := Guard{Token: "s3cret"}
 
-	// Correct bearer header passes.
-	h, hit := guarded(g)
-	rec := httptest.NewRecorder()
-	req := httptest.NewRequest(http.MethodGet, "/", nil)
-	req.Header.Set("Authorization", "Bearer s3cret")
-	h.ServeHTTP(rec, req)
-	assert.That(t, rec.Code).Equal(http.StatusOK)
-	assert.That(t, *hit).True()
+	// Correct bearer header passes, in the same forms ParseBearerToken accepts:
+	// the scheme is case-insensitive and surrounding spaces are trimmed.
+	for _, auth := range []string{"Bearer s3cret", "bearer s3cret", "Bearer   s3cret  "} {
+		h, hit := guarded(g)
+		rec := httptest.NewRecorder()
+		req := httptest.NewRequest(http.MethodGet, "/", nil)
+		req.Header.Set("Authorization", auth)
+		h.ServeHTTP(rec, req)
+		assert.That(t, rec.Code).Equal(http.StatusOK)
+		assert.That(t, *hit).True()
+	}
 
 	// Wrong token, bare token (no Bearer prefix), and query-parameter
 	// fallback are all rejected: only the header form is accepted.
@@ -77,8 +80,8 @@ func TestBearerToken(t *testing.T) {
 	}
 
 	// Bearer failures do not carry a WWW-Authenticate challenge.
-	h, _ = guarded(g)
-	rec = httptest.NewRecorder()
+	h, _ := guarded(g)
+	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/", nil))
 	assert.That(t, rec.Header().Get("WWW-Authenticate")).Equal("")
 }

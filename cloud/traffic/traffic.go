@@ -39,12 +39,15 @@
 // writes "pts" for what this process calls "loadtest" — supplies its own
 // [Propagator]; a mapping is a rule, not a knob on [Binding].
 //
-// One process has one propagator bean, and a component that injects [Propagator]
-// gets go-spring's [DefaultBinding] unless the application registers its own bean
-// first; a standalone caller outside the container builds one with
-// [NewDefaultPropagator]. Business code reads the answer from that instance
-// rather than from a global, never constructs the marker itself, and does not
-// care how the label got there (a header, a metadata key, a message property).
+// One process has one propagator bean. A component the container assembles
+// injects [Propagator] and gets go-spring's [DefaultBinding] unless the
+// application registers its own bean first. A standalone caller or helper
+// outside the container builds one with [NewDefaultPropagator]; when such a
+// helper can also run inside a container it exposes the instance to overwrite
+// (a field, a setter), so the caller passes the process bean. Business code
+// reads the answer from the instance it is given rather than constructing the
+// marker itself, and does not care how the label got there (a header, a
+// metadata key, a message property).
 //
 // Layering. Everything else in the cloud stack (observe, resilience, fault) may
 // consume the label; this package consumes nothing from them. Outside the

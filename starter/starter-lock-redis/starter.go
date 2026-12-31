@@ -71,12 +71,9 @@ func init() {
 			return err
 		}
 		for name, one := range claimed {
-			// IndexArg is required because index 0 is context.Context (bound
-			// to the startup context via gs.ContextArg()); a bare ValueArg
-			// would bind to index 0 instead.
-			r.Provide(newLocker, gs.IndexArg(0, gs.ContextArg()),
-				gs.IndexArg(1, gs.ValueArg(one)),
-				gs.IndexArg(2, gs.TagArg(one.Client)),
+			r.Provide(newLocker, gs.ContextArg(),
+				gs.ValueArg(one),
+				gs.TagArg(one.Client),
 			).
 				Name(name).
 				As[lock.Locker]().

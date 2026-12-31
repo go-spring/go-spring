@@ -99,7 +99,7 @@ func NewServerStarter(name string, instance *Instance) *ServerStarter {
 func (s *ServerStarter) Run(ctx context.Context, sig gs.ReadySignal) error {
 	<-sig.TriggerAndWait()
 	log.Info(ctx, serverTag, "go-zero rest server starting",
-		log.String("name", s.instance.Name), log.String("addr", s.instance.Addr))
+		log.String("name", s.name), log.String("addr", s.instance.Addr))
 	startDone := make(chan struct{})
 	go func() {
 		s.instance.REST.Start()
@@ -121,7 +121,7 @@ func (s *ServerStarter) Run(ctx context.Context, sig gs.ReadySignal) error {
 // because that phase takes no context.
 func (s *ServerStarter) Stop(ctx context.Context) error {
 	log.Info(ctx, serverTag, "go-zero rest server shutting down",
-		log.String("name", s.instance.Name), log.String("addr", s.instance.Addr))
+		log.String("name", s.name), log.String("addr", s.instance.Addr))
 	proc.Shutdown()
 	close(s.done)
 	return nil

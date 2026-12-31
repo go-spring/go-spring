@@ -31,9 +31,8 @@ import (
 // against starter-oauth2-resourceserver.
 //
 // Exactly one signing source must be set — an HMAC secret, an inline PEM
-// private key, or a PEM private key file. The constructor fails fast when zero
-// or more than one is configured, since a server that cannot decide how to
-// sign is misconfigured.
+// private key, or a PEM private key file; [Config.Validate] enforces it at
+// binding, since a server that cannot decide how to sign is misconfigured.
 type Config struct {
 	// Issuer is the "iss" claim stamped on every issued token and the base URL
 	// advertised in /.well-known/oauth-authorization-server (RFC 8414). When a
@@ -77,6 +76,27 @@ type Config struct {
 	// [ConfigClientRegistry]. Ignored when the application provides its own
 	// [ClientRegistry] bean (e.g. backed by a database).
 	Clients map[string]ClientConfig `value:"${clients:=}"`
+}
+
+// Validate is the conf.Validator hook: exactly one signing source must be set.
+func (c Config) Validate() error {
+	sources := 0
+	if c.Secret != "" {
+		sources++
+	}
+	if c.PrivateKey != "" {
+		sources++
+	}
+	if c.PrivateKeyFile != "" {
+		sources++
+	}
+	switch {
+	case sources == 0:
+		return errNoSigningKey
+	case sources > 1:
+		return errMultiSigning
+	}
+	return nil
 }
 
 // ClientConfig registers one static OAuth2 client. A confidential client

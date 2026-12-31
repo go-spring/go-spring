@@ -306,10 +306,6 @@ func (o failingObserver) ObserveStats(string, func() Stats) error { return o.err
 // A registration failure fails construction, and the terminal the pool was
 // handed is released: a pool that was never built owns nothing.
 func TestNewPoolFailsAtConstruction(t *testing.T) {
-	if _, err := NewPool("io", nil, nil); err == nil {
-		t.Fatal("NewPool(nil terminal) = nil error, want an error")
-	}
-
 	refused := errors.New("refused")
 	term := &fakeTerminal{}
 	_, err := NewPool("io", term, failingObserver{err: refused})

@@ -81,9 +81,9 @@ func init() {
 			if !c.Enabled {
 				continue
 			}
-			r.Provide(newEtcdBackend, gs.IndexArg(0, gs.ContextArg()),
-				gs.IndexArg(1, gs.ValueArg(c)),
-				gs.IndexArg(2, gs.ValueArg(name)),
+			r.Provide(newEtcdBackend, gs.ContextArg(),
+				gs.ValueArg(c),
+				gs.ValueArg(name),
 			).Name(name).
 				As[discovery.Discovery]().As[discovery.Registry]().As[gs.PreStopper]().
 				Destroy((*etcdBackend).Close)
@@ -109,7 +109,7 @@ func init() {
 
 var (
 	// starterTag identifies logs emitted by the etcd discovery starter.
-	starterTag = log.RegisterAppTag("discovery_etcd", "")
+	starterTag = log.RegisterAppTag("discovery", "etcd")
 )
 
 // obsSystem is this backend's value for the discovery instrumentation's

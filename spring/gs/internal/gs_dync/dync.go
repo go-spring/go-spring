@@ -93,6 +93,11 @@ func (r *Value[T]) Value() T {
 // refresh commits. At most one listener is supported; calling OnChanged again when
 // a listener is already registered is a no-op.
 //
+// The listener runs synchronously on the refreshing goroutine after the commit,
+// with no lock held on the Properties that drove the refresh: it may call
+// [Properties.Data] or [Properties.ObjectsCount]. Listeners of concurrent
+// refreshes may overlap.
+//
 // ctx is the context of the refresh that changed the value: what the listener
 // logs under it reads together with that refresh.
 func (r *Value[T]) OnChanged(l func(ctx context.Context, newVal, oldVal T)) {
@@ -192,17 +197,10 @@ func (p *Properties) Refresh(ctx context.Context, prop flatten.Storage) (err err
 	}
 
 	p.lock.Lock()
-	defer p.lock.Unlock()
-
 	oldProp := p.prop
 	p.prop = prop
-	defer func() {
-		if err != nil {
-			p.prop = oldProp
-		}
-	}()
-
 	if len(p.objects) == 0 {
+		p.lock.Unlock()
 		return nil
 	}
 
@@ -212,6 +210,8 @@ func (p *Properties) Refresh(ctx context.Context, prop flatten.Storage) (err err
 
 	newValues, err := p.onValid(p.objects)
 	if err != nil {
+		p.prop = oldProp
+		p.lock.Unlock()
 		return errutil.Explain(err, "validate dynamic configuration failed")
 	}
 
@@ -220,8 +220,12 @@ func (p *Properties) Refresh(ctx context.Context, prop flatten.Storage) (err err
 		oldVal := obj.target.onCommit(newValues[i])
 		oldValues = append(oldValues, oldVal)
 	}
+	objects := p.objects
+	p.lock.Unlock()
 
-	for i, obj := range p.objects {
+	// Listeners run after the lock is released, so one that reads the
+	// Properties (Data, ObjectsCount) cannot deadlock.
+	for i, obj := range objects {
 		obj.target.onFinish(ctx, newValues[i], oldValues[i])
 	}
 

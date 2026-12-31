@@ -159,9 +159,8 @@ type PoolSettings struct {
 
 // Validate enforces the cross-field rules the tag expressions cannot express,
 // and mirrors the single-field bounds in the expr tags so a hand-built Config
-// (which skips the binder) gets the same checks. It is called when the
-// configuration is bound and again by the default driver for a hand-built
-// Config.
+// (which skips the binder) gets the same checks. It is the conf.Validator
+// hook, so conf.BindEach runs it as the entry binds.
 func (c Config) Validate() error {
 	switch c.Model {
 	case ModelTable, ModelTree:

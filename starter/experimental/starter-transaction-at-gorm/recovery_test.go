@@ -18,9 +18,11 @@ package StarterTransactionATGorm
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
+	"go-spring.org/cloud/experimental/transaction"
 	"go-spring.org/cloud/experimental/transaction/at"
 	"go-spring.org/stdlib/testing/assert"
 	sqlite "gorm.io/driver/sqlite"
@@ -83,7 +85,7 @@ func TestATRecovery_ReplaysOrphanedUndoLogs(t *testing.T) {
 	assert.That(t, undoCount(t, db, xid)).Equal(int64(3))
 
 	// Boot recovery rolls the whole branch back from its before-images.
-	assert.Error(t, recoverBranch(context.Background(), &gormBranch{resource: "acct", db: db})).Nil()
+	assert.Error(t, recoverBranch(context.Background(), &gormBranch{resource: "acct", db: db}, nil)).Nil()
 
 	var acc account
 	assert.Error(t, db.First(&acc, 1).Error).Nil()
@@ -100,7 +102,7 @@ func TestATRecovery_NoOrphansIsNoOp(t *testing.T) {
 	db := newRecoveryTestDB(t)
 	assert.Error(t, db.Create(&account{ID: 1, Balance: 100}).Error).Nil()
 
-	assert.Error(t, recoverBranch(context.Background(), &gormBranch{resource: "acct", db: db})).Nil()
+	assert.Error(t, recoverBranch(context.Background(), &gormBranch{resource: "acct", db: db}, nil)).Nil()
 	var acc account
 	assert.Error(t, db.First(&acc, 1).Error).Nil()
 	assert.That(t, acc.Balance).Equal(100)
@@ -126,7 +128,7 @@ func TestATRecovery_MultipleXidsRecoveredIndependently(t *testing.T) {
 		SQLType: int(at.SQLUpdate), Context: ctxJSON, CreatedAt: time.Now(),
 	}).Error).Nil()
 
-	assert.Error(t, recoverBranch(context.Background(), &gormBranch{resource: "acct", db: db})).Nil()
+	assert.Error(t, recoverBranch(context.Background(), &gormBranch{resource: "acct", db: db}, nil)).Nil()
 
 	var acc account
 	assert.Error(t, db.First(&acc, 1).Error).Nil()
@@ -149,6 +151,47 @@ func TestATRecovery_RunnerScansEnrolledDatabases(t *testing.T) {
 	var acc account
 	assert.Error(t, db.First(&acc, 1).Error).Nil()
 	assert.That(t, acc.Balance).Equal(100)
+}
+
+// TestATRecovery_SkipsCommittedUndoLogs pins the conflict rule: residual undo
+// logs of a transaction whose recorded decision is commit are left for commit
+// retry or manual cleanup, never rolled back (that would undo committed data).
+func TestATRecovery_SkipsCommittedUndoLogs(t *testing.T) {
+	db := newRecoveryTestDB(t)
+	xid := crashMidTransaction(t, db)
+
+	gb := &gormBranch{resource: "acct", db: db}
+	assert.Error(t, recoverBranch(context.Background(), gb, map[string]struct{}{xid: {}})).Nil()
+
+	var acc account
+	assert.Error(t, db.First(&acc, 1).Error).Nil()
+	assert.That(t, acc.Balance).Equal(40) // committed update kept
+	assert.That(t, undoCount(t, db, xid)).Equal(int64(3))
+}
+
+// failingListStore fails every List, as an unreachable transaction log would.
+type failingListStore struct{ transaction.MemoryStore }
+
+func (s *failingListStore) List(context.Context, transaction.Mode) ([]transaction.Log, error) {
+	return nil, errors.New("store down")
+}
+
+// TestATRecovery_RunnerSkipsScanWhenLogUnreadable pins that an unreadable
+// transaction log disables the resource scan: a commit decision may exist
+// unseen, so no residual undo log may be inferred an orphan.
+func TestATRecovery_RunnerSkipsScanWhenLogUnreadable(t *testing.T) {
+	db := newRecoveryTestDB(t)
+	xid := crashMidTransaction(t, db)
+
+	coord := at.NewCoordinator()
+	coord.Store = &failingListStore{}
+	coord.Enroll(&gormBranch{resource: "acct", db: db})
+	assert.Error(t, newRecoveryRunner(coord).Run(context.Background())).Nil()
+
+	var acc account
+	assert.Error(t, db.First(&acc, 1).Error).Nil()
+	assert.That(t, acc.Balance).Equal(40)
+	assert.That(t, undoCount(t, db, xid)).Equal(int64(3))
 }
 
 func TestATRecovery_PluginEnrollsItsDatabase(t *testing.T) {

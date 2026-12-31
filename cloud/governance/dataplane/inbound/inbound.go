@@ -34,22 +34,14 @@ import (
 	"go-spring.org/cloud/governance/dataplane/inbound/chain"
 	"go-spring.org/cloud/governance/dataplane/inbound/fault"
 	"go-spring.org/cloud/governance/dataplane/inbound/observe"
-	"go-spring.org/stdlib/errutil"
 )
 
 // Over builds the inbound pair over the two inbound authorities — the seam
-// for a caller that holds them rather than a runtime (a test). Both MUST be
-// non-nil: an invalid construction is refused, never silently wrapped. The
-// fault stage becomes part of the admission (innermost, after the breaker
-// gate), so ordering and breaker accounting are fixed in one place; its rules
-// match on system, the protocol family, never on the instance label.
+// for a caller that holds them rather than a runtime (a test). The fault stage
+// becomes part of the admission (innermost, after the breaker gate), so
+// ordering and breaker accounting are fixed in one place; its rules match on
+// system, the protocol family, never on the instance label.
 func Over(system, label string, mgr *admission.Manager, m observe.Metrics, inj *fault.Manager) (*Inbound, error) {
-	if mgr == nil {
-		return nil, errutil.Explain(nil, "runtime: inbound construction requires a non-nil admission.Manager")
-	}
-	if inj == nil {
-		return nil, errutil.Explain(nil, "runtime: inbound construction requires a non-nil fault.Manager")
-	}
 	g, err := mgr.GuardFor(admission.Identity{System: system, Service: label}, admission.WithFault(inj.Fire))
 	if err != nil {
 		return nil, err

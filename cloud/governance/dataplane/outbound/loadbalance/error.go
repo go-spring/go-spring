@@ -129,14 +129,14 @@ func classifyError(err error) errorKind {
 	if chain.IsConnectError(err) {
 		return connectFailed
 	}
+	if chain.IsResourceError(err) {
+		return resourceExhausted
+	}
 	if chain.IsIOTimeout(err) {
 		return timeoutFailed
 	}
 	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 		return contextCanceled
-	}
-	if chain.IsResourceError(err) {
-		return resourceExhausted
 	}
 	return unknownFailed
 }

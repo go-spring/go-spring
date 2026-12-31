@@ -28,3 +28,12 @@ Dependency rule: neutral vocabulary at the `cloud/` top level — `propagate`,
 planes and by any capability; the planes may import each other only in the
 allowed direction (control plane → data plane), and never upward into a
 capability SDK.
+
+## Log tags
+
+- `_app_resilience` (`instrument.Tag`) — the governed outbound/inbound call
+  access logs.
+- `_app_config` (`conf`) — the central property-refresh result line.
+
+Both are public tuning handles: bind a separate logger with
+`logger.<name>.tag=<tag>`.

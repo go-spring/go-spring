@@ -149,10 +149,11 @@ func runTest(ctx context.Context, ts *struct {
 	ActuatorAddr string `value:"${spring.actuator.addr}"`
 	Fires        *fires `autowire:""`
 }) {
-	// Give readiness a moment to trigger and the scheduler to fire a few times.
-	// smoke.Run calls this alongside gs.Run(), once the container — and so the
-	// scheduler — has started.
-	time.Sleep(1500 * time.Millisecond)
+	// Wait for the scheduler to fire each job enough times.
+	smoke.Until(func() bool {
+		return ts.Fires.tick.Load() >= 3 && ts.Fires.delay.Load() >= 2 &&
+			ts.Fires.locked.Load() >= 1 && ts.Fires.report.Load() >= 1
+	}, 5*time.Second, "scheduler jobs to fire")
 
 	tick := ts.Fires.tick.Load()
 	delay := ts.Fires.delay.Load()

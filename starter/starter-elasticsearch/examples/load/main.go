@@ -65,7 +65,7 @@ func runTest(ctx context.Context, ts *struct {
 			return err
 		}
 		if idxRes.IsError() {
-			return errutil.Explain(nil, "elasticsearch: index "+idxRes.Status())
+			return errutil.Explain(nil, "elasticsearch: index %s", idxRes.Status())
 		}
 		if err := idxRes.Body.Close(); err != nil {
 			return err

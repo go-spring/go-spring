@@ -127,6 +127,8 @@ policy share pooled breaker/limiter state.
   endpoint of its own.
 * One access-log line per proxied request (`gateway.route`, `status`,
   `http.request.method`, `url.path`, `http.response.status_code`, `duration_ms`).
+* `luafilter` logs — filter creation and Lua `print` output — carry tag `_app_lua_filter`,
+  tunable via `logger.<name>.tag=_app_lua_filter`.
 * A `health.Indicator` named `gateway` reports UP as long as the route table is
   loaded (contributed unless `spring.gateway.health=false`).
 

@@ -152,9 +152,9 @@ func TestDSNTLSLandsOnTheDriver(t *testing.T) {
 }
 
 func TestBuild(t *testing.T) {
-	// Neither host nor service-name: rejected up front.
-	if _, err := build(context.Background(), Config{User: "sa", Password: "p", DB: "master"}, nil); err == nil {
-		t.Fatal("build must require host or service-name")
+	// Neither host nor service-name: rejected at binding.
+	if err := (Config{User: "sa", Password: "p", DB: "master"}).Validate(); err == nil {
+		t.Fatal("Validate must require host or service-name")
 	}
 
 	c := Config{User: "sa", Password: "p", Host: "127.0.0.1", Port: "1", DB: "master"}

@@ -425,7 +425,7 @@ func TestProperties_Bind(t *testing.T) {
 			Value map[string]int `value:"${v:=a:b,1:2}"`
 		}
 		err := conf.Bind(flatten.NewProperties(nil), &s)
-		assert.Error(t, err).Matches("map can't have a non-empty default value")
+		assert.Error(t, err).Matches("map cannot have a non-empty default value")
 	})
 
 	t.Run("map from slice", func(t *testing.T) {
@@ -465,7 +465,7 @@ func TestProperties_Bind(t *testing.T) {
 			} `value:"${v:={123}}"`
 		}
 		err := conf.Bind(flatten.NewProperties(nil), &s)
-		assert.Error(t, err).Matches("struct can't have a non-empty default value")
+		assert.Error(t, err).Matches("struct cannot have a non-empty default value")
 	})
 
 	t.Run("unexported field", func(t *testing.T) {
@@ -773,6 +773,29 @@ func TestResolve(t *testing.T) {
 		assert.That(t, err).Nil()
 		assert.That(t, s.Value).Equal("default")
 	})
+}
+
+// TestBindEmptyValueKeepsZero pins the empty-value rule: the tag default
+// applies only when the key is missing. A key that exists with an empty (or
+// blank) value is a value — an empty string — and binds to the field's zero
+// value instead of the default.
+func TestBindEmptyValueKeepsZero(t *testing.T) {
+	p := flatten.NewProperties(map[string]string{
+		"port": "",
+		"name": "   ",
+		"flag": "",
+	})
+	var s struct {
+		Port    int    `value:"${port:=8080}"`
+		Name    string `value:"${name:=default}"`
+		Flag    bool   `value:"${flag:=true}"`
+		Missing int    `value:"${missing:=8080}"`
+	}
+	assert.Error(t, conf.Bind(p, &s)).Nil()
+	assert.That(t, s.Port).Equal(0)
+	assert.That(t, s.Name).Equal("")
+	assert.That(t, s.Flag).False()
+	assert.That(t, s.Missing).Equal(8080)
 }
 
 func TestMapBinding(t *testing.T) {

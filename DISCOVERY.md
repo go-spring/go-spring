@@ -1,6 +1,6 @@
 # Discovery Passes
 
-This document describes what happens after the user triggers a discovery pass. The results of the previous pass, which started on 2026-12-24, are in `temp/discovery-pass.md`. That file is a gitignored working document. You can reuse the way that file records things. Section 6 of that file has the entry format for a finding and the mechanism index, and section 5 has the mechanism inventory.
+This document describes what happens after the user triggers a discovery pass.
 
 ## 0. How a Pass Starts
 
@@ -45,7 +45,7 @@ Small problems seen along the way get a section of their own in the results docu
 4. **Compare with the family.** Record where the file differs in shape from its siblings in the same family.
 5. **Give candidates.** For each file with a finding, give one direction per layer, and the layers are the lines, the call shape, and the mechanism. When there is no finding, record "read, no finding".
 6. **Trace back.** When the round has a mechanism-level finding, then look up the mechanism it names in the mechanism index, because earlier findings may have been forced out by the same mechanism. Hang those findings under this one. The other way round also applies. When the file read in this round is a caller of a mechanism-level finding that is still open, then add one line to that finding which says whether this is another caller or whether the finding does not hold for this caller.
-7. **Verify.** Verify a recommended direction before it goes into the findings list, as far as that is possible. A structural claim needs a check of every caller. A behavioral claim needs a prototype run with `go build -overlay`. When a direction is not verified, mark it as not verified and say how it can be verified.
+7. **Verify.** Verify a candidate before it goes into the findings list, as far as that is possible. A structural claim needs a check of every caller. A behavioral claim needs a prototype run with `go build -overlay`. Any candidate listed on the ground that behavior differs must be checked to actually differ before it goes into the list, by looking up the semantics of the API it calls or by a prototype run; a different way of writing the same behavior is not a finding and is deleted. When a direction is not verified, mark it as not verified and say how it can be verified.
 8. **Report.** The format is below.
 
 Report format, written in the chat and as short as possible:

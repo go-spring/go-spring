@@ -28,8 +28,8 @@
 //     varying schedule (ramp / staircase / arbitrary). Supply your own to model
 //     any traffic shape.
 //   - [Assert] decides what "held up" means: check QPS floor, error rate, p99,
-//     GC pause, or anything you can read off [Result] / the runtime. The
-//     [Runner] collects a run's verdict in [Result.Assertions].
+//     or anything you can read off [Result] / the runtime. The [Runner]
+//     collects a run's verdict in [Result.Assertions].
 //   - [Classify] (a func(error) string) decides how errors map to buckets when
 //     the default resilience+fault taxonomy is not enough; custom labels land in
 //     [Result.Buckets].
@@ -90,11 +90,6 @@ type Result struct {
 	// ("closed-loop", "scheduled", or "%T" of a custom driver).
 	Driver string
 
-	// GC summary, populated when [Runner.CaptureGC] was enabled; zero otherwise.
-	// AssertGCPauseAvgBelow reads GCPauseAvg.
-	NumGC      int64
-	GCPauseAvg time.Duration
-
 	// Assertions holds the outcome of each [Assert] registered on the runner.
 	// [Result.Passed] reports whether every assertion passed.
 	Assertions []AssertionResult
@@ -150,7 +145,7 @@ func DefaultClassify(err error) string {
 }
 
 // Print writes a human-readable report (driver, throughput, latency
-// percentiles, error breakdown, GC summary, assertion verdict) to w.
+// percentiles, error breakdown, assertion verdict) to w.
 func (r *Result) Print(w io.Writer) {
 	errs := r.Errors()
 	errPct := 0.0
@@ -185,9 +180,6 @@ func (r *Result) Print(w io.Writer) {
 			fmt.Fprintf(w, "  %s=%d", k, r.Buckets[k])
 		}
 		fmt.Fprintf(w, "\n")
-	}
-	if r.NumGC > 0 {
-		fmt.Fprintf(w, "gc  cycles=%d  avg-pause=%s\n", r.NumGC, r.GCPauseAvg.Truncate(time.Microsecond))
 	}
 	if len(r.Assertions) > 0 {
 		fmt.Fprintf(w, "verdict: %s\n", verdictLabel(r.Passed()))

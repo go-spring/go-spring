@@ -23,7 +23,6 @@ import (
 	"time"
 
 	"go-spring.org/cloud/experimental/transaction/at"
-	"go-spring.org/cloud/traffic"
 	"go-spring.org/spring/conf"
 	"go-spring.org/stdlib/flatten"
 	"go-spring.org/stdlib/testing/assert"
@@ -65,17 +64,11 @@ func TestConfig_BindRetry(t *testing.T) {
 
 // TestNewCoordinator_AppliesRetry proves the bound retry block reaches the
 // coordinator: a non-zero policy is what makes a branch's second phase retry.
-// prop is the process traffic convention the container injects into
-// newCoordinator; the retry executor stamps it on each attempt.
-func prop() traffic.Propagator {
-	return traffic.NewDefaultPropagator(traffic.DefaultBinding())
-}
-
 func TestNewCoordinator_AppliesRetry(t *testing.T) {
 	c, err := bindConfig(t, map[string]any{"retry.max-retries": 5, "retry.interval": "1s"})
 	assert.Error(t, err).Nil()
 
-	coord := newCoordinator(context.Background(), c, &at.MemoryGlobalLock{}, nil, nil, prop())
+	coord := newCoordinator(context.Background(), c, &at.MemoryGlobalLock{}, nil, nil)
 	assert.That(t, coord.Retry).Equal(at.Retry{MaxRetries: 5, InitialInterval: time.Second})
 }
 
@@ -107,7 +100,7 @@ func TestNewCoordinator_DefaultRetryCoversTransientPhaseTwoFailure(t *testing.T)
 	run := func(props map[string]any) (*flakyBranch, error, time.Duration) {
 		c, err := bindConfig(t, props)
 		assert.Error(t, err).Nil()
-		coord := newCoordinator(ctx, c, &at.MemoryGlobalLock{}, nil, nil, prop())
+		coord := newCoordinator(ctx, c, &at.MemoryGlobalLock{}, nil, nil)
 		_, xid := coord.Begin(ctx)
 		branch := &flakyBranch{failures: 2}
 		assert.Error(t, coord.Register(ctx, xid, branch)).Nil()

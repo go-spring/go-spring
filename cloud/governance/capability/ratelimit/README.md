@@ -30,13 +30,13 @@ pace converges on the rate without window edges.
 - **`burst`** — free stockpile on top of the pace, spent before queueing.
   Starts empty and regrows only while idle. Default: about one second's worth
   of the rate. Set it to the size of spike you want absorbed without waiting.
-- **`rate-limit-max-wait`** — how long a charge may queue for its turn. 0
+- **`max-wait`** — how long a charge may queue for its turn. 0
   refuses instead of waiting (pure rejection); a positive value turns bursts
   into bounded waits (traffic shaping). Pair it with the caller's real latency
   budget.
-- **`rate-limit-warm-up-duration`** — cold-start protection (Guava
+- **`warm-up`** — cold-start protection (Guava
   `SmoothWarmingUp`): the bucket starts full and cold, and while the stockpile
-  sits above the warm threshold permits cost up to `warm-up-cold-factor` (default 3)
+  sits above the warm threshold permits cost up to `cold-factor` (default 3)
   times their steady price, ramping down as traffic drains the stockpile.
   Enable it when a freshly restarted or long-idle process must not hit a cold
   downstream (connection pool, database, peer service) at full quota. Capacity

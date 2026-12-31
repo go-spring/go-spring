@@ -136,9 +136,9 @@ func init() {
 			return closePlugins()
 		})
 
-		r.Provide(newServer, gs.IndexArg(0, gs.ContextArg()),
-			gs.IndexArg(1, gs.ValueArg(c)),
-			gs.IndexArg(2, gs.TagArg("trpc")),
+		r.Provide(newServer, gs.ContextArg(),
+			gs.ValueArg(c),
+			gs.TagArg("trpc"),
 		).Condition(gs.OnBean[Server]()).Name("trpc")
 		return nil
 	})

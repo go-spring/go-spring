@@ -63,8 +63,7 @@ type ByteCache interface {
 //
 // A Cache built by [New] also carries the state [Load] needs to coalesce
 // concurrent back-fills: every copy of the Cache shares it, so all consumers of
-// one cache bean join the same flight. A Cache assembled any other way has no
-// such state and [Load] refuses it; construct with [New].
+// one cache bean join the same flight.
 type Cache struct {
 	ByteCache
 
@@ -72,7 +71,7 @@ type Cache struct {
 	cfg config
 
 	// flights coalesces in-flight [Load] calls per key. It is a pointer so
-	// copies of the Cache share one group; nil on a Cache not built by [New].
+	// copies of the Cache share one group.
 	flights *singleflight.Group
 }
 

@@ -28,6 +28,7 @@
 package common
 
 import (
+	"strings"
 	"time"
 
 	"go-spring.org/cloud/security"
@@ -101,8 +102,16 @@ type SASLConfig struct {
 // credentials would reach the broker and fail there, far from the document that
 // caused it. The rule spans two fields, so an expr tag cannot express it.
 func (c SASLConfig) Validate() error {
-	if c.Enabled && (c.Username == "" || c.Password == "") {
+	if !c.Enabled {
+		return nil
+	}
+	if c.Username == "" || c.Password == "" {
 		return errutil.Explain(nil, "kafka: sasl username and password are required when sasl is enabled")
+	}
+	switch strings.ToLower(c.Mechanism) {
+	case "", "plain", "scram-sha-256", "scram-sha-512":
+	default:
+		return errutil.Explain(nil, "unsupported kafka sasl mechanism: %q", c.Mechanism)
 	}
 	return nil
 }

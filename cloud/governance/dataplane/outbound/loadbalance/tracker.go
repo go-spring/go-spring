@@ -222,6 +222,12 @@ type Tracker struct {
 	// it is as fresh as the last pick.
 	live map[string]struct{}
 
+	// present is the scratch set [Tracker.RemoveStale] fills with the raw
+	// advertised addresses to test tracked state against. Guarded by mu and
+	// touched only by RemoveStale; cleared and refilled in place so each Pick
+	// does not allocate a fresh map.
+	present map[string]struct{}
+
 	// closed is set by [Tracker.Close] when the generation owning this tracker
 	// is replaced. In-flight rounds of that generation may still settle
 	// afterwards; their outcomes are dropped rather than resurrecting state (and
@@ -491,13 +497,17 @@ func (t *Tracker) RemoveStale(ctx context.Context, live []discovery.Endpoint) {
 		return
 	}
 
-	present := make(map[string]struct{}, len(live))
+	if t.present == nil {
+		t.present = make(map[string]struct{}, len(live))
+	} else {
+		clear(t.present)
+	}
 	for _, ep := range live {
-		present[ep.Addr] = struct{}{}
+		t.present[ep.Addr] = struct{}{}
 	}
 	dropped := 0
 	for addr, s := range t.states {
-		if _, ok := present[addr]; ok {
+		if _, ok := t.present[addr]; ok {
 			continue
 		}
 		if s.suspended() {

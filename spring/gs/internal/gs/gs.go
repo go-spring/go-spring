@@ -123,9 +123,12 @@ type ConditionBean interface {
 // in, so a method that logs has it at hand.
 type ConditionContext interface {
 	// Has checks if a property with the given key exists in the IoC container.
+	// A key exists as a leaf value or as a prefix (map/slice node) of other keys.
 	Has(ctx context.Context, key string) bool
 
-	// Prop retrieves a property value from the IoC container with an optional default.
+	// Prop retrieves the leaf value stored under key; ok is false when key is
+	// absent or exists only as a prefix of other keys. A caller that must tell
+	// a missing key from a non-leaf node calls Prop and, on false, Has.
 	Prop(ctx context.Context, key string) (string, bool)
 
 	// Find searches for beans that match the given BeanSelector.

@@ -18,7 +18,6 @@ package StarterDubbo
 
 import (
 	"context"
-	"net"
 	"strconv"
 
 	dubbo "dubbo.apache.org/dubbo-go/v3"
@@ -109,17 +108,11 @@ func (a *Assembly) NewServer(name string, c ServerConfig, opts ...server.ServerO
 // endpoint and the protocol id overridden by the entry. Without a matching
 // entry (or without a file) it starts from dubbo-go's defaults.
 func serverProtocol(c ServerConfig, opts *dubbo.InstanceOptions) (*global.ProtocolConfig, error) {
-	host, portStr, err := net.SplitHostPort(c.Addr)
-	if err != nil {
-		return nil, errutil.Explain(err, "dubbo: addr %q: want host:port", c.Addr)
-	}
-	port, err := strconv.Atoi(portStr)
-	if err != nil || port < 1 || port > 65535 {
-		return nil, errutil.Explain(nil, "dubbo: addr %q: port must be 1..65535", c.Addr)
-	}
+	host, port, _ := splitServerAddr(c.Addr)
 
 	var base *global.ProtocolConfig
 	if opts != nil {
+		var err error
 		base, err = pickProtocol(opts.Protocols, c.Protocol)
 		if err != nil {
 			return nil, err

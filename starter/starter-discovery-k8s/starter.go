@@ -71,9 +71,9 @@ func init() {
 			if !c.Enabled {
 				continue
 			}
-			r.Provide(newBackendBean, gs.IndexArg(0, gs.ContextArg()),
-				gs.IndexArg(1, gs.ValueArg(c)),
-				gs.IndexArg(2, gs.ValueArg(name)),
+			r.Provide(newBackendBean, gs.ContextArg(),
+				gs.ValueArg(c),
+				gs.ValueArg(name),
 			).Name(name).
 				As[discovery.Discovery]().As[gs.PreStopper]().
 				Destroy((*Backend).Close)
@@ -86,7 +86,7 @@ var (
 	// starterTag identifies logs emitted by the k8s discovery starter. It is a
 	// user-facing config key — USAGE documents tuning this starter's logging via
 	// `logger.<name>.tag=_app_discovery_k8s`.
-	starterTag = log.RegisterAppTag("discovery_k8s", "")
+	starterTag = log.RegisterAppTag("discovery", "k8s")
 )
 
 // obsSystem is this backend's value for the discovery instrumentation's

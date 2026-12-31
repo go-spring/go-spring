@@ -165,11 +165,11 @@ func TestServerConfigAddrRequired(t *testing.T) {
 	assert.Error(t, conf.Bind(p, &c)).Matches("addr")
 }
 
-// TestServerProtocolAddrRejected: every malformed address fails when the
-// protocol config is built, so a bad address stops construction.
-func TestServerProtocolAddrRejected(t *testing.T) {
+// TestServerConfigValidateRejectsAddr: every malformed address fails at
+// binding, so a bad address stops startup before construction.
+func TestServerConfigValidateRejectsAddr(t *testing.T) {
 	for _, addr := range []string{"", "127.0.0.1", "127.0.0.1:0", "127.0.0.1:70000", "127.0.0.1:http"} {
-		_, err := serverProtocol(ServerConfig{Addr: addr}, nil)
+		err := (ServerConfig{Addr: addr, Protocol: "tri"}).Validate()
 		assert.Error(t, err).Matches("addr")
 	}
 }

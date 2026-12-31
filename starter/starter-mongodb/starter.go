@@ -80,8 +80,8 @@ func init() {
 			// is no family-wide fallback) and resolved against the center's
 			// discovery directory. The runtime is the family's sole injection
 			// point (see the per-arg note below).
-			r.Provide(newClient, gs.IndexArg(0, gs.ContextArg()),
-				gs.IndexArg(1, gs.ValueArg(c)),
+			r.Provide(newClient, gs.ContextArg(),
+				gs.ValueArg(c),
 				// The runtime is the family's sole injection point: it hands
 				// out the resilience/fault/loadbalance authorities.
 			).Name(name).Destroy((*Client).Close)

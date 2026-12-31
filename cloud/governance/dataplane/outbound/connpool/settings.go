@@ -28,7 +28,8 @@ import "time"
 // `pool` key: the ceiling, the idle depth, and the two lifetimes every pool
 // understands. The defaults are the family's, chosen once: a starter that
 // maps a knob onto a driver option passes it verbatim; one whose driver has
-// no counterpart drops it.
+// no counterpart drops it. MaxActive and MaxIdle match the [PoolConfig]
+// zero-value defaults (pool.go).
 type Settings struct {
 	// MaxActive is the ceiling on connections the pool may hold at once —
 	// per endpoint under the family's own pool, pool-wide under a driver

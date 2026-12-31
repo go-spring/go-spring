@@ -44,8 +44,7 @@ type TB interface {
 // lists what was tried, so an out-of-contract call fails loudly instead of
 // silently returning a zero value.
 func StubHandler(contracts []Contract) http.Handler {
-	// Copy so later mutation of the caller's slice cannot change stub behavior.
-	cs := append([]Contract(nil), contracts...)
+	cs := contracts
 	for i := range cs {
 		if err := cs[i].validate(); err != nil {
 			// Building a stub from invalid contracts is a programmer error;

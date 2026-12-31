@@ -36,6 +36,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strconv"
+	"strings"
 )
 
 // ToolVersion is the version reported by `gs-gui --version`.
@@ -58,6 +60,13 @@ func main() {
 		return
 	}
 
+	log.SetFlags(log.Ltime)
+	verbosity := 0
+	_ = peelVerbosity(os.Args[1:], &verbosity)
+	if verbosity >= 1 {
+		log.Printf("[DEBUG] argv: %v", os.Args)
+	}
+
 	ln, err := listen()
 	if err != nil {
 		log.Fatalf("gs-gui: cannot listen: %v", err)
@@ -66,9 +75,11 @@ func main() {
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", handleIndex)
-	mux.HandleFunc("/api/create", handleCreate)
+	mux.HandleFunc("/api/create", func(w http.ResponseWriter, r *http.Request) {
+		handleCreate(w, r, verbosity)
+	})
 
-	fmt.Printf("gs-gui serving at %s\n", url)
+	log.Printf("[INFO] gs-gui serving at %s", url)
 	openBrowser(url)
 
 	if err := http.Serve(ln, mux); err != nil {
@@ -110,7 +121,7 @@ type createRequest struct {
 // handleCreate execs `gs init` with the requested module/lang and streams
 // its combined stdout+stderr back to the browser as it runs. The response is
 // a plain chunked text stream the front-end reads incrementally.
-func handleCreate(w http.ResponseWriter, r *http.Request) {
+func handleCreate(w http.ResponseWriter, r *http.Request, verbosity int) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
@@ -144,6 +155,15 @@ func handleCreate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if verbosity >= 2 {
+		cwd, err := os.Getwd()
+		if err != nil {
+			log.Printf("[DEBUG] cwd: <error: %v>", err)
+		} else {
+			log.Printf("[DEBUG] cwd: %s", cwd)
+		}
+	}
+
 	cmd := exec.Command(gsBin, "init", "-m", req.Module, "--lang", req.Lang)
 	pipe, err := cmd.StdoutPipe()
 	if err != nil {
@@ -166,6 +186,9 @@ func handleCreate(w http.ResponseWriter, r *http.Request) {
 	for {
 		n, readErr := pipe.Read(buf)
 		if n > 0 {
+			if verbosity >= 2 {
+				log.Printf("[DEBUG] gs: %s", buf[:n])
+			}
 			_, _ = w.Write(buf[:n])
 			flusher.Flush()
 		}
@@ -178,12 +201,47 @@ func handleCreate(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	if err := cmd.Wait(); err != nil {
+	err = cmd.Wait()
+	if verbosity >= 2 {
+		exitCode := 0
+		if err != nil {
+			if ee, ok := err.(*exec.ExitError); ok {
+				exitCode = ee.ExitCode()
+			} else {
+				exitCode = -1
+			}
+		}
+		log.Printf("[DEBUG] gs init exit code: %d", exitCode)
+	}
+	if err != nil {
 		fmt.Fprintf(w, "\ngs-gui: gs init exited with error: %v\n", err)
 	} else {
 		fmt.Fprintf(w, "\ngs-gui: done.\n")
 	}
 	flusher.Flush()
+}
+
+// peelVerbosity consumes leading verbosity flags from args.
+func peelVerbosity(args []string, verbosity *int) []string {
+	i := 0
+	for ; i < len(args); i++ {
+		a := args[i]
+		switch {
+		case a == "--verbose":
+			*verbosity++
+		case strings.HasPrefix(a, "--verbose="):
+			n, err := strconv.Atoi(a[len("--verbose="):])
+			if err != nil {
+				return args[i:]
+			}
+			*verbosity += n
+		case len(a) >= 2 && a[0] == '-' && strings.Trim(a[1:], "v") == "":
+			*verbosity += len(a) - 1
+		default:
+			return args[i:]
+		}
+	}
+	return args[i:]
 }
 
 // siblingGS returns the path to the gs binary next to this executable,

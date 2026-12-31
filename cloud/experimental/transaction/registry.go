@@ -34,15 +34,13 @@ func NewRegistry[T any]() *Registry[T] {
 }
 
 // Register associates method with items, replacing any previous registration for
-// the same method. items is copied so later caller mutations do not alias the
-// registry.
+// the same method.
 func (r *Registry[T]) Register(method string, items ...T) {
-	cp := append([]T(nil), items...)
 	r.mu.Lock()
 	if r.items == nil {
 		r.items = make(map[string][]T)
 	}
-	r.items[method] = cp
+	r.items[method] = items
 	r.mu.Unlock()
 }
 

@@ -16,6 +16,9 @@
 
 // Package require provides assertion helpers that stop test execution on failure.
 // For assertions that should allow the test to continue on failure, use the `assert` package.
+//
+// Assertions are meant to be used fluently at the call site; the assertion
+// types belong to the implementation and are deliberately not a named API.
 package require
 
 import (

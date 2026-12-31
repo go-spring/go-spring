@@ -43,7 +43,7 @@ zookeeper……）的条目也可以在同一应用里自由混用，且 bean �
 导入本 starter 会传递导入注册核心 [cloud/discovery](../../cloud/discovery)：唯一的
 `discoveryServer`（`gs.Server`）收集**所有**后端的全部 registry bean，在应用就绪后把实例
 注册进**每一个**已配置的中心，停机开始时（经 `PreStop`）从所有中心注销，并广播
-`UpdateWeight`。任一中心注册失败即启动失败，各中心的消费侧视图因此不会分裂。
+`UpdateWeight`。任一中心注册失败会让应用报错退出，各中心的消费侧视图因此不会分裂。
 
 注册意图由 `spring.registration.service-name`（连同 `spring.registration.addr`）表达，所有中心
 共享。纯消费方应用只配置连接条目，不注册任何实例。

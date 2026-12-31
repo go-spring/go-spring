@@ -304,9 +304,17 @@ func (app *App) initLog(p flatten.Storage) error {
 //     - If a server panics or returns an unexpected error, ReadySignal is intercepted
 //     and the application initiates a graceful shutdown
 //  8. Wait until all servers signal readiness or intercept occurs
-func (app *App) Start() error {
+func (app *App) Start() (err error) {
 
 	currentApp.Store(app)
+
+	// A failed start skips WaitForShutdown, so close the providers here; a
+	// provider that already loaded may have installed watchers or listeners.
+	defer func() {
+		if err != nil {
+			conf.CloseProviders()
+		}
+	}()
 
 	// Load and refresh application properties
 	p, err := app.p.Refresh(app.ctx)

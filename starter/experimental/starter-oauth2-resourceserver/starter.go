@@ -44,7 +44,6 @@ import (
 	"go-spring.org/spring/conf"
 	"go-spring.org/spring/gs"
 	"go-spring.org/spring/starter"
-	"go-spring.org/stdlib/errutil"
 	"go-spring.org/stdlib/flatten"
 )
 
@@ -73,9 +72,6 @@ func init() {
 	// through a pooled http.Client), so there is no destroy hook.
 	gs.Module(gs.OnProperty("spring.security.oauth2.resourceserver.jwt"), func(ctx context.Context, r gs.BeanProvider, p flatten.Storage) error {
 		return conf.BindEach(p, "${spring.security.oauth2.resourceserver.jwt}", func(name string, c Config) error {
-			if _, err := c.source(); err != nil {
-				return errutil.Explain(err, "oauth2-resourceserver: instance %q", name)
-			}
 			log.Debug(ctx, log.TagAppDef, "creating jwt validator", func() []log.Field {
 				return []log.Field{
 					log.String("name", name),

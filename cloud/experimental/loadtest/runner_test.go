@@ -25,7 +25,6 @@ import (
 	"time"
 
 	"go-spring.org/cloud/governance/capability/fault"
-	"go-spring.org/cloud/governance/dataplane/outbound/chain"
 	"go-spring.org/cloud/traffic"
 	"go-spring.org/stdlib/errutil"
 	"go-spring.org/stdlib/testing/assert"
@@ -153,30 +152,6 @@ func TestNewRunner_CustomClassifyBuckets(t *testing.T) {
 		Run(context.Background(), func(context.Context) error { return inj })
 	assert.That(t, r2.Buckets[BucketInjected] > 0).True()
 	assert.That(t, len(r2.Buckets) == 1).True()
-}
-
-// TestNewRunner_AssertGCPauseRequiresCapture confirms GC assertion is trivially
-// true without CaptureGC, and that CaptureGC populates NumGC under allocation.
-func TestNewRunner_AssertGCPauseRequiresCapture(t *testing.T) {
-	// Without CaptureGC: NumGC is 0 -> AssertGCPauseAvgBelow passes trivially.
-	r := New().Driver(ClosedLoop{Concurrency: 1}).Duration(20*time.Millisecond).
-		Assert("gc", AssertGCPauseAvgBelow(time.Microsecond)).
-		Run(context.Background(), func(context.Context) error { return nil })
-	assert.That(t, r.NumGC).Equal(int64(0))
-	assert.That(t, r.Passed()).True()
-
-	// With CaptureGC + allocation pressure: NumGC > 0 and GCPauseAvg populated.
-	_ = chain.ErrCircuitOpen // keep resilience import used alongside fault
-	r2 := New().Driver(ClosedLoop{Concurrency: 4}).Duration(100*time.Millisecond).
-		CaptureGC(true).
-		Run(context.Background(), func(context.Context) error {
-			_ = make([]byte, 64*1024)
-			return nil
-		})
-	// GC may or may not fire in 100ms; if it did, the field is set.
-	if r2.NumGC > 0 {
-		assert.That(t, r2.GCPauseAvg > 0).True()
-	}
 }
 
 // TestStepScheduleBoundaries verifies the staircase schedule picks the right

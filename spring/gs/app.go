@@ -26,7 +26,6 @@ import (
 	"testing"
 
 	"go-spring.org/log"
-	"go-spring.org/spring/conf"
 	"go-spring.org/spring/gs/internal/gs"
 	"go-spring.org/spring/gs/internal/gs_app"
 	"go-spring.org/spring/gs/internal/gs_bean"
@@ -182,15 +181,14 @@ func (s *AppStarter) ListenAndServe(addr string, h http.Handler) {
 
 // teardown releases everything the application owns. Run and RunTest defer it
 // so a failure to start tears down the same way a graceful shutdown does. The
-// config providers are closed here as a safety net: the graceful shutdown path
-// closes them earlier, while the container is still alive, and closing twice is
-// a documented no-op. The context for the stoppers is stripped of cancellation,
-// like the servers' Stop: by the time this runs the app context is already
-// cancelled, and a stopper that talks to a remote server must still be allowed
-// to finish.
+// config providers are not closed here: the graceful path closes them in
+// [gs_app.App.WaitForShutdown] before the container goes away, and a failed
+// start closes them in [gs_app.App.Start], so each path closes them once. The
+// context for the stoppers is stripped of cancellation, like the servers' Stop:
+// by the time this runs the app context is already cancelled, and a stopper
+// that talks to a remote server must still be allowed to finish.
 func (s *AppStarter) teardown() {
 	ctx := context.WithoutCancel(s.app.Context())
-	conf.CloseProviders()
 	runStoppers(ctx)
 	log.Destroy()
 }

@@ -196,7 +196,7 @@ gs.Run()
   document is applied (the store declares token-bucket support through
   `ratelimit.AlgorithmLimiter`), rather than silently counted as a bucket. The atomic script is what
   makes a shared budget correct, and a window does not map onto one script cheaply.
-- It does not queue: `rate-limit-max-wait` is ignored and an over-limit unit is rejected immediately.
+- It does not queue: `max-wait` is ignored and an over-limit unit is rejected immediately.
   Waiting for a token would mean polling Redis; keep queueing for the in-memory store.
 - It keeps no metrics of its own — a rate-limited call shows up as `resilience.error_type=rate_limited` on the
   executor's observe layer.
@@ -214,7 +214,7 @@ block's presence is what arms the starter; no other key belongs under it.
 |-----|------|---------|-------------------------|------------------------------|
 | `client` | string | — | **Required.** Name of the `*gredis.Client` bean under `spring.redis.<client>`; checked before bean registration and injected with `TagArg(c.Client)` at construction. | Empty → boot fails naming the property; a name with no such bean → bean-wiring failure at boot. |
 
-⚠ The rate-limit knobs (`rate-limit`, `burst`, `limiter`, `window`, `rate-limit-max-wait`) are NOT
+⚠ The rate-limit knobs (`rate-limit`, `burst`, `limiter`, `window`, `max-wait`) are NOT
 starter config: they are `resilience.Policy` fields on the governance rule document, per service.
 
 ---
@@ -274,7 +274,7 @@ cd examples/basic/ && ./check.sh    # docker-gated: compose up redis, run self-a
 | Different replicas limit independently | no store is contributed (each executor kept its private budget), or replicas point at different Redis instances | Configure this starter on every replica and point them at one Redis. |
 | No limiting at all, everything 200 | the service's policy has `rate-limit: 0`, or Redis is unreachable (the executor fails open) | Set an explicit positive `rate-limit` in the rules file; check Redis. |
 | The document is rejected with "does not support algorithm" | the rule asks for `limiter: sliding-window`, which this store refuses at apply time | Model the cap as `rate-limit`/`burst`, or keep sliding windows on the in-memory store. |
-| Calls pile up instead of being rejected | `rate-limit-max-wait` is set but the shared store does not queue | Keep queueing for the in-memory store, or drop the knob. |
+| Calls pile up instead of being rejected | `max-wait` is set but the shared store does not queue | Keep queueing for the in-memory store, or drop the knob. |
 | An app whose document configures no rate limit has no limiting | with no matching rule, every executor is a pass-through | Give the label a rule with a positive `rate-limit`; this starter only moves the counters. |
 
 ---

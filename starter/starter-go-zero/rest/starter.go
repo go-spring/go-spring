@@ -115,9 +115,9 @@ func init() {
 		if err := conf.Bind(p, &c, "${spring.go-zero-rest}"); err != nil {
 			return err
 		}
-		r.Provide(newServer, gs.IndexArg(0, gs.ContextArg()),
-			gs.IndexArg(1, gs.ValueArg(c)),
-			gs.IndexArg(2, gs.TagArg("go-zero-rest")),
+		r.Provide(newServer, gs.ContextArg(),
+			gs.ValueArg(c),
+			gs.TagArg("go-zero-rest"),
 		).Name("go-zero-rest")
 		return nil
 	})

@@ -65,7 +65,7 @@ func Install(tag *log.Tag, opts ...Option) {
 // call site instead of grpclog's internal forwarder.
 func New(tag *log.Tag, opts ...Option) grpclog.LoggerV2 {
 	if tag == nil {
-		panic("grpclogadapter: tag can't be nil")
+		panic("grpclogadapter: tag cannot be nil")
 	}
 	l := &logger{tag: tag, verbosity: DefaultVerbosity}
 	for _, opt := range opts {

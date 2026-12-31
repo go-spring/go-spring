@@ -106,6 +106,30 @@ func TestFileSource_InitialSnapshot(t *testing.T) {
 	}
 }
 
+// TestFileSource_CloseJoinsWatchLoop proves Close waits for watchLoop to exit,
+// so no reload or push can happen after Close returns, and that a second Close
+// stays idempotent.
+func TestFileSource_CloseJoinsWatchLoop(t *testing.T) {
+	s, err := NewFileSource[testDoc](context.Background(), writeDoc(t, "doc.properties", testDocV1))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = s.Run(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if err = s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-s.done:
+	default:
+		t.Fatal("Close returned before watchLoop exited")
+	}
+	if err = s.Close(); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // TestFileSource_HotReload covers the refresh chain end to end: an atomic-rename
 // edit (the harder case, versus an in-place write) reloads, re-parses, swaps the
 // snapshot and pushes to the subscriber.

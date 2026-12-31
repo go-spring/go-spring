@@ -209,7 +209,7 @@ slow-threshold、service-name/scheme/discovery——见
 | `user` | string | — | DSN user 段。**必填**（无 expr 校验；空值拼出 `":pass@..."`，驱动报认证错误）。 | 首次查询（或 `ping=true` 时启动探测）认证失败。 |
 | `password` | string | — | DSN password 段。**必填**，不做 URL 转义（go-sql-driver 要求对 `:` `/` 等做百分号转义——需自行处理）。 | 认证失败；含特殊字符的密码未转义会破坏解析。 |
 | `db` | string | — | 库名。**必填。** | 首次查询报 `No database selected`（ping 不碰库，能通过）。 |
-| `addr` | string | — | `tcp(...)` 里的 host:port。未设 `service-name` 时**必填**。⚠ 发现模式下 `addr` 是死 key——被发现的 seed 端点替换。 | 两者都不设 → build 报 `one of addr or service-name must be set`。 |
+| `addr` | string | — | `tcp(...)` 里的 host:port。未设 `service-name` 时**必填**。⚠ 发现模式下 `addr` 是死 key——被发现的 seed 端点替换。 | 两者都不设 → 绑定校验报 `one of addr or service-name must be set`。 |
 | `net` | string | "" | DSN network 词；空值渲染为 `tcp`。⚠ 发现模式下强制 `tcp`（seed DSN 按端点重建）。除 tcp 外只有 `unix` 有意义（addr=socket 路径）。 | 设 `net=udp` 等 → 驱动拨号错误。 |
 | `timeout` | duration | 0 | DSN `timeout=`（拨号+认证上限），`time.Duration.String()` 格式。 | 0 = 驱动默认（依赖 OS）；太小 → 间歇拨号失败。 |
 | `read-timeout` / `write-timeout` | duration | 0 | DSN `readTimeout=` / `writeTimeout=`。 | readTimeout 小于最慢合法查询 → 读中途 `invalid connection`。 |
@@ -273,7 +273,7 @@ ETCDCTL_API=3 etcdctl del /services/mysql-cluster/b
 
 | 症状 | 可能原因 | 处置 |
 |------|----------|------|
-| build 报 `one of addr or service-name must be set` | 两个 key 都没配 | 设 `addr` 或 `service-name`。 |
+| 绑定校验报 `one of addr or service-name must be set` | 两个 key 都没配 | 设 `addr` 或 `service-name`。 |
 | 启动失败 `gorm ping:` | addr/凭据错误，或 `ping-timeout` 内 DB 不可达 | 修配置或调大 `ping-timeout`；这是 fail-fast ping，不是运行期故障。 |
 | `unsupported Scan ... []uint8 ... time.Time` | `parse-time` 默认 false | 设 `parseTime=true`（需要时加 `loc`）。 |
 | 发现型 client 拨的是配置 `addr` 而非注册中心端点 | 未设 `service-name`——走了直连路径 | 设 `service-name`（把 `discovery` 设为 discovery bean 名，即 `spring.discovery` 下的实例名）。 |

@@ -235,7 +235,7 @@ Prereq: `kubectl` with a dev cluster; provider applied per §1.
    clientset exercise resolve, port selection, ready/zone metadata, cache refresh — this is what `check.sh`
    actually asserts).
 
-Runtime logs all carry the tag `_app_discovery_k8s` (`log.RegisterAppTag("discovery_k8s", "")`,
+Runtime logs all carry the tag `_app_discovery_k8s` (`log.RegisterAppTag("discovery", "k8s")`,
 `starter.go:71`); tune verbosity via `logger.<name>.tag=_app_discovery_k8s`. This starter emits a trace-free
 metric-only read side (`discovery.sync_total` / `discovery.cache.age_seconds`, `cloud/discovery/observe.go`);
 clients observe through their own pools.

@@ -186,7 +186,7 @@ PostgreSQL-specific keys under `spring.gorm.<name>.*` (the 10 shared `Common` ke
 
 | Key | Type | Default | Behavior / interactions | Misconfiguration consequence |
 |-----|------|---------|-------------------------|------------------------------|
-| `host` | string | — | DSN `host=`. Required **unless** `service-name` is set. ⚠ In discovery mode it is dead (never dialed) but still parsed. | Neither host nor service-name → build error `one of host or service-name must be set`. |
+| `host` | string | — | DSN `host=`. Required **unless** `service-name` is set. ⚠ In discovery mode it is dead (never dialed) but still parsed. | Neither host nor service-name → binding validation error `one of host or service-name must be set`. |
 | `port` | string | `5432` | DSN `port=`. ⚠ Discovery mode: never dialed but must parse as a valid TCP port (`pgx.ParseConfig` runs first). | Non-numeric port fails the build even in discovery mode. |
 | `user` | string | — | DSN `user=`. **Required** (no expr validation). | Auth failure on the first query (or the startup probe with `ping=true`). |
 | `password` | string | — | DSN `password=`. **Required.** Values with whitespace, quotes or backslashes are quoted and escaped. | Auth failure at first query (or at the startup probe with `ping=true`). |
@@ -245,7 +245,7 @@ servers with `SELECT inet_server_addr()` in the drill's queries.
 
 | Symptom | Likely cause | Fix |
 |---------|--------------|-----|
-| Build error `one of host or service-name must be set` | Neither key configured | Set `host` or `service-name`. |
+| Binding validation error `one of host or service-name must be set` | Neither key configured | Set `host` or `service-name`. |
 | Build fails in discovery mode with a port/DSN parse error | Dummy `port` not a valid port (`pgx.ParseConfig` runs before the dial swap) | Keep a plausible `port=5432`. |
 | Startup fails `gorm ping:` | Wrong host/credentials, server down, or TLS mismatch | Fix config; check `sslmode` vs server posture; `ping-timeout` only bounds the wait. |
 | Server requires TLS, connection refused | `sslmode=disable` default | Set `sslmode=require` (or a verify mode + `sslrootcert`). |
