@@ -1,0 +1,31 @@
+ENVIRONMENT.md
+  s_ef16f28b8a614b::t_fea616772ce103 51
+ENVIRONMENT_CN.md
+  s_ef16f28b8a614b::t_3cfa3b888f7c35 51
+starter/starter-http/server/examples/basic/main.go
+  s_ed0a2396afa7eb::t_e7ac39cbe4cc5a 116,118,129
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.10",
+  "base_commit_sha": "a687ecfb7774f8d8b20a3ef9942b1117a2432d44",
+  "prompts": {},
+  "sessions": {
+    "s_ed0a2396afa7eb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1c67cf3a-2b6a-4856-acaf-09f33ce78891",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    },
+    "s_ef16f28b8a614b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e6cdeed3-2371-4fa6-a0f7-28afeb4110e8",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
