@@ -1,0 +1,23 @@
+DISCOVERY.md
+  s_8698fb7e09e52f::t_fe9631cd4b4fb1 3,48
+DISCOVERY_CN.md
+  s_8698fb7e09e52f::t_25892121bb2599 3,62-64
+gs/experimental/gs-gui/main.go
+  s_8698fb7e09e52f::t_9e6a9f342d186c 39-40,63-69,78-80,82,124,158-166,189-191,204-216,224-246
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.10",
+  "base_commit_sha": "a5ab4ee0676819d31742bf9bc499ffda534f4da2",
+  "prompts": {},
+  "sessions": {
+    "s_8698fb7e09e52f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a4198507-d2f3-4795-9b16-d5c2e1f7a46b",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
