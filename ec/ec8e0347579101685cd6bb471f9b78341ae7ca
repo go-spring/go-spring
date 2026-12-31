@@ -1,0 +1,41 @@
+ARCHITECTURE.md
+  s_764bc96f07e0a1::t_09cf0fe9a95f11 639-640
+ARCHITECTURE_CN.md
+  s_764bc96f07e0a1::t_e5e695de441508 257
+starter/starter-discovery-etcd/README.md
+  s_764bc96f07e0a1::t_7bb9f1b18015d1 184
+starter/starter-discovery-etcd/README_CN.md
+  s_764bc96f07e0a1::t_7dace3d321abaf 158
+starter/starter-discovery-etcd/USAGE.md
+  s_764bc96f07e0a1::t_4a86784524e765 241-242,346,401
+starter/starter-discovery-etcd/USAGE_CN.md
+  s_764bc96f07e0a1::t_90eeac67cc3e48 229,331,382-383
+starter/starter-discovery-etcd/discovery.go
+  s_764bc96f07e0a1::t_d58528631be2b4 50-54,171-172
+starter/starter-discovery-etcd/registry.go
+  s_764bc96f07e0a1::t_f89df3dc44e035 53-54,67-72,135-141,200-202,297-298,321,338,352
+starter/starter-discovery-etcd/registry_test.go
+  s_764bc96f07e0a1::t_f2cad6292a98fc 263,280-281,469-473,479
+starter/starter-discovery-zookeeper/discovery.go
+  s_764bc96f07e0a1::t_5b987dd73cea32 187-190,221
+starter/starter-discovery-zookeeper/registry.go
+  s_764bc96f07e0a1::t_903171f20d6b57 58-59,72-77,112-120,326-327,352,357
+starter/starter-discovery-zookeeper/registry_test.go
+  s_764bc96f07e0a1::t_0cd30fda104710 75-80,111
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.10",
+  "base_commit_sha": "ecec8e0347579101685cd6bb471f9b78341ae7ca",
+  "prompts": {},
+  "sessions": {
+    "s_764bc96f07e0a1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "03736dc7-2cd0-4d82-877f-cbb94ca45ece",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
