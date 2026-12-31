@@ -1,0 +1,77 @@
+log/adapters/grpclog/grpclog.go
+  s_d96611de1ddf46::t_0f9ab52c5730f1 68
+log/adapters/grpclog/grpclog_test.go
+  s_d96611de1ddf46::t_c12b99fb0edd98 344
+log/adapters/hclog/hclog.go
+  s_d96611de1ddf46::t_1596b24c74b11b 56
+log/adapters/hclog/hclog_test.go
+  s_d96611de1ddf46::t_8357cd20daca4f 473
+log/adapters/logr/logr.go
+  s_d96611de1ddf46::t_a8b6335a17c98b 53
+log/adapters/logr/logr_test.go
+  s_d96611de1ddf46::t_bd50b75887289f 277
+log/adapters/logrus/logrus.go
+  s_d96611de1ddf46::t_b0ba3513c30df1 54
+log/adapters/logrus/logrus_test.go
+  s_d96611de1ddf46::t_047d37d15c534d 281
+log/adapters/zap/zap.go
+  s_d96611de1ddf46::t_929786306e0320 54
+log/adapters/zap/zap_test.go
+  s_d96611de1ddf46::t_2114f150208360 330
+log/adapters/zerolog/zerolog.go
+  s_d96611de1ddf46::t_e697cb327d0ff7 59
+log/adapters/zerolog/zerolog_test.go
+  s_d96611de1ddf46::t_825ecc49ab7bca 326
+log/slog.go
+  s_d96611de1ddf46::t_def00495c98ab8 40
+log/slog_test.go
+  s_d96611de1ddf46::t_e2a2f1781e7ee4 181
+spring/conf/README.md
+  s_4ecf3373603e07::t_6895b3f9099633 31-33
+spring/conf/README_CN.md
+  s_4ecf3373603e07::t_c9bc2e5709acc2 29-30
+spring/conf/bind.go
+  s_4ecf3373603e07::t_84b53079210204 249-251,472,540,663-665
+spring/conf/bind_test.go
+  s_4ecf3373603e07::t_3648a1e8a724ae 428,468,778-800
+spring/gs/app.go
+  s_4ecf3373603e07::t_00bfe6b11e2037 184-189
+spring/gs/app_test.go
+  s_4ecf3373603e07::t_56aa53716fc406 82-85,97,150-152,182
+spring/gs/internal/gs_app/app.go
+  s_4ecf3373603e07::t_c50dba0d8f5bd3 307,311-318
+spring/gs/internal/gs_core/injecting/injecting.go
+  s_d96611de1ddf46::t_6caee7a5b956f3 188-190
+spring/starter/component.go
+  s_d96611de1ddf46::t_47aa769f9949d8 147,161,198
+spring/starter/component_test.go
+  s_d96611de1ddf46::t_cb93f4c937cba7 118,121,127
+spring/gs/internal/gs_cond/cond.go
+  s_4ecf3373603e07::t_ca1b49b85fe42c 534-538,540-541,543-566
+spring/gs/internal/gs_cond/cond_test.go
+  s_4ecf3373603e07::t_d371c991d93b63 52-84
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.10",
+  "base_commit_sha": "b2caa9652aeea0dfd5eea730d6f0f97412e29421",
+  "prompts": {},
+  "sessions": {
+    "s_4ecf3373603e07": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ee2789a1-4661-4284-8857-549c1a322501",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    },
+    "s_d96611de1ddf46": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0f23d5ee-3b36-4962-b5ff-1494fac99cc4",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
