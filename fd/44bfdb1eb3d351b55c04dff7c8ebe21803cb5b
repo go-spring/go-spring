@@ -1,0 +1,77 @@
+starter/DESIGN.md
+  s_54f9d74a436ff8::t_3159911565573c 925-927,941-943
+starter/DESIGN_CN.md
+  s_54f9d74a436ff8::t_aff702d58a1004 600,611-612
+starter/starter-actuator/README.md
+  s_7de916120819db::t_4cecdd6a79cf70 165
+starter/starter-actuator/README_CN.md
+  s_7de916120819db::t_c20d2be9490c3e 152
+starter/starter-actuator/USAGE.md
+  s_7de916120819db::t_2b470f149076e5 158-165
+starter/starter-actuator/USAGE_CN.md
+  s_7de916120819db::t_603a591e2b1b2e 154-160
+starter/starter-actuator/config.go
+  s_54f9d74a436ff8::t_5122c9ba2bce9a 22,46-50
+starter/starter-actuator/schema.json
+  s_54f9d74a436ff8::t_cf6527ae454a91 41-75
+starter/starter-actuator/server.go
+  s_dba5bc23bbb5dc::t_f79618094899af 21,70-73,79-81
+starter/starter-actuator/server_test.go
+  s_7de916120819db::t_be57b884ebb9c6 21-27,29-30,33-35,37,40,145-263
+starter/starter-admin-ui/README.md
+  s_7de916120819db::t_84f284b60a9fa0 154
+starter/starter-admin-ui/README_CN.md
+  s_7de916120819db::t_797aca93497162 138
+starter/starter-admin-ui/USAGE.md
+  s_7de916120819db::t_fda78bebc50b7f 73-80,133,135,181
+starter/starter-admin-ui/USAGE_CN.md
+  s_7de916120819db::t_cb5cc9d29e8f0a 68-74,125,127,169
+starter/starter-admin-ui/config.go
+  s_7de916120819db::t_431406aa5b9764 24,44-50
+starter/starter-admin-ui/schema.json
+  s_54f9d74a436ff8::t_a9fb27b04d7030 57-91
+starter/starter-admin-ui/starter.go
+  s_dba5bc23bbb5dc::t_9c436b694c5a80 41,114-118,122-124,129-133,135-137,148-151,156-158
+starter/starter-admin-ui/starter_test.go
+  s_7de916120819db::t_740bb6586dfd05 21-29,32-33,46-56,64,85,106,120,268,324,332,343,365,413,450,569-737
+starter/starter-pprof/README.md
+  s_7de916120819db::t_f14c5f0a3d0b08 83-85
+starter/starter-pprof/README_CN.md
+  s_7de916120819db::t_14445025c6198e 81-82
+starter/starter-pprof/USAGE.md
+  s_7de916120819db::t_42a1aa4ee133f9 15-18
+starter/starter-pprof/USAGE_CN.md
+  s_7de916120819db::t_0cbf480ca5341e 15-17
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.10",
+  "base_commit_sha": "fd44bfdb1eb3d351b55c04dff7c8ebe21803cb5b",
+  "prompts": {},
+  "sessions": {
+    "s_54f9d74a436ff8": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e43db1a3-3ef6-4c95-b5a1-6ce246509af7",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    },
+    "s_7de916120819db": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "60a6bc30-d1ad-418c-b892-c75a51cdf443",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    },
+    "s_dba5bc23bbb5dc": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "75d32821-cfab-42b9-8def-0a968c406fdd",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
