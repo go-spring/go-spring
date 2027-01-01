@@ -1,0 +1,29 @@
+starter/starter-otel/starter.go
+  s_dba5bc23bbb5dc::t_123e03fff6384a 45,87-91,94-95,138,155,178-183
+starter/starter-otel/starter_test.go
+  s_dba5bc23bbb5dc::t_8f421238907b4a 26,30,36-37,185-251
+starter/starter-otel/trace/context_test.go
+  s_dba5bc23bbb5dc::t_77540e3f6e096a 33-35,40
+starter/starter-otel/trace/loadtest.go
+  s_dba5bc23bbb5dc::t_0ef27adf30ec2c 38-41,48-50,53-54,60,64,68,70-72,74-85
+starter/starter-otel/trace/loadtest_test.go
+  s_dba5bc23bbb5dc::t_7dd6ccde30d556 26,69-71,74-78,88-92,114
+starter/starter-otel/trace/provider.go
+  s_dba5bc23bbb5dc::t_66ab404c485ad4 29-31
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.10",
+  "base_commit_sha": "13d190db317c67b3767cd02a3e83a8b1d6b60499",
+  "prompts": {},
+  "sessions": {
+    "s_dba5bc23bbb5dc": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "75d32821-cfab-42b9-8def-0a968c406fdd",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
