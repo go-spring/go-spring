@@ -1,0 +1,273 @@
+starter/starter-ants/examples/basic/main.go
+  s_3ec6514e1becab::t_3bc6dec4b1358c 33-36,38-41,53-57,62
+starter/starter-bigcache/examples/basic/driver.go
+  s_3ec6514e1becab::t_fcfa1183a04f90 44-47,67
+starter/starter-bigcache/examples/basic/main.go
+  s_3ec6514e1becab::t_96e4fcefe506b2 24,72-82,108-114,130
+starter/starter-cassandra/examples/governance/main.go
+  s_3ec6514e1becab::t_a8d1199755d084 48,52-56,61
+starter/starter-config-consul/starter.go
+  s_41f082a8eae784::t_ad99bc0c4993cc 292,299,305,312,318,334
+starter/starter-config-file/watch.go
+  s_41f082a8eae784::t_4014674bc93264 67
+starter/starter-config-vault/starter.go
+  s_41f082a8eae784::t_781673de9cee81 441
+starter/starter-config-vault/starter_test.go
+  s_41f082a8eae784::t_507345f49a9feb 184-186,192
+starter/starter-discovery-consul/README.md
+  s_41f082a8eae784::t_271f2c44a78c64 207-216
+starter/starter-discovery-consul/README_CN.md
+  s_41f082a8eae784::t_14eb748853be45 173-181
+starter/starter-discovery-consul/examples/basic/main.go
+  s_41f082a8eae784::t_df3fce46110fad 64-66,73,77,80
+starter/starter-discovery-etcd/discovery.go
+  s_41f082a8eae784::t_8e308a7c648521 140
+starter/starter-discovery-etcd/examples/basic/main.go
+  s_41f082a8eae784::t_f1e4d9b4320c38 55-57,63,67,70
+starter/starter-discovery-etcd/starter.go
+  s_41f082a8eae784::t_78a8e21eaee397 98-99,108-109,240-248
+starter/starter-discovery-zookeeper/README.md
+  s_41f082a8eae784::t_349c565af8d887 172-181
+starter/starter-discovery-zookeeper/README_CN.md
+  s_41f082a8eae784::t_32a156d69510af 153-161
+starter/starter-discovery-zookeeper/starter.go
+  s_41f082a8eae784::t_e0a2bee4a7366e 222
+starter/starter-dubbo/examples/config-center/main.go
+  s_f0001ce7cb2896::t_233ae6e5d7bd18 38,106-109
+starter/starter-echo/examples/middleware/main.go
+  s_41f082a8eae784::t_eb416705efa6ef 78-80
+starter/starter-echo/examples/stream/main.go
+  s_3ec6514e1becab::t_5fe388502e9474 102-104
+starter/starter-echo/examples/validation/README.md
+  s_41f082a8eae784::t_dedbfbea8e857d 41,45-46
+starter/starter-echo/examples/validation/README_CN.md
+  s_41f082a8eae784::t_ea59850f09302c 36,40-41
+starter/starter-echo/examples/validation/main.go
+  s_3ec6514e1becab::t_5048e07791ba28 75,91-106,150
+starter/starter-elasticsearch/examples/basic/go.mod
+  s_3ec6514e1becab::t_ec015b628a5c47 29
+starter/starter-elasticsearch/examples/discovery/go.mod
+  s_3ec6514e1becab::t_87dc19136cffd2 29
+starter/starter-gin/examples/multi-server-different-routes/main.go
+  s_41f082a8eae784::t_7284bdd250e490 81-84
+starter/starter-go-zero/rest/examples/middleware/main.go
+  s_41f082a8eae784::t_c37b4d00d798ed 45,49-54,56,64-67,72,74,109-110,126,129
+starter/starter-go-zero/rest/examples/observability/main.go
+  s_f0001ce7cb2896::t_9e050bf7ba8f81 43,102-106,114
+starter/starter-go-zero/rest/examples/validation/main.go
+  s_41f082a8eae784::t_cff6dc02bec513 61,64-69,71,76,110,121,126,133,152-154,159,167,175,183,197
+starter/starter-goframe/grpc/examples/naming-etcd/main.go
+  s_164f8c655085f8::t_8b0aecc0428ad2 58-68,76-79,118-119
+starter/starter-goframe/http/examples/naming-etcd/main.go
+  s_164f8c655085f8::t_61ce569e838f99 63-66,68-69,71-76,108,117
+starter/starter-goframe/http/examples/validation/main.go
+  s_164f8c655085f8::t_a8c79b40793deb 43,46-51,53,55,59,68,70,93-94,144-146,158,167,175,187
+starter/starter-goframe/ws/examples/basic/main.go
+  s_f0001ce7cb2896::t_fd0d41beafc3c4 75,79-85
+starter/starter-gorm-clickhouse/examples/discovery/discovery.go
+  s_164f8c655085f8::t_cb26f52c832273 54-58
+starter/starter-gorm-clickhouse/examples/discovery/main.go
+  s_f0001ce7cb2896::t_620f6ea13ae712 49-50,53,75,89,109
+starter/starter-gorm-clickhouse/examples/load/check.sh
+  s_41f082a8eae784::t_e9b6b1a742d141 12
+starter/starter-gorm-mysql/examples/discovery/discovery.go
+  s_f0001ce7cb2896::t_dfd81cfe23e7e5 54-58
+starter/starter-gorm-mysql/examples/discovery/main.go
+  s_f0001ce7cb2896::t_a7222197bb4c74 51-52,55,77,91,117
+starter/starter-gorm-mysql/examples/load/check.sh
+  s_41f082a8eae784::t_11962c48e49275 11
+starter/starter-gorm-mysql/examples/observability/main.go
+  s_f0001ce7cb2896::t_9108a135ed1465 57-58,61,73,76
+starter/starter-gorm-postgresql/config.go
+  s_f0001ce7cb2896::t_0c6f299ce87f3d 76
+starter/starter-gorm-postgresql/examples/discovery/discovery.go
+  s_41f082a8eae784::t_7c938569c7a8c0 54-58
+starter/starter-gorm-postgresql/examples/discovery/main.go
+  s_41f082a8eae784::t_6189a3441a527a 51-52,55,77,91,117
+starter/starter-gorm-postgresql/examples/observability/main.go
+  s_f0001ce7cb2896::t_3cb691024eb742 57-58,61,73,76
+starter/starter-gorm-sqlite/examples/governance/go.mod
+  s_3ec6514e1becab::t_1b0a3e937dee10 10
+starter/starter-gorm-sqlite/examples/observability/main.go
+  s_f0001ce7cb2896::t_38be19550bb2e3 55-56,59,68,71
+starter/starter-gorm-sqlserver/examples/discovery/discovery.go
+  s_41f082a8eae784::t_5174bf9dea0222 54-58
+starter/starter-gorm-sqlserver/examples/discovery/main.go
+  s_41f082a8eae784::t_2a43aaa6823787 51-52,55,77,91,117
+starter/starter-gorm-sqlserver/examples/load/README.md
+  s_f0001ce7cb2896::t_e9892b4a2506fe 21-22
+starter/starter-gorm-sqlserver/examples/load/conf/app.properties
+  s_f0001ce7cb2896::t_89b64c019153d3 3
+starter/starter-gorm-sqlserver/examples/load/docker-compose.yml
+  s_f0001ce7cb2896::t_c695f8f6759956 9,11
+starter/starter-grpc/server/examples/basic/main.go
+  s_41f082a8eae784::t_0b95f9f10622a2 90-95,97
+starter/starter-iotdb/examples/governance/main.go
+  s_3ec6514e1becab::t_be01b3d513fba1 48,52-56,61
+starter/starter-iotdb/examples/load/main.go
+  s_3ec6514e1becab::t_6ad95602521c3c 61
+starter/starter-iotdb/health.go
+  s_41f082a8eae784::t_9224c91652314d 27,67
+starter/starter-kafka/examples/governance/go.mod
+  s_3ec6514e1becab::t_87e96ec45609e9 9
+starter/starter-kafka/examples/observability/main.go
+  s_3ec6514e1becab::t_096f6a8b302fd3 39-41,43,45,56-57,60-64,69
+starter/starter-kitex/examples/middleware/main.go
+  s_f0001ce7cb2896::t_b3d53d6e2a750e 49,52-60,65,67-69,74,77-80,85,87,89,98,100,102,110,112,114,118,125,127,129,134-138,143,156-157,159-160,164,177,187,191,195-198,202-205
+starter/starter-kitex/examples/stream/main.go
+  s_3ec6514e1becab::t_3a75a0b7bc1b8b 62,70-100,105-106,118-119,138-139,162-163,165-166,170,240,243,247,251
+starter/starter-kratos/grpc/examples/observability/main.go
+  s_3ec6514e1becab::t_0d6b107d4a3543 54-56,61-85,88,91,96-99,108,127-128,161,163,169
+starter/starter-kratos/http/examples/observability/main.go
+  s_3ec6514e1becab::t_43e784201d01f1 54-56,61-85,88-89,94-97,106,125-126,144,146,151
+starter/starter-lock-etcd/lock.go
+  s_41f082a8eae784::t_43e432e3a35438 150,160-161
+starter/starter-luohua/capabilities_test.go
+  s_41f082a8eae784::t_7629be4cbb1e51 87
+starter/starter-mqtt/consumer/consumer.go
+  s_3ec6514e1becab::t_e289e9576eaeeb 29,379
+starter/starter-mqtt/examples/basic/go.mod
+  s_3ec6514e1becab::t_91905a5affbbd0 29
+starter/starter-mqtt/examples/basic/main.go
+  s_3ec6514e1becab::t_5babc5ec4478c3 32-34,36,38,51-52,55-59,69
+starter/starter-mqtt/examples/governance/go.mod
+  s_3ec6514e1becab::t_843d638e4cf360 9,31
+starter/starter-mqtt/examples/observability/go.mod
+  s_3ec6514e1becab::t_869cdcdd0aa191 41
+starter/starter-mqtt/examples/observability/main.go
+  s_3ec6514e1becab::t_c709c87e3e6b97 37-39,41,43,56-57,60-64,74
+starter/starter-nats/examples/basic/go.mod
+  s_3ec6514e1becab::t_f389a712e0f34f 31
+starter/starter-nats/examples/basic/main.go
+  s_3ec6514e1becab::t_00a102d60cf0c9 34-37,39-44,46,50,54,66-69,75,82-86,91,103,122,125,132,135
+starter/starter-nats/examples/governance/go.mod
+  s_3ec6514e1becab::t_294ed31d556d79 9,33
+starter/starter-nats/examples/observability/go.mod
+  s_3ec6514e1becab::t_e3e0624812b884 43
+starter/starter-nats/examples/observability/main.go
+  s_3ec6514e1becab::t_bc272e74904db1 38-41,43-48,50,54,58,70-73,79,86-90,95,107,126,129,136,139
+starter/starter-neo4j/examples/basic/go.mod
+  s_3ec6514e1becab::t_80f8f6554f22aa 28
+starter/starter-neo4j/examples/discovery/go.mod
+  s_3ec6514e1becab::t_4496d6f1efdfd7 28
+starter/starter-neo4j/examples/observability/go.mod
+  s_3ec6514e1becab::t_4b94f83e2b779f 40
+starter/starter-pulsar/examples/basic/go.mod
+  s_3ec6514e1becab::t_d608dcb912e97b 60
+starter/starter-pulsar/examples/basic/main.go
+  s_3ec6514e1becab::t_73b91c67b94c23 32-34,36,38,49-50,53-57,67
+starter/starter-pulsar/examples/governance/go.mod
+  s_3ec6514e1becab::t_d75fb67f2e60d5 9,62
+starter/starter-pulsar/examples/observability/go.mod
+  s_3ec6514e1becab::t_295e91ed1dec1a 66
+starter/starter-pulsar/examples/observability/main.go
+  s_3ec6514e1becab::t_fd6e5101f7bae2 37-39,41,43,54-55,58-62,72
+starter/starter-rabbitmq/examples/basic/go.mod
+  s_3ec6514e1becab::t_124e247bc75d33 29
+starter/starter-rabbitmq/examples/basic/main.go
+  s_3ec6514e1becab::t_56dae8f0913c6b 37-39,41,44,58-59,62-66,129
+starter/starter-rabbitmq/examples/governance/go.mod
+  s_3ec6514e1becab::t_1b7df6019ad2a9 25,30
+starter/starter-rabbitmq/examples/observability/go.mod
+  s_3ec6514e1becab::t_dca5b7b32b065c 35,40-41
+starter/starter-ratelimit-redis/USAGE.md
+  s_3ec6514e1becab::t_91dfc49d52cb22 35,80,108
+starter/starter-ratelimit-redis/USAGE_CN.md
+  s_3ec6514e1becab::t_e33c05cda7ae1a 32,76,104
+starter/starter-ratelimit-redis/examples/basic/main.go
+  s_3ec6514e1becab::t_2535f083046b4d 57
+starter/starter-redigo/examples/basic/go.mod
+  s_3ec6514e1becab::t_50e328ae325c73 18,28
+starter/starter-redigo/examples/discovery/go.mod
+  s_3ec6514e1becab::t_db171d1b9d112c 18,28
+starter/starter-redigo/examples/driver/go.mod
+  s_3ec6514e1becab::t_bc260cfb587380 19
+starter/starter-redigo/examples/governance/go.mod
+  s_3ec6514e1becab::t_3eebaef4852237 8-9,20,46-51
+starter/starter-redigo/examples/load/go.mod
+  s_3ec6514e1becab::t_211eb77fb30bdb 8,18,45-50
+starter/starter-redigo/examples/observability/go.mod
+  s_3ec6514e1becab::t_4571c09ab14776 23,40
+starter/starter-redigo/schema.json
+  s_3ec6514e1becab::t_8c80f31465c9be 145
+starter/starter-rocketmq/examples/basic/go.mod
+  s_3ec6514e1becab::t_164e330eef70c1 39
+starter/starter-rocketmq/examples/governance/go.mod
+  s_3ec6514e1becab::t_838d6051798fe5 9,41
+starter/starter-rocketmq/examples/observability/go.mod
+  s_3ec6514e1becab::t_f4933855d0ebdf 51
+starter/starter-rocketmq/examples/observability/main.go
+  s_3ec6514e1becab::t_00587a58a499d2 37-39,41,43,54-55,58-62,70
+starter/starter-tdengine/examples/governance/main.go
+  s_3ec6514e1becab::t_023b84e1609b80 48,52-56,61
+starter/starter-tdengine/starter.go
+  s_41f082a8eae784::t_946f48776db03f 55,177
+starter/starter-thrift/server/examples/basic/main.go
+  s_f0001ce7cb2896::t_b070d976e2140f 38,42-46,48,50,55-57,83-86,100,144-145,177
+starter/starter-trpc/README.md
+  s_f0001ce7cb2896::t_094f40fe40b1df 101
+starter/starter-trpc/README_CN.md
+  s_f0001ce7cb2896::t_235d7275db2c16 96
+starter/starter-trpc/examples/tracing/README.md
+  s_f0001ce7cb2896::t_1b04279b55723e 3-5,16-18,21-22,56,66-68,70-73,81-83
+starter/starter-trpc/examples/tracing/README_CN.md
+  s_f0001ce7cb2896::t_e7f1bc0e74f9ec 3-4,14-16,19,48,58-59,61-63,71-72
+starter/starter-trpc/examples/tracing/trpc_go.yaml
+  s_3ec6514e1becab::t_d5c52e99f14b55 36-38
+cloud/governance/README.md
+  s_3ec6514e1becab::t_74c61bbebf023a 8
+cloud/governance/README_CN.md
+  s_3ec6514e1becab::t_1a4f7d19e20e15 8
+cloud/governance/capability/source/USAGE.md
+  s_3ec6514e1becab::t_acac9b5834ae64 1,3,5,7-21,23,26-27,29,31-42,44-61,65,68-71,75,77,79,81-88,90,92-97,99,101,103,105,107,110-112,115,117,119,121-123,125,127-129,131-134,137-139,141-146,149,151,153,155,157,159-173,175,177,179-183,186-191,194,196,199-219,222-250
+cloud/governance/capability/source/USAGE_CN.md
+  s_3ec6514e1becab::t_a425ba7f820d39 1,3,5,7,9-19,21,23,25-27,29,31,33-38,40,42,44-48,50,52,54,56,58-61,65,68-71,75,77,79,81-90,92,94-97,99,101,103,105,107,110-112,115,117,119,121-123,125,127-129,131-134,137-139,141-146,149,151,153,155,157,159-164,166-173,175,177-183,186-191,194,196,199-219,222-250
+starter/starter-elasticsearch/examples/discovery/discovery.go
+  s_3ec6514e1becab::t_9616d0a54b5800 55-59
+starter/starter-elasticsearch/examples/discovery/main.go
+  s_3ec6514e1becab::t_8da3c61ca0fa61 48-49,52,70,91,99
+starter/starter-elasticsearch/examples/governance/discovery.go
+  s_3ec6514e1becab::t_00cf2cadfaaa4b 47-51
+starter/starter-elasticsearch/examples/governance/main.go
+  s_3ec6514e1becab::t_c98ff1c6201fa5 54-55,58,85,88,113,122,134,145
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.10",
+  "base_commit_sha": "d56a257ed53de2e7cc48e3b5727963ae336a7bda",
+  "prompts": {},
+  "sessions": {
+    "s_164f8c655085f8": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c64daab4-76eb-4c7b-868d-3a9c70f686b2",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    },
+    "s_3ec6514e1becab": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-a9231b2261e4e4f60",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    },
+    "s_41f082a8eae784": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-a02ec21d994ea3074",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    },
+    "s_f0001ce7cb2896": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-a7e02648757aa263f",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
