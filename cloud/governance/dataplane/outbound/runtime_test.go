@@ -134,3 +134,22 @@ func TestExecutorFor_UsesInjectedMetrics(t *testing.T) {
 	assert.Error(t, err).Nil()
 	assert.Number(t, m.calls).Equal(1)
 }
+
+// TestExecutorFor_WithTransportSpan proves the switch keeps the metrics layer
+// while the client's transport owns the span: the injected metric seam still
+// records the call.
+func TestExecutorFor_WithTransportSpan(t *testing.T) {
+	factories, err := ratelimit.NewFactory([]ratelimit.Provider{ratelimit.NewLocalProvider()})
+	assert.Error(t, err).Nil()
+	res, err := resilience.NewManager(factories)
+	assert.That(t, err).Nil()
+	t.Cleanup(func() { _ = res.Close() })
+
+	m := &countingMetrics{}
+	r := &Runtime{Resilience: res, ClientFault: clientfault.NewManager(), ClientMetrics: m}
+	exec := r.ExecutorFor("http", "http:svc", nil, resilience.TimeoutRetry{}, WithTransportSpan())
+	err = exec.Execute(context.Background(), chain.Operation{}, new(chain.Recorder),
+		func(context.Context, *chain.Round) error { return nil })
+	assert.Error(t, err).Nil()
+	assert.Number(t, m.calls).Equal(1)
+}

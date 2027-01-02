@@ -29,7 +29,12 @@
     },
     "discovery": {
       "default": "",
-      "description": "Discovery is the name of the discovery backend that resolves ServiceName (its bean name, \"\u003cbackend\u003e.\u003cname\u003e\", registered by a discovery starter). Empty means unset: no discovery backend is wired, and the entry must not route by service-name alone. There is no family-wide fallback; an entry that routes by service-name names its backend here.",
+      "description": "Discovery is the name of the discovery backend that resolves ServiceName (its bean name, the configured entry's \u003cname\u003e, registered by a discovery starter). Empty means unset: no discovery backend is wired, and the entry must not route by service-name alone. There is no family-wide fallback; an entry that routes by service-name names its backend here.",
+      "type": "string"
+    },
+    "driver": {
+      "default": "",
+      "description": "Driver names the [Driver] bean that assembles this instance's *gorm.DB, selected by bean name. Empty means the single Driver bean in the container (the bundled [DefaultDriver] unless the application contributes its own); naming a bean that does not exist fails construction.",
       "type": "string"
     },
     "health": {
@@ -68,18 +73,23 @@
     },
     "ping": {
       "default": false,
-      "description": "Ping enables the startup connectivity probe: when true the constructor pings the backend once and fails startup if it is unreachable, surfacing misconfiguration early. Default is false: a backend that is not up yet must not block the application from starting; connectivity problems surface on first use instead. Set true to restore fail-fast behaviour.",
+      "description": "Ping enables the startup connectivity probe: when true, the constructor pings the backend once within PingTimeout and fails startup if it is unreachable. Default is false: construction does not connect to the backend (gorm's automatic ping is disabled and the mysql/clickhouse version probes are skipped), so a backend that is not up yet must not block the application from starting; connectivity problems surface on first use instead.",
       "type": "boolean"
     },
     "ping-timeout": {
       "default": "1500ms",
-      "description": "PingTimeout bounds the startup connectivity check (run only when [Ping] is enabled). The client then fails fast during creation if the server cannot be reached within this window.",
+      "description": "PingTimeout bounds the startup connectivity probe run when [Ping] is enabled, so a backend that cannot be reached fails construction within this window.",
       "type": "string"
     },
     "read-timeout": {
       "default": "0",
       "description": "Read timeout",
       "type": "string"
+    },
+    "retry-writes": {
+      "default": false,
+      "description": "RetryWrites lifts the no-retry guard on write statements (create, update, delete, raw). Off by default: a governance retry re-runs the statement, so a write whose reply was lost could execute twice. Turn it on only for writes made idempotent by the caller, and own that guarantee.",
+      "type": "boolean"
     },
     "scheme": {
       "default": "",
@@ -88,12 +98,12 @@
     },
     "service-name": {
       "default": "",
-      "description": "ServiceName routes the entry through service discovery (and load balancing) instead of a fixed address. Empty means direct addressing; when set, the Discovery name must identify a registered backend bean or assembly fails. Mesh mode ignores it: the sidecar owns discovery+LB (see [go-spring.org/cloud/governance.Runtime.UsesDiscovery]).",
+      "description": "ServiceName routes the entry through service discovery (and load balancing) instead of a fixed address. Empty means direct addressing; when set, the Discovery name must identify a registered backend bean or assembly fails. Mesh mode ignores it: the sidecar owns discovery+LB (see [go-spring.org/cloud/governance/dataplane/outbound.Runtime.UsesDiscovery]).",
       "type": "string"
     },
     "slow-threshold": {
       "default": "0",
-      "description": "SlowThreshold enables GORM slow-query logging when \u003e 0: queries slower than this are logged at warn level.",
+      "description": "SlowThreshold sets the GORM slow-query logging threshold: queries slower than this are logged at warn level through go-spring.org/log. 0 disables slow-query logging; SQL errors are still reported through go-spring.org/log.",
       "type": "string"
     },
     "timeout": {
@@ -116,7 +126,7 @@
         },
         "enabled": {
           "default": false,
-          "description": "Enabled turns TLS on. It defaults to false so a starter never negotiates TLS unless the operator asks for it.",
+          "description": "Enabled turns TLS on. It defaults to false so a starter never negotiates TLS unless the operator asks for it. A starter that selects TLS another way — e.g. from the broker URL or endpoint URI scheme — may ignore this key or use it only to decide whether the custom TLS fields below load.",
           "type": "boolean"
         },
         "insecure-skip-verify": {

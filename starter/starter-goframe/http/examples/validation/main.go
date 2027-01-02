@@ -40,19 +40,23 @@ import (
 
 func init() {
 	// One bean, one instance: the bean carries the entry's name (spring.goframe-http.api).
-	gs.Provide(func() StarterGoFrameHTTP.Server { return apiServer{} }).Name("api")
+	gs.Provide(func() *apiServer { return &apiServer{} }).Name("api").As[StarterGoFrameHTTP.Server]()
 }
 
-// apiServer mounts this example's routes on a server built by NewInstance.
-type apiServer struct{}
+// apiServer mounts this example's routes on a server built by NewInstance. It
+// counts its own handler calls, so the smoke test can prove that a request
+// failing validation never gets past the framework's parse step.
+type apiServer struct {
+	handlerCalls atomic.Int64
+}
 
-func (apiServer) Build(ctx context.Context, name string, config StarterGoFrameHTTP.Config,
+func (s *apiServer) Build(ctx context.Context, name string, config StarterGoFrameHTTP.Config,
 	runtime *inbound.Runtime) (*StarterGoFrameHTTP.Instance, error) {
-	s, err := StarterGoFrameHTTP.NewInstance(config)
+	instance, err := StarterGoFrameHTTP.NewInstance(config)
 	if err != nil {
 		return nil, err
 	}
-	s.HTTP.Group("/", func(group *ghttp.RouterGroup) {
+	instance.HTTP.Group("/", func(group *ghttp.RouterGroup) {
 		// The starter does not wrap responses. This middleware maps
 		// goframe's validation error to HTTP 400; using
 		// ghttp.MiddlewareHandlerResponse instead would return the same
@@ -61,14 +65,10 @@ func (apiServer) Build(ctx context.Context, name string, config StarterGoFrameHT
 		group.GET("/health", func(r *ghttp.Request) {
 			r.Response.Write("ok")
 		})
-		group.POST("/greet", greet)
+		group.POST("/greet", s.greet)
 	})
-	return s, nil
+	return instance, nil
 }
-
-// handlerCalls counts handler invocations so the self-test can prove that a
-// request failing validation never gets past the framework's parse step.
-var handlerCalls atomic.Int64
 
 // greetReq is the typed handler's request. ghttp validates it against the `v`
 // tags before calling greet. Age is kept as a string so the `integer` rule
@@ -90,8 +90,8 @@ type envelope struct {
 }
 
 // greet runs only for a request that passed validation.
-func greet(ctx context.Context, req *greetReq) (*greetRes, error) {
-	handlerCalls.Add(1)
+func (s *apiServer) greet(ctx context.Context, req *greetReq) (*greetRes, error) {
+	s.handlerCalls.Add(1)
 	return &greetRes{Message: fmt.Sprintf("Hello, %s (age %s)!", req.Name, req.Age)}, nil
 }
 
@@ -141,7 +141,9 @@ func main() {
 // runTest covers the three shapes: a valid request reaches the handler, a
 // request the rules reject never does, and the bound is inclusive; a wrong
 // answer exits non-zero.
-func runTest(ctx context.Context) {
+func runTest(ctx context.Context, ts *struct {
+	API *apiServer `autowire:"api"`
+}) {
 	// A valid request reaches the handler once and answers the envelope.
 	resp := post(`{"name":"Go-Spring","age":"10"}`).AssertStatus(http.StatusOK)
 	var env envelope
@@ -153,7 +155,7 @@ func runTest(ctx context.Context) {
 	if got, _ := data["message"].(string); got != "Hello, Go-Spring (age 10)!" {
 		smoke.Fail("valid request: got data %v", env.Data)
 	}
-	if got := handlerCalls.Load(); got != 1 {
+	if got := ts.API.handlerCalls.Load(); got != 1 {
 		smoke.Fail("valid request: handler calls = %d, want 1", got)
 	}
 	fmt.Println("valid request:", data["message"])
@@ -162,7 +164,7 @@ func runTest(ctx context.Context) {
 	// the handler; the example middleware answers 400.
 	invalid := post(`{"age":"10"}`).AssertStatus(http.StatusBadRequest)
 	assertValidationError(invalid, "Name")
-	if got := handlerCalls.Load(); got != 1 {
+	if got := ts.API.handlerCalls.Load(); got != 1 {
 		smoke.Fail("missing name reached the handler: calls = %d, want 1", got)
 	}
 	fmt.Println("missing required field rejected:", invalid.Body)
@@ -170,7 +172,7 @@ func runTest(ctx context.Context) {
 	// Non-integer value: the `integer` rule fails during the same parse step.
 	invalid = post(`{"name":"Go-Spring","age":"abc"}`).AssertStatus(http.StatusBadRequest)
 	assertValidationError(invalid, "Age")
-	if got := handlerCalls.Load(); got != 1 {
+	if got := ts.API.handlerCalls.Load(); got != 1 {
 		smoke.Fail("bad type reached the handler: calls = %d, want 1", got)
 	}
 	fmt.Println("non-integer value rejected:", invalid.Body)
@@ -182,7 +184,7 @@ func runTest(ctx context.Context) {
 	if env.Code != gcode.CodeOK.Code() {
 		smoke.Fail("boundary request: got code %d body %s", env.Code, resp.Body)
 	}
-	if got := handlerCalls.Load(); got != 2 {
+	if got := ts.API.handlerCalls.Load(); got != 2 {
 		smoke.Fail("boundary request: handler calls = %d, want 2", got)
 	}
 	fmt.Println("boundary request accepted:", resp.Body)

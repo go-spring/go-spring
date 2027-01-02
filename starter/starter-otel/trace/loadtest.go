@@ -18,7 +18,6 @@ package trace
 
 import (
 	"context"
-	"sync/atomic"
 
 	"go-spring.org/cloud/traffic"
 	"go.opentelemetry.io/otel/attribute"
@@ -28,76 +27,55 @@ import (
 // loadTestAttribute is the span attribute marking a request as synthetic load.
 const loadTestAttribute = "load_test"
 
-// loadTestPropagator is the application's load-test convention, installed once
-// at wiring time by [SetLoadTestPropagator]. It is a package handle rather than
-// a field because the tracer provider — and with it this processor — is built
-// during the gs prepare phase, before any bean exists, so no constructor could
-// receive it. Until a hook installs one, the processor reads go-spring's
-// default; spans only start after wiring, so the window is not observable.
-var loadTestPropagator atomic.Pointer[traffic.Propagator]
-
-// SetLoadTestPropagator installs p as the convention this package's span
-// processor asks. A nil p restores go-spring's default. Call it at wiring time.
-func SetLoadTestPropagator(p traffic.Propagator) {
-	if p == nil {
-		loadTestPropagator.Store(nil)
-		return
-	}
-	loadTestPropagator.Store(&p)
-}
-
-func currentLoadTestPropagator() traffic.Propagator {
-	if p := loadTestPropagator.Load(); p != nil {
-		return *p
-	}
-	// DefaultBinding is complete, so this cannot fail.
-	p := traffic.NewDefaultPropagator(traffic.DefaultBinding())
-	return p
-}
-
-// loadTestProcessor tags every span of a load-test request, so synthetic
-// traffic can be told apart from real traffic in traces and metrics.
+// loadTestProcessor tags every span of a load-test request with load_test=true,
+// so synthetic traffic can be told apart from real traffic in traces and metrics.
+// The load-test flag is consumed across the framework -- fault injection, every
+// entry middleware, the messaging clients -- and this records that fact on the
+// span it belongs to.
 //
-// It exists because the marker was invisible to telemetry. The load-test flag
-// is consumed across the framework -- fault injection, every entry middleware,
-// the messaging clients -- but nothing recorded it, so a load-test run reached
-// the same dashboards and alerts as production traffic and looked identical.
-//
-// It asks the installed [traffic.Propagator] rather than reading the context
-// marker directly, on purpose: a process that re-bases the convention gets the
+// It asks the [traffic.Propagator] it was built with rather than reading the
+// context marker directly: a process that re-bases the convention gets the
 // answer of its own convention, and this stays bound to the seam instead of to
 // go-spring's default implementation of it.
 //
-// This is a read, not an action. A propagator carries the flag and never
-// acts on it by design; deciding what a load-test request should DO (shadow
-// table, isolated breaker) is the application's business. Recording a fact the
-// framework already holds is a different matter -- it is what makes the
-// observation complete.
-type loadTestProcessor struct{}
+// This is a read, not an action. A propagator carries the flag and never acts
+// on it; deciding what a load-test request should DO (shadow table, isolated
+// breaker) is the application's business.
+type loadTestProcessor struct {
+	prop traffic.Propagator
+}
 
 // OnStart implements sdktrace.SpanProcessor.
-func (loadTestProcessor) OnStart(parent context.Context, s sdktrace.ReadWriteSpan) {
-	if traffic.IsLoadTest(parent, currentLoadTestPropagator()) {
+func (p loadTestProcessor) OnStart(parent context.Context, s sdktrace.ReadWriteSpan) {
+	if traffic.IsLoadTest(parent, p.prop) {
 		s.SetAttributes(attribute.Bool(loadTestAttribute, true))
 	}
 }
 
 // OnEnd implements sdktrace.SpanProcessor.
-func (loadTestProcessor) OnEnd(sdktrace.ReadOnlySpan) {}
+func (p loadTestProcessor) OnEnd(sdktrace.ReadOnlySpan) {}
 
 // Shutdown implements sdktrace.SpanProcessor. It holds no resources, so there is
 // nothing to release.
-func (loadTestProcessor) Shutdown(context.Context) error { return nil }
+func (p loadTestProcessor) Shutdown(context.Context) error { return nil }
 
 // ForceFlush implements sdktrace.SpanProcessor. It holds no resources, so there
 // is nothing to flush.
-func (loadTestProcessor) ForceFlush(context.Context) error { return nil }
+func (p loadTestProcessor) ForceFlush(context.Context) error { return nil }
 
-// LoadTestProcessor returns the SpanProcessor that tags load-test spans with
-// load_test=true.
+// NewLoadTestProcessor returns a SpanProcessor that tags load-test spans with
+// load_test=true. It asks p, the process's [traffic.Propagator]; a nil p asks
+// go-spring's default convention.
 //
-// [NewTracerProvider] registers one automatically. It is exported for the same
-// reason attrs.SpanAttributesProcessor is: an application that builds
-// its own TracerProvider must register the processors itself, or it silently
-// gets different telemetry from the framework's own setup.
-func LoadTestProcessor() sdktrace.SpanProcessor { return loadTestProcessor{} }
+// The starter registers one on the TracerProvider it builds, through its
+// load-test hook bean with the container's propagator injected. It is also
+// exported for an application that builds its own TracerProvider: register
+// this processor itself, or it silently gets different telemetry from the
+// framework's own setup.
+func NewLoadTestProcessor(p traffic.Propagator) sdktrace.SpanProcessor {
+	if p == nil {
+		// DefaultBinding is complete, so this cannot fail.
+		p = traffic.NewDefaultPropagator(traffic.DefaultBinding())
+	}
+	return loadTestProcessor{prop: p}
+}

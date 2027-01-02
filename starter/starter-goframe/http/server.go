@@ -18,6 +18,7 @@ package StarterGoFrameHTTP
 
 import (
 	"context"
+	"net"
 
 	"github.com/gogf/gf/v2/frame/g"
 	"github.com/gogf/gf/v2/net/ghttp"
@@ -73,12 +74,25 @@ func NewServerStarter(name string, instance *Instance) *ServerStarter {
 
 var _ gs.Server = (*ServerStarter)(nil)
 
-// Run starts serving once Go-Spring signals readiness. goframe's Start() is
-// non-blocking (it listens in a background goroutine), so Run blocks on done
-// until Stop is called.
+// Run binds the listener and hands it to goframe before Go-Spring signals
+// readiness, so a port conflict surfaces as a Run error before any ready
+// signal. goframe's Start() is non-blocking (it serves in a background
+// goroutine), so Run then blocks on done until Stop is called.
 func (s *ServerStarter) Run(ctx context.Context, sig gs.ReadySignal) error {
-	<-sig.TriggerAndWait()
 	addr := s.instance.Addr
+	ln, err := net.Listen("tcp", addr)
+	if err != nil {
+		log.Error(ctx, serverTag, err, "goframe http server listen failed",
+			log.String("name", s.name), log.String("addr", addr))
+		return errutil.Explain(err, "goframe-http: listen on %s for %q", addr, s.name)
+	}
+	if err := s.instance.HTTP.SetListener(ln); err != nil {
+		_ = ln.Close()
+		log.Error(ctx, serverTag, err, "goframe http server set listener failed",
+			log.String("name", s.name), log.String("addr", addr))
+		return errutil.Explain(err, "goframe-http: set listener on %s for %q", addr, s.name)
+	}
+	<-sig.TriggerAndWait()
 	log.Info(ctx, serverTag, "goframe http server starting",
 		log.String("name", s.name), log.String("addr", addr))
 	if err := s.instance.HTTP.Start(); err != nil {

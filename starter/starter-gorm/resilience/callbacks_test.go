@@ -266,7 +266,7 @@ func newFailingDB(t *testing.T, opts ...Option) (*gorm.DB, *failingPool) {
 // against: under a retry policy a transient failure is re-run, so the pool
 // sees more than one attempt.
 func TestApplyCallbacksRetriesByPolicy(t *testing.T) {
-	db, pool := newFailingDB(t)
+	db, pool := newFailingDB(t, RetryWrites(true))
 	assert.Error(t, db.Exec("UPDATE t SET a = 1").Error).NotNil()
 	assert.That(t, pool.calls).Equal(3) // 1 + MaxRetries
 }
@@ -277,7 +277,7 @@ func TestApplyCallbacksRetriesByPolicy(t *testing.T) {
 // (a branch registered with a coordinator, a message published) is never
 // repeated by a retry the label's policy would otherwise allow.
 func TestApplyCallbacksNoRetryWhenRunsOnce(t *testing.T) {
-	db, pool := newFailingDB(t, NoRetryWhen(func(context.Context) bool { return true }))
+	db, pool := newFailingDB(t, NoRetryWhen(func(context.Context) bool { return true }), RetryWrites(true))
 	assert.Error(t, db.Exec("UPDATE t SET a = 1").Error).NotNil()
 	assert.That(t, pool.calls).Equal(1)
 }
@@ -285,9 +285,18 @@ func TestApplyCallbacksNoRetryWhenRunsOnce(t *testing.T) {
 // TestApplyCallbacksNoRetryWhenIsPerCall proves the predicate is asked per
 // call: a false answer leaves the policy in charge, so the retry still runs.
 func TestApplyCallbacksNoRetryWhenIsPerCall(t *testing.T) {
-	db, pool := newFailingDB(t, NoRetryWhen(func(context.Context) bool { return false }))
+	db, pool := newFailingDB(t, NoRetryWhen(func(context.Context) bool { return false }), RetryWrites(true))
 	assert.Error(t, db.Exec("UPDATE t SET a = 1").Error).NotNil()
 	assert.That(t, pool.calls).Equal(3)
+}
+
+// TestApplyCallbacksWritesNoRetryByDefault proves the unified write guard: a
+// write statement runs once however the retry policy is configured, unless
+// the instance opted in with retry-writes.
+func TestApplyCallbacksWritesNoRetryByDefault(t *testing.T) {
+	db, pool := newFailingDB(t)
+	assert.Error(t, db.Exec("UPDATE t SET a = 1").Error).NotNil()
+	assert.That(t, pool.calls).Equal(1)
 }
 
 // TestApplyCallbacksRowContextSurvivesReturn proves gorm:row passes a context

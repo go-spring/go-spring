@@ -47,9 +47,10 @@ func (s *Service) publish(ctx context.Context) error {
 ```
 
 The topic maps to a queue name and is sent through the default exchange; one
-channel is opened lazily per topic. Each publish declares its operation, runs
-through the governance chain (observe → rate limit/breaker → fault) and emits
-the `messaging.*` span, metrics and access log.
+channel is opened lazily per topic, inside the governed call. Each publish
+declares its operation, runs through the governance chain (observe → rate
+limit/breaker → fault) and emits the `messaging.*` span, metrics and access
+log, a channel that cannot be opened included.
 
 ## Advanced Features
 
@@ -66,6 +67,8 @@ the `messaging.*` span, metrics and access log.
   over the publish chain at build time.
 * **Health**: each instance registers a readiness/startup indicator (probe =
   `(*Publisher).Ping`) unless `health=false`.
-* **Raw escape hatch**: `(*Publisher).Conn` is the original `*amqp.Connection`,
-  reachable for exchanges, custom routing and publisher confirms; publishing
-  through it bypasses the chain.
+* **Reconnect recovery**: a background supervisor watches for connection loss; it drops the cached channels and redials through the Driver (fixed 1s retry interval until it succeeds or `Close`), after which later `Publish` calls succeed again. Publishes during the outage fail (a publish still runs once, never silently re-sent).
+* **Raw escape hatch**: `(*Publisher).Conn()` returns the current raw
+  `*amqp.Connection`, reachable for exchanges, custom routing and publisher
+  confirms; publishing through it bypasses the chain. A reconnect swaps it for a
+  fresh connection, so do not hold the old pointer across a drop.

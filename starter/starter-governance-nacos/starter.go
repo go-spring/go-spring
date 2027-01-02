@@ -189,9 +189,9 @@ func provideNacosSource[T any](r gs.BeanProvider, root, dataID string, optional 
 		return newNacosSource[T](cp, hub, dataID, optional)
 	}, gs.ContextArg()).
 		Name("governance-nacos." + root).
-		Init((*NacosSource[T]).Init).
 		Destroy((*NacosSource[T]).Close).
 		As[source.Source[T]]().
+		As[gs.Runner]().
 		Caller(1)
 }
 
@@ -257,13 +257,16 @@ type NacosSource[T any] struct {
 // returned here is a genuine failure — unreachable server, bad parameters —
 // never absence.
 func newNacosSource[T any](ctx context.Context, hub *nacosHub, dataID string, optional bool) (*NacosSource[T], error) {
-	format := sourceFormat(hub.format, dataID)
+	format := hub.format
 	content, err := hub.cli.GetConfig(ctx, vo.ConfigParam{DataId: dataID, Group: hub.group})
 	if err != nil {
 		return nil, errutil.Explain(err, "governance nacos source: get %s/%s failed", hub.group, dataID)
 	}
-	if content == "" && optional {
-		return newAbsentNacosSource[T](hub, dataID, format), nil
+	if content == "" {
+		if optional {
+			return newAbsentNacosSource[T](hub, dataID, format), nil
+		}
+		return nil, errutil.Explain(nil, "governance nacos source: %s/%s is empty", hub.group, dataID)
 	}
 	cfg, err := source.Parse[T](dataID, []byte(content), format)
 	if err != nil {
@@ -289,11 +292,11 @@ func newAbsentNacosSource[T any](hub *nacosHub, dataID, format string) *NacosSou
 	}
 }
 
-// Init installs the change listener (the gs bean lifecycle hook). The listener
-// ctx carries the group/dataId fields once, so every delivery apply handles
-// logs with them.
-func (s *NacosSource[T]) Init() error {
-	ctx := log.RootFields(
+// Run installs the change listener (the gs Runner hook, after wiring so the
+// control plane has subscribed). The listener ctx carries the group/dataId
+// fields once, on the app ctx, so every delivery apply handles logs with them.
+func (s *NacosSource[T]) Run(ctx context.Context) error {
+	ctx = log.WithFields(ctx,
 		log.String("source", "nacos"),
 		log.String("group", s.hub.group),
 		log.String("data_id", s.dataID),

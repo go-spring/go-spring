@@ -91,8 +91,8 @@ case <-workDone:
   自己启动续约 goroutine。
 * **幂等 `Unlock`。** 重复调用返回 `nil`。启动前发放的锁在停机时不受影响，直到
   被显式释放或租约到期。
-* **快速失败。** 集群不可达、凭据错误、`endpoints` 为空都会在启动阶段抛错，
-  而不是延后到第一次加锁。
+* **快速失败。** `endpoints` 为空在绑定期抛错；集群不可达、凭据错误只在 `ping=true`
+  时于启动探活处抛错，默认（`ping=false`）延后到第一次加锁。
 
 ## 领袖选举
 
@@ -100,11 +100,14 @@ case <-workDone:
 都能复用同一份选举代码：
 
 ```go
-elec := lock.NewElection(lock.ElectionConfig{
+elec, err := lock.NewElection(lock.ElectionConfig{
     Locker: locker, // 注入的 lock.Locker
     Key:    "workers/leader",
     OnStartedLeading: func(ctx context.Context) { runLeaderWork(ctx) },
 })
+if err != nil {
+    panic(err)
+}
 go elec.Run(ctx)
 ```
 

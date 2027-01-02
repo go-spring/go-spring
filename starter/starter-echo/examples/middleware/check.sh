@@ -10,8 +10,12 @@ cd "$(dirname "${BASH_SOURCE[0]}")"
 source "$(git rev-parse --show-toplevel)/scripts/smoke/lib.sh"
 smoke_run_go_example 40
 
-# A zero exit only means the process shut down gracefully; the example prints
-# the marker after every assertion, so check.sh also proves they all ran.
+# The access log is part of what the example shows: prove the recovered panic
+# was logged with its final status.
+if ! grep -q "access method=GET path=/api/panic status=500" "${SMOKE_OUT}"; then
+    echo "ERROR: no access-log line for the recovered panic" >&2
+    exit 1
+fi
 
 # smoke.Run turns the SIGTERM the example sends itself into a graceful shutdown
 # and a zero exit; the process is gone by now, so the listening port may no

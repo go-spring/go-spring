@@ -29,7 +29,6 @@ package main
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"time"
 
@@ -43,6 +42,7 @@ import (
 	"go-spring.org/spring/gs"
 	StarterDubbo "go-spring.org/starter-dubbo"
 	greet "go-spring.org/starter-dubbo/examples/observability-config/idl/proto"
+	"go-spring.org/stdlib/errutil"
 )
 
 func init() {
@@ -78,7 +78,7 @@ type GreetProvider struct{}
 // error path reached the metrics filter.
 func (p *GreetProvider) Greet(_ context.Context, req *greet.GreetRequest) (*greet.GreetResponse, error) {
 	if req.Name == "refuse" {
-		return nil, errors.New("greeting refused")
+		return nil, errutil.Explain(nil, "greeting refused")
 	}
 	return &greet.GreetResponse{Greeting: "Hello, " + req.Name + "!"}, nil
 }

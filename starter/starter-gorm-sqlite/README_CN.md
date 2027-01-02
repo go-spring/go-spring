@@ -57,14 +57,17 @@ err = s.DB.Create(&Model{Name: "x"}).Error
 
 | 键 | 默认 | 说明 |
 | --- | --- | --- |
+| `driver` | `""` | 按 bean 名选择 `Driver`；空 = 容器中的默认 `DefaultDriver` |
 | `file` | —（必填） | 数据库路径，或 `:memory:` |
-| `journal-mode` | `wal` | wal / delete / truncate / persist / memory / off |
+| `journal-mode` | `wal` | wal / delete / truncate / persist / memory / off（绑定期校验枚举） |
 | `busy-timeout` | `5000` | 毫秒（`_busy_timeout` pragma） |
 | `foreign-keys` | `true` | 启用 `foreign_keys` pragma |
 
-其余共享 gormcore 的池/观测键（`max-open-conns`、`slow-threshold`、
-wrapper `observability` 等）见 starter-gorm README。`:memory:` 每个连接各有一份
-独立存储，内存往返场景请锁 `max-open-conns=1`。
+其余共享的 `gormcore.PoolSettings` 键（连接池、`ping`/`ping-timeout`、`health`、
+`slow-threshold`）见 [starter-gorm USAGE](../starter-gorm/USAGE_CN.md) 的逐 key 表。
+`:memory:` 每个连接各有一份独立存储，内存往返场景请锁 `max-open-conns=1`。
+`tls.*` 与 discovery keys 在本方言不存在（不绑定；设置后静默忽略）。
+`*gormcore.DB` 的 `Close()` 在停机时执行（gs destroy 回调）。
 
 ## 兼容性
 

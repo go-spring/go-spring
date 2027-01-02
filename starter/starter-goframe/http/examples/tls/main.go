@@ -32,7 +32,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"os"
 	"strings"
 	"time"
 
@@ -105,7 +104,7 @@ func main() {
 func runTest(ctx context.Context, ts *struct {
 	Files *certs.Files `autowire:"certFiles"`
 }) {
-	trusted := newTLSClient("certs/ca.crt")
+	trusted := certs.Client(*ts.Files)
 
 	status, body := waitForTLS(trusted, base+"/hello")
 	assertStatus(status, http.StatusOK)
@@ -116,7 +115,7 @@ func runTest(ctx context.Context, ts *struct {
 	// listener to fall back to, so the request never reaches the handler: Go's
 	// HTTP server answers 400 "Client sent an HTTP request to an HTTPS
 	// server", or the connection is dropped.
-	status, body, err := plaintextGet("http://" + addr + "/hello")
+	status, body, err := get(certs.Client(certs.Files{CA: ts.Files.CA}), "http://"+addr+"/hello")
 	if err == nil {
 		if status != http.StatusBadRequest {
 			smoke.Fail("plaintext request: got status %d, want 400 or a handshake error", status)
@@ -131,7 +130,7 @@ func runTest(ctx context.Context, ts *struct {
 
 	// The self-test trusts a CA that did not sign the server certificate, so
 	// verification fails in the handshake.
-	rogue := newTLSClient(ts.Files.RogueCA)
+	rogue := certs.Client(certs.Files{CA: ts.Files.RogueCA})
 	_, _, err = get(rogue, base+"/hello")
 	if err == nil {
 		smoke.Fail("a client trusting the wrong CA completed the request")
@@ -150,27 +149,6 @@ func runTest(ctx context.Context, ts *struct {
 	assertStatus(status, http.StatusOK)
 	assertBody(body, "Hello over TLS!")
 	fmt.Println("HTTPS still serving after rejected handshakes")
-}
-
-// newTLSClient returns a client that trusts the CA in caFile and verifies the
-// server name from the URL. It disables proxy lookup so the example always
-// dials the local listener.
-func newTLSClient(caFile string) *http.Client {
-	caPEM, err := os.ReadFile(caFile)
-	if err != nil {
-		smoke.Fail("read %s: %v", caFile, err)
-	}
-	pool := x509.NewCertPool()
-	if !pool.AppendCertsFromPEM(caPEM) {
-		smoke.Fail("no certificates in %s", caFile)
-	}
-	return &http.Client{
-		Timeout: 3 * time.Second,
-		Transport: &http.Transport{
-			Proxy:           nil,
-			TLSClientConfig: &tls.Config{RootCAs: pool, MinVersion: tls.VersionTLS12},
-		},
-	}
 }
 
 // waitForTLS retries until the server is listening; the listener may still be
@@ -199,15 +177,6 @@ func get(client *http.Client, url string) (int, string, error) {
 		return 0, "", err
 	}
 	return resp.StatusCode, string(body), nil
-}
-
-// plaintextGet sends an ordinary HTTP request to the TLS port, with no proxy.
-func plaintextGet(url string) (int, string, error) {
-	client := &http.Client{
-		Timeout:   3 * time.Second,
-		Transport: &http.Transport{Proxy: nil},
-	}
-	return get(client, url)
 }
 
 func assertStatus(got, want int) {

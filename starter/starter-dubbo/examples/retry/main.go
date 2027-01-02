@@ -30,7 +30,6 @@ package main
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"sync/atomic"
 	"time"
@@ -42,6 +41,7 @@ import (
 	"go-spring.org/spring/gs"
 	StarterDubbo "go-spring.org/starter-dubbo"
 	greet "go-spring.org/starter-dubbo/examples/retry/idl/proto"
+	"go-spring.org/stdlib/errutil"
 )
 
 func init() {
@@ -84,7 +84,7 @@ type GreetProvider struct {
 func (p *GreetProvider) Greet(_ context.Context, req *greet.GreetRequest) (*greet.GreetResponse, error) {
 	if req.Name == "flaky" && p.attempts.Add(1) <= 2 {
 		return nil, triple_protocol.NewError(triple_protocol.CodeUnavailable,
-			errors.New("flaky failure"))
+			errutil.Explain(nil, "flaky failure"))
 	}
 	return &greet.GreetResponse{Greeting: "Hello, " + req.Name + "!"}, nil
 }

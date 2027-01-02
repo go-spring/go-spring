@@ -23,6 +23,7 @@ import (
 	"go-spring.org/cloud/traffic"
 	"go-spring.org/stdlib/testing/assert"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
+	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 )
 
 // TestLoadTestProcessorTagsMarkedSpans proves a request tagged as synthetic
@@ -65,14 +66,16 @@ func alwaysBound() traffic.Binding {
 }
 
 // TestLoadTestProcessorFollowsTheContract proves the processor asks the
-// installed [traffic.Propagator] rather than reading the context marker: a
-// process that re-bases the convention gets the answer of its own convention.
+// [traffic.Propagator] it is built with rather than reading the context
+// marker: a process that re-bases the convention gets the answer of its own
+// convention.
 func TestLoadTestProcessorFollowsTheContract(t *testing.T) {
 	prop := traffic.NewDefaultPropagator(alwaysBound())
-	SetLoadTestPropagator(prop)
-	defer SetLoadTestPropagator(nil)
-
-	tp, rec := newTestRecorderProvider()
+	rec := tracetest.NewSpanRecorder()
+	tp := sdktrace.NewTracerProvider(
+		sdktrace.WithSpanProcessor(NewLoadTestProcessor(prop)),
+		sdktrace.WithSpanProcessor(rec),
+	)
 
 	// A plain context: no marker was set, only the installed convention says
 	// this is load-test traffic.
@@ -82,10 +85,11 @@ func TestLoadTestProcessorFollowsTheContract(t *testing.T) {
 	assert.String(t, attrsToString(rec.Ended()[0].Attributes())).Equal("load_test=true")
 }
 
-// TestNewTracerProviderWiresLoadTest is the wiring test: it goes through
-// NewTracerProvider itself, so forgetting to register the processor there fails
-// here even though the processor's own tests still pass.
-func TestNewTracerProviderWiresLoadTest(t *testing.T) {
+// TestNewTracerProviderLeavesLoadTestToTheStarter proves NewTracerProvider no
+// longer installs the load-test processor: the propagator arrives by injection
+// after the module phase, so the processor is added to the provider by the
+// starter's hook bean instead.
+func TestNewTracerProviderLeavesLoadTestToTheStarter(t *testing.T) {
 	const name = "test-capture-loadtest"
 	exp := &captureExporter{}
 	RegisterSpanExporter(name, func(_ context.Context, _ TraceConfig) (sdktrace.SpanExporter, error) {
@@ -107,5 +111,5 @@ func TestNewTracerProviderWiresLoadTest(t *testing.T) {
 
 	spans := exp.collected()
 	assert.Number(t, len(spans)).Equal(1)
-	assert.String(t, attrsToString(spans[0].Attributes())).Equal("load_test=true")
+	assert.String(t, attrsToString(spans[0].Attributes())).Equal("")
 }

@@ -55,18 +55,17 @@ func (f *fakeConfigClient) GetConfig(context.Context, vo.ConfigParam) (string, e
 func (f *fakeConfigClient) ListenConfig(_ context.Context, p vo.ConfigParam) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	f.listens++
 	if f.listenErr != nil {
 		return f.listenErr
 	}
-	f.listens++
 	f.onChange = p.OnChange
 	return nil
 }
 
 func (f *fakeConfigClient) CancelListenConfig(vo.ConfigParam) error { return nil }
 
-// listensCount reads the counter under the lock: an install-retry goroutine may
-// still be running when a test checks it.
+// listensCount reads the attempt counter under the lock.
 func (f *fakeConfigClient) listensCount() int {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -155,7 +154,7 @@ func TestParseSourceSettings(t *testing.T) {
 		"spring.config.nacos.tls.server-name":          "nacos.internal",
 		"spring.config.nacos.tls.insecure-skip-verify": "true",
 	})
-	cs, err := parseSource("app.yaml?namespace=ns-override&timeoutMs=2000&group=G&format=yaml&retryMs=10", props)
+	cs, err := parseSource("app.yaml?namespace=ns-override&timeoutMs=2000&group=G&format=yaml", props)
 	assert.That(t, err).Nil()
 	assert.That(t, cs.Servers).Equal([]string{"10.0.0.1:8848", "10.0.0.2:8848"})
 	assert.That(t, cs.Namespace).Equal("ns-override")
@@ -177,7 +176,11 @@ func TestParseSourceSettings(t *testing.T) {
 	assert.That(t, cs.dataID).Equal("app.yaml")
 	assert.That(t, cs.group).Equal("G")
 	assert.That(t, cs.format).Equal("yaml")
-	assert.That(t, cs.retryMs).Equal(10)
+
+	// In block mode the import path is the data id alone: a legacy host/dataId
+	// URL is rejected instead of being taken as a data id.
+	_, err = parseSource("127.0.0.1:8848/app.yaml", props)
+	assert.Error(t, err).Matches("data id")
 
 	// A partial settings block fails at bind time, not silently with zero settings.
 	partial := flatten.NewProperties(map[string]string{"spring.config.nacos.tls.enabled": "true"})
@@ -227,15 +230,14 @@ func TestLoadProperties(t *testing.T) {
 	assert.That(t, m["num"]).Equal("42")
 }
 
-func TestLoadOptionalSkipsOnFetchFailureAndEmpty(t *testing.T) {
-	// optional:true turns a fetch error into a skip, not a startup failure.
+func TestLoadOptionalSkipsOnEmptyButNotFetchFailure(t *testing.T) {
+	// optional:true does not turn a fetch error into a skip.
 	c, err := newCtrlWithFake("127.0.0.1:8848/app.properties", &fakeConfigClient{getErr: errutil.Explain(nil, "down")})
 	assert.That(t, err).Nil()
-	m, err := c.Load(context.Background(), true, "127.0.0.1:8848/app.properties", nil)
-	assert.That(t, err).Nil()
-	assert.That(t, len(m)).Equal(0)
+	_, err = c.Load(context.Background(), true, "127.0.0.1:8848/app.properties", nil)
+	assert.That(t, err).NotNil()
 
-	// Same for an empty-but-present config.
+	// An empty-but-present config is skipped.
 	c2, err := newCtrlWithFake("127.0.0.1:8848/app.properties", &fakeConfigClient{})
 	assert.That(t, err).Nil()
 	m2, err := c2.Load(context.Background(), true, "127.0.0.1:8848/app.properties", nil)
@@ -279,29 +281,18 @@ func TestListenerRegisteredOncePerSource(t *testing.T) {
 	assert.That(t, fake.listens).Equal(1)
 }
 
-func TestListenerInstallRetriedUntilItSucceeds(t *testing.T) {
-	// A failed ListenConfig must not leave hot-reload off until some unrelated
-	// Load — which may never come. The install keeps retrying in the background
-	// until it succeeds.
+func TestListenerInstallFailureGivesUpHotReload(t *testing.T) {
+	// A failed ListenConfig is logged once and hot-reload is given up for this
+	// source; the load itself still succeeds, and the install is not retried in
+	// the background.
 	fake := &fakeConfigClient{data: "a=1\n", listenErr: errutil.Explain(nil, "listen down")}
-	src := "127.0.0.1:8848/app.properties?retryMs=10"
+	src := "127.0.0.1:8848/app.properties"
 	c, err := newCtrlWithFake(src, fake)
 	assert.That(t, err).Nil()
 	defer c.Close()
 
 	_, err = c.Load(context.Background(), false, src, nil)
 	assert.That(t, err).Nil() // load itself succeeds; only listening failed
-	assert.That(t, fake.listensCount()).Equal(0)
-
-	// No second Load: the background retry installs on its own.
-	fake.mu.Lock()
-	fake.listenErr = nil
-	fake.mu.Unlock()
-
-	deadline := time.Now().Add(5 * time.Second)
-	for fake.listensCount() == 0 && time.Now().Before(deadline) {
-		time.Sleep(10 * time.Millisecond)
-	}
 	assert.That(t, fake.listensCount()).Equal(1)
 }
 

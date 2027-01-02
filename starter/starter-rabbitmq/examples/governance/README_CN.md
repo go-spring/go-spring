@@ -6,8 +6,9 @@
 
 注意：RabbitMQ 发布是交给 broker 的单向动作，`amqp091-go` 的
 `PublishWithContext` 忽略 ctx，因此超时无法让发布同步失败。超时/重试规则文件仍会
-接线并热加载，冒烟则断言限流和熔断规则（熔断由关闭的连接触发，它会在受治理调用内
-同步失败）。
+接线并热加载，冒烟则断言限流和熔断规则：熔断通过 fault 规则在治理链内注入发布失败
+来触发（`conf/fault.properties` 写入一条 `rate=1` 的出站规则，失败会计入熔断器并
+打开电路，下一次发布返回 `ErrCircuitOpen`）。
 
 这里是治理规则热更新；普通应用配置热更新使用 `gs.Dync[T]` +
 `gs.RefreshProperties`，由 `starter-config-*` 示例演示。

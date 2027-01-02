@@ -27,9 +27,9 @@ import (
 )
 
 // verifyObservability checks the actuator probes and Prometheus metrics.
-// BigCache is an in-process nanosecond cache: its OTel observer emits metrics
-// (bigcache_operation_total, etc.) rather than per-op spans. actuatorAddr is
-// the actuator's spring.actuator.addr.
+// BigCache is an in-process cache: its observe step emits a per-op span, an
+// access-log line and OTel metrics (bigcache_operation_total, etc.).
+// actuatorAddr is the actuator's spring.actuator.addr.
 func verifyObservability(actuatorAddr string) {
 	smoke.Get("http://" + actuatorAddr + "/health").AssertStatus(http.StatusOK)
 	smoke.Get("http://" + actuatorAddr + "/readyz").AssertStatus(http.StatusOK)

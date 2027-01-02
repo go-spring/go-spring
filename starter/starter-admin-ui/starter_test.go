@@ -18,8 +18,19 @@ package StarterAdminUI
 
 import (
 	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/tls"
+	"crypto/x509"
+	"crypto/x509/pkix"
+	"encoding/pem"
+	"math/big"
+	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -32,6 +43,17 @@ import (
 	"go-spring.org/stdlib/flatten"
 )
 
+// newTestServer builds a server from cfg, failing the test when NewServer
+// rejects it (e.g. an unreadable tls file).
+func newTestServer(t *testing.T, cfg Config) *Server {
+	t.Helper()
+	s, err := NewServer(cfg)
+	if err != nil {
+		t.Fatalf("NewServer: %v", err)
+	}
+	return s
+}
+
 // The guard tests target Server.newHandler directly (the same handler Run
 // installs behind http.Server) so they exercise the real wrap path without
 // spinning up a listener or poller goroutine.
@@ -39,7 +61,7 @@ import (
 // TestGuardToken tests that a configured spring.admin-ui.token rejects
 // requests without the bearer header (401) and admits requests with it (200).
 func TestGuardToken(t *testing.T) {
-	s := NewServer(Config{Addr: "127.0.0.1:0", Token: "s3cret", Interval: 10 * time.Second, Timeout: time.Second})
+	s := newTestServer(t, Config{Addr: "127.0.0.1:0", Token: "s3cret", Interval: 10 * time.Second, Timeout: time.Second})
 	h := s.newHandler(context.Background())
 
 	rec := httptest.NewRecorder()
@@ -60,7 +82,7 @@ func TestGuardToken(t *testing.T) {
 // TestGuardBasicAuth tests that configured username/password rejects requests
 // without credentials and admits correct Basic credentials.
 func TestGuardBasicAuth(t *testing.T) {
-	s := NewServer(Config{Addr: "127.0.0.1:0", Username: "admin", Password: "pw", Interval: 10 * time.Second, Timeout: time.Second})
+	s := newTestServer(t, Config{Addr: "127.0.0.1:0", Username: "admin", Password: "pw", Interval: 10 * time.Second, Timeout: time.Second})
 	h := s.newHandler(context.Background())
 
 	rec := httptest.NewRecorder()
@@ -81,7 +103,7 @@ func TestGuardBasicAuth(t *testing.T) {
 // TestGuardDisabled tests that with no credentials configured the handler
 // serves unauthenticated (the loopback/trust decision is the operator's).
 func TestGuardDisabled(t *testing.T) {
-	s := NewServer(Config{Addr: "127.0.0.1:0", Interval: 10 * time.Second, Timeout: time.Second})
+	s := newTestServer(t, Config{Addr: "127.0.0.1:0", Interval: 10 * time.Second, Timeout: time.Second})
 	h := s.newHandler(context.Background())
 
 	rec := httptest.NewRecorder()
@@ -95,7 +117,7 @@ func TestGuardDisabled(t *testing.T) {
 // unknown paths (like /favicon.ico) return 404 instead of matching the root
 // handler.
 func TestRoutesExactRoot(t *testing.T) {
-	s := NewServer(Config{Addr: "127.0.0.1:0", Title: "Test Admin", Interval: 10 * time.Second, Timeout: time.Second})
+	s := newTestServer(t, Config{Addr: "127.0.0.1:0", Title: "Test Admin", Interval: 10 * time.Second, Timeout: time.Second})
 	h := s.newHandler(context.Background())
 
 	rec := httptest.NewRecorder()
@@ -218,15 +240,15 @@ func TestConfigExprRejectsNonPositiveDurations(t *testing.T) {
 }
 
 // TestPollOneReadsActuatorContract verifies that pollOne parses the exact JSON
-// shapes produced by starter-actuator: /health, /readiness (including DEGRADED
-// and per-component errors), /startup, /info (with vcs.revision / vcs.time),
+// shapes produced by starter-actuator: /healthz, /readyz (including DEGRADED
+// and per-component errors), /startupz, /info (with vcs.revision / vcs.time),
 // and /components.
 func TestPollOneReadsActuatorContract(t *testing.T) {
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
-		case "/health", "/startup":
+		case "/healthz", "/startupz":
 			_, _ = w.Write([]byte(`{"status":"UP"}`))
-		case "/readiness":
+		case "/readyz":
 			_, _ = w.Write([]byte(`{"status":"DEGRADED","components":{` +
 				`"cache":{"status":"DOWN","error":"dial timeout"},` +
 				`"db":{"status":"UP"}}}`))
@@ -243,7 +265,7 @@ func TestPollOneReadsActuatorContract(t *testing.T) {
 	}))
 	defer ts.Close()
 
-	s := NewServer(Config{Addr: "127.0.0.1:0", Interval: 10 * time.Second, Timeout: time.Second})
+	s := newTestServer(t, Config{Addr: "127.0.0.1:0", Interval: 10 * time.Second, Timeout: time.Second})
 	s.client = ts.Client()
 	out := s.pollOne(context.Background(), ts.URL, time.Second)
 
@@ -278,13 +300,13 @@ func TestPollOneReadsActuatorContract(t *testing.T) {
 // as an HTTP status error rather than a JSON decode error or silent UNKNOWN.
 func TestPollOneAuthAndStatusErrors(t *testing.T) {
 	okMux := http.NewServeMux()
-	okMux.HandleFunc("GET /health", func(w http.ResponseWriter, r *http.Request) {
+	okMux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte(`{"status":"UP"}`))
 	})
-	okMux.HandleFunc("GET /readiness", func(w http.ResponseWriter, r *http.Request) {
+	okMux.HandleFunc("GET /readyz", func(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte(`{"status":"UP"}`))
 	})
-	okMux.HandleFunc("GET /startup", func(w http.ResponseWriter, r *http.Request) {
+	okMux.HandleFunc("GET /startupz", func(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte(`{"status":"UP"}`))
 	})
 	okMux.HandleFunc("GET /info", func(w http.ResponseWriter, r *http.Request) {
@@ -299,7 +321,7 @@ func TestPollOneAuthAndStatusErrors(t *testing.T) {
 	defer tokenTS.Close()
 
 	// Without credentials: HTTP 401 surfaced as clear error.
-	sNoAuth := NewServer(Config{Addr: "127.0.0.1:0", Interval: 10 * time.Second, Timeout: time.Second})
+	sNoAuth := newTestServer(t, Config{Addr: "127.0.0.1:0", Interval: 10 * time.Second, Timeout: time.Second})
 	sNoAuth.client = tokenTS.Client()
 	out := sNoAuth.pollOne(context.Background(), tokenTS.URL, time.Second)
 	if out.Health != "DOWN" || !strings.Contains(out.Error, "HTTP 401") {
@@ -307,7 +329,7 @@ func TestPollOneAuthAndStatusErrors(t *testing.T) {
 	}
 
 	// With matching poll-token: succeeds.
-	sTok := NewServer(Config{Addr: "127.0.0.1:0", PollToken: "act-tok", Interval: 10 * time.Second, Timeout: time.Second})
+	sTok := newTestServer(t, Config{Addr: "127.0.0.1:0", PollToken: "act-tok", Interval: 10 * time.Second, Timeout: time.Second})
 	sTok.client = tokenTS.Client()
 	out = sTok.pollOne(context.Background(), tokenTS.URL, time.Second)
 	if out.Health != "UP" || out.Readiness != "UP" || out.Error != "" {
@@ -318,7 +340,7 @@ func TestPollOneAuthAndStatusErrors(t *testing.T) {
 	basicTS := httptest.NewServer((security.Guard{Username: "ops", Password: "pw"}).Wrap(okMux))
 	defer basicTS.Close()
 
-	sBasic := NewServer(Config{Addr: "127.0.0.1:0", PollUsername: "ops", PollPassword: "pw", Interval: 10 * time.Second, Timeout: time.Second})
+	sBasic := newTestServer(t, Config{Addr: "127.0.0.1:0", PollUsername: "ops", PollPassword: "pw", Interval: 10 * time.Second, Timeout: time.Second})
 	sBasic.client = basicTS.Client()
 	out = sBasic.pollOne(context.Background(), basicTS.URL, time.Second)
 	if out.Health != "UP" || out.Readiness != "UP" || out.Error != "" {
@@ -340,7 +362,7 @@ func TestPollOneConcurrentEndpoints(t *testing.T) {
 	}))
 	defer ts.Close()
 
-	s := NewServer(Config{Addr: "127.0.0.1:0", Interval: 10 * time.Second, Timeout: time.Second})
+	s := newTestServer(t, Config{Addr: "127.0.0.1:0", Interval: 10 * time.Second, Timeout: time.Second})
 	s.client = ts.Client()
 
 	start := time.Now()
@@ -388,7 +410,7 @@ func TestStopCancelsInFlightPoll(t *testing.T) {
 	}))
 	defer ts.Close()
 
-	s := NewServer(Config{
+	s := newTestServer(t, Config{
 		Addr:      "127.0.0.1:0",
 		Instances: []string{ts.URL},
 		Interval:  50 * time.Millisecond,
@@ -425,7 +447,7 @@ func TestStopCancelsInFlightPoll(t *testing.T) {
 // TestDashboardRendersSummaryDetailsAndShortRev checks the HTML summary line,
 // DEGRADED styling, collapsible catalog details, and truncated git revision.
 func TestDashboardRendersSummaryDetailsAndShortRev(t *testing.T) {
-	s := NewServer(Config{Addr: "127.0.0.1:0", Title: "Cluster", Interval: 10 * time.Second, Timeout: time.Second})
+	s := newTestServer(t, Config{Addr: "127.0.0.1:0", Title: "Cluster", Interval: 10 * time.Second, Timeout: time.Second})
 	s.snapshot = []instanceStatus{
 		{
 			Base:      "http://10.0.0.1:9370",
@@ -508,23 +530,6 @@ func TestActivationNoAddr(t *testing.T) {
 	})
 }
 
-// TestActivationDisabled tests that spring.admin-ui.enabled=false turns the
-// server off even when spring.admin-ui.addr is configured.
-func TestActivationDisabled(t *testing.T) {
-	gs.Configure(func(app gs.App) {
-		app.Property("spring.admin-ui.enabled", "false")
-		app.Property("spring.admin-ui.addr", "127.0.0.1:19386")
-	}).RunTest(t, func(s *struct {
-		Servers []gs.Server `autowire:"?"`
-	}) {
-		for _, sv := range s.Servers {
-			if _, ok := sv.(*Server); ok {
-				t.Fatalf("admin-ui server must not exist when spring.admin-ui.enabled=false")
-			}
-		}
-	})
-}
-
 // TestActivationAddrSet tests that configuring spring.admin-ui.addr assembles
 // and runs the server bean.
 func TestActivationAddrSet(t *testing.T) {
@@ -543,4 +548,173 @@ func TestActivationAddrSet(t *testing.T) {
 			t.Fatalf("admin-ui server must exist when spring.admin-ui.addr is set")
 		}
 	})
+}
+
+// TestPollTransportClonesDefault verifies the polling transport owns its pool
+// while keeping http.DefaultTransport's proxy and dial behavior.
+func TestPollTransportClonesDefault(t *testing.T) {
+	s := newTestServer(t, Config{
+		Addr:      "127.0.0.1:0",
+		Instances: []string{"http://a:1", "http://b:1"},
+		Interval:  time.Second,
+		Timeout:   time.Second,
+	})
+	tr, ok := s.client.Transport.(*http.Transport)
+	if !ok {
+		t.Fatalf("want *http.Transport, got %T", s.client.Transport)
+	}
+	if tr.Proxy == nil {
+		t.Fatal("poll transport lost http.ProxyFromEnvironment")
+	}
+	if tr.MaxIdleConns != 2*endpointsPerInstance {
+		t.Fatalf("want MaxIdleConns %d, got %d", 2*endpointsPerInstance, tr.MaxIdleConns)
+	}
+}
+
+// TestNewServerTLSBadCA verifies an unreadable CA file fails construction
+// rather than the first poll.
+func TestNewServerTLSBadCA(t *testing.T) {
+	_, err := NewServer(Config{
+		Addr: "127.0.0.1:0",
+		TLS:  security.TLSConfig{Enabled: true, CAFile: filepath.Join(t.TempDir(), "missing.pem")},
+	})
+	if err == nil || !strings.Contains(err.Error(), "admin-ui: tls") {
+		t.Fatalf("want admin-ui: tls error, got %v", err)
+	}
+}
+
+// TestPollAgainstHTTPSWithCustomCA verifies the tls block verifies an https
+// actuator against its ca-file, and an untrusted one is reported DOWN.
+func TestPollAgainstHTTPSWithCustomCA(t *testing.T) {
+	certPath, keyPath := writeSelfSignedPair(t, t.TempDir())
+	pair, err := tls.LoadX509KeyPair(certPath, keyPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ts := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{"status":"UP"}`))
+	}))
+	ts.TLS = &tls.Config{Certificates: []tls.Certificate{pair}}
+	ts.StartTLS()
+	defer ts.Close()
+
+	s := newTestServer(t, Config{
+		Addr:      "127.0.0.1:0",
+		Instances: []string{ts.URL},
+		Interval:  time.Second,
+		Timeout:   time.Second,
+		TLS:       security.TLSConfig{Enabled: true, CAFile: certPath},
+	})
+	if st := s.pollOne(context.Background(), ts.URL, time.Second); st.Health != "UP" {
+		t.Fatalf("want UP over TLS with custom CA, got %q (error: %s)", st.Health, st.Error)
+	}
+
+	plain := newTestServer(t, Config{Addr: "127.0.0.1:0", Interval: time.Second, Timeout: time.Second})
+	if st := plain.pollOne(context.Background(), ts.URL, time.Second); st.Health != "DOWN" {
+		t.Fatalf("want DOWN without trusted CA, got %q", st.Health)
+	}
+}
+
+// TestRunServesDashboardOverTLS verifies the tls block also wraps the
+// dashboard listener in TLS.
+func TestRunServesDashboardOverTLS(t *testing.T) {
+	certPath, keyPath := writeSelfSignedPair(t, t.TempDir())
+	addr := freeAddr(t)
+	s := newTestServer(t, Config{
+		Addr:     addr,
+		Interval: time.Second,
+		Timeout:  time.Second,
+		TLS:      security.TLSConfig{Enabled: true, CertFile: certPath, KeyFile: keyPath},
+	})
+
+	sig := testReadySignal{ready: make(chan struct{})}
+	runErr := make(chan error, 1)
+	go func() { runErr <- s.Run(context.Background(), sig) }()
+	<-sig.ready
+
+	caPEM, err := os.ReadFile(certPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pool := x509.NewCertPool()
+	if !pool.AppendCertsFromPEM(caPEM) {
+		t.Fatal("failed to load test CA")
+	}
+	hc := &http.Client{
+		Transport: &http.Transport{TLSClientConfig: &tls.Config{RootCAs: pool}},
+		Timeout:   5 * time.Second,
+	}
+	var resp *http.Response
+	for i := 0; i < 100; i++ {
+		resp, err = hc.Get("https://" + addr + "/api/status")
+		if err == nil {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if err != nil {
+		t.Fatalf("GET /api/status over TLS: %v", err)
+	}
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("want 200, got %d", resp.StatusCode)
+	}
+
+	if err := s.Stop(context.Background()); err != nil {
+		t.Fatalf("Stop: %v", err)
+	}
+	if err := <-runErr; err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+}
+
+// freeAddr reserves and releases a loopback port so the server can be
+// addressed before Run binds it.
+func freeAddr(t *testing.T) string {
+	t.Helper()
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	addr := ln.Addr().String()
+	_ = ln.Close()
+	return addr
+}
+
+// writeSelfSignedPair writes a self-signed cert/key pair valid for 127.0.0.1.
+func writeSelfSignedPair(t *testing.T, dir string) (certPath, keyPath string) {
+	t.Helper()
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tmpl := &x509.Certificate{
+		SerialNumber:          big.NewInt(1),
+		Subject:               pkix.Name{CommonName: "127.0.0.1"},
+		IPAddresses:           []net.IP{net.ParseIP("127.0.0.1")},
+		DNSNames:              []string{"127.0.0.1", "localhost"},
+		NotBefore:             time.Now().Add(-time.Hour),
+		NotAfter:              time.Now().Add(time.Hour),
+		KeyUsage:              x509.KeyUsageDigitalSignature | x509.KeyUsageCertSign,
+		ExtKeyUsage:           []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth, x509.ExtKeyUsageClientAuth},
+		IsCA:                  true,
+		BasicConstraintsValid: true,
+	}
+	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &key.PublicKey, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	keyDER, err := x509.MarshalECPrivateKey(key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	certPath = filepath.Join(dir, "cert.pem")
+	keyPath = filepath.Join(dir, "key.pem")
+	if err := os.WriteFile(certPath, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(keyPath, pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: keyDER}), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return certPath, keyPath
 }

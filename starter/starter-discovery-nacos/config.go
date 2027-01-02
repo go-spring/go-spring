@@ -19,9 +19,8 @@ package StarterDiscoveryNacos
 import StarterNacos "go-spring.org/starter-nacos"
 
 // NacosConfig binds the Nacos naming-server connection under
-// ${spring.discovery}. The connection knobs and their `tls.*` entry come
-// from the shared [StarterNacos.Settings], bound FLAT: the property keys are
-// unchanged.
+// ${spring.discovery}. The connection knobs come from the shared
+// [StarterNacos.Settings], bound FLAT: the property keys are unchanged.
 type NacosConfig struct {
 	// Enabled turns this entry off without deleting it. Default true;
 	// a disabled entry contributes no beans (no client, no registration,

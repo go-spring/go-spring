@@ -109,6 +109,12 @@ type Common struct {
 	// exposes both plain and secure instances and this client should reach only
 	// one. Only consulted when ServiceName is set.
 	Scheme string `value:"${scheme:=}"`
+
+	// RetryWrites lifts the no-retry guard on write statements (create, update,
+	// delete, raw). Off by default: a governance retry re-runs the statement,
+	// so a write whose reply was lost could execute twice. Turn it on only for
+	// writes made idempotent by the caller, and own that guarantee.
+	RetryWrites bool `value:"${retry-writes:=false}"`
 }
 
 // Pool extracts the connection-pool and logging settings into a PoolConfig.
@@ -154,7 +160,7 @@ func (c Common) NewPickPool(ctx context.Context, runtime *outbound.Runtime, serv
 }
 
 // logWriter adapts GORM's logger onto the repo log core: every message GORM
-// writes (slow queries at warn level, errors) is emitted through log.Warnf
+// writes (slow queries at warn level, errors) is emitted through log.Warn
 // with the default application tag, so slow-query output lands in the
 // configured appenders instead of raw stdout.
 type logWriter struct{}

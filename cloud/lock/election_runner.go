@@ -20,6 +20,7 @@ import (
 	"context"
 
 	"go-spring.org/spring/gs"
+	"go-spring.org/stdlib/goutil"
 )
 
 var _ gs.Runner = (*ElectionRunner)(nil)
@@ -68,10 +69,10 @@ func NewElectionRunner(cfg ElectionConfig) (*ElectionRunner, error) {
 func (r *ElectionRunner) Run(ctx context.Context) error {
 	done := make(chan struct{})
 	r.done = done
-	go func() {
+	goutil.Go(ctx, func(ctx context.Context) {
 		defer close(done)
 		_ = r.Election.Run(ctx)
-	}()
+	}, goutil.InheritCancel)
 	return nil
 }
 

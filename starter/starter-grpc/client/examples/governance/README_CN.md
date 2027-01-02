@@ -2,9 +2,9 @@
 
 展示通过 `source.FileSource` 从 `conf/*.properties` 读取出向治理规则，并在运行中
 热更新到正在使用的 gRPC 客户端。规则针对连接的真实服务标签 `grpc:echo`
-（即 `StarterGRPCClient.GovernLabel("echo")` 注册的标签）：示例安装一个一元拦截器，
-通过 `runtime.ExecutorFor("grpc", label, ...)` 让每个 RPC 都走与其他客户端
-starter 相同的出向执行器。
+（即 `StarterGRPCClient.GovernLabel("echo")` 注册的标签）：starter 默认的一元拦截器
+把每个 RPC 交给该条目的治理执行器（构造期由 `runtime.ExecutorFor` 装配），与其他
+客户端 starter 相同。
 
 - `conf/timeoutretry.properties` —— 超时/重试：收紧超时后慢 RPC 超时失败
   （`chain.ErrCallTimeout` 或底层的 `context.DeadlineExceeded`）；恢复预算后同一

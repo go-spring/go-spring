@@ -100,7 +100,6 @@ use (
 	./starter/starter-config-k8s
 	./starter/starter-config-k8s/examples/basic
 	./starter/starter-config-nacos
-	./starter/starter-config-nacos/conformance
 	./starter/starter-config-nacos/examples/basic
 	./starter/starter-config-vault
 	./starter/starter-config-vault/examples/basic

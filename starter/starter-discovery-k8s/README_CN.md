@@ -90,7 +90,7 @@ spring.redis.cache.discovery=main             # 本后端
 | `port-name` | （空） | 两者 | 选择的命名端口。`dns` 模式下非空触发 SRV 查询，空则退回用 `port` 的 A 查询。 |
 | `port` | `0` | 两者 | `port-name` 为空时使用的数字端口（`dns` A 记录模式必填）。 |
 | `cluster-domain` | `cluster.local` | dns | 构造 Service FQDN 用的集群 DNS 后缀。 |
-| `refresh-interval` | `10s` | dns | DNS watcher 重新解析以感知变更的间隔。 |
+| `refresh-interval` | `10s` | dns | DNS watcher 重新解析以感知变更的间隔。 | 必须为正，`0` 和负值在绑定期报错。
 | `kubeconfig` | （空） | endpointslice | kubeconfig 路径；空则用集群内 ServiceAccount 鉴权。 |
 | `resync-period` | `0` | endpointslice | informer 重新同步周期；`0` 表示纯事件驱动。 |
 

@@ -13,7 +13,7 @@ starter 按 `trpc.NewServer` 的顺序把文件启动起来，Go-Spring 在外�
 type apiServer struct{ repo *Repo }
 
 func (s *apiServer) Build(ctx context.Context, name string, config StarterTRPC.Config, runtime *inbound.Runtime) (*StarterTRPC.Instance, error) {
-	instance, err := StarterTRPC.NewInstance(config)
+	instance, err := StarterTRPC.NewInstance()
 	if err != nil {
 		return nil, err
 	}
@@ -56,7 +56,7 @@ client:
 
 | Key | 默认值 | 说明 |
 | --- | --- | --- |
-| `spring.trpc.conf` | `trpc_go.yaml` | 框架配置文件 `trpc_go.yaml` 的路径。其余一切都配置在这个文件里，用 tRPC-Go 自己的键；TLS 也在其中——service 与 client 条目的 `tls_cert`、`tls_key`、`ca_cert`、`tls_server_name`，没有 `spring.trpc.*.tls` 键 |
+| `spring.trpc.conf` | `trpc_go.yaml` | 框架配置文件 `trpc_go.yaml` 的路径。其余一切都配置在这个文件里，用 tRPC-Go 自己的键；TLS 也在其中——service 与 client 条目的 `tls_cert`、`tls_key`、`ca_cert`、`tls_server_name`，没有 `spring.trpc.*.tls` 键 不能为空，空值在绑定期报错。 |
 
 server bean 名为 `trpc`。只有应用提供同名 `Server` bean 时它才存在；starter 自己不启动任何东西。
 
@@ -79,7 +79,7 @@ bean `trpc`，由它负责生命周期。它返回错误会让 server 构造失�
 - **在默认之上加。** 调 `NewInstance`，然后在 `Instance` 内嵌的 `*server.Server` 上注册服务。
   快速开始就是这个形态。
 - **替换。** 用于覆盖文件的 server option（`WithMaxRoutines`、`WithTLS` 等）没有配置键：需要它们的
-  `Server` bean 自己调 `NewInstance(c, opts...)`，再在结果上注册服务。
+  `Server` bean 自己调 `NewInstance(opts...)`，再在结果上注册服务。
 
 不要在 `Server` bean 里按 `name` 分支——`scripts/check-driver-name.sh` 会拒绝。
 
@@ -93,10 +93,10 @@ bean `trpc`，由它负责生命周期。它返回错误会让 server 构造失�
 | [`examples/retry/`](examples/retry/) | `slime` 插件的重试与对冲：按错误码重试，第一次响应前就发起第二次尝试 |
 | [`examples/stream/`](examples/stream/) | 服务端流、客户端流、双向流，以及两端的流式 filter |
 | [`examples/restful/`](examples/restful/) | 一套 protobuf 服务同时提供 tRPC 协议、泛 HTTP RPC 和 RESTful，外加标准 HTTP 处理器 |
-| [`examples/tracing/`](examples/tracing/) | 用 OpenTelemetry filter 做链路追踪，经 OTLP 导出到 Jaeger |
+| [`examples/tracing/`](examples/tracing/) | 用 OpenTelemetry filter 做链路追踪，经 OTLP 导出到示例进程内的接收器 |
 | [`examples/observability/`](examples/observability/) | Prometheus 格式的调用指标、业务计数器、rpcz 和 debuglog filter |
 | [`examples/naming-consul/`](examples/naming-consul/) | 两个实例注册到 Consul，按服务名调用并负载均衡；停止时反注册 |
-| [`examples/naming-polaris/provider/trpc_go.yaml`](examples/naming-polaris/provider/trpc_go.yaml/) | 北极星做名字服务：加权负载均衡与熔断，跑在一份 fork 过的 Polaris Go SDK 上 |
+| [`examples/naming-polaris/provider/trpc_go.yaml`](examples/naming-polaris/provider/trpc_go.yaml) | 北极星做名字服务：加权负载均衡与熔断，跑在一份 fork 过的 Polaris Go SDK 上 |
 
 每个都是独立的模块，有自己的 `trpc_go.yaml`、`check.sh` 和按教程写的 README。
 
@@ -117,7 +117,8 @@ handler 或冒烟回调里创建的 proxy 都能找到插件和后端。提供 `
 
 - **一个进程一份文件。** tRPC-Go 每个进程只有一份全局 `Config`，starter 与之一致：一个进程一个 server。
   要提供多个 tRPC 服务时，把它们列在这份文件的 `server.service` 下。
-- **不支持热重启。** `SIGUSR2` 会让 `Serve` fork 出新进程，这和 Go-Spring 容器不在一个模型里；别发这个信号。
+- **两条信号路径，且关不掉。** tRPC-Go 的 `Serve` 每次都安装 SIGINT/SIGTERM/SIGSEGV/SIGUSR2 处理器且从不卸载：SIGTERM 同时被 Go-Spring 和 tRPC-Go 收到，tRPC-Go 会立刻开始排空（可能早于 Go-Spring 的 PreStop）；`SIGUSR2` 会让 `Serve` fork 出新进程（优雅重启），这和 Go-Spring 容器不在一个模型里；`SIGSEGV` 也在它的关闭信号表里。不要发 `SIGUSR2`。
+- **不能提前监听。** 上游 `server.WithListener` 只能在构造期传且作用于所有 service（含 admin），starter 无法在就绪信号前绑定；端口冲突在就绪信号之后以 `Run` 返回错误呈现。
 - **两套日志。** tRPC-Go 自己的 logger（生态 filter 都经由它输出）和 Go-Spring 的是两套，控制台上会同时出现。
 
 [framework-conf]: https://github.com/trpc-group/trpc-go/blob/main/docs/user_guide/framework_conf.zh_CN.md

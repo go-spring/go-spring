@@ -48,6 +48,10 @@ type Spec struct {
 	// duplicate (a Seata AT branch). See `NoRetryWhen` in the resilience
 	// package of this module.
 	NoRetryWhen func(context.Context) bool
+
+	// RetryWrites lifts the no-retry guard on write statements (create,
+	// update, delete, raw); off by default. See [Common.RetryWrites].
+	RetryWrites bool
 }
 
 // Discovery is the discovery-routed half of an entry: the four things a client

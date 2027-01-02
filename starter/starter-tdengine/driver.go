@@ -27,12 +27,14 @@ import (
 	"context"
 	"database/sql/driver"
 	"errors"
+	"net/url"
 	"sync/atomic"
 
 	taoserrors "github.com/taosdata/driver-go/v3/errors"
 	taosws "github.com/taosdata/driver-go/v3/taosWS"
 	"go-spring.org/cloud/governance/dataplane/outbound"
 	"go-spring.org/cloud/governance/dataplane/outbound/chain"
+	"go-spring.org/cloud/security"
 	"go-spring.org/cloud/traffic"
 	"go-spring.org/log"
 	"go-spring.org/stdlib/errutil"
@@ -90,6 +92,9 @@ func (DefaultDriver) CreateClient(ctx context.Context, name string, config Confi
 	if err != nil {
 		return nil, errutil.Explain(err, "tdengine: invalid dsn")
 	}
+	if err = applyTLS(cfg, config.TLS); err != nil {
+		return nil, err
+	}
 	conn, err := taosws.NewConnector(cfg)
 	if err != nil {
 		return nil, errutil.Explain(err, "tdengine: connector failed")
@@ -98,6 +103,29 @@ func (DefaultDriver) CreateClient(ctx context.Context, name string, config Confi
 	// installs the per-statement guard and applies governance (see [NewClient]),
 	// so the client it returns is complete.
 	return NewClient(conn, config, runtime), nil
+}
+
+// applyTLS maps the shared tls block onto the taosWS config: enabled forces
+// every endpoint to the wss scheme (single-endpoint DSNs carry the scheme in
+// Net, multi-endpoint DSNs in the Endpoints list, so both are rewritten), and
+// insecure-skip-verify turns on the driver's SkipVerify. The driver has no hook
+// for CA/cert/key/server-name, which Config.Validate rejects.
+func applyTLS(cfg *taosws.Config, t security.TLSConfig) error {
+	if t.Enabled {
+		cfg.Net = "wss"
+		for i, ep := range cfg.Endpoints {
+			u, err := url.Parse(ep)
+			if err != nil {
+				return errutil.Explain(err, "tdengine: parse endpoint %q for tls", ep)
+			}
+			u.Scheme = "wss"
+			cfg.Endpoints[i] = u.String()
+		}
+	}
+	if t.InsecureSkipVerify {
+		cfg.SkipVerify = true
+	}
+	return nil
 }
 
 // clientSlot carries the resilience executor [NewClient] installs. Connections
@@ -370,12 +398,13 @@ func prepareContext(c driver.Conn, ctx context.Context, query string) (driver.St
 // like a text statement. The SQL text is the one the statement was prepared
 // with — a bound execution has no other identity to offer.
 //
-// driver.Stmt carries no context: database/sql drops the caller's before it
-// reaches here (taosWS's statement implements the context-less Exec/Query
-// pair), so an execution is declared on a background context and a timeout on
-// the round cannot reach the wire — the driver's own read timeout bounds the
-// exchange. What the chain still gives this path is the rate limiter, the
-// breaker, the fault layer and every signal the executor emits.
+// taosWS's statement type implements only the context-less Exec/Query pair
+// (no driver.StmtExecContext / driver.StmtQueryContext), so database/sql
+// falls back to them and the caller's context never reaches the driver; an
+// execution is declared on log.RootFields() and a timeout on the round cannot
+// reach the wire — the driver's own read timeout bounds the exchange. What
+// the chain still gives this path is the rate limiter, the breaker, the fault
+// layer and every signal the executor emits.
 type guardedStmt struct {
 	base  driver.Stmt
 	slot  *clientSlot

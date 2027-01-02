@@ -17,7 +17,7 @@
 // This file is the CONSUMER half of etcd service discovery: the
 // cloud/discovery Discovery backend serving snapshots of the instances the
 // registry (registry.go) publishes. It is derived from the
-// ${spring.discovery} center (starter.go) under the fixed label "etcd" —
+// ${spring.discovery.<name>} entry (starter.go), bean named after the entry —
 // there is no separate discovery config block. Freshness is internal: each
 // resolved service gets a background etcd watcher that keeps the cached
 // snapshot current, so Resolve is a cheap read after the first call.
@@ -33,14 +33,13 @@ import (
 	"encoding/json"
 	"errors"
 	"sort"
-	"strconv"
-	"strings"
 	"sync"
 	"time"
 
 	"go-spring.org/cloud/discovery"
 	"go-spring.org/log"
 	"go-spring.org/stdlib/errutil"
+	"go-spring.org/stdlib/goutil"
 	"go-spring.org/stdlib/timeutil"
 	"go.etcd.io/etcd/api/v3/mvccpb"
 	clientv3 "go.etcd.io/etcd/client/v3"
@@ -136,10 +135,9 @@ func (d *etcdDiscovery) Resolve(ctx context.Context, name string) ([]discovery.E
 		// The seed is this service's first confirmed snapshot; reporting it
 		// starts the freshness clock before any watch event arrives.
 		d.obs.Synced(ctx, name, nil)
-		go d.watchLoop(name, e)
+		goutil.Go(d.bgCtx, func(ctx context.Context) { d.watchLoop(name, e) }, goutil.InheritCancel)
 	}
-	eps := e.eps
-	return eps, nil
+	return e.eps, nil
 }
 
 // watchLoop keeps a service's cache current with an etcd watch and re-arms that
@@ -257,18 +255,4 @@ func withVersion(md map[string]string, version string) map[string]string {
 // sortEndpoints orders endpoints by address so snapshots are comparable.
 func sortEndpoints(eps []discovery.Endpoint) {
 	sort.Slice(eps, func(i, j int) bool { return eps[i].Addr < eps[j].Addr })
-}
-
-// endpointsKey renders a snapshot as a comparable string for change detection.
-func endpointsKey(eps []discovery.Endpoint) string {
-	var b strings.Builder
-	for _, e := range eps {
-		b.WriteString(e.Addr)
-		b.WriteByte(',')
-		b.WriteString(e.Scheme)
-		b.WriteByte(',')
-		b.WriteString(strconv.Itoa(e.Weight))
-		b.WriteByte(';')
-	}
-	return b.String()
 }

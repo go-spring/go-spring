@@ -65,6 +65,8 @@ func (apiServer) Build(ctx context.Context, name string, config StarterEcho.Conf
 // idl/greet.idl. It is plain Go: no echo, no HTTP.
 type greetService struct{}
 
+var _ greet.GreetService = (*greetService)(nil)
+
 // Greet answers "Hello, <name>!"; with verbose the name is repeated once.
 func (greetService) Greet(_ context.Context, req *greet.GreetReq) *greet.GreetResp {
 	greeting := "Hello, " + req.Name + "!"
@@ -82,12 +84,12 @@ func (greetService) CreateOrder(_ context.Context, req *greet.CreateOrderReq) *g
 
 func (greetService) Ticks(_ context.Context, req *greet.TicksReq, out chan<- *httpsvr.Event[*greet.TickEvent]) {
 	count := int64(3)
-	if req.Count != nil {
+	if req.Count != nil && *req.Count > 0 {
 		count = *req.Count
 	}
 	for i := int64(0); i < count; i++ {
 		seq, tick := i, "tick-"+strconv.FormatInt(i, 10)
-		out <- (&httpsvr.Event[*greet.TickEvent]{}).Data(&greet.TickEvent{Seq: &seq, Tick: &tick})
+		out <- httpsvr.NewEvent[*greet.TickEvent]().Event("tick").Data(&greet.TickEvent{Seq: &seq, Tick: &tick})
 	}
 }
 
@@ -128,22 +130,22 @@ func runTest(ctx context.Context, ts *struct {
 	// wire name.
 	tooMany := order(`{"item":"book","count":101}`).
 		AssertStatus(http.StatusBadRequest).Body
-	if !strings.Contains(strings.ToLower(tooMany), "count") {
-		smoke.Fail("count=101: body %s does not name the field", tooMany)
+	if !strings.Contains(tooMany, "CreateOrderReq.Count") {
+		smoke.Fail("body %s does not name CreateOrderReq.Count", tooMany)
 	}
 
 	// A missing required field is rejected the same way.
 	noCount := order(`{"item":"book"}`).
 		AssertStatus(http.StatusBadRequest).Body
-	if !strings.Contains(strings.ToLower(noCount), "count") {
-		smoke.Fail("missing count: body %s does not name the field", noCount)
+	if !strings.Contains(noCount, `missing required field \"count\"`) {
+		smoke.Fail("body %s does not name count", noCount)
 	}
 
 	// A path parameter the IDL bounds is validated too.
 	longName := smoke.Get(appBase + "/greet/" + strings.Repeat("x", 33)).
 		AssertStatus(http.StatusBadRequest).Body
-	if !strings.Contains(strings.ToLower(longName), "name") {
-		smoke.Fail("long name: body %s does not name the field", longName)
+	if !strings.Contains(longName, "Name") {
+		smoke.Fail("body %s does not name the Name field", longName)
 	}
 
 	// The SSE endpoint declared in the IDL streams its events.

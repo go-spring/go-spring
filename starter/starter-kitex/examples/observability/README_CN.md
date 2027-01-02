@@ -2,8 +2,8 @@
 
 一次 Kitex 调用，用两种方式观测，全部由 `Server` bean 以原生 option 安装：
 `kitex-contrib/monitor-prometheus` 提供的 Prometheus 指标，以及
-`kitex-contrib/obs-opentelemetry` 提供的 OpenTelemetry 链路追踪（OTLP 导出到 Jaeger）。
-starter 与服务代码都不关心后端是什么。
+`kitex-contrib/obs-opentelemetry` 提供的 OpenTelemetry 链路追踪（span 经标准 stdout
+exporter 打到标准输出）。示例完全离线，starter 与服务代码都不关心后端是什么。
 
 [English](README.md) | [中文](README_CN.md)
 
@@ -41,24 +41,22 @@ func (apiServer) Build(ctx context.Context, name string, config StarterKitex.Con
 `status` 取值 `succeed` 或 `error`。打开 `WithEnableGoCollector(true)` 后端点还会带上 Go 运行时指标，
 例如 `go_goroutines`。
 
-**3. provider 管导出，suite 管调用钩子。** `provider.NewOpenTelemetryProvider` 安装全局 tracer provider
-和 OTLP gRPC exporter；`tracing.NewServerSuite()` 与 `tracing.NewClientSuite()` 各自返回原生 option，
+**3. 导出器由示例安装，suite 管调用钩子。** `main` 用 `stdouttrace` 和 `sdktrace.NewTracerProvider`
+安装全局 tracer provider，并把全局 propagator 设为 `propagation.TraceContext{}`；
+`tracing.NewServerSuite()` 与 `tracing.NewClientSuite()` 各自返回原生 option，
 安装 OpenTelemetry 中间件和 TTHeader/HTTP2 meta handler。两端都要装 suite：只有 span 上下文随请求传输，
 客户端 span 与服务端 span 才会落进同一条 trace。
 
 ```go
-p := provider.NewOpenTelemetryProvider(
-    provider.WithServiceName("starter-kitex-examples/observability"),
-    provider.WithExportEndpoint("127.0.0.1:4317"),
-    provider.WithEnableTracing(true),
-    provider.WithEnableMetrics(false), // 指标由 Prometheus tracer 负责
-    provider.WithInsecure(),
-)
+exp, err := stdouttrace.New(stdouttrace.WithPrettyPrint())
+tp := sdktrace.NewTracerProvider(sdktrace.WithSyncer(exp))
+otel.SetTracerProvider(tp)
+otel.SetTextMapPropagator(propagation.TraceContext{})
 ```
 
 **4. 导出的 span 就是生成代码的调用名。** 服务端 span 名为
 `<thrift namespace>.<service>/<method>`——这里是 `echo.EchoService/Echo`——并带有
-`rpc.system=kitex`、`rpc.service`、`rpc.method`。Jaeger 按配置的 `service.name` 建索引。
+`rpc.system=kitex`、`rpc.service`、`rpc.method`。span 由进程内的 stdout exporter 打印出来。
 
 **5. suite 需要兼容的 unary 中间件链。** starter 自行构建原生 server，没有走生成的 `NewServer`，
 所以配置要打开 `compatible-unary-middleware`。
@@ -67,8 +65,8 @@ p := provider.NewOpenTelemetryProvider(
 
 - `idl/echo.thrift`：服务定义
 - `kitex_gen/`：生成的桩代码
-- `main.go`：`Server` bean、handler 与自断言
-- `docker-compose.yml`：Jaeger 1.76，OTLP gRPC collector 监听 4317
+- `main.go`：`Server` bean、handler、stdout exporter 与自断言
+- `conf/app.properties`：server 的 addr、name 与 `compatible-unary-middleware`
 
 ## 配置
 
@@ -78,8 +76,7 @@ spring.kitex.name=echo-observability
 spring.kitex.compatible-unary-middleware=true
 ```
 
-示例跑在宿主机；`JAEGER_OTLP_ADDR`（默认 `127.0.0.1:4317`）指向 collector。
-自断言从 `jaeger.addr` 读 Jaeger，未设置时是 `http://127.0.0.1:16686`。
+示例完全离线，不需要外部服务或 docker。
 
 ## 自断言内容
 
@@ -87,33 +84,25 @@ spring.kitex.compatible-unary-middleware=true
 - `GET http://127.0.0.1:9090/metrics` 包含 `kitex_server_throughput`、
   `method="Echo"` 与 `status="succeed"` 标签、`kitex_server_latency_us_bucket` 和
   `go_goroutines`，且成功吞吐计数至少为 4（就绪探测一次加三次断言调用）；
-- 轮询 Jaeger 的 `/api/traces?service=starter-kitex-examples/observability`，`data` 非空，
-  且包含 `echo.EchoService/Echo` 服务端 span（`span.kind=server`），以等待批量导出器刷盘。
+- `check.sh` 额外断言标准输出包含 `echo.EchoService/Echo` 服务端 span 和
+  `_app_kitex_access` 访问日志行。
 
 ## 手动验证
 
-终端 1，启动并保持 Jaeger：
-
-```bash
-docker-compose -p starter-kitex-observability -f docker-compose.yml up -d jaeger
-```
-
-终端 2，启动示例：
+在示例目录启动：
 
 ```bash
 cd starter/starter-kitex/examples/observability
 go run . -manual
 ```
 
-终端 3：
+标准输出里能看到服务端 span 和访问日志行；服务保持运行时，另开终端查看指标：
 
 ```bash
 curl 127.0.0.1:9090/metrics | grep kitex_server
-open http://127.0.0.1:16686          # 选择 starter-kitex-examples/observability
 ```
 
-`Ctrl+C` 停止服务，然后
-`docker-compose -p starter-kitex-observability -f docker-compose.yml down -v`。
+按 `Ctrl+C` 停止服务。
 
 ## 冒烟测试
 
@@ -121,8 +110,8 @@ open http://127.0.0.1:16686          # 选择 starter-kitex-examples/observabili
 ./check.sh
 ```
 
-`check.sh` 通过 `scripts/smoke/lib.sh` 启动 Jaeger、等待 UI 端口、运行示例，并由 lib 清理 compose 项目。
-示例自断言指标与链路追踪，失败时非零退出。需要 docker；没有 docker 时优雅跳过。
+`check.sh` 通过 `scripts/smoke/lib.sh` 运行示例，并 grep 标准输出里的服务端 span 和访问日志行；
+示例自断言指标，失败时非零退出。不需要任何外部服务。
 
 ## 重新生成 Thrift 桩代码
 

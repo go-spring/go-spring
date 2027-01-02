@@ -4,7 +4,7 @@ gorm 族的核心：所有 go-spring gorm 方言 starter 共用的骨架。Go �
 `gormcore`。
 
 **应用永远不直接 import 本模块。** 这里没有可独立配置的东西——import 一个方言
-starter（`starter-gorm-mysql`、`-postgres`、`-sqlite`、`-sqlserver`、
+starter（`starter-gorm-mysql`、`-postgresql`、`-sqlite`、`-sqlserver`、
 `-clickhouse`），本模块随之传递引入。
 
 ## 它做什么
@@ -17,11 +17,13 @@ starter（`starter-gorm-mysql`、`-postgres`、`-sqlite`、`-sqlserver`、
 
 - 每实例构造：open → 连接池调优 → observe → 治理，启动探活辅助函数，以及 `*DB`
   包装 bean（内嵌 `*gorm.DB`，gorm 全部方法原样提升）；
-- gorm observe 插件——把每次 Create / Query / Update / Delete 声明为一个客户端
-  操作（名称、`db.system` / `db.operation` 标签、SQL 语句与访问 tag）挂在调用的
-  ctx 上。信号本身——call span、call 级与 attempt 级时长直方图、在途计数器、那一条
-  访问日志——由 resilience 层（executor 链条上的唯一发射点）发射。插件不发射任何
-  东西，因此走 OTel 全局对象，未装 `starter-otel` 时开销近乎为零；
+- gorm observe 插件——把每次 Create / Query / Update / Delete 构造为一个
+  `chain.Operation`（名称、`db.system` / `db.operation` 标签、SQL 语句与访问 tag）。
+  resilience 回调包裹 gorm processor 时向插件索取 `Plugin.Operation(tx, kind)`，
+  并把它显式传给 `chain.Run`。信号本身——call span、call 级与 attempt 级时长
+  直方图、在途计数器、那一条访问日志——由 `cloud/governance/dataplane/outbound/observe`
+  层（executor 链条的最外层、唯一发射点）发射。插件不发射任何东西，因此走 OTel
+  全局对象，未装 `starter-otel` 时开销近乎为零；
 - resilience 回调——每个操作都在同一个后端中立的 `chain.Executor` 下执行，
   `gorm.ErrRecordNotFound` 视为成功；
 - 各方言 starter 的 `Driver` / `DefaultDriver` 扩展点：条目的 `${driver}` 键按

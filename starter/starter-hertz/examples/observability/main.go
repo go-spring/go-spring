@@ -18,24 +18,20 @@
 // is configured once in spring.observability: starter-otel builds the
 // TracerProvider and MeterProvider and installs them as the process globals,
 // and starter-actuator serves the Prometheus /metrics scrape endpoint on its
-// management port. The application's own line is the HTTP instrumentation.
-// Hertz is not a net/http server, so there is no otelhttp to wrap the route
-// with: the instrumentation below is written against the OTel API and reads
-// those globals — extract, span, metric, inject — in forty lines. No collector
-// or docker is needed — traces go to stdout, metrics are scraped in the
-// process. The app self-asserts both signals and exits non-zero on failure.
+// management port. The application's own line is the HTTP instrumentation:
+// hertz's net/http adaptor wraps otelhttp's handler, the same shape gin and
+// echo use, and otelhttp reads those globals. No collector or docker is needed
+// — traces go to stdout, metrics are scraped in the process. The app
+// self-asserts both signals and exits non-zero on failure.
 package main
 
 import (
 	"context"
-	"fmt"
 	"net/http"
 	"regexp"
 	"strings"
-	"time"
 
-	"github.com/cloudwego/hertz/pkg/app"
-	"github.com/cloudwego/hertz/pkg/protocol/consts"
+	"github.com/cloudwego/hertz/pkg/common/adaptor"
 	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/cloud/smoke"
 	"go-spring.org/cloud/smoke/metrics"
@@ -43,17 +39,12 @@ import (
 	_ "go-spring.org/starter-actuator"
 	StarterHertz "go-spring.org/starter-hertz"
 	_ "go-spring.org/starter-otel"
+	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
 	"go.opentelemetry.io/otel"
-	"go.opentelemetry.io/otel/attribute"
-	"go.opentelemetry.io/otel/metric"
-	"go.opentelemetry.io/otel/trace"
+	"go.opentelemetry.io/otel/propagation"
 )
 
-const (
-	greetRoute = "/api/greet"
-	// instrumentation is the name both instruments are created under.
-	instrumentation = "go-spring.org/starter-hertz/examples/observability"
-)
+const greetRoute = "/api/greet"
 
 func init() {
 	gs.Provide(func() StarterHertz.Server { return apiServer{} }).Name("api")
@@ -67,72 +58,24 @@ func (apiServer) Build(ctx context.Context, name string, config StarterHertz.Con
 	if err != nil {
 		return nil, err
 	}
-	s.Hertz.GET(greetRoute, instrument(greetRoute, greet))
+	// Wrap the route handler so otelhttp sees the writer hertz hands it.
+	// otelhttp reads http.route from http.Request.Pattern, which the adaptor
+	// does not set; this one-route example sets it before tracing starts.
+	handler := otelhttp.NewHandler(http.HandlerFunc(greet), "GET "+greetRoute)
+	s.Hertz.GET(greetRoute, adaptor.HertzHandler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		r.Pattern = greetRoute
+		handler.ServeHTTP(w, r)
+	})))
 	return s, nil
 }
 
-// instrument wraps a hertz handler with a server span and a request duration
-// metric, the two signals an HTTP instrumentation owes. Everything it uses is
-// read from the OTel globals starter-otel installed: the propagator, the
-// tracer and the meter.
-func instrument(route string, next app.HandlerFunc) app.HandlerFunc {
-	tracer := otel.Tracer(instrumentation)
-	// The same instrument otelhttp records, so the scrape shows the same
-	// series on every framework: http.server.request.duration in seconds,
-	// labelled with the route.
-	duration, _ := otel.Meter(instrumentation).Float64Histogram(
-		"http.server.request.duration", metric.WithUnit("s"), metric.WithDescription("Duration of HTTP server requests."))
-	prop := otel.GetTextMapPropagator()
-	return func(ctx context.Context, c *app.RequestContext) {
-		method := string(c.Request.Method())
-		// Continue the caller's trace: the W3C traceparent header, read
-		// through the propagator the configuration installed.
-		ctx = prop.Extract(ctx, requestCarrier{c: c})
-		start := time.Now()
-		ctx, span := tracer.Start(ctx, method+" "+route,
-			trace.WithSpanKind(trace.SpanKindServer),
-			trace.WithAttributes(
-				attribute.String("http.request.method", method),
-				attribute.String("url.path", string(c.Request.URI().Path())),
-				attribute.String("http.route", route),
-			))
-		defer span.End()
-
-		// Return the server span on the response, so the next hop continues
-		// from it.
-		prop.Inject(ctx, responseCarrier{c: c})
-		next(ctx, c)
-
-		status := c.Response.StatusCode()
-		span.SetAttributes(attribute.Int("http.response.status_code", status))
-		duration.Record(ctx, time.Since(start).Seconds(),
-			metric.WithAttributes(
-				attribute.String("http.request.method", method),
-				attribute.String("http.route", route),
-				attribute.Int("http.response.status_code", status),
-			))
-	}
-}
-
-// requestCarrier reads the inbound headers for the propagator.
-type requestCarrier struct{ c *app.RequestContext }
-
-func (r requestCarrier) Get(key string) string { return string(r.c.Request.Header.Peek(key)) }
-func (r requestCarrier) Keys() []string {
-	var keys []string
-	r.c.Request.Header.VisitAll(func(k, _ []byte) { keys = append(keys, string(k)) })
-	return keys
-}
-func (requestCarrier) Set(string, string) {}
-
-// responseCarrier writes the outbound headers for the propagator.
-type responseCarrier struct{ c *app.RequestContext }
-
-func (r responseCarrier) Get(key string) string { return string(r.c.Response.Header.Peek(key)) }
-func (r responseCarrier) Set(key, value string) { r.c.Response.Header.Set(key, value) }
-func (r responseCarrier) Keys() []string        { return nil }
-func greet(_ context.Context, c *app.RequestContext) {
-	c.Data(consts.StatusOK, "application/json; charset=utf-8", []byte(`{"message":"Hi, world"}`+"\n"))
+// greet answers the request and returns the server span's context on the
+// response, through the propagator installed by spring.observability — the
+// same one that read the caller's traceparent.
+func greet(w http.ResponseWriter, r *http.Request) {
+	otel.GetTextMapPropagator().Inject(r.Context(), propagation.HeaderCarrier(w.Header()))
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	_, _ = w.Write([]byte(`{"message":"Hi, world"}` + "\n"))
 }
 
 func main() {
@@ -170,7 +113,6 @@ func runTest(ctx context.Context, ts *struct {
 	if out[2] == inTrace[2] {
 		smoke.Fail("span id: response repeats the caller's span %s, want a child span", out[2])
 	}
-	fmt.Printf("trace: propagated, server span %s under trace %s\n", out[2], out[1])
 
 	// Metrics: every request was counted, labelled with its route.
 	const requests = 3
@@ -183,7 +125,6 @@ func runTest(ctx context.Context, ts *struct {
 		smoke.Fail("http_server_request_duration_seconds_count for route %s: got %d, want at least %d\n%s",
 			greetRoute, n, requests+1, excerpt(metricsBody))
 	}
-	fmt.Printf("metrics: http_server_request_duration_seconds_count{http_route=%q} = %d\n", greetRoute, n)
 }
 
 func excerpt(b string) string {

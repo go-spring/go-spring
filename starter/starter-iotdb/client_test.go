@@ -19,6 +19,7 @@ package StarterIoTDB
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -53,6 +54,12 @@ type fakeSession struct {
 	pinged    bool
 	releases  int
 	dataSet   dataSet
+	// pingBlock, when set, holds ping until closed (to model a driver call that
+	// ignores its context); pingReturned / releaseDone let a test wait for the
+	// background probe to drain without racing on the counters.
+	pingBlock    chan struct{}
+	pingReturned chan struct{}
+	releaseDone  chan struct{}
 }
 
 func (s *fakeSession) insert(tablet *client.Tablet) error {
@@ -75,11 +82,20 @@ func (s *fakeSession) query(_ context.Context, sql string) (dataSet, error) {
 
 func (s *fakeSession) ping(_ context.Context) error {
 	s.pinged = true
+	if s.pingBlock != nil {
+		<-s.pingBlock
+	}
+	if s.pingReturned != nil {
+		close(s.pingReturned)
+	}
 	return s.pingErr
 }
 
 func (s *fakeSession) release() error {
 	s.releases++
+	if s.releaseDone != nil {
+		close(s.releaseDone)
+	}
 	return nil
 }
 
@@ -337,6 +353,30 @@ func TestHealthCheckContextCanceled(t *testing.T) {
 	if pool.acquires != 0 {
 		t.Fatalf("acquires=%d, want 0", pool.acquires)
 	}
+}
+
+// TestHealthCheckBoundsPingByTimeout proves the starter's own probe returns at
+// ping-timeout even when the driver's ping ignores its context, and that the
+// borrowed session is released once the underlying call returns.
+func TestHealthCheckBoundsPingByTimeout(t *testing.T) {
+	release := make(chan struct{})
+	returned := make(chan struct{})
+	released := make(chan struct{})
+	sess := &fakeSession{pingBlock: release, pingReturned: returned, releaseDone: released}
+	c := newTestClient(&fakePool{session: sess})
+	c.pingTimeout = 50 * time.Millisecond
+
+	start := time.Now()
+	err := HealthCheck(context.Background(), c)
+	if err == nil || !strings.Contains(err.Error(), "timed out after 50ms") {
+		t.Fatalf("error=%v, want ping timeout", err)
+	}
+	if time.Since(start) >= time.Second {
+		t.Fatalf("HealthCheck did not return at ping-timeout")
+	}
+	close(release)
+	<-returned
+	<-released
 }
 
 func TestDestroy(t *testing.T) {

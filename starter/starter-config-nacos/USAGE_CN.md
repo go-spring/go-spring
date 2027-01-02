@@ -100,7 +100,7 @@ curl -fsS -X POST 'http://127.0.0.1:8848/nacos/v1/cs/configs' \
      -d 'dataId=gs-config-demo&group=DEFAULT_GROUP&content=demo.message=hello-v1'
 # 必须输出：true
 
-go run .          # 应用启动；日志出现 "loaded nacos config from DEFAULT_GROUP/gs-config-demo keys=1"
+go run .          # 应用启动；日志出现 "load nacos config success"（data_id=gs-config-demo group=DEFAULT_GROUP）
 
 # 热更新：发布新版本；应用的 gs.Dync 字段不重启即更新
 curl -fsS -X POST 'http://127.0.0.1:8848/nacos/v1/cs/configs' \
@@ -127,11 +127,11 @@ gs.Run()
   │         └─ conf.Load("optional:nacos:...")                        provider.go:74
   │              ├─ 剥 "optional:" 前缀 → optional=true                provider.go:85
   │              ├─ 剥 "nacos:" 前缀 → 查 provider 表                  provider.go:89
-  │              └─ nacosCtrl.Load(optional, source)                  starter.go:244
-  │                   ├─ parseSource → configSource                   starter.go:149
-  │                   ├─ clientFor（按 server|ns|user|pass 缓存）      starter.go:211
-  │                   ├─ registerListener（去重）                      starter.go:323
-  │                   ├─ GetConfig → reader.Read(format) → flatten    starter.go:244
+  │              └─ nacosCtrl.Load(optional, source)                  starter.go:263
+  │                   ├─ parseSource → configSource                   starter.go:142
+  │                   ├─ clientFor（按 server|ns|user|pass 缓存）      starter.go:237
+  │                   ├─ registerWatch（去重；读之前装好）             watch.go:96
+  │                   ├─ GetConfig → reader.Read(format) → flatten    starter.go:303
   │                   └─ key 合入分层属性存储
   ├─ IoC 容器装配
   ├─ Runners → Servers → 就绪
@@ -140,16 +140,15 @@ gs.Run()
 import 在**任何 bean 装配之前**解析：所有 bean 的 `value:"${...}"` 标签绑定的是**合并后**
 的属性存储——远程 key 必须先就位，绑定才能看到。推论：provider 本身不能是注入 bean，
 它是 `init()` 里注册的包级 controller；变更时经进程级门面 `gs.RefreshProperties(ctx)`
-触达刷新，完全不需要 bean 装配。app 启动前门面返回错误，提前 `TriggerRefresh`
-是安全 no-op。
+触达刷新，完全不需要 bean 装配。app 启动前门面返回错误，提前触发的刷新是安全 no-op。
 
 ### 2.2 监听 / 热更新链路
 
 ```
 Nacos 推送 dataId 变更
-  └─ SDK OnChange（registerListener 安装，按 client+group+dataId 去重）
-       └─ nacosCtrl.TriggerRefresh                                     starter.go:129
-            └─ gs.RefreshProperties(ctx)（app 启动前返回错误）
+  └─ SDK OnChange（registerWatch 安装，按 client+group+dataId 去重）
+       └─ listen 的 OnChange 回调                                      watch.go:117
+            └─ conf.Refresh → gs.RefreshProperties(ctx)（app 启动前返回错误）
                  └─ App.RefreshProperties(ctx)                            app.go:247
                       ├─ 重新加载全部来源：文件、env、命令行参数，并重放每个
                       │   spring.config.import 条目（→ 再次 nacosCtrl.Load——
@@ -166,8 +165,8 @@ Nacos 推送 dataId 变更
 listener 在拉取**之前**被无条件注册。若 `ListenConfig` 只在 `GetConfig` 成功后才安装，
 `optional:` 导入遇上尚不存在的 dataId 时会提前返回、永远装不上 listener——之后再发布也
 不会触发刷新。正是这个顺序保证了 `optional:` 导入在 dataId 出现后仍能热更新
-（starter.go:323）。而 `ListenConfig` 一旦失败，会在后台按 `retryMs` 重试到成功
-—— 只尝试一次的话，这个 dataId 的热更要等到某次无关的刷新重跑 import 才可能恢复。
+（starter.go:323）。`ListenConfig` 失败时打一条 Error、放弃这个 source 的热更新
+（和 file provider 同形，不重试）。
 
 ### 2.3 治理规则推送链路（已移出）
 
@@ -188,15 +187,14 @@ nacos 治理规则源现已独立为 `go-spring.org/starter-governance-nacos` �
 
 | 部分 / 参数 | 类型 | 默认值 | 行为与联动 | 配错后果 |
 |---|---|---|---|---|
-| `optional:` | 前缀 | 无（即 required） | 位于整个 source 串最前、`nacos:` 之前。拉取失败**或内容为空**时跳过该来源（warn 日志），放行启动（starter.go:244）。 | 不写时 dataId 缺失或服务端宕机会中止启动——生产通常应该如此，bootstrap 配置则相反。 |
-| `host:port` | string | — | **必填**。必须是 `host:port`；仅单台 server（不支持地址列表）。端口在创建 client 时校验，而非解析期（starter.go:221）。 | 端口缺失或非数字（`nohost/dataId`、`1.2.3.4:x/dataId`）→ 启动报错 `create nacos config client ... failed: address ... must be host:port`。⚠ 集群用户需前置 VIP。 |
+| `optional:` | 前缀 | 无（即 required） | 位于整个 source 串最前、`nacos:` 之前。dataId 缺失**或内容为空**时跳过该来源（warn 日志），放行启动；拉取失败（连不上、鉴权失败、服务端报错）无论是否 `optional:` 都启动失败（starter.go:303）。 | 不写时 dataId 缺失或服务端宕机会中止启动——生产通常应该如此，bootstrap 配置则相反。 |
+| `host:port` | string | — | **必填**。`host:port`，或逗号分隔的地址列表（与共享 `server` 键同形）；端口在创建 client 时校验。 | 端口缺失或非数字（`nohost/dataId`、`1.2.3.4:x/dataId`）→ 启动报错 `create nacos config client ... failed: address ... must be host:port`。 |
 | `dataId` | string | — | **必填**。第一个 `/` 之后的路径段；同时驱动格式推断。 | 缺失（`...8848` 无 path）→ 启动报错 `missing data id`。 |
-| `group` | string | `DEFAULT_GROUP` | query 参数（starter.go:166）。Nacos group 语义见官方文档。 | group 错 → "config not found"；配了 `optional:` 则退化为静默跳过——用启动日志 `loaded nacos config` 核对。 |
+| `group` | string | `DEFAULT_GROUP` | query 参数（starter.go:166）。Nacos group 语义见官方文档。 | group 错 → "config not found"；配了 `optional:` 则退化为静默跳过——用启动日志 `load nacos config success` 核对。 |
 | `namespace` | string | 空（public） | 填 namespace **id** 而非名称。参与 client 缓存 key，不同 namespace 得到不同 client。 | 填了名称 → 空配置（同 group 错的失败形态）。 |
-| `username` / `password` | string | 空 | 服务端鉴权；同样参与 client 缓存 key。 | 开鉴权的服务端上缺失 → 启动时 GetConfig 报错（optional 则跳过）。 |
+| `username` / `password` | string | 空 | 服务端鉴权；同样参与 client 缓存 key。 | 开鉴权的服务端上缺失 → 启动时 GetConfig 报错（`optional:` 不豁免）。 |
 | `format` | string | dataId 扩展名，否则 `properties` | reader 支持的格式：`properties` / `yaml` / `toml` / `json`。无扩展名的 dataId 默认 properties（starter.go:179）。 | 内容/格式不符 → 启动报错 `parse nacos config ... as <fmt> failed`（`TestLoadParseErrorPropagates` 钉死）。 |
 | `timeoutMs` | uint64 | `5000` | 每个 source 的 SDK 请求超时（starter.go:183）。非数字在解析期被拒。 | 过小 → 慢 Nacos 下启动抖动。 |
-| `retryMs` | int | `2000` | `ListenConfig` 失败后的安装重试间隔（starter.go:167），毫秒且 ≥ 1。非数字或 ≤ 0 在解析期被拒。 | 过大 → 安装瞬时失败后热更空窗更久。 |
 
 老式 URL 形态里**没有** `endpoint` 参数、authority 只能是单个 `host:port`；集群地址、TLS
 及其它共享 `Settings` 字段通过 `spring.config.nacos.*` 块配置。
@@ -217,7 +215,7 @@ nacos 治理规则源现已独立为 `go-spring.org/starter-governance-nacos` �
 ```bash
 # 启动前：dataId 已存在且 demo.message=hello-v1
 go run . 2>&1 | grep config_nacos
-# → "loaded nacos config from DEFAULT_GROUP/gs-config-demo keys=1"（Info）
+# → "load nacos config success"（Info，data_id=gs-config-demo group=DEFAULT_GROUP）
 ```
 
 ### 4.2 监听推送（热更新）
@@ -243,15 +241,16 @@ nacos 治理规则源现已独立为 `go-spring.org/starter-governance-nacos` �
 | `nacos:/app.yaml`（无 host） | 启动报错 `missing nacos server address` |
 | `nacos:127.0.0.1:8848`（无 dataId） | 启动报错 `missing data id` |
 | `...?timeoutMs=abc` | 启动报错 `invalid timeoutMs`（解析期拒绝） |
-| `...?retryMs=abc` | 启动报错 `invalid retryMs`（解析期拒绝） |
+| `spring.config.nacos.*` 块 + `nacos:127.0.0.1:8848/app` | 启动报错 `invalid nacos data id ...`（块模式下路径只写 data id） |
 | required 导入 + dataId 不存在 | 启动报错 `get nacos config ... failed` / `is empty` |
-| `optional:` + 上述任一拉取失败 | warn 日志，应用照常启动但缺这些 key |
+| `optional:` + dataId 不存在或为空 | warn 日志，应用照常启动但缺这些 key |
+| `optional:` + 拉取失败（服务端宕机、鉴权失败） | 启动报错 `get nacos config ... failed`——`optional:` 不豁免 |
 
 ### 4.5 Nacos 服务端宕机
 
 - **启动时 + required 导入** → 启动中止（GetConfig 报错）。
-- **启动时 + optional 导入** → warn `optional config get ... failed (skipped)`；应用带默认值
-  运行；服务端恢复后下一次发布触发 OnChange，经一次完整刷新补齐 key。
+- **启动时 + optional 导入** → 同样启动中止（GetConfig 报错）：`optional:` 只豁免 dataId
+  不存在/为空，不豁免拉取失败。
 - **启动后** → SDK 持续重连；不会触发刷新；`gs.Dync` 值保持最后好值（配置过期风险，
   见第 5 节）。listener 状态没有健康指示器或指标：过期只能从 `config_nacos` 日志沉寂
   侧面发现。

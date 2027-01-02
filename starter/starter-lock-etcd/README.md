@@ -96,9 +96,9 @@ All keys live under `spring.lock.<name>`:
   lease alive; no application renew goroutine is needed.
 * **Idempotent `Unlock`.** A second `Unlock` returns `nil`. Locks handed out
   before shutdown remain valid until they are released or their leases expire.
-* **Fail-fast boot.** An unreachable cluster, bad credentials, or empty
-  `endpoints` cause the application to fail at startup rather than at first
-  acquisition.
+* **Fail-fast boot.** An empty `endpoints` fails at bind time; an unreachable
+  cluster or bad credentials fail at the startup probe only when `ping=true` —
+  with the default (`ping=false`) they surface at first acquisition.
 
 ## Leader Election
 
@@ -106,11 +106,14 @@ Because `lock.NewElection` is built on `lock.Locker`, the same election code
 runs over any backend. Wire an `Election` in your application:
 
 ```go
-elec := lock.NewElection(lock.ElectionConfig{
+elec, err := lock.NewElection(lock.ElectionConfig{
     Locker: locker, // injected lock.Locker
     Key:    "workers/leader",
     OnStartedLeading: func(ctx context.Context) { runLeaderWork(ctx) },
 })
+if err != nil {
+    panic(err)
+}
 go elec.Run(ctx)
 ```
 

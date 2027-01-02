@@ -9,13 +9,12 @@
     },
     "backend": {
       "const": "etcd",
-      "description": "Backend is the arbiter: more than one source starter may be imported, and only the named one binds (and therefore validates) the rest of the block.",
-      "minLength": 1,
+      "description": "Backend names this instance's implementation; only backend=etcd entries are claimed by this starter.",
       "type": "string"
     },
     "dial-timeout": {
       "default": "5s",
-      "description": "DialTimeout bounds the initial connection attempt. The key keeps the SDK's own name — unlike Nacos, whose SDK speaks milliseconds, clientv3 takes a duration natively. It is not a probe budget: a startup probe's deadline comes from the caller's ctx (this block's `ping-timeout`).",
+      "description": "DialTimeout bounds the initial connection attempt. The key keeps the SDK's own name — unlike Nacos, whose SDK speaks milliseconds, clientv3 takes a duration natively. It is not a probe budget: a startup probe's deadline comes from the caller's ctx (a capability's `ping-timeout`).",
       "type": "string"
     },
     "endpoints": {
@@ -102,7 +101,7 @@
         },
         "enabled": {
           "default": false,
-          "description": "Enabled turns TLS on. It defaults to false so a starter never negotiates TLS unless the operator asks for it.",
+          "description": "Enabled turns TLS on. It defaults to false so a starter never negotiates TLS unless the operator asks for it. A starter that selects TLS another way — e.g. from the broker URL or endpoint URI scheme — may ignore this key or use it only to decide whether the custom TLS fields below load.",
           "type": "boolean"
         },
         "insecure-skip-verify": {
@@ -129,8 +128,8 @@
     }
   },
   "required": [
-    "backend",
-    "endpoints"
+    "endpoints",
+    "backend"
   ],
   "title": "spring.governance.source",
   "type": "object"

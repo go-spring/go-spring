@@ -105,7 +105,6 @@ func main() {
 }
 
 const (
-	trpcAddr = "127.0.0.1:8002"
 	httpAddr = "127.0.0.1:8003"
 	restAddr = "127.0.0.1:8004"
 	stdAddr  = "127.0.0.1:8005"

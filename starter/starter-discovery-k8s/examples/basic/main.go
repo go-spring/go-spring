@@ -34,7 +34,6 @@ import (
 	"go-spring.org/cloud/discovery"
 	"go-spring.org/cloud/smoke"
 	"go-spring.org/log"
-	"go-spring.org/spring/gs"
 
 	// Blank-import provides the Kubernetes discovery backend bean(s) declared
 	// under spring.discovery.
@@ -50,19 +49,7 @@ const (
 )
 
 func main() {
-	gs.Provide(&resolveRunner{}).As[gs.Rooter]()
 	smoke.Run(runTest)
-}
-
-// resolveRunner resolves the target Service once through the injected backend
-// and then returns, so smoke.Run sends SIGTERM and the example exits (one-shot
-// mode). It never os.Exit(1)s on a resolve error: outside a cluster the lookup
-// is expected to fail, and the example's job is to show the call, not to
-// assert on a cluster that may be absent.
-type resolveRunner struct {
-	// backend is the discovery bean named after the spring.discovery.main
-	// entry in conf/app.properties.
-	backend discovery.Discovery `autowire:"main"`
 }
 
 // runTest resolves the target Service once through the injected backend and

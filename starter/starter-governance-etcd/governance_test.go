@@ -100,7 +100,7 @@ func TestEtcdSource_WatchStartsAfterSeed(t *testing.T) {
 	if src.rev != 1 {
 		t.Fatalf("seed revision = %d, want 1", src.rev)
 	}
-	if err := src.Init(); err != nil {
+	if err := src.Run(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 	defer func() { _ = src.Close() }()
@@ -119,7 +119,7 @@ func TestEtcdSource_WatchStartsAfterSeed(t *testing.T) {
 // subscribes again from the revision that read landed on.
 func TestEtcdSource_CompactionReseed(t *testing.T) {
 	src, fake := newGovTestSource(t, govRulesV1)
-	if err := src.Init(); err != nil {
+	if err := src.Run(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 	defer func() { _ = src.Close() }()
@@ -154,7 +154,7 @@ func TestEtcdSource_CompactionReseed(t *testing.T) {
 // push, bad value keeps last good, byte-equal re-put is a no-op.
 func TestEtcdSource_PushChain(t *testing.T) {
 	src, fake := newGovTestSource(t, govRulesV1)
-	if err := src.Init(); err != nil {
+	if err := src.Run(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 	defer func() { _ = src.Close() }()
@@ -223,12 +223,14 @@ func TestEtcdSource_BadSeedFailsFast(t *testing.T) {
 // lazy and construction succeeds.
 func TestNewEtcdHubPingFailsFast(t *testing.T) {
 	cp := context.Background()
-	c := transportConfig{Settings: StarterEtcd.Settings{
-		Endpoints:   []string{"127.0.0.1:1"},
-		DialTimeout: 100 * time.Millisecond,
+	c := transportConfig{
+		Settings: StarterEtcd.Settings{
+			Endpoints:   []string{"127.0.0.1:1"},
+			DialTimeout: 100 * time.Millisecond,
+		},
 		Ping:        true,
 		PingTimeout: 200 * time.Millisecond,
-	}}
+	}
 	if _, err := newEtcdHub(cp, c); err == nil || !strings.Contains(err.Error(), "startup probe failed") {
 		t.Fatalf("ping=true at an unreachable cluster should fail with startup probe error, got %v", err)
 	}

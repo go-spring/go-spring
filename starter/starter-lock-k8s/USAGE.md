@@ -82,7 +82,7 @@ func init() {
 }
 
 func (w *Worker) Init(ctx context.Context) {
-    e := lock.NewElection(lock.ElectionConfig{
+    e, err := lock.NewElection(lock.ElectionConfig{
         Locker: w.Locker,
         Key:    "demo-leader",
         OnStartedLeading: func(context.Context) {
@@ -90,6 +90,10 @@ func (w *Worker) Init(ctx context.Context) {
         },
         RetryInterval: 500 * time.Millisecond,
     })
+    if err != nil {
+        log.Error(ctx, log.TagAppDef, err, "create election failed")
+        return
+    }
     go func() { _ = e.Run(ctx) }()
 }
 ```
@@ -107,7 +111,7 @@ spring.lock.main.namespace=default
 # (lowercase alphanumerics, '-' and '.'):
 # spring.lock.main.key-prefix=demo-
 
-# Access-log verbosity of the observe-lock adapter (defaults shown).
+# Access-log verbosity of the `lock.ObservedLocker` wrapper (defaults shown).
 ```
 
 **deploy/rbac.yaml** — the ServiceAccount needs get/create/update on
@@ -139,7 +143,7 @@ import starter-lock-k8s
              ├─ bind ${spring.lock.<name>} → Config (value tags)
              ├─ Provide newLocker  → bean "<name>"            (Export lock.Locker,
              │                                                          Destroy → Close)
-             └─ newLocker wraps it with observe-lock (always on)
+             └─ newLocker wraps it with `lock.ObservedLocker` (always on)
   ├─ newK8sLocker: buildClient — in-cluster ServiceAccount config, or kubeconfig
   │  file when set. Eager: a missing ServiceAccount / bad kubeconfig fails boot.
   ├─ bean wiring: consumers' autowire:"<name>" resolved (bean already observe-wrapped)
@@ -153,7 +157,7 @@ renewal goroutine** (`lock.go tryOnce`), so holds are independent of each other.
 
 ### 2.2 Three-layer timing resolution (all lock backends)
 
-TTL / renew / retry resolve through `lock.Resolve` (cloud/lock/resolve.go), higher
+TTL / renew / retry resolve through `lock.Resolve` (cloud/lock/lock.go), higher
 layer wins:
 
 | Layer | Source | This backend |
@@ -203,8 +207,7 @@ All keys live under `spring.lock.<name>` (exact-match, no relaxed forms).
 | `key-prefix` | string | — | Prepended to each lock key to form the Lease name. Result must be a valid DNS-1123 subdomain. | Invalid name (underscores, uppercase) → Lease create/update rejected at acquire time. |
 
 ⚠ There are **no timing keys at all**: TTL/renew/retry ride per-acquisition `lock.Option` values
-only (§2.2). Instance weight (`Weight=0` drain) is a registry/loadbalance concept and does not
-apply to lock backends.
+only (§2.2).
 
 ---
 
@@ -273,7 +276,7 @@ boots in wiring-only mode and exits cleanly (no `spring.lock` entry declared).
 | Metric | Value |
 |--------|-------|
 | Config keys (incl. observer) | 7 |
-| Required | 0 |
+| Required | 1 (`backend`) |
 | Quickstart external deps | 1 (K8s API server) |
 | "Watch out" entries | 4 |
 

@@ -23,23 +23,50 @@ import (
 	"testing"
 
 	"github.com/nats-io/nats.go"
+	"go-spring.org/cloud/governance/capability/ratelimit"
 	"go-spring.org/cloud/governance/dataplane/inbound"
+	"go-spring.org/cloud/governance/dataplane/inbound/admission"
+	serverfault "go-spring.org/cloud/governance/dataplane/inbound/fault"
 	"go-spring.org/cloud/traffic"
 	"go-spring.org/starter-nats/common"
 	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/propagation"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/trace"
 )
 
 var testProp = traffic.NewDefaultPropagator(traffic.DefaultBinding())
 
+// testInbound builds a real inbound governance handle with no rules, so the
+// tests exercise the same path a constructed consumer runs.
+func testInbound(t *testing.T) *inbound.Inbound {
+	t.Helper()
+	factories, err := ratelimit.NewFactory([]ratelimit.Provider{ratelimit.NewLocalProvider()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, err := admission.NewManager(factories)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = m.Close() })
+	inb, err := inbound.Over("nats", "nats:svc", m, nil, serverfault.NewManager())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return inb
+}
+
 // TestMain installs a real tracer provider so the trace-context test observes a
 // valid upstream SpanContext instead of the no-op provider's invalid one.
 func TestMain(m *testing.M) {
 	prev := otel.GetTracerProvider()
+	prevProp := otel.GetTextMapPropagator()
 	tp := sdktrace.NewTracerProvider()
 	otel.SetTracerProvider(tp)
+	otel.SetTextMapPropagator(propagation.TraceContext{})
 	code := m.Run()
+	otel.SetTextMapPropagator(prevProp)
 	otel.SetTracerProvider(prev)
 	_ = tp.Shutdown(context.Background())
 	os.Exit(code)
@@ -56,7 +83,7 @@ func TestConsumeExtractsUpstreamTrace(t *testing.T) {
 	msg := &nats.Msg{Subject: "t.subject", Header: nats.Header{}}
 	common.InjectW3C(ctx, msg)
 
-	con := &Consumer{prop: testProp}
+	con := &Consumer{prop: testProp, inb: testInbound(t)}
 	var got trace.TraceID
 	_ = inbound.Chain(func(ctx context.Context) error {
 		got = trace.SpanContextFromContext(ctx).TraceID()
@@ -72,7 +99,7 @@ func TestConsumeExtractsUpstreamTrace(t *testing.T) {
 // recorded on the consumer span (and, in the driver, keep the nack/redelivery
 // contract).
 func TestConsumeReportsHandlerError(t *testing.T) {
-	con := &Consumer{prop: testProp}
+	con := &Consumer{prop: testProp, inb: testInbound(t)}
 	want := errors.New("handler failed")
 
 	var seen error
@@ -89,7 +116,7 @@ func TestConsumeReportsHandlerError(t *testing.T) {
 
 // With no observer attached, the consume chain must call the handler inline.
 func TestConsumeDelegatesWithoutObserver(t *testing.T) {
-	con := &Consumer{prop: testProp}
+	con := &Consumer{prop: testProp, inb: testInbound(t)}
 
 	called := false
 	msg := &nats.Msg{Subject: "t.subject"}

@@ -10,9 +10,6 @@ cd "$(dirname "${BASH_SOURCE[0]}")"
 source "$(git rev-parse --show-toplevel)/scripts/smoke/lib.sh"
 smoke_run_go_example 30
 
-# A zero exit only means the process shut down gracefully; the example prints
-# the marker after every assertion, so check.sh also proves they all ran.
-
 # The access log is part of what the example shows: prove the lines were
 # written, including the 500 the recovered panic produced.
 if ! grep -q "access method=GET path=/api/panic status=500" "${SMOKE_OUT}"; then

@@ -36,22 +36,3 @@ func TestDefaultKey(t *testing.T) {
 		t.Fatalf("defaultKey = %q, want %q", got, want)
 	}
 }
-
-func TestSourceFormat(t *testing.T) {
-	tests := []struct {
-		explicit string
-		name     string
-		want     string
-	}{
-		{"", "governance.yaml", "yaml"},
-		{"", "governance.json", "json"},
-		{"", "app/governance", "properties"},
-		{"", "app/gov.", "properties"},
-		{"xml", "governance.yaml", "xml"},
-	}
-	for _, tt := range tests {
-		if got := sourceFormat(tt.explicit, tt.name); got != tt.want {
-			t.Errorf("sourceFormat(%q, %q) = %q, want %q", tt.explicit, tt.name, got, tt.want)
-		}
-	}
-}

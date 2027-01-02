@@ -72,7 +72,7 @@ func (apiServer) Build(ctx context.Context, name string, config StarterEcho.Conf
 	// ErrValidatorNotRegistered until the application installs one on
 	// the engine. go-playground/validator is the usual choice, and it
 	// is the application's dependency, not the starter's.
-	s.Echo.Validator = &goPlaygroundValidator{v: validator.New()}
+	s.Echo.Validator = newGoPlaygroundValidator()
 
 	// A failed bind or validation is returned as an echo.HTTPError so
 	// the one error handler below owns the shape of every 400.
@@ -86,6 +86,22 @@ func (apiServer) Build(ctx context.Context, name string, config StarterEcho.Conf
 // goPlaygroundValidator adapts go-playground/validator to echo's Validator.
 type goPlaygroundValidator struct {
 	v *validator.Validate
+}
+
+// newGoPlaygroundValidator builds the validator with the wire name of each
+// field registered: its json tag, else its query tag, else the Go name. A
+// failure then reports the name the caller sent, not the Go field name.
+func newGoPlaygroundValidator() *goPlaygroundValidator {
+	v := validator.New()
+	v.RegisterTagNameFunc(func(f reflect.StructField) string {
+		for _, tag := range []string{"json", "query"} {
+			if val, ok := f.Tag.Lookup(tag); ok && val != "-" {
+				return strings.Split(val, ",")[0]
+			}
+		}
+		return f.Name
+	})
+	return &goPlaygroundValidator{v: v}
 }
 
 func (cv *goPlaygroundValidator) Validate(i any) error { return cv.v.Struct(i) }
@@ -130,39 +146,12 @@ func bindAndValidate(c echo.Context, i any) error {
 			return err
 		}
 		fields := make([]fieldError, 0, len(ves))
-		names := wireNames(i)
 		for _, fe := range ves {
-			// The validator reports Go field names; the caller sent the wire
-			// names from the tags, so the answer translates back.
-			fields = append(fields, fieldError{Field: names[fe.Field()], Rule: fe.Tag()})
+			fields = append(fields, fieldError{Field: fe.Field(), Rule: fe.Tag()})
 		}
 		return echo.NewHTTPError(http.StatusBadRequest, map[string]any{"error": "validation failed", "fields": fields})
 	}
 	return nil
-}
-
-// wireNames maps each struct field's Go name to the name it carries on the
-// wire: its json tag, else its query tag, else the Go name.
-func wireNames(i any) map[string]string {
-	names := make(map[string]string)
-	t := reflect.TypeOf(i)
-	if t.Kind() == reflect.Pointer {
-		t = t.Elem()
-	}
-	if t.Kind() != reflect.Struct {
-		return names
-	}
-	for _, f := range reflect.VisibleFields(t) {
-		name := f.Name
-		for _, tag := range []string{"json", "query"} {
-			if v, ok := f.Tag.Lookup(tag); ok && v != "-" {
-				name = strings.Split(v, ",")[0]
-				break
-			}
-		}
-		names[f.Name] = name
-	}
-	return names
 }
 
 // jsonErrorHandler answers every echo.HTTPError with its own status and its

@@ -17,10 +17,13 @@
 package StarterS3
 
 import (
+	"net/url"
 	"time"
 
 	"go-spring.org/cloud/governance/dataplane/outbound/connpool"
 	"go-spring.org/cloud/governance/dataplane/outbound/resilience"
+	"go-spring.org/cloud/security"
+	"go-spring.org/stdlib/errutil"
 )
 
 // Config defines the S3-protocol object storage client configuration.
@@ -59,6 +62,15 @@ type Config struct {
 	// UseSSL enables HTTPS towards the endpoint.
 	UseSSL bool `value:"${use-ssl:=false}"`
 
+	// TLS is the shared security.TLSConfig block (nested keys: tls.enabled,
+	// tls.cert-file, tls.key-file, tls.ca-file, tls.server-name,
+	// tls.insecure-skip-verify). When enabled it is mapped onto the connection
+	// pool's TLSClientConfig, covering a private CA, a client certificate pair,
+	// a peer-name override and skip-verify; use-ssl still decides whether
+	// HTTPS is used at all. tls.enabled with use-ssl=false is rejected by
+	// Validate rather than silently dialing plaintext.
+	TLS security.TLSConfig `value:"${tls}"`
+
 	// BucketLookup selects how bucket names are addressed in URLs: "auto"
 	// (the client decides), "virtual-host" (bucket.endpoint), "path"
 	// (endpoint/bucket) or "dns". Some S3-compatible clouds only support the
@@ -75,7 +87,7 @@ type Config struct {
 	// Pool is the shared connection-pool block (see [connpool.Settings]) every
 	// pooled starter binds the same way, mapped onto the client's HTTP
 	// transport: MaxActive is the per-host ceiling on connections in flight
-	// (requests beyond it queue for the next release), MaxIdle the idle
+	// (requests beyond it queue for the next release; 0 is no limit), MaxIdle the idle
 	// keep-alive depth per host — 0 parks nothing, so every request dials
 	// afresh. MaxLifetime has no counterpart here: net/http retires a
 	// connection by how long it has sat IDLE, not by total age, so the knob is
@@ -96,6 +108,16 @@ type Config struct {
 	// rotation.
 	Health bool `value:"${health:=true}"`
 
+	// RetryWrites lifts the no-retry guard on write requests: HTTP PUT, POST,
+	// DELETE and PATCH (PutObject, DeleteObject, multipart upload, bucket
+	// changes). Off by default: a governance retry re-sends the request, so a
+	// write whose reply was lost could execute twice. Turn it on only for
+	// writes made idempotent by the caller, and own that guarantee. Reads
+	// (GET/HEAD) are not guarded and follow the retry schedule as before. A
+	// request whose body is a one-shot stream (no Request.GetBody) is still
+	// never replayed by the HTTP adapter, whatever this key says.
+	RetryWrites bool `value:"${retry-writes:=false}"`
+
 	// The embedded [resilience.TimeoutRetry] is this instance's STATIC
 	// timeout/retry baseline, seeded into the governance channel at
 	// construction: the policy a call runs under when the pushed document
@@ -106,4 +128,28 @@ type Config struct {
 	// leg ever stays open. Keys: timeout, connect-timeout, retry.* — the
 	// same shape [discovery.Addressing] uses for its shared block.
 	resilience.TimeoutRetry
+}
+
+// Validate checks the endpoint's syntax and the one cross-field conflict of
+// the TLS surface: an enabled tls block needs HTTPS to take effect, so
+// pairing it with use-ssl=false would silently dial plaintext and drop every
+// certificate key.
+func (c Config) Validate() error {
+	if c.TLS.Enabled && !c.UseSSL {
+		return errutil.Explain(nil, "s3: tls.enabled=true conflicts with use-ssl=false; set use-ssl=true or turn tls off")
+	}
+	// minio reads the endpoint as "<scheme>://<endpoint>" and refuses a path
+	// or an empty host, so those fail here, at bind time, rather than at
+	// construction. An empty endpoint is the expr's to reject.
+	if c.Endpoint == "" {
+		return nil
+	}
+	u, err := url.Parse("http://" + c.Endpoint)
+	if err != nil {
+		return errutil.Explain(err, "s3: parse endpoint %q", c.Endpoint)
+	}
+	if u.Hostname() == "" || (u.Path != "" && u.Path != "/") {
+		return errutil.Explain(nil, "s3: endpoint %q must be a host or host:port without a scheme or a path", c.Endpoint)
+	}
+	return nil
 }

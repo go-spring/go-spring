@@ -72,7 +72,7 @@ import (
 
 type Jobs struct {
     // 实例名下的 bean 默认已带 observe 包装（trace span + metric + 访问日志）；
-    // 无开关：始终用 observe-lock 包装（见 §6）。
+    // 无开关：始终用 `lock.ObservedLocker` 包装（见 §6）。
     Lock lock.Locker `autowire:"jobs"`
 }
 
@@ -116,7 +116,7 @@ spring.observability.service-name=demo
 spring.observability.trace.exporter=otlp-grpc
 spring.observability.trace.endpoint=127.0.0.1:4317
 
-# observe-lock 适配器的访问日志粒度（以下为默认值）。
+# `lock.ObservedLocker` 的访问日志粒度（以下为默认值）。
 ```
 
 **验证**（本地 Redis，可用 `examples/basic/docker-compose.yml`）：
@@ -147,7 +147,7 @@ import starter-redigo + starter-lock-redis
              │  client 缺失在此失败并点名实例）
              ├─ Provide newLocker → bean "<name>"           （Export lock.Locker，
              │             gs.ValueArg(c), gs.TagArg(c.Client)     Destroy → Close）
-             └─ newLocker 始终用 observe-lock 包装
+             └─ newLocker 始终用 `lock.ObservedLocker` 包装
 gs.Run()
   ├─ 配置绑定：${spring.lock.<name>} → Config（value tag）
   ├─ newRedisLocker：不拨号——注入现成的 *gredis.Client bean；
@@ -163,7 +163,7 @@ gs.Run()
 Provide 整体移除，观测改为 `newLocker` 内的透明默认。
 ### 2.2 三层时序解析（所有锁后端共享）
 
-TTL / renew / retry 经 `lock.Resolve`（cloud/lock/resolve.go）解析，高层优先
+TTL / renew / retry 经 `lock.Resolve`（cloud/lock/lock.go）解析，高层优先
 ——本 starter 喂入**全部三个**旋钮：
 
 | 层 | 来源 | key |
@@ -177,7 +177,6 @@ TTL / renew / retry 经 `lock.Resolve`（cloud/lock/resolve.go）解析，高层
 - `renew-interval = 0`（starter 默认）表示"无意见" → 落到 TTL/3。
 - **负数** `renew-interval`（每次调用或 starter 级）非零因此被保留：**关闭自动续约**——
   锁在 TTL 后严格过期，与工作时长无关。
-- 实例权重（`Weight=0` 摘流）是注册中心/负载均衡概念，与锁后端无关。
 
 ### 2.3 一次锁的逐层走读（acquire → 续约 → release）
 
@@ -262,7 +261,8 @@ watch -n1 redis-cli ttl 'starter-lock-redis:examples/basic/:demo'   # ~10 → ~7
 注入 `autowire:"jobs"`，配置 starter-otel 后制造锁流量：
 
 - span 名 `acquire` / `try_acquire`，属性 `lock.system="redis"`、`lock.operation`、
-  `lock.key`（detailed 级别）；竞争失败带 `lock.acquired=false`。
+  `lock.key`（detailed 级别）与 `status`；竞争失败的状态是 `missed`（访问日志同字段，另有
+  `duration_ms`）。
 - 指标直方图 `lock.operation.duration`，属性同上——流量后到采集端查看。
 
 未 import starter-otel 时包装器近乎无感的 no-op。
@@ -300,7 +300,7 @@ key 前缀隔离、幂等 Unlock、接管后的 token fencing、续租、丢锁�
 | 指标 | 数值 |
 |------|------|
 | 配置 key 总数（含 observer） | 9 |
-| 其中必填 | 1（`client`） |
+| 其中必填 | 2（`backend`、`client`） |
 | quickstart 前置外部依赖 | 1（Redis） |
 | "注意/坑"条数 | 4 |
 

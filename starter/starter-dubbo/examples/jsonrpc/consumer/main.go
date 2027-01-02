@@ -80,16 +80,16 @@ func main() {
 }
 
 // greetCalls is how many RPCs runTest issues. A single call is enough to prove
-// wiring, but it leaves the observability backends nearly empty (one span, one
-// log line, a counter of 1). Issuing a batch gives Prometheus a counter worth
-// graphing, Jaeger a handful of traces to browse, and Loki several structured
-// log lines to query — so the manual verification steps in the README show real
-// data, not a lone sample.
+// wiring, but it leaves the observability output nearly empty (one span, one
+// log line, a counter of 1). Issuing a batch gives the provider's Prometheus
+// endpoint a counter to read, the stdout span exporter several spans, and
+// logs/consumer.log several structured log lines to inspect — so the manual
+// verification steps in the README show real data, not a lone sample.
 const greetCalls = 20
 
 // runTest exercises the Greet RPC end-to-end and asserts on the echoed value.
 // It first makes the canonical call (whose printed line scripts/smoke-test.sh
-// greps for), then a batch of further calls to populate the observability stack.
+// greps for), then a batch of further calls to populate the observability output.
 // A failed assertion ends the process with a non-zero status; returning is what
 // stops the application.
 func runTest(ctx context.Context, ts *struct {
@@ -112,9 +112,9 @@ func runTest(ctx context.Context, ts *struct {
 		smoke.Fail("greet: got %q want %q", resp, want)
 	}
 
-	// Batch of additional calls to give the observability backends real volume.
+	// Batch of additional calls to give the observability output real volume.
 	// Each call is a fresh trace (span "Greet"), bumps the provider's request
-	// counters, and emits a structured INFO log line that Promtail ships to Loki.
+	// counters, and emits a structured INFO log line into logs/consumer.log.
 	for i := 1; i <= greetCalls; i++ {
 		name := fmt.Sprintf("Dubbo-Go caller #%d", i)
 		got, err := ts.Svc.Greet(ctx, name)

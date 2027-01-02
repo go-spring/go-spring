@@ -35,6 +35,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"dubbo.apache.org/dubbo-go/v3/client"
 	"dubbo.apache.org/dubbo-go/v3/server"
@@ -102,6 +103,10 @@ func runTest(ctx context.Context, ts *struct {
 	Client *client.Client `autowire:""`
 	Addr   string         `value:"${spring.dubbo.server.api.addr}"`
 }) {
+	// The provider is served by this same process. A direct-URL Dial connects
+	// immediately, and dubbo-go cannot build an invoker chain before the
+	// listener exists, so wait for the listener, then dial.
+	smoke.WaitPort(ts.Addr, 30*time.Second)
 	conn, err := ts.Client.Dial(echoInterface,
 		client.WithURL("dubbo://"+ts.Addr),
 		client.WithProtocolDubbo(),

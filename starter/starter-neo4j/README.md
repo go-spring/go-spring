@@ -67,7 +67,8 @@ raw driver, session and result are reached only through `Raw()`, and whatever
 goes through them is ungoverned. One rule decides retry: a call inside a
 transaction (a managed transaction, or a message of an explicit one) and a
 result fetch are never re-run by the governance layer; an auto-commit
-statement follows the configured policy.
+statement (which may write) follows the configured policy only when the
+instance sets `retry-writes=true`.
 
 ## Advanced Features
 
@@ -88,6 +89,7 @@ statement follows the configured policy.
   spring.neo4j.disc.uri=neo4j://0.0.0.0:0
   spring.neo4j.disc.username=neo4j
   spring.neo4j.disc.password=password
+  spring.neo4j.disc.discovery=default
   spring.neo4j.disc.service-name=neo4j-cluster
   ```
 
@@ -98,6 +100,13 @@ statement follows the configured policy.
   a routing table) the driver balances. Independent instances published under
   one name are **not** balanced by the driver — put a VIP/L4 in front of them or
   join them into a cluster.
+* **TLS**: encryption and peer verification are chosen by the URI scheme
+  (`neo4j+s`/`bolt+s` encrypt and verify the dialed host; `+ssc` is the only
+  scheme that skips verification) and by the dialed host. Inside the `tls`
+  block only `ca-file` and `cert-file`/`key-file` take effect (trust store and
+  client certificate); `tls.enabled` is a placeholder, and `tls.server-name` /
+  `tls.insecure-skip-verify` are rejected at bind time because the driver
+  rewrites both on every connection.
 
 ## Observability
 

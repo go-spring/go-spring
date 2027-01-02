@@ -36,6 +36,14 @@ import (
 // any authentication Run logs a warning. Lock it down by binding to
 // loopback (127.0.0.1:9981) or by setting Token / Username+Password.
 type Config struct {
+	// Enabled is the opt-out switch of a default-on component
+	// (spring.pprof.enabled, default true): pprof is served by default because
+	// an operator endpoint is wanted on every process, so there is no key to
+	// check — setting this false is the only way to turn it off. The bean
+	// registration reads this property through its condition (evaluated before
+	// binding); the field exists so the key appears in the generated schema.
+	Enabled bool `value:"${enabled:=true}"`
+
 	// Address is the listen address. It defaults to ":9981" (all interfaces);
 	// use 127.0.0.1:9981 to restrict access to the local host.
 	Address string `value:"${addr:=:9981}"`

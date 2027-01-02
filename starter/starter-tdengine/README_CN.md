@@ -63,7 +63,7 @@ rows, err := s.Client.QueryContext(ctx, "SELECT COUNT(*) FROM power.meters")
 - **连接池指标** — 与所有带池 starter 共用的 `pool` 配置块，水位上报给运行时的
   池观察者。
 - **websocket 线路、零 CGO** — 支持任何运行 taosAdapter 的 TDengine
-  ≥ 3.3.6；`wss://` DSN 即 TLS。
+  ≥ 3.3.6；TLS 由 `wss://` DSN 或 `tls` 块开启。
 
 ## 高级特性
 
@@ -113,17 +113,24 @@ spring.tdengine.hot.driver=rest
   `ExecContext`/`QueryContext`，因此所有调用方——包括架在池上的 ORM——都被覆盖，无需记得用
   `Guarded*` 助手。`PrepareContext` 本身是一次网络往返，同样作为一轮受守卫；它返回的
   语句每次执行也都受守卫——参数绑定路径是时序场景的高吞吐主路径，不能是未治理的那一条。
-  这条路径有一个限制：`driver.Stmt` 不带 context（database/sql 在到达驱动前就丢了调用方的
-  ctx），所以轮上的超时到不了网络层，由驱动自己的 `readTimeout` 兜底；限流、熔断、放火层
-  和所有发射的信号仍然生效。
+  这条路径有一个限制：taosWS 的语句类型只实现了无 ctx 的 `Exec`/`Query` 一对
+  （没有 `driver.StmtExecContext` / `driver.StmtQueryContext`），`database/sql` 因此回退到
+  它们，调用方的 ctx 到不了驱动；轮上的超时到不了网络层。限流、熔断、故障注入层和所有
+  发射的信号仍然生效，网络交换由驱动 DSN 的 `readTimeout` / `writeTimeout` 兜底。
 * **服务端错误是答复，不是故障。** 带服务端错误码的错误（`*taoserrors.TaosError`）是服务端
   对这条语句的裁决——语法错误、表不存在——在轮结算前就被标记为答复，因此既不计失败连击，
   也不作为熔断证据。驱动本地产生的错误（unknown/invalid-connection 码）仍按故障处理。不做
   更细的划分：驱动不发布错误码表；同样原因也不声明重试类。
 * **并非 `database/sql` 能表达的一切都可用。** 超级表/无模式写入仍是原生 SQL。DSN 指向
   taosAdapter 端点（可多个），端点间的故障转移由驱动自己负责，因此 starter 层不做寻址：
-  没有 `service-name`，也没有 gs 的负载均衡。拨号发生在每条语句的轮之外，且 taosWS 忽略
-  传入的 context，所以 `connect-timeout` 管不到它。TLS 走 DSN（`wss://` 与驱动的
-  `skipVerify` 参数）：驱动没有暴露证书钩子，所以没有 `tls` 配置块。
+  没有 `service-name`，也没有 gs 的负载均衡。taosWS 会忽略请求 ctx：拨号（`Connect`）、
+  `Ping` 以及每次 `ExecContext` / `QueryContext` / `PrepareContext` 都只从 ctx 里取请求 ID，
+  从不等待 ctx 的截止时间，所以 `connect-timeout` 和治理的 `timeout` 规则都无法中断在途调用。
+  网络交换由驱动 DSN 的 `readTimeout` / `writeTimeout` 以及 websocket 拨号器 45s 握手超时
+  限定；`ping` 探活由 starter 自己按 `ping-timeout` 墙钟限定（`HealthCheck` 到期直接返回，
+  底层驱动调用要到自身 socket 超时才结束）。`tls` 块只映射驱动能表达的
+  两项：`tls.enabled` 强制端点走 `wss`、`tls.insecure-skip-verify` 映射驱动的 `skipVerify`；
+  驱动没有证书钩子（`tls.ca-file`/`cert-file`/`key-file`/`server-name` 绑定期拒绝）。不配
+  `tls` 时 `wss://` DSN 与 `skipVerify` 参数照旧。
 * **服务端版本有要求。** driver-go v3.8.2 在 websocket 路径上需要 TDengine ≥ 3.3.6.0；
   更老的服务端会在启动探活（`ping=true`）时报驱动的版本错误，否则在首次使用时暴露。

@@ -4,7 +4,7 @@ The gorm family core: the shared scaffolding behind every go-spring gorm dialect
 starter. Its Go package is `gormcore`.
 
 **Applications never import this module.** There is nothing here to configure
-on its own — import a dialect starter (`starter-gorm-mysql`, `-postgres`,
+on its own — import a dialect starter (`starter-gorm-mysql`, `-postgresql`,
 `-sqlite`, `-sqlserver`, `-clickhouse`) and this module comes along
 transitively.
 
@@ -20,13 +20,16 @@ all five instead of copy-pasted:
 - the per-entry construction: open → pool tuning → observe → governance, the
   startup ping helper, and the `*DB` wrapper bean (embeds `*gorm.DB`, so every
   gorm method promotes unchanged);
-- the gorm observe plugin — it DECLARES each Create/Query/Update/Delete as a
-  client operation (its name, `db.system`/`db.operation` labels, SQL statement
-  and access tag) on the call's context. The signals themselves — the call
-  span, the call- and attempt-level duration histograms, the in-flight gauge and
-  the one access log — are emitted by the resilience layer, the single emitter
-  on the executor chain. The plugin emits nothing, so it rides the OTel globals
-  and is near-zero overhead without `starter-otel`;
+- the gorm observe plugin — it builds each Create/Query/Update/Delete as a
+  `chain.Operation` (its name, `db.system`/`db.operation` labels, SQL statement
+  and access tag). The resilience callback wrapping a gorm processor asks the
+  plugin for it (`Plugin.Operation(tx, kind)`) and passes that operation
+  EXPLICITLY to `chain.Run`. The signals themselves — the call span, the call-
+  and attempt-level duration histograms, the in-flight gauge and the one access
+  log — are emitted by the `cloud/governance/dataplane/outbound/observe` layer,
+  the outermost and only emitter on the executor chain. The plugin emits
+  nothing, so it rides the OTel globals and is near-zero overhead without
+  `starter-otel`;
 - the resilience callbacks — every operation runs under one backend-neutral
   `chain.Executor`, with `gorm.ErrRecordNotFound` counted as success;
 - each dialect starter's `Driver`/`DefaultDriver` seam: the entry's `${driver}`

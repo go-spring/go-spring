@@ -26,6 +26,7 @@ import (
 	"go-spring.org/cloud/smoke"
 	"go-spring.org/spring/gs"
 	StarterIoTDB "go-spring.org/starter-iotdb"
+	"go-spring.org/stdlib/errutil"
 )
 
 const (
@@ -45,7 +46,7 @@ type Service struct {
 func main() {
 	// Here `s` is not referenced by any other object,
 	// so we need to register it as a root object.
-	gs.Provide(&Service{}).As[gs.Rooter]()
+	gs.Provide(&Service{})
 
 	smoke.Run(runTest)
 }
@@ -155,12 +156,12 @@ func readDouble(ctx context.Context, c *StarterIoTDB.Client, sql, column string)
 			return err
 		}
 		if !ok {
-			return fmt.Errorf("query returned no rows")
+			return errutil.Explain(nil, "query returned no rows")
 		}
 		name := resultColumn(rows, column)
 		value, err = rows.GetDouble(name)
 		if err != nil {
-			return fmt.Errorf("%w (columns: %v)", err, rows.GetColumnNames())
+			return errutil.Explain(err, "columns: %v", rows.GetColumnNames())
 		}
 		found = true
 		return nil
@@ -168,7 +169,7 @@ func readDouble(ctx context.Context, c *StarterIoTDB.Client, sql, column string)
 		return 0, err
 	}
 	if !found {
-		return 0, fmt.Errorf("query returned no rows")
+		return 0, errutil.Explain(nil, "query returned no rows")
 	}
 	return value, nil
 }

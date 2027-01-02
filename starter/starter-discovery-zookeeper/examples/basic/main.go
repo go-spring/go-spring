@@ -36,7 +36,7 @@ import (
 
 	"go-spring.org/cloud/discovery"
 	"go-spring.org/cloud/smoke"
-	"go-spring.org/spring/gs"
+	"go-spring.org/stdlib/errutil"
 
 	// Blank-import registers the center module: the shared connection, the
 	// register-on-ready server, and the derived discovery backend.
@@ -47,17 +47,7 @@ import (
 const serviceName = "orders"
 
 func main() {
-	gs.Provide(&verifyRunner{}).As[gs.Rooter]()
 	smoke.Run(runTest)
-}
-
-// verifyRunner resolves this process's own registration back through the
-// zookeeper discovery backend "main", proving the register→discover
-// loop end to end.
-type verifyRunner struct {
-	// backend is the backend bean named "main" — the named entry it
-	// was configured from.
-	backend discovery.Discovery `autowire:"main"`
 }
 
 // runTest polls the discovery backend until this instance (which registers
@@ -75,7 +65,7 @@ func runTest(ctx context.Context, ts *struct {
 			return err
 		}
 		if len(eps) == 0 {
-			return fmt.Errorf("service %s has no instances yet", serviceName)
+			return errutil.Explain(nil, "service %s has no instances yet", serviceName)
 		}
 		return nil
 	}, 30*time.Second, "resolve "+serviceName)

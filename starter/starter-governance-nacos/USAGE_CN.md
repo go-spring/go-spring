@@ -129,6 +129,7 @@ import starter-governance-nacos
 5. 中心跳过已应用的版本，否则应用新的 selection，并记录 `applied/seen/state` 供 `/governance` 展示。
 
 删除 dataId 不会以监听事件的形式上报；last good 文档继续生效。要"什么都不配置"，发布一个不含 key 的文档（或 `balancer: ""`）。
+⚠ 与其余三家（consul/etcd/k8s 保留上一版）不同，nacos 上发布**空内容**会被解析成零值并推送，等于真的清空该 root 的规则——不要拿空文档当"暂停更新"。
 
 ---
 
@@ -204,7 +205,8 @@ go run .        # 启动；初始 GetConfig 填充快照
 
 ### 4.3 坏值保留 last good
 
-发布 `balancer: no_such_strategy`。预期：`_app_governance_nacos` 下出现 Error 日志；
+发布 `balancer: no_such_strategy`。预期：root 记一条 `loadbalance: config apply failed`
+Error 日志（`log.TagAppDef`，不是 `_app_governance_nacos` 专属 tag）；
 selection 保持上一版；不推送。`/governance` 显示 `state: failed`，`seen` 为坏内容哈希，
 `applied` 为 last good 哈希。
 

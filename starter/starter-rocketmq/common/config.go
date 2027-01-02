@@ -20,10 +20,10 @@
 
 // Package common holds what the rocketmq producer and consumer packages share.
 // [ConnConfig] is the connection block both direction configs embed by
-// property name (backend, name-servers, instance-name, access-key, secret-key,
-// ping, ping-timeout, health), so an entry keeps its keys when it switches to
-// backend=rocketmq; the two sides never share a bean. The library has no
-// client-wide object, so nothing is dialed here: [Prepare] only logs the
+// property name (name-servers, instance-name, access-key, secret-key, ping,
+// ping-timeout, health); [ConnConfig.Validate] enforces the credential pair
+// rule at config binding time; the two sides never share a bean. The library
+// has no client-wide object, so nothing is dialed here: [Prepare] only logs the
 // construction, and each direction turns the keys into producer or consumer
 // options itself.
 // [Probe] and [Ping] are the opt-in startup probe and the runtime health round
@@ -50,10 +50,6 @@ import (
 // the direction drivers turn these keys into producer and consumer options at
 // construction.
 type ConnConfig struct {
-	// Backend names this instance's implementation; only backend=rocketmq entries
-	// are claimed by this starter.
-	Backend string `value:"${backend}" expr:"$ == 'rocketmq'"`
-
 	// NameServers is the RocketMQ NameServer address list,
 	// e.g., "127.0.0.1:9876". At least one address is required.
 	NameServers []string `value:"${name-servers}" expr:"len($) > 0"`
@@ -65,10 +61,12 @@ type ConnConfig struct {
 	InstanceName string `value:"${instance-name:=}"`
 
 	// AccessKey is the ACL access key. Both AccessKey and SecretKey must be set
-	// together to enable credentials; leave both empty to disable ACL.
+	// together to enable credentials; leave both empty to disable ACL. The pair
+	// is checked by Validate at config binding time.
 	AccessKey string `value:"${access-key:=}"`
 
-	// SecretKey is the ACL secret key that pairs with AccessKey.
+	// SecretKey is the ACL secret key that pairs with AccessKey. The pair is
+	// checked by Validate at config binding time.
 	SecretKey string `value:"${secret-key:=}"`
 
 	// Ping enables the startup connectivity probe: when true a TCP dial is
@@ -83,10 +81,11 @@ type ConnConfig struct {
 	Ping bool `value:"${ping:=false}"`
 
 	// PingTimeout bounds the startup probe run by the direction bean when Ping
-	// is set. The 1500ms default
-	// covers what ONE probe pays - dial, TLS handshake, auth and a trivial
-	// request - so raise it only for a genuinely slow handshake; a server that
-	// is not up yet is a reason to leave Ping off, not a longer wait.
+	// is set. The probe only performs a TCP dial against the NameServer
+	// addresses: the SDK has no TLS, so there is no TLS handshake,
+	// authentication or request in the budget. The 1500ms default covers that
+	// dial; raise it only for a genuinely slow network. A server that is not up
+	// yet is a reason to leave Ping off, not a longer wait.
 	PingTimeout time.Duration `value:"${ping-timeout:=1500ms}" expr:"int($) > 0"`
 
 	// Health controls whether the starter contributes a health.Indicator bean
@@ -98,9 +97,9 @@ type ConnConfig struct {
 	Health bool `value:"${health:=true}"`
 }
 
-// Validate is the conf.Validator hook: access-key and secret-key must be set
-// together, since either half alone enables no credential and fails far from
-// the configuration that caused it.
+// Validate is the conf.Validator hook, called by config binding: access-key and
+// secret-key must be set together, since either half alone enables no
+// credential and fails far from the configuration that caused it.
 func (c ConnConfig) Validate() error {
 	if (c.AccessKey == "") != (c.SecretKey == "") {
 		return errutil.Explain(nil, "rocketmq: access-key and secret-key must be set together")

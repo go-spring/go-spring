@@ -22,14 +22,18 @@ import (
 )
 
 // PublisherConfig configures one outbound instance. The embedded Governance
-// block is this connection's STATIC timeout/retry baseline for PUBLISHES and
-// REQUESTS, seeded into the governance channel at construction. It stays nested
-// under `governance` because [resilience.TimeoutRetry] also owns a
-// `connect-timeout` key, which the NATS dial option already uses at the top
-// level.
+// block is this connection's STATIC timeout/retry baseline for PUBLISHES,
+// seeded into the governance channel at construction. It is
+// [resilience.TimeoutRetryBase] (timeout and retry.* only — no connect-timeout,
+// because the publish path has no dial site reading chain.RoundFrom), kept
+// nested under `governance` beside the top-level NATS dial options.
 //
-// Retry stays zero (exactly once) by default ON PURPOSE: a publish is not
-// idempotent, so a retry here is a second message.
+// Publishes are guarded no-retry by default: a publish is not idempotent, so a
+// governance retry.* rule sends a second message unless retry-writes is set.
+//
+// Not unified with other producers: governance.timeout cannot abort an async
+// PublishMsg once handed to nats.go (it buffers and returns).
+
 type PublisherConfig struct {
 	common.ConnConfig
 
@@ -43,5 +47,11 @@ type PublisherConfig struct {
 	// not exist fails construction.
 	Driver string `value:"${driver:=${spring.nats.producer.default-driver:=}}"`
 
-	Governance resilience.TimeoutRetry `value:"${governance}"`
+	// RetryWrites lifts the no-retry guard on publishes. Off by default: a
+	// publish is not idempotent, so a governance retry sends a second message.
+	// Turn it on only for publishes made idempotent by the caller, and own that
+	// guarantee.
+	RetryWrites bool `value:"${retry-writes:=false}"`
+
+	Governance resilience.TimeoutRetryBase `value:"${governance}"`
 }

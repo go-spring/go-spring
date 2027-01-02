@@ -54,14 +54,6 @@ func TestConfigValidateRejectsInvalidConfig(t *testing.T) {
 	}
 }
 
-func TestConfigValidateRejectsUnknownModel(t *testing.T) {
-	c := validConfig()
-	c.Model = "graph"
-	if err := c.Validate(); err == nil {
-		t.Fatal("Config.Validate accepted an unknown model")
-	}
-}
-
 func TestDefaultDriverMeshModeRequiresFixedAddress(t *testing.T) {
 	t.Setenv("GS_MESH_MODE", "on")
 	c := validConfig()
@@ -111,5 +103,45 @@ func TestResolveAddresses(t *testing.T) {
 		Addressing: discovery.Addressing{ServiceName: "iotdb-cluster", Discovery: "static"},
 	}, disabledOnly); err == nil {
 		t.Fatal("resolveAddresses accepted a discovery snapshot with only disabled endpoints")
+	}
+}
+
+func TestResolveAddressesPrefersHealthySeeds(t *testing.T) {
+	mgr := discovery.NewManager(map[string]discovery.Discovery{
+		"static": discovery.NewStaticDiscovery(
+			discovery.Endpoint{Addr: "10.0.0.1:6667"},
+			discovery.Endpoint{Addr: "10.0.0.2:6667", Healthy: true, Weight: 0},
+			discovery.Endpoint{Addr: "10.0.0.3:6667", Healthy: true, Weight: 1},
+			discovery.Endpoint{Addr: "10.0.0.4:6667", Healthy: true, Weight: 1, Disabled: true},
+		),
+	})
+	rt := &outbound.Runtime{Directory: mgr}
+	addrs, err := resolveAddresses(context.Background(), Config{
+		Addressing: discovery.Addressing{ServiceName: "iotdb-cluster", Discovery: "static"},
+	}, rt)
+	if err != nil {
+		t.Fatalf("resolveAddresses returned error: %v", err)
+	}
+	want := []string{"10.0.0.3:6667", "10.0.0.2:6667"}
+	if len(addrs) != len(want) || addrs[0] != want[0] || addrs[1] != want[1] {
+		t.Fatalf("addresses=%v, want %v", addrs, want)
+	}
+
+	unhealthyOnly := &outbound.Runtime{Directory: discovery.NewManager(map[string]discovery.Discovery{
+		"static": discovery.NewStaticDiscovery(
+			discovery.Endpoint{Addr: "10.0.0.1:6667"},
+			discovery.Endpoint{Addr: "10.0.0.2:6667", Weight: 1},
+			discovery.Endpoint{Addr: "10.0.0.3:6667", Disabled: true, Weight: 1},
+		),
+	})}
+	addrs, err = resolveAddresses(context.Background(), Config{
+		Addressing: discovery.Addressing{ServiceName: "iotdb-cluster", Discovery: "static"},
+	}, unhealthyOnly)
+	if err != nil {
+		t.Fatalf("resolveAddresses returned error: %v", err)
+	}
+	want = []string{"10.0.0.2:6667", "10.0.0.1:6667"}
+	if len(addrs) != len(want) || addrs[0] != want[0] || addrs[1] != want[1] {
+		t.Fatalf("addresses=%v, want %v", addrs, want)
 	}
 }

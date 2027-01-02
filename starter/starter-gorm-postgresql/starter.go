@@ -25,9 +25,11 @@ package StarterGormPostgreSQL
 
 import (
 	"context"
+	"crypto/tls"
 	"database/sql"
 	"net"
 	"strconv"
+	"strings"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/stdlib"
@@ -48,8 +50,8 @@ import (
 // through a helper, so a reader of this file sees exactly which beans it
 // contributes: one *DB named after its entry plus a paired health.Indicator, per
 // "spring.gorm" entry whose backend is postgresql. The construction those beans
-// run — build → [gormcore.NewDB] (open, observe, governance, startup ping) — is
-// shared in starter-gorm.
+// run — build → [gormcore.Open] (open, observe, governance) and the startup ping in
+// newClient — is shared in starter-gorm.
 func init() {
 	// Component declares what this starter contributes: the postgresql share of
 	// the "spring.gorm" capability family.
@@ -109,7 +111,7 @@ func newClient(ctx context.Context, name string, c Config, d Driver, runtime *ou
 }
 
 // build constructs the driver-specific dialector for a Config, handling service
-// discovery, and returns the Spec [gormcore.NewDB] assembles.
+// discovery, and returns the Spec [DefaultDriver.CreateClient] hands to [gormcore.Open].
 //
 // When in-process discovery applies (a service name is set and the process is
 // not in mesh mode), the client is opened over the first live endpoint and armed
@@ -119,14 +121,6 @@ func newClient(ctx context.Context, name string, c Config, d Driver, runtime *ou
 // discovery+LB, so the configured Host is used as-is. When c.ServiceName is
 // empty this is a plain DSN dial, unchanged from before.
 func build(ctx context.Context, c Config, runtime *outbound.Runtime) (gormcore.Spec, error) {
-
-	// TLS.* and sslmode must agree: sslmode still decides whether TLS is
-	// negotiated, so tls.enabled against sslmode=disable would silently dial
-	// plaintext. Fail loudly at startup instead.
-	if c.TLS.Enabled && c.SSLMode == "disable" {
-		return gormcore.Spec{}, errutil.Explain(nil,
-			"gorm postgresql: tls.enabled=true conflicts with sslmode=disable; set sslmode to require (or a verifying mode) or turn tls off")
-	}
 
 	useDiscovery := runtime.UsesDiscovery(c.ServiceName)
 
@@ -144,7 +138,11 @@ func build(ctx context.Context, c Config, runtime *outbound.Runtime) (gormcore.S
 		return []log.Field{log.String("host", c.Host), log.String("db", c.DB)}
 	})
 
-	service := label.ServiceLabel("gorm:postgresql", c.ServiceName, c.Host)
+	labelAddr := c.Host
+	if labelAddr != "" && !strings.HasPrefix(labelAddr, "/") {
+		labelAddr = net.JoinHostPort(labelAddr, c.Port)
+	}
+	service := label.ServiceLabel("gorm:postgresql", c.ServiceName, labelAddr)
 
 	// Mesh mode wins over a configured service-name: the sidecar owns
 	// discovery+LB, so the configured Host is used as-is and no pool is built.
@@ -181,8 +179,30 @@ func build(ctx context.Context, c Config, runtime *outbound.Runtime) (gormcore.S
 			log.Error(ctx, log.TagAppDef, terr, "gorm postgresql build TLS failed")
 			return gormcore.Spec{}, errutil.Explain(terr, "gorm postgresql: build TLS")
 		}
-		pgxCfg.TLSConfig = tlsCfg
+		// Merge the tls.* fields into the TLSConfig pgx parsed from sslmode,
+		// instead of replacing it wholesale: the parsed config carries the
+		// checks pgx derives from sslmode, and only fields the tls block actually
+		// configures override them.
+		if pgxCfg.TLSConfig == nil {
+			pgxCfg.TLSConfig = &tls.Config{}
+		}
+		if tlsCfg.RootCAs != nil {
+			pgxCfg.TLSConfig.RootCAs = tlsCfg.RootCAs
+		}
+		if len(tlsCfg.Certificates) > 0 {
+			pgxCfg.TLSConfig.Certificates = tlsCfg.Certificates
+		}
+		if tlsCfg.InsecureSkipVerify {
+			pgxCfg.TLSConfig.InsecureSkipVerify = true
+		}
+		if tlsCfg.ServerName != "" {
+			pgxCfg.TLSConfig.ServerName = tlsCfg.ServerName
+		}
+		if pgxCfg.TLSConfig.ServerName == "" {
+			pgxCfg.TLSConfig.ServerName = dc.Host
+		}
 	}
+	explicitServerName := c.TLS.ServerName != ""
 	if disc != nil {
 		// Every per-endpoint pool dials on its own, so the round's connect budget
 		// rides the dial context rather than a shared DialFunc that re-picks.
@@ -199,11 +219,25 @@ func build(ctx context.Context, c Config, runtime *outbound.Runtime) (gormcore.S
 			cfg := pgxCfg.Copy()
 			cfg.Host = host
 			cfg.Port = uint16(p)
+			// sslmode=allow/prefer fallbacks carry their own host/port (and TLS
+			// config) parsed from the seed: point them at the same endpoint so a
+			// fallback never dials the seed host.
+			for _, fb := range cfg.Fallbacks {
+				fb.Host = host
+				fb.Port = uint16(p)
+				if fb.TLSConfig != nil && !explicitServerName {
+					fb.TLSConfig.ServerName = host
+				}
+			}
+			if cfg.TLSConfig != nil && !explicitServerName {
+				cfg.TLSConfig.ServerName = host
+			}
 			return stdlib.OpenDB(*cfg), nil
 		}
 	}
 	dialector := postgres.New(postgres.Config{Conn: stdlib.OpenDB(*pgxCfg)})
 	return gormcore.Spec{
+		RetryWrites: c.RetryWrites,
 		Engine:    "postgresql",
 		Dialector: dialector,
 		Discovery: disc,

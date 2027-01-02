@@ -60,7 +60,7 @@ func init() {
 
 	ctrl := newNacosCtrl()
 	conf.RegisterProvider("nacos", ctrl)
-	gs.Provide(func() refresh.Reporter { return ctrl }).Name("configNacosRefreshReporter")
+	gs.Provide(func() refresh.Reporter { return ctrl }).Name("config.nacos.refresh-reporter")
 }
 
 // nacosClient is the slice of the Nacos config client this starter consumes,
@@ -105,7 +105,7 @@ func (c *nacosCtrl) Close() {
 	c.clientMu.Unlock()
 
 	for _, cli := range clients {
-		_ = cli.Close()
+		cli.Close()
 	}
 }
 
@@ -120,17 +120,16 @@ const settingsPrefix = "spring.config.nacos"
 // including TLS) and takes only the data id from the URL.
 type configSource struct {
 	StarterNacos.Settings
-	dataID  string
-	group   string
-	retryMs int
-	format  string
+	dataID string
+	group  string
+	format string
 	// display is the redacted source string identifying the row in the
 	// refresh report; set by Load.
 	display string
 }
 
 // parseSource parses a provider source. The legacy form is
-// <host>:<port>[,<host>:<port>...]/<dataId>?group=..&namespace=..&format=..&username=..&password=..&timeoutMs=..&retryMs=..
+// <host>:<port>[,<host>:<port>...]/<dataId>?group=..&namespace=..&format=..&username=..&password=..&timeoutMs=..
 //
 // The host part is split by hand BEFORE url.Parse: a comma-separated address
 // list in the authority would otherwise fail the port validation (the commas
@@ -156,6 +155,9 @@ func parseSource(source string, storage flatten.Storage) (configSource, error) {
 		dataID, err := url.PathUnescape(strings.TrimPrefix(pathPart, "/"))
 		if err != nil {
 			return configSource{}, errutil.Explain(err, "invalid nacos source %q", netutil.RedactURL(source))
+		}
+		if dataID == "" || strings.ContainsAny(dataID, ":/") {
+			return configSource{}, errutil.Explain(nil, "invalid nacos data id %q in %q: with spring.config.%s set the import path is the data id only and must not contain ':' or '/'", dataID, netutil.RedactURL(source), settingsPrefix)
 		}
 		cs.dataID = dataID
 		if q.Has("namespace") {
@@ -223,14 +225,6 @@ func parseSource(source string, storage flatten.Storage) (configSource, error) {
 		}
 		cs.Timeout = time.Duration(n) * time.Millisecond
 	}
-	cs.retryMs = 2000
-	if v := q.Get("retryMs"); v != "" {
-		n, err := strconv.Atoi(v)
-		if err != nil || n <= 0 {
-			return configSource{}, errutil.Explain(nil, "invalid retryMs in %q", netutil.RedactURL(source))
-		}
-		cs.retryMs = n
-	}
 	return cs, nil
 }
 
@@ -257,7 +251,6 @@ func (c *nacosCtrl) clientFor(ctx context.Context, cs configSource) (nacosClient
 	log.Info(ctx, starterTag, "create nacos client success",
 		log.String("servers", strings.Join(cs.Servers, ",")),
 		log.String("data_id", cs.dataID),
-		log.String("format", cs.format),
 		log.String("group", cs.group))
 	c.clients[key] = cli
 	return cli, nil
@@ -281,7 +274,6 @@ func (c *nacosCtrl) Load(ctx context.Context, optional bool, source string, stor
 		return []log.Field{
 			log.String("servers", strings.Join(cs.Servers, ",")),
 			log.String("data_id", cs.dataID),
-			log.String("format", cs.format),
 			log.String("group", cs.group),
 		}
 	})
@@ -292,7 +284,6 @@ func (c *nacosCtrl) Load(ctx context.Context, optional bool, source string, stor
 		log.Error(ctx, starterTag, err, "create nacos client failed",
 			log.String("servers", strings.Join(cs.Servers, ",")),
 			log.String("data_id", cs.dataID),
-			log.String("format", cs.format),
 			log.String("group", cs.group))
 		return nil, err
 	}
@@ -309,19 +300,9 @@ func (c *nacosCtrl) Load(ctx context.Context, optional bool, source string, stor
 func loadFromClient(ctx context.Context, cli nacosClient, cs configSource, optional bool) (map[string]string, error) {
 	content, err := cli.GetConfig(ctx, vo.ConfigParam{DataId: cs.dataID, Group: cs.group})
 	if err != nil {
-		if optional {
-			log.Warn(ctx, starterTag, "skip optional config get failed",
-				log.String("servers", strings.Join(cs.Servers, ",")),
-				log.String("data_id", cs.dataID),
-				log.String("format", cs.format),
-				log.String("group", cs.group),
-				log.Err(err))
-			return nil, nil
-		}
 		log.Error(ctx, starterTag, err, "get nacos config failed",
 			log.String("servers", strings.Join(cs.Servers, ",")),
 			log.String("data_id", cs.dataID),
-			log.String("format", cs.format),
 			log.String("group", cs.group))
 		return nil, errutil.Explain(err, "get nacos config %s/%s failed", cs.group, cs.dataID)
 	}
@@ -330,7 +311,6 @@ func loadFromClient(ctx context.Context, cli nacosClient, cs configSource, optio
 			log.Warn(ctx, starterTag, "skip optional config is empty",
 				log.String("servers", strings.Join(cs.Servers, ",")),
 				log.String("data_id", cs.dataID),
-				log.String("format", cs.format),
 				log.String("group", cs.group))
 			return nil, nil
 		}
@@ -338,7 +318,6 @@ func loadFromClient(ctx context.Context, cli nacosClient, cs configSource, optio
 		log.Error(ctx, starterTag, err, "nacos config is empty",
 			log.String("servers", strings.Join(cs.Servers, ",")),
 			log.String("data_id", cs.dataID),
-			log.String("format", cs.format),
 			log.String("group", cs.group))
 		return nil, err
 	}
@@ -356,7 +335,6 @@ func loadFromClient(ctx context.Context, cli nacosClient, cs configSource, optio
 	log.Info(ctx, starterTag, "load nacos config success",
 		log.String("servers", strings.Join(cs.Servers, ",")),
 		log.String("data_id", cs.dataID),
-		log.String("format", cs.format),
 		log.String("group", cs.group))
 	return flatten.Flatten(m), nil
 }

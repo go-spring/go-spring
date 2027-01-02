@@ -38,8 +38,8 @@ spring.messaging.consumer.a.topics=hello
 
 Provide one `messaging.Handler` bean; every consumer instance injects it by
 type and calls it with the topic the record came from. The consumer owns a
-poll loop, starts after the application signals readiness and drains on
-shutdown.
+poll loop, starts after the application signals readiness and stops and closes
+its client on shutdown.
 
 ```go
 type Handler struct{}
@@ -52,10 +52,12 @@ func (Handler) Handle(ctx context.Context, topic string, m *messaging.Message) e
 gs.Provide(&Handler{}).As[messaging.Handler]()
 ```
 
-A record is committed only after the handler succeeds. A governance refusal
-retries the same record in place; a handler error leaves the record uncommitted
-so it is redelivered on the next rebalance/restart. Bounding a poison record
-(retry / dead-letter) is the handler's job.
+A record is committed only after the handler succeeds, and only along the
+partition's contiguous-success prefix: after a handler error, that record and
+the records processed after it on the same partition stay uncommitted and are
+redelivered together on the next rebalance/restart (at-least-once, so duplicates
+are possible). A governance refusal retries the same record in place. Bounding
+a poison record (retry / dead-letter) is the handler's job.
 
 franz-go fixes a client's group and topics at construction, so **use one
 consumer entry per logical consumer**.

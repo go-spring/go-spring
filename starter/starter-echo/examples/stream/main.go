@@ -93,13 +93,15 @@ func ticks(c echo.Context) error {
 	res.WriteHeader(http.StatusOK)
 	res.Flush()
 	for i := 0; i < count; i++ {
-		time.Sleep(tickInterval)
 		data, _ := json.Marshal(tick{Seq: i, Tick: "tick-" + strconv.Itoa(i)})
 		// A write error means the client went away: stop streaming.
 		if _, err := fmt.Fprintf(res, "event: tick\ndata: %s\n\n", data); err != nil {
 			return nil
 		}
 		res.Flush()
+		if i < count-1 {
+			time.Sleep(tickInterval)
+		}
 	}
 	return nil
 }

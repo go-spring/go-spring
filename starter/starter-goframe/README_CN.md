@@ -87,7 +87,7 @@ spring.goframe-grpc.api.addr=127.0.0.1:8001
 | 键 | 默认值 | 说明 |
 | --- | --- | --- |
 | `spring.goframe-<proto>.<name>.addr` | —（必填） | 监听地址 `host:port` |
-| `spring.goframe-<proto>.<name>.name` | `goframe` | 原生服务端名或服务名。对 `http` 与 `ws` 来说，它必须在进程内的 goframe HTTP 服务端中唯一 |
+| `spring.goframe-<proto>.<name>.name` | `http`/`ws` 为 `<family>.<entry>`；`grpc`/`tcp` 为 `goframe-<proto>` | 原生服务端名或服务名。对 `http`/`ws` 来说，未配置时派生 `<family>.<entry>`，按条目唯一；显式配置的名字必须在进程内的 goframe HTTP 服务端中唯一 |
 
 `<proto>` 为 `http`、`grpc`、`tcp` 或 `ws`。应用的 `Server` bean 名为 `<name>`，条目的
 `gs.Server` bean 名为 `<family>.<name>`，例如 `goframe-http.api`。加了家族前缀之后，

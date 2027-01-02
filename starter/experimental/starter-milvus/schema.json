@@ -8,7 +8,7 @@
     },
     "connect-timeout": {
       "default": "0",
-      "description": "ConnectTimeout bounds ESTABLISHING the connection within a round — the pool wait, the dial, and whatever the driver must finish before the connection is usable (TLS handshake, AUTH/SELECT session init) — independently of Timeout. \"Establishing\" is the user's mental model of \"getting a working connection\", so a driver applies this one budget to that whole sequence rather than to the TCP dial alone. It is the fast-fail knob for a blackholed peer (a refused connection answers immediately; only dropped packets eat the whole budget) and the transport counterpart mainstream drivers carry beside their call timeout (connectTimeout vs socketTimeout). It travels to the dial site on the round's context ([chain.RoundFrom]) and applies as min(connect-timeout, the site's own static cap, the remaining round budget) — it can only tighten, never widen. 0 means no bound of its own: the dial runs under the site's static cap and the round's remaining Timeout budget.",
+      "description": "ConnectTimeout bounds ESTABLISHING the connection within a round — the pool wait, the dial, and whatever the driver must finish before the connection is usable (TLS handshake, AUTH/SELECT session init) — independently of Timeout. \"Establishing\" is the user's mental model of \"getting a working connection\", so a driver applies this one budget to that whole sequence rather than to the TCP dial alone. It is the fast-fail knob for a blackholed peer (a refused connection answers immediately; only dropped packets eat the whole budget) and the transport counterpart mainstream drivers carry beside their call timeout (connectTimeout vs socketTimeout). It travels to the dial site on the round's context ([chain.RoundFrom]) and applies as min(connect-timeout, the site's own static cap, the remaining round budget) — it can only tighten, never widen. 0 means no bound of its own: the dial runs under the site's static cap and the round's remaining Timeout budget. Clients that never read the round at a dial site embed [TimeoutRetryBase] instead, so this key does not exist in their configuration.",
       "minimum": 0,
       "type": "string"
     },
@@ -100,7 +100,7 @@
         },
         "enabled": {
           "default": false,
-          "description": "Enabled turns TLS on. It defaults to false so a starter never negotiates TLS unless the operator asks for it.",
+          "description": "Enabled turns TLS on. It defaults to false so a starter never negotiates TLS unless the operator asks for it. A starter that selects TLS another way — e.g. from the broker URL or endpoint URI scheme — may ignore this key or use it only to decide whether the custom TLS fields below load.",
           "type": "boolean"
         },
         "insecure-skip-verify": {

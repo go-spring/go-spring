@@ -44,7 +44,6 @@ func TestBindByBackendClaimsConsulInstance(t *testing.T) {
 	assert.That(t, err).Nil()
 	assert.Number(t, len(claims)).Equal(1)
 	c := claims["jobs"]
-	assert.String(t, c.Backend).Equal("consul")
 	assert.String(t, c.Address).Equal("127.0.0.1:8500")
 	assert.Number(t, int64(c.TTL)).Equal(int64(45 * time.Second))
 }

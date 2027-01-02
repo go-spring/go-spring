@@ -26,6 +26,7 @@ package StarterTDengine
 import (
 	"database/sql"
 	"database/sql/driver"
+	"time"
 
 	"go-spring.org/cloud/governance/capability/label"
 	"go-spring.org/cloud/governance/dataplane/outbound"
@@ -49,6 +50,10 @@ type Client struct {
 	// slot is the per-statement guard every pooled connection consults; the
 	// call chain (and the executor it owns) lives on it.
 	slot *clientSlot
+
+	// pingTimeout is the wall-clock bound the starter's own health probe
+	// enforces (from Config.PingTimeout; zero falls back to defaultPingTimeout).
+	pingTimeout time.Duration
 }
 
 // stats reports the pool's live accounting in the family's shape. The water
@@ -113,7 +118,7 @@ func NewClient(connector driver.Connector, c Config, runtime *outbound.Runtime) 
 	db.SetMaxOpenConns(c.Pool.MaxActive)
 	db.SetMaxIdleConns(c.Pool.MaxIdle)
 	db.SetConnMaxLifetime(c.Pool.MaxLifetime)
-	cl := &Client{DB: db, slot: slot}
+	cl := &Client{DB: db, slot: slot, pingTimeout: c.PingTimeout}
 	// THE one place pool metrics are wired: when the runtime carries a pool
 	// observer, the client's Stats snapshot is registered under the service
 	// label and pulled at meter collection. The client releases nothing — the

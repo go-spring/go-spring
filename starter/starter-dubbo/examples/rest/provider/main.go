@@ -33,7 +33,7 @@ func init() {
 	gs.Provide(func(asm *StarterDubbo.Assembly) StarterDubbo.Server { return &apiServer{asm: asm} }).Name("api")
 }
 
-// The provider is a long-lived process: gs.Run() starts the Dubbo server
+// The provider is a long-lived process: smoke.Run() starts the Dubbo server
 // built in this file, which publishes itself into etcd, then blocks
 // until it receives SIGTERM/SIGINT.
 func main() {

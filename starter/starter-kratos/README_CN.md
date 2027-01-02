@@ -70,7 +70,7 @@ func (s *apiServer) Build(ctx context.Context, name string, config StarterKratos
 | `spring.kratos-grpc.<name>.addr` | —（必填） | gRPC 监听地址 |
 | `spring.kratos-grpc.<name>.name` | `kratos-grpc` | kratos app 名 |
 | `spring.kratos-grpc.<name>.network` | | 监听网络；留空用 kratos 默认（`tcp`） |
-| `spring.kratos-grpc.<name>.timeout` | `1s` | transport 单请求超时 |
+| `spring.kratos-grpc.<name>.timeout` | `1s` | transport 单请求超时；`0` 关闭超时 |
 | `spring.kratos-grpc.<name>.tls.enabled` | `false` | 以 TLS 提供 gRPC |
 | `spring.kratos-grpc.<name>.tls.cert-file` | | 服务端证书 |
 | `spring.kratos-grpc.<name>.tls.key-file` | | 服务端私钥 |
@@ -83,7 +83,7 @@ func (s *apiServer) Build(ctx context.Context, name string, config StarterKratos
 | `spring.kratos-http.<name>.addr` | —（必填） | HTTP 监听地址 |
 | `spring.kratos-http.<name>.name` | `kratos-http` | kratos app 名 |
 | `spring.kratos-http.<name>.network` | | 监听网络；留空用 kratos 默认（`tcp`） |
-| `spring.kratos-http.<name>.timeout` | `1s` | transport 单请求超时 |
+| `spring.kratos-http.<name>.timeout` | `1s` | transport 单请求超时；`0` 关闭超时 |
 | `spring.kratos-http.<name>.tls.enabled` | `false` | 以 TLS 提供 HTTP |
 | `spring.kratos-http.<name>.tls.cert-file` | | 服务端证书 |
 | `spring.kratos-http.<name>.tls.key-file` | | 服务端私钥 |
@@ -169,7 +169,7 @@ server 之间的差异放 `Config`；路由不同的 server 就是另一个 `Ser
 
 `NewInstance` 构建原生 transport 与 `kratos.App`；`Server` bean 交给它选项并在结果上注册。`Server` 返回错误、
 或 `tls` 块构建失败，在构造期失败。`Run` 在 readiness 信号后启动 `app.Run()`；kratos 在这里绑定 listener，所以端口冲突在
-`Run` 暴露。`Stop` 通知 `Run`，`Run` 用 `app.Stop()` 拆除 App。
+`Run` 暴露。`Stop` 直接调用 `app.Stop()` 拆除 App，`Run` 随之返回。
 
 ## 需要知道的边界
 

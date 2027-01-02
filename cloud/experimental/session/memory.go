@@ -21,6 +21,9 @@ import (
 	"maps"
 	"sync"
 	"time"
+
+	"go-spring.org/log"
+	"go-spring.org/stdlib/goutil"
 )
 
 // Memory is a zero-dependency, concurrency-safe in-process [SessionStore] with
@@ -75,7 +78,7 @@ func (m *Memory) StartCleanup(interval time.Duration) {
 	m.sweep = s
 	m.mu.Unlock()
 
-	go func() {
+	goutil.Go(log.RootFields(), func(ctx context.Context) {
 		defer close(s.done)
 		t := time.NewTicker(interval)
 		defer t.Stop()
@@ -87,7 +90,7 @@ func (m *Memory) StartCleanup(interval time.Duration) {
 				return
 			}
 		}
-	}()
+	}, goutil.InheritCancel)
 }
 
 // Stop ends the sweeper started by [Memory.StartCleanup] and waits for it to

@@ -4,18 +4,12 @@
     "properties": {
       "access-key": {
         "default": "",
-        "description": "AccessKey is the ACL access key. Both AccessKey and SecretKey must be set together to enable credentials; leave both empty to disable ACL.",
+        "description": "AccessKey is the ACL access key. Both AccessKey and SecretKey must be set together to enable credentials; leave both empty to disable ACL. The pair is checked by Validate at config binding time.",
         "type": "string"
       },
       "backend": {
         "const": "rocketmq",
         "description": "Backend names this instance's implementation; only backend=rocketmq entries are claimed by this starter.",
-        "type": "string"
-      },
-      "connect-timeout": {
-        "default": "0",
-        "description": "ConnectTimeout bounds ESTABLISHING the connection within a round — the pool wait, the dial, and whatever the driver must finish before the connection is usable (TLS handshake, AUTH/SELECT session init) — independently of Timeout. \"Establishing\" is the user's mental model of \"getting a working connection\", so a driver applies this one budget to that whole sequence rather than to the TCP dial alone. It is the fast-fail knob for a blackholed peer (a refused connection answers immediately; only dropped packets eat the whole budget) and the transport counterpart mainstream drivers carry beside their call timeout (connectTimeout vs socketTimeout). It travels to the dial site on the round's context ([chain.RoundFrom]) and applies as min(connect-timeout, the site's own static cap, the remaining round budget) — it can only tighten, never widen. 0 means no bound of its own: the dial runs under the site's static cap and the round's remaining Timeout budget.",
-        "minimum": 0,
         "type": "string"
       },
       "driver": {
@@ -48,7 +42,7 @@
       },
       "ping-timeout": {
         "default": "1500ms",
-        "description": "PingTimeout bounds the startup probe run by the direction bean when Ping is set. The 1500ms default covers what ONE probe pays - dial, TLS handshake, auth and a trivial request - so raise it only for a genuinely slow handshake; a server that is not up yet is a reason to leave Ping off, not a longer wait.",
+        "description": "PingTimeout bounds the startup probe run by the direction bean when Ping is set. The probe only performs a TCP dial against the NameServer addresses: the SDK has no TLS, so there is no TLS handshake, authentication or request in the budget. The 1500ms default covers that dial; raise it only for a genuinely slow network. A server that is not up yet is a reason to leave Ping off, not a longer wait.",
         "exclusiveMinimum": 0,
         "type": "string"
       },
@@ -94,21 +88,26 @@
         },
         "type": "object"
       },
+      "retry-writes": {
+        "default": false,
+        "description": "RetryWrites lifts the no-retry guard on publishes. Off by default: a publish is not idempotent, so a governance retry sends a second message. Turn it on only for publishes made idempotent by the caller, and own that guarantee.",
+        "type": "boolean"
+      },
       "secret-key": {
         "default": "",
-        "description": "SecretKey is the ACL secret key that pairs with AccessKey.",
+        "description": "SecretKey is the ACL secret key that pairs with AccessKey. The pair is checked by Validate at config binding time.",
         "type": "string"
       },
       "timeout": {
         "default": "0",
-        "description": "Timeout bounds the WALL TIME of the whole [chain.Executor.Execute] — retries and backoff included — as one context deadline applied at the entry and covering every stage beneath it. It is deliberately ONE bound rather than a per-attempt one plus a total: a single deadline is what an operator reasons about (\"this call must not exceed N\"), and it is what the governance layers of every mainstream stack express. Its consequence is that rounds share the budget — a first attempt that spends it all leaves nothing for the retries — which is the same contract Istio's route timeout and gRPC's deadline carry. 0 means no bound of its own, beyond whatever the caller's context carries.",
+        "description": "Timeout bounds the WALL TIME of the whole [chain.Executor.Execute] — retries and backoff included. See [TimeoutRetry.Timeout].",
         "minimum": 0,
         "type": "string"
       }
     },
     "required": [
-      "backend",
-      "name-servers"
+      "name-servers",
+      "backend"
     ],
     "type": "object"
   },

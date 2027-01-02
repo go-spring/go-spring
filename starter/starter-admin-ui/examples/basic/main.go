@@ -25,13 +25,18 @@ import (
 	"strings"
 	"time"
 
+	"go-spring.org/cloud/actuator/components"
+	"go-spring.org/cloud/actuator/health"
+	"go-spring.org/cloud/actuator/info"
 	"go-spring.org/cloud/smoke"
+	"go-spring.org/log"
 	_ "go-spring.org/starter-admin-ui"
+	"go-spring.org/stdlib/goutil"
 	"go-spring.org/stdlib/httputil"
 )
 
 // fakeActuator is a stand-in for a real starter-actuator instance. It serves
-// the endpoints the Admin UI polls (/health, /readiness, /startup, /info,
+// the endpoints the Admin UI polls (/healthz, /readyz, /startupz, /info,
 // /components) with the exact JSON shape starter-actuator produces, so the
 // smoke test can exercise the polling and rendering code paths without
 // spinning up a full second application.
@@ -42,47 +47,47 @@ type fakeActuator struct {
 
 func (f *fakeActuator) start() {
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /health", func(w http.ResponseWriter, r *http.Request) {
-		httputil.WriteJSON(w, http.StatusOK, map[string]any{"status": "UP"})
+	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
+		httputil.WriteJSON(w, http.StatusOK, health.ProbeResponse{Status: health.StatusUp})
 	})
-	mux.HandleFunc("GET /readiness", func(w http.ResponseWriter, r *http.Request) {
-		httputil.WriteJSON(w, http.StatusOK, map[string]any{
-			"status": "UP",
-			"components": map[string]any{
-				"redis:" + f.name: map[string]any{"status": "UP"},
+	mux.HandleFunc("GET /readyz", func(w http.ResponseWriter, r *http.Request) {
+		httputil.WriteJSON(w, http.StatusOK, health.ProbeResponse{
+			Status: health.StatusUp,
+			Components: map[string]health.ComponentStatus{
+				"redis:" + f.name: {Status: health.StatusUp},
 			},
 		})
 	})
-	mux.HandleFunc("GET /startup", func(w http.ResponseWriter, r *http.Request) {
-		httputil.WriteJSON(w, http.StatusOK, map[string]any{"status": "UP"})
+	mux.HandleFunc("GET /startupz", func(w http.ResponseWriter, r *http.Request) {
+		httputil.WriteJSON(w, http.StatusOK, health.ProbeResponse{Status: health.StatusUp})
 	})
 	mux.HandleFunc("GET /info", func(w http.ResponseWriter, r *http.Request) {
-		httputil.WriteJSON(w, http.StatusOK, map[string]any{
-			"go": runtime.Version(),
-			"module": map[string]string{
-				"path":    "example.com/" + f.name,
-				"version": "v0.0.1",
+		httputil.WriteJSON(w, http.StatusOK, info.Response{
+			Go: runtime.Version(),
+			Module: &info.Module{
+				Path:    "example.com/" + f.name,
+				Version: "v0.0.1",
 			},
-			"vcs": map[string]string{
-				"vcs.revision": "deadbeef1234567890abcdef",
-				"vcs.time":     "2026-07-19T00:00:00Z",
+			VCS: &info.VCS{
+				Revision: "deadbeef1234567890abcdef",
+				Time:     "2026-07-19T00:00:00Z",
 			},
 		})
 	})
 	mux.HandleFunc("GET /components", func(w http.ResponseWriter, r *http.Request) {
-		httputil.WriteJSON(w, http.StatusOK, map[string]any{
-			"components": []any{
-				map[string]any{
-					"name":    "lock-redis",
-					"kind":    "lock",
-					"claims":  []any{map[string]any{"prefix": "${spring.lock}", "backend": "redis"}},
-					"configs": []string{},
+		httputil.WriteJSON(w, http.StatusOK, components.Response{
+			Components: []components.ComponentView{
+				{
+					Name:    "lock-redis",
+					Kind:    "lock",
+					Claims:  []components.ClaimView{{Prefix: "${spring.lock}", Backend: "redis"}},
+					Configs: []string{},
 				},
 			},
 		})
 	})
 	srv := &http.Server{Addr: fmt.Sprintf(":%d", f.port), Handler: mux, ReadHeaderTimeout: 3 * time.Second}
-	go func() { _ = srv.ListenAndServe() }()
+	goutil.Go(log.RootFields(), func(ctx context.Context) { _ = srv.ListenAndServe() }, goutil.InheritCancel)
 }
 
 func main() {
@@ -115,7 +120,7 @@ func runTest(ctx context.Context, ts *struct {
 	time.Sleep(1500 * time.Millisecond)
 
 	// Unauthenticated requests must be rejected: the example configures
-	// spring.admin-ui.token, so the httpauth guard returns 401 without it.
+	// spring.admin-ui.token, so the cloud/security.Guard returns 401 without it.
 	if code := statusOf("GET", base+"/api/status", ""); code != http.StatusUnauthorized {
 		smoke.Fail("expected 401 without token, got %d", code)
 	}

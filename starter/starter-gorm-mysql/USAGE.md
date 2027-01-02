@@ -1,16 +1,17 @@
 # starter-gorm-mysql Usage — Reference
 
-Detailed usage reference. Overview: [README.md](README.md). Anchored to [examples/load/](examples/load/),
-[example-health/](example-health/), [examples/governance/source.go](examples/governance/source.go), [example-otel/](example-otel/) and
-[example-cloudnative/](example-cloudnative/). **GORM semantics are [gorm's](https://gorm.io/docs/);
+Detailed usage reference. Overview: [README.md](README.md). Anchored to [examples/basic/](examples/basic/),
+[examples/discovery/](examples/discovery/), [examples/governance/](examples/governance/),
+[examples/observability/](examples/observability/), [examples/load/](examples/load/) and
+[examples/driver/](examples/driver/). **GORM semantics are [gorm's](https://gorm.io/docs/);
 MySQL DSN parameter semantics are [go-sql-driver/mysql's](https://github.com/go-sql-driver/mysql#dsn-data-source-name)**
 — this doc covers the binding surface and the go-spring increment (wiring, discovery, TLS, observe, health).
 
 **Activation**: one client bean (named `<name>`) per `spring.gorm.<name>` entry
 (`OnProperty` prefix check on `spring.gorm`). The entry's `backend` names this dialect; entries
 naming another backend are left to their own starter. No `enabled` key — presence of any entry activates the
-starter; with no entries, nothing registers. Shared lifecycle (wrapper, pool, observe plugin, health, per-instance Driver wiring, the 10
-`Common` keys) is documented in [starter-gorm's USAGE](../starter-gorm/USAGE.md) and not repeated here.
+starter; with no entries, nothing registers. Shared lifecycle (wrapper, pool, observe plugin, health, per-instance Driver wiring, and the per-key `Common`
+table) is documented in [starter-gorm's USAGE](../starter-gorm/USAGE.md) and not repeated here.
 
 ---
 
@@ -163,33 +164,38 @@ curl -s '127.0.0.1:16686/api/traces?service=demo&limit=1' | grep '"data":\['
 import starter-gorm-mysql
   └─ init: gs.Module(gs.OnProperty("spring.gorm"), ...)   — registration in starter.go
 gs.Run()
-  ├─ OnProperty("spring.gorm") fires; conf.BindByBackend binds the entries whose backend is this dialect, one Config per <name>
-  ├─ per instance: build(ctx, c)
-  │    ├─ addr/service-name presence check (one must be set)
+  ├─ OnProperty("spring.gorm") fires; conf.BindByBackend binds the entries whose backend is this dialect, one Config per <name>,
+  │    then Config.Validate runs (one of addr or service-name must be set)
+  ├─ per instance: newClient (injects *outbound.Runtime; picks Driver by ${driver}) → DefaultDriver.CreateClient:
+  │    build(ctx, c, runtime)
   │    ├─ TLS: c.TLS.BuildClient() -> *tls.Config; mysql.RegisterTLSConfig("gstls_<n>", cfg)
   │    ├─ DSN(): user:pass@tcp(addr)/db?params
-  │    └─ discovery (service-name set, mesh off): build the governed loadbalance chain + resolver,
+  │    └─ discovery (service-name set, mesh off): Common.NewPickPool calls runtime.DiscoveryResolver
+  │         and runtime.LoadBalance.Chain(resolver, service) for the governed chain + resolver,
   │         resolve the first live endpoint as the SEED, open gorm over it, and hand gormcore an
   │         OpenEndpoint(addr) opener (one mysql.NewConnector + sql.OpenDB per endpoint)
-  ├─ DefaultDriver.CreateClient (selected by ${driver}): gormcore.Open: gorm.Open over the seed -> applyPoolSQL (per-endpoint pools get it too)
-  │    -> observe plugin (db.system=mysql) -> governance: resilience/fault executor callbacks
-  │       on resource "gorm:mysql:<addr|service-name>" -> routing ConnPool installed on db.ConnPool AND
+  │    gormcore.Open: gorm.Open over the seed -> applyPoolSQL (per-endpoint pools get it too)
+  │       -> observe plugin (db.system=mysql) -> governance: resilience/fault executor callbacks
+  │       on service label "gorm:mysql:<service-name|addr>" -> routing ConnPool installed on db.ConnPool AND
   │       db.Statement.ConnPool -> *DB bean
-  ├─ if ping: startup probe: gormcore.HealthCheck (bounded by ping-timeout)
+  ├─ if ping: startup probe: gormcore.StartupPing (HealthCheck → Ping, bounded by ping-timeout)
   ├─ Provide *DB .Name(<entry>).Destroy((*DB).Close)
-  ├─ health indicator "gorm:mysql:<name>" exported as health.Indicator
-  └─ DB.Close (SIGTERM): executor close -> TLS deregister -> close every endpoint pool
+  ├─ when health=true: health indicator "gorm:mysql:<name>" exported as health.Indicator
+  └─ DB.Close (SIGTERM): exec.Close (plus txExec.Close for discovery entries) -> TLS deregister -> close every endpoint pool
 ```
 
 **One query, layer by layer** (with starter-otel imported):
-`db.WithContext(ctx).Exec("SELECT 1")` → the gorm observe plugin runs its before-callback on the
-statement's context and DECLARES the operation (name, `db.system=mysql`, `db.operation`, SQL) →
-resilience callbacks wrap the processor (governance executor when configured, no-op otherwise) and
-EMIT the signals: the call span (`db.system=mysql`), the call-level `db.client.operation.duration`,
-the attempt-level `db.client.attempt.duration`, `db.client.active_requests`, and one access log
-record (level from the wrapper `observability` field, default `brief`) → the routing ConnPool reads
-the peer the round picked and checks out a connection from THAT endpoint's own `*sql.DB` (a retry
-re-picks, so it can land on another endpoint's pool) → the driver executes.
+`db.WithContext(ctx).Exec("SELECT 1")` → the resilience callback wrapping `gorm:raw` calls the
+observe plugin's `Plugin.Operation(tx, "raw")` to build the `chain.Operation` (name, `db.system=mysql`,
+`db.operation`, SQL and access tag; the plugin dry-runs the dialect processor on a session sharing the
+statement to obtain the SQL) and passes it explicitly to `chain.Run` (not carried on ctx) → the
+executor chain built by `runtime.ExecutorFor` runs: the outbound observe layer at the outermost
+position EMITS the signals (the call span (`db.system=mysql`), the call-level
+`db.client.operation.duration`, the attempt-level `db.client.attempt.duration`,
+`db.client.active_requests`, and one access log record: error → Warn, plain success → Info, success
+with SQL → Debug) → the routing ConnPool reads the peer the round picked and checks out a connection
+from THAT endpoint's own `*sql.DB` (a retry re-picks, so it can land on another endpoint's pool) →
+the driver executes.
 
 **Why one pool per endpoint**: `database/sql` decides which physical connection a statement uses
 itself, so a single pool cannot honour a per-round address. The starter therefore opens one
@@ -203,28 +209,29 @@ endpoint it was prepared on.
 
 ## 3. Per-key behavior reference
 
-MySQL-specific keys under `spring.gorm.<name>.*` (the 10 shared `Common` keys — pool, ping,
-slow-threshold / service-name/scheme/discovery — are in
-[starter-gorm's USAGE](../starter-gorm/USAGE.md)):
+MySQL-specific keys under `spring.gorm.<name>.*` (shared keys are in
+[starter-gorm USAGE §3](../starter-gorm/USAGE.md)'s per-key table):
 
 | Key | Type | Default | Behavior / interactions | Misconfiguration consequence |
 |-----|------|---------|-------------------------|------------------------------|
-| `user` | string | — | DSN user part. **Required** (no expr validation; empty user yields `":pass@..."` and a driver auth error). | Auth failure on the first query (or the startup probe with `ping=true`). |
-| `password` | string | — | DSN password part. **Required**, no URL-escaping applied (go-sql-driver requires percent-encoding of `:` `/` etc. — escape it yourself). | Auth failure; a password with special chars breaks parsing unless escaped. |
-| `db` | string | — | Database name. **Required.** | `No database selected` on first query (ping passes — ping doesn't touch the db). |
-| `addr` | string | — | `host:port` inside `tcp(...)`. Required **unless** `service-name` is set. ⚠ In discovery mode `addr` is dead — the seed endpoint resolved from discovery replaces it. | Empty with no `service-name` → binding validation error `one of addr or service-name must be set`. |
+| `driver` | string | `""` | Picks the `Driver` bean by name; empty = the default `DefaultDriver`. | Naming a missing bean → construction fails. |
+| `user` | string | — | DSN user part. **Required** (expr `$ != ''`). | Empty → bind-time expr failure. |
+| `password` | string | "" | DSN password part. Optional (no expr), no URL-escaping applied (go-sql-driver requires percent-encoding of `:` `/` etc. — escape it yourself). | Auth failure; a password with special chars breaks parsing unless escaped. |
+| `db` | string | — | Database name. **Required** (expr `$ != ''`). | Empty → bind-time expr failure. |
+| `addr` | string | — | `host:port` inside `tcp(...)`. Required **unless** `service-name` is set. ⚠ In discovery mode the seed endpoint resolved from discovery replaces it (a set addr logs a warning). | Empty with no `service-name` → binding validation error `one of addr or service-name must be set`. |
 | `net` | string | "" | DSN network word; empty renders as `tcp`. ⚠ In discovery mode forced to `tcp` — the seed DSN is rebuilt per endpoint. Only meaningful value other than tcp is `unix` (addr = socket path). | Setting `net=udp` etc. → driver dial error. |
 | `timeout` | duration | 0 | DSN `timeout=` (dial + auth bound), `time.Duration.String()` format. | 0 = driver default (OS-dependent); too low → intermittent dial failures. |
 | `read-timeout` / `write-timeout` | duration | 0 | DSN `readTimeout=` / `writeTimeout=`. | readTimeout < slowest legitimate query → `invalid connection` mid-read. |
 | `charset` | string | "" | DSN `charset=`. | Empty = server default (often latin1 on old servers) → mojibake. |
 | `parse-time` | bool | **false** | DSN `parseTime=true` only when set. ⚠ Classic gotcha: with the default false, scanning `DATETIME`/`TIMESTAMP` columns into `time.Time` fails (`unsupported Scan`); gorm models with time fields need `parseTime=true`. | Runtime scan errors on every time column. |
 | `loc` | string | "" | DSN `loc=`, QueryEscaped (`Asia/Shanghai` → `Asia%2FShanghai`). Only meaningful with `parseTime=true`. | Unset = UTC; TIME_ZONE columns shift surprisingly. |
-| `tls.*` | block | off | 6 shared `security` keys (`tls.enabled`, `tls.ca-file`, `tls.cert-file`, `tls.key-file`, `tls.server-name`, `tls.insecure-skip-verify`). When enabled, a `*tls.Config` is registered with the driver as `gstls_<n>` and the DSN gets `tls=gstls_<n>`. ⚠ The DSN's built-in `tls=true`/`skip-verify`/`preferred` short names are **not reachable** through config — the starter always uses its own registered config. Empty `ca-file` falls back to system roots. | Unreadable `ca-file` fails the build (fail-fast). `server-name` unset + addr-as-IP → cert hostname mismatch in verify modes. |
+| `tls.*` | block | off | 6 shared `security` keys (`tls.enabled`, `tls.ca-file`, `tls.cert-file`, `tls.key-file`, `tls.server-name`, `tls.insecure-skip-verify`). When enabled, a `*tls.Config` is registered with the driver as `gstls_<n>` and the DSN gets `tls=gstls_<n>`. ⚠ The DSN's built-in `tls=true`/`skip-verify`/`preferred` short names are **not reachable** through config — the starter always uses its own registered config. Empty `ca-file` falls back to system roots. In discovery mode an unset `tls.server-name` verifies each endpoint against its own host. | Unreadable `ca-file` fails the build (fail-fast). `server-name` unset + addr-as-IP → cert hostname mismatch in verify modes. |
 
 Dialect-specific ⚠ couplings: `parse-time`+`loc` travel together; `addr`+`net` are both dead under
-`service-name`; `tls.enabled=true` requires the cert files it references to exist at bind time.
+`service-name`; with `tls.enabled=true` the referenced cert files are read at build (construction)
+time, so missing/broken material fails immediately.
 
-Config-audit (value tags in this starter): `user`, `password`, `net`, `addr`, `db`, `timeout`,
+Config-audit (value tags in this starter): `driver`, `user`, `password`, `net`, `addr`, `db`, `timeout`,
 `read-timeout`, `write-timeout`, `charset`, `parse-time`, `loc`, `tls` — all and only the table above.
 
 ---
@@ -239,6 +246,15 @@ curl -s 127.0.0.1:9464/metrics | grep db_client_operation_duration   # per-op hi
 ```
 
 ### 4.2 TLS
+
+```properties
+spring.gorm.primary.tls.enabled=true
+spring.gorm.primary.tls.ca-file=/path/ca.pem
+# optional: mTLS and cert hostname override (IP dial / discovery)
+# spring.gorm.primary.tls.cert-file=/path/client-cert.pem
+# spring.gorm.primary.tls.key-file=/path/client-key.pem
+# spring.gorm.primary.tls.server-name=mysql.internal
+```
 
 Point `tls.*` at real material and restart; the startup log line
 `creating gorm mysql client, addr=... ` comes from `build` — a bad CA file fails *before* any dial.
@@ -280,7 +296,7 @@ Remove `parseTime=true`, run a model with a `time.Time` field → every scan of 
 | Symptom | Likely cause | Fix |
 |---------|--------------|-----|
 | Binding validation error `one of addr or service-name must be set` | Neither key configured | Set `addr` or `service-name`. |
-| Startup fails `gorm ping:` | Wrong addr/credentials, or DB down within `ping-timeout` | Fix config or raise `ping-timeout`; this is the fail-fast ping, not a runtime failure. |
+| Startup fails with `startup ping failed` (wrapped as `failed to create gorm client`) | Wrong addr/credentials, or DB down within `ping-timeout` | Fix config or raise `ping-timeout`; this is the fail-fast ping, not a runtime failure. |
 | `unsupported Scan ... []uint8 ... time.Time` | `parse-time` default false | Set `parseTime=true` (+ `loc` if needed). |
 | Discovery client dials the config `addr`, not the discovery backend's endpoints | `service-name` unset — plain-addr path | Set `service-name` (set `discovery` to the discovery bean name, i.e. the instance name under `spring.discovery`). |
 | Discovery dial error `no endpoints` / empty set | Instance name mismatch or no live keys | Check the `discovery` key cites a `spring.discovery.<name>` entry (e.g. `main`) whose `backend` is set; check etcd keys under the prefix. |
@@ -293,12 +309,11 @@ Remove `parseTime=true`, run a model with a `time.Time` field → every scan of 
 
 | Metric | Value |
 |--------|-------|
-| Config keys | 13 dialect-specific (+6 tls, +10 shared Common, +1 wrapper `observability`) |
-| Required | 3 (`user`/`password`/`db`) + one of `addr`/`service-name` |
+| Dialect-specific keys | 13 value tags (12 connection keys + the `tls` block; 6 keys inside it; shared keys in gormcore USAGE) |
+| Required | 2 (`user`/`db`, expr `$ != ''`) + one of `addr`/`service-name` |
 | Quickstart external deps | 1 (MySQL; +etcd for discovery, +Jaeger for traces) |
 | "Watch out" entries | 6 (parseTime, password escaping, tls short names unreachable, dead addr/net in discovery, ping passes with bad db, loc coupling) |
 
-Design suspects: `user`/`password`/`db` lack expr `Require` validation (empty values surface as
-driver auth/`No database selected` errors instead of a config error at bind time); the driver's
+Design suspects: `password` is optional (empty string means no-password auth); the driver's
 built-in `tls=true`/`skip-verify` modes are unreachable without the full security block;
 `parseTime=false` default contradicts the common gorm-with-time-fields setup.

@@ -27,8 +27,8 @@
 //
 // [PublisherConfig] embeds [common.ConnConfig] and adds driver (falling back
 // to spring.nats.producer.default-driver) and a Governance block, a
-// [resilience.TimeoutRetry] nested under the governance key because
-// connect-timeout already belongs to the dial options. A [Publisher] owns its
+// [resilience.TimeoutRetryBase] nested under the governance key beside the
+// dial options (timeout and retry.* only; no connect-timeout). A [Publisher] owns its
 // own connection and publishes to a subject chosen per call through an
 // [InnerPublisher] chain (identity over governance over the raw connection),
 // reorganizable with [Publisher.SetPublishWrapper]. The [Driver] bean named by

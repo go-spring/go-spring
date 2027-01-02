@@ -35,3 +35,25 @@ func TestDefaultDriver(t *testing.T) {
 
 	assert.That(t, bind(map[string]string{"spring.mqtt.consumer.default-driver": "corp"})).Equal(map[string]ConsumerConfig{})
 }
+
+func TestGroupBindingRejectsSlash(t *testing.T) {
+	p := flatten.NewProperties(map[string]string{
+		"spring.messaging.consumer.main.backend": "mqtt",
+		"spring.messaging.consumer.main.broker":  "x",
+		"spring.messaging.consumer.main.topics":  "t",
+		"spring.messaging.consumer.main.group":   "a/b",
+	})
+	if _, err := conf.BindByBackend[ConsumerConfig](p, "${spring.messaging.consumer}", "mqtt"); err == nil {
+		t.Fatal("binding accepted a group containing '/'")
+	}
+
+	p = flatten.NewProperties(map[string]string{
+		"spring.messaging.consumer.main.backend": "mqtt",
+		"spring.messaging.consumer.main.broker":  "x",
+		"spring.messaging.consumer.main.topics":  "t",
+		"spring.messaging.consumer.main.group":   "workers",
+	})
+	if _, err := conf.BindByBackend[ConsumerConfig](p, "${spring.messaging.consumer}", "mqtt"); err != nil {
+		t.Fatalf("binding rejected a plain group: %v", err)
+	}
+}

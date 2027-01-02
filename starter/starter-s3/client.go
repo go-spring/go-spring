@@ -91,6 +91,10 @@ type Client struct {
 	// prop records the process traffic convention on each request's operation,
 	// so a rule can match a load-test call like any other dimension.
 	prop traffic.Propagator
+	// retryWrites is the instance's retry-writes opt-in: when false (default)
+	// write requests (PUT/POST/DELETE/PATCH) are marked NoRetry so the
+	// governance retry never re-sends them; reads stay retryable.
+	retryWrites bool
 	// transport is the COMPLETE request stack (the resilience round-tripper
 	// over the base transport), swapped into dyn on construction. It is the head
 	// a custom layer wraps with [Client.SetTransportWrapper].
@@ -141,6 +145,7 @@ func NewClient(client *minio.Client, dyn *DynamicTransport, cfg Config, runtime 
 		Client:       client,
 		dyn:          dyn,
 		serviceLabel: label.ServiceLabel("s3", cfg.Endpoint),
+		retryWrites:  cfg.RetryWrites,
 	}
 	raw, err := newMinioClient(cfg, dyn.Base())
 	if err != nil {
@@ -154,7 +159,7 @@ func NewClient(client *minio.Client, dyn *DynamicTransport, cfg Config, runtime 
 	c.prop = runtime.Traffic
 	c.transport = resilience.NewRoundTripper(dyn.Base(), c.exec, c.serviceLabel, c.prop,
 		func(req *http.Request) chain.Operation {
-			return operation(req.Context(), c.prop, req.Method, req.URL.Path)
+			return operation(req.Context(), c.prop, req.Method, req.URL.Path, c.retryWrites)
 		})
 	c.dyn.Swap(c.transport)
 	return c, nil
@@ -237,9 +242,25 @@ func (t *DynamicTransport) RoundTrip(req *http.Request) (*http.Response, error) 
 // Name keeps the descriptive "METHOD /path" form — Name is a span name, not a
 // label, so it is the right place for a path to survive. The family's vocabulary
 // lives in [wire].
-func operation(ctx context.Context, prop traffic.Propagator, method, path string) chain.Operation {
+//
+// Write methods (PUT/POST/DELETE/PATCH) are marked NoRetry unless the instance
+// set retry-writes: a governance retry would re-send a write whose reply was
+// lost, which may already have taken effect. Reads (GET/HEAD) stay retryable.
+func operation(ctx context.Context, prop traffic.Propagator, method, path string, retryWrites bool) chain.Operation {
 	op := chain.DBOp(ctx, prop, s3System, method, path)
 	op.Request.Action = method + " " + path
 	op.Observe.Log.Tag = accessTag
+	if !retryWrites && isWriteMethod(method) {
+		op.NoRetry = true
+	}
 	return op
+}
+
+// isWriteMethod reports whether an S3 HTTP method mutates state.
+func isWriteMethod(method string) bool {
+	switch method {
+	case http.MethodPut, http.MethodPost, http.MethodDelete, http.MethodPatch:
+		return true
+	}
+	return false
 }

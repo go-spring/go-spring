@@ -15,8 +15,8 @@
  */
 
 // Package StarterEcho registers Echo servers as Go-Spring starter beans. Each
-// "${spring.echo.<name>}" entry becomes one [ServerStarter] bean, named after
-// the entry and exported as a gs.Server.
+// "${spring.echo.<name>}" entry becomes one [ServerStarter] bean named
+// "echo.<name>" and exported as a gs.Server.
 //
 // # Configuration
 //

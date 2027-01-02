@@ -25,6 +25,7 @@ package StarterGormClickHouse
 
 import (
 	"context"
+	"crypto/tls"
 	"database/sql"
 	"net"
 
@@ -47,8 +48,8 @@ import (
 // through a helper, so a reader of this file sees exactly which beans it
 // contributes: one *DB named after its entry plus a paired health.Indicator, per
 // "spring.gorm" entry whose backend is clickhouse. The construction those beans
-// run — build → [gormcore.NewDB] (open, observe, governance, startup ping) — is
-// shared in starter-gorm.
+// run — build → [gormcore.Open] (open, observe, governance) and the startup ping in
+// newClient — is shared in starter-gorm.
 func init() {
 	// Component declares what this starter contributes: the clickhouse share of
 	// the "spring.gorm" capability family.
@@ -108,7 +109,7 @@ func newClient(ctx context.Context, name string, c Config, d Driver, runtime *ou
 }
 
 // build constructs the driver-specific dialector for a Config, handling TLS and
-// service discovery, and returns the Spec [gormcore.NewDB] assembles.
+// service discovery, and returns the Spec [DefaultDriver.CreateClient] hands to [gormcore.Open].
 //
 // When in-process discovery applies (a service name is set and the process is
 // not in mesh mode), the client is opened over the first live endpoint and armed
@@ -178,8 +179,10 @@ func build(ctx context.Context, c Config, runtime *outbound.Runtime) (gormcore.S
 			DialTimeout: c.DialTimeout,
 			ReadTimeout: c.ReadTimeout,
 		}
+		var tlsCfg *tls.Config
 		if c.TLS.Enabled {
-			tlsCfg, terr := c.TLS.BuildClient()
+			var terr error
+			tlsCfg, terr = c.TLS.BuildClient()
 			if terr != nil {
 				log.Error(ctx, log.TagAppDef, terr, "gorm clickhouse build TLS failed")
 				return gormcore.Spec{}, errutil.Explain(terr, "gorm-clickhouse: build TLS")
@@ -188,12 +191,19 @@ func build(ctx context.Context, c Config, runtime *outbound.Runtime) (gormcore.S
 		}
 		if useDiscovery {
 			// ch.Options.DialContext is 2-arg: func(ctx, addr string) (net.Conn, error).
-			// The address is fixed by the per-endpoint pool; this hook only carries
-			// the round's connect budget onto the dial.
+			// The address is fixed by the per-endpoint pool; this hook carries
+			// the round's connect budget onto the dial. clickhouse-go prefers
+			// DialContext over TLS when both are set, so the dialer itself does the
+			// TLS handshake when the tls block is on (tls.Dialer infers ServerName
+			// from the address when it is empty).
 			opts.DialContext = func(ctx context.Context, addr string) (net.Conn, error) {
 				ctx, cancel := gormcore.RoundConnectTimeout(ctx)
 				defer cancel()
-				nd := &net.Dialer{}
+				nd := &net.Dialer{Timeout: c.DialTimeout}
+				if tlsCfg != nil {
+					td := &tls.Dialer{NetDialer: nd, Config: tlsCfg}
+					return td.DialContext(ctx, "tcp", addr)
+				}
 				return nd.DialContext(ctx, "tcp", addr)
 			}
 			disc.OpenEndpoint = func(addr string) (*sql.DB, error) {
@@ -206,6 +216,7 @@ func build(ctx context.Context, c Config, runtime *outbound.Runtime) (gormcore.S
 	}
 
 	return gormcore.Spec{
+		RetryWrites: c.RetryWrites,
 		Engine:    "clickhouse",
 		Dialector: dialector,
 		Discovery: disc,

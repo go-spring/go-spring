@@ -24,14 +24,15 @@ import _ "go-spring.org/starter-kafka/producer"
 
 NewPublisher
   1. bundled DefaultDriver bean, registered unconditionally — the entry's `driver` key selects it or a company bean by name
-  2. d.CreatePublisherClient: seeds + kotel hooks + SASL/TLS + RequiredAcks(AllISR)
+  2. d.CreatePublisherClient: seeds + kotel broker-level meter hooks + SASL/TLS + RequiredAcks(AllISR)
   3. common.Probe when ping=true; a failed probe closes the client and fails boot
   4. build the governed chain over the raw client; build the publish chain
      (EnsureID + load-test marking) over it
 
 Close (gs destroy)
   Flush with a 10s budget → Close. A flush failure is logged as ERROR (buffered
-  records may be LOST) and returned from the destroy hook.
+  records may be LOST) and returned from the destroy hook. Close is idempotent:
+  repeated calls return the first result without touching the client again.
 ```
 
 ## 2. Published path
@@ -41,9 +42,10 @@ Close (gs destroy)
 1. The envelope becomes a `kgo.Record`: topic chosen per call, `Value` =
    payload, headers mapped, `Key` only when non-empty. The message timestamp is
    not mapped — the broker stamps the record.
-2. The OTel propagator injects W3C trace context into record headers; the
-   traffic propagator stamps the load-test marker (both no-ops without their
-   instrumentation).
+2. The produce chain injects the attempt's trace context into record headers
+   with the configured OTel propagator (so a retry carries its own producer
+   span); the traffic propagator stamps the load-test marker (both no-ops
+   without their instrumentation).
 3. The record runs through the publish chain, then the governed chain:
    observe → rate limit/breaker → fault → the raw client's synchronous
    `ProduceSync`. The broker's ack or error is returned to the caller.
@@ -58,7 +60,8 @@ Defaults are deliberate:
 - `RequiredAcks=AllISRAcks` plus franz-go's idempotent producer; batch and
   compression stay at franz-go defaults.
 - Retry is zero (exactly once): a produce is not idempotent, so a retry is a
-  second message. Declaring `retry.*` opts into duplicates.
+  second message. A governance `retry.*` rule does not re-send either; set `retry-writes=true` on the
+  instance to opt in (for publishes made idempotent by the caller), and own that guarantee.
 
 ## 3. Configuration keys
 
@@ -99,22 +102,25 @@ All keys live under `spring.messaging.publisher.<name>.`.
 | Key | Type | Default | Behavior |
 |---|---|---|---|
 | `timeout` | duration | unset | Static call timeout for synchronous produces when no pushed rule names one. |
-| `connect-timeout` | duration | unset | Static per-attempt connection budget. |
-| `retry.*` | block | none | Static retry schedule; absent = exactly once. |
+| `retry.*` | block | none | Static retry schedule; absent = exactly once. Takes effect on publishes only with `retry-writes=true`. |
+| `retry-writes` | bool | false | Lifts the no-retry guard on publishes (the topic is set by the call, the config is per instance): only when true does a governance `retry.*` re-send; A retry rule without it never re-sends, while with it duplicates are the configurer's responsibility. |
 
 The pushed governance document can override this baseline per service label.
 
 ## 4. Governance and observability
 
-- The service label is `kafka:<brokers>` — exactly the `brokers` string. All
-  publisher instances over the same broker list share limiter/breaker state.
+- The service label is `kafka:<brokers>` — exactly the `brokers` string. It is
+  the label outbound governance rules match on; each publisher instance owns its
+  own governance chain and circuit-breaker state.
 - Each produce declares the operation (`messaging.system=kafka`,
   `messaging.operation=send`, topic as detail) and runs under the executor,
   which emits the span, duration metrics, calls counter and the access log.
 - The access log tag is `kafka.access`; the level follows the outcome (failure
   Warn, success-with-topic Debug, success-without-topic Info).
-- kotel additionally emits broker/client-level spans and
-  `messaging.kafka.*` metrics inside the client.
+- kotel's meter emits broker-level connection metrics only (connects,
+  disconnects and bytes read/written on the wire). Its tracer and per-record
+  counters are disabled, so traces and per-call metrics come from the framework
+  produce operation alone.
 
 ## 5. Troubleshooting
 
@@ -122,9 +128,9 @@ The pushed governance document can override this baseline per service label.
 |---|---|---|
 | Boot fails `failed to ping kafka` | Unreachable brokers, wrong SASL/TLS | Fix connectivity or credentials; the probe runs only with `ping=true`. |
 | Boot fails `unsupported kafka sasl mechanism` | Enum typo | Use `plain`, `scram-sha-256` or `scram-sha-512`. |
-| Produce retried/duplicated | `retry.*` declared | A produce is not idempotent; remove the retry schedule. |
+| Produce retried/duplicated | `retry.*` declared with `retry-writes=true` | A produce is not idempotent; leave `retry-writes=false` or remove the retry schedule. |
 | No rate limit despite governance rules | Calling the raw client directly | The raw `*kgo.Client` is package-private; only `Publish`/`ProduceSync` on the Publisher are governed. |
-| No traces/metrics | `starter-otel` not imported | kotel and the executor ride the OTel globals. |
+| No traces/metrics | `starter-otel` not imported | The executor and kotel broker metrics ride the OTel globals. |
 
 ## 6. Design Notes
 

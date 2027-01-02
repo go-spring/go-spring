@@ -58,12 +58,14 @@ spring.config.import=optional:nacos:gs-config-demo?group=DEFAULT_GROUP
 | `username`   | （空）           | 鉴权用户名                               |
 | `password`   | （空）           | 鉴权密码                                 |
 | `timeoutMs` | `5000`           | 单次调用超时（毫秒）                     |
-| `retryMs`   | `2000`           | 监听安装失败后的重试间隔（毫秒），同时用于报警节流 |
 
 host 部分可写逗号分隔的集群地址列表（如 `nacos:10.0.0.1:8848,10.0.0.2:8848/app.yaml`），
 与 `server` 属性键的单值/逗号列表是同一套写法。
 
 加上 `optional:` 前缀后，即使 data id 尚不存在应用也能正常启动；发布后其值会被自动补全。
+
+配置里存在 `spring.config.nacos.*` 块时，import 路径只写 data id，不能再带 `host:port/` 形式；
+路径里含 `:` 或 `/` 会在解析期报错。
 
 ### 3. 绑定动态字段
 
@@ -103,9 +105,8 @@ type Demo struct {
 - **可观测只在日志。** 运行期日志走 tag `_app_config_nacos`。需要带插桩客户端的消费者自建
   客户端——[starter-governance-nacos](../starter-governance-nacos) 就是按这个方式独占自己的
   客户端；不要往本层加拦截器。
-- **连接参数是静态配置。** `timeoutMs`、`retryMs` 在启动期从 import 串解析后固定，运行期
-  不变；运行期唯一动态的是 dataId 的内容（触发属性刷新），不是连接行为。`retryMs` 只安排
-  监听安装失败后的重试节奏并节流报警，不改变单次调用超时。
+- **连接参数是静态配置。** `timeoutMs` 在启动期从 import 串解析后固定，运行期不变；运行期
+  唯一动态的是 dataId 的内容（触发属性刷新），不是连接行为。
 
 ### 日志 tag
 

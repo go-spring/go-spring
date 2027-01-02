@@ -21,7 +21,7 @@ import _ "go-spring.org/starter-gorm-clickhouse"
 
 ### 2. Configure the gorm Instance
 
-Add gorm configuration in your project's [configuration file](examples/load/conf/app.properties):
+Add gorm configuration in your project's [configuration file](examples/basic/conf/app.properties):
 
 ```properties
 spring.gorm.primary.backend=clickhouse
@@ -55,7 +55,7 @@ err := s.DB.Raw("SELECT version()").Scan(&version).Error
 The [main.go](examples/basic/main.go) file demonstrates GORM against ClickHouse.
 ClickHouse is an OLAP engine — it does not enforce unique indexes the way OLTP
 engines do, and it has no standard multi-statement transactions — so this
-examples/load/ is adapted accordingly:
+example is adapted accordingly:
 
 * **AutoMigrate**: create the table from a Go struct via `s.DB.AutoMigrate(&KV{})`
   with a MergeTree engine set through `db.Set("gorm:table_options", "ENGINE=MergeTree ORDER BY (id)")`,
@@ -69,3 +69,11 @@ examples/load/ is adapted accordingly:
 ## Advanced Features
 
 * **Supports multiple gorm instances**: you can define multiple gorm instances in the configuration file and reference them by name.
+* **TLS**: the shared `tls.*` block (all 6 keys live, including mTLS); enabling it switches to the native driver path and sets `opts.TLS` — no `secure_connection`/`https` DSN parameter is emitted.
+* **Startup probe**: with `ping=true`, assembly is followed by one connectivity probe bounded by `ping-timeout` (default 1500ms); either succeeds or startup fails. Off by default.
+* **Service discovery**: set `service-name` + a `discovery` backend for per-round peer selection with one pool per endpoint; an `addr` set alongside is ignored with a warning.
+* **Health**: `health=true` (default) contributes the `gorm:clickhouse:<name>` health indicator; `health=false` opts out.
+* **Per-instance Driver**: the entry's `driver` key picks a `Driver` bean by name (default `DefaultDriver`).
+* **Teardown**: `*gormcore.DB` `Close()` shuts down the executors and closes the pools (called by the gs destroy hook).
+
+See [USAGE.md](USAGE.md) for the full key table and behavior.

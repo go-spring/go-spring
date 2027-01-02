@@ -4,8 +4,8 @@ go 1.27
 
 require (
 	go-spring.org/cloud v0.0.0
-	go-spring.org/log v0.1.4
 	go-spring.org/spring v1.3.4
+	go-spring.org/starter-http v0.0.0
 	go-spring.org/starter-ratelimit-redis v0.0.0-00010101000000-000000000000
 	go-spring.org/starter-redigo v1.3.4
 )
@@ -28,6 +28,7 @@ require (
 	github.com/smartystreets/goconvey v1.8.1 // indirect
 	github.com/spf13/cast v1.10.0 // indirect
 	go-spring.org/gs-mock v0.0.9 // indirect
+	go-spring.org/log v0.1.4 // indirect
 	go-spring.org/stdlib v0.1.7 // indirect
 	go.opentelemetry.io/auto/sdk v1.2.1 // indirect
 	go.opentelemetry.io/otel v1.45.0 // indirect
@@ -47,3 +48,11 @@ replace go-spring.org/cloud => ../../../../cloud
 replace go-spring.org/starter-redigo => ../../../starter-redigo
 
 replace go-spring.org/starter-ratelimit-redis => ../../
+
+replace go-spring.org/spring => ../../../../spring
+
+replace go-spring.org/starter-http => ../../../starter-http
+
+replace go-spring.org/log => ../../../../log
+
+replace go-spring.org/stdlib => ../../../../stdlib

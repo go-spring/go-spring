@@ -27,16 +27,18 @@ import (
 
 	"go-spring.org/cloud/discovery"
 	"go-spring.org/cloud/smoke"
+	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	StarterGRPCClient "go-spring.org/starter-grpc/client"
 	"go-spring.org/starter-grpc/client/examples/basic/idl/proto"
+	"go-spring.org/stdlib/goutil"
 	"google.golang.org/grpc"
-	"google.golang.org/grpc/credentials/insecure"
 )
 
-// Service consumes the dialer bean the starter registers as "grpc-client".
+// Service consumes the gRPC client bean the example's spring.grpc-client.echo
+// entry registers.
 type Service struct {
-	Client *StarterGRPCClient.Client `autowire:"grpc-client"`
+	Client *StarterGRPCClient.Client `autowire:"echo"`
 }
 
 type echoServer struct {
@@ -54,14 +56,14 @@ func main() {
 	}
 	srv := grpc.NewServer()
 	proto.RegisterEchoServiceServer(srv, &echoServer{})
-	go func() { _ = srv.Serve(lis) }()
+	goutil.Go(log.RootFields(), func(ctx context.Context) { _ = srv.Serve(lis) }, goutil.InheritCancel)
 
 	// The dialer resolves service names through a discovery backend; a static
 	// backend with one healthy endpoint is the smallest setup for a direct call.
 	gs.Provide(func() (discovery.Discovery, error) {
 		return discovery.NewStaticDiscovery(discovery.Endpoint{Addr: lis.Addr().String(), Healthy: true}), nil
 	}).Name("default")
-	gs.Provide(&Service{}).As[gs.Rooter]()
+	gs.Provide(&Service{})
 
 	smoke.Run(runTest)
 }
@@ -69,16 +71,9 @@ func main() {
 func runTest(ctx context.Context, ts *struct {
 	Service *Service `autowire:""`
 }) {
-	conn, err := ts.Service.Client.Dial("echo", "",
-		grpc.WithTransportCredentials(insecure.NewCredentials()))
-	if err != nil {
-		smoke.Fail("dial: %v", err)
-	}
-	defer conn.Close()
-
 	callCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
-	resp, err := proto.NewEchoServiceClient(conn).Echo(callCtx, &proto.EchoRequest{Message: "hello"}, grpc.WaitForReady(true))
+	resp, err := proto.NewEchoServiceClient(ts.Service.Client).Echo(callCtx, &proto.EchoRequest{Message: "hello"}, grpc.WaitForReady(true))
 	if err != nil {
 		smoke.Fail("echo: %v", err)
 	}

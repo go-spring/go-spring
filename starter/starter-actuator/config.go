@@ -19,28 +19,25 @@ package StarterActuator
 import (
 	"time"
 
+	"go-spring.org/cloud/security"
 	"go-spring.org/stdlib/errutil"
 )
 
 // Config is the actuator's configuration under ${spring.actuator}. It carries
 // only configured values; the server that consumes it lives in server.go.
-//
-// Enabled follows the starter convention: every server-shaped starter's config
-// starts with an enabled switch defaulting to on (spring.actuator.enabled),
-// paired with the addr key that must still be set explicitly — the switch
-// opts OUT, the address opts IN.
+// There is no enabled switch: configuring spring.actuator.addr is what
+// activates the starter, and removing it turns the management port off.
 type Config struct {
-	// Enabled gates the starter (spring.actuator.enabled, default true). The
-	// starter still requires spring.actuator.addr to be set; this switch is
-	// how a deployment that configures the address turns the management port
-	// off without deleting config.
-	Enabled bool `value:"${enabled:=true}"`
-
 	// Address is the management listen address. There is no default; setting
 	// this key is what activates the starter. Documented layout: main HTTP
 	// server (:9090), actuator (:9370, all interfaces so in-cluster probes can
 	// reach it), pprof (127.0.0.1:9981).
 	Address string `value:"${addr}" expr:"$ != ''"`
+
+	// TLS is the shared security block. When enabled the management port
+	// serves HTTPS; cert-file/key-file are required, and setting ca-file turns
+	// on mutual TLS (client certificates verified against that bundle).
+	TLS security.TLSConfig `value:"${tls}"`
 
 	// CheckTimeout bounds a single probe check across all indicators so one
 	// slow dependency cannot stall the probe past a typical kubelet probe

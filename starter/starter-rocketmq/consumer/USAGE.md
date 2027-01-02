@@ -19,21 +19,29 @@ import _ "go-spring.org/starter-rocketmq/consumer"
   └─ gs.Module(OnProperty("spring.messaging.consumer")) fires
         └─ conf.BindByBackend("${spring.messaging.consumer}", "rocketmq")
               └─ Provide(NewConsumer, IndexArg name/config/driver/middleware)
-                   .Name(name).As[gs.Server]()
+                   .Name("messaging.consumer." + name).As[gs.Server]()
+
+Config binding runs ConnConfig.Validate() first: one-sided access-key/secret-key
+fails at binding time and never reaches NewConsumer.
 
 NewConsumer
   1. bundled DefaultDriver bean, registered unconditionally — the entry's `driver` key selects it or a company bean by name
-  2. d.CreatePushConsumer: credential-pair check, consumer options, group,
-     NewPushConsumer (UNSTARTED)
+  2. d.CreatePushConsumer: consumer options, group, NewPushConsumer (UNSTARTED)
   3. common.Probe when ping=true: TCP sweep of the name servers under
-     ping-timeout; failure shuts the just-created consumer down and fails boot
+     ping-timeout; failure returns the error directly and does not shut the
+     unstarted consumer down (the SDK panics when Shutdown is called on an
+     unstarted push consumer)
   4. build the inbound handle; wrap the single application handler with
      recover + optional middleware
 
 Run  — after the readiness signal, Subscribe every topic with selector TAG *
-       then Start, and block until ctx is cancelled or Stop is called. Run only starts and blocks; the once-guarded cleanup belongs to Stop: cancel the wait and shut the
-       push consumer down; Stop is therefore idempotent and returns the
-       Shutdown error.
+       then Start, and block until ctx is cancelled or Stop is called. Run only
+       starts and blocks; the once-guarded cleanup belongs to Stop: cancel the
+       wait, call Shutdown on the push consumer only after Start succeeded
+       (never on an unstarted consumer), then wait for the batches the SDK
+       callback is still handling; a batch the SDK delivers after that is
+       handed back for redelivery. Stop is therefore idempotent and returns
+       the Shutdown error.
 ```
 
 ## 2. Delivery semantics
@@ -68,9 +76,9 @@ All keys live under `spring.messaging.consumer.<name>.`.
 | `spring.rocketmq.consumer.default-driver` | string | "" | Family-level key on this implementation's own root, isolated from the shared `spring.messaging.consumer` table (no reserved instance name): the Driver bean every entry with an empty `driver` is built through. Set it once in the organization's baseline instead of on every entry; an entry's own `driver` overrides. Typo → the first entry that inherits it fails at boot. |
 | `name-servers` | list | — | **Required** (at least one); RocketMQ NameServer addresses. |
 | `instance-name` | string | "" | Client instance name; empty = SDK default. |
-| `access-key` / `secret-key` | string | "" | ACL credentials; must be set together or both empty. |
+| `access-key` / `secret-key` | string | "" | ACL credentials; must be set together or both empty, checked by `Validate()` at binding time. |
 | `ping` | bool | false | Startup TCP probe: first reachable name server wins, one `ping-timeout` budget for the whole sweep; failure fails boot. |
-| `ping-timeout` | duration | `1500ms` | Budget of the startup probe. |
+| `ping-timeout` | duration | `1500ms` | Budget of the TCP-dial probe only (the SDK has no TLS, so there is no TLS handshake, authentication or request). |
 | `health` | bool | true | Contribute a readiness/startup indicator (`rocketmq-consumer:<name>`, probe = `(*Consumer).Ping`). |
 
 No TLS key exists. `github.com/apache/rocketmq-client-go/v2` v2.1.2 has no TLS support: it
@@ -108,7 +116,7 @@ on first use.
 | Symptom | Likely cause | Fix |
 |---|---|---|
 | Boot fails `rocketmq name server probe failed on` | Wrong/unreachable `name-servers` | Fix the list; the probe runs only with `ping=true`. |
-| Boot fails `access-key and secret-key must be set together` | One-sided ACL key | Set both or neither. |
+| Boot fails `access-key and secret-key must be set together` | One-sided ACL key (rejected by `Validate()` at binding time) | Set both or neither. |
 | Subscribe fails for a new topic | Route not yet visible on the name server | Create the topic and wait for it to appear before start. |
 | Consumer keeps redelivering | Handler returns an error → `ConsumeRetryLater` | Fix the handler; add retry/dead-letter logic inside it. |
 | No traces/metrics | `starter-otel` not imported | The inbound handle rides the OTel globals. |

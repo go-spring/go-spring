@@ -68,11 +68,39 @@ func TestNewInstanceBundleKeepsEffectiveOptions(t *testing.T) {
 	}
 }
 
+// TestShutdownConfigDisablesInternalSignal: the starter forces dubbo-go's
+// internal signal handler off, overriding the file's setting, while keeping
+// the file's other shutdown tuning.
+func TestShutdownConfigDisablesInternalSignal(t *testing.T) {
+	path := writeNativeConfig(t, `dubbo:
+  application:
+    name: test-shutdown
+  shutdown:
+    timeout: 90s
+    step-timeout: 5s
+    internal-signal: true
+`)
+	b, err := newInstanceBundle(GlobalConfig{ConfigFile: path})
+	assert.That(t, err).Nil()
+	sd := b.shutdownConfig()
+	if sd.InternalSignal == nil || *sd.InternalSignal {
+		t.Fatal("shutdownConfig must turn InternalSignal off")
+	}
+	assert.String(t, sd.Timeout).Equal("90s")
+	assert.String(t, sd.StepTimeout).Equal("5s")
+
+	defaulted, err := newInstanceBundle(GlobalConfig{ConfigFile: writeNativeConfig(t, "dubbo:\n  application:\n    name: test-default\n")})
+	assert.That(t, err).Nil()
+	if got := defaulted.shutdownConfig().InternalSignal; got == nil || *got {
+		t.Fatal("default shutdown config must also turn InternalSignal off")
+	}
+}
+
 // TestNewClient: the client is built from the instance without connecting, so
 // a consumer-only process gets its client bean at wiring time and the first
 // network contact is the reference Dial.
 func TestNewClient(t *testing.T) {
-	cli, err := newClient(testInstance(t))
+	cli, err := newClient(&instanceBundle{ins: testInstance(t)})
 	assert.That(t, err).Nil()
 	assert.That(t, cli).NotNil()
 }

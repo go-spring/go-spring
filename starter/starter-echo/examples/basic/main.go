@@ -45,17 +45,11 @@ func (apiServer) Build(ctx context.Context, name string, config StarterEcho.Conf
 	if err != nil {
 		return nil, err
 	}
-	s.Echo.Use(func(next echo.HandlerFunc) echo.HandlerFunc {
-		return func(c echo.Context) error {
-			c.Response().Header().Set("X-App", "go-spring")
-			return next(c)
-		}
+	s.Echo.GET("/ping", func(c echo.Context) error {
+		return c.String(http.StatusOK, "pong")
 	})
 	s.Echo.GET("/echo/:name", func(c echo.Context) error {
 		return c.JSON(http.StatusOK, map[string]string{"message": "Hello, " + c.Param("name")})
-	})
-	s.Echo.GET("/greet", func(c echo.Context) error {
-		return c.JSON(http.StatusOK, map[string]string{"message": "Hi, " + c.QueryParam("name")})
 	})
 	return s, nil
 }
@@ -70,15 +64,13 @@ func main() {
 func runTest(ctx context.Context, ts *struct {
 	Addr string `value:"${spring.echo.api.addr}"`
 }) {
-	appBase := "http://" + ts.Addr
+	base := "http://" + ts.Addr
 
-	smoke.Get(appBase+"/echo/echo").
+	smoke.Get(base + "/ping").
 		AssertStatus(http.StatusOK).
-		AssertHeader("X-App", "go-spring").
+		AssertBody("pong")
+
+	smoke.Get(base + "/echo/echo").
+		AssertStatus(http.StatusOK).
 		AssertBody(`{"message":"Hello, echo"}`)
-
-	smoke.Get(appBase+"/greet?name=world").
-		AssertStatus(http.StatusOK).
-		AssertHeader("X-App", "go-spring").
-		AssertBody(`{"message":"Hi, world"}`)
 }

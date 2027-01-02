@@ -23,19 +23,22 @@ capabilities into every server it creates. There is no code-level option hook: t
 path.
 
 **2. Enabling metrics adds the filter on both sides.** The metrics filter is appended automatically
-to the provider and consumer filter chains when metrics are enabled:
+to the provider and consumer filter chains when metrics are enabled; in `conf/dubbogo.yaml` this
+is the `metrics:` block:
 
-```go
-dubbo.WithMetrics(
-    metrics.WithEnabled(),
-    metrics.WithPrometheus(),
-    metrics.WithPrometheusExporterEnabled(),
-    metrics.WithPort(9091),
-)
+```yaml
+metrics:
+  enable: true
+  protocol: prometheus
+  port: 9091
+  path: /metrics
+  prometheus:
+    exporter:
+      enabled: true
 ```
 
-In v3.3.1 `WithPrometheusExporterEnabled()` takes no argument (some older snippets pass `true`).
-The exporter starts its own HTTP server and serves `127.0.0.1:9091/metrics`; it binds
+In v3.3.1 the Prometheus exporter is enabled by `prometheus.exporter.enabled: true` (no extra
+argument). dubbo-go starts an HTTP server for the exporter and serves `127.0.0.1:9091/metrics`; it binds
 `":<port>"`, so the port is exposed on every interface.
 
 **3. The counters are dubbo-go's own RPC metric names.** A call produces labels such as
@@ -52,20 +55,20 @@ A plain handler error becomes a Triple business error, and the provider and cons
 in `requests_failed_total`. The example asserts the names and the `interface="greet.GreetService"`
 label after four calls (three succeeding, one refused).
 
-**4. Enabling tracing adds both trace filters.** `dubbo.WithTracing` appends the server and client
-trace filters automatically:
+**4. Enabling tracing adds both trace filters.** With `otel.tracing:` enabled in `conf/dubbogo.yaml`,
+dubbo-go appends the server and client trace filters automatically:
 
-```go
-dubbo.WithTracing(
-    trace.WithEnabled(),
-    trace.WithStdoutExporter(),
-    trace.WithAlwaysMode(),
-    trace.WithW3cPropagator(),
-)
+```yaml
+otel:
+  tracing:
+    enable: true
+    exporter: stdout
+    propagator: w3c
+    sample-mode: always
 ```
 
-In v3.3.1 `WithStdoutExporter()` takes no argument as well. `always` mode keeps every call; the
-default `ratio` mode samples half of them.
+`exporter: stdout` selects the stdout exporter. `always` mode keeps every call; the default
+`ratio` mode samples half of them.
 
 **5. The stdout exporter writes pretty JSON per span.** Each span carries the method as its name
 (`"Name": "Greet"`), `rpc.system=apache_dubbo`, `rpc.service=greet.GreetService`,
@@ -90,8 +93,9 @@ already enabled and the client spans go to the instance's stdout exporter. No cl
   running backend.
 - **The metrics exporter has no host option.** v3.3.1 binds `":<port>"`; in a real deployment put
   it behind your network policy or serve it on a private interface.
-- **One served server per protocol kind.** dubbo-go keys internal services by protocol kind, so
-  this example serves one `tri` server; see the starter README for the full limit.
+- **One served server per protocol kind.** dubbo-go keys internal health/reflection services by
+  protocol kind in a process-global map, so this example serves one `tri` server; different
+  protocol kinds can coexist, and the starter README has the full limit.
 
 ## Layout
 

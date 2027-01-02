@@ -27,11 +27,15 @@ scheme 规则也统一在共享层：`tls.enabled=true` 在未显式指定非 ht
 | 键 | 默认值 | 说明 |
 |---|---|---|
 | `address` | （必填） | agent 地址：`host:port`（如 `127.0.0.1:8500`），或完整的 `scheme://host:port[/prefix]`——SDK 会拆出 scheme，路径段成为反代前缀。 |
-| `scheme` | `http` | `http` / `https`；`tls.enabled=true` 且 scheme 为 `http` 时隐含 `https`。非法值在构造客户端时报错。 |
+| `scheme` | `http` | `http` / `https`；`tls.enabled=true` 且 scheme 为 `http` 时隐含 `https`。非法值在**绑定期**报错（`expr:"$ in ['http', 'https']"`）。 |
 | `token` | （空） | ACL token；无 ACL 留空。 |
 | `datacenter` | （空，即 agent 所在 dc） | 请求目标数据中心。 |
 | `namespace` | （空） | Consul Enterprise 命名空间。 |
 | `tls.*` | 关闭 | 共享 TLS 块（`enabled` / `ca-file` / `cert-file` / `key-file` / `insecure-skip-verify` / `server-name`）；按 IP 拨号时用 `server-name` 覆盖证书校验的主机名。 |
+
+探活与健康开关（`ping` / `ping-timeout` / `health`）不在 `Settings` 里：它们是能力策略，
+由各能力 starter 在自己的 `Config` 里声明，与 TTL、key 前缀同层；绑定后的键名不变
+（`spring.<能力>.<实例>.ping` 等）。
 
 `address` 缺失或为空时在**绑定期**报错（`expr:"$ != ''"`，fail-loud，不会静默连
 SDK 自己的 `127.0.0.1:8500` 默认值）。
@@ -66,7 +70,9 @@ import (
 type consulConfig struct {
 	StarterConsul.Settings                          // 连接键平铺，见上表
 	TTL  time.Duration `value:"${ttl:=30s}"`        // 能力策略留在本地
-	Ping bool           `value:"${ping:=false}"`
+	Ping        bool          `value:"${ping:=false}"`
+	PingTimeout time.Duration `value:"${ping-timeout:=1500ms}" expr:"int($) > 0"`
+	Health      bool          `value:"${health:=true}"`
 }
 
 cli, err := StarterConsul.New(c.Settings)
@@ -75,7 +81,9 @@ if err != nil {
 }
 
 if c.Ping {
-	if err := cli.Probe(context.Background()); err != nil {
+	pctx, cancel := context.WithTimeout(context.Background(), c.PingTimeout)
+	defer cancel()
+	if err := cli.Probe(pctx); err != nil {
 		return err
 	}
 }
@@ -83,8 +91,8 @@ if c.Ping {
 
 ## 给维护者：新增一个 Consul 能力 starter
 
-1. 能力配置匿名嵌入 `Settings`；session TTL、健康检查间隔、key 前缀、`ping` 开关等能力
-   策略留在能力自己的结构体里。
+1. 能力配置匿名嵌入 `Settings`；session TTL、健康检查间隔、key 前缀以及 `ping` /
+   `ping-timeout` / `health` 探活开关等能力策略都留在能力自己的结构体里。
 2. 在构造函数里调用 `New`；客户端由能力 starter 持有（SDK 无连接生命周期，无需关闭）。
 3. `ping` 开启时用 `Probe(ctx)` 做启动探测——它列一次 catalog，顺带验证 token 与 TLS
    材料，直连、不走治理。`Probe` 不自带超时：预算由调用方经 ctx 下发，取自能力自己的

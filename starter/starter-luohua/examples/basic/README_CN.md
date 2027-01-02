@@ -2,8 +2,7 @@
 
 [English](README.md) | [中文](README_CN.md)
 
-一个最小服务，空导入 starter-luohua。luohua 提供 SSO 校验器、错误目录和日志基线，
-应用像用任何 starter 一样，在它上面接自己的路由。
+一个最小服务，空导入 starter-luohua。luohua 提供 SSO 校验器、错误目录，以及把业务 header 传播成 span 属性的传播器（不注入日志字段）；应用像用任何 starter 一样，在它上面接自己的路由。
 
 ## 讲了什么
 
@@ -21,7 +20,6 @@
 
 ```properties
 spring.gin.api.addr=127.0.0.1:18080
-spring.gin.api.driver=api
 spring.luohua.identity.secret=example-secret
 spring.luohua.identity.issuer=luohua
 spring.luohua.i18n.default-locale=zh

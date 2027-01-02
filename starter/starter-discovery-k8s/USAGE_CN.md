@@ -8,7 +8,7 @@
 只讲 go-spring 的增量。
 
 **激活方式**：一个 `backend=k8s` 的 `spring.discovery.<name>` 条目变一个名为 `<name>`（裸实例名）
-的后端 bean（`starter.go:46-65`）。本 starter **只做发现**：集群内平台已经把每个 Pod 注册在
+的后端 bean（`starter.go:50-83`）。本 starter **只做发现**：集群内平台已经把每个 Pod 注册在
 Service 之后，因此它不提供写侧注册，也不读家族级的 `${spring.registration.service-name}` /
 `.addr`。
 
@@ -117,17 +117,17 @@ DNS，集群外解析会以 lookup 错误失败（examples/basic/ 把它当警�
 
 1. **Bean 注册阶段**：`gs.Module(gs.OnProperty("spring.discovery"), ...)` 对 `${spring.discovery}` 跑
    `conf.BindByBackend`，只留下 `backend` 为 `k8s` 的条目，一条目提供一个命名 bean——`<name>`——并挂
-   `Destroy(destroyBackendBean)`（`starter.go:46-65`）。声明发生在任一 client starter 的 bean 构造函数之前，所以客户端可以在
+   `Destroy((*Backend).Close)`（`starter.go:50-83`）。声明发生在任一 client starter 的 bean 构造函数之前，所以客户端可以在
    自己的配置里直接引用 `<name>`，不必与声明赛跑。
-2. **构造推迟到注入时**（`newBackendBean`，`starter.go:82-91`）：只有被引用时才构建后端。因此连不上的
+2. **构造推迟到注入时**（`newBackendBean`，`starter.go:125-135`）：只有被引用时才构建后端。因此连不上的
    API server 会在第一次注入时报错，而不是在启动时序里。配置规则（`Config.Validate`：dns 模式要有
    `port-name` 或 `port`）更早，在条目绑定时报错。
 3. `spring.discovery` 下的一个名字就是一个条目，不论 `backend` 是什么，因此两个条目永远不会得到同一个 bean 名；bean 名重复仍由容器拒绝，绝不静默遮蔽。
-4. 关闭时调 bean 析构函数，仅对实现 `io.Closer` 的后端调 `Close`（`starter.go:96-101`）：dns 后端
+4. 关闭时调 bean 析构函数 `Close`（`starter.go:107-121`）：dns 后端
    无资源，informer 后端停掉其 watch。
-5. 日志：`declared k8s discovery backend bean name=%s mode=%s namespace=%s` 与
-   `creating k8s discovery backend mode=%s namespace=%s`（`starter.go:59, 83`）；informer 警告
-   （`endpointslice.go:204, 216`）。每一行都带本 starter 自己的 tag `_app_discovery_k8s`，因此可用
+5. 日志：`creating k8s discovery backend`（Debug，字段 `name`/`namespace`，`starter.go:126`）；
+   informer 警告 `informer handler registration failed...`（`endpointslice.go:197`）与
+   `refresh from the informer cache failed...`（`endpointslice.go:229`）。每一行都带本 starter 自己的 tag `_app_discovery_k8s`，因此可用
    `logger.<name>.tag=_app_discovery_k8s` 与主日志分开调级。
 
 ### 2.1 新鲜度 —— endpointslice 模式（重点）
@@ -185,17 +185,17 @@ Kubernetes 没有 `UpdateWeight`；摘流是平台的事，走的是同一份快
 ## 3. 逐 key 行为参考
 
 所有 key 都在 `${spring.discovery.<name>}` 下；条目仅在 `backend=k8s` 时归本 starter，裸实例名即
-bean 名 `<name>`。对过 `config.go:64-104`。
+bean 名 `<name>`。对过 `config.go:45-85`。
 
 | key | 类型 | 默认 | 行为 | 配错后果 |
 |-----|------|------|------|----------|
 | `backend` | string | —（必填） | 条目的实现；`k8s` 交给本 starter，其他值归各自的 starter（绝不按本 Config 校验） | 缺失或为空：启动失败，报 `backend is required` 并点名该条目 |
-| `mode` | string | `dns` | `dns` 或 `endpointslice` | 其他值：启动错误 `invalid mode`（`config.go:118-119`） |
+| `mode` | string | `dns` | `dns` 或 `endpointslice` | 其他值：启动绑定报错（`expr` 拒绝，`config.go:52`） |
 | `namespace` | string | `default` | 目标 Service 的命名空间 | 解析为空（空端点集，不是错误） |
 | `port-name` | string | `` | dns：SRV 查询 `_<port-name>._tcp.<fqdn>`；endpointslice：按名匹配 slice 端口 | 名字写错：dns 模式返回 lookup 错误 / 该 slice 被跳过（`endpointslice.go:313-320`） |
-| `port` | int | `0` | `port-name` 为空时的数字端口 | ⚠ dns 模式下 `port-name` 与 `port` **都**为空则启动失败（`config.go:111-112`）；endpointslice 模式下 `0` 退回该 slice 的唯一端口（`endpointslice.go:323`） |
+| `port` | int | `0` | `port-name` 为空时的数字端口 | ⚠ dns 模式下 `port-name` 与 `port` **都**为空则启动失败（`config.go:98-100`）；endpointslice 模式下 `0` 退回该 slice 的唯一端口（`endpointslice.go:323`） |
 | `cluster-domain` | string | `cluster.local` | dns 模式的 FQDN 后缀 | 域写错 → 每次解析 NXDOMAIN；endpointslice 模式**忽略** |
-| `refresh-interval` | duration | `10s` | dns 快照 TTL | `0` 等同 `10s`（`dns.go:98-112`）；endpointslice 模式忽略 |
+| `refresh-interval` | duration | `10s` | dns 快照 TTL | `0` 等同 `10s`（`dns.go:98-101`）；endpointslice 模式忽略 |
 | `kubeconfig` | string | `` | endpointslice 鉴权；空 = in-cluster ServiceAccount | 集群外留空 → 报 `load in-cluster config failed (set kubeconfig ...)`（`endpointslice.go:101-106`）；dns 模式忽略 |
 | `resync-period` | duration | `0` | informer 周期重同步 | `0` = 仅事件驱动；dns 模式忽略 |
 
@@ -225,12 +225,12 @@ get/list/watch）。客户端的 `discovery:` 字段要填 bean 名，即裸实�
    → 滚动中的 Pod 变未就绪 → endpointslice 模式显示 `healthy=false`（被 Allows 排除）；dns 模式直接
    丢掉记录。
 5. **watch 卫生**：停掉消费者——bean 析构会调 `Close`，即使消费者漏掉了它的快照也会停掉所有 informer
-   （`starter.go:96-101`，`endpointslice.go:263-276`）。
+   （`starter.go:107-121`，`endpointslice.go:263-276`）。
 6. **启动快速失败（endpointslice）**：集群外不配 `kubeconfig` → 首次注入时给出指明修法的错误。
    单测覆盖：`dns_test.go`、`endpointslice_test.go`（fake resolver + fake clientset 演练解析、
    端口选择、ready/zone 元数据、缓存刷新——这正是 `check.sh` 真正断言的）。
 
-运行期日志都带 tag `_app_discovery_k8s`（`log.RegisterAppTag("discovery", "k8s")`，`starter.go:71`），
+运行期日志都带 tag `_app_discovery_k8s`（`log.RegisterAppTag("discovery", "k8s")`，`starter.go:89`），
 经 `logger.<name>.tag=_app_discovery_k8s` 单独调级。本 starter 的读侧只产出指标、不产出 span
 （`discovery.sync_total` / `discovery.cache.age_seconds`，定义在 `cloud/discovery/observe.go`）；
 客户端通过自己的池观测。
@@ -244,9 +244,9 @@ get/list/watch）。客户端的 `discovery:` 字段要填 bean 名，即裸实�
 | `resolve "demo" failed ... lookup demo...: no such host` | 不在集群内 / `cluster-domain` 写错 / Service 非 headless | 集群内运行、修 domain、设 `clusterIP: None` |
 | `resolve` 返回空且无错 | `namespace` 写错，或没有就绪端点 | 查 `kubectl get endpointslices -l kubernetes.io/service-name=demo` |
 | 启动失败 `backend is required` | 某个 `spring.discovery.<name>` 条目没写 `backend` | 设 `spring.discovery.<name>.backend`（本 starter 为 `k8s`） |
-| 启动错误 `dns mode requires port-name (SRV) or port` | `port-name` 与 `port` 都没设 | 设其一（`config.go:111-112`） |
+| 启动错误 `dns mode requires port-name (SRV) or port` | `port-name` 与 `port` 都没设 | 设其一（`config.go:98-100`） |
 | 错误 `in-cluster config` | endpointslice 模式在集群外 | 设 `kubeconfig`（`endpointslice.go:101-106`） |
-| 日志出现 `informer handler ... failed` / `cache sync ... failed` | RBAC 被拒，或 watch 启动时 API server 不可达 | 应用 `deploy/rbac.yaml`、查连通性；期间后端继续提供种子快照（`endpointslice.go:204-220`） |
+| 日志出现 `informer handler ... failed` / `cache sync ... failed` | RBAC 被拒，或 watch 启动时 API server 不可达 | 应用 `deploy/rbac.yaml`、查连通性；期间后端继续提供种子快照（`endpointslice.go:197, 229`） |
 | dns 模式下扩缩容后端点不更新 | 快照 TTL 滞后 | 降低 `refresh-interval`，或改用 `endpointslice` |
 | 多端口且未命名端口的 slice 解析不出东西 | `pickPort` 无法选择（`endpointslice.go:323`） | 设 `port-name` 或 `port` |
 | `:0` 地址从不出现 | 无端口的 slice 被跳过，而不是以 0 输出 | 设与 Service 端口名一致的 `port-name` |

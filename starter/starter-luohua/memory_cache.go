@@ -26,9 +26,9 @@ import (
 
 // byteCache is the company's standard backend: an in-process, TTL-aware,
 // bytes-native store. It is deliberately trivial — the point is the seam, not
-// the store. Luohua ships it as its uniform driver so a whole fleet can say
-// `driver=luohua` in one place and swap the real store later behind the same
-// cloud/cache.ByteCache contract.
+// the store. Luohua contributes it as the cache.Cache bean named "luohua", so a
+// whole fleet can inject that bean in one place and swap the real store later
+// behind the same cloud/cache.ByteCache contract.
 type byteCache struct {
 	mu sync.RWMutex
 	m  map[string]luohuaValue
@@ -37,11 +37,6 @@ type byteCache struct {
 type luohuaValue struct {
 	v   []byte
 	exp time.Time // zero = no expiry
-}
-
-// NewLuohuaCache builds a typed *cache.Cache over the luohua in-memory store.
-func NewLuohuaCache() (*cache.Cache, error) {
-	return cache.New(&byteCache{m: make(map[string]luohuaValue)})
 }
 
 // GetBytes returns the raw bytes under key, or (nil, [cache.ErrMiss]) when the

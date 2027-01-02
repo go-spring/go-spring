@@ -39,7 +39,9 @@ const tlsErrPrefix = "tls:"
 // `${spring.redis.<name>.tls.enabled}`, `${spring.redis.<name>.tls.cert-file}`, ...
 type TLSConfig struct {
 	// Enabled turns TLS on. It defaults to false so a starter never negotiates
-	// TLS unless the operator asks for it.
+	// TLS unless the operator asks for it. A starter that selects TLS another
+	// way — e.g. from the broker URL or endpoint URI scheme — may ignore this
+	// key or use it only to decide whether the custom TLS fields below load.
 	Enabled bool `value:"${enabled:=false}"`
 
 	// CertFile and KeyFile are the PEM key pair this side presents. Leave both
@@ -64,6 +66,13 @@ type TLSConfig struct {
 // when TLS is disabled so a caller can pass the result straight through to a
 // library that treats a nil *tls.Config as "no TLS". It loads the key pair
 // and CA bundle from disk when provided.
+//
+// The result does not know which host will be dialed. ServerName is only
+// what the tls.server-name key says, and it is empty by default, so a driver
+// that does not fill ServerName in from the address it dials fails the
+// handshake with "tls: either ServerName or InsecureSkipVerify must be
+// specified". A starter built on such a driver sets ServerName itself before
+// the driver connects.
 //
 // Errors are wrapped with a generic "tls:" prefix; a starter that wants a
 // component-specific prefix should wrap the returned error with

@@ -94,7 +94,7 @@ Bound under `spring.discovery.<name>`; `backend` selects this starter:
 | `port-name` | (empty) | both | Named port to select. In `dns` mode a non-empty value triggers an SRV query; empty falls back to an A query with `port`. |
 | `port` | `0` | both | Numeric port used when `port-name` is empty (required for `dns` A-record mode). |
 | `cluster-domain` | `cluster.local` | dns | Cluster DNS suffix used to build the Service FQDN. |
-| `refresh-interval` | `10s` | dns | How often the DNS watcher re-resolves to detect changes. |
+| `refresh-interval` | `10s` | dns | How often the DNS watcher re-resolves to detect changes. | Must be positive; `0` and negative values are rejected at bind time.
 | `kubeconfig` | (empty) | endpointslice | Path to a kubeconfig; empty uses in-cluster ServiceAccount auth. |
 | `resync-period` | `0` | endpointslice | Informer resync period; `0` is event-driven only. |
 

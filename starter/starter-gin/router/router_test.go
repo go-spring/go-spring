@@ -51,7 +51,7 @@ func TestMount(t *testing.T) {
 func TestMountBadPattern(t *testing.T) {
 	err := Mount(gin.New(), []httpsvr.Router{{Method: http.MethodGet, Pattern: "", Handler: func(http.ResponseWriter, *http.Request) {}}})
 	assert.That(t, err).NotNil()
-	assert.That(t, strings.Contains(err.Error(), `convert pattern ""`)).True()
+	assert.That(t, strings.Contains(err.Error(), `empty route pattern ""`)).True()
 }
 
 func TestColonPattern(t *testing.T) {

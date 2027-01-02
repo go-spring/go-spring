@@ -24,6 +24,10 @@ import (
 	"time"
 
 	"github.com/apache/pulsar-client-go/pulsar"
+	"go-spring.org/cloud/governance/capability/ratelimit"
+	"go-spring.org/cloud/governance/dataplane/inbound"
+	"go-spring.org/cloud/governance/dataplane/inbound/admission"
+	serverfault "go-spring.org/cloud/governance/dataplane/inbound/fault"
 	"go-spring.org/cloud/messaging"
 	"go-spring.org/cloud/traffic"
 	"go-spring.org/stdlib/testing/assert"
@@ -79,10 +83,25 @@ func (f *fakeConsumer) Close()              {}
 // against a fake consumer whose Ack fails, proving the loop still calls Ack,
 // logs the failure instead of panicking, and stops when the loop is cancelled.
 func TestReceiveLoopAckErrorCoversWarnPath(t *testing.T) {
+	factories, err := ratelimit.NewFactory([]ratelimit.Provider{ratelimit.NewLocalProvider()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, err := admission.NewManager(factories)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = m.Close() }()
+	inb, err := inbound.Over("pulsar", "pulsar:svc", m, nil, serverfault.NewManager())
+	if err != nil {
+		t.Fatal(err)
+	}
+
 	fc := &fakeConsumer{ackErr: errors.New("ack refused")}
 	prop := traffic.NewDefaultPropagator(traffic.DefaultBinding())
 	c := &Consumer{
 		prop:    prop,
+		inb:     inb,
 		handler: messaging.Recover(messaging.HandlerFunc(func(_ context.Context, _ string, m *messaging.Message) error { return nil })),
 	}
 

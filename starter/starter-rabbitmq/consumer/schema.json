@@ -19,7 +19,8 @@
       },
       "heartbeat": {
         "default": "10s",
-        "description": "Heartbeat is the interval for connection heartbeats, 0 uses the URL/server default, e.g., \"10s\".",
+        "description": "Heartbeat is the interval for connection heartbeats. Default is 10s; 0 falls back to the SDK's 10s DialConfig default (not the server's interval). A negative value is rejected at bind time.",
+        "minimum": 0,
         "type": "string"
       },
       "ping": {
@@ -42,7 +43,7 @@
           },
           "enabled": {
             "default": false,
-            "description": "Enabled turns TLS on. It defaults to false so a starter never negotiates TLS unless the operator asks for it.",
+            "description": "Enabled turns TLS on. It defaults to false so a starter never negotiates TLS unless the operator asks for it. A starter that selects TLS another way — e.g. from the broker URL or endpoint URI scheme — may ignore this key or use it only to decide whether the custom TLS fields below load.",
             "type": "boolean"
           },
           "insecure-skip-verify": {
@@ -71,7 +72,7 @@
         "type": "array"
       },
       "url": {
-        "description": "URL is the AMQP connection URL, e.g., \"amqp://guest:guest@127.0.0.1:5672/\". Use the \"amqps://\" scheme (or set TLS.Enabled) to negotiate TLS.",
+        "description": "URL is the AMQP connection URL, e.g., \"amqp://guest:guest@127.0.0.1:5672/\". The URL scheme selects the transport: \"amqps://\" negotiates TLS, \"amqp://\" is plaintext.",
         "minLength": 1,
         "type": "string"
       },
@@ -82,9 +83,9 @@
       }
     },
     "required": [
-      "backend",
       "url",
-      "topics"
+      "topics",
+      "backend"
     ],
     "type": "object"
   },

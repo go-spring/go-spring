@@ -24,20 +24,21 @@ package StarterBigCache
 
 import (
 	"context"
+	"sync"
 
 	"github.com/allegro/bigcache/v3"
 	"go-spring.org/stdlib/errutil"
 )
 
 // Cache wraps a *bigcache.BigCache so Get/Set/Delete carry their semantic
-// identity and emit the operation's metrics (see [ObsCache] — the observability
-// lives in the chain, not in this struct). bigcache is an in-process heap cache
+// identity and emit the operation's span, metrics and access log (see [ObsCache]
+// — the observability lives in the chain, not in this struct). bigcache is an in-process heap cache
 // with no network, so the durations are sub-microsecond - the value is per-key
 // access visibility and a uniform signal vocabulary with the other client
 // starters.
 //
 // No executor sits under these calls: nothing here reaches out, so there is no
-// protection to apply and no access log worth writing. See [NewCache].
+// protection to apply. See [NewCache].
 //
 // Its exported surface is the three command methods and the delegated
 // management methods; the chain behind them is private and reorganized with
@@ -65,6 +66,9 @@ type Cache struct {
 	// delegations. It is NOT exported — running commands through it would
 	// bypass the observation layer.
 	client *bigcache.BigCache
+
+	closeOnce sync.Once
+	closeErr  error
 }
 
 // InnerCache is the three-operation seam the cache's internals are hollowed
@@ -149,7 +153,8 @@ func NewObsCache(next InnerCache, raw *bigcache.BigCache, instanceName string) (
 }
 
 // NewObsCacheWith is the injection point for a custom [Observer]. A nil observer
-// disables observation for this cache.
+// disables the Observer metrics (operation events and stats gauges); spans and
+// access logs still run.
 func NewObsCacheWith(next InnerCache, raw *bigcache.BigCache, instanceName string, obs Observer) (*ObsCache, error) {
 	if err := errutil.RequireField("bigcache", "instance-name", instanceName); err != nil {
 		return nil, err
@@ -239,9 +244,15 @@ func (c *Cache) Delete(ctx context.Context, key string) error { return c.chain.D
 
 // Close tears the cache down through its chain — the head's Release(): the
 // observability layer forwards and the raw cache closes at the tail. It is also
-// the gs destroy method, registered on the bean. bigcache's close is not
-// idempotent (it closes a channel), so calling it twice panics.
-func (c *Cache) Close() error { return c.chain.Release() }
+// the gs destroy method, registered on the bean, and is idempotent: the raw
+// cache's close is not, so repeated calls return the first result without
+// releasing the chain again.
+func (c *Cache) Close() error {
+	c.closeOnce.Do(func() {
+		c.closeErr = c.chain.Release()
+	})
+	return c.closeErr
+}
 
 // The methods below delegate to the raw cache. They exist because the raw cache
 // is an unexported field, so nothing is promoted: every method the raw

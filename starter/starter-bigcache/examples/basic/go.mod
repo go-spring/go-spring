@@ -9,6 +9,7 @@ require (
 	go-spring.org/spring v1.3.4
 	go-spring.org/starter-actuator v0.0.0
 	go-spring.org/starter-bigcache v0.0.0-00010101000000-000000000000
+	go-spring.org/starter-http v0.0.0
 	go-spring.org/starter-otel v0.0.0
 	go-spring.org/stdlib v0.1.7
 )
@@ -78,3 +79,5 @@ replace (
 	go-spring.org/starter-otel => ../../../starter-otel
 	go-spring.org/stdlib => ../../../../stdlib
 )
+
+replace go-spring.org/starter-http => ../../../starter-http

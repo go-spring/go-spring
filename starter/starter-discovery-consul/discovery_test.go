@@ -266,14 +266,6 @@ func TestServiceEntriesToEndpoints(t *testing.T) {
 // compile-time contract: the adapter satisfies the discovery interface.
 var _ discovery.Discovery = (*consulDiscovery)(nil)
 
-// TestConsulDiscoveryNoClientPanics guards the zero-value degenerate case: the
-// adapter is only constructible via newConsulDiscovery, which always sets the
-// client; nothing in the type relies on lazy initialization.
-func TestConsulDiscoveryNoClientPanics(t *testing.T) {
-	d := &consulDiscovery{}
-	_ = d.entry("x")
-}
-
 // newTestRegObserver is the write-side counterpart: registration owns its own
 // observer so the two planes stay independent in tests too.
 func newTestRegObserver() registration.Observer {

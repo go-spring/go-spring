@@ -1,7 +1,7 @@
 # starter-config-k8s 使用说明 — 参考手册
 
 详细使用参考。概览见 [README_CN.md](README_CN.md)。本文每一条行为声明均对照源码核验
-（本目录 `starter.go`、`provider.go`、`informer.go`、`provider_test.go`；核心文法
+（本目录 `starter.go`、`watch.go`、`starter_test.go`；核心文法
 `spring/conf/provider/provider.go:59-104`；刷新链 `spring/gs/internal/gs_conf/conf.go` 与
 `spring/gs/internal/gs_app/app.go`）与可运行的 [examples/basic/](examples/basic/)。ConfigMap/Secret
 自身的语义见 [Kubernetes 官方文档](https://kubernetes.io/zh-cn/docs/concepts/configuration/configmap/)——
@@ -71,7 +71,7 @@ spring.app.name=config-k8s-demo
 
 # 通过 "k8s" provider 直接从 Kubernetes ConfigMap 导入配置。
 # 文法：[optional:]k8s:<kind>/<name>[?namespace=..&key=..&format=..&kubeconfig=..]
-#   optional:  无集群可达时以默认值启动（本地开发）
+#   optional:  对象不存在时以默认值启动
 #   kind/name: configmap/app-config
 #   namespace: default（query 参数；ServiceAccount 有权读的任意命名空间）
 #   key:       只读 ConfigMap 的 "application.yaml" 这一个 data 条目
@@ -99,8 +99,8 @@ data:
 **验证**：
 
 ```bash
-# 0) 完全没有集群——以默认值启动并干净退出（optional: 语义）
-go run .                                    # demo.message = none
+# 0) 直接运行：示例内置 mock API（conf/kubeconfig）提供该 ConfigMap 并干净退出
+go run .                                    # 读取 ConfigMap，连接池自检通过
 
 # 1) 连真实集群、集群外运行：加 &kubeconfig=$HOME/.kube/config
 #    （并去掉 optional: 使对象缺失变成致命错误）
@@ -158,7 +158,7 @@ provider 都跑在生命周期第 2 步、先于 starter 的原因。app 启动�
 
 ### 2.2 watch/refresh 路径逐层走读
 
-1. `ensureWatch` 按 `kind/namespace/name` 去重（`watch.go`）——同一对象被多次
+1. `ensureWatch` 按 `kubeconfig/kind/namespace/name` 去重（`watch.go`）——同一对象被多次
    import 不会堆叠 informer。
 2. 创建命名空间限定、`metadata.name=` field selector 圈定单对象的
    SharedInformerFactory，resync 周期为 0（纯事件驱动；`watch.go`），按 kind
@@ -194,13 +194,13 @@ provider 都跑在生命周期第 2 步、先于 starter 的原因。app 启动�
 
 | 参数 | 类型 | 默认值 | 行为 / 联动 | 配错后果 |
 |-------|------|---------|-------------|----------|
-| `optional:` 前缀 | 标志 | 关 | 加上后，client 构建失败与对象 NotFound 都只记 Warn 并跳过 → 以默认值启动（starter.go、150-153）。 | ——（这正是它的用途）；对象名写错会被掩盖，直到去掉前缀。 |
+| `optional:` 前缀 | 标志 | 关 | 加上后，只有对象 NotFound 只记 Warn 并跳过 → 以默认值启动（starter.go）；client 构建失败、RBAC Forbidden、API server 不可达等拉取失败一律启动报错。 | ——（这正是它的用途）；对象名写错会被掩盖，直到去掉前缀。 |
 | `kind` | string | — **必填** | path 中第一个 `/` 之前的段，转小写。仅支持 `configmap` 与 `secret`（starter.go、106-110）。Secret 的 Data 已由 API 层 base64 解码（starter.go）。 | `deployment/x` → 启动报错 "unsupported k8s config kind"；缺 `/` 或 name 为空 → "must be `<kind>/<name>`"。 |
 | `name` | string | — **必填** | 对象名；同时是 informer 的 field selector（starter.go）。 | 无 `optional:` 时不存在 → 启动报错 "get configmap/secret … not found"。 |
-| `namespace` | query | `default` | 同时作用于 Get 与 informer 的命名空间范围（starter.go、starter.go）。跨命名空间读取需要那里的 RBAC。 | Forbidden → 启动报错（`optional:` 下则静默跳过）。 |
+| `namespace` | query | `default` | 同时作用于 Get 与 informer 的命名空间范围（starter.go、starter.go）。跨命名空间读取需要那里的 RBAC。 | Forbidden → 启动报错（`optional:` 不豁免）。 |
 | `key` | query | 全部条目 | 只选对象的一个 data 条目（starter.go）。⚠ `key=` 模式下，扩展名未知的条目是硬错误、要求 `format=`（starter.go）；而同一条目在全条目模式下会被静默*跳过*——见 §6。 | 对含裸 `README` 的 ConfigMap 用 `?key=README` → 启动报错 "entry … has no known format; set format="。 |
 | `format` | query | 按扩展名 | 为所有读到的条目强制指定解析器（starter.go、111-115）。取值必须是 `reader.Has` 认识的格式——parse 阶段即校验。 | 未知取值 → 连集群都还没碰就启动报错 "unsupported k8s config format"。 |
-| `kubeconfig` | query | 集群内 | 集群外运行时的 kubeconfig 文件路径（starter.go）。空 → `rest.InClusterConfig()`（starter.go）。 | 集群外且未给参数 → 启动报错 "load in-cluster config failed (set kubeconfig when running outside a cluster)"——`optional:` 下为 Warn+跳过。 |
+| `kubeconfig` | query | 集群内 | 集群外运行时的 kubeconfig 文件路径（starter.go）。空 → `rest.InClusterConfig()`（starter.go）。 | 集群外且未给参数 → 启动报错 "load in-cluster config failed (set kubeconfig when running outside a cluster)"，`optional:` 不豁免。 |
 
 对 ConfigMap，`data` 与 `binaryData` 会先合并为一个 `name -> bytes` map 再解析
 （`starter.go`）——条目无论放在哪个字段都一视同仁，`key=`/`format=`
@@ -217,8 +217,8 @@ provider 都跑在生命周期第 2 步、先于 starter 的原因。app 启动�
 
 ## 4. 验证与故障演练
 
-自动冒烟（`examples/basic/check.sh`）分两段：fake clientset 单测 + 集群外干净退出启动
-（`optional:` 路径）。下面的演练是集群内对应物，与 examples/basic/ 部署同构。
+自动冒烟（`examples/basic/check.sh`）分两段：fake clientset 单测 + 示例内置 mock API
+（`conf/kubeconfig`）上的启动与连接池自检。下面的演练是集群内对应物，与 examples/basic/ 部署同构。
 
 ### 4.1 冷加载
 
@@ -263,13 +263,13 @@ spring.config.import=k8s:configmap/app-config?...        # 必填：对象缺失
 spring.config.import=optional:k8s:configmap/app-config?... # 对象缺失 = Warn + 默认值
 ```
 
-`optional:` 覆盖两类不同失败（starter.go 与 150-153）：集群/client 不可构建、
-对象 NotFound。其余——RBAC Forbidden、内容畸形、`format=` 非法——依然致命。
+`optional:` 只豁免对象 NotFound。其余——client/集群不可构建、RBAC Forbidden、API server
+不可达、内容畸形、`format=` 非法——一律致命。
 
 ### 4.5 启动时 API server 不可达
 
-必填模式：`go run .` 带 client 构建或 Get 错误链失败。optional 模式：Warn
-`optional config build client failed (skipped)`，加载默认值。启动后 API server 失联：
+必填与 optional 模式都失败：`go run .` 带 client 构建或 Get 错误链中止启动（`optional:`
+不豁免拉取失败）。启动后 API server 失联：
 informer 内部重试（client-go reflector 退避）；刷新停滞直到恢复；已加载快照继续服务。
 
 ### 4.6 key 过滤与 format 演练
@@ -293,7 +293,7 @@ cd starter/starter-config-k8s && go test -gcflags="all=-N -l" ./...
 
 | 症状 | 可能原因 | 处置 |
 |------|----------|------|
-| 启动报错 `load in-cluster config failed (set kubeconfig when running outside a cluster)` | 本地运行且未给 `kubeconfig=` 参数 | 加 `?kubeconfig=$HOME/.kube/config`，或 `optional:` 跳过 |
+| 启动报错 `load in-cluster config failed (set kubeconfig when running outside a cluster)` | 本地运行且未给 `kubeconfig=` 参数 | 加 `?kubeconfig=$HOME/.kube/config`（本地直接运行示例时默认用内置 mock 的 `conf/kubeconfig`） |
 | 启动报错 `get configmap … not found` | `name`/`namespace` 写错，或对象未 apply | 改 source 字符串或 apply ConfigMap；用 `optional:` 容忍 |
 | 启动报错 `forbidden: User … cannot get/list/watch configmaps` | RBAC 缺失/过窄 | apply examples/basic/deploy/rbac.yaml；informer 需要 get+list+watch，且在目标命名空间 |
 | 配置能加载但从不热刷新 | informer best-effort 失败（cache 同步）或缺少 watch 权限而 get 正常 | 检查 RBAC 的 `watch`；重启以重试 watch 建立；看 tag `_app_config_k8s` 下的 Warn/Error |

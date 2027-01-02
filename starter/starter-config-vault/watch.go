@@ -232,11 +232,6 @@ func watchLoop(ctx context.Context, cli vaultClient, cs configSource,
 // secret must still fingerprint distinctly from any present one, which the
 // "null" encoding guarantees.
 func fingerprint(data map[string]any) string {
-	b, err := json.Marshal(data)
-	if err != nil {
-		// Unreachable for JSON-decoded secret data, but keep the digest
-		// fixed-length so a truncating caller stays safe.
-		b = []byte("fingerprint error")
-	}
+	b, _ := json.Marshal(data)
 	return fmt.Sprintf("%x", sha256.Sum256(b))
 }

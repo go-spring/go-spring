@@ -169,9 +169,10 @@ ones.
 
 ## 3. Per-key behavior reference
 
-There are **no property keys** in this starter — the only `value:` tags in the module tree belong to
-the examples/basic/'s demo bean (`${demo.message:=none}`, a top-level absolute reference to a key *inside
-the imported KV entry*, not a starter key). The full surface is the import string:
+The only bound property block is the optional `spring.config.consul.*` settings block (the shared
+`Settings`: address, `tls.*`, `namespace`, ...); everything else is
+the import string (`${demo.message:=none}` in examples/basic/ belongs to the example bean — a
+top-level absolute reference to a key *inside the imported KV entry*, not a starter key):
 
 Grammar (core split at `provider.go:84-92`, consul part at `parseSource` in `starter.go`):
 
@@ -180,16 +181,16 @@ Grammar (core split at `provider.go:84-92`, consul part at `parseSource` in `sta
 ```
 
 When the loaded configuration has the fixed `spring.config.consul.*` block, the path is the KV
-path alone and the shared `Settings` block (address, `tls.*`, `namespace`, `ping`/`ping-timeout`,
-...) binds flat from that prefix; explicit query values still override the bound field.
+path alone and the shared `Settings` block (address, `tls.*`, `namespace`, ...) binds flat from
+that prefix; explicit query values still override the bound field.
 
 | Part | Type | Default | Behavior / interactions | Misconfiguration consequence |
 |------|------|---------|-------------------------|------------------------------|
-| `optional:` prefix | flag | absent | Core-layer semantics (`provider.go:85-88`): with it, a failed Get / missing key / empty value at **cold load** is skipped with a Warn log (`Load`'s optional-skip branches). ⚠ Does **not** cover parse errors, client-creation errors, or the watch-time refresh path. | Without it, a missing key or unreachable agent aborts startup (`consul kv <path> not found`). |
+| `optional:` prefix | flag | absent | Core-layer semantics (`provider.go:85-88`): at **cold load**, a missing key / empty value is skipped with a Warn log; a fetch failure (agent unreachable, ACL failure, server error) fails startup whether or not `optional:` is set. ⚠ Does **not** cover parse errors, client-creation errors, or the watch-time refresh path. | Without it, a missing key aborts startup (`consul kv <path> not found`). |
 | `host:port` | string | — | Consul agent address (HTTP API). **Required** — empty host fails parse (the host check in `parseSource`). | Startup error `missing consul server address in %q`. |
 | `<kv-path>` | string | — | Exactly **one** KV entry per import (`cli.Get`, not a prefix list). Leading `/` trimmed. Required (the kv-path check in `parseSource`). | Startup error `missing kv path in %q`. No way to read a key directory. |
 | `format` | string | extension of kv-path, else `properties` | Content parser selector (`reader.Read`, called by `Load`): `properties`/`yaml`/`toml`/`json`. Inferred from the path's extension — a key named `app` containing YAML parses as properties unless `?format=yaml` is set. | Parse error at load: `parse consul kv %s as %s failed` — fails even when `optional:` (parse errors are not optional-skipped, the parse-error branch of `Load`). |
-| `scheme` | string | `http` | Passed to `api.Config.Scheme` (set in `parseSource`). Part of the client cache key. | `https` against a plain-HTTP port → every Get errors; non-optional startup failure, optional → skipped silently. |
+| `scheme` | string | `http` | Passed to `api.Config.Scheme` (set in `parseSource`). Part of the client cache key. | `https` against a plain-HTTP port → every Get errors → startup failure (`optional:` does not waive it). |
 | `token` | string | empty (anonymous) | Consul ACL token, sent with every request. ⚠ Inline in the import string it lands in config files/logs — no env-var or tokenFile fallback. | Wrong/insufficient token → 403 on Get; surfaces as `get consul kv %s failed`. |
 | `datacenter` | string | agent default | `QueryOptions.Datacenter` override for cold load and watch (cold-load `Get` and the watch `QueryOptions`). Part of the client cache key. | Unknown dc → error path same as above. |
 
@@ -234,7 +235,7 @@ consul kv put app-json '{not-json'    # with import .../app-json?format=json
 go run .                              # startup fails: parse consul kv app-json as json failed
 ```
 
-Note `optional:` does **not** rescue this — only fetch-failure/missing/empty are optional-skipped
+Note `optional:` does **not** rescue this — only a missing or empty key is optional-skipped;
 (the optional-skip branches vs the parse-error branch of `Load`; `TestLoadParseErrorPropagates`).
 
 ### 4.4 Optional vs required
@@ -245,15 +246,15 @@ go run .   # optional: starts, logs "optional config kv gs-config-demo not found
            # non-optional: aborts with "consul kv gs-config-demo not found"
 ```
 
-Required-vs-optional is also observable for an unreachable agent: stop docker (`compose stop`) and
-compare `optional:consul:...` (skips with Warn) against `consul:...` (fails `get consul kv ...
-failed`).
+An unreachable agent behaves the same either way: stop docker (`compose stop`) and
+`optional:consul:...` fails with `get consul kv ... failed` just like `consul:...`
+(`optional:` waives only a missing/empty key, not a fetch failure).
 
 ### 4.5 Consul down at steady state
 
 With the app running and the KV published, `docker compose stop`: the watcher's blocking query
 errors, retries every 2 s (in `watchLoop`), and the app keeps serving the last snapshot —
-config goes stale but nothing crashes; the first failure logs one WARN and subsequent retries only Debug.
+config goes stale but nothing crashes; the first failure logs one WARN, a sustained failure re-warns about every 5 minutes, and recovery logs one Info (no Debug).
 Restart Consul and the next KV change resumes hot-reload automatically (index regression resets the
 baseline, the index-regression reset in `watchLoop`).
 
@@ -273,7 +274,7 @@ success, `conf.go:130`). The app keeps the last-known values; the WARNs are the 
 | Startup fails `consul kv <path> not found` | key absent, import not `optional:` | `consul kv put` the key or prefix `optional:` (decide whether absent-config is really OK). |
 | Startup fails `get consul kv <path> failed` | agent unreachable, wrong scheme, bad ACL token, unknown datacenter | `curl http://<host>:8500/v1/status/leader`; check `scheme=`/`token=`/`datacenter=` params. |
 | Startup fails `parse consul kv %s as %s failed` | content doesn't match format (often format inferred as `properties` from an extension-less key) | add `?format=yaml|json|toml`, or name the key with the right extension. |
-| App runs but no config from Consul, only a Warn | `optional:` skipped a missing/failed load | check the Warn line for which of the three skip reasons; publish the key / fix connectivity. |
+| App runs but no config from Consul, only a Warn | `optional:` skipped a missing/empty key | check the Warn line for which of the two skip reasons; publish the key. |
 | Value changes in Consul but app doesn't update | bound field is not `gs.Dync[T]` (plain field frozen at boot), or watch goroutine never started | use `gs.Dync`; confirm the import actually ran (look for the `loaded consul config` Info log). |
 | Hot-reload worked once, then stops | Consul restarted and index regressed, or the KV was deleted (refresh fails silently, stale snapshot) | re-publish the key; check §4.5/§4.6 semantics. |
 | 403 / permission denied on Get | ACL token missing or lacks `key:read` on the path | pass `?token=...` with a policy granting read; see [Consul ACL docs](https://developer.hashicorp.com/consul/docs/security/acl). |
@@ -298,9 +299,7 @@ Design suspects (for the audit ledger):
   like vault's → candidate out-of-band credential path.
 - One KV entry per import only; no prefix/list read (directory of keys) — apps modeled that way need
   one import per key.
-- Watch errors retry every 2 s: one WARN on the first failure, Debug afterwards, one Info on
-  recovery — but no staleness signal (metric/health), so "config is stale" stays unobservable
-  beyond the logs.
+- Watch errors retry every 2 s: one WARN on the first failure, one WARN every ~5 min while it lasts, one Info on recovery (no Debug) — but no staleness signal (metric/health), so "config is stale" stays unobservable beyond the logs.
 - A deleted non-optional key still degrades to a stale snapshot (§4.6), but since the WARN
   addition that degradation is visible in the logs. The watchers themselves are stopped by
   `Close` at shutdown, which also drops the cached clients.

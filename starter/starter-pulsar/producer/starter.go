@@ -27,7 +27,7 @@
 //
 // [PublisherConfig] embeds [common.ConnConfig] and adds driver (falling back
 // to spring.pulsar.producer.default-driver) and the top-level
-// [resilience.TimeoutRetry] keys. A [Publisher] owns its pulsar.Client and the
+// [resilience.TimeoutRetryBase] keys (timeout, retry.*). A [Publisher] owns its pulsar.Client and the
 // outbound executor; Pulsar binds a producer to one topic, so it creates one
 // lazily per topic and caches it, and Close releases them all. The [Driver]
 // bean named by ${driver} creates the client; the shared connection, message

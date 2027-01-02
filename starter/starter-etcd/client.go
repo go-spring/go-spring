@@ -26,10 +26,10 @@
 // capability starter still owns its client and closes it; nothing is shared at
 // runtime, only the adapter code is.
 //
-// Do not add capability policy here: lease TTLs, key prefixes and document
-// keys belong to the capability that means them. The shared ping/health
-// switches live in [Settings], consumed by each capability constructor rather
-// than by [New] / [Probe].
+// Do not add capability policy here: lease TTLs, key prefixes, document keys
+// and the ping/health switches belong to the capability that means them.
+// [Probe] is the shared check those capability constructors call when their
+// own ping switch is on.
 package StarterEtcd
 
 import (

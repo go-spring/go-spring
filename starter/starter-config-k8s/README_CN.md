@@ -54,8 +54,8 @@ spring.config.import=k8s:configmap/app-config?namespace=default&key=application.
 | `kubeconfig` | （空） | kubeconfig 路径；留空使用集群内认证。 |
 
 - `secret/<name>` 改为读取 Secret（其 `data` 已完成 base64 解码）。
-- 加 `optional:`（`optional:k8s:configmap/...`）可在对象或集群缺失时仍正常启动——跳过读取，
-  绑定字段回退到默认值。
+- 加 `optional:`（`optional:k8s:configmap/...`）可在 ConfigMap/Secret 对象不存在时仍正常启动
+  ——跳过读取，绑定字段回退到默认值；API server 不可达、RBAC 不足等拉取失败仍启动失败。
 - 集群外运行时追加 `&kubeconfig=/home/me/.kube/config`。
 
 每条 `data` 按其 key 的扩展名解析为配置文档（`application.yaml` → YAML）并展平为属性，与

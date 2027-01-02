@@ -42,6 +42,7 @@ import (
 
 	"github.com/spf13/cobra"
 	"go-spring.org/stdlib/errutil"
+	"go-spring.org/stdlib/goutil"
 )
 
 // ToolVersion is the version reported by `gs-console --version`.
@@ -114,13 +115,13 @@ func runServer(parent context.Context, addr string, explicitAddr, noOpen bool, v
 	ctx, stop := signal.NotifyContext(parent, os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	go func() {
+	goutil.Go(ctx, func(ctx context.Context) {
 		<-ctx.Done()
 		log.Printf("[INFO] gs-console shutting down")
 		shutdownCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 		defer cancel()
 		_ = srv.Shutdown(shutdownCtx)
-	}()
+	}, goutil.InheritCancel)
 
 	if !noOpen {
 		openBrowser(url)

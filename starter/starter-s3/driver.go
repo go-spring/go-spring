@@ -86,7 +86,15 @@ type DefaultDriver struct{}
 // declaration+resilience stack in, with the indirection keeping it installable
 // after minio.New has already captured the transport.
 func (DefaultDriver) CreateClient(ctx context.Context, name string, config Config, runtime *outbound.Runtime) (*Client, error) {
-	dyn := NewDynamicTransport(NewTransport(config.Pool))
+	pool := NewTransport(config.Pool)
+	tlsCfg, err := config.TLS.BuildClient()
+	if err != nil {
+		return nil, errutil.Explain(err, "s3: tls")
+	}
+	if tlsCfg != nil {
+		pool.TLSClientConfig = tlsCfg
+	}
+	dyn := NewDynamicTransport(pool)
 	cl, err := newMinioClient(config, dyn)
 	if err != nil {
 		return nil, errutil.Explain(err, "s3: create client failed for %s", config.Endpoint)

@@ -10,7 +10,7 @@ WebSocket connector are [TDengine's own documentation](https://docs.taosdata.com
 go-spring's increment.
 
 **Activation**: any `spring.tdengine` key (the module is `OnProperty("spring.tdengine")`, a
-prefix check [starter.go:40]). The prefix names the implementation, so `conf.BindEach`
+prefix check [starter.go:75]). The prefix names the implementation, so `conf.BindEach`
 binds every `spring.tdengine.<name>` entry directly — no `backend` discriminator. Each
 entry creates one `*StarterTDengine.Client` bean named `<name>`, plus a health indicator
 named `tdengine:<name>`.
@@ -151,45 +151,48 @@ combo from the client family.
 ```
 import starter-tdengine
   └─ gs.Module(OnProperty("spring.tdengine")) fires when any spring.tdengine key exists
-        └─ conf.BindEach(p, "${spring.tdengine}", ...)
-              → one Config per <name> entry
-              ├─ Provide(newClient, IndexArg(1, ValueArg(c)),
-              │         IndexArg(2, TagArg(c.Driver))).Name(<name>)
-              │       .Destroy((*Client).Close).Caller(1)
-              └─ Provide health.Indicator named "tdengine:<name>", exported as
-                  health.Indicator (registered unless the instance sets health=false)
+        └─ conf.BindEach(p, "${spring.tdengine}", ...) → one Config per <name> entry
+              ├─ Provide(newClient, ContextArg(), ValueArg(name), ValueArg(c),
+              │         TagArg(c.Driver)).Name(<name>).Destroy((*Client).Close)
+              └─ if health=true: Provide health.Indicator named "tdengine:<name>"
+                     (injects the *Client by name; Probe calls HealthCheck)
 
 gs.Run()
-  ├─ ctor newClient [starter.go]: the injected Driver bean — required, never nil; the
+  ├─ ctor newClient [starter.go:120]: the injected Driver bean — required, never nil; the
   │     bundled DefaultDriver is registered unconditionally and the entry selects
-  │     its Driver by name: spring.tdengine.<name>.driver = <bean-name> (empty =
-  │     the single Driver bean in the container, fine only while the bundled
-  │     DefaultDriver is the only one; an application Driver must be named and
-  │     selected explicitly, else boot fails as ambiguous; naming a missing bean
-  │     fails startup)
-  │     → d.CreateClient(ctx, name, c, center): the ctor hands the driver the injected
-  │       *outbound.Runtime (variable center); the *resilience.Manager / *clientfault.Manager
-  │       it needs are read from the center (via center.ResilienceClient() / center.FaultClient()) →
-  │       ParseDSN → taosws.NewConnector → NewClient
-  │     → NewClient [client.go]: builds the slot, wraps the connector
+  │     its Driver by name: spring.tdengine.<name>.driver = <bean-name> (empty inherits
+  │     spring.tdengine.default-driver; when that is empty too, the single Driver bean
+  │     in the container — fine only while the bundled DefaultDriver is the only one;
+  │     an application Driver must be named and selected explicitly, else boot fails as
+  │     ambiguous; naming a missing bean fails startup)
+  │     → d.CreateClient(ctx, name, c, runtime) [driver.go:88]: the ctor hands the
+  │       driver the injected *outbound.Runtime; DefaultDriver parses the DSN
+  │       (taosws.ParseDSN), applies the tls block to endpoint schemes / skipVerify
+  │       (applyTLS), builds the taosWS connector (taosws.NewConnector) and calls
+  │       NewClient
+  │     → NewClient [client.go:106]: builds the shared slot, wraps the connector
   │       (guardedConnector), opens the *sql.DB pool, translates the pool block
-  │       onto it, registers the pool's stats snapshot with the runtime's pool
-  │       observer — identity + guard installed in one act, no Init hook
-  │     → NewClient computes serviceLabel ("tdengine:<dsn addr>") and
-  │       exec = center.ExecutorFor("tdengine", serviceLabel), then installs it on the
-  │       slot — the client is complete when it is returned. The resilience manager
-  │       is required — the container always supplies it; there is no
-  │       unmanaged/observe-only fallback
-  │     → ping=true only: fail-fast probe HealthCheck(ctx, cl) — a PingContext bounded
-  │       by 10s, run AFTER assembly; on error the half-built client is Destroyed and
-  │       the boot fails
-  ├─ readiness: indicator runs HealthCheck (a db.PingContext) per instance
-  └─ SIGTERM → PreStop (pool observer): unregister pool metrics; Close: exec.Close → db.Close
+  │       onto it (SetMaxOpenConns/SetMaxIdleConns/SetConnMaxLifetime), registers the
+  │       pool's stats snapshot with runtime.PoolObserver — identity + guard installed
+  │       in one act, no Init hook
+  │     → NewClient computes service = label.ServiceLabel("tdengine", dsnAddr)
+  │       ("tdengine:<dsn addr>") and exec = runtime.ExecutorFor("tdengine", service,
+  │       nil, c.TimeoutRetry), then installs it on the slot — the client is complete
+  │       when it is returned. The resilience manager is required — the container
+  │       always supplies it; there is no unmanaged/observe-only fallback
+  │     → ping=true only: fail-fast probe HealthCheck(ctx, cl), run AFTER assembly; the
+  │       starter bounds it on its own wall clock by ping-timeout (background
+  │       db.PingContext returns at the deadline regardless of taosWS's ignored context;
+  │       the driver call underneath still runs to its socket timeout); on error the
+  │       half-built client is Closed and the boot fails
+  ├─ readiness: indicator runs HealthCheck (the starter's wall-clock bounded ping) per instance
+  └─ SIGTERM → PreStop (pool observer): unregister pool metrics; Close: chain Release → db.Close
 ```
 
-A wrong DSN, wrong credentials, or a server older than the driver's minimum fails the boot —
-the process never reaches "serving" with a dead TDengine (version floor: driver-go v3.8.2
-needs server ≥ 3.3.6.0 on the WebSocket path; see the README's design notes).
+A malformed DSN fails the boot during DSN parsing. Wrong credentials, an unreachable server, or
+a server older than the driver's minimum fails the boot only when `ping=true`; with the default
+`ping=false` they surface on first use (version floor: driver-go v3.8.2 needs server ≥ 3.3.6.0
+on the WebSocket path; see the README's design notes).
 
 **Assembly extension point**: client assembly is owned by a `Driver` (interface,
 `driver.go`). The bundled `DefaultDriver` is registered **unconditionally**
@@ -208,46 +211,51 @@ The module registers its implementation; the config selects which one is used.
 ### 2.2 The statement seam — exact order and why
 
 `database/sql` offers no interceptor chain, so the guard lives at the `driver.Conn` level:
-DefaultDriver wraps the taosWS connector in `guardedConnector`, and every pooled connection
-is a `guardedConn` [driver.go:96-124]. This is the database/sql analog of the gorm callback
-chain and the HTTP RoundTripper adapters — and it means protection is **per-statement and
-transparent**: no opt-in at call sites, ORMs layered on the pool are covered too
-[driver.go:115-124; see the README's design notes].
+DefaultDriver hands the taosWS connector to `NewClient`, which wraps it in
+`guardedConnector`, and every pooled connection is a `guardedConn` [driver.go:195-348]. This
+is the database/sql analog of the gorm callback chain and the HTTP RoundTripper adapters —
+and it means protection is **per-statement and transparent**: no opt-in at call sites, ORMs
+layered on the pool are covered too [see the README's design notes].
 
 One statement, e.g. `QueryContext("SELECT COUNT(*) ...")`:
 
 ```
 *sql.DB pool
-  └─ guardedConn.QueryContext [driver.go]
-        ├─ declare: chain.WithOperation(ctx, operation("query", sql)) — the
-        │    statement's identity goes on ctx BEFORE the executor runs, because the
-        │    executor reads it at Execute entry: a declaration made inside it (per
-        │    attempt) would be read by nobody [driver.go].
-        ├─ run: resilience.Run(ctx, exec, chain.Call{}, call)
-        │    (OUTER: rate limit / breaker / fault decide BEFORE the statement runs; a
-        │     rejection never reaches the connection — unit-tested [tdengine_test.go:62-76].
-        │     The resilience manager is required — the container always supplies it, so
-        │     the declaration always reaches the governed emitter.)
-        │    └─ the resilience executor EMITS (the starter emits nothing itself): one
-        │         call span ("query"), the call-level db.client.operation.duration and
-        │         one db.client.attempt.duration per downstream attempt, the
-        │         resilience.client.calls counter, and one access log — retries included.
+  └─ guardedConn.QueryContext [driver.go:253]
+        ├─ build the operation: operation(ctx, prop, "query", sql) — the statement's
+        │    semantic identity (db.system/db.operation, SQL as detail, access-log tag)
+        ├─ run through the client's chain: slot.chain.Run(ctx, op, call); the default
+        │    chain is GuardCall → RawCall [client.go:109, driver.go:176]
+        │    ├─ GuardCall names the service on op and runs chain.Run(ctx, exec, op, fn)
+        │    │    (OUTER: rate limit / breaker / fault decide BEFORE the statement runs;
+        │    │     a rejection never reaches the connection — unit-tested
+        │    │     [tdengine_test.go:148-176].
+        │    │     The resilience manager is required — the container always supplies it,
+        │    │     so the declaration always reaches the governed emitter.)
+        │    │    └─ the resilience executor EMITS (the starter emits nothing itself): one
+        │    │         call span ("query"), the call-level db.client.operation.duration
+        │    │         and one db.client.attempt.duration per downstream attempt, the
+        │    │         resilience.client.calls counter, and one access log — retries
+        │    │         included.
+        │    └─ RawCall runs the call with the per-round context
         └─ taosWS conn → websocket → taosAdapter
 ```
 
-Contrast with starter-redigo, where the declaration rides an interceptor above the
-breaker: here the declaration is made at the call seam and the executor is outermost, so
-the emitter sees the whole call. driver-go ships no instrumentation of its own, so this
-starter only declares the statement's identity (see driver.go); the resilience layer is
-the single emitter of all three signals (span + metrics + log).
+The operation is built where the statement text is known and passed explicitly as the
+`chain.Operation` argument to `chain.Run`, which reads it at Execute entry. driver-go
+ships no instrumentation of its own, so this starter only declares the statement's
+identity (see driver.go); the resilience layer is the single emitter of all three signals
+(span + metrics + log).
 
 The prepared-statement path is guarded too: `PrepareContext` is a round of its own
 (declared `prepare` — the driver initializes a server-side statement handle and sends it
 the SQL), and the statement it returns is a `guardedStmt` whose every `Exec`/`Query` runs
-through the chain, declared on the SQL it was prepared with. One limit: `driver.Stmt`
-carries no context, so a timeout on that round does not reach the wire — the driver's own
-`readTimeout` bounds the exchange; limiter, breaker, fault layer and every signal still
-apply.
+through the chain, declared on the SQL it was prepared with. One limit: taosWS's `Stmt`
+implements only the context-less `Exec`/`Query` pair (not
+`driver.StmtExecContext`/`driver.StmtQueryContext`), so `database/sql` falls back to those
+and the caller's context never reaches the driver; a timeout on that round cannot reach
+the wire — the driver's own `readTimeout` bounds the exchange. Limiter, breaker, fault
+layer and every signal still apply.
 
 **Blame rule**: an error carrying a server code (`*taoserrors.TaosError` whose code is
 neither the driver's UNKNOWN nor invalid-connection) is marked `chain.AnswerError` before
@@ -257,16 +265,28 @@ server-side reply error. No retry class is declared (the driver publishes no cod
 
 What is NOT covered by the guard:
 
-- The dial (`guardedConnector.Connect`): it sits outside every statement's round, and
-  taosWS ignores the context it is handed — so `connect-timeout` does not bound it. It is
+- The dial (`guardedConnector.Connect`): it sits outside every statement's round. It is
   counted (dialed / dialFailed) for the pool metrics.
 - `Begin` delegates: TDengine has no transactions; the underlying driver reports that.
 - The health probe (`PingContext`) does not pass through the declaration/executor.
 - Result-set reading after `QueryContext` returns: `rows.Next()` runs outside the round.
 
-A slot whose executor is nil passes statements through untouched — the zero-config
-pass-through, unit-tested at the slot level [tdengine_test.go:51-58]. Through the
-constructor the slot always gets an executor ([NewClient] installs one), and the
+**taosWS ignores request contexts on every call.** `Connect`, `Ping`,
+`PrepareContext`, `ExecContext` and `QueryContext` only read the request ID from the
+context (or discard it outright) and never wait on its deadline. A governance `timeout`
+rule or `connect-timeout` therefore cannot interrupt an in-flight exchange: the call
+returns when the driver's own DSN `readTimeout` / `writeTimeout` (defaults 5m / 10s)
+or the websocket dialer's 45s handshake timeout expires. The resilience layer then
+classifies the outcome — when the governance deadline had already passed, `call_timeout`
+appears in the metrics and access log, while the caller receives the driver's error.
+The `ping-timeout` key is different: the starter's own `HealthCheck` (both startup ping
+and health indicator) enforces it on the wall clock and returns when it expires; taosWS's
+`Ping` still ignores the context, so the driver call underneath keeps running until its own
+socket timeout.
+
+A slot with a pass-through executor passes statements through untouched — the zero-config
+pass-through, unit-tested at the slot level [tdengine_test.go:137-146]. Through the
+constructor the slot always gets a real executor ([NewClient] installs one), and the
 resilience manager is required — the container always supplies it, so in practice a
 statement is always observed and governed.
 
@@ -293,12 +313,13 @@ starter-Pool rule). Complete list, verified against `grep -rhoE 'value:"[^"]+"'`
 |-----|------|---------|-------------------------|------------------------------|
 | `driver` | string | `` | Names the `Driver` bean that assembles the client. Empty inherits `spring.tdengine.default-driver`; when that is empty too, the single `Driver` bean in the container — fine while the bundled `DefaultDriver` is the only one; once the application registers its own `Driver`, an empty key is an ambiguity error, so name the bean to use. | Typo → boot error. |
 | `spring.tdengine.default-driver` | string | `` | Family-level key beside the entries (an instance cannot be named `default-driver`): the Driver bean every entry with an empty `driver` is built through. Set it once in the organization's baseline instead of on every entry; an entry's own `driver` overrides. | Typo → the first entry that inherits it fails at boot. A map under this key → boot error. |
-| `dsn` | string | — | **required** (expr `$ != ''` [config.go:41]). Driver's unified DSN `[user[:password]@]ws(host:port)/[dbname][?params]`. Also the source of the resilience service label (§2.3) and of boot error messages. TLS is expressed here as the `wss(...)` scheme plus the DSN parameter `skipVerify=true`; the driver (`ws/unified/dsn.go`) has no certificate parameters, so there is no `tls.*` block. | Empty → boot error at bind. Wrong addr/credentials → error on first use (or the fail-fast ping error "failed to reach tdengine at <addr>" when `ping=true`). |
+| `dsn` | string | — | **required** (expr `$ != ''` [config.go:44]). Driver's unified DSN `[user[:password]@]ws(host:port)/[dbname][?params]`. Also the source of the resilience service label (§2.3) and of boot error messages. The DSN parameters `readTimeout` / `writeTimeout` (defaults 5m / 10s) are the real exchange limits because taosWS ignores request contexts (§2.2). TLS can also be turned on through the `tls` block (below); without `tls`, the `wss(...)` scheme and `skipVerify=true` keep working as before. | Empty → boot error at bind. Wrong addr/credentials → error on first use (or the fail-fast ping error "failed to reach tdengine at <addr>" when `ping=true`). |
+| `tls.*` | block | `tls.enabled=false` | Shared `security.TLSConfig` block, of which the taosWS driver can express only two keys: `tls.enabled=true` forces every endpoint to `wss` (turns encryption on without rewriting the DSN); `tls.insecure-skip-verify=true` maps to the driver's `skipVerify`. The driver (`ws/unified/config.go`) has only `Net` (ws/wss) and `SkipVerify`, with no certificate or dialer hook, so `tls.ca-file`, `tls.cert-file`, `tls.key-file` and `tls.server-name` cannot take effect and `Config.Validate` rejects them at bind time. With `tls.enabled=false` the DSN scheme still decides. | Setting CA/cert/server-name → bind error "not supported: the taosWS driver exposes only wss and skipVerify (no certificate hook)". |
 | `pool.max-active` | int | 10 | `db.SetMaxOpenConns` on the embedded pool (0 = unlimited). The shared `connpool.Settings` block, translated onto database/sql. | Too low → statements queue waiting for a free conn. |
 | `pool.max-idle` | int | 5 | `db.SetMaxIdleConns`. ⚠ Should be ≤ max-active (database/sql silently caps it, but a value above is a config smell). | Larger than open conns → clamped, idle churn. |
 | `pool.max-lifetime` | duration | 2m | `db.SetConnMaxLifetime`: a connection's total age. The family's default; there is no discovery to follow here, so a longer value is safe. | — |
 | `ping` | bool | `false` | Startup connectivity probe: when true the ctor pings once (`HealthCheck`) and fails the boot if unreachable, restoring fail-fast. Off by default so a server that is not up yet does not block startup. | `ping=true` against a down server → boot error "failed to reach tdengine at <addr>". |
-| `ping-timeout` | duration | `1500ms` | Budget of the `ping` startup probe: one dial, TLS handshake, auth and a trivial request. Raise it only for a genuinely slow handshake; a server that is not up yet is a reason to leave `ping` off. | Too small → boot fails on a slow handshake; huge → slow boot when the server is down. |
+| `ping-timeout` | duration | `1500ms` | Wall-clock bound of the starter's own probe (`HealthCheck`, shared by the startup ping and the health indicator): `database/sql`'s ping runs in the background and the probe returns a timeout error when the bound expires, regardless of whether taosWS honours the context. The driver call underneath keeps running until its own socket timeout (45s handshake or DSN `readTimeout` / `writeTimeout`). | Returns `tdengine: ping timed out after <value>`; raise it only when a longer startup/readiness probe wait is acceptable. |
 | `health` | bool | `true` | Whether this instance contributes a `health.Indicator` (name `tdengine:<name>`) for the actuator's readiness/startup probes. Set false to keep the instance out of the aggregated health report. | `health=false` → no `tdengine:<name>` component in `/readyz`. |
 
 Client assembly is owned by the `Driver` bean (see §2.1): the bundled `DefaultDriver`,
@@ -328,14 +349,15 @@ The probe draws a real websocket connection and exercises taosAdapter's action c
 
 ### 4.2 What the starter declares, and what the resilience layer emits
 
-The starter emits nothing per call: it declares each statement's identity on the context
-(`driver.go`) — the statement kind (`exec`/`query`), the `db.system`/`db.operation` labels,
-and the SQL as `db.statement` detail (truncated to 512 bytes). The resilience layer, the one
-point on the executor chain that sees a whole call, emits every signal from that declaration.
+The starter emits nothing per call: it declares each statement's identity as a
+`chain.Operation` (`driver.go`) — the statement kind (`exec`/`query`/`prepare`), the
+`db.system`/`db.operation` labels, and the SQL as `db.statement` detail (truncated to 512
+bytes) — and passes it explicitly to `chain.Run`. The resilience layer, the one point on
+the executor chain that sees a whole call, emits every signal from that operation.
 
 | Signal | Name / shape | Attributes |
 |--------|--------------|------------|
-| Span | `exec` / `query` (operation name; the resilience layer opens it) | `db.system=tdengine`, `db.operation=exec\|query`, `db.statement=<sql, truncated to 512 bytes>` |
+| Span | `exec` / `query` / `prepare` (operation name; the resilience layer opens it) | `db.system=tdengine`, `db.operation=exec\|query\|prepare`, `db.statement=<sql, truncated to 512 bytes>` |
 | Metric | `db.client.operation.duration` (histogram, s) — per call, retries included | `db.system`, `db.operation`, `status` |
 | Metric | `db.client.attempt.duration` (histogram, s) — per downstream attempt | `db.system`, `db.operation`, `status` |
 | Metric | `db.client.active_requests` (up-down counter) | `db.system`, `db.operation` |
@@ -355,10 +377,13 @@ grep _app_tdengine_access app.log | tail -1
 
 With a configured governance rules source, define a policy for service `tdengine:127.0.0.1:6041`
 (§2.3) — e.g. a rate limit. Hammer `ExecContext`; over-limit statements are rejected with
-`resilience.ErrRateLimited` **without reaching the connection** (unit-tested
-[tdengine_test.go:62-76]), surface in `resilience.client.calls{resilience.error_type="rate_limited"}` and in a
+`chain.ErrRateLimited` **without reaching the connection** (unit-tested
+[tdengine_test.go:148-176]), surface in `resilience.client.calls{resilience.error_type="rate_limited"}` and in a
 Warn line under the `_app_tdengine_access` tag. Flip the policy at runtime — the executor
-hot-reloads via the governance center without restart.
+hot-reloads when the rules document changes without restart. The governance example
+[examples/governance/](examples/governance/) exercises timeout/retry, breaker and
+rate-limit rules through a local slow proxy and `conf/*.properties` FileSources; its DSN
+sets `readTimeout=300ms` because taosWS ignores the governance timeout's context (§2.2).
 
 ### 4.4 Fail-fast drill
 
@@ -366,9 +391,12 @@ hot-reloads via the governance center without restart.
 docker stop <tdengine> && go run .    # exits with "failed to reach tdengine at 127.0.0.1:6041"
 ```
 
-The startup ping runs only when `ping=true` and is bounded by 10s [starter.go:98-108] — a
-boot that succeeds proves credentials, DSN and server version are all good; with the default
-`ping=false` the failure surfaces on first use instead of at boot.
+The startup ping runs only when `ping=true`. It calls the starter's own `HealthCheck`,
+bounded on the starter's wall clock by `ping-timeout` (default `1500ms`, [config.go:66],
+[starter.go:141-147]): the probe returns a timeout when the budget expires without waiting
+for taosWS (its `Ping` ignores the context; the driver call underneath still runs to its own
+socket timeout). A boot that succeeds proves credentials, DSN and server version are all
+good; with the default `ping=false` the failure surfaces on first use instead of at boot.
 
 ---
 
@@ -382,27 +410,38 @@ boot that succeeds proves credentials, DSN and server version are all good; with
 | Health DOWN though SQL works | Probe draws a fresh conn while the pool is exhausted (pool.max-active too low) | Raise pool.max-active; inspect the component error body in /readiness. |
 | No spans/metrics | starter-otel not imported | The resilience layer emits on the OTel globals; import starter-otel. |
 | No access log lines | Logger level drops Debug/Info, or the log tag is filtered | Check the logger level and logger config for `_app_tdengine_access`. |
-| A prepared statement's timeout does not fire on the wire | `driver.Stmt` carries no context; the round's deadline cannot reach the driver | Bound the exchange with the driver's `readTimeout` DSN param; the breaker still sees the failure. |
+| A governance timeout or `connect-timeout` does not interrupt a slow call | taosWS ignores request contexts on every call (`Connect`, `Ping`, `ExecContext`, `QueryContext`, `PrepareContext`) | Set the DSN `readTimeout` / `writeTimeout` parameters; the driver's 45s dial handshake bounds dialing. (`ping-timeout` is enforced by the starter's wall clock and is exempt from this limit.) |
+| A prepared statement's timeout does not fire on the wire | taosWS's `Stmt` implements only the context-less `Exec`/`Query` pair; the caller's context never reaches the driver | Bound the exchange with the driver's `readTimeout` DSN param; the breaker still sees the failure. |
 | A server error ("table does not exist") does not trip the breaker | By design: a server-coded reply is an answer, not endpoint evidence | Fix the statement; a real outage (transport failure) still trips it. |
 | `connpool.acquire.total{outcome="hit"}` missing | `database/sql` exposes no reuse counter | Read reuse from the idle/active water levels. |
 | Breaker state shared across "databases" | Service label is per host:port, DSN params ignored | Intentional (per-instance scoping); split backends by host to get separate buckets. |
 | `Begin` errors | TDengine has no transactions | By design — the driver reports it. |
+| Bind error: `tls.ca-file` / `tls.cert-file` / `tls.key-file` / `tls.server-name` not supported | The taosWS driver has only `Net` and `SkipVerify`, no certificate hook | Drop those keys; custom CA/mTLS needs driver support first — today only system roots and `tls.insecure-skip-verify` are available. |
 
 ## 6. Design Health
 
 | Metric | Value |
 |--------|-------|
-| Config keys | 8 instance keys (`pool.*` counted as one block) |
+| Config keys | 7 instance keys (`pool` and `tls` each counted as one block) plus the embedded `timeout` / `connect-timeout` / `retry.*` baseline |
 | Required | 1 (`dsn`) |
 | Quickstart external deps | 1 (TDengine + its bundled taosAdapter) |
 | "Watch out" entries | 4 |
 
-Design suspects (kept from the previous audit, plus new):
+Design notes (audit ledger):
 - DSN is an opaque string — two DSNs differing only in params or database share one
   bucket, and a multi-endpoint DSN is one bucket named by its first endpoint.
-- No `tls.*` block and no `service-name`, unlike sibling starters — both driver limits, not
-  omissions: taosWS exposes no certificate hooks (TLS is the DSN's `wss://` + `skipVerify`)
-  and owns failover between the DSN's endpoints itself.
-- `driver.Stmt` carries no context: a prepared statement's round cannot time out on the wire.
+- There is a `tls` block, but it maps only what the driver can express (`tls.enabled` → `wss`,
+  `tls.insecure-skip-verify` → `skipVerify`); `tls.ca-file`/`cert-file`/`key-file`/`server-name`
+  are rejected by `Config.Validate` because taosWS has only `Net` and `SkipVerify` and no
+  certificate hook. There is still no `service-name`: taosWS owns failover between the DSN's
+  endpoints itself — a driver limit, not an omission.
+- taosWS ignores request contexts on every call (`Connect`, `Ping`, `ExecContext`,
+  `QueryContext`, `PrepareContext`), so the governance `timeout` and `connect-timeout`
+  keys cannot cancel an in-flight call; the DSN `readTimeout` /
+  `writeTimeout` (defaults 5m / 10s) and the 45s dial handshake are the real limits.
+  `ping-timeout` is the exception: the starter enforces it on its own wall clock
+  (`HealthCheck`) and returns when it expires.
+- `Stmt` implements only the context-less `Exec`/`Query` pair: a prepared statement's
+  round cannot time out on the wire.
 - The health indicator is per instance (`health=false` opts out); the startup probe is
-  opt-in (`ping=true`) — the two knobs redigo splits into `health.enabled`/`startup-ping`.
+  opt-in (`ping=true`).

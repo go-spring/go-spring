@@ -27,12 +27,6 @@ import (
 	"go-spring.org/stdlib/httputil"
 )
 
-// componentStatus is the per-indicator entry reported under the probe endpoints.
-type componentStatus struct {
-	Status health.Status `json:"status"`
-	Error  string        `json:"error,omitempty"`
-}
-
 // groupsOf returns the probe groups an indicator contributes to, applying the
 // default (readiness + startup) when Groups is empty.
 func groupsOf(indicator *health.Indicator) []health.Group {
@@ -61,7 +55,7 @@ func inGroup(indicator *health.Indicator, group health.Group) bool {
 // trivially UP. Indicators run concurrently: the CheckTimeout budget is shared
 // by the whole sweep, so serial probing would let one slow dependency starve
 // every later indicator of its deadline and report spurious DOWNs.
-func (s *Server) checkGroup(ctx context.Context, group health.Group) (health.Status, map[string]componentStatus) {
+func (s *Server) checkGroup(ctx context.Context, group health.Group) (health.Status, map[string]health.ComponentStatus) {
 	ctx, cancel := context.WithTimeout(ctx, s.cfg.CheckTimeout)
 	defer cancel()
 
@@ -72,16 +66,16 @@ func (s *Server) checkGroup(ctx context.Context, group health.Group) (health.Sta
 		}
 	}
 
-	statuses := make([]componentStatus, len(matched))
+	statuses := make([]health.ComponentStatus, len(matched))
 	var wg sync.WaitGroup
 	for i, indicator := range matched {
 		wg.Add(1)
 		goutil.Go(ctx, func(ctx context.Context) {
 			defer wg.Done()
 			if err := indicator.Probe(ctx); err != nil {
-				statuses[i] = componentStatus{Status: health.StatusDown, Error: err.Error()}
+				statuses[i] = health.ComponentStatus{Status: health.StatusDown, Error: err.Error()}
 			} else {
-				statuses[i] = componentStatus{Status: health.StatusUp}
+				statuses[i] = health.ComponentStatus{Status: health.StatusUp}
 			}
 		}, goutil.InheritCancel)
 	}
@@ -89,7 +83,7 @@ func (s *Server) checkGroup(ctx context.Context, group health.Group) (health.Sta
 
 	overall := health.StatusUp
 	degraded := false
-	components := make(map[string]componentStatus, len(matched))
+	components := make(map[string]health.ComponentStatus, len(matched))
 	for i, indicator := range matched {
 		components[indicator.Name] = statuses[i]
 		if statuses[i].Status == health.StatusDown {
@@ -110,14 +104,14 @@ func (s *Server) checkGroup(ctx context.Context, group health.Group) (health.Sta
 // and the per-component map when any indicator contributed. DEGRADED keeps 200:
 // the app is still serving traffic, only a tolerable dependency is failing, and
 // the failure detail is visible in the components map.
-func writeProbe(w http.ResponseWriter, status health.Status, components map[string]componentStatus) {
+func writeProbe(w http.ResponseWriter, status health.Status, components map[string]health.ComponentStatus) {
 	code := http.StatusOK
 	if status == health.StatusDown {
 		code = http.StatusServiceUnavailable
 	}
-	body := map[string]any{"status": status}
+	body := health.ProbeResponse{Status: status}
 	if len(components) > 0 {
-		body["components"] = components
+		body.Components = components
 	}
 	httputil.WriteJSON(w, code, body)
 }
@@ -153,9 +147,7 @@ func writeProbe(w http.ResponseWriter, status health.Status, components map[stri
 // degraded dependency should fail readiness, not trigger a liveness restart.
 func (s *Server) handleLiveness(w http.ResponseWriter, r *http.Request) {
 	if s.draining.Load() {
-		httputil.WriteJSON(w, http.StatusServiceUnavailable, map[string]any{
-			"status": "OUT_OF_SERVICE",
-		})
+		httputil.WriteJSON(w, http.StatusServiceUnavailable, health.ProbeResponse{Status: health.StatusOutOfService})
 		return
 	}
 	status, components := s.checkGroup(r.Context(), health.GroupLiveness)
@@ -168,9 +160,7 @@ func (s *Server) handleLiveness(w http.ResponseWriter, r *http.Request) {
 // readiness-group indicator.
 func (s *Server) handleReadiness(w http.ResponseWriter, r *http.Request) {
 	if s.draining.Load() {
-		httputil.WriteJSON(w, http.StatusServiceUnavailable, map[string]any{
-			"status": "OUT_OF_SERVICE",
-		})
+		httputil.WriteJSON(w, http.StatusServiceUnavailable, health.ProbeResponse{Status: health.StatusOutOfService})
 		return
 	}
 	status, components := s.checkGroup(r.Context(), health.GroupReadiness)

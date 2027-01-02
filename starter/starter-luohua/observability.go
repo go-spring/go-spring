@@ -18,24 +18,10 @@ package StarterLuohua
 
 import (
 	"context"
-	"sync"
 
 	obsattrs "go-spring.org/cloud/observability/attrs"
 	"go.opentelemetry.io/otel/attribute"
 )
-
-// observabilityFields is the configured set of context fields luohua surfaces,
-// read live because configuration arrives at module-run time.
-var observabilityFields = struct {
-	sync.RWMutex
-	names []string
-}{}
-
-func setObservabilityFields(names []string) {
-	observabilityFields.Lock()
-	observabilityFields.names = names
-	observabilityFields.Unlock()
-}
 
 // annotate attaches the configured luohua business context to ctx as span
 // attributes, so spans carry it from the point the headers were extracted
@@ -49,10 +35,7 @@ func setObservabilityFields(names []string) {
 //
 // The field name is used verbatim as the span attribute key, so what is
 // configured is what appears on the span.
-func annotate(ctx context.Context) context.Context {
-	observabilityFields.RLock()
-	names := observabilityFields.names
-	observabilityFields.RUnlock()
+func annotate(ctx context.Context, names []string) context.Context {
 	if len(names) == 0 {
 		return ctx
 	}
@@ -69,11 +52,4 @@ func annotate(ctx context.Context) context.Context {
 		return ctx
 	}
 	return obsattrs.WithSpanAttributes(ctx, attrs...)
-}
-
-// applyObservability records which business context fields luohua surfaces on
-// spans. An empty list leaves them to whatever else is configured.
-func applyObservability(c ObservabilityConfig) error {
-	setObservabilityFields(c.Fields)
-	return nil
 }

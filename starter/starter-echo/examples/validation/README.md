@@ -38,12 +38,12 @@ if !errors.As(err, &verrs) {
 	return err // not a validation verdict
 }
 for _, fe := range verrs {
-	fields = append(fields, fieldError{Field: names[fe.Field()], Rule: fe.Tag()})
+	fields = append(fields, fieldError{Field: fe.Field(), Rule: fe.Tag()})
 }
 ```
 
-`fe.Field()` is the Go field name (`Item`); `wireNames` maps it back to the key the caller wrote
-(`item`), read from the struct tags. A body that cannot be bound is reported by `c.Bind` as an
+`fe.Field()` already names the key the caller wrote (`item`): the validator is built with a tag
+name function that reads the `json` tag, else the `query` tag, else the Go field name. A body that cannot be bound is reported by `c.Bind` as an
 `*echo.HTTPError` and answered as `{"error":"malformed request"}`, apart from validation.
 
 ## Configuration

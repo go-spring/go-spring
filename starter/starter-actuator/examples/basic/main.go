@@ -40,25 +40,27 @@ import (
 // UP and DOWN probe paths.
 var depDown atomic.Bool
 
-// dep stands in for a real dependency's health check (a database pool, a
+// newDep stands in for a real dependency's health check (a database pool, a
 // cache client, ...). Any bean exported as health.Indicator is folded into
 // the actuator's /readiness aggregate with no extra wiring; here we register
 // one so the smoke test can observe both the UP and DOWN paths.
-var dep = &health.Indicator{
-	Name: "demo:dependency",
-	Probe: func(ctx context.Context) error {
-		if depDown.Load() {
-			return errutil.Explain(nil, "dependency unavailable")
-		}
-		return nil
-	},
+func newDep() *health.Indicator {
+	return &health.Indicator{
+		Name: "demo:dependency",
+		Probe: func(ctx context.Context) error {
+			if depDown.Load() {
+				return errutil.Explain(nil, "dependency unavailable")
+			}
+			return nil
+		},
+	}
 }
 
 func init() {
 	// Contribute the indicator to the actuator. Because the actuator collects
 	// every bean exported as health.Indicator, this is the whole integration —
 	// no import of the actuator package and no per-component registration API.
-	gs.Provide(dep)
+	gs.Provide(newDep)
 
 	// Contribute one dynamically refreshed item so /refresh has an entry to
 	// report. A real starter registers its own refresh.Reporter the same way.
@@ -94,7 +96,7 @@ func main() {
 // dependency is toggled, then UP again), /startup reports readiness completion,
 // and /info returns build metadata. It then triggers a graceful shutdown and
 // asserts the drain sequence flips /readiness and /healthz to OUT_OF_SERVICE
-// stays up. It exits non-zero on any failure.
+// while the management server stays up. It exits non-zero on any failure.
 //
 // The parameter is what the self-test is given: the actuator's address and the
 // bearer token guarding its management port.
@@ -111,53 +113,53 @@ func runTest(ctx context.Context, ts *struct {
 	fmt.Println("auth 401 without token OK")
 
 	// Liveness is up as soon as the process serves.
-	mustStatus(token, base+"/health", http.StatusOK)
+	authedGet(token, base+"/health").AssertStatus(http.StatusOK)
 	fmt.Println("health OK")
 
 	// The app has reported readiness and the dependency is healthy -> 200.
-	mustStatus(token, base+"/readiness", http.StatusOK)
+	authedGet(token, base+"/readiness").AssertStatus(http.StatusOK)
 	fmt.Println("readiness UP")
 
 	// Startup has completed (readiness barrier crossed) -> 200.
-	mustStatus(token, base+"/startup", http.StatusOK)
+	authedGet(token, base+"/startup").AssertStatus(http.StatusOK)
 	fmt.Println("startup OK")
 
 	// Build info is served.
-	mustStatus(token, base+"/info", http.StatusOK)
+	authedGet(token, base+"/info").AssertStatus(http.StatusOK)
 	fmt.Println("info OK")
 
 	// The component catalog lists the starters' Component declarations.
-	mustStatus(token, base+"/components", http.StatusOK)
+	authedGet(token, base+"/components").AssertStatus(http.StatusOK)
 	mustBodyContains(token, base+"/components", `"name":"demo-dependency"`)
 	fmt.Println("components OK")
 
 	// The governance report is served even when no governance root is linked.
-	mustStatus(token, base+"/governance", http.StatusOK)
+	authedGet(token, base+"/governance").AssertStatus(http.StatusOK)
 	mustBodyContains(token, base+"/governance", `"roots"`)
 	fmt.Println("governance OK")
 
 	// The refresh report lists every contributed refresh.Reporter item.
-	mustStatus(token, base+"/refresh", http.StatusOK)
+	authedGet(token, base+"/refresh").AssertStatus(http.StatusOK)
 	mustBodyContains(token, base+"/refresh", `"item":"demo"`)
 	fmt.Println("refresh OK")
 
 	// The z-suffixed canonical probe paths behave like their legacy aliases.
-	mustStatus(token, base+"/healthz", http.StatusOK)
-	mustStatus(token, base+"/readyz", http.StatusOK)
-	mustStatus(token, base+"/startupz", http.StatusOK)
+	authedGet(token, base+"/healthz").AssertStatus(http.StatusOK)
+	authedGet(token, base+"/readyz").AssertStatus(http.StatusOK)
+	authedGet(token, base+"/startupz").AssertStatus(http.StatusOK)
 	fmt.Println("healthz/readyz/startupz OK")
 
 	// Toggle the dependency down; readiness must now fail with 503 while
 	// liveness stays up (a degraded dependency must not trip liveness).
 	depDown.Store(true)
-	mustStatus(token, base+"/readiness", http.StatusServiceUnavailable)
-	mustStatus(token, base+"/health", http.StatusOK)
+	authedGet(token, base+"/readiness").AssertStatus(http.StatusServiceUnavailable)
+	authedGet(token, base+"/health").AssertStatus(http.StatusOK)
 	fmt.Println("readiness DOWN when dependency down, health still UP")
 
 	// Restore the dependency so the subsequent 503 is attributable to draining,
 	// not to the indicator.
 	depDown.Store(false)
-	mustStatus(token, base+"/readiness", http.StatusOK)
+	authedGet(token, base+"/readiness").AssertStatus(http.StatusOK)
 
 	// Trigger graceful shutdown. The server flips readiness (and liveness) to
 	// OUT_OF_SERVICE and finishes its own drain before stopping. Poll until
@@ -168,7 +170,7 @@ func runTest(ctx context.Context, ts *struct {
 	smoke.Until(func() bool {
 		return statusOf(token, base+"/readiness") == http.StatusServiceUnavailable
 	}, 1500*time.Millisecond, "readiness to report OUT_OF_SERVICE during drain")
-	mustStatus(token, base+"/health", http.StatusServiceUnavailable)
+	authedGet(token, base+"/health").AssertStatus(http.StatusServiceUnavailable)
 	fmt.Println("readiness and health OUT_OF_SERVICE during drain")
 }
 
@@ -205,10 +207,4 @@ func mustBodyContains(token, url, want string) {
 	if !strings.Contains(r.Body, want) {
 		smoke.Fail("unexpected body for %s: body %s", url, r.Body)
 	}
-}
-
-// mustStatus fetches url with the bearer token and ends the process unless the
-// response status matches want.
-func mustStatus(token, url string, want int) {
-	authedGet(token, url).AssertStatus(want)
 }

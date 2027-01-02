@@ -48,7 +48,7 @@ type Service struct {
 func main() {
 	msgs := make(chan *messaging.Message, 1)
 	gs.Provide(&recvHandler{msgs: msgs}).As[messaging.Handler]()
-	gs.Provide(&Service{}).As[gs.Rooter]()
+	gs.Provide(&Service{})
 
 	smoke.Run(func(ctx context.Context, ts *struct {
 		Service *Service `autowire:""`

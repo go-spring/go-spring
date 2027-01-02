@@ -405,10 +405,10 @@ func (s *Scheduler) Stop(ctx context.Context) error {
 	}
 
 	done := make(chan struct{})
-	go func() {
+	goutil.Go(ctx, func(ctx context.Context) {
 		s.wg.Wait() // every loop and every in-flight run has finished
 		close(done)
-	}()
+	}, goutil.InheritCancel)
 
 	select {
 	case <-done:

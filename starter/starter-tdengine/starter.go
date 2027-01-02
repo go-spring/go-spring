@@ -22,12 +22,14 @@
 // "tdengine:<name>".
 //
 // [Config] is the per-entry block: "dsn" in the driver's unified format (kept
-// whole, so the driver's own query parameters pass through), the "pool" block
-// ([connpool.Settings]) mapped onto database/sql, "ping" / "ping-timeout",
-// "health" and the embedded timeout/retry baseline. An entry's "driver" key
-// names the [Driver] bean that assembles the client; the bundled
-// [DefaultDriver] is registered unconditionally, and
-// "spring.tdengine.default-driver" is the family-level default for that key.
+// whole, so the driver's own query parameters pass through), the shared "tls"
+// block (only tls.enabled and tls.insecure-skip-verify have a counterpart in
+// the taosWS driver), the "pool" block ([connpool.Settings]) mapped onto
+// database/sql, "ping" / "ping-timeout", "health" and the embedded
+// timeout/retry baseline. An entry's "driver" key names the [Driver] bean that
+// assembles the client; the bundled [DefaultDriver] is registered
+// unconditionally, and "spring.tdengine.default-driver" is the family-level
+// default for that key.
 //
 // *Client embeds a *sql.DB, so the whole database/sql method set promotes
 // unchanged. The guard is not on the wrapper: [NewClient] installs a guarded
@@ -50,6 +52,7 @@ import (
 	"go-spring.org/spring/starter"
 	"go-spring.org/stdlib/errutil"
 	"go-spring.org/stdlib/flatten"
+	"go-spring.org/stdlib/goutil"
 )
 
 func init() {
@@ -139,9 +142,7 @@ func newClient(cp context.Context, name string, c Config, d Driver, runtime *out
 	// abandons the client, so release what was just applied. Off by default
 	// (c.Ping): a server that is not up yet must not block startup.
 	if c.Ping {
-		pctx, cancel := context.WithTimeout(cp, c.PingTimeout)
-		defer cancel()
-		if err = HealthCheck(pctx, cl); err != nil {
+		if err = HealthCheck(cp, cl); err != nil {
 			log.Error(cp, log.TagAppDef, err, "tdengine: startup ping failed", log.String("dsn_addr", addr))
 			_ = cl.Close()
 			return nil, errutil.Explain(err, "failed to reach tdengine at %s", addr)
@@ -151,11 +152,38 @@ func newClient(cp context.Context, name string, c Config, d Driver, runtime *out
 	return cl, nil
 }
 
-// HealthCheck reports whether the TDengine instance is reachable. It is a
-// thin readiness probe suitable for wiring into a health endpoint, and the
-// single place a TDengine liveness check is defined.
+// HealthCheck reports whether the TDengine instance is reachable. It is the
+// single place a TDengine liveness check is defined (the startup ping and the
+// health indicator both call it) and bounds the probe on the starter's own
+// wall clock by the client's ping-timeout: taosWS ignores request contexts, so
+// a context deadline alone would not cut the probe off. The probe returns when
+// the driver answers or when the budget expires, whichever comes first; the
+// driver call underneath keeps running until its own socket timeout.
 func HealthCheck(ctx context.Context, client *Client) error {
-	return client.DB.PingContext(ctx)
+	return client.ping(ctx)
+}
+
+// ping runs database/sql's ping in the background and returns on the first of
+// its answer or the timeout. The result channel is buffered so the background
+// goroutine always drains even after the timeout path returns.
+func (o *Client) ping(ctx context.Context) error {
+	timeout := o.pingTimeout
+	if timeout <= 0 {
+		timeout = defaultPingTimeout
+	}
+	pctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	done := make(chan error, 1)
+	goutil.Go(pctx, func(context.Context) { done <- o.DB.PingContext(pctx) }, goutil.InheritCancel)
+	select {
+	case err := <-done:
+		return err
+	case <-pctx.Done():
+		if ctx.Err() != nil {
+			return errutil.Explain(ctx.Err(), "tdengine: ping canceled")
+		}
+		return errutil.Explain(nil, "tdengine: ping timed out after %s", timeout)
+	}
 }
 
 // dsnAddr is the display-safe address of the DSN's first endpoint — what the

@@ -31,6 +31,7 @@ package StarterGovernanceK8s
 import (
 	"context"
 	"reflect"
+	"sync"
 	"time"
 
 	"go-spring.org/cloud/governance/capability/source"
@@ -50,6 +51,7 @@ import (
 	StarterK8s "go-spring.org/starter-k8s"
 	"go-spring.org/stdlib/errutil"
 	"go-spring.org/stdlib/flatten"
+	"go-spring.org/stdlib/goutil"
 	"go-spring.org/stdlib/randutil"
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -103,7 +105,7 @@ func init() {
 		for _, pl := range plans {
 			governanceRoots[pl.root](r, pl.root, pl.name, pl.dataKey, pl.optional)
 		}
-		r.Provide(newK8sHub, gs.ValueArg(c)).Name("governance-k8s.hub")
+		r.Provide(newK8sHub, gs.ValueArg(c)).Name("governance-k8s.hub").Destroy((*k8sHub).Close)
 		return nil
 	})
 }
@@ -166,9 +168,9 @@ func provideK8sSource[T any](r gs.BeanProvider, root, name, dataKey string, opti
 		return newK8sSource[T](cp, hub, name, dataKey, optional)
 	}, gs.ContextArg()).
 		Name("governance-k8s." + root).
-		Init((*K8sSource[T]).Init).
 		Destroy((*K8sSource[T]).Close).
 		As[source.Source[T]]().
+		As[gs.Runner]().
 		Caller(1)
 }
 
@@ -176,6 +178,18 @@ type k8sHub struct {
 	cli       kubernetes.Interface
 	namespace string
 	format    string
+
+	mu      sync.Mutex
+	watches map[string]*configMapWatch
+	closed  bool
+}
+
+// configMapWatch is the one informer shared by every source reading the same
+// ConfigMap. The hub owns its lifecycle; a source attaches and removes its own
+// event handler.
+type configMapWatch struct {
+	informer cache.SharedIndexInformer
+	stop     chan struct{}
 }
 
 func newK8sHub(c transportConfig) (*k8sHub, error) {
@@ -186,20 +200,71 @@ func newK8sHub(c transportConfig) (*k8sHub, error) {
 	return &k8sHub{cli: cli, namespace: c.Namespace, format: c.Format}, nil
 }
 
+// watchFor returns the informer watching name in the hub's namespace, creating
+// and starting it on first use. Every root whose locator names the same
+// ConfigMap shares this one list-watch; a root pointing at a different
+// ConfigMap gets its own.
+func (h *k8sHub) watchFor(name string) (*configMapWatch, error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.closed {
+		return nil, errutil.Explain(nil, "governance k8s source: hub is closed")
+	}
+	if w, ok := h.watches[name]; ok {
+		return w, nil
+	}
+	factory := informers.NewSharedInformerFactoryWithOptions(
+		h.cli,
+		0,
+		informers.WithNamespace(h.namespace),
+		informers.WithTweakListOptions(func(opts *metav1.ListOptions) {
+			opts.FieldSelector = "metadata.name=" + name
+		}),
+	)
+	w := &configMapWatch{
+		informer: factory.Core().V1().ConfigMaps().Informer(),
+		stop:     make(chan struct{}),
+	}
+	if h.watches == nil {
+		h.watches = map[string]*configMapWatch{}
+	}
+	h.watches[name] = w
+	factory.Start(w.stop)
+	return w, nil
+}
+
+// Close stops every shared informer. Registered source handlers are dropped by
+// the sources' own Close.
+func (h *k8sHub) Close() error {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.closed {
+		return nil
+	}
+	h.closed = true
+	for _, w := range h.watches {
+		close(w.stop)
+	}
+	h.watches = nil
+	return nil
+}
+
 // K8sSource is a source.Source[T] backed by one ConfigMap data key. The
-// initial read seeds the snapshot; an informer then re-parses each update.
+// initial read seeds the snapshot; the hub's shared ConfigMap informer then
+// re-parses each update.
 type K8sSource[T any] struct {
 	hub     *k8sHub
 	name    string
 	dataKey string
 	format  string
-	stop    chan struct{}
+	watch   *configMapWatch
+	handler cache.ResourceEventHandlerRegistration
 
 	*source.PushSource[T]
 }
 
 func newK8sSource[T any](seedCtx context.Context, hub *k8sHub, name, dataKey string, optional bool) (*K8sSource[T], error) {
-	format := sourceFormat(hub.format, dataKey)
+	format := hub.format
 	ctx, cancel := context.WithTimeout(seedCtx, 5*time.Second)
 	defer cancel()
 	cm, err := hub.cli.CoreV1().ConfigMaps(hub.namespace).Get(ctx, name, metav1.GetOptions{})
@@ -230,71 +295,67 @@ func newK8sSource[T any](seedCtx context.Context, hub *k8sHub, name, dataKey str
 	return &K8sSource[T]{hub: hub, name: name, dataKey: dataKey, format: format, PushSource: ps}, nil
 }
 
-// Init starts the informer (the gs bean lifecycle hook) and blocks until its
-// first list has synced, for up to [watchSync]. A sync that does not complete
-// in time fails the init instead of leaving a source that watches nothing.
-// The wait is deliberate: the first list replays the ConfigMap as it is now,
-// so a change that landed between the constructor's Get and this call is
-// applied rather than lost. This runs before the ready signal, so it delays
-// only startup, and a cluster that cannot answer within the bound is an
-// environment problem that startup reports rather than works around.
-func (s *K8sSource[T]) Init() error {
-	factory := informers.NewSharedInformerFactoryWithOptions(
-		s.hub.cli,
-		0,
-		informers.WithNamespace(s.hub.namespace),
-		informers.WithTweakListOptions(func(opts *metav1.ListOptions) {
-			opts.FieldSelector = "metadata.name=" + s.name
-		}),
-	)
-	informer := factory.Core().V1().ConfigMaps().Informer()
+// Run attaches this source's handler to the hub's shared informer for its
+// ConfigMap (the gs Runner hook, after wiring so the control plane has
+// subscribed) and blocks until its first list has synced, for up to
+// [watchSync]. A sync that does not complete in time fails the run instead of
+// leaving a source that watches nothing. The wait is deliberate: the first list
+// replays the ConfigMap as it is now, so a change that landed between the
+// constructor's Get and this call is applied rather than lost. This runs before
+// the ready signal, so it delays only startup, and a cluster that cannot answer
+// within the bound is an environment problem that startup reports rather than
+// works around.
+func (s *K8sSource[T]) Run(ctx context.Context) error {
+	w, err := s.hub.watchFor(s.name)
+	if err != nil {
+		return err
+	}
 	handler := cache.ResourceEventHandlerFuncs{
-		AddFunc:    func(obj any) { s.applyObject(obj) },
-		UpdateFunc: func(_, newObj any) { s.applyObject(newObj) },
+		AddFunc:    func(obj any) { s.applyObject(ctx, obj) },
+		UpdateFunc: func(_, newObj any) { s.applyObject(ctx, newObj) },
 		DeleteFunc: func(any) {
-			log.Warn(log.RootFields(), starterTag,
+			log.Warn(ctx, starterTag,
 				"governance k8s configmap deleted; keeping last good config",
 				log.String("namespace", s.hub.namespace), log.String("configmap", s.name))
 		},
 	}
-	if _, err := informer.AddEventHandler(handler); err != nil {
+	reg, err := w.informer.AddEventHandler(handler)
+	if err != nil {
 		return errutil.Explain(err, "governance k8s source: add event handler failed")
 	}
+	s.watch = w
+	s.handler = reg
 
-	stop := make(chan struct{})
-	s.stop = stop
-	factory.Start(stop)
 	synced := make(chan bool, 1)
-	go func() { synced <- cache.WaitForCacheSync(stop, informer.HasSynced) }()
+	goutil.Go(ctx, func(ctx context.Context) { synced <- cache.WaitForCacheSync(w.stop, w.informer.HasSynced) }, goutil.InheritCancel)
 	select {
 	case ok := <-synced:
 		if !ok {
-			close(stop)
 			return errutil.Explain(nil, "governance k8s source: informer stopped before cache sync")
 		}
 	case <-time.After(watchSync):
-		close(stop)
 		return errutil.Explain(nil, "governance k8s source: cache sync timed out after %s", watchSync)
 	}
 	return nil
 }
 
 func (s *K8sSource[T]) Close() error {
-	if s.stop != nil {
-		close(s.stop)
-		s.stop = nil
+	if s.watch == nil || s.handler == nil {
+		return nil
 	}
-	return nil
+	err := s.watch.informer.RemoveEventHandler(s.handler)
+	s.handler = nil
+	return err
 }
 
-func (s *K8sSource[T]) applyObject(obj any) {
+func (s *K8sSource[T]) applyObject(ctx context.Context, obj any) {
 	cm, ok := obj.(*corev1.ConfigMap)
-	if !ok || cm.Name != s.name {
+	if !ok {
 		return
 	}
 	doc, ok := cm.Data[s.dataKey]
 	if !ok || doc == "" {
-		log.Warn(log.RootFields(), starterTag,
+		log.Warn(ctx, starterTag,
 			"governance k8s configmap key is empty; keeping last good config",
 			log.String("namespace", s.hub.namespace), log.String("configmap", s.name), log.String("key", s.dataKey))
 		return

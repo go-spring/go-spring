@@ -208,7 +208,10 @@ declare_members() {
     # 内联的 chain.Observe 字面量(chain.Metric{Name: "prefix"})、以及 cloud 里的族构造器
     # chain.<Builder>Op()(声明随构造器走,成员只调用它)。少任何一种,整族都会"静默熄灭"。
     # here-string, not `printf | grep -q`: see the note in check_declare.
-    if [ -n "$builder" ] && grep -qE "chain\.${builder}Op\(" <<<"$src"; then
+    if [ -n "$builder" ]; then
+      # 构造器族只认构造器调用:字面量形式(chain.Observe{})属于自己发射的
+      # observability-only 组件,不能因为写了同一个 Metric 前缀就被算成声明式成员。
+      grep -qE "chain\.${builder}Op\(" <<<"$src" || continue
       printf '%s\n' "${d%/}"
       continue
     fi
@@ -333,6 +336,19 @@ check_declare() {
       grep -qE 'otel\.Tracer\(' "$code" \
         && report "[$fam] $comp: 自建 span(otel.Tracer)—— span 归发射点,client 只声明"
       check_self_built_instruments "$fam" "$comp" "$code"
+      if [ "$needs_kind" = kind ]; then
+        nkind=$((nkind+1))
+        # 消息族经构造器声明方向:producer 侧调用 chain.MessagingOp 并按方向传入
+        # SpanKindProducer,consumer 侧经 InboundFor + MessagingServerOp(固定 Consumer)。
+        grep -qE 'trace\.SpanKindProducer' "$code" \
+          || report "[$fam] $comp: chain.${builder}Op 调用未按方向声明 Producer span kind"
+        if [ -d "$d/consumer" ]; then
+          grep -qE 'InboundFor\(' "$code" \
+            || report "[$fam] $comp: consumer 未路由进 InboundFor —— MessagingServerOp 的声明不会被读到"
+          grep -qE 'MessagingServerOp\(' "$code" \
+            || report "[$fam] $comp: consumer 未声明 MessagingServerOp"
+        fi
+      fi
       continue
     fi
 
@@ -379,13 +395,13 @@ check_declare() {
 #
 check_declare DB 'db.client' 'db.system db.operation' '' DB
 check_declare email 'email.client' 'email.system email.operation'
+check_declare 消息 'messaging.client' 'messaging.system messaging.operation' kind Messaging
 
 # ── 只实现可观测:对 executor 不友好的 client ─────────────────────────────
 #
-# 这些 client 的传输层没有可插入 resilience executor 的缝(nats/pulsar 的钩子
-# call-site-only、poll loop 归调用方),所以它们不声明给发射点、不接治理;
-# 义务只有可观测 —— 它们各自持一个 observability.OperationObserver,由它发 span/指标/访问日志,
-# 词汇与发射点一致(同样的 metric 名与 label)。
+# 这些组件对 executor 缝不友好,不走 resilience executor / inbound 准入;
+# 义务只有可观测 —— 它们各自持一个 observability.OperationObserver / ServerObserver,
+# 由它发 span/指标/访问日志,词汇与发射点一致(同样的 metric 名与 label)。
 #
 # 本轮**不**为这一档写判定规则(判据待定),只把它们归入 CLASSIFIED,否则末尾的反向守卫
 # 会报「未归类」。成员靠目录存在性校验,避免登记表漂移成免检牌。
@@ -400,13 +416,11 @@ check_observability_only() {
   [ "$n" -gt 0 ] || report "[仅可观测] 未扫到任何成员 —— 本段静默失效"
 }
 
-# 对 executor 不友好、只要求实现可观测的成员:消息类 client 与 HTTP server 族。它们自建发射(经
+# 对 executor 不友好、只要求实现可观测的成员:HTTP server 族、webhook 等。它们自建发射(经
 # observability.OperationObserver),不声明给发射点、不接治理。判据本轮不定,只归类,
-# 否则末尾反向守卫会把它们报成「未归类」。
+# 否则末尾反向守卫会把它们报成「未归类」。消息族已是有声明式判定的成员(见上方),不再列在这里。
 check_observability_only \
-  starter-kafka starter-nats starter-pulsar \
-  starter-rabbitmq starter-rocketmq starter-mqtt starter-asynq starter-webhook \
-  starter-http/server
+  starter-webhook starter-http/server
 
 # ── 原登记缺口:mongodb 已闭合 ─────────────────────────────────────────────
 #
@@ -653,14 +667,13 @@ check_config() {
   done
 }
 
-# ── 自发射的进程内组件:bigcache / ants ───────────────────────────────────
+# ── 自发射的进程内组件:bigcache ──────────────────────────────────────────
 #
-# bigcache(堆缓存)与 ants(协程池)都是纯进程内组件:没有外部依赖,于是既没有可保护
-# 的下游,也没有值得逐调用记一行日志或开 span 的"外部调用"(trace 拓扑由边构成)。
-# 它们因此**不走执行器链** —— 不接治理、也不借信封 —— 而是通过各自的 Observer 接
-# 口自己发 OTel 指标(计数器 + 实例状态 gauge)。
+# bigcache(堆缓存)是纯进程内组件:没有外部依赖,于是没有可保护的下游,因此
+# **不走执行器链** —— 不接治理、也不借信封 —— 但和自己的 Observer 缝一起发完整的
+# 三类信号:每次调用一条 span、一行访问日志,以及 OTel 指标(计数器 + 实例状态 gauge)。
 #
-# 检查四项:前两项是正向(这个类别的观测就是它自己发的 metric),后两项是回归绊线。
+# 检查四项正向(这些信号就是这个类别的观测本体)加一条回归绊线。
 SELF_EMITTING="starter-bigcache"
 
 check_self_emitting() {
@@ -671,16 +684,17 @@ check_self_emitting() {
 
     grep -rqE 'otel\.Meter\(' --include='*.go' --exclude='*_test.go' "$dir" 2>/dev/null \
       || report "[自发射] $comp: 找不到 otel.Meter( —— 自建 OTel 指标是这个类别的观测本体"
-    grep -rqE 'Int64Counter\(|Float64Histogram\(' --include='*.go' --exclude='*_test.go' "$dir" 2>/dev/null \
+    grep -rqE 'Int64Counter\(' --include='*.go' --exclude='*_test.go' "$dir" 2>/dev/null \
       || report "[自发射] $comp: 找不到自建指标 —— 这个类别自己发 metric"
+    grep -rqE 'otel\.Tracer\(' --include='*.go' --exclude='*_test.go' "$dir" 2>/dev/null \
+      || report "[自发射] $comp: 找不到逐调用 span"
+    grep -rqE 'RegisterAppTag\([^)]*"access"' --include='*.go' --exclude='*_test.go' "$dir" 2>/dev/null \
+      || report "[自发射] $comp: 找不到访问日志 tag"
 
-    # 绊线一:接回执行器链,就是把"永不设防、不借信封"这个决定撤销了 —— 那正是它从链上
+    # 回归绊线:接回执行器链,就是把"永不设防、不借信封"这个决定撤销了 —— 那正是它从链上
     # 摘下来的原因(进程内缓存的瞬时失败会被熔断放大成拒服务)。
     grep -rqE 'ExecutorFor\(|resilience\.Run\(' --include='*.go' --exclude='*_test.go' "$dir" 2>/dev/null \
       && report "[自发射] $comp: 接回了执行器链 —— 进程内组件没有可保护的外部依赖"
-    # 绊线二:这个类别不逐调用写日志(缓存调用太频繁,逐调用一行只是噪音)。
-    grep -rqE 'RegisterAppTag\([^)]*"access"' --include='*.go' --exclude='*_test.go' "$dir" 2>/dev/null \
-      && report "[自发射] $comp: 出现了访问日志 tag —— 这个类别不逐调用写日志"
 
     CLASSIFIED="$CLASSIFIED $comp"
   done
@@ -762,8 +776,8 @@ check_baseline() {
 # ── 委托段:可观测完全由共享层提供的组件 ────────────────────────────────
 #
 # 这些组件自己不建仪器、也不发每调用信号 —— 信号全部来自它们装配的共享层
-# (starter-http/client:metric 与 span 由 `NewTransport` 装的 otelhttp 发出,每调用的日志由
-# cloud/governance/dataplane/outbound/resilience 的发射点发)。
+# (starter-http/client:span 由 `NewTransport` 装的 otelhttp 发出,指标与每调用的日志由
+# cloud/governance/dataplane/outbound/observe 经 ExecutorFor(..., WithTransportSpan()) 发出)。
 # 因此这里能查的**不是**"词汇齐不齐",而是"接线还在不在":每条登记必须能 grep 到全部
 # 接入点,少一处即报错。
 #
@@ -787,10 +801,10 @@ DELEGATES="
   starter-transaction-saga:\.WithObserver\(transaction\.SagaObserver\{\}\)
   starter-transaction-tcc:\.WithObserver\(transaction\.TccObserver\{\}\)
 "
-# starter-http/client / starter-oauth2-client 的每调用日志**来自 resilience 发射点**:
-# http-client 经 `NewTransport` 用注入的 Manager 的 ExecutorFor 拿执行器(包裹与观测都在
-# Manager 内完成);oauth2-client 则用 resilience.NewRoundTripper 把执行器装到自己的
-# http.Client 上。两者都在装配处把执行器接上,拆掉这条接线,日志与指标会一起消失。
+# starter-http/client / starter-oauth2-client 的每调用日志和指标**来自共享 observe 层**:
+# http-client 经 `NewTransport` 用注入的 Runtime 的 ExecutorFor 拿执行器(WithTransportSpan
+# 只发指标与日志,span 留给 otelhttp);oauth2-client 则用 resilience.NewRoundTripper 把执行器
+# 装到自己的 http.Client 上。两者都在装配处把执行器接上,拆掉这条接线,日志与指标会一起消失。
 #
 # oauth2 的 token 端点换取(2026-12-14 起)也经过这个 RoundTripper:starter 把
 # provider 的端点 client 经 resilience.NewRoundTripper 装好,再经 context

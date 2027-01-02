@@ -18,13 +18,13 @@ package StarterGoFrameTCP
 
 import (
 	"context"
-	"sync/atomic"
 
 	"github.com/gogf/gf/v2/net/gtcp"
 	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	"go-spring.org/stdlib/errutil"
+	"go-spring.org/stdlib/goutil"
 )
 
 // serverTag tags this starter's server logs.
@@ -66,7 +66,6 @@ type ServerStarter struct {
 	instance *Instance
 	done     chan struct{}
 	runErr   chan error
-	stopping atomic.Bool
 }
 
 // NewServerStarter wraps a goframe raw-TCP [Instance] for the Go-Spring
@@ -92,15 +91,16 @@ func (s *ServerStarter) Run(ctx context.Context, sig gs.ReadySignal) error {
 	addr := s.instance.Addr
 	log.Info(ctx, serverTag, "goframe tcp server starting",
 		log.String("name", s.name), log.String("addr", addr))
-	go func() { s.runErr <- s.instance.TCP.Run() }()
+	goutil.Go(ctx, func(ctx context.Context) { s.runErr <- s.instance.TCP.Run() }, goutil.InheritCancel)
 	select {
 	case <-s.done:
 		return nil
 	case err := <-s.runErr:
-		if s.stopping.Load() {
+		select {
+		case <-s.done:
 			// The accept loop ended because Stop closed the listener.
-			<-s.done
 			return nil
+		default:
 		}
 		log.Error(ctx, serverTag, err, "goframe tcp server failed",
 			log.String("name", s.name), log.String("addr", addr))
@@ -113,8 +113,6 @@ func (s *ServerStarter) Run(ctx context.Context, sig gs.ReadySignal) error {
 func (s *ServerStarter) Stop(ctx context.Context) error {
 	log.Info(ctx, serverTag, "goframe tcp server shutting down",
 		log.String("name", s.name), log.String("addr", s.instance.Addr))
-	s.stopping.Store(true)
-	err := s.instance.TCP.Close()
 	close(s.done)
-	return err
+	return s.instance.TCP.Close()
 }

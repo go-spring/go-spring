@@ -12,6 +12,9 @@ HavingValue("true").MatchIfMissing()`(starter.go:28-29)。这是仓库唯一刻�
 全网卡监听、零配置即启动,目的就是开箱可做运行期诊断。用
 `spring.pprof.enabled=false` 显式关闭。
 
+**不提供 `tls` 块**:共享 `tls` 块规则在监听侧的唯一例外(2027-01-01 定),pprof 只走
+明文 HTTP;访问控制靠 loopback 绑定和 token/basic 鉴权。
+
 ---
 
 ## 1. 完整工程示例
@@ -96,7 +99,7 @@ gs.Run()
   ├─ Run:net.Listen,再 buildHandler
   │    ├─ mux:注册 /debug/pprof/{,cmdline,profile,symbol,trace}
   │    ├─ 告警检查:!guard.Enabled() && !netutil.IsLoopback(addr) →
-  │    │   log.Warn(ctx, log.TagAppDef, "pprof server listening without authentication; ...")  [pprof.go:119-122]
+  │    │   log.Warn(ctx, log.TagAppDef, "pprof server listening without authentication; ...")  [pprof.go:126-131]
   │    └─ guard:security.Guard token/basic-auth 包装 mux(cloud/security)
   ├─ Run:gs.Server 集合与主 HTTP server 一起启动
   └─ SIGTERM:随框架的 server 优雅排空
@@ -110,12 +113,12 @@ gs.Run()
 
 1. `http.ServeMux` 把 `GET /debug/pprof/` 模式路由给 `pprof.Index`(heap 等其余
    profile handler 挂在 index 下——Go 标准库行为)。
-2. `guard`(`httpauth.Guard.Wrap`,stdlib/httpauth):配了 token,只接受
+2. `guard`(`security.Guard.Wrap`,cloud/security):配了 token,只接受
    `Authorization: Bearer` 头,比较走 `subtle.ConstantTimeCompare`,
    时序不泄露秘密;`?token=` query 参数不再接受。
 3. 匹配 → stdlib pprof handler 渲染;不匹配 → `401 unauthorized`。
 4. 什么鉴权都没配时,`guard` 原样返回 handler——但 `Run` 在非 loopback 绑定下
-   已经打了无鉴权告警(pprof.go:119-122)。
+   已经打了无鉴权告警(pprof.go:126-131)。
 
 **是 gs.Server,不是 Runner**:bean 导出为 `gs.Server`(starter.go:37),按类型收进
 `[]Server` 集合——框架像对待任何 server 一样跑它。这很重要:阻塞的 server 会死锁
@@ -129,10 +132,10 @@ gs.Run()
 | Key | 类型 | 默认 | 行为/联动 | 配错的后果 |
 |-----|------|------|----------|-----------|
 | `spring.pprof.enabled` | bool | true | 带 `MatchIfMissing` 的激活条件(starter.go:28)。缺省=开。 | 忘了关 → 每个环境都在 `:9981` 暴露端点。 |
-| `spring.pprof.addr` | string | `:9981` | 监听地址。`:9981` 绑**所有网卡**;`127.0.0.1:9981` 仅 loopback(`httpauth.IsLoopback`,stdlib/httpauth,把 ""/`0.0.0.0` 视为非 loopback)。⚠ 这是"端口不设默认"规则的刻意例外——任何出网部署必须改它或配鉴权。 | 默认 + 无鉴权 → 运行期内部信息出网可达(只有一条启动告警)。端口冲突 → 启动期 bind 报错。 |
-| `spring.pprof.token` | string | `""` | 设置后,每个请求需带 `Authorization: Bearer <token>` 请求头;**优先于** username/password(`httpauth.Guard`,stdlib/httpauth)。 | 只设 username/password + token 空可行;设了 token 后 basic auth 不可达。 |
-| `spring.pprof.username` | string | `""` | HTTP Basic 用户名——仅在 username 与 password **同时**设置时生效(`httpauth.Guard.Enabled`,stdlib/httpauth)。 | 只设其一 → 静默无鉴权(非 loopback 时有无鉴权告警)。 |
-| `spring.pprof.password` | string | `""` | HTTP Basic 密码,常量时间比较(`httpauth`,stdlib/httpauth)。 | 与 username 同耦合。 |
+| `spring.pprof.addr` | string | `:9981` | 监听地址。`:9981` 绑**所有网卡**;`127.0.0.1:9981` 仅 loopback(`netutil.IsLoopback`,stdlib/netutil,把 ""/`0.0.0.0` 视为非 loopback)。⚠ 这是"端口不设默认"规则的刻意例外——任何出网部署必须改它或配鉴权。 | 默认 + 无鉴权 → 运行期内部信息出网可达(只有一条启动告警)。端口冲突 → 启动期 bind 报错。 |
+| `spring.pprof.token` | string | `""` | 设置后,每个请求需带 `Authorization: Bearer <token>` 请求头;**优先于** username/password(`security.Guard`,cloud/security)。 | 只设 username/password + token 空可行;设了 token 后 basic auth 不可达。 |
+| `spring.pprof.username` | string | `""` | HTTP Basic 用户名——仅在 username 与 password **同时**设置时生效(`security.Guard.Enabled`,cloud/security)。 | 只设其一 → 静默无鉴权(非 loopback 时有无鉴权告警)。 |
+| `spring.pprof.password` | string | `""` | HTTP Basic 密码,常量时间比较(`security.Guard`,cloud/security)。 | 与 username 同耦合。 |
 
 ---
 
@@ -193,7 +196,7 @@ WARN ... pprof server listening on ":9981" without authentication; set ${spring.
 |------|----------|------|
 | 所有请求 401 | token/basic 配错或凭证错误 | 确认当前生效的方案;记住 token 优先于 basic。 |
 | basic auth 永远 401 | 同时设了 `token`——basic 路径不可达 | 清掉 `token`,同时设 `username` 与 `password`。 |
-| 启动告警 "without authentication" | `:9981` 绑定 + 无鉴权 | 设 `spring.pprof.addr=127.0.0.1:9981` 或配鉴权(pprof.go:119-122)。 |
+| 启动告警 "without authentication" | `:9981` 绑定 + 无鉴权 | 设 `spring.pprof.addr=127.0.0.1:9981` 或配鉴权(pprof.go:126-131)。 |
 | :9981 端口被占 | 宿主机上其他进程或另一个 gs 应用 | 换 `addr`,或 `spring.pprof.enabled=false`。 |
 | server 根本没起 | 配置链里某处 `spring.pprof.enabled=false` | 删除/翻转该 key;缺省即启用。 |
 | `go tool pprof` 带鉴权拉不下来 | 某些场景不会从 URL 带凭证 | 用 curl 下载(§4.3)后把文件交给 `go tool pprof`。 |
@@ -214,5 +217,5 @@ WARN ... pprof server listening on ":9981" without authentication; set ${spring.
    已接受的刻意例外(starter.go:24-29;决策 `starter-server-port-must-be-configured`),
    但每份文档都必须重述暴露风险。
 2. 已解决:`?token=` query 回落已移除(只收 header),因为 query 串会把 token 泄进
-   访问日志、浏览器历史与 shell 历史。guard 本体已抽到共享包 `stdlib/httpauth`
+   访问日志、浏览器历史与 shell 历史。guard 本体在共享包 `cloud/security`
    (bearer + Basic、常量时间比较、`IsLoopback`),actuator 与 admin UI starter 可复用。

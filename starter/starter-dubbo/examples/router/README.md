@@ -82,6 +82,7 @@ dubbo:
   consumer:
     request-timeout: 3s
     retries: 0
+    check: false
 ```
 
 `retries: 0` matters: with failover retries the blocked call would be retried

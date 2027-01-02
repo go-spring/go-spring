@@ -26,6 +26,7 @@ import (
 	"go-spring.org/log"
 	StarterK8s "go-spring.org/starter-k8s"
 	"go-spring.org/stdlib/errutil"
+	"go-spring.org/stdlib/goutil"
 	discoveryv1 "k8s.io/api/discovery/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/labels"
@@ -125,7 +126,7 @@ func (d *endpointSliceDiscovery) selector(name string) string {
 // seed list (bounded by ctx) and starts the scoped informer that keeps the
 // cache current; later calls read the cache. The full set is returned;
 // narrowing (scheme, metadata) is the consumer's, applied via
-// [discovery.Narrow].
+// [discovery.NewResolver] (scheme) and [discovery.FilterByMetadata] (metadata).
 func (d *endpointSliceDiscovery) Resolve(ctx context.Context, name string) ([]discovery.Endpoint, error) {
 	e := d.entry(name)
 	e.mu.Lock()
@@ -140,7 +141,7 @@ func (d *endpointSliceDiscovery) Resolve(ctx context.Context, name string) ([]di
 		// The seed is this service's first confirmed snapshot; reporting it
 		// starts the freshness clock before any informer event arrives.
 		d.obs.Synced(ctx, name, nil)
-		go d.watchInformer(name, e)
+		goutil.Go(d.bgCtx, func(ctx context.Context) { d.watchInformer(name, e) }, goutil.InheritCancel)
 	}
 	eps := e.eps
 	return eps, nil
@@ -205,24 +206,17 @@ func (d *endpointSliceDiscovery) watchInformer(name string, e *esEntry) {
 	}
 
 	h := &watcherHandle{done: make(chan struct{})}
-	factory.Start(h.done)
-	if !cache.WaitForCacheSync(h.done, informer.HasSynced) {
-		h.stop()
-		err := errutil.Explain(nil, "discovery-k8s: cache sync for %q failed", name)
-		d.obs.Synced(d.bgCtx, name, err)
-		log.Warn(d.bgCtx, starterTag, "discovery-k8s: cache sync failed; serving seed snapshots",
-			log.String("system", d.obs.System()),
-			log.String("center", d.obs.Center()),
-			log.String("service", name),
-			log.String("operation", "sync"),
-			log.String("status", discovery.StatusOf(err)),
-			log.Err(err))
-		return
-	}
-
 	d.mu.Lock()
 	d.watchers[h] = struct{}{}
 	d.mu.Unlock()
+	factory.Start(h.done)
+	cache.WaitForCacheSync(h.done, informer.HasSynced)
+	select {
+	case <-h.done:
+		d.untrack(h)
+		return
+	default:
+	}
 
 	for {
 		select {

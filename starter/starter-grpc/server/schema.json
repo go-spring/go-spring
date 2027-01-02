@@ -7,24 +7,29 @@
     },
     "connection-timeout": {
       "default": "0",
+      "minimum": 0,
       "type": "string"
     },
     "keepalive": {
       "properties": {
         "max-connection-age": {
           "default": "0",
+          "minimum": 0,
           "type": "string"
         },
         "max-connection-idle": {
           "default": "0",
+          "minimum": 0,
           "type": "string"
         },
         "time": {
           "default": "0",
+          "minimum": 0,
           "type": "string"
         },
         "timeout": {
           "default": "0",
+          "minimum": 0,
           "type": "string"
         }
       },
@@ -36,10 +41,12 @@
     },
     "max-recv-msg-size": {
       "default": 0,
+      "minimum": 0,
       "type": "integer"
     },
     "max-send-msg-size": {
       "default": 0,
+      "minimum": 0,
       "type": "integer"
     },
     "tls": {
@@ -56,7 +63,7 @@
         },
         "enabled": {
           "default": false,
-          "description": "Enabled turns TLS on. It defaults to false so a starter never negotiates TLS unless the operator asks for it.",
+          "description": "Enabled turns TLS on. It defaults to false so a starter never negotiates TLS unless the operator asks for it. A starter that selects TLS another way — e.g. from the broker URL or endpoint URI scheme — may ignore this key or use it only to decide whether the custom TLS fields below load.",
           "type": "boolean"
         },
         "insecure-skip-verify": {

@@ -39,7 +39,13 @@ type recordingExec struct {
 	reject error
 	ran    bool
 	closed bool
+	// roundErr is what the governed round itself returned: the outcome the
+	// chain records.
+	roundErr error
 }
+
+// admitted reports whether Execute has let a round run.
+func (e *recordingExec) admitted() bool { return e.ran }
 
 func (e *recordingExec) Execute(ctx context.Context, op chain.Operation, _ *chain.Recorder, fn chain.RoundFunc) error {
 	e.op = op
@@ -47,7 +53,8 @@ func (e *recordingExec) Execute(ctx context.Context, op chain.Operation, _ *chai
 		return e.reject
 	}
 	e.ran = true
-	return fn(ctx, &chain.Round{})
+	e.roundErr = fn(ctx, &chain.Round{})
+	return e.roundErr
 }
 
 func (e *recordingExec) Close() error { e.closed = true; return nil }
@@ -59,7 +66,7 @@ func (e *recordingExec) Close() error { e.closed = true; return nil }
 func TestGovernedPublisherRunsThroughExecutor(t *testing.T) {
 	exec := &recordingExec{}
 	tail := &fakeTail{}
-	p := newGovernedPublisher(tail, exec, traffic.NewDefaultPropagator(traffic.DefaultBinding()), "rabbitmq:vhost")
+	p := newGovernedPublisher(tail, exec, traffic.NewDefaultPropagator(traffic.DefaultBinding()), "rabbitmq:vhost", false, openNoChannel)
 
 	err := p.Publish(context.Background(), nil, "", "jobs", false, false, amqp.Publishing{})
 
@@ -71,12 +78,75 @@ func TestGovernedPublisherRunsThroughExecutor(t *testing.T) {
 	assert.That(t, tail.ran).Equal(1)
 }
 
+// openNoChannel is the prepare of a chain test that publishes nowhere.
+func openNoChannel(context.Context, string) (*amqp.Channel, error) { return nil, nil }
+
+// TestGovernedPublisherPreparesInsideRound pins that the queue's channel is
+// opened inside the governed round: the prepare runs only once the executor
+// has admitted the call, the channel it opened is what the tail publishes on,
+// and a prepare failure is the round's own outcome, recorded like a failed
+// publish, with the wire publish never running.
+func TestGovernedPublisherPreparesInsideRound(t *testing.T) {
+	prop := traffic.NewDefaultPropagator(traffic.DefaultBinding())
+
+	t.Run("opened channel reaches the tail", func(t *testing.T) {
+		exec := &recordingExec{}
+		tail := &fakeTail{}
+		opened := &amqp.Channel{}
+		var prepared string
+		admitted := false
+		prepare := func(_ context.Context, key string) (*amqp.Channel, error) {
+			prepared, admitted = key, exec.admitted()
+			return opened, nil
+		}
+		p := newGovernedPublisher(tail, exec, prop, "rabbitmq:vhost", false, prepare)
+
+		err := p.Publish(context.Background(), nil, "", "jobs", false, false, amqp.Publishing{})
+
+		assert.Error(t, err).Nil()
+		assert.String(t, prepared).Equal("jobs")
+		assert.That(t, admitted).True()
+		assert.Number(t, tail.ran).Equal(1)
+		assert.That(t, tail.ch == opened).True()
+	})
+
+	t.Run("prepare failure is the round's outcome", func(t *testing.T) {
+		exec := &recordingExec{}
+		tail := &fakeTail{}
+		prepare := func(context.Context, string) (*amqp.Channel, error) { return nil, amqp.ErrClosed }
+		p := newGovernedPublisher(tail, exec, prop, "rabbitmq:vhost", false, prepare)
+
+		err := p.Publish(context.Background(), nil, "", "jobs", false, false, amqp.Publishing{})
+
+		assert.Error(t, err).Is(amqp.ErrClosed)
+		assert.Error(t, exec.roundErr).Is(amqp.ErrClosed)
+		assert.That(t, tail.ran).Equal(0)
+	})
+
+	t.Run("a refused call never opens a channel", func(t *testing.T) {
+		exec := &recordingExec{reject: chain.ErrRateLimited}
+		tail := &fakeTail{}
+		prepares := 0
+		prepare := func(context.Context, string) (*amqp.Channel, error) {
+			prepares++
+			return nil, nil
+		}
+		p := newGovernedPublisher(tail, exec, prop, "rabbitmq:vhost", false, prepare)
+
+		_ = p.Publish(context.Background(), nil, "", "jobs", false, false, amqp.Publishing{})
+
+		assert.Number(t, prepares).Equal(0)
+		assert.That(t, exec.roundErr).Nil()
+		assert.That(t, tail.ran).Equal(0)
+	})
+}
+
 // TestGovernedPublisherRejectionSkipsPublish proves a chain refusal (rate
 // limit or open breaker) surfaces verbatim and the wire publish never runs.
 func TestGovernedPublisherRejectionSkipsPublish(t *testing.T) {
 	exec := &recordingExec{reject: chain.ErrRateLimited}
 	tail := &fakeTail{}
-	p := newGovernedPublisher(tail, exec, traffic.NewDefaultPropagator(traffic.DefaultBinding()), "rabbitmq:vhost")
+	p := newGovernedPublisher(tail, exec, traffic.NewDefaultPropagator(traffic.DefaultBinding()), "rabbitmq:vhost", false, openNoChannel)
 
 	err := p.Publish(context.Background(), nil, "", "jobs", false, false, amqp.Publishing{})
 
@@ -91,10 +161,12 @@ type fakeTail struct {
 	ran      int
 	err      error
 	releases int
+	ch       *amqp.Channel // the channel the last publish was handed
 }
 
-func (f *fakeTail) Publish(context.Context, *amqp.Channel, string, string, bool, bool, amqp.Publishing) error {
+func (f *fakeTail) Publish(_ context.Context, ch *amqp.Channel, _ string, _ string, _ bool, _ bool, _ amqp.Publishing) error {
 	f.ran++
+	f.ch = ch
 	return f.err
 }
 
@@ -131,7 +203,7 @@ func (l releaseLayer) Release() error {
 func TestCloseReleasesThroughChain(t *testing.T) {
 	tail := &fakeTail{}
 	exec := &recordingExec{}
-	p := &Publisher{chain: newGovernedPublisher(tail, exec, traffic.NewDefaultPropagator(traffic.DefaultBinding()), "")}
+	p := &Publisher{chain: newGovernedPublisher(tail, exec, traffic.NewDefaultPropagator(traffic.DefaultBinding()), "", false, openNoChannel)}
 	called := false
 	p.SetPublishWrapper(func(head InnerPublisher) InnerPublisher {
 		return releaseLayer{InnerPublisher: head, called: &called}
@@ -157,7 +229,7 @@ func TestCloseReleasesThroughChain(t *testing.T) {
 func TestPublishWrapperReorganize(t *testing.T) {
 	tail := &fakeTail{}
 	// No observer: the emitting layer runs the publish inline.
-	cl := &Publisher{chain: newGovernedPublisher(tail, nil, traffic.NewDefaultPropagator(traffic.DefaultBinding()), "")}
+	cl := &Publisher{chain: newGovernedPublisher(tail, nil, traffic.NewDefaultPropagator(traffic.DefaultBinding()), "", false, openNoChannel)}
 	cl.SetPublishWrapper(func(head InnerPublisher) InnerPublisher {
 		return queueLayer{InnerPublisher: head, prefix: "tenant."}
 	})

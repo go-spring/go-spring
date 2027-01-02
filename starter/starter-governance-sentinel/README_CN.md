@@ -31,8 +31,8 @@ import _ "go-spring.org/starter-governance-sentinel"
 ```properties
 # governance document
 spring.governance.rate-limit.services[0].service=orders
-spring.governance.rate-limit.services[0].limiter=sentinel:flow
-spring.governance.rate-limit.services[0].rate-limit=100
+spring.governance.rate-limit.services[0].rules[0].limiter=sentinel:flow
+spring.governance.rate-limit.services[0].rules[0].rate-limit=100
 ```
 
 或程序化使用：

@@ -22,10 +22,12 @@ package StarterNATSProducer
 
 import (
 	"context"
+	"sync"
 
 	"github.com/nats-io/nats.go"
 	"go-spring.org/cloud/governance/dataplane/outbound"
 	"go-spring.org/cloud/governance/dataplane/outbound/chain"
+	"go-spring.org/cloud/governance/dataplane/outbound/resilience"
 	"go-spring.org/cloud/messaging"
 	"go-spring.org/cloud/traffic"
 	"go-spring.org/starter-nats/common"
@@ -48,6 +50,9 @@ type Publisher struct {
 	// publish is the full publish chain: the shared prepare layers over
 	// [Publisher.chain].
 	publish messaging.PublishFunc
+
+	closeOnce sync.Once
+	closeErr  error
 }
 
 // SetPublishWrapper installs wrap over the publisher's chain from now on. wrap
@@ -78,7 +83,7 @@ func NewPublisher(ctx context.Context, name string, c PublisherConfig, d Driver,
 	prop := runtime.Traffic
 	serviceLabel := common.ServiceLabel(c.URL)
 	p := &Publisher{conn: raw, chain: newGovernedConn(newRawConn(raw),
-		runtime.ExecutorFor(common.System, serviceLabel, nil, c.Governance), prop, serviceLabel)}
+		runtime.ExecutorFor(common.System, serviceLabel, nil, resilience.TimeoutRetry{Retry: c.Governance.Retry, Timeout: c.Governance.Timeout}), prop, serviceLabel, c.RetryWrites)}
 	p.publish = messaging.PublishChain(p.send, messaging.EnsureID, messaging.LoadTest(prop))
 	return p, nil
 }
@@ -100,10 +105,16 @@ func (p *Publisher) Publish(ctx context.Context, topic string, msg *messaging.Me
 // connection. It is the capability the instance's health indicator probes.
 func (p *Publisher) Ping(ctx context.Context) error { return common.Ping(ctx, p.conn) }
 
-// Close tears the publish chain down — the head's Release(): the executor
-// goes, then the connection drains, letting in-flight subscriptions finish
-// before the underlying socket is closed. It is the gs destroy method.
-func (p *Publisher) Close() error { return p.chain.Release() }
+// Close tears the publish chain down — the head's Release(): the connection
+// drains first, letting in-flight subscriptions finish before the underlying
+// socket is closed, then the executor closes. Close is idempotent: repeated
+// calls return the first result. It is the gs destroy method.
+func (p *Publisher) Close() error {
+	p.closeOnce.Do(func() {
+		p.closeErr = p.chain.Release()
+	})
+	return p.closeErr
+}
 
 // --- The publish chain ---
 //
@@ -166,15 +177,16 @@ func (r *rawConn) Release() error {
 // durations and writes the access log from the declared operation.
 // [newGovernedConn] builds it.
 type governedConn struct {
-	next    InnerPublisher
-	exec    chain.Executor
-	prop    traffic.Propagator
-	service string
+	next        InnerPublisher
+	exec        chain.Executor
+	prop        traffic.Propagator
+	service     string
+	retryWrites bool
 }
 
 // newGovernedConn builds the governed head over next.
-func newGovernedConn(next InnerPublisher, exec chain.Executor, prop traffic.Propagator, service string) *governedConn {
-	return &governedConn{next: next, exec: exec, prop: prop, service: service}
+func newGovernedConn(next InnerPublisher, exec chain.Executor, prop traffic.Propagator, service string, retryWrites bool) *governedConn {
+	return &governedConn{next: next, exec: exec, prop: prop, service: service, retryWrites: retryWrites}
 }
 
 func (g *governedConn) Publish(ctx context.Context, topic string, msg *messaging.Message) error {
@@ -183,6 +195,8 @@ func (g *governedConn) Publish(ctx context.Context, topic string, msg *messaging
 	op.Observe.Log.Tag = common.AccessTag
 	// Service is the identity a governance rule matches on.
 	op.Service = g.service
+	// A publish is not idempotent: a governance retry sends a second message.
+	op.NoRetry = !g.retryWrites
 	_, err := chain.Run(ctx, g.exec, op, func(callCtx context.Context, _ chain.Peer) (struct{}, error) {
 		return struct{}{}, g.next.Publish(callCtx, topic, msg)
 	})

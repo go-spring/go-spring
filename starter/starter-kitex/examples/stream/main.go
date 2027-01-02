@@ -45,35 +45,6 @@ import (
 	"go-spring.org/starter-kitex/examples/stream/kitex_gen/nums/numbers"
 )
 
-// streamCounts prove the stream middleware installed through
-// server.WithStreamOptions / client.WithStreamOptions ran: one increment per
-// stream opened, not per message.
-var streamCounts struct {
-	server, client atomic.Int64
-}
-
-// activeHandlers counts handlers still running. After every stream has ended
-// it must be zero, which is the leak check: a handler stuck after its client
-// observed io.EOF would keep it above zero.
-var activeHandlers atomic.Int64
-
-// countingServerStreamMW is a server stream middleware: it wraps the whole
-// stream once, before any message crosses it.
-func countingServerStreamMW(next sep.StreamEndpoint) sep.StreamEndpoint {
-	return func(ctx context.Context, st streaming.ServerStream) error {
-		streamCounts.server.Add(1)
-		return next(ctx, st)
-	}
-}
-
-// countingClientStreamMW is the client side of the same count.
-func countingClientStreamMW(next cep.StreamEndpoint) cep.StreamEndpoint {
-	return func(ctx context.Context) (streaming.ClientStream, error) {
-		streamCounts.client.Add(1)
-		return next(ctx)
-	}
-}
-
 func init() {
 	gs.Provide(func(svc *NumbersServiceImpl) StarterKitex.Server { return &apiServer{svc: svc} }).Name("kitex")
 	gs.Provide(func() *NumbersServiceImpl { return &NumbersServiceImpl{} }).Name("numbersService")
@@ -88,7 +59,7 @@ type apiServer struct {
 // server it built.
 func (s *apiServer) Build(ctx context.Context, name string, config StarterKitex.Config, _ *inbound.Runtime) (*StarterKitex.Instance, error) {
 	instance, err := StarterKitex.NewInstance(config,
-		server.WithStreamOptions(server.WithStreamMiddleware(countingServerStreamMW)),
+		server.WithStreamOptions(server.WithStreamMiddleware(s.svc.countingServerStreamMW)),
 	)
 	if err != nil {
 		return nil, err
@@ -96,14 +67,43 @@ func (s *apiServer) Build(ctx context.Context, name string, config StarterKitex.
 	return instance, numbers.RegisterService(instance.Server, s.svc)
 }
 
-// NumbersServiceImpl implements the Numbers service defined in stream.thrift.
-type NumbersServiceImpl struct{}
+// NumbersServiceImpl implements the Numbers service defined in stream.thrift,
+// and holds the counters the self-test reads.
+type NumbersServiceImpl struct {
+	// streamCounts prove the stream middleware installed through
+	// server.WithStreamOptions / client.WithStreamOptions ran: one increment
+	// per stream opened, not per message.
+	streamCounts struct {
+		server, client atomic.Int64
+	}
+	// activeHandlers counts handlers still running. After every stream has
+	// ended it must be zero, which is the leak check: a handler stuck after
+	// its client observed io.EOF would keep it above zero.
+	activeHandlers atomic.Int64
+}
+
+// countingServerStreamMW is a server stream middleware: it wraps the whole
+// stream once, before any message crosses it.
+func (s *NumbersServiceImpl) countingServerStreamMW(next sep.StreamEndpoint) sep.StreamEndpoint {
+	return func(ctx context.Context, st streaming.ServerStream) error {
+		s.streamCounts.server.Add(1)
+		return next(ctx, st)
+	}
+}
+
+// countingClientStreamMW is the client side of the same count.
+func (s *NumbersServiceImpl) countingClientStreamMW(next cep.StreamEndpoint) cep.StreamEndpoint {
+	return func(ctx context.Context) (streaming.ClientStream, error) {
+		s.streamCounts.client.Add(1)
+		return next(ctx)
+	}
+}
 
 // Count is server streaming: the request names how many numbers to send, and
 // the handler streams them before returning, which ends the stream.
 func (s *NumbersServiceImpl) Count(ctx context.Context, req *nums.CountRequest, st nums.Numbers_CountServer) error {
-	activeHandlers.Add(1)
-	defer activeHandlers.Add(-1)
+	s.activeHandlers.Add(1)
+	defer s.activeHandlers.Add(-1)
 	for i := int32(1); i <= req.N; i++ {
 		if err := st.Send(ctx, &nums.Number{Value: i}); err != nil {
 			return err
@@ -115,8 +115,8 @@ func (s *NumbersServiceImpl) Count(ctx context.Context, req *nums.CountRequest, 
 // Sum is client streaming: the handler receives until the client closes its
 // side — which Recv reports as io.EOF — then answers once with SendAndClose.
 func (s *NumbersServiceImpl) Sum(ctx context.Context, st nums.Numbers_SumServer) error {
-	activeHandlers.Add(1)
-	defer activeHandlers.Add(-1)
+	s.activeHandlers.Add(1)
+	defer s.activeHandlers.Add(-1)
 	var sum, count int32
 	for {
 		n, err := st.Recv(ctx)
@@ -135,8 +135,8 @@ func (s *NumbersServiceImpl) Sum(ctx context.Context, st nums.Numbers_SumServer)
 // at once, so the two directions interleave. The loop ends with io.EOF, when
 // the client closes its side.
 func (s *NumbersServiceImpl) Talk(ctx context.Context, st nums.Numbers_TalkServer) error {
-	activeHandlers.Add(1)
-	defer activeHandlers.Add(-1)
+	s.activeHandlers.Add(1)
+	defer s.activeHandlers.Add(-1)
 	for {
 		line, err := st.Recv(ctx)
 		if err == io.EOF {
@@ -159,13 +159,15 @@ func main() {
 // both sides and proves no handler outlives its stream. It exits non-zero on
 // the first failed assertion.
 //
-// It is given the address spring.kitex listens on.
+// It is given the address spring.kitex listens on and the service that holds
+// the counters.
 func runTest(ctx context.Context, ts *struct {
-	Addr string `value:"${spring.kitex.addr}"`
+	Addr string              `value:"${spring.kitex.addr}"`
+	Svc  *NumbersServiceImpl `autowire:"numbersService"`
 }) {
 	cli, err := numbers.NewClient("numbers",
 		client.WithHostPorts(ts.Addr),
-		client.WithStreamOptions(client.WithStreamMiddleware(countingClientStreamMW)),
+		client.WithStreamOptions(client.WithStreamMiddleware(ts.Svc.countingClientStreamMW)),
 	)
 	if err != nil {
 		smoke.Fail("create client: %v", err)
@@ -235,18 +237,18 @@ func runTest(ctx context.Context, ts *struct {
 	}
 
 	// Both WithStreamOptions hooks ran once per opened stream.
-	if got := streamCounts.server.Load(); got != 3 {
+	if got := ts.Svc.streamCounts.server.Load(); got != 3 {
 		smoke.Fail("server stream middleware counted %d streams, want 3", got)
 	}
-	if got := streamCounts.client.Load(); got != 3 {
+	if got := ts.Svc.streamCounts.client.Load(); got != 3 {
 		smoke.Fail("client stream middleware counted %d streams, want 3", got)
 	}
 	fmt.Printf("stream middleware stream counts: server=%d client=%d\n",
-		streamCounts.server.Load(), streamCounts.client.Load())
+		ts.Svc.streamCounts.server.Load(), ts.Svc.streamCounts.client.Load())
 
 	// No handler may outlive the streams it served. Recv already returned
 	// io.EOF, so every handler must have returned by now.
-	smoke.Until(func() bool { return activeHandlers.Load() == 0 }, 2*time.Second, "stream handlers to return after their streams closed")
+	smoke.Until(func() bool { return ts.Svc.activeHandlers.Load() == 0 }, 2*time.Second, "stream handlers to return after their streams closed")
 	fmt.Println("no stream handler left running after close")
 }
 

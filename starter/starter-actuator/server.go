@@ -18,6 +18,7 @@ package StarterActuator
 
 import (
 	"context"
+	"crypto/tls"
 	"net"
 	"net/http"
 	"runtime/debug"
@@ -25,6 +26,7 @@ import (
 
 	"go-spring.org/cloud/actuator/endpoint"
 	"go-spring.org/cloud/actuator/health"
+	"go-spring.org/cloud/actuator/info"
 	"go-spring.org/cloud/security"
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
@@ -46,7 +48,8 @@ type Server struct {
 	// component (e.g. starter-otel's Prometheus /metrics) contributes its handler
 	// here and it is mounted on this same management port, so operators scrape
 	// one port instead of each component running its own server. The actuator
-	// does not import those components — the seam is the stdlib interface.
+	// does not import those components — the seam is the endpoint package in
+	// cloud/actuator/endpoint.
 	endpoints []*endpoint.Endpoint
 
 	svr      *http.Server
@@ -65,10 +68,17 @@ func NewServer(cfg Config, indicators []*health.Indicator, endpoints []*endpoint
 // other gs.Server, then serves. See the README's working-model section for why
 // the startup window intentionally answers nobody.
 func (s *Server) Run(ctx context.Context, sig gs.ReadySignal) error {
+	tlsCfg, err := s.cfg.TLS.BuildServer()
+	if err != nil {
+		return errutil.Explain(err, "actuator: tls")
+	}
 	ln, err := net.Listen("tcp", s.cfg.Address)
 	if err != nil {
 		log.Error(ctx, log.TagAppDef, err, "listen actuator failed", log.String("addr", s.cfg.Address))
 		return errutil.Explain(err, "actuator: failed to listen on %s", s.cfg.Address)
+	}
+	if tlsCfg != nil {
+		ln = tls.NewListener(ln, tlsCfg)
 	}
 
 	log.Info(ctx, log.TagAppDef, "actuator listening", log.String("addr", s.cfg.Address))
@@ -168,29 +178,31 @@ func (s *Server) PreStop(ctx context.Context) {
 // when the binary was built from a checkout, and whether paths were trimmed).
 // Everything here is static per binary — runtime state belongs to /metrics.
 func (s *Server) handleInfo(w http.ResponseWriter, r *http.Request) {
-	info := map[string]any{}
+	out := info.Response{}
 	if bi, ok := debug.ReadBuildInfo(); ok {
-		info["go"] = bi.GoVersion
-		info["module"] = map[string]string{
-			"path":    bi.Main.Path,
-			"version": bi.Main.Version,
-		}
-		vcs := map[string]string{}
+		out.Go = bi.GoVersion
+		out.Module = &info.Module{Path: bi.Main.Path, Version: bi.Main.Version}
+		vcs := &info.VCS{}
 		for _, setting := range bi.Settings {
 			switch setting.Key {
-			case "vcs.revision", "vcs.time", "vcs.modified":
-				vcs[setting.Key] = setting.Value
+			case "vcs.revision":
+				vcs.Revision = setting.Value
+			case "vcs.time":
+				vcs.Time = setting.Value
+			case "vcs.modified":
+				vcs.Modified = setting.Value
 			case "GOOS":
-				info["os"] = setting.Value
+				out.OS = setting.Value
 			case "GOARCH":
-				info["arch"] = setting.Value
+				out.Arch = setting.Value
 			case "-trimpath":
-				info["trimpath"] = setting.Value == "true"
+				trimmed := setting.Value == "true"
+				out.TrimPath = &trimmed
 			}
 		}
-		if len(vcs) > 0 {
-			info["vcs"] = vcs
+		if *vcs != (info.VCS{}) {
+			out.VCS = vcs
 		}
 	}
-	httputil.WriteJSON(w, http.StatusOK, info)
+	httputil.WriteJSON(w, http.StatusOK, out)
 }

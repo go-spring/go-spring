@@ -22,14 +22,19 @@ import (
 )
 
 // PublisherConfig configures one outbound instance. The embedded
-// [resilience.TimeoutRetry] is this instance's STATIC timeout/retry baseline,
-// seeded into the governance channel at construction: the policy a publish runs
-// under when the pushed document names no rule for this label.
+// [resilience.TimeoutRetryBase] is this instance's STATIC timeout/retry
+// baseline, seeded into the governance channel at construction: the policy a
+// publish runs under when the pushed document names no rule for this label.
+// There is no connect-timeout: the publish path has no dial site reading
+// chain.RoundFrom.
 //
-// Retry stays zero (exactly once) by default ON PURPOSE: publishing is not
-// idempotent, so a retry here is a second message. A document that wants one
-// must declare it explicitly; the SDK's own `retry` is the other place, and
-// the two multiply when both are non-zero — pick one.
+// Governance retry is off by default (the send is guarded no-retry unless
+// retry-writes is set). The RocketMQ SDK's own retry is pinned off
+// (WithRetry(0)), so one governance attempt issues one real broker send:
+// without a retry.* rule, or with retry-writes false, a publish is attempted
+// exactly once. A non-zero retry.* schedule with retry-writes=true re-sends
+// through the governance executor, and duplicates are the configurer's
+// responsibility.
 type PublisherConfig struct {
 	common.ConnConfig
 
@@ -43,5 +48,11 @@ type PublisherConfig struct {
 	// not exist fails construction.
 	Driver string `value:"${driver:=${spring.rocketmq.producer.default-driver:=}}"`
 
-	resilience.TimeoutRetry
+	// RetryWrites lifts the no-retry guard on publishes. Off by default: a
+	// publish is not idempotent, so a governance retry sends a second message.
+	// Turn it on only for publishes made idempotent by the caller, and own that
+	// guarantee.
+	RetryWrites bool `value:"${retry-writes:=false}"`
+
+	resilience.TimeoutRetryBase
 }

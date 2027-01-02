@@ -72,6 +72,7 @@ dubbo:
   consumer:
     request-timeout: 3s
     retries: 0
+    check: false
 ```
 
 `retries: 0` 很重要：failover 重试会在报告路由失败前先重试调用。

@@ -42,13 +42,16 @@ const (
 )
 
 // Options assembles the generic connection options: the name/reconnect/timeout
-// options, the async error/disconnect/reconnect/close handlers (which both log
-// and count, see connStateCounter), the user/token/creds/nkey auth and TLS. A
-// direction's Driver appends its own options after these and calls [Dial].
+// options, RetryOnFailedConnect, the async error/disconnect/reconnect/close
+// handlers (which both log and count, see connStateCounter), the
+// user/token/creds/nkey auth and TLS. A direction's Driver appends its own
+// options after these and calls [Dial].
 //
 // nats.Conn's Set*Handler methods replace a slot rather than layering, so a
 // custom driver cannot add handlers on top of these: it either keeps the base
-// options or replaces the handlers outright.
+// options or replaces the handlers outright. Options are applied in order, so a
+// custom driver can pass nats.RetryOnFailedConnect(false) in its extra options
+// to restore the upstream construction failure.
 func Options(ctx context.Context, c ConnConfig, observe connstate.Observer) ([]nats.Option, error) {
 	// Connection-layer events are counted as well as logged, from this one
 	// place (see connstate.NewCounter for why the pair cannot be split).
@@ -58,6 +61,10 @@ func Options(ctx context.Context, c ConnConfig, observe connstate.Observer) ([]n
 		nats.MaxReconnects(c.MaxReconnects),
 		nats.ReconnectWait(c.ReconnectWait),
 		nats.Timeout(c.ConnectTimeout),
+		// A failed initial dial must not abort construction when ping is
+		// false: the connection enters the reconnecting state and retries on
+		// max-reconnects/reconnect-wait, bounded first by connect-timeout.
+		nats.RetryOnFailedConnect(true),
 		nats.ErrorHandler(func(_ *nats.Conn, sub *nats.Subscription, err error) {
 			subj := ""
 			if sub != nil {
@@ -114,6 +121,12 @@ func Options(ctx context.Context, c ConnConfig, observe connstate.Observer) ([]n
 //	func (d CorpDriver) CreateProducerConn(ctx context.Context, name string, config PublisherConfig, rt *outbound.Runtime) (*nats.Conn, error) {
 //		return common.Dial(ctx, name, config.ConnConfig, d.Observe, nats.UserInfo(user, pass))
 //	}
+//
+// Because the base options enable RetryOnFailedConnect, an unreachable server
+// does not fail Dial: construction attempts one dial bounded by connect-timeout
+// and, when it fails, returns a connection in the reconnecting state. Only
+// option/pool setup errors (malformed URL, bad TLS or credentials file) still
+// return an error here.
 func Dial(ctx context.Context, name string, c ConnConfig, observe connstate.Observer, extra ...nats.Option) (*nats.Conn, error) {
 	displayURL := netutil.RedactURL(c.URL)
 	log.Debug(ctx, log.TagAppDef, "creating nats connection", func() []log.Field {
@@ -131,7 +144,13 @@ func Dial(ctx context.Context, name string, c ConnConfig, observe connstate.Obse
 		log.Error(ctx, log.TagAppDef, err, "nats connect failed", log.String("url", displayURL), log.String("name", name))
 		return nil, errutil.Explain(err, "failed to connect nats: %s", displayURL)
 	}
-	log.Info(ctx, log.TagAppDef, "create nats connection success", log.String("url", displayURL), log.String("name", name))
+	if nc.IsConnected() {
+		log.Info(ctx, log.TagAppDef, "create nats connection success", log.String("url", displayURL), log.String("name", name))
+	} else {
+		// The initial dial failed and the connection is retrying in the
+		// background; the async reconnect/close handlers report the outcome.
+		log.Warn(ctx, log.TagAppDef, "nats connection created in reconnecting state", log.String("url", displayURL), log.String("name", name))
+	}
 	return nc, nil
 }
 

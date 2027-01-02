@@ -27,6 +27,7 @@ import (
 	"go-spring.org/spring/gs"
 	StarterGoZero "go-spring.org/starter-go-zero"
 	"go-spring.org/stdlib/errutil"
+	"go-spring.org/stdlib/goutil"
 )
 
 // serverTag tags this starter's server logs.
@@ -90,23 +91,28 @@ func NewServerStarter(name string, instance *Instance) *ServerStarter {
 
 // Run serves once Go-Spring signals readiness. rest.Server.Start blocks until
 // the listener is closed, so it runs in a goroutine while Run parks until Start
-// returns or Stop is called. go-zero binds the listener inside Start, so the
-// address is not probed at construction: one it cannot listen on panics out of
-// Start, and the panic escapes Run, because Go-Spring's recover only wraps Run
-// and not the goroutine. The process exits with the panic instead of following
-// Go-Spring's shutdown path; that is the native behaviour and it is left as
-// is.
+// returns, fails, or Stop is called. go-zero binds the listener inside Start,
+// so the address is not probed at construction: one it cannot listen on panics
+// out of Start, which the goroutine turns into a Run error through
+// goutil.SafeRun instead of letting the panic kill the process.
 func (s *ServerStarter) Run(ctx context.Context, sig gs.ReadySignal) error {
 	<-sig.TriggerAndWait()
 	log.Info(ctx, serverTag, "go-zero rest server starting",
 		log.String("name", s.name), log.String("addr", s.instance.Addr))
-	startDone := make(chan struct{})
-	go func() {
-		s.instance.REST.Start()
-		close(startDone)
-	}()
+	errCh := make(chan error, 1)
+	goutil.Go(ctx, func(ctx context.Context) {
+		errCh <- goutil.SafeRun(ctx, func(context.Context) error {
+			s.instance.REST.Start()
+			return nil
+		})
+	}, goutil.InheritCancel)
 	select {
-	case <-startDone:
+	case err := <-errCh:
+		if err != nil {
+			log.Error(ctx, serverTag, err, "go-zero rest server failed",
+				log.String("name", s.name), log.String("addr", s.instance.Addr))
+			return errutil.Explain(err, "go-zero rest: serve server %q", s.name)
+		}
 		return nil
 	case <-s.done:
 		return nil

@@ -169,3 +169,13 @@ pools) pick the new value up on their next discovery snapshot — one watch push
 weight of 0 drains the instance (no traffic, still registered), which is the standard
 zero-downtime rotation step before shutdown. Operators can also edit the registered weight
 directly at a registry; the effect is identical there.
+### Log tag
+
+Runtime logs from this module carry the tag `_app_discovery_zookeeper` (zookeeper discovery). Tune them independently of the
+main log by binding a logger to the tag:
+
+```properties
+logger.discovery_zookeeper.type=Logger
+logger.discovery_zookeeper.level=WARN
+logger.discovery_zookeeper.tag=_app_discovery_zookeeper
+```

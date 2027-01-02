@@ -111,7 +111,7 @@ spring.observability.service-name=demo
 spring.observability.trace.exporter=otlp-grpc
 spring.observability.trace.endpoint=127.0.0.1:4317
 
-# Access-log verbosity of the observe-lock adapter (defaults shown).
+# Access-log verbosity of the `lock.ObservedLocker` wrapper (defaults shown).
 ```
 
 **Verify** (with a local etcd, e.g. `examples/basic/docker-compose.yml`):
@@ -139,7 +139,7 @@ import starter-lock-etcd
              │  missing endpoints fails here, naming the instance)
              ├─ Provide newLocker  → bean "<name>"            (Export lock.Locker,
              │                                                           Destroy → Close)
-             └─ newLocker wraps it with observe-lock (always on)
+             └─ newLocker wraps it with `lock.ObservedLocker` (always on)
   ├─ newEtcdLocker:
   │    clientv3.New (DialTimeout, optional TLS via security.Build)
   │    + when ping=true, readiness probe: cli.Status(endpoints[0]) within DialTimeout —
@@ -156,7 +156,7 @@ outstanding hold.
 
 ### 2.2 Three-layer timing resolution (all lock backends)
 
-TTL / renew / retry resolve through `lock.Resolve` (cloud/lock/resolve.go), higher
+TTL / renew / retry resolve through `lock.Resolve` (cloud/lock/lock.go), higher
 layer wins:
 
 | Layer | Source | This backend |
@@ -212,8 +212,7 @@ All keys live under `spring.lock.<name>` (exact-match, no relaxed forms).
 session's lease alive automatically at the server's TTL/3 pace (§2.2 layer 2), which is the lock
 package default, so a positive per-call `RenewInterval` is a no-op. A `lock.WithRenewInterval(<0)`
 asks for an unrenewed lease, which the concurrency package cannot express; it is **rejected**
-rather than silently renewed. Instance weight (`Weight=0` drain) is a registry/loadbalance
-concept and does not apply to lock backends.
+rather than silently renewed.
 
 ---
 
@@ -250,7 +249,8 @@ for ...` and closes the client — a misconfigured app never reaches `Acquire`.
 Inject `autowire:"main"` and generate lock traffic with starter-otel configured:
 
 - Spans named `acquire` / `try_acquire` with attributes `lock.system="etcd"`, `lock.operation`,
-  `lock.key` (detailed level); a lost contention carries `lock.acquired=false`.
+  `lock.key` (detailed level) and `status`; a lost contention has `status=missed` (same field in
+  the access log, plus `duration_ms`).
 - Metric histogram `lock.operation.duration` with the same attributes — check your collector
   after traffic.
 
@@ -284,7 +284,7 @@ cd examples/basic/ && ./check.sh    # docker-gated: compose up etcd, run self-as
 | Metric | Value |
 |--------|-------|
 | Config keys (incl. tls/observer) | 15 |
-| Required | 1 (`endpoints`) |
+| Required | 2 (`backend`, `endpoints`) |
 | Quickstart external deps | 1 (etcd) |
 | "Watch out" entries | 3 |
 

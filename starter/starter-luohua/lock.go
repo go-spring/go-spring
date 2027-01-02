@@ -26,4 +26,6 @@ import (
 // It steps aside via OnMissingBean the moment a real backend bean is present —
 // a service pointing at redis/etcd for its lock is never silently downgraded
 // to the in-process one.
-func lockDefault() *lock.MemoryLocker { return lock.NewMemoryLocker() }
+func lockDefault(obs lock.Observer) *lock.ObservedLocker {
+	return &lock.ObservedLocker{Locker: lock.NewMemoryLocker(), System: "memory", Observer: obs}
+}

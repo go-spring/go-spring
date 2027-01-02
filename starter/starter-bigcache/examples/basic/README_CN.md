@@ -20,7 +20,7 @@ example 是一个自断言程序：[main.go](main.go) 里的 `runTest` 按顺序
   `bigcache.Config.OnRemove`——starter 唯一没绑定的东西，也是上面那条淘汰断言得以成立的原因。
 - **条目自包含**：每个 `spring.bigcache.<name>` 条目带自己的值——
   没有家族级 default 桶。
-- **Get/Set/Delete 之外的缓存面**：`Len`、`Iterator` 与 `Reset`。
+- **Get/Set/Delete 之外的缓存面**：`Len` 与 `Iterator`。
 - **`life-window` 到底做什么**：两个实例共用 1s 窗口，只有 `clean-window` 不同。等过窗口后，一个不再
   服务陈旧条目，另一个照样服务——因为 `Get` 从不检查年龄，只有清理器会移除条目。
 - **HTTP 端点**：`hot` 实例上的 `/get` 与 `/set`——由 `runTest` 实际驱动并断言，不只是写在文档里。

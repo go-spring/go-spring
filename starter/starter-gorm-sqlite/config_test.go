@@ -20,6 +20,8 @@ import (
 	"strings"
 	"testing"
 
+	"go-spring.org/spring/conf"
+	"go-spring.org/stdlib/flatten"
 	"go-spring.org/stdlib/testing/assert"
 )
 
@@ -48,4 +50,20 @@ func TestDSNMemory(t *testing.T) {
 func TestDSNDefaults(t *testing.T) {
 	dsn := (Config{File: ":memory:"}).DSN()
 	assert.That(t, dsn != "").True()
+}
+
+// TestBindBusyTimeout: a negative busy-timeout used to be dropped by the >0
+// guard in DSN. Binding refuses it now; 0 still leaves the pragma out and the
+// default still applies.
+func TestBindBusyTimeout(t *testing.T) {
+	var bad Config
+	p := flatten.MapProperties(map[string]any{"file": "test.db", "busy-timeout": -1})
+	assert.Error(t, conf.Bind(p, &bad)).Matches("Config.BusyTimeout")
+
+	for _, value := range []any{0, 250} {
+		var c Config
+		p := flatten.MapProperties(map[string]any{"file": "test.db", "busy-timeout": value})
+		assert.That(t, conf.Bind(p, &c)).Nil()
+		assert.Number(t, c.BusyTimeout).Equal(value.(int))
+	}
 }

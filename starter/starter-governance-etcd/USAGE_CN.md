@@ -195,7 +195,7 @@ etcdctl put /demo/governance/loadbalance.yaml 'balancer: least_conn'
 etcdctl put /demo/governance/loadbalance.yaml 'balancer: no_such_strategy'
 ```
 
-预期：`_app_governance_etcd` 下出现 Error 日志；selection 保持上一版；不推送。
+预期：root 记一条 `loadbalance: config apply failed` Error 日志（`log.TagAppDef`，不是 `_app_governance_etcd` 专属 tag）；selection 保持上一版；不推送。
 `/governance` 显示 `state: failed`，`seen` 为坏版本的 ModRevision，`applied` 为 last good。
 
 ### 4.4 缺失 key / 坏种子导致启动失败

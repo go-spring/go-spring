@@ -1,9 +1,9 @@
 # starter-mongodb Usage — Reference
 
 Detailed usage reference. Overview: [README.md](README.md). All behavior claims are verified
-against the starter source (`starter.go`, `config.go`, `client.go`, `run.go`, `driver.go`) and the runnable examples ([examples/load/](examples/load/),
-[example-otel/](example-otel/), [example-cloudnative/](example-cloudnative/),
-[examples/governance/source.go](examples/governance/source.go) — file:line spot-checks in brackets below). **MongoDB semantics
+against the starter source (`starter.go`, `config.go`, `client.go`, `run.go`, `driver.go`) and the runnable examples ([examples/basic/](examples/basic/), [examples/discovery/](examples/discovery/),
+[examples/governance/](examples/governance/), [examples/load/](examples/load/),
+[examples/observability/](examples/observability/) — file:line spot-checks in brackets below). **MongoDB semantics
 and the mongo-driver v2 API are [the driver's own
 documentation](https://www.mongodb.com/docs/languages/go/go-driver/current/)** — everything
 below is go-spring's increment.
@@ -65,7 +65,10 @@ keeps the demo self-contained (copied from [examples/discovery/discovery.go](exa
 ```go
 package main
 
-import "go-spring.org/cloud/discovery"
+import (
+    "go-spring.org/cloud/discovery"
+    "go-spring.org/spring/gs"
+)
 
 func init() {
     gs.Provide(func() (discovery.Discovery, error) {
@@ -125,6 +128,7 @@ spring.mongodb.a.server-selection-timeout=10s
 # directConnection=true keeps the driver on the dialed seed instead of doing
 # its own replica-set topology discovery (see §3.1 ⚠ note).
 spring.mongodb.disc.uri=mongodb://nonexistent.invalid:27017/?directConnection=true
+spring.mongodb.disc.discovery=default
 spring.mongodb.disc.service-name=mongo-cluster
 spring.mongodb.disc.server-selection-timeout=10s
 
@@ -164,10 +168,13 @@ grep _app_mongodb_access app.log | tail -3   # one access record per command
 # Jaeger UI (http://localhost:16686): spans named find/insert/..., attr db.system=mongodb
 ```
 
-The [example-cloudnative](example-cloudnative/) flagship self-asserts this same set (health,
-direct + discovery round-trip, a per-command rate-limited insert burst — 40 concurrent
-InsertOne, 5 admitted and 35 rejected — and hot-reloaded config) and exits non-zero on failure;
-run its `check.sh` as the executable version of this section.
+The runnable examples each self-assert their slice of this in `check.sh`:
+[examples/basic/](examples/basic/) (HealthCheck + InsertOne/FindOne/UpdateOne),
+[examples/discovery/](examples/discovery/) (discovery round-trip),
+[examples/observability/](examples/observability/) (actuator health probes + OTel
+metrics/traces + access log), [examples/governance/](examples/governance/) (hot-reloaded
+timeout/retry, breaker and rate-limit rules) and [examples/load/](examples/load/) (shared
+`loadtest` harness); any failure exits non-zero.
 
 ---
 
@@ -181,19 +188,19 @@ import starter-mongodb
         └─ conf.BindEach("${spring.mongodb}") → one Config per <name> entry
               (the prefix names the implementation; every entry is an instance)
               ├─ Provide(newClient).Name(<name>).Destroy((*Client).Close)
-              └─ Provide health.Indicator named "mongodb:<name>", exported As[health.Indicator]
+              └─ Provide *health.Indicator named "mongodb:<name>" (actuator aggregates []*health.Indicator)
 
 gs.Run()
-  ├─ ctor newClient [starter.go]: ApplyURI → timeouts/pool/auth → tls.Build
+  ├─ ctor newClient [starter.go]: ApplyURI → timeouts/pool/auth → TLS.BuildClient
   │   → newPickChain (discovery-backed pick chain when service-name is set, mesh off)
   │   → SetDialer(dialerWrapper): plain net.Dialer, or the chain's pick per new connection
   │   → mongo.Connect
   │   → NewClient(raw, cfg, runtime) [client.go]: serviceLabel = "mongodb:<service-name|uri>";
   │     exec = runtime.ExecutorFor("mongodb", label, nil, cfg.TimeoutRetry) — the four
-  │     authorities in one executor (fault → addressing[nil here] → resilience → observe)
+  │     authorities in one executor (observe → resilience → fault; addressing is nil here)
   │   → ping=true only: fail-fast probe HealthCheck — raw.Ping, bypassing the executor
   ├─ readiness: mongodb:<name> indicator runs HealthCheck (raw.Ping) against the live server
-  └─ SIGTERM → Close [client.go]: exec.Close → raw.Disconnect
+  └─ SIGTERM → Close [client.go]: chain.Release (GuardCall closes the executor) → raw.Disconnect
       (the discovery chain holds no resources, so nothing discovery-related is released)
 ```
 
@@ -208,9 +215,12 @@ types in [client.go]; each method places its SDK call inside [run] (`run.go`), w
 one seam they all share:
 
 ```go
-o := chain.DBOp(ctx, prop, "mongodb", op, ns)  // op = server command, ns = "db.coll"
-o.Service = c.serviceLabel
-return chain.Run(ctx, c.exec, o, func(ctx, _ chain.Peer) (T, error) { return fn(ctx) })
+o := chain.DBOp(ctx, g.prop, "mongodb", op, ns)  // op = server command, ns = "db.coll"
+o.Service = g.service
+o.Observe.Log.Tag = accessTag
+_, err := chain.Run(ctx, g.exec, o, func(ctx context.Context, _ chain.Peer) (struct{}, error) {
+    return struct{}{}, g.next.Run(ctx, kind, op, ns, fn)
+})
 ```
 
 Nothing is embedded — an embedded `*mongo.Client` would promote the raw methods past the
@@ -285,20 +295,20 @@ discriminator). There are no observability keys — observation is unconditional
 
 | Key | Type | Default | Behavior / interactions | Misconfiguration consequence |
 |-----|------|---------|-------------------------|------------------------------|
-| `uri` | string | — | **Required** (expr `$ != ''`). Parsed by `ApplyURI`; driver options in the URI win unless overridden below. | Missing/empty → boot error at binding. |
-| `username` | string | — | When non-empty, sets a `options.Credential` from username/password/auth-source/auth-mechanism [starter.go:121-128]. Empty → credentials come solely from the URI. | Setting username but forgetting password/auth-source → auth failure on first use (or at the startup ping when `ping=true`). |
+| `uri` | string | — | **Required** (expr `$ != ''`). Parsed by `ApplyURI`; the fields below override matching URI driver options whenever non-zero (or enabled), including fields with defaults: `dial-timeout` defaults to 10s, `max-pool-size` to 100, and `min-pool-size` is always applied (0); when `tls` is enabled the shared TLS block replaces the URI's TLS options wholesale. | Missing/empty → boot error at binding. |
+| `username` | string | — | When non-empty, sets a `options.Credential` from username/password/auth-source/auth-mechanism [starter.go:147-154]. Empty → credentials come solely from the URI. | Setting username but forgetting password/auth-source → auth failure on first use (or at the startup ping when `ping=true`). |
 | `password` | string | — | Part of the credential above. ⚠ Only effective together with `username`. | — |
 | `auth-source` | string | — | Credential verification database, e.g. `admin`. ⚠ Only with `username`. | Wrong db → "Authentication failed" on first use (or at the boot ping when `ping=true`). |
 | `auth-mechanism` | string | — | e.g. `SCRAM-SHA-256`; empty = driver negotiates. ⚠ Only with `username`. | Unsupported mechanism → error on first use (or at the boot ping when `ping=true`). |
-| `connect-timeout` | duration | `10s` | Passed to the driver AND bounds the startup ping when `ping=true` (0 → 10s fallback, [starter.go:224-229]). | Too small → boot ping spuriously times out on slow networks. |
-| `server-selection-timeout` | duration | `0` | 0 = driver default (30s). How long the driver waits for a suitable server. | Too small + discovery latency → "server selection timeout". |
+| `dial-timeout` | duration | `10s` | Driver connection-establishment timeout (`SetConnectTimeout`, also the dialer's `net.Dialer` Timeout [starter.go:134-136,180,197]); 0 leaves the driver default in place. The startup probe's budget is `ping-timeout`. The governance baseline's `connect-timeout` is the embedded `resilience.TimeoutRetry` key (see the last row), independent of this one. A negative value is rejected at bind time. | Too small → connections time out on slow networks. |
+| `server-selection-timeout` | duration | `0` | 0 = driver default (30s). How long the driver waits for a suitable server. A negative value is rejected at bind time. | Too small + discovery latency → "server selection timeout". |
 | `max-pool-size` | uint64 | `100` | Max connections per server. 0 would mean "use default" — but the starter passes 100 explicitly when unset. | Too small → ops queue waiting for a pool slot. |
 | `min-pool-size` | uint64 | `0` | Min pooled connections (always applied, even 0). | — |
-| `max-conn-idle-time` | duration | `0` | 0 = no limit; e.g. `5m` prunes idle conns. ⚠ With `service-name`, a finite value recycles connections onto updated endpoints without a restart. | `0` + discovery → conns linger on a removed endpoint until they break. |
-| `service-name` | string | — | Resolve addressing via the registered discovery backend; a loader-backed (Pool-`Pick`) dialer replaces the URI hosts per connection [starter.go:150-167]. ⚠ **Bypasses MongoDB's own topology discovery** (replica set / mongos) — the driver dials whatever the naming service hands out; pair with `directConnection=true` in the URI ([config.go:80-84]). Ignored in mesh mode (sidecar owns discovery+LB). | Without `directConnection=true` on a replica-set URI → "no such host"/topology errors; the dummy-URI trick only proves discovery when the loader/pool is actually consulted. |
+| `max-conn-idle-time` | duration | `0` | 0 = no limit; e.g. `5m` prunes idle conns. ⚠ With `service-name`, a finite value recycles connections onto updated endpoints without a restart. A negative value is rejected at bind time. | `0` + discovery → conns linger on a removed endpoint until they break. |
+| `service-name` | string | — | Resolve addressing via the registered discovery backend; a resolver-backed (Chain-`Pick`) dialer replaces the URI hosts per connection [starter.go:168-200]. ⚠ **Bypasses MongoDB's own topology discovery** (replica set / mongos) — the driver dials whatever the naming service hands out; pair with `directConnection=true` in the URI ([config.go:75-82]). Ignored in mesh mode (sidecar owns discovery+LB). | Without `directConnection=true` on a replica-set URI → "no such host"/topology errors; the dummy-URI trick only proves discovery when the resolver/chain is actually consulted. |
 | `scheme` | string | — | Narrows discovery endpoints to one transport scheme (e.g. `tls`). Only consulted when service-name is set. | — |
 | `discovery` | string | — | Which registered discovery backend resolves service-name. Cited by the entry itself; there is no family-wide fallback. | Unset or an unregistered name while service-name is set → boot error. |
-| `tls.*` | group | off | Shared `security` block (enabled/ca-file/cert-file/key-file/server-name/insecure-skip-verify); `tls.Build` error fails the boot [starter.go:129-137]. Enabled=false → no TLS unless the URI itself requests it (`mongodbs://` / `tls=true`). | Partial config → boot error "mongodb: build TLS". |
+| `tls.*` | group | off | Shared `security` block (enabled/ca-file/cert-file/key-file/server-name/insecure-skip-verify); `TLS.BuildClient` error fails the boot [starter.go:155-164]. Enabled=false → no TLS unless the URI itself requests it (`mongodb+srv://` / `tls=true`). | Partial config → boot error "mongodb: build TLS". |
 | `ping` | bool | `false` | Startup connectivity probe: when true the ctor pings the server once (`HealthCheck`) and fails the boot if unreachable, restoring fail-fast. Off by default so a server that is not up yet does not block startup — connectivity problems surface on first use. | `ping=true` against a down server → boot error `mongodb: ping <uri>: ...`. |
 | `ping-timeout` | duration | `1500ms` | Budget of the `ping` startup probe: one dial, TLS handshake, auth and a trivial request. Raise it only for a genuinely slow handshake; a server that is not up yet is a reason to leave `ping` off. | Too small → boot fails on a slow handshake; huge → slow boot when the server is down. |
 | `health` | bool | `true` | Whether this instance contributes a `health.Indicator` (name `mongodb:<name>`) for the actuator's readiness/startup probes. Set false to keep the instance out of the aggregated health report. | `health=false` → no `mongodb:<name>` component in `/readyz`. |
@@ -308,8 +318,8 @@ discriminator). There are no observability keys — observation is unconditional
 ### 3.2 Resilience / fault (governance rule files, not under the instance prefix)
 
 Policy keys live in the governance rule documents, one file per control-plane root, read by a
-file source and hot-reloaded (see [examples/governance/source.go] and
-[examples/governance/source.go] for the wiring). **A root must be imported by the app** — nothing
+file source and hot-reloaded (see [examples/governance/source.go](examples/governance/source.go)
+for the wiring). **A root must be imported by the app** — nothing
 aggregates them; Go's import graph is the component scan:
 
 ```go
@@ -378,7 +388,7 @@ curl -s :9370/readyz             # 503 OUT_OF_SERVICE
 docker start <mongo>
 ```
 
-The indicator is contributed per instance by default ([starter.go:73]); set the
+The indicator is contributed per instance by default ([starter.go:92-98]); set the
 instance's `health=false` to skip it.
 
 ### 4.2 What observation actually emits
@@ -398,34 +408,30 @@ grep _app_mongodb_access app.log | tail -1
 - The startup ping is NOT observed — it bypasses the executor on purpose (a readiness check
   must reflect the backend, not the breaker).
 
-### 4.3 Per-command rate limit drill (example-cloudnative)
+### 4.3 Per-command rate limit drill (examples/governance)
 
-`conf/ratelimit.properties` caps the direct instance's `insert` at 5/s; `main.go` warms the
-bucket for a second (it starts EMPTY — a deliberate port decision, no free initial burst),
-then fires 40 concurrent `InsertOne`:
+`conf/ratelimit.properties` starts with `rate-limit=0` for `find` (the stage disabled); while
+the app runs the example pushes a rule capping `find` at 2/s, sleeps 1.1s to let the token
+bucket fill, then issues 15 `FindOne` calls and asserts at least one comes back as
+`chain.ErrRateLimited` — the rejection happens before any command is sent, whatever the pool
+state. The original rule file is restored at the end. Rule files hot-reload without a restart.
 
-```
-resilience: 5 inserts admitted, 35 rejected with ErrRateLimited (other=0)
-```
+### 4.4 Breaker + timeout drill (examples/governance)
 
-The rejections come straight back from `InsertOne` as `chain.ErrRateLimited`, with no command
-sent — pool state irrelevant. Flip the rule file while the app runs — the policy hot-reloads
-without a restart.
-
-### 4.4 Breaker + timeout drill (examples/governance/source.go)
-
-`conf/timeoutretry.properties` (500ms budget, one retry) and `conf/breaker.properties`
-(20% error threshold, 5s open) apply to every `update`/`find` of the load loop; edit either
-while the loop runs and the error breakdown's `timeout` / `circuit` counts climb. The
-`update` is a write: it is never retried by the chain (`retry_count=0` on its access
-records) — only the `find` is.
+`conf/timeoutretry.properties` starts with a 2s timeout and one retry for all commands;
+`conf/breaker.properties` starts with an error threshold of 100 and a 1s open duration. While
+running, the example pushes a `timeout=100ms`, no-retry rule and asserts a slow `FindOne`
+(with a `$where` `sleep(500)`) fails with `chain.ErrCallTimeout`; it then pushes a breaker rule
+with threshold 1, and the same slow query fails fast with `chain.ErrCircuitOpen` (never
+reaching MongoDB); resetting the breaker rule and restoring the timeout lets calls succeed
+again. Rule files hot-reload without a restart.
 
 ### 4.5 Discovery address recycling
 
-Scale/move the backing instance; every **new** connection asks the loader-backed `Pool` for a
-live endpoint. With `max-conn-idle-time=5m` the pool fully migrates within that window without a
-restart. Verify via `_app_mongodb_access` records or by stopping the old endpoint and watching
-`mongodb:<name>` health stay UP.
+Scale/move the backing instance; every **new** connection asks the resolver-backed
+`loadbalance.Chain` for a live endpoint. With `max-conn-idle-time=5m` the pool fully migrates
+within that window without a restart. Verify via `_app_mongodb_access` records or by stopping
+the old endpoint and watching `mongodb:<name>` health stay UP.
 
 ---
 
@@ -433,7 +439,7 @@ restart. Verify via `_app_mongodb_access` records or by stopping the old endpoin
 
 | Symptom | Likely cause | Fix |
 |---------|--------------|-----|
-| Boot fails `mongodb: ping <uri>: ...` | Unreachable server / wrong credentials / TLS mismatch — the fail-fast ping runs only when `ping=true` (default off) | Fix connectivity/credentials; `connect-timeout` bounds the probe; or drop `ping` to defer the failure to first use. |
+| Boot fails `mongodb: ping <uri>: ...` | Unreachable server / wrong credentials / TLS mismatch — the fail-fast ping runs only when `ping=true` (default off) | Fix connectivity/credentials; `ping-timeout` bounds the probe; or drop `ping` to defer the failure to first use. |
 | Boot fails at binding on `uri` | `uri` empty — it is expr-validated non-empty | Set `spring.mongodb.<name>.uri`. |
 | Boot fails "build TLS" / "build discovery resolver" | Partial `tls.*` config; `discovery` names nothing registered | Complete the security block; register the backend as a named discovery bean. |
 | Discovery client errors "no such host" / topology errors | `service-name` bypasses driver topology discovery | Add `directConnection=true` to the URI, or drop service-name for replica-set/mongos URIs. |
@@ -452,7 +458,7 @@ restart. Verify via `_app_mongodb_access` records or by stopping the old endpoin
 
 | Metric | Value |
 |--------|-------|
-| Config keys | 18 instance keys + tls group |
+| Config keys | 19 instance keys + tls group |
 | Required | 1 (`uri`) |
 | Quickstart external deps | 1 (MongoDB) |
 | "Watch out" entries | 4 (directConnection, write-retry guard, transaction guard, Raw() is ungoverned) |

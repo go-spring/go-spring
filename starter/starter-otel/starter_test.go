@@ -23,14 +23,18 @@ import (
 	"net"
 	"net/http"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
+	"go-spring.org/cloud/traffic"
 	"go-spring.org/spring/gs"
 	"go-spring.org/starter-otel/metric"
 	"go-spring.org/starter-otel/trace"
 	"go-spring.org/stdlib/testing/assert"
 	runtimemetrics "go.opentelemetry.io/contrib/instrumentation/runtime"
+	"go.opentelemetry.io/otel"
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 )
 
 // readySignal marks readiness immediately.
@@ -177,4 +181,71 @@ func TestScrapeServerBindFailure(t *testing.T) {
 		t.Fatal("Run must fail when the configured port is already bound")
 	}
 	assert.Error(t, srv.Stop(context.Background())).Nil()
+}
+
+// captureExporter collects ended spans so a test can inspect their attributes.
+type captureExporter struct {
+	mu    sync.Mutex
+	spans []sdktrace.ReadOnlySpan
+}
+
+func (e *captureExporter) ExportSpans(_ context.Context, spans []sdktrace.ReadOnlySpan) error {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.spans = append(e.spans, spans...)
+	return nil
+}
+
+func (e *captureExporter) Shutdown(context.Context) error { return nil }
+
+func (e *captureExporter) collected() []sdktrace.ReadOnlySpan {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return append([]sdktrace.ReadOnlySpan(nil), e.spans...)
+}
+
+// TestLoadTestHookRegistersProcessor pins the wiring: setupTrace registers the
+// otel.load-test-hook bean with the provider, and the hook adds the load-test
+// span processor built from the container's traffic.Propagator bean, so a span
+// of a load-test request carries load_test=true.
+func TestLoadTestHookRegistersProcessor(t *testing.T) {
+	const name = "test-capture-loadtest"
+	exp := &captureExporter{}
+	trace.RegisterSpanExporter(name, func(_ context.Context, _ trace.TraceConfig) (sdktrace.SpanExporter, error) {
+		return exp, nil
+	})
+
+	b := traffic.DefaultBinding()
+	b.Kind = func(context.Context) traffic.Kind { return traffic.KindLoadTest }
+
+	gs.Configure(func(app gs.App) {
+		app.Property("spring.observability.trace.exporter", name)
+		app.Property("spring.observability.metrics.exporter", "none")
+		app.Provide(func() traffic.Propagator {
+			return traffic.NewDefaultPropagator(b)
+		}).Name("test.propagator")
+	}).RunTest(t, func(s *struct {
+		Hook *loadTestHook `autowire:"otel.load-test-hook"`
+	}) {
+		assert.That(t, s.Hook).NotNil()
+		tp, ok := otel.GetTracerProvider().(*sdktrace.TracerProvider)
+		if !ok {
+			t.Fatal("global TracerProvider must be the SDK provider")
+		}
+		_, span := tp.Tracer("test").Start(context.Background(), "op")
+		span.End()
+		assert.Error(t, tp.ForceFlush(context.Background())).Nil()
+
+		spans := exp.collected()
+		assert.Number(t, len(spans)).Equal(1)
+		tagged := false
+		for _, a := range spans[0].Attributes() {
+			if a.Key == "load_test" && a.Value.AsBool() {
+				tagged = true
+			}
+		}
+		if !tagged {
+			t.Fatal("a load-test span must carry load_test=true")
+		}
+	})
 }

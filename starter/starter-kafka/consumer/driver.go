@@ -61,8 +61,8 @@ type DefaultDriver struct{}
 // CreateConsumerClient creates the consumer client. Group and topics are fixed
 // here, at construction — a franz-go client's consumer group and topics cannot
 // change afterwards. Offsets are committed only when a record is explicitly
-// MARKED: a record the governance layer refused is never committed, so it is
-// redelivered instead of silently lost.
+// MARKED, and the consumer marks only the contiguous-success prefix of each
+// partition, so an unhandled record is redelivered instead of silently lost.
 func (d DefaultDriver) CreateConsumerClient(ctx context.Context, name string, config ConsumerConfig, runtime *inbound.Runtime) (*kgo.Client, error) {
 	opts, err := common.BaseOptions(ctx, config.ConnConfig)
 	if err != nil {

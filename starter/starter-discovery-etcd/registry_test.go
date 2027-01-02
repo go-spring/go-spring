@@ -170,8 +170,7 @@ func TestUpdateWeightHotReloadLive(t *testing.T) {
 	// Both halves go through the production constructor and adapter, so this
 	// live test covers the real wiring rather than a struct literal.
 	kv := cli
-	reg, err := newEtcdRegistry(context.Background(), EtcdConfig{KeyPrefix: "/services/weight-test/"}, kv, newTestRegObserver())
-	assert.Error(t, err).Nil()
+	reg := newEtcdRegistry(context.Background(), EtcdConfig{KeyPrefix: "/services/weight-test/"}, kv, newTestRegObserver())
 	disc := &etcdDiscovery{
 		obs:    newTestObserver(),
 		client: kv, keyPrefix: "/services/weight-test/",
@@ -269,7 +268,7 @@ func TestWatchKeepAliveReRegistersAfterKeepaliveDeath(t *testing.T) {
 	h := newHold(discovery.Instance{ServiceName: "orders", Addr: "1.2.3.4:80", Weight: 1})
 	ka1 := make(chan *clientv3.LeaseKeepAliveResponse)
 	done := make(chan struct{})
-	go func() { r.watchKeepAlive("k", h, ka1); close(done) }()
+	go func() { r.watchKeepAlive(context.Background(), "k", h, ka1); close(done) }()
 
 	close(ka1) // keep-alive dies
 	select {
@@ -304,7 +303,7 @@ func TestWatchKeepAliveExitsOnStopWithoutRePublish(t *testing.T) {
 	h := newHold(discovery.Instance{ServiceName: "orders", Addr: "1.2.3.4:80", Weight: 1})
 	ka := make(chan *clientv3.LeaseKeepAliveResponse)
 	done := make(chan struct{})
-	go func() { r.watchKeepAlive("k", h, ka); close(done) }()
+	go func() { r.watchKeepAlive(context.Background(), "k", h, ka); close(done) }()
 
 	r.stopHold(h)
 	close(ka)
@@ -381,7 +380,7 @@ func TestSelfHealFailureIsReported(t *testing.T) {
 	h := newHold(discovery.Instance{ServiceName: "payments", Addr: "1.2.3.4:80", Weight: 1})
 	ka1 := make(chan *clientv3.LeaseKeepAliveResponse)
 	done := make(chan struct{})
-	go func() { r.watchKeepAlive("k", h, ka1); close(done) }()
+	go func() { r.watchKeepAlive(context.Background(), "k", h, ka1); close(done) }()
 	close(ka1) // the keep-alive dies while etcd is unreachable
 
 	// Wait on the metric itself rather than on the fake's bookkeeping: the
@@ -410,7 +409,7 @@ func TestSelfHealSuccessRestoresPublished(t *testing.T) {
 	h := newHold(discovery.Instance{ServiceName: "payments-back", Addr: "1.2.3.4:80", Weight: 1})
 	ka1 := make(chan *clientv3.LeaseKeepAliveResponse)
 	done := make(chan struct{})
-	go func() { r.watchKeepAlive("k", h, ka1); close(done) }()
+	go func() { r.watchKeepAlive(context.Background(), "k", h, ka1); close(done) }()
 	close(ka1) // dies, but the fake publish succeeds on the first retry
 
 	waitFor(t, func() bool {
@@ -472,10 +471,7 @@ func TestRegisterEmitsClientSpan(t *testing.T) {
 // entirely, which is how the live weight test ended up with a zero retry
 // interval — a retry loop that spins hot instead of pacing.
 func newTestRegistry(client registryKV, keyPrefix string) *etcdRegistry {
-	r, err := newEtcdRegistry(context.Background(), EtcdConfig{KeyPrefix: keyPrefix}, client, newTestRegObserver())
-	if err != nil {
-		panic(err)
-	}
+	r := newEtcdRegistry(context.Background(), EtcdConfig{KeyPrefix: keyPrefix}, client, newTestRegObserver())
 	r.retryInterval = 5 * time.Millisecond
 	return r
 }

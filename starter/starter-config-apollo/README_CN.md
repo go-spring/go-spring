@@ -44,8 +44,9 @@ spring.config.import=optional:apollo:127.0.0.1:8080/application?appId=demo
 | `secret`  | （空）                            | 需要访问密钥的命名空间所用的访问密钥              |
 | `format`  | 命名空间扩展名，否则 `properties` | 内容格式：`properties`/`yaml`/`yml`/`json`        |
 
-加上 `optional:` 前缀后，即使命名空间尚不存在（或为空）应用也能正常启动；发布后
-其值会被自动补全。
+加上 `optional:` 前缀后，服务端明确回答命名空间不存在（或内容为空）时应用仍能正常启动
+并打一条 warn 跳过；连不上服务端、鉴权失败、服务端报错等拉取失败无论是否 `optional:`
+都启动失败。监听器在首次获取前已装好，启动后新建并发布的命名空间会自动热刷新。
 
 ### 3. 绑定动态字段
 
@@ -65,8 +66,9 @@ type Demo struct {
 
 - 每个 `(server, appId, cluster, secret, namespace)` 元组一个 agollo client ——
   agollo 在 client 创建时即固定 namespace。
-- 变更监听器安装**先于**首次获取，因此导入一个尚不存在的命名空间，一旦出现仍能
-  热刷新。
+- 变更监听器安装**先于**首次获取，且 client 总是以 `MustStart: false` 建出，所以启动时
+  为空或尚不存在的命名空间也能热刷新。内容为空时会再向服务端探测一次，区分「服务端没有
+  这份配置」与「拉取失败」：前者 `optional:` 可跳过，后者一律启动失败。
 - 纯命名空间名（`application`）是 Apollo 原生的 `properties`；带
   `.yaml`/`.yml`/`.json` 扩展名的命名空间会让 Apollo 服务端返回该格式，Provider
   据此解析。

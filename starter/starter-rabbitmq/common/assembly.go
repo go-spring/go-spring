@@ -25,13 +25,14 @@ package common
 
 import (
 	"context"
-	"strings"
+	"net"
 	"time"
 
 	amqp "github.com/rabbitmq/amqp091-go"
 	"go-spring.org/cloud/messaging/connstate"
 	"go-spring.org/log"
 	"go-spring.org/stdlib/errutil"
+	"go-spring.org/stdlib/goutil"
 	"go-spring.org/stdlib/netutil"
 )
 
@@ -43,7 +44,7 @@ const (
 )
 
 // Dial creates a new *amqp.Connection from the connection-level configuration,
-// with the construction logs. The TLS build, the amqp.Dial/DialConfig (which
+// with the construction logs. The TLS build, the amqp.DialConfig (which
 // performs the TCP + AMQP handshake synchronously) and the connection-state
 // bridge all live here, so a company driver composes this instead of rewriting
 // them:
@@ -52,8 +53,15 @@ const (
 //		return common.Dial(ctx, name, config.ConnConfig, d.Observe)
 //	}
 //
+// ctx also bounds the TCP dial: amqp091's default dial ignores ctx, so the
+// hook is replaced with one that dials under ctx and keeps the SDK's
+// handshake deadline (the URI's connection_timeout, default 30s). That makes a
+// reconnect attempt cancelable when the owner stops while the broker is down.
+//
 // It does not probe: the opt-in startup probe runs in the direction bean
-// constructors, after the driver has returned the complete connection.
+// constructors, after the driver has returned the complete connection. It may
+// be called again to replace a lost connection; the event goroutines of the
+// previous connection exit when that connection closes.
 func Dial(ctx context.Context, name string, c ConnConfig, observe connstate.Observer) (*amqp.Connection, error) {
 	log.Debug(ctx, log.TagAppDef, "creating rabbitmq connection", func() []log.Field {
 		// The URL carries credentials: only the redacted form is logged.
@@ -65,21 +73,13 @@ func Dial(ctx context.Context, name string, c ConnConfig, observe connstate.Obse
 		log.Error(ctx, log.TagAppDef, err, "rabbitmq: build TLS failed")
 		return nil, errutil.Explain(err, "rabbitmq: build TLS")
 	}
-	useTLS := tc != nil || strings.HasPrefix(strings.ToLower(c.URL), "amqps://")
-
-	var conn *amqp.Connection
-	if useTLS || c.Heartbeat > 0 || c.Vhost != "" {
-		cfg := amqp.Config{
-			Vhost:     c.Vhost,
-			Heartbeat: c.Heartbeat,
-		}
-		if tc != nil {
-			cfg.TLSClientConfig = tc
-		}
-		conn, err = amqp.DialConfig(c.URL, cfg)
-	} else {
-		conn, err = amqp.Dial(c.URL)
+	cfg := amqp.Config{
+		Vhost:           c.Vhost,
+		Heartbeat:       c.Heartbeat,
+		TLSClientConfig: tc,
+		Dial:            dialContext(ctx, c.URL),
 	}
+	conn, err := amqp.DialConfig(c.URL, cfg)
 	if err != nil {
 		err = netutil.RedactURLInError(err, c.URL)
 		log.Error(ctx, log.TagAppDef, err, "rabbitmq: dial failed", log.String("url", displayURL))
@@ -94,7 +94,7 @@ func Dial(ctx context.Context, name string, c ConnConfig, observe connstate.Obse
 	connState := connstate.NewCounter(System, observe)
 	closeCh := conn.NotifyClose(make(chan *amqp.Error, 1))
 	blockCh := conn.NotifyBlocked(make(chan amqp.Blocking, 1))
-	go func() {
+	goutil.Go(ctx, func(ctx context.Context) {
 		for e := range closeCh {
 			if e == nil {
 				log.Info(ctx, log.TagAppDef, "rabbitmq connection closed", append(connState.Record(ctx, connClosed),
@@ -108,8 +108,8 @@ func Dial(ctx context.Context, name string, c ConnConfig, observe connstate.Obse
 				log.Bool("server", e.Server),
 				log.Bool("recover", e.Recover))...)
 		}
-	}()
-	go func() {
+	}, goutil.InheritCancel)
+	goutil.Go(ctx, func(ctx context.Context) {
 		for b := range blockCh {
 			if b.Active {
 				log.Warn(ctx, log.TagAppDef, "rabbitmq connection blocked", append(connState.Record(ctx, connBlocked),
@@ -120,10 +120,33 @@ func Dial(ctx context.Context, name string, c ConnConfig, observe connstate.Obse
 					log.String("url", displayURL))...)
 			}
 		}
-	}()
+	}, goutil.InheritCancel)
 
 	log.Info(ctx, log.TagAppDef, "create rabbitmq connection success", log.String("url", displayURL), log.String("name", name))
 	return conn, nil
+}
+
+// dialContext returns the amqp.Config.Dial hook for one Dial call: a TCP dial
+// bounded by the URI's connection_timeout (30s when unset) and canceled with
+// ctx, plus the same handshake deadline the SDK's DefaultDial applies (cleared
+// by the SDK once the AMQP connection is open).
+func dialContext(ctx context.Context, url string) func(network, addr string) (net.Conn, error) {
+	timeout := 30 * time.Second
+	if u, err := amqp.ParseURI(url); err == nil && u.ConnectionTimeout != 0 {
+		timeout = time.Duration(u.ConnectionTimeout) * time.Millisecond
+	}
+	return func(network, addr string) (net.Conn, error) {
+		d := net.Dialer{Timeout: timeout}
+		conn, err := d.DialContext(ctx, network, addr)
+		if err != nil {
+			return nil, err
+		}
+		if err := conn.SetDeadline(time.Now().Add(timeout)); err != nil {
+			_ = conn.Close()
+			return nil, err
+		}
+		return conn, nil
+	}
 }
 
 // Probe runs the opt-in startup connectivity probe (config Ping) in the
@@ -170,14 +193,14 @@ func Ping(ctx context.Context, conn *amqp.Connection) error {
 		defer cancel()
 	}
 	done := make(chan error, 1)
-	go func() {
+	goutil.Go(pctx, func(ctx context.Context) {
 		ch, err := conn.Channel()
 		if err != nil {
 			done <- err
 			return
 		}
 		done <- ch.Close()
-	}()
+	}, goutil.InheritCancel)
 	select {
 	case err := <-done:
 		return err

@@ -33,10 +33,10 @@ import (
 
 // TestNoGlobalResolverRegistration pins the property this package was
 // refactored for: the gsdiscovery scheme is NOT registered process-wide, so a
-// connection can only be opened through [Client.Dial] — which is what lets the
-// discovery directory and the selection policy be per-connection state instead
-// of package state. A global registration here would silently resurrect the
-// design this replaced.
+// discovery connection can only be opened through a configured entry's driver —
+// which is what lets the discovery directory and the selection policy be
+// per-entry state instead of package state. A global registration here would
+// silently resurrect the design this replaced.
 func TestNoGlobalResolverRegistration(t *testing.T) {
 	assert.That(t, resolver.Get(Scheme) == nil).True()
 }
@@ -53,32 +53,59 @@ func TestOneBalancerNameIsRegistered(t *testing.T) {
 	assert.That(t, b.Name()).Equal(balancerName)
 }
 
-// TestAddrEndpointRoundTrip pins the resolver.Address <-> discovery.Endpoint
-// attribute bridge: weight, zone and health survive the trip, and the
-// connection's selection rides along with them.
-func TestAddrEndpointRoundTrip(t *testing.T) {
+// TestAddressCarriesOnlySelection pins the resolver.Address attribute: it
+// carries the connection's selection only, and the picker looks the full
+// Endpoint up in the connection's resolved snapshot by address.
+func TestAddressCarriesOnlySelection(t *testing.T) {
 	sel := mustConnState(t, "grpc:svc", mustLbManager(t))
 	in := discovery.Endpoint{
-		Addr:    "10.0.0.1:8080",
-		Weight:  7,
-		Healthy: true,
-		Zone:    "az1",
+		Addr:     "10.0.0.1:8080",
+		Weight:   7,
+		Healthy:  true,
+		Zone:     "az1",
+		Disabled: true,
+		Scheme:   "grpc",
+		Metadata: map[string]string{"version": "v2"},
 	}
+	sel.resolve([]discovery.Endpoint{in})
 	a := addrFromEndpoint(in, sel)
-	out := endpointFromAddr(a)
-	assert.That(t, out.Addr).Equal(in.Addr)
-	assert.That(t, out.Weight).Equal(7)
-	assert.That(t, out.Healthy).True()
-	assert.That(t, out.Zone).Equal("az1")
-
-	// The selection the picker will read back is the connection's OWN.
 	assert.That(t, selectionFromAddr(a)).Same(sel)
 
-	// Degenerate address: no zone metadata, and no selection to recover.
+	p := gsPickerBuilder{}.Build(base.PickerBuildInfo{ReadySCs: map[balancer.SubConn]base.SubConnInfo{
+		&fakeSubConn{addr: in.Addr}: {Address: a},
+	}})
+	gp, ok := p.(*gsPicker)
+	assert.That(t, ok).True()
+	eps := *gp.sel.eps.Load()
+	assert.That(t, len(eps)).Equal(1)
+	assert.That(t, eps[0].Addr).Equal(in.Addr)
+	assert.That(t, eps[0].Weight).Equal(7)
+	assert.That(t, eps[0].Zone).Equal("az1")
+	assert.That(t, eps[0].Disabled).True()
+	assert.That(t, eps[0].Scheme).Equal("grpc")
+	assert.That(t, eps[0].Metadata["version"]).Equal("v2")
+
+	// Degenerate address: no selection to recover.
 	bare := addrFromEndpoint(discovery.Endpoint{Addr: "10.0.0.2:9090"}, nil)
-	assert.That(t, endpointFromAddr(bare).Addr).Equal("10.0.0.2:9090")
-	assert.That(t, endpointFromAddr(bare).Weight).Equal(0)
 	assert.That(t, selectionFromAddr(bare) == nil).True()
+}
+
+func TestEpsKeySeesEveryRoutableField(t *testing.T) {
+	base := discovery.Endpoint{Addr: "10.0.0.1:8080", Weight: 1, Healthy: true, Metadata: map[string]string{"version": "v1"}}
+	assert.That(t, epsKey([]discovery.Endpoint{base})).Equal(epsKey([]discovery.Endpoint{base}))
+
+	changed := []discovery.Endpoint{
+		{Addr: base.Addr, Weight: 2, Healthy: true, Metadata: base.Metadata},
+		{Addr: base.Addr, Weight: 1, Healthy: false, Metadata: base.Metadata},
+		{Addr: base.Addr, Weight: 1, Healthy: true, Zone: "az1", Metadata: base.Metadata},
+		{Addr: base.Addr, Weight: 1, Healthy: true, Disabled: true, Metadata: base.Metadata},
+		{Addr: base.Addr, Weight: 1, Healthy: true, Scheme: "grpc", Metadata: base.Metadata},
+		{Addr: base.Addr, Weight: 1, Healthy: true, Metadata: map[string]string{"version": "v2"}},
+	}
+	want := epsKey([]discovery.Endpoint{base})
+	for _, ep := range changed {
+		assert.That(t, epsKey([]discovery.Endpoint{ep}) == want).False()
+	}
 }
 
 // TestPickInfoFrom_HashKeyAndZone verifies the per-request routing hints:
@@ -135,10 +162,10 @@ func TestSelectionUnknownStrategyKeepsLastGood(t *testing.T) {
 	assert.That(t, sel.chain.Selection().Balancer).Equal(lb.RoundRobin)
 }
 
-// TestSelectionSubscribesPerConnection pins the wiring [Client.Dial] performs:
-// the connection's chain is registered under its service's label, so a push
-// reaches it — and nothing process-wide is touched, which is why two connections
-// (or two containers) never share a policy.
+// TestSelectionSubscribesPerConnection pins the wiring entry construction
+// performs: the connection's chain is registered under its service's label, so a
+// push reaches it — and nothing process-wide is touched, which is why two
+// connections (or two containers) never share a policy.
 func TestSelectionSubscribesPerConnection(t *testing.T) {
 	mgr := mustLbManager(t)
 
@@ -172,6 +199,7 @@ type fakeSubConn struct {
 // connection's selection — the path the production resolver feeds it.
 func pickerFor(t *testing.T, sel *connState, eps ...discovery.Endpoint) balancer.Picker {
 	t.Helper()
+	sel.resolve(eps)
 	ready := map[balancer.SubConn]base.SubConnInfo{}
 	for _, ep := range eps {
 		ready[&fakeSubConn{addr: ep.Addr}] = base.SubConnInfo{Address: addrFromEndpoint(ep, sel)}
@@ -209,7 +237,7 @@ func TestPicker_RotatesAndEvictsFailingInstance(t *testing.T) {
 	mgr := mustLbManager(t)
 	sel := mustConnState(t, "grpc:svc", mgr)
 	mgr.Apply(context.Background(), loadbalance.Settings{Rules: []loadbalance.Rule{
-		{Service: "grpc:svc", Selection: loadbalance.Selection{Balancer: lb.RoundRobin, RequestFailures: 5, SuspendDuration: 30 * time.Second}},
+		{Service: "grpc:svc", Selection: loadbalance.Selection{Balancer: lb.RoundRobin, RequestFailures: 5, SuspendDuration: 30 * time.Second, MaxEjectionPercent: 100}},
 	}})
 
 	good, bad := "10.0.0.1:8080", "10.0.0.2:8080"

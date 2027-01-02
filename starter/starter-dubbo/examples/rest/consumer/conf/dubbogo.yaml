@@ -23,7 +23,7 @@ dubbo:
       propagator: w3c
       sample-mode: always
   consumer:
-    # The REST protocol routes through the Triple transport; the routing table
-    # itself is installed by consumer/main.go's init.
+    # The REST protocol is plain HTTP/1.1 served by go-restful; the routing
+    # table itself is installed by consumer/main.go's init.
     protocol: rest
     request-timeout: 3s

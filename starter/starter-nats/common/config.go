@@ -20,17 +20,17 @@
 
 // Package common holds what the nats producer and consumer packages share.
 // [ConnConfig] is the connection block both direction configs embed by
-// property name (backend, url, the auth and reconnect keys, tls, ping,
+// property name (url, the auth and reconnect keys, tls, ping,
 // ping-timeout, health), so an entry keeps its keys when it switches to
 // backend=nats; the two sides never share a bean. [Options] and [Dial] dial
 // one *nats.Conn from it, logging and counting its connection-state events;
 // [CheckStartupConnectivity] and [Ping] are the opt-in startup check and the
 // runtime health round trip. [ToNatsMsg] and [FromNatsMsg] map a
 // [messaging.Message] to and from a nats.Msg, and [InjectW3C] and [ExtractW3C]
-// carry the trace context in its headers. [System], [AccessTag] and
-// [ServiceLabel] fix the identity every operation declares. The package
-// declares no init and registers no bean; the Driver interface and the
-// direction beans live in producer and consumer.
+// carry the trace context in its headers using the configured OTel propagator.
+// [System], [AccessTag] and [ServiceLabel] fix the identity every operation
+// declares. The package declares no init and registers no bean; the Driver
+// interface and the direction beans live in producer and consumer.
 package common
 
 import (
@@ -43,10 +43,6 @@ import (
 // outbound (publisher) and inbound (consumer) sides. The two sides never share
 // a bean: each declared instance dials its own connection over these keys.
 type ConnConfig struct {
-	// Backend names this instance's implementation; only backend=nats entries
-	// are claimed by this starter.
-	Backend string `value:"${backend}" expr:"$ == 'nats'"`
-
 	// URL is the NATS server URL, e.g., "nats://127.0.0.1:4222".
 	// Multiple servers may be comma-separated.
 	URL string `value:"${url}" expr:"$ != ''"`
@@ -60,43 +56,57 @@ type ConnConfig struct {
 	// Password is the auth password, default is empty.
 	Password string `value:"${password:=}"`
 
-	// Token is the auth token, an alternative to username/password,
-	// default is empty.
+	// Token is the auth token. Every non-empty auth field (username/password,
+	// token, creds-file, nkey-file) appends its own NATS option; there is no
+	// mutual-exclusion validation, so configure one method.
 	Token string `value:"${token:=}"`
 
 	// CredsFile is the path to a NATS credentials file (JWT + nkey seed),
 	// used for decentralized (NATS 2.x / NGS) auth. Default is empty.
 	CredsFile string `value:"${creds-file:=}"`
 
-	// NKeyFile is the path to an nkey seed file used for nkey auth,
-	// an alternative to CredsFile. Default is empty.
+	// NKeyFile is the path to an nkey seed file used for nkey auth. Like the
+	// other auth fields it is appended whenever non-empty and is not mutually
+	// excluded with them by validation. Default is empty.
 	NKeyFile string `value:"${nkey-file:=}"`
 
 	// TLS configures the transport security for the connection.
 	TLS security.TLSConfig `value:"${tls}"`
 
 	// MaxReconnects is the maximum number of reconnect attempts,
-	// -1 means unlimited, default is 60.
+	// -1 means unlimited, default is 60. It also bounds the retries after a
+	// failed initial dial: the starter enables RetryOnFailedConnect, so an
+	// unreachable server leaves the connection reconnecting instead of failing
+	// construction (see Ping).
 	MaxReconnects int `value:"${max-reconnects:=60}"`
 
 	// ReconnectWait is the delay between reconnect attempts, default is "2s".
 	ReconnectWait time.Duration `value:"${reconnect-wait:=2s}"`
 
 	// ConnectTimeout bounds how long the initial dial waits, default is "5s".
+	// Construction still makes one synchronous dial attempt; when it fails the
+	// connection enters the reconnecting state instead of failing startup.
 	ConnectTimeout time.Duration `value:"${connect-timeout:=5s}"`
 
-	// Ping enables the startup connectivity probe: when true the starter's bean
-	// construction path performs one bounded round trip on the live connection,
-	// after the Driver has returned it, and fails startup if the server does not
-	// answer, surfacing misconfiguration early. The driver itself only
-	// constructs; it does not probe. Default is false: a backend that is not up
-	// yet must not block the application from starting; connectivity problems
-	// surface on first use instead. Set true to restore fail-fast behaviour.
+	// Ping enables an explicit startup connectivity probe: when true the
+	// starter's bean construction path performs one bounded flush round trip on
+	// the connection, after the Driver has returned it, and fails startup if the
+	// server does not answer in PingTimeout, draining the connection. Default is
+	// false.
+	//
+	// Construction dials once synchronously (bounded by connect-timeout) with
+	// RetryOnFailedConnect enabled, so a failed dial or handshake no longer
+	// fails startup: the connection enters the reconnecting state and retries
+	// on max-reconnects/reconnect-wait. With ping=false that connection starts
+	// anyway and the outage surfaces in the health probe and on use (publishes
+	// buffer while reconnecting, see USAGE). With ping=true the flush cannot
+	// complete while disconnected, so startup fails after ping-timeout. Option
+	// and setup errors (malformed URL, unreadable TLS or credentials file)
+	// still fail construction regardless of Ping.
 	Ping bool `value:"${ping:=false}"`
 
 	// PingTimeout bounds the startup probe run by Ping. The 1500ms default
-	// covers one flush round trip; a server that is not up yet is a reason to
-	// leave Ping off, not a longer wait.
+	// covers one flush round trip; raise it only for a genuinely slow server.
 	PingTimeout time.Duration `value:"${ping-timeout:=1500ms}" expr:"int($) > 0"`
 
 	// Health controls whether the starter contributes a health.Indicator bean

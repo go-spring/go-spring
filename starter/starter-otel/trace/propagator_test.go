@@ -23,6 +23,7 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"go-spring.org/stdlib/flatten"
 	"go.opentelemetry.io/otel/propagation"
 )
 
@@ -59,11 +60,15 @@ func TestMain(m *testing.M) {
 	os.Exit(m.Run())
 }
 
+func factoryFor(p propagation.TextMapPropagator) PropagatorFactory {
+	return func(flatten.Storage) (propagation.TextMapPropagator, error) { return p, nil }
+}
+
 func TestRegisterPropagatorPanics(t *testing.T) {
-	assert.Panics(t, func() { RegisterPropagator("", namedHeaderPropagator{}) })
+	assert.Panics(t, func() { RegisterPropagator("", factoryFor(namedHeaderPropagator{})) })
 	assert.Panics(t, func() { RegisterPropagator("tenant-dup", nil) })
 	// Re-registering a built-in must panic, not silently clobber.
-	assert.Panics(t, func() { RegisterPropagator("tracecontext", namedHeaderPropagator{}) })
+	assert.Panics(t, func() { RegisterPropagator("tracecontext", factoryFor(namedHeaderPropagator{})) })
 }
 
 // TestNewPropagatorComposesRegistered exercises the company seam: a propagator
@@ -72,10 +77,10 @@ func TestRegisterPropagatorPanics(t *testing.T) {
 // built-ins. Registration names must stay unique per process, so this test
 // registers under a scratch name it cleans up via the registry's Delete.
 func TestNewPropagatorComposesRegistered(t *testing.T) {
-	RegisterPropagator(tenantHeader, namedHeaderPropagator{})
+	RegisterPropagator(tenantHeader, factoryFor(namedHeaderPropagator{}))
 	defer delete(propReg, tenantHeader)
 
-	prop, err := NewPropagator("w3c," + tenantHeader)
+	prop, err := NewPropagator("w3c,"+tenantHeader, flatten.MapProperties(nil))
 	assert.NoError(t, err)
 	assert.NotNil(t, prop)
 
@@ -98,21 +103,22 @@ func TestNewPropagatorComposesRegistered(t *testing.T) {
 
 func TestNewPropagatorGrammar(t *testing.T) {
 	// Empty and "w3c" default to the built-in pair.
+	p := flatten.MapProperties(nil)
 	for _, spec := range []string{"", "w3c"} {
-		prop, err := NewPropagator(spec)
+		prop, err := NewPropagator(spec, p)
 		assert.NoError(t, err)
 		assert.NotNil(t, prop)
 	}
 	// "none" leaves the global untouched.
-	prop, err := NewPropagator("none")
+	prop, err := NewPropagator("none", p)
 	assert.NoError(t, err)
 	assert.Nil(t, prop)
 	// A single registered name resolves to that propagator.
-	prop, err = NewPropagator("tracecontext")
+	prop, err = NewPropagator("tracecontext", p)
 	assert.NoError(t, err)
 	assert.NotNil(t, prop)
 	// An unknown name is a self-diagnosing error.
-	_, err = NewPropagator("w3c,no-such-propagator")
+	_, err = NewPropagator("w3c,no-such-propagator", p)
 	assert.Error(t, err)
 	assert.Contains(t, err.Error(), "unknown propagator")
 	assert.True(t, strings.Contains(err.Error(), "tracecontext"))

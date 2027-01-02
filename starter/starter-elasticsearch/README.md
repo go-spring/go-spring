@@ -68,7 +68,7 @@ The [main.go](examples/basic/main.go) file demonstrates the following core Elast
   an instance; reference them by name in your project. There is no `backend`
   discriminator.
 * **Support Elasticsearch extensions**: You can extend Elasticsearch functionality by implementing the `Driver`
-  interface — see the examples/basic/ implementation `AnotherESDriver`.
+  interface — see the `examples/driver/` implementation `AnotherESDriver`.
 * **Observability**: the starter only DECLARES what each request is — the
   `db.system`/`db.operation` vocabulary plus the URL path, put on the request
   context by the transport stack. The resilience layer EMITS every signal from
@@ -82,18 +82,21 @@ The [main.go](examples/basic/main.go) file demonstrates the following core Elast
   addresses through a registered discovery backend instead of the static
   `addresses` list. Each discovered `host:port` endpoint is turned into a node
   address using `discovery-scheme` (default `http`). Select the backend with
-  `discovery` (required — there is no default backend); a company registers its naming service once
-  via `discovery.Register`.
+  `discovery` — there is no default backend and no family-wide fallback; a
+  company contributes a `discovery.Discovery` bean under that name (for
+  example `examples/discovery/discovery.go` registers the bean `default`).
 
   ```properties
+  spring.elasticsearch.disc.discovery=default
   spring.elasticsearch.disc.service-name=es-cluster
   spring.elasticsearch.disc.discovery-scheme=http
   ```
 
-  Limitation: this is a **one-shot resolution at startup** — the node list is
-  fixed for the client's lifetime. Elasticsearch cluster addresses are typically
-  stable VIPs, so this is usually sufficient; when it is not, leave
-  `service-name` empty and configure `addresses` directly.
+  At construction the driver resolves the service once to seed the client and
+  fail fast when the service has no endpoints; afterwards every retry round
+  picks a live endpoint from the governed loadbalance chain, so an instance
+  joining or leaving — or a whole cluster's addresses being republished —
+  takes effect without a restart.
 
 * **Connection pool** — each instance owns its pool, never the process-global
   `http.DefaultTransport`, and configures it through the shared `pool` block:

@@ -59,7 +59,7 @@ func init() {
 
 	ctrl := newConsulCtrl()
 	conf.RegisterProvider("consul", ctrl)
-	gs.Provide(func() refresh.Reporter { return ctrl }).Name("configConsulRefreshReporter")
+	gs.Provide(func() refresh.Reporter { return ctrl }).Name("config.consul.refresh-reporter")
 }
 
 // consulClient is the slice of the Consul API surface this starter consumes. It
@@ -225,8 +225,6 @@ func (c *consulCtrl) clientFor(ctx context.Context, cs configSource) (consulClie
 	log.Info(ctx, starterTag, "create consul client success",
 		log.String("address", cs.Address),
 		log.String("kv_path", cs.kvPath),
-		log.String("format", cs.format),
-		log.String("datacenter", cs.Datacenter),
 	)
 	c.clients[key] = raw
 	return raw, nil
@@ -251,8 +249,6 @@ func (c *consulCtrl) Load(ctx context.Context, optional bool, source string, sto
 		return []log.Field{
 			log.String("address", cs.Address),
 			log.String("kv_path", cs.kvPath),
-			log.String("format", cs.format),
-			log.String("datacenter", cs.Datacenter),
 		}
 	})
 
@@ -262,8 +258,6 @@ func (c *consulCtrl) Load(ctx context.Context, optional bool, source string, sto
 		log.Error(ctx, starterTag, err, "create consul client failed",
 			log.String("address", cs.Address),
 			log.String("kv_path", cs.kvPath),
-			log.String("format", cs.format),
-			log.String("datacenter", cs.Datacenter),
 		)
 		return nil, err
 	}
@@ -293,54 +287,35 @@ func loadFromClient(ctx context.Context, cli consulClient, cs configSource, opti
 		since = meta.LastIndex
 	}
 	if err != nil {
-		if optional {
-			log.Warn(ctx, starterTag, "skip optional config get kv failed",
-				log.String("address", cs.Address),
-				log.String("kv_path", cs.kvPath),
-				log.String("format", cs.format),
-				log.String("datacenter", cs.Datacenter),
-				log.Err(err))
-			return nil, since, nil
-		}
 		log.Error(ctx, starterTag, err, "get consul kv failed",
 			log.String("address", cs.Address),
-			log.String("kv_path", cs.kvPath),
-			log.String("format", cs.format),
-			log.String("datacenter", cs.Datacenter))
+			log.String("kv_path", cs.kvPath))
 		return nil, since, errutil.Explain(err, "get consul kv %s failed", cs.kvPath)
 	}
 	if pair == nil {
 		if optional {
 			log.Warn(ctx, starterTag, "skip optional config kv not found",
 				log.String("address", cs.Address),
-				log.String("kv_path", cs.kvPath),
-				log.String("format", cs.format),
-				log.String("datacenter", cs.Datacenter))
+				log.String("kv_path", cs.kvPath))
 			return nil, since, nil
 		}
 		err := errutil.Explain(nil, "consul kv %s not found", cs.kvPath)
 		log.Error(ctx, starterTag, err, "consul kv not found",
 			log.String("address", cs.Address),
-			log.String("kv_path", cs.kvPath),
-			log.String("format", cs.format),
-			log.String("datacenter", cs.Datacenter))
+			log.String("kv_path", cs.kvPath))
 		return nil, since, err
 	}
 	if len(pair.Value) == 0 {
 		if optional {
 			log.Warn(ctx, starterTag, "skip optional config kv is empty",
 				log.String("address", cs.Address),
-				log.String("kv_path", cs.kvPath),
-				log.String("format", cs.format),
-				log.String("datacenter", cs.Datacenter))
+				log.String("kv_path", cs.kvPath))
 			return nil, since, nil
 		}
 		err := errutil.Explain(nil, "consul kv %s is empty", cs.kvPath)
 		log.Error(ctx, starterTag, err, "consul kv is empty",
 			log.String("address", cs.Address),
-			log.String("kv_path", cs.kvPath),
-			log.String("format", cs.format),
-			log.String("datacenter", cs.Datacenter))
+			log.String("kv_path", cs.kvPath))
 		return nil, since, err
 	}
 
@@ -356,8 +331,6 @@ func loadFromClient(ctx context.Context, cli consulClient, cs configSource, opti
 
 	log.Info(ctx, starterTag, "load consul config success",
 		log.String("address", cs.Address),
-		log.String("kv_path", cs.kvPath),
-		log.String("format", cs.format),
-		log.String("datacenter", cs.Datacenter))
+		log.String("kv_path", cs.kvPath))
 	return flatten.Flatten(m), since, nil
 }

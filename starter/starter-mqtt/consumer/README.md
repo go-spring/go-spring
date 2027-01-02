@@ -65,7 +65,8 @@ message is dropped; a handler error is logged and not redelivered.
 MQTT brokers allow only one live session per client id. If a producer and a
 consumer in one process (or two replicas) share the same `client-id`, the broker
 evicts one connection and the two sides fight over the id. Leave `client-id`
-empty to let the library generate one, or give every instance a distinct id.
+empty and the MQTT 5 broker assigns one (`AssignedClientID` in CONNACK), or give
+every instance a distinct id.
 
 ## Advanced Features
 

@@ -1,6 +1,6 @@
 # starter-s3 使用说明 — 参考手册
 
-深度使用文档。概览见 [README.md](README.md)。所有行为声明均对照源码
+深度使用文档。概览见 [README_CN.md](README_CN.md)。所有行为声明均对照源码
 （`starter.go`、`config.go`、`driver.go`、`client.go`、
 `s3_test.go`）与可运行的 [examples/basic/](examples/basic/)（经 docker-compose 的 MinIO 冒烟验证）核实。
 **对象存储操作语义（bucket/object API、保留策略、版本化）见
@@ -142,48 +142,54 @@ mc ls local/go-spring-example                              # 若有 mc，经 com
 
 ```
 import starter-s3
-  └─ init(): gs.Provide(DefaultDriver)，无条件 —— 内置 Driver bean，
-        不被覆盖；应用自己的 Driver bean 与它并存
-     gs.Module(gs.OnProperty("spring.s3"), ...) —— 用 Module，
-        是为了给每个实例的 *Client 配一个同名 health.Indicator
+  └─ init(): gs.Provide(func() Driver { return DefaultDriver{} }).Name("DefaultDriver")
+        —— 无条件注册内置 Driver bean，应用自己的 Driver bean 与它并存
+     gs.Module(gs.OnProperty("spring.s3"), ...) —— 用 Module，是为了给每个实例的
+        *Client 配一个同名 health.Indicator，并在注册处附带诊断信息
 
 gs.Run()
-  ├─ 对 spring.s3.* 做 conf.BindEach → 每个实例名一份 Config（前缀即实现名，
-  │     每个条目都是实例）
+  ├─ flatten.WithoutMapKeys(p, "spring.s3", []string{"default-driver"})
+  ├─ conf.BindEach(p, "${spring.s3}", func(name, c)) → 每个实例名一份 Config
   ├─ 每个实例：
-  │    ├─ r.Provide(newClient, IndexArg(1, ValueArg(c)), IndexArg(2, TagArg(c.Driver)))
-  │    │      .Name(name).Destroy((*Client).Close).Caller(1)
-  │    ├─ r.Provide(健康指示器).Name("s3:"+name).As[health.Indicator]()
-  │    │      —— .Name 保证多实例 (Name,Type) 键唯一
+  │    ├─ r.Provide(newClient, gs.ContextArg(), gs.ValueArg(name), gs.ValueArg(c), gs.TagArg(c.Driver))
+  │    │      .Name(name).Destroy((*Client).Close)
+  │    │      —— runtime *outbound.Runtime 按类型注入
+  │    ├─ c.Health 为 true 时：
+  │    │    r.Provide(func(w *Client) *health.Indicator {
+  │    │        return &health.Indicator{Name: "s3:" + name, Probe: w.Probe}
+  │    │    }, gs.TagArg(name)).Name("s3:" + name)
   │    ├─ newClient：Driver bean（必填——始终存在；条目按名选择：
   │    │      `spring.s3.<name>.driver = <bean 名>`；留空表示容器中唯一的
   │    │      Driver bean，仅当只有内置 DefaultDriver 时成立；应用自己的 Driver
   │    │      必须命名并显式指定，否则启动报歧义错；指定的 bean 不存在则启动失败）
   │    │      → d.CreateClient(ctx, name, cfg, runtime)：
-  │    │        静态凭据 + region + bucket-lookup + minio.Options 里的 dynamicTransport，
-  │    │        其下是连接池（NewTransport，来自条目的 pool 块）
-  │    │      → NewClient 构建 *Client 包装体：定身份、exec =
-  │    │        runtime.ExecutorFor("s3", "s3:<endpoint>")，池指标注册到
-  │    │        runtime.PoolObserver（runtime 为注入的
-  │    │        *outbound.Runtime，内含 *resilience.Manager / *clientfault.Manager），再装入传输层——
-  │    │        声明在最外层，resilience 在其内
-  │    ├─ 仅 ping=true：fail-fast 探测 client.Probe(ctx)——一次直达连接池（不过
-  │    │      executor）的 ListBuckets；端点不可达或凭据被拒都会中止启动并释放 client
+  │    │        静态凭据 + region + bucket-lookup + minio.Options.Transport 上的
+  │    │        DynamicTransport(NewTransport(pool))（连接池来自条目的 pool 块）
+  │    │      → NewClient 构建 *Client 包装体：
+  │    │        serviceLabel = "s3:<endpoint>"；exec =
+  │    │        runtime.ExecutorFor("s3", serviceLabel, nil, cfg.TimeoutRetry)；
+  │    │        NewTransport 的 PoolStats 经 runtime.PoolObserver 注册（pool=<label>）；
+  │    │        resilience.NewRoundTripper 经 operation 构造请求身份后进 executor；
+  │    │        另建 raw 探针 client（同一 base 连接池），最后 Swap 装入传输层
+  │    ├─ 仅 ping=true：context.WithTimeout(cp, PingTimeout) 调 client.Probe(ctx)——
+  │    │      保留 raw client 直连连接池（不过 executor）的 ListBuckets；
+  │    │      失败则 client.Close() 并中止启动
   ├─ Run / 服务：readyz 并入每个 s3:<name> 指示器（需 starter-actuator）
-  └─ SIGTERM：pool observer 的 PreStop 一次性注销全部池指标；Close() 再关闭
-        空闲连接和 resilience executor；minio 侧无会话可关
+  └─ SIGTERM：pool observer 的 PreStop 一次性注销全部池指标；Close() 关闭空闲连接
+        并释放 resilience executor；minio 侧无会话可关
 ```
 
-### 2.2 dynamicTransport 为何存在（源码理由）
+### 2.2 DynamicTransport 为何存在（源码理由）
 
 minio-go 在构造时把 `http.Transport` 固定进 `minio.Options` 且不提供 setter，而
 真正的 transport（声明 + resilience）由包装体在 client 存在**之后**装配。因此
-`DefaultDriver.CreateClient`
-装一个薄的 `dynamicTransport`——原子 RoundTripper 间接层（RWMutex 守护而非
-atomic.Value，因为活动的 tripper 是多种具体类型之一）——并返回建立其上的 `*Client`
-包装体：`NewClient` 换入声明+resilience 栈（其执行器来自构造函数下传的
-`*outbound.Runtime`）。换入之前，请求直通其下的连接池（`Transport`，由
-`DefaultDriver` 按条目的 `pool` 块构建——net/http 自带的池，活跃计数以家族的
+`DefaultDriver.CreateClient` 装一个薄的 `DynamicTransport`——基于
+`atomic.Pointer[roundTripperBox]` 的原子 RoundTripper 间接层（接口不能直接放进
+`atomic.Pointer`，外面套一层 box；活动 tripper 是多种具体类型之一，且每个请求无锁读取）——
+并返回建立其上的 `*Client` 包装体：`NewClient` 换入声明 + resilience 栈
+（`resilience.NewRoundTripper`，其执行器来自注入的 `*outbound.Runtime` 的
+`runtime.ExecutorFor("s3", "s3:<endpoint>", nil, cfg.TimeoutRetry)`）。换入之前，请求直通其下的
+连接池（`Transport`，由 `DefaultDriver` 按条目的 `pool` 块构建——net/http 自带的池，活跃计数以家族的
 `connpool.PoolStats` 形状上报，并注册到 runtime 的 pool observer）。
 
 ### 2.3 一次上传的逐层走读
@@ -204,6 +210,11 @@ atomic.Value，因为活动的 tripper 是多种具体类型之一）——并�
    `*clientfault.Manager`（nil 安全）可为演练注入失败。该 executor 是唯一发射点：开启调用 span、记录调用级
    `db.client.operation.duration`、每次重试的尝试级 `db.client.attempt.duration`，并写
    一条访问日志——覆盖整次调用，含重试（minio-go 自身无 OTel 钩子）。
+   minio-go 自身默认会在内部重试请求错误：`minio.MaxRetry` 是包级变量（默认 10），没有
+   per-client 开关，重试循环还包在这条治理 transport 外面——不关的话治理拒绝（限流、熔断、
+   调用超时）会被 minio 再打最多 10 次，每次重新进入 resilience 层。重试策略归治理配置，
+   所以 starter 在 `init()` 里设 `minio.MaxRetry = 1`；这是进程级设置，同进程内其他 minio
+   客户端也受影响，需要别的值可在晚于 starter 包的 `init` 或 `main` 里覆盖。
 4. 响应回卷：发射器写出 span 属性、指标与访问日志行，经 `_app_s3_access` tag 按 log 包
    原生级别——错误 Warn、带明细（URL path）的成功 Debug、纯成功 Info；
    minio-go 把 object info 返回给调用方。
@@ -229,19 +240,27 @@ ctor 绑定的 `Config` key（config.go）带前缀 `spring.s3.<name>.*`。
 |-----|------|--------|-------------|----------|
 | `driver` | string | — | 指定装配 client 的 `Driver` bean 名。留空则取 `spring.s3.default-driver`；它也留空则取容器中唯一的 `Driver` bean——仅当只有内置 `DefaultDriver` 时成立；应用自己注册了 `Driver` 后留空即歧义报错，须写明用哪个 bean。 | 指定不存在的 bean → 启动报错。 |
 | `spring.s3.default-driver` | string | `""` | | 族级键，与条目并列（实例不能叫 `default-driver`）：所有自身 `driver` 留空的条目都经它指定的 Driver bean 构建。在公司基线里写一次，不用逐条目写；条目自己的 `driver` 可覆盖。 | 拼错 → 第一个继承它的条目启动失败。该键下写成 map → 启动报错。 |
-| `endpoint` | string | — | **必填**（`expr:"$ != ''"`）。`host:port`，不带 scheme。 | 缺失/为空 → 启动期绑定校验报错。 |
+| `endpoint` | string | — | **必填**（`expr:"$ != ''"`）。`host:port`，不带 scheme；带路径、scheme 或 host 为空在绑定期报错。 | 缺失/为空 → 启动期绑定校验报错。 |
 | `access-key-id` | string | — | **必填**；静态 SigV4 凭据。 | 缺失 → 启动报错；错误 → 首次使用时（`ping=true` 时为 ListBuckets 探测）拒绝启动。 |
 | `secret-access-key` | string | — | **必填**；静态 SigV4 凭据。 | 同上。 |
 | `session-token` | string | — | 可选第三要素（临时凭据）。 | 永久凭据配过期 token → 首次使用时（`ping=true` 时为启动探测）签名被拒。 |
 | `region` | string | us-east-1 | 传给 minio.Options 的 bucket region。 | region 错误 → region 敏感端点上出现签名/重定向错误（对不敏感的 MinIO 可能过了探测、之后按桶失败）。 |
-| `use-ssl` | bool | false | 对端点启用 HTTPS（`minio.Options` 的 `Secure`）。这是唯一的 TLS key：`transport.go` 构建的 transport 不设 `TLSClientConfig`，所以自定义 CA、客户端证书、server-name 覆盖和 skip-verify 都无法配置，由主机根证书库校验服务端。 | 对只收 TLS 的端点配 false（或对明文端点配 true）→ 启动探测失败。服务端证书不是主机根签的 → 每个请求都握手失败，没有 key 可解。 |
+| `use-ssl` | bool | false | 对端点启用 HTTPS（`minio.Options` 的 `Secure`），决定是否用 TLS。配合 `tls` 块配置证书校验；不配 `tls` 时由主机根证书库校验服务端。 | 对只收 TLS 的端点配 false（或对明文端点配 true）→ 启动探测失败。 |
+| `tls.*` | block | `tls.enabled=false` | 共享 `security.TLSConfig` 块：`tls.enabled`、`tls.cert-file`/`tls.key-file`、`tls.ca-file`、`tls.server-name`、`tls.insecure-skip-verify`。启用后映射到连接池的 `TLSClientConfig`（`driver.go` 里建好池后挂上），覆盖私有 CA、mTLS、peer 名校验与跳过校验；是否走 HTTPS 仍由 `use-ssl` 决定。`tls.enabled=true` 与 `use-ssl=false` 冲突，`Config.Validate` 在绑定期拒绝。 | 证书/CA 文件读不到或解析失败 → 启动报 `s3: tls`；`tls.enabled=true` 且 `use-ssl=false` → 绑定报冲突。 |
 | `bucket-lookup` | string | auto | `auto` \| `virtual-host`/`dns`（别名，`BucketLookupDNS`）\| `path`。 | 部分 S3 兼容云只支持 path 风格 → 风格错导致逐请求寻址失败；未知值 → 启动报错列出合法值。 |
-| `ping` | bool | `false` | 启动连通探活：true 时构造期跑一次 `HealthCheck`（一次 `ListBuckets`），出错则启动失败，恢复 fail-fast。默认关闭，使尚未就绪的端点不阻塞启动。 | `ping=true` 且端点错/凭据被拒 → 启动报 "failed to reach s3 endpoint …"。 |
+| `ping` | bool | `false` | 启动连通探活：true 时构造期在 `ping-timeout` 预算内调 `Client.Probe`（一次 `ListBuckets`，走保留的 raw client 直连同一 base 连接池、旁路治理 executor），出错则启动失败并释放 client，恢复 fail-fast。默认关闭，使尚未就绪的端点不阻塞启动。 | `ping=true` 且端点错/凭据被拒 → 启动报 "failed to reach s3 endpoint …"。 |
 | `ping-timeout` | duration | `1500ms` | `ping` 启动探测的预算：一次拨号 + TLS 握手 + 鉴权 + 一个最简请求。只在握手确实慢时调大；服务端没起来应该关 `ping`，而不是拉长等待。 | 太小 → 握手慢的后端启动失败；太大 → 后端宕机时启动缓慢。 |
 | `pool.max-active` | int | `10` | 每主机在途连接上限（`MaxConnsPerHost`）；超出的请求等待下一次释放。 | 大上传占满连接时小请求排队；上限只排队、不拒绝。 |
 | `pool.max-idle` | int | `5` | 每主机 keep-alive 空闲深度（`MaxIdleConnsPerHost`）；超出的直接关闭。`0` 不驻留——每请求重新拨号。 | 负载下设 `0` → 每请求一次拨号，`connpool.acquire.total{outcome="dialed"}` 持续攀升。 |
 | `pool.max-lifetime` | duration | `2m` | 接受但**丢弃**：net/http 按连接空闲多久（90s）退役，不看总年龄。 | 此处无效果；轮换连接由空闲超时负责。 |
+| `timeout` | duration | `0` | 整次 `Execute` 的墙钟预算（含重试与退避），入口一个 context deadline 覆盖所有阶段；留 0 时静态基线按 `Conservative` 取 3s；推送规则优先。 | 太小 → 调用被 `chain.ErrCallTimeout` 截断。 |
+| `connect-timeout` | duration | `0` | 每轮**建连**预算：经 `chain.RoundFrom` 在 `Transport` 的 `DialContext` 读取，取 `min(connect-timeout, 30s 静态拨号上限, 本轮剩余预算)`；留 0 时按 `Conservative` 取 1s；只收紧不放宽。TLS 握手另有 10s 静态上限。 | 太小 → 正常慢建连失败；黑洞端点按预期快速失败。 |
+| `retry-writes` | bool | `false` | 解除写请求的不重试保护：HTTP PUT/POST/DELETE/PATCH（PutObject、DeleteObject、分片上传、桶管理）才按重试策略重试；读（GET/HEAD）不受限。请求体是一次性流（无 `GetBody`）时 HTTP 适配器仍不重放，与该键无关。 | 默认写请求不重试；设为 true 后重复副作用由配置者负责。 |
+| `retry.*` | group | 全 0 | 静态重试基线：`max-retries`（额外尝试次数，0 = 不重试）、`initial-interval`、`multiplier`、`max-interval`、`randomization-factor`、`retry-budget`（仅标签级规则，限制执行器中同时在途的重试数）。只对允许重试的调用生效：读（GET/HEAD）按策略重试，写（PUT/POST/DELETE/PATCH）需 `retry-writes=true`；`NoRetry` 的调用只跑一次。推送规则优先。 | 对写请求配重试且开 `retry-writes` → 重复发送。 |
 | `health` | bool | `true` | 本实例是否贡献 `health.Indicator`（名 `s3:<name>`）供 actuator 就绪/启动探测。置 false 可把该实例排除在聚合健康报告之外。 | `health=false` → `/readiness` 无 `s3:<name>` 组件。 |
+
+> minio-go 的内部重试由 starter 装配关成一次（进程级 `minio.MaxRetry = 1`，见 §2.3），
+> 不在配置 key 里，也不能按实例配置。
 
 ---
 
@@ -285,8 +304,9 @@ Debug、纯成功 Info。连接池经共享的 `connpool.*` 指标上报，标�
 
 按端点服务标签 `s3:127.0.0.1:9000` 配置治理规则：给该服务写一条 `fault.rules[]`（`rate`）让一部分
 上传经 executor 失败——可通过 resilience 层的 outcome span/计数观测。
-改回规则文件即撤火（经治理 source 热切换）。⚠ 注意 retry 按 round-trip 重试而非按流：
-大 body 上传可能重发 body。
+改回规则文件即撤火（经治理 source 热切换）。写请求（PUT/POST/DELETE/PATCH）默认 `NoRetry`，
+只有 `retry-writes=true` 才按治理 `retry.*` 重试；即便放开，HTTP 适配器也不会重放请求体是
+一次性流（无 `GetBody`，如 `PutObject` / `UploadPart` 的流式 body）的请求，所以这类上传仍只尝试一次。
 
 ---
 
@@ -305,7 +325,7 @@ Debug、纯成功 Info。连接池经共享的 `connpool.*` 指标上报，标�
 
 | 指标 | 数值 |
 |------|------|
-| 配置 key 总数 | 13 |
+| 配置 key 总数 | 17 个顶层 key（含 `pool` / `tls` / `retry` 嵌块）+ `retry` 的 6 个子键 |
 | 其中必填 | 3（endpoint、access-key-id、secret-access-key） |
 | quickstart 前置外部依赖 | 1（MinIO / 任意 S3 端点） |
 | "注意/坑" 条数 | 5 |
@@ -315,8 +335,6 @@ Debug、纯成功 Info。连接池经共享的 `connpool.*` 指标上报，标�
   并存；条目经 `driver` 按名选择）；driver 与 wrapper 之间的 dynamicTransport
   握手是隐式的。
 - `bucket-lookup` 对同一模式接受 "virtual-host" 与 "dns" 两个别名——配置面轻度冗余。
-- 新增：服务标签只有 `s3:<endpoint>`——同端点两实例（如 examples/basic/ 的 `a`/`b`）共享
-  一个 resilience 作用域，无按实例区分。
 - 健康探测与 fail-fast 探测同为 ListBuckets，现只在 `Client.Probe` 定义一处，
   探测豁免由保留的原始 client（`Client.raw`，走 base 连接池）保证；
   健康指示器与 `newClient` 的启动探测都委托给它。

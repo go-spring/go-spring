@@ -76,6 +76,10 @@ type Client struct {
 	// client is built; each call's operation records its traffic class.
 	prop traffic.Propagator
 
+	// retryWrites is the instance's retry-writes opt-in: when set, Exec is
+	// retried per policy even without [Query.Idempotent].
+	retryWrites bool
+
 	// queryWrap, when set, is installed over the default statement chain of
 	// every statement this client creates (see [Client.SetQueryWrapper]).
 	queryWrap func(InnerQuery) InnerQuery
@@ -135,6 +139,7 @@ func NewClient(session *gocql.Session, cfg Config, runtime *outbound.Runtime) *C
 		exec:         runtime.ExecutorFor("cassandra", serviceLabel, nil, cfg.TimeoutRetry),
 		serviceLabel: serviceLabel,
 		prop:         runtime.Traffic,
+		retryWrites:  cfg.RetryWrites,
 	}
 }
 
@@ -162,7 +167,7 @@ func (o *Client) query(raw *gocql.Query, stmt string) *Query {
 	if o.queryWrap != nil {
 		chain = o.queryWrap(chain)
 	}
-	return &Query{state: tail, chain: chain}
+	return &Query{state: tail, chain: chain, retryWrites: o.retryWrites}
 }
 
 // NewBatch creates a curated batch handle of the given type. Like a statement,
@@ -183,8 +188,10 @@ func (o *Client) NewBatch(typ gocql.BatchType) *Batch {
 }
 
 // Exec executes a single statement synchronously through the guarded path: a
-// convenience shortcut for Query(stmt, values...).Exec(ctx). For iterators and
-// paging use Query(...).Iter(ctx), which is guarded too.
+// convenience shortcut for Query(stmt, values...).Exec(ctx). It is never
+// retried (use Query(stmt, values...).Idempotent(true).Exec(ctx) when the
+// statement is idempotent). For iterators and paging use Query(...).Iter(ctx),
+// which is guarded too.
 func (o *Client) Exec(ctx context.Context, stmt string, values ...any) error {
 	return o.Query(stmt, values...).Exec(ctx)
 }

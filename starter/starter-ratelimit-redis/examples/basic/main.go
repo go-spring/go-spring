@@ -54,7 +54,7 @@ const (
 const service = "ratelimit-redis:api"
 
 func init() {
-	// The net/http entry's Server bean (driver.go) mounts the two replicas' routes.
+	// The net/http entry's Server bean (server.go) mounts the two replicas' routes.
 	gs.Provide(func(runtime *outbound.Runtime) StarterHTTPServer.Server { return &apiServer{runtime} }).Name("api")
 }
 

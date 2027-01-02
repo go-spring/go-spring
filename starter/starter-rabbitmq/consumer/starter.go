@@ -29,11 +29,13 @@
 // [ConsumerConfig] embeds [common.ConnConfig] and adds driver (falling back to
 // spring.rabbitmq.consumer.default-driver) and topics, the queues to consume;
 // a queue already is the consumer group, so there is no group key. A
-// [Consumer] owns its AMQP connection, exported as [Consumer.Conn], consumes
+// [Consumer] owns its AMQP connection, reachable as [Consumer.Conn], consumes
 // every queue on its own channel and delivers each message to the
 // application's single [messaging.Handler] through the inbound governance
-// handle. The [Driver] bean named by ${driver} dials the connection; the
-// shared connection helpers and identity values live in
+// handle. When the broker drops the connection, Run redials through the
+// [Driver] bean (fixed 1s retry interval), redeclares and resubscribes every
+// topic, and resumes consuming. The [Driver] bean named by ${driver} dials the
+// connection; the shared connection helpers and identity values live in
 // go-spring.org/starter-rabbitmq/common.
 package StarterRabbitMQConsumer
 

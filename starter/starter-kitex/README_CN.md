@@ -73,7 +73,7 @@ type Server interface {
   派生的选项之后），再在结果上注册服务。TLS 是一个配置键：`NewInstance` 把 `tls` 块经
   `server.WithListener` 变成 `tls.Listener`，并切到 gonet transport，因为默认的 netpoll transport 直接读
   socket 的 fd，看不到 TLS 层。在这之后自己设置 transport factory 的 `Server` bean 要自己做这个切换。
-  bean 仍可以按原生方式包自己的 listener（[examples/tls](examples/tls/)）；块关闭时一切不变。
+  块关闭时一切不变。
 
 进程之间的差异放 `Config`。不要在 `Server` bean 里按 `name` 分支——`scripts/check-driver-name.sh` 会拒绝。
 
@@ -89,9 +89,9 @@ type Server interface {
 | [`examples/middleware`](examples/middleware/) | 调用两侧的原生中间件：`Server` bean 里的三个 server 中间件分别展示嵌套顺序、经 context 给 handler 传值、不经 handler 直接应答；外加一个 client 中间件 |
 | [`examples/retry`](examples/retry/) | 客户端失败重试：每次调用传 `callopt.WithRetryPolicy`，失败调用重试三次，无策略时只尝试一次 |
 | [`examples/stream`](examples/stream/) | 基于 TTHeaderStreaming 的 server/client/双向 Thrift 流，两侧都带 stream 中间件 |
-| [`examples/tls`](examples/tls/) | TLS 作为原生选项：server 端 `tls.NewListener` + gonet transport，客户端 TLS dialer + gonet；明文客户端被拒绝 |
+| [`examples/tls`](examples/tls/) | 服务端用 `spring.kitex.tls` 配置块开 TLS，客户端 TLS dialer + gonet；明文客户端被拒绝 |
 | [`examples/naming-consul`](examples/naming-consul/) | Consul 服务发现：`server.WithRegistry` 注册实例，`client.WithResolver` 按名解析，停止原生 server 后注销（需要 docker） |
-| [`examples/observability`](examples/observability/) | `monitor-prometheus` 统计调用并在独立端点暴露；`obs-opentelemetry` suite 把 span 导出到 Jaeger，自测会回读（需要 docker） |
+| [`examples/observability`](examples/observability/) | `monitor-prometheus` 统计调用并在独立端点暴露；`obs-opentelemetry` suite 把 span 导出到标准输出，由 `check.sh` 断言（离线自包含） |
 
 ## 生命周期
 

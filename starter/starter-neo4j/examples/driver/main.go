@@ -57,7 +57,7 @@ func (s *Service) query(ctx context.Context, cypher string, params map[string]an
 }
 
 func main() {
-	gs.Provide(&Service{}).As[gs.Rooter]()
+	gs.Provide(&Service{})
 
 	smoke.Run(runTest)
 }

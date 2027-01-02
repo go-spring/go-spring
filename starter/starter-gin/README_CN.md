@@ -35,7 +35,7 @@ spring.gin.api.addr=127.0.0.1:8000
 
 | Key | 默认值 | 说明 |
 | --- | --- | --- |
-| `spring.gin.<name>.addr` | — (必填) | 监听地址；不配置就没有这个 server |
+| `spring.gin.<name>.addr` | — (必填) | 监听地址；写了条目但 addr 为空在绑定期报错（`expr:"$ != ''"`） |
 | `spring.gin.<name>.read-timeout` | `5s` | HTTP 读超时（同时约束读 header） |
 | `spring.gin.<name>.write-timeout` | `5s` | HTTP 写超时 |
 | `spring.gin.<name>.idle-timeout` | `60s` | keep-alive 空闲超时 |

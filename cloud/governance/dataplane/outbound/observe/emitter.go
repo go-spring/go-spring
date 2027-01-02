@@ -53,20 +53,7 @@ type callEmitter struct {
 // attempt producer.
 func (e *callEmitter) call(ctx context.Context, op chain.Operation, rec *chain.Recorder, invoke func(context.Context) error, selfRound bool) error {
 	start := time.Now()
-
-	// An unspecified kind is the CLIENT edge: the governed calls this emitter
-	// describes reach a database, a broker or another service, and a backend
-	// that pairs client and server edges (the service graph of any trace UI)
-	// can only do so if the outbound edge says it is one. A genuinely
-	// in-process call states [trace.SpanKindInternal] itself.
-	kind := op.Observe.Span.Kind
-	if kind == trace.SpanKindUnspecified {
-		kind = trace.SpanKindClient
-	}
-	ctx, span := otel.Tracer(instrument.ComponentName).Start(ctx, e.spanName(op),
-		trace.WithSpanKind(kind),
-		trace.WithLinks(op.Observe.Span.Links...),
-		trace.WithAttributes(e.spanAttrs(op)...))
+	ctx, span := e.startSpan(ctx, op)
 	// The in-flight gauge brackets the whole call, retries included, exactly as
 	// the span does.
 	if e.metrics != nil {
@@ -95,6 +82,33 @@ func (e *callEmitter) call(ctx context.Context, op chain.Operation, rec *chain.R
 		rd.Duration = time.Since(start)
 		rd.SetError(err)
 	}
+	e.finishSpan(span, status, err, rec)
+
+	e.emit(ctx, start, status, err, op, rec)
+	return err
+}
+
+// startSpan opens the call's span with the operation's declared kind, links and
+// attributes. An unspecified kind is the CLIENT edge: the governed calls this
+// emitter describes reach a database, a broker or another service, and a
+// backend that pairs client and server edges (the service graph of any trace
+// UI) can only do so if the outbound edge says it is one. A genuinely
+// in-process call states [trace.SpanKindInternal] itself.
+func (e *callEmitter) startSpan(ctx context.Context, op chain.Operation) (context.Context, trace.Span) {
+	kind := op.Observe.Span.Kind
+	if kind == trace.SpanKindUnspecified {
+		kind = trace.SpanKindClient
+	}
+	return otel.Tracer(instrument.ComponentName).Start(ctx, e.spanName(op),
+		trace.WithSpanKind(kind),
+		trace.WithLinks(op.Observe.Span.Links...),
+		trace.WithAttributes(e.spanAttrs(op)...))
+}
+
+// finishSpan writes what only the finished call knows onto the span and ends
+// it: the attributes the call PRODUCED, its status, its timeout, one event per
+// injected fault, and the error marks.
+func (e *callEmitter) finishSpan(span trace.Span, status string, err error, rec *chain.Recorder) {
 	// The span attributes the call PRODUCED — the caller's declared block was set
 	// when the span started, and these could not be: only the call itself knows
 	// what its fn found or what the client's own executor measured. The rounds'
@@ -147,9 +161,6 @@ func (e *callEmitter) call(ctx context.Context, op chain.Operation, rec *chain.R
 		span.SetStatus(codes.Error, err.Error())
 	}
 	span.End()
-
-	e.emit(ctx, start, status, err, op, rec)
-	return err
 }
 
 // emit produces the call-level signals — span (already ended by the caller),

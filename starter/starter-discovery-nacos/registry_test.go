@@ -113,15 +113,6 @@ func newTestRegistry(reject bool) (*nacosRegistry, *fakeRegistryClient) {
 	return &nacosRegistry{client: client, group: "DEFAULT_GROUP", cluster: "DEFAULT", obs: newTestRegObserver()}, client
 }
 
-func TestNormalizeWeight(t *testing.T) {
-	// A misconfigured negative weight clamps to 1.
-	assert.That(t, normalizeWeight(-5)).Equal(1)
-	// 0 is the drain signal and passes through untouched, on both write paths.
-	assert.That(t, normalizeWeight(0)).Equal(0)
-	// An explicit positive weight passes through unchanged.
-	assert.That(t, normalizeWeight(100)).Equal(100)
-}
-
 func TestSplitAddr(t *testing.T) {
 	// A well-formed address splits into host and numeric port.
 	host, port, err := netutil.SplitHostPort("10.0.0.5:8080")
@@ -140,15 +131,16 @@ func TestSplitAddr(t *testing.T) {
 
 // TestRegisterMapsInstanceParams pins the neutral-to-Nacos mapping: the
 // advertised addr splits into ip/port, the block's group/cluster scope the
-// write, the instance is always ephemeral (the SDK heartbeat contract), and
-// metadata rides along. A negative weight clamps to 1 while 0 — the drain
-// signal — passes through untouched.
+// write, the instance is always ephemeral (the SDK keeps it registered over its
+// gRPC connection), and
+// metadata rides along. The weight passes through untouched: the config expr
+// rejects negative weights at bind time, and 0 — the drain signal — stays 0.
 func TestRegisterMapsInstanceParams(t *testing.T) {
 	r, client := newTestRegistry(false)
 	meta := map[string]string{"zone": "a"}
 
 	assert.Error(t, r.Register(context.Background(), discovery.Instance{
-		ServiceName: "orders-register-params", Addr: "10.0.0.5:8080", Weight: -5, Metadata: meta,
+		ServiceName: "orders-register-params", Addr: "10.0.0.5:8080", Weight: 5, Metadata: meta,
 	})).Nil()
 	p := client.lastRegistered()
 	assert.That(t, p.Ip).Equal("10.0.0.5")
@@ -158,10 +150,10 @@ func TestRegisterMapsInstanceParams(t *testing.T) {
 	assert.That(t, p.ClusterName).Equal("DEFAULT")
 	assert.That(t, p.Ephemeral).True()
 	assert.That(t, p.Enable).True()
-	assert.That(t, p.Weight).Equal(float64(1)) // -5 clamps to 1
+	assert.That(t, p.Weight).Equal(float64(5))
 	assert.That(t, p.Metadata["zone"]).Equal("a")
 
-	// Weight 0 is the drain signal and must survive the clamp.
+	// Weight 0 is the drain signal and passes through untouched.
 	assert.Error(t, r.Register(context.Background(), discovery.Instance{
 		ServiceName: "orders-register-params", Addr: "10.0.0.5:8080", Weight: 0,
 	})).Nil()
@@ -169,8 +161,8 @@ func TestRegisterMapsInstanceParams(t *testing.T) {
 }
 
 // TestDeregisterMapsInstanceParams pins the deregister mapping: the same
-// ip/port split and group scope, ephemeral so the server drops the heartbeat
-// with it.
+// ip/port split and group scope, ephemeral so it targets the connection-bound
+// registration the SDK holds.
 func TestDeregisterMapsInstanceParams(t *testing.T) {
 	r, client := newTestRegistry(false)
 
@@ -319,8 +311,9 @@ func TestDeregisterServerRejectionIsReported(t *testing.T) {
 }
 
 // Deregistration clears the published state; a weight change is reported as its
-// own operation. Nacos has no self-healing re-register — liveness is the SDK's
-// own ephemeral heartbeat — so reason=self_heal never appears for this backend.
+// own operation. Nacos self-heals inside the SDK (it re-registers on its own
+// after reconnecting, without calling back into the starter), so
+// reason=self_heal never appears for this backend.
 func TestDeregisterAndWeightChangeAreReported(t *testing.T) {
 	r, client := newTestRegistry(false)
 	in := discovery.Instance{ServiceName: "orders-drain", Addr: "1.2.3.4:80", Weight: 1}

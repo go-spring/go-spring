@@ -67,7 +67,7 @@ res, err := s.ES.Search(s.ES.Search.WithIndex("index"), s.ES.Search.WithBody(que
 * **支持多 Elasticsearch 实例**：`spring.elasticsearch` 前缀即实现名，因此
   `spring.elasticsearch.<name>` 下每个条目都是一个实例，在项目中使用 name 引用即可。
   没有 `backend` 判别字段。
-* **支持 Elasticsearch 扩展**：可以通过实现 `Driver` 接口来扩展 Elasticsearch 功能，参见示例中的 `AnotherESDriver` 实现。
+* **支持 Elasticsearch 扩展**：可以通过实现 `Driver` 接口来扩展 Elasticsearch 功能，参见 `examples/driver/` 中的 `AnotherESDriver` 实现。
 * **可观测**：starter 只负责**声明**每个请求是什么——`db.system`／`db.operation` 词表加 URL 路径，
   由传输链放到请求 context 上。所有信号由 resilience 层**发出**：唯一的 client span、
   call 级 `db.client.operation.duration` 与 attempt 级 `db.client.attempt.duration` 两个直方图、
@@ -76,16 +76,19 @@ res, err := s.ES.Search(s.ES.Search.WithIndex("index"), s.ES.Search.WithBody(que
   保持零配置可选。
 * **服务发现**：在实例上设置 `service-name` 后，节点地址将通过已注册的 discovery 后端解析，
   而非使用静态的 `addresses` 列表。每个解析出的 `host:port` 端点会用 `discovery-scheme`
-  （默认 `http`）拼成节点地址。用 `discovery` 选择后端（必填，无默认后端）；
-  公司通过 `discovery.Register` 注册一次自己的命名服务即可。
+  （默认 `http`）拼成节点地址。用 `discovery` 选择后端——没有默认后端，也没有家族级兜底；
+  公司以该名字贡献一个 `discovery.Discovery` bean（例如 `examples/discovery/discovery.go`
+  注册名为 `default` 的 bean）。
 
   ```properties
+  spring.elasticsearch.disc.discovery=default
   spring.elasticsearch.disc.service-name=es-cluster
   spring.elasticsearch.disc.discovery-scheme=http
   ```
 
-  局限：这是**启动时的一次性解析**——节点列表在客户端生命周期内固定。ES 集群地址通常是稳定的 VIP，
-  因此一般足够；若不满足，请留空 `service-name` 并直接配置 `addresses`。
+  构造期由 driver 解析一次服务，作为客户端种子并在服务没有端点时快速失败；之后每个重试轮
+  都从受治理的 loadbalance chain 里挑一个存活端点，因此实例加入或离开——或整个集群的地址
+  被重新发布——都无需重启即可生效。
 
 * **连接池** — 每个实例独占自己的连接池，不使用进程级的 `http.DefaultTransport`，通过共享的 `pool` 块配置：
 

@@ -29,6 +29,7 @@ import (
 	"go-spring.org/spring/gs"
 	StarterGRPCServer "go-spring.org/starter-grpc/server"
 	"go-spring.org/starter-grpc/server/examples/basic/idl/proto"
+	"go-spring.org/stdlib/errutil"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/grpc/health"
@@ -73,7 +74,7 @@ func (c *Controller) Echo(ctx context.Context, req *proto.EchoRequest) (*proto.E
 		}
 	}
 	if app == "" {
-		return nil, fmt.Errorf("missing x-app metadata")
+		return nil, errutil.Explain(nil, "missing x-app metadata")
 	}
 	if err := grpc.SetHeader(ctx, metadata.Pairs("x-handler", "echo")); err != nil {
 		return nil, err
@@ -86,11 +87,14 @@ func main() {
 }
 
 // runTest performs a real Echo call and a health check; fail exits non-zero.
-func runTest(ctx context.Context) {
-
-	conn, err := grpc.NewClient(appAddr, grpc.WithTransportCredentials(insecure.NewCredentials()))
+// The parameter is what the self-test is given: the address the
+// spring.grpc.api entry listens on.
+func runTest(ctx context.Context, ts *struct {
+	Addr string `value:"${spring.grpc.api.addr}"`
+}) {
+	conn, err := grpc.NewClient(ts.Addr, grpc.WithTransportCredentials(insecure.NewCredentials()))
 	if err != nil {
-		smoke.Fail("connect %s: %v", appAddr, err)
+		smoke.Fail("connect %s: %v", ts.Addr, err)
 	}
 	defer conn.Close()
 
@@ -125,7 +129,3 @@ func runTest(ctx context.Context) {
 	}
 	fmt.Println("Health status:", healthResp.Status)
 }
-
-// appAddr is where the self-test reaches the spring.grpc.api entry; the entry
-// itself binds :9494, so the client dials the loopback address.
-const appAddr = "127.0.0.1:9494"

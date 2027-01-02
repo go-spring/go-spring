@@ -106,6 +106,9 @@ Connection, bound per entry under `spring.discovery.<name>`:
 | `ttl` | `15s` | Lease duration; the registry keeps it alive while up. Rounded up to whole seconds. |
 | `key-prefix` | `/services/` | Prepended to every key so apps can share a cluster. |
 | `tls.*` | (off) | Optional client TLS (`enabled`, `cert-file`, `key-file`, `ca-file`). |
+| `ping` | `false` | Startup connectivity probe: one `Status` against the first endpoint, run by the capability constructor. Off by default so a cluster that is not up yet does not block boot. |
+| `ping-timeout` | `1500ms` | Budget of the `ping` startup probe. |
+| `health` | `true` | Whether the capability contributes a `health.Indicator` for this block (readiness/startup via starter-actuator). |
 
 Each enabled entry becomes ONE backend bean `<name>` — one client, one
 lifecycle (a startup probe only when `ping=true`); both halves of the naming

@@ -4,12 +4,12 @@
   "properties": {
     "addr": {
       "default": "",
-      "description": "Addr is the direct \"host:port\" to call. Used when ServiceName is empty; mutually exclusive with it.",
+      "description": "Addr is the direct \"host:port\" to call. Dialed only when ServiceName is empty (or mesh mode ignores ServiceName): an entry that also sets ServiceName routes through discovery and Addr is ignored — the starter warns so the leftover is visible. The same rule as every client family (see discovery.Addressing).",
       "type": "string"
     },
     "discovery": {
       "default": "",
-      "description": "Discovery is the label of the discovery backend that resolves ServiceName, as registered in the container (and therefore in the center's discovery directory). Required when ServiceName is set; the starter wiring resolves this label against that directory and hands the result to the driver as the Discovery argument of CreateTransport. There is no family-wide fallback: the entry names its backend directly.",
+      "description": "Discovery is the name of the discovery backend that resolves ServiceName (its bean name, the configured entry's \u003cname\u003e, registered by a discovery starter). Empty means unset: no discovery backend is wired, and the entry must not route by service-name alone. There is no family-wide fallback; an entry that routes by service-name names its backend here.",
       "type": "string"
     },
     "driver": {
@@ -24,7 +24,7 @@
     },
     "service-name": {
       "default": "",
-      "description": "ServiceName routes through service discovery and load balancing instead of a fixed address. It may also be set ALONGSIDE Addr: Addr then pins the direct address while ServiceName remains the (stable) governance service label — so switching an entry between direct and discovery addressing does not silently change the key client.resilience.services match on.",
+      "description": "ServiceName routes the entry through service discovery (and load balancing) instead of a fixed address. Empty means direct addressing; when set, the Discovery name must identify a registered backend bean or assembly fails. Mesh mode ignores it: the sidecar owns discovery+LB (see [go-spring.org/cloud/governance/dataplane/outbound.Runtime.UsesDiscovery]).",
       "type": "string"
     },
     "tls": {
@@ -42,7 +42,7 @@
         },
         "enabled": {
           "default": false,
-          "description": "Enabled turns TLS on. It defaults to false so a starter never negotiates TLS unless the operator asks for it.",
+          "description": "Enabled turns TLS on. It defaults to false so a starter never negotiates TLS unless the operator asks for it. A starter that selects TLS another way — e.g. from the broker URL or endpoint URI scheme — may ignore this key or use it only to decide whether the custom TLS fields below load.",
           "type": "boolean"
         },
         "insecure-skip-verify": {

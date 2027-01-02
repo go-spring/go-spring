@@ -46,8 +46,11 @@ Query parameters:
 | `secret`  | (empty)                       | Access key for namespaces that require one     |
 | `format`  | namespace ext, else `properties` | Content format: `properties`/`yaml`/`yml`/`json` |
 
-Prefix with `optional:` so the application still starts when the namespace
-does not exist yet (or is empty); the value is filled in once it is published.
+Prefix with `optional:` so the application still starts (with a warn skip) when
+the server reports the namespace as missing or empty; a failed fetch (server
+unreachable, auth failure, server error) still fails startup regardless of
+`optional:`. The listener is installed before the first fetch, so a namespace
+created and published after startup hot-reloads.
 
 ### 3. Bind a dynamic field
 
@@ -68,8 +71,11 @@ flow.
 
 - One agollo client per `(server, appId, cluster, secret, namespace)` tuple —
   agollo fixes the namespace at client creation time.
-- The change listener is installed **before** the first fetch, so importing a
-  namespace that does not exist yet still hot-reloads once it appears.
+- The change listener is installed **before** the first fetch, and the client is
+  always created with `MustStart: false`, so a namespace that is empty or does
+  not exist at startup also hot-reloads. When the content is empty the starter
+  probes the server once to tell "the server has no such config" (which
+  `optional:` may skip) from "the fetch failed" (always a startup error).
 - Plain namespace names (`application`) are Apollo-native `properties`; a
   namespace with a `.yaml`/`.yml`/`.json` extension makes the Apollo server
   return that format, which the provider parses accordingly.

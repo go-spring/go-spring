@@ -206,6 +206,9 @@ func Run[T any](ctx context.Context, exec Executor, call Operation,
 	asSuccess, answerIf, retryOn := o.asSuccess, o.answerIf, o.retryOn
 
 	var result T
+	if exec == nil {
+		return fn(ctx, Peer{})
+	}
 	var callErr error
 	execErr := exec.Execute(ctx, call, new(Recorder), func(attemptCtx context.Context, rd *Round) error {
 		var peer Peer // the round's routing handoff; zero when no round ran

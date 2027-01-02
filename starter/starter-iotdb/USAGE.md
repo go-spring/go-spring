@@ -169,7 +169,7 @@ proxy fronting IoTDB.
 
 ```
 import starter-iotdb
-  └─ starter.Component("iotdb", Kind("iotdb"), Claims("${spring.iotdb}"), Config[Config]())
+  └─ starter.Component("iotdb", Kind("iotdb"), Claims("${spring.iotdb}", ""), Config[Config]())
   └─ gs.Provide(func() Driver { return DefaultDriver{} }).Name("DefaultDriver")
   └─ gs.Module(OnProperty("spring.iotdb"))
         └─ hide `spring.iotdb.default-driver` from the binder
@@ -180,26 +180,39 @@ import starter-iotdb
 
 gs.Run()
   ├─ newClient: the selected Driver builds the client
-  │     └─ DefaultDriver: Config.Validate → poolConfig (address, credentials,
-  │           TLS, fetch size, time zone, retry count, database) →
+  │     └─ DefaultDriver: in discovery mode resolves the service-name endpoint
+  │           snapshot once as node-urls seeds (mesh ignores service-name) →
+  │           poolConfig (address, credentials, TLS, fetch size,
+  │           time zone, retry count, database) →
   │           TableSessionPool (model=table) or SessionPool (model=tree) →
   │           NewTableClient / NewTreeClient:
   │           ExecutorFor("iotdb", "iotdb:<address>", nil, TimeoutRetry)
   │           wrapped by GuardCall over RawCall
-  ├─ ping=true only: HealthCheck runs once; failure destroys the client
+  ├─ ping=true only: HealthCheck runs once (wall-clock ping-timeout); failure destroys the client
   └─ SIGTERM / shutdown: Client.Close releases the chain and closes the pool
+        (idempotent: repeated calls return the first result)
 ```
 
-The configuration is validated at bind time: `Config.Validate` rejects an
-unknown `model`, missing or conflicting address forms, a host that already
-contains a port, malformed node URLs, one-sided credentials, and non-positive
-limits. The default driver validates a hand-built `Config` again. Pool creation
-does not open a connection; the first session acquisition opens one.
+Validation runs in two layers at bind time: the field `expr` tags enforce
+single-field rules (`model` is `table` or `tree`; `fetch-size` is positive and
+at most the int32 limit; `connect-retry-max`, `ping-timeout`,
+`pool.connection-timeout` and `pool.wait-timeout` are positive; `port` is in
+0..65535), and `Config.Validate`, the `conf.Validator` hook, checks cross-field
+rules (at least one address form, `host` and `node-urls` mutually exclusive,
+`host` without a port and `port` 1..65535 when `host` is set, `node-urls` entry
+format and port range, paired credentials, and positive `pool.max-active`). A
+hand-built `Config` handed to `DefaultDriver` or a custom `Driver` is not
+validated again: the caller must call `Config.Validate()` itself and uphold the
+single-field `expr` rules as well (an unknown `model` handed to `DefaultDriver`
+does not error but falls through to the table model). Pool creation does not
+open a connection; the first session acquisition opens one.
 
 `newClient` has no `Init` phase: the Driver returns a complete `*Client`
 (identity, executor and chain) and `Client.Close` is the single teardown
-point. A failed startup probe destroys the client instead of leaving its pool
-behind.
+point; it is idempotent — the first call releases the chain and closes the
+pool, and repeated calls (including concurrent ones) return the first result
+without touching the pool again. A failed startup probe destroys the client
+instead of leaving its pool behind.
 
 ### 2.2 Session and call lifecycle
 
@@ -241,7 +254,9 @@ cancel a fetch already in flight.
 Health checks are the exception: `HealthCheck` takes a session directly from
 the pool and does not enter the governance chain. A readiness probe must reflect
 the backend rather than a limiter or an open circuit, and must not feed
-operation metrics or breaker statistics.
+operation metrics or breaker statistics. The probe's `ping-timeout` is enforced
+by the starter on its own wall clock (§3.3); the native call underneath ignores
+context.
 
 Context handling has three limits that come from the client library:
 
@@ -249,13 +264,22 @@ Context handling has three limits that come from the client library:
    starting and then calls the library; an in-flight native call is not
    cancelled.
 2. `Query` converts the context deadline to the millisecond timeout the
-   library's query method accepts. The tree `Ping` receives the context itself.
-3. Waiting for a free session is bounded by `pool.wait-timeout`, and a
-   standalone session's transport connect by `pool.connection-timeout`, not by
-   the caller's context. The cluster `node-urls` path uses the client library's
-   own connect behaviour. The shared governance `connect-timeout` is a
-   dial-site budget for clients whose dial reads the round context; this
-   starter's native dial does not consume it.
+   library's query method accepts, and that value only bounds server-side work
+   in the request; the client read has no deadline. The tree `Ping` receives
+   the context itself, but upstream thrift does not consume the context
+   deadline and the client sets no socket timeout (SocketTimeout is 0), so the
+   deadline has no effect; the table `SHOW DATABASES` also has only the
+   server-side timeout.
+3. Waiting for a free session is bounded by `pool.wait-timeout`; a standalone
+   session's `pool.connection-timeout` covers only dial and TLS handshake and
+   does not cover the `OpenSession` that follows — if `OpenSession` hangs,
+   acquiring a session blocks indefinitely (`pool.wait-timeout` only limits
+   waiting for a free session). The cluster `node-urls` (and discovery-seeded)
+   path uses the client library's own connect behaviour and has a connection
+   timeout of 0, so neither dial nor session opening has a client-side timeout.
+   The shared governance `connect-timeout` is a dial-site budget for clients
+   whose dial reads the round context; this starter's native dial does not
+   consume it.
 
 ### 2.3 Model selection and API surface
 
@@ -270,8 +294,8 @@ The common client API is:
 | `Insert(ctx, tablet)` | `ITableSession.Insert` with a tablet built by `client.NewRelationalTablet` | `Session.InsertTablet(tablet, false)` with a tablet built by `client.NewTablet`; the library sorts the tablet |
 | `Exec(ctx, sql)` | table SQL, e.g. `CREATE TABLE`, `SELECT` through `Query` | tree SQL, e.g. `CREATE TIMESERIES` |
 | `Query(ctx, sql, fn)` | `*Rows` is handed to `fn`; `Rows.Next(ctx)` is governed, the embedded `*client.SessionDataSet` promotes typed getters; the starter closes it | same |
-| `HealthCheck(ctx, client)` | a read-only `SHOW DATABASES` query | the session's `Ping` |
-| `Close()` | releases the executor and closes the table pool | releases the executor and closes the tree pool |
+| `HealthCheck(ctx, client)` | a read-only `SHOW DATABASES` query (starter wall-clock `ping-timeout`) | the session's `Ping` (starter wall-clock `ping-timeout`; the context has no effect in upstream thrift) |
+| `Close()` | releases the executor and closes the table pool; idempotent, repeated calls return the first result | releases the executor and closes the tree pool; idempotent, repeated calls return the first result |
 
 Tree-specific shortcuts such as `InsertRecord`, `InsertRecords`,
 `InsertAlignedTablet`, `DeleteData` and time-zone setters are not part of the
@@ -298,7 +322,9 @@ A custom `Driver` can build its own pool and call `NewTableClient` or
 defaults to the family-level `spring.iotdb.default-driver`. The bundled
 `DefaultDriver` is always registered, so once an application contributes another
 `Driver` bean an empty selection is an ambiguity error — set `driver` on the
-entry (or `default-driver` once) to name the bean. `Client.SetCallWrapper`
+entry (or `default-driver` once) to name the bean. A hand-built `Config` handed
+to `DefaultDriver` or a custom `Driver` is not validated again; call
+`Config.Validate()` yourself when needed. `Client.SetCallWrapper`
 installs a custom layer over the call chain (build-time only).
 
 ### 2.4 Service label and discovery
@@ -309,14 +335,19 @@ entry or `host:port`. Limiter and breaker state is scoped per instance label:
 two entries pointing at the same address share one bucket, while a multi-node
 entry is one client labelled by its first node or service name.
 
-With `service-name` set (and mesh mode off), the driver resolves the discovery
-backend once at construction and uses the live endpoints (skipping disabled
-ones) as the native pool's `node-urls` seed; a configured `host`/`node-urls` is
-ignored with a warning.
+With `service-name` set (and mesh mode off), the driver resolves the endpoint
+snapshot once at construction and seeds the native pool's `node-urls` in
+Endpoint eligibility order: non-disabled, healthy endpoints with `Weight != 0`
+first, then the other healthy endpoints; when no endpoint reports healthy, it
+falls back to non-disabled endpoints with `Weight != 0` first and then the
+remaining non-disabled ones (a backend that does not track health leaves
+`Healthy` false and naturally takes the fallback order). A configured
+`host`/`node-urls` is ignored with a warning.
 The library owns endpoint selection from there, so republishing addresses does
 not re-seed a running pool. In mesh mode the service name is ignored and the
 fixed address is dialed. Without `service-name`, `node-urls` is handed straight
-to the client library.
+to the client library. Discovery seeds take the cluster path, whose connection
+timeout is 0 (see §2.2).
 
 ---
 
@@ -336,7 +367,7 @@ is; validation runs at bind time.
 | `host` | string | `""` | RPC host for a standalone server. Set `host` and `port`, or `node-urls`, never both. A host must not include a port. Ignored with a warning when `service-name` resolves endpoints. | Missing all address forms, both fixed forms, or `host:port` in `host` → bind error. |
 | `port` | int | `6667` | RPC port for a standalone server, 1..65535 when `host` is set. Ignored when `node-urls` is set. | Non-numeric/out of range → bind error; `0` is allowed only while ignored. |
 | `node-urls` | array | `—` | Cluster/double-live RPC endpoints (`host:port`; bracketed IPv6 is accepted). Each port must be numeric and in 1..65535. Ignored with a warning when `service-name` resolves endpoints. | Malformed entry, missing host/port, non-numeric/out-of-range port, or combined with `host` → bind error. |
-| `service-name` | string | `""` | Routes the entry through service discovery: the driver resolves the live RPC endpoints once at construction and seeds the native pool with them. Empty means direct addressing. Mesh mode ignores it and dials the fixed address. | Set with no `discovery` backend or unresolvable/no endpoints → boot error. |
+| `service-name` | string | `""` | Routes the entry through service discovery: the driver resolves the endpoint snapshot once at construction, orders it by Endpoint eligibility (non-disabled, healthy and `Weight != 0` first, then the other healthy endpoints; with no healthy endpoint, non-drained endpoints first and then the remaining non-disabled ones), and seeds the native pool with it. Empty means direct addressing. Mesh mode ignores it and dials the fixed address. | Set with no `discovery` backend or unresolvable/no endpoints → boot error. |
 | `discovery` | string | `""` | Name of the discovery backend bean that resolves `service-name`. No family-wide fallback. | Names no bean → boot error. |
 | `scheme` | string | `""` | Narrows discovery to endpoints of one transport scheme (e.g. `tls`). Empty returns every scheme; only consulted when `service-name` is set. | No matching endpoints → boot error. |
 | `username` / `password` | string | `""` | Set both to authenticate; leave both empty for anonymous access. | Only one of the pair → bind error. |
@@ -344,12 +375,12 @@ is; validation runs at bind time.
 | `fetch-size` | int | `1024` | Rows fetched per round trip. | Non-positive or larger than int32 → bind error. |
 | `time-zone` | string | `Asia/Shanghai` | Session time zone; set `UTC` when the application must not depend on the host zone. | A name the server rejects surfaces at session acquisition. |
 | `connect-retry-max` | int | `3` | Reconnect attempts inside the client library. | Non-positive → bind error. |
-| `ping` | bool | `false` | Runs one `HealthCheck` at construction and fails startup when the backend is unreachable. Off by default so a server that is not up yet does not block startup. | `ping=true` against a down server → boot error. A table entry with `database` set also needs that database to exist at probe time. |
-| `ping-timeout` | duration | `1500ms` | Budget for the startup probe. Also used as the health-check deadline when the caller's context carries none. | Non-positive → bind error; too small → slow handshakes fail. |
+| `ping` | bool | `false` | Runs one `HealthCheck` at construction and fails startup when the probe returns an error. Off by default so a server that is not up yet does not block startup. The starter bounds the probe on its own wall clock by `ping-timeout` and returns a timeout when it expires (see `ping-timeout`). | `ping=true` against a down server → boot error; a non-responding server → startup fails with a timeout after `ping-timeout`. A table entry with `database` set also needs that database to exist at probe time. |
+| `ping-timeout` | duration | `1500ms` | Wall-clock bound of the starter's own probe (`HealthCheck`, shared by the startup ping and the health indicator): session acquisition and the native ping/query run in the background and the probe returns a timeout error when the bound expires, regardless of whether the driver honours context. The native call underneath keeps running and holds the borrowed session until the driver returns (tree Ping has no socket timeout and may block until the connection breaks). | Non-positive → bind error; returns `iotdb: health check timed out after <value>` when it expires. |
 | `health` | bool | `true` | Contributes a `health.Indicator` named `iotdb:<name>` for the actuator. | `health=false` → no `iotdb:<name>` component in `/readyz`. |
 | `retry-writes` | bool | `false` | Lifts the no-retry guard on `Insert` and `Exec`; off by default because a governance retry re-runs the call as a new request. | `Insert`/`Exec` still run under timeout/breaker/limiter, just never retried. |
-| `timeout` | duration | `0` | Wall-time budget of a governed call, retries and backoff included. Queries map it to the library's millisecond timeout; insert/exec cannot be cancelled in flight. | 0 adopts the conservative 3s floor; too small → slow calls end with the round deadline. |
-| `connect-timeout` | duration | `0` | Dial-site budget for clients whose connect path reads the round context. The native IoTDB pool's connection budget is `pool.connection-timeout`. | 0 adopts the conservative 1s floor; does not change the native pool's own connect budget. |
+| `timeout` | duration | `0` | Wall-time budget of a governed call, retries and backoff included. Queries map it to the library's millisecond timeout in the request (server-side only); insert, non-query and tree Ping are native calls that cannot be cancelled in flight, so the governance timeout can only classify the timeout, not interrupt the call. | 0 adopts the conservative 3s floor; too small → slow calls end with the round deadline. |
+| `connect-timeout` | duration | `0` | Dial-site budget for clients whose connect path reads the round context. The native IoTDB pool does not consume it; its connection budget is `pool.connection-timeout`. | 0 adopts the conservative 1s floor; does not change the native pool's own connect budget. |
 
 ### 3.2 Pool and TLS keys
 
@@ -358,8 +389,8 @@ is; validation runs at bind time.
 | `pool.max-active` | int | `10` | Maximum sessions in the native pool (`connpool.Settings.MaxActive`). | Non-positive → bind error. |
 | `pool.max-idle` | int | `5` | Shared pool block key, accepted for a shared baseline; the native session pool has no idle stack and ignores it. | — |
 | `pool.max-lifetime` | duration | `2m` | Shared pool block key, accepted for a shared baseline; the native session pool has no lifetime knob and ignores it. | — |
-| `pool.connection-timeout` | duration | `5s` | Transport connect budget for a standalone session; the cluster `node-urls` path does not receive it. | Non-positive → bind error; too small → acquisition fails on slow networks. |
-| `pool.wait-timeout` | duration | `5s` | How long an operation waits for a free session when the pool is exhausted. | Non-positive → bind error; too small → "get session timeout" under load. |
+| `pool.connection-timeout` | duration | `5s` | Transport connect budget (dial + TLS handshake) for a standalone session; it does not cover the `OpenSession` that follows (if `OpenSession` hangs, acquiring a session blocks indefinitely). The cluster `node-urls` (and discovery-seeded) path does not receive this budget; its connection timeout is 0. | Non-positive → bind error; too small → acquisition fails on slow networks. |
+| `pool.wait-timeout` | duration | `5s` | How long an operation waits for a free session when the pool is exhausted; it does not bound the `OpenSession` of a new session. | Non-positive → bind error; too small → "get session timeout" under load. |
 | `pool.compression` | bool | `false` | RPC compression for this pool's sessions. | — |
 | `tls.enabled` | bool | `false` | Enables client TLS through the shared `security.TLSConfig` block. | TLS files that cannot be loaded → boot error. |
 | `tls.cert-file` / `tls.key-file` | string | empty | Client certificate/key for mutual TLS; set both. | One side only → TLS build error at boot. |
@@ -369,10 +400,28 @@ is; validation runs at bind time.
 
 ### 3.3 Health implementation
 
-The health implementation is `HealthCheck`:
-- **table**: `SHOW DATABASES` through a borrowed session and its query timeout
-  (the table session interface has no `Ping`);
-- **tree**: the session's `Ping(ctx)` (the context deadline reaches it).
+`HealthCheck` borrows a session directly from the native pool and bypasses the
+governance chain. The starter enforces `ping-timeout` (or the 1500ms default
+when unset) on its own wall clock: session acquisition and the native ping/query
+run in a background goroutine, and the probe returns a timeout error
+(`iotdb: health check timed out after <value>`) when the bound expires,
+regardless of whether the driver honours context.
+
+- **table**: runs `SHOW DATABASES` through the borrowed session; the context
+  deadline is only converted into the millisecond timeout placed in the request
+  for the server to enforce, and the client read has no deadline.
+- **tree**: calls the session's `Ping(ctx)`; the upstream thrift call does not
+  check the context deadline and the client sets no socket timeout, so the
+  context itself is not a cutoff — the starter's wall clock is.
+
+After the timeout returns, the native call keeps running and holds the borrowed
+session until the driver returns (tree Ping may block until the connection
+breaks). Session acquisition itself is likewise not controlled by context on the
+driver side: waiting for a free session is bounded by `pool.wait-timeout`, and
+standalone dial + TLS handshake by `pool.connection-timeout`, but `OpenSession`
+is not bounded by that budget; the cluster `node-urls` (and discovery-seeded)
+path has a connection timeout of 0. These native calls no longer block the probe
+from returning, but the background probe keeps them until the driver returns.
 
 ### 3.4 Retry keys
 
@@ -440,7 +489,10 @@ curl -s :9370/readyz | jq .        # components include iotdb:table and iotdb:tr
 
 Stopping the IoTDB server makes the table indicator's `SHOW DATABASES` or the
 tree indicator's `Ping` fail; starting it again restores the indicator. The probe
-is deliberately outside the governance chain.
+is deliberately outside the governance chain. A server that accepts connections
+but stops responding makes the probe return a timeout after `ping-timeout`
+(starter wall clock); the native call underneath keeps running in the background
+and holds the borrowed session until the driver returns.
 
 ### 4.3 Observe a governed call
 
@@ -462,15 +514,22 @@ Set `ping=true` on an instance and stop the server, then start the application.
 The constructor's `HealthCheck` fails and startup aborts with
 `failed to reach iotdb at <address>`; the client just created is destroyed. For
 a table-model instance with `database` set, the database must already exist
-before this probe can succeed.
+before this probe can succeed. If the server does not respond instead of
+refusing the connection, `HealthCheck` returns a timeout after `ping-timeout` and
+aborts startup (starter wall clock); the native call underneath keeps running
+until the driver returns.
 
 ### 4.5 Context and timeout drill
 
 Give a `Query` a context with a short deadline. The deadline is converted to the
-millisecond query timeout and sent with the query request. For `Insert` and
-`Exec`, the context is checked before the call; a slow server reply still runs
-to its native timeout because those library methods accept no context. Pool
-exhaustion is answered by `pool.wait-timeout`, not by the call context.
+millisecond query timeout and sent with the query request, where only the server
+enforces it; the client read has no deadline. For `Insert` and `Exec`, the
+context is checked before the call; a slow server reply still runs to its native
+timeout because those library methods accept no context. The tree `Ping`
+context has no effect in upstream thrift (no socket timeout); `OpenSession` is
+not bounded by `pool.connection-timeout`, and the cluster path has a connection
+timeout of 0. Pool exhaustion is answered by `pool.wait-timeout`, not by the
+call context.
 
 ---
 
@@ -483,12 +542,13 @@ exhaustion is answered by `pool.wait-timeout`, not by the call context.
 | Boot: `host ... must not include a port` | `host=127.0.0.1:6667` | Put the port in `port`. |
 | Boot: `invalid node-urls entry` | Missing host/port, or the port is not numeric and in 1..65535 | Fix the `host:port` entries; bracket IPv6 addresses. |
 | Boot: discovery backend or service not found | `service-name` set without a valid `discovery` bean, or the service resolves no endpoints | Cite an existing discovery bean; check the service name and backend snapshot. |
-| Boot: `model must be "table" or "tree"` | Typo in `model` | Use `table` or `tree`. |
+| Boot: `model` bind validation fails | Typo in `model`; rejected at bind time by the field's `expr` tag | Use `table` or `tree`. |
 | Boot: TLS build error | Missing/unreadable CA, cert or key file; cert/key one-sided | Fix the files and set both cert and key for mTLS. |
 | Session acquisition fails after boot | Table `database` does not exist, credentials are wrong, or the server is down | Create the table database first (an admin entry without `database` is a convenient way); check credentials and address. |
 | `USE is not supported` | Application ran a `USE` statement through `Exec` or `Query` | Set `database` on the instance; tree model uses full paths. |
 | Query tree: `unknown column name: temperature` | Tree result names are full measurement paths and the client adds `Time` | Read a name from `rows.GetColumnNames()`, accept a path suffix, or use a positional getter. |
-| Query does not stop at the context deadline | The deadline is converted to the library's query timeout, but a slow native call can outlive it (`Rows.Next` is its own governed call) | Bound the server-side work and pool timeouts; see §2.2. |
+| Query does not stop at the context deadline | The deadline is converted to the millisecond timeout in the request (server-side only; the client read has no deadline), so a slow native call can outlive it; the tree `Ping` context also has no effect in upstream thrift | Bound the server-side work and pool timeouts; see §2.2. |
+| Startup or readiness probe times out | The server accepts the connection and stops responding; the starter returns a timeout after `ping-timeout` while the native call underneath stays in the background (tree Ping has no socket timeout and may block until the connection breaks) | Check the server and network; `ping-timeout` already bounds the probe return, raising it only changes the wait time. |
 | `get session timeout` | Pool of `pool.max-active` sessions is exhausted | Raise `pool.max-active`, update `pool.wait-timeout`, and return sessions promptly; the query callback owns its session until it returns. |
 | No spans or metrics | `starter-otel` is not imported | Import `starter-otel` and configure providers. |
 | No `connpool.*` metrics | The native pools expose no statistics | Expected; use the server and operation signals. |
@@ -504,11 +564,15 @@ exhaustion is answered by `pool.wait-timeout`, not by the call context.
 | Required inputs | one address form (`host`+`port`, `node-urls`, or `service-name`); credentials paired; the table `database` must exist at first session |
 | External dependency | `github.com/apache/iotdb-client-go/v2` v2.0.10, Apache-2.0; verified with IoTDB 2.0.10 |
 | Model surfaces | table `TableSessionPool` / `ITableSession`; tree `SessionPool` / `Session` |
-| Intentional gaps | tree-specific shortcuts, pool statistics, in-flight cancellation for insert/exec, live re-resolution after a discovery republish |
-| Known traps | `USE` on a pooled session; tree result column names; table health uses a metadata query because the table session has no `Ping`; tree `Session.Close` closes the connection instead of returning it |
+| Intentional gaps | tree-specific shortcuts, pool statistics, in-flight cancellation for native calls such as insert/exec and tree Ping, client-side timeouts for the cluster path, live re-resolution after a discovery republish |
+| Known traps | `USE` on a pooled session; tree result column names; table health uses a metadata query because the table session has no `Ping`; tree `Session.Close` closes the connection instead of returning it; `ping-timeout` is enforced by the starter wall clock while the timed-out native call may keep holding the borrowed session; `OpenSession` is not bounded by `pool.connection-timeout` |
 
-The native pool's wait timeout and the standalone connect budget are the bounds
-for acquisition; the cluster path uses the client library's own connect
-behaviour. The caller's context bounds query execution through the query timeout
-and the tree Ping. These limits are properties of the client library's two
+The native pool's wait timeout bounds only waiting for a free session; the
+standalone connect budget covers only dial and TLS handshake, not `OpenSession`,
+and the cluster path has a connection timeout of 0. The probe's deadline is
+enforced by the starter's own wall clock while the timed-out native call may
+keep holding the borrowed session. The caller's context bounds
+query execution only through the server-side timeout in the request and does not
+interrupt in-flight native calls; the tree `Ping` context has no effect in
+upstream thrift. These limits are properties of the client library's two
 session interfaces, not starter choices.

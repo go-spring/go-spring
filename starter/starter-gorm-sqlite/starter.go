@@ -42,8 +42,8 @@ import (
 // through a helper, so a reader of this file sees exactly which beans it
 // contributes: one *DB named after its entry plus a paired health.Indicator, per
 // "spring.gorm" entry whose backend is sqlite. The construction those beans
-// run — build → [gormcore.NewDB] (open, observe, governance, startup ping) — is
-// shared in starter-gorm.
+// run — build → [gormcore.Open] (open, observe, governance) and the startup ping in
+// newClient — is shared in starter-gorm.
 func init() {
 	// Component declares what this starter contributes: the sqlite share of the
 	// "spring.gorm" capability family.
@@ -110,9 +110,10 @@ func newClient(ctx context.Context, name string, c Config, d Driver, runtime *ou
 // select from.
 func build(ctx context.Context, c Config, _ *outbound.Runtime) (gormcore.Spec, error) {
 	return gormcore.Spec{
-		Engine:    "sqlite",
-		Dialector: gormsqlite.Open(c.DSN()),
-		Pool:      c.Pool(),
-		Service:   label.ServiceLabel("gorm:sqlite", c.File),
+		Engine:      "sqlite",
+		Dialector:   gormsqlite.Open(c.DSN()),
+		Pool:        c.Pool(),
+		Service:     label.ServiceLabel("gorm:sqlite", c.File),
+		RetryWrites: c.RetryWrites,
 	}, nil
 }

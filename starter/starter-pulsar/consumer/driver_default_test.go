@@ -37,3 +37,29 @@ func TestDefaultDriver(t *testing.T) {
 
 	assert.That(t, bind(map[string]string{"spring.pulsar.consumer.default-driver": "corp"})).Equal(map[string]ConsumerConfig{})
 }
+
+func TestConnConfigValidateRejectsOneSidedTLS(t *testing.T) {
+	bind := func(extra map[string]string) error {
+		data := map[string]string{
+			"spring.messaging.consumer.main.backend": "pulsar",
+			"spring.messaging.consumer.main.url":     "pulsar://127.0.0.1:6650",
+			"spring.messaging.consumer.main.group":   "g",
+			"spring.messaging.consumer.main.topics":  "t",
+		}
+		for k, v := range extra {
+			data["spring.messaging.consumer.main."+k] = v
+		}
+		_, err := conf.BindByBackend[ConsumerConfig](flatten.NewProperties(data), "${spring.messaging.consumer}", "pulsar")
+		return err
+	}
+
+	assert.Error(t, bind(map[string]string{"tls-cert-file": "client.crt"})).NotNil()
+	assert.Error(t, bind(map[string]string{"tls-key-file": "client.key"})).NotNil()
+	assert.Error(t, bind(map[string]string{"token-from-file": "true"})).NotNil()
+	assert.Error(t, bind(map[string]string{
+		"tls-cert-file":   "client.crt",
+		"tls-key-file":    "client.key",
+		"token":           "tokens.txt",
+		"token-from-file": "true",
+	})).Nil()
+}

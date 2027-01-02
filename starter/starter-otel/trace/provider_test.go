@@ -20,6 +20,8 @@ import (
 	"context"
 	"testing"
 
+	"go-spring.org/spring/conf"
+	"go-spring.org/stdlib/flatten"
 	"go-spring.org/stdlib/testing/assert"
 	"go.opentelemetry.io/otel/sdk/resource"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
@@ -57,15 +59,15 @@ func TestRegisterSpanExporter(t *testing.T) {
 	assert.String(t, err.Error()).Contains(name)
 }
 
-// TestSamplerRatioNonPositiveRejected proves a non-positive sampler ratio
-// (which would silently drop every trace) fails fast with remediation hints
-// instead of being honored as "never sample".
-func TestSamplerRatioNonPositiveRejected(t *testing.T) {
+// TestSamplerRatioNonPositiveRejectedAtBind proves a non-positive sampler ratio
+// (which would silently drop every trace) fails when the config is bound,
+// naming the field path, instead of being honored as "never sample".
+func TestSamplerRatioNonPositiveRejectedAtBind(t *testing.T) {
 	for _, ratio := range []float64{0, -0.5} {
-		_, err := NewTracerProvider(context.Background(), TraceConfig{Exporter: "stdout", SamplerRatio: ratio}, mustResource(t))
+		var cfg TraceConfig
+		err := conf.Bind(flatten.MapProperties(map[string]any{"sampler-ratio": ratio}), &cfg)
 		assert.Error(t, err).NotNil()
-		assert.String(t, err.Error()).Contains("sampler-ratio")
-		assert.String(t, err.Error()).Contains("exporter=none")
+		assert.String(t, err.Error()).Contains("SamplerRatio")
 	}
 }
 

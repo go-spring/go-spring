@@ -21,7 +21,6 @@ import _ "go-spring.org/starter-luohua"
 
 | 键 | 默认 | 含义 |
 | --- | --- | --- |
-| `enabled` | `true` | 整个基线的总开关。 |
 | `propagate.load-test-header` | 空 | 覆盖 propagator 的 header 名，让压测标识的探测/注入用 luohua 自己的 header（G1 缝）。gRPC metadata 键由小写派生。 |
 | `propagate.headers` | 空 | luohua 具名 header propagator 全链路携带的业务头（`X-Tenant`、`X-User`…）。它们挂在 OTel 全局 propagator 上，http-client / gin / echo / grpc 全部生效。 |
 | `observability.fields` | 空 | luohua 在每个 span 上露出的上下文字段（与 `propagate.headers` 同名，如 `X-Tenant`）。在抽取头的那一刻挂到请求 context 上。 |
@@ -82,12 +81,13 @@ spring.governance.client.resilience.services[0].retry.max-retries=2
 
 ## 如何启用
 
-任何 `spring.luohua.*` 键都会装配该模块；`spring.luohua.enabled=false` 静默整个基线。
+任何 `spring.luohua.*` 键都会装配该模块；没有总开关,删掉配置键即关闭。按名选用的几处
+(balancer 工厂、`luohua` cache bean、`luohua` propagator)始终注册,只在被点名时起作用。
 能力组合既有 starter，且 `OnMissingBean` 让步——app 显式给 bean/键即覆盖，luohua 不与公司 bean 争抢。
 
 ## 你保留的自定义位
 
-luohua 碰到的每个东西都可覆盖：压测头是包级变量可直接重赋；propagator 列表是配置；它露出的上下文字段
+luohua 碰到的每个东西都可覆盖：压测头由 `spring.luohua.propagate.load-test-header` 配置键指定（经 `traffic.Propagator` bean 生效）；propagator 列表是配置；它露出的上下文字段
 不可能与别人冲突——因为 luohua **根本不占用**全局的 `log.FieldsFromContext` 槽位，而是在抽取头的那一刻
 就把它们挂到了请求 context 上。你自己装的钩子若存在，完全不受影响。
 
@@ -103,7 +103,6 @@ spring.observability.metrics.enable=false
 spring.observability.trace.propagator=w3c,luohua
 
 # luohua 基线
-spring.luohua.enabled=true
 spring.luohua.identity.secret=replace-me
 spring.luohua.identity.issuer=luohua
 spring.luohua.i18n.default-locale=zh

@@ -73,8 +73,6 @@ func TestParseSourceSettings(t *testing.T) {
 		"spring.config.consul.tls.ca-file":              "/certs/ca.crt",
 		"spring.config.consul.tls.server-name":          "consul.internal",
 		"spring.config.consul.tls.insecure-skip-verify": "true",
-		"spring.config.consul.ping":                     "true",
-		"spring.config.consul.ping-timeout":             "700ms",
 	})
 	cs, err := parseSource("config/app.yaml?datacenter=dc-override&format=yaml&retryMs=10", props)
 	assert.That(t, err).Nil()
@@ -89,8 +87,6 @@ func TestParseSourceSettings(t *testing.T) {
 	assert.That(t, cs.TLS.CAFile).Equal("/certs/ca.crt")
 	assert.That(t, cs.TLS.ServerName).Equal("consul.internal")
 	assert.That(t, cs.TLS.InsecureSkipVerify).True()
-	assert.That(t, cs.Ping).True()
-	assert.That(t, cs.PingTimeout).Equal(700 * time.Millisecond)
 	assert.That(t, cs.kvPath).Equal("config/app.yaml")
 	assert.That(t, cs.format).Equal("yaml")
 	assert.That(t, cs.retryMs).Equal(10)
@@ -178,16 +174,15 @@ func TestLoadProperties(t *testing.T) {
 	assert.That(t, m["num"]).Equal("42")
 }
 
-func TestLoadOptionalSkipsOnFetchFailureMissingAndEmpty(t *testing.T) {
-	// optional:true turns a fetch error into a skip, not a startup failure.
+func TestLoadOptionalSkipsOnMissingAndEmptyButNotFailure(t *testing.T) {
+	// optional:true does not turn a fetch error into a skip.
 	fakeErr := newFakeKV().result(nil, 0, errutil.Explain(nil, "down"))
 	c, err := newCtrlWithFake("127.0.0.1:8500/app.properties", fakeErr)
 	assert.That(t, err).Nil()
-	m, err := c.Load(context.Background(), true, "127.0.0.1:8500/app.properties", nil)
-	assert.That(t, err).Nil()
-	assert.That(t, len(m)).Equal(0)
+	_, err = c.Load(context.Background(), true, "127.0.0.1:8500/app.properties", nil)
+	assert.That(t, err).NotNil()
 
-	// Same for a missing key (nil pair) and an empty-but-present value.
+	// A missing key (nil pair) and an empty-but-present value are skipped.
 	fakeMissing := newFakeKV().result(nil, 0, nil)
 	c2, err := newCtrlWithFake("127.0.0.1:8500/app.properties", fakeMissing)
 	assert.That(t, err).Nil()

@@ -32,32 +32,35 @@ import (
 )
 
 // SeedEndpoint picks the endpoint a discovery-routed client is opened over: the
-// first healthy one, any one when none is marked healthy — and an error when the
-// snapshot is empty, which is the boot fail-fast every discovery-routed client
-// keeps. gorm's Initialize (mysql/clickhouse run a version query) and its
-// automatic ping dial this endpoint, so it must be a live node; every governed
-// round is routed to that round's picked peer afterwards.
+// first healthy non-disabled one, any non-disabled one when none is marked
+// healthy — and an error when no eligible endpoint remains, which is the boot
+// fail-fast every discovery-routed client keeps. Disabled endpoints never
+// receive traffic, not even as the seed. gorm's Initialize (mysql/clickhouse
+// run a version query) and its automatic ping dial this endpoint, so it must be
+// a live node; every governed round is routed to that round's picked peer
+// afterwards.
 func SeedEndpoint(ctx context.Context, resolver discovery.Resolver, system, service string) (string, error) {
 	eps, err := resolver(ctx)
 	if err != nil {
 		return "", errutil.Explain(err, "%s: resolve service %s", system, service)
 	}
-	if len(eps) == 0 {
-		return "", errutil.Explain(nil, "%s: discovery returned no endpoints for %q", system, service)
-	}
+	first := ""
 	for _, ep := range eps {
+		if ep.Disabled {
+			continue
+		}
 		if ep.Healthy {
 			return ep.Addr, nil
 		}
+		if first == "" {
+			first = ep.Addr
+		}
 	}
-	return eps[0].Addr, nil
+	if first == "" {
+		return "", errutil.Explain(nil, "%s: discovery returned no eligible endpoints for %q", system, service)
+	}
+	return first, nil
 }
-
-// endpointSweepInterval bounds how often the router re-reads the discovery
-// snapshot to reclaim pools for endpoints that left. Freshness of SELECTION is
-// not this interval's job — every Pick reads the resolver itself; this only
-// decides when a departed endpoint's pool is closed.
-var endpointSweepInterval = time.Second
 
 // errRouterClosed is what a call routed after teardown reports.
 var errRouterClosed = errors.New("gorm: routing pool is closed")
@@ -90,6 +93,12 @@ type endpointPool struct {
 	pools     map[string]*sql.DB
 	lastSweep time.Time
 	closed    bool
+
+	// sweepInterval bounds how often the router re-reads the discovery snapshot
+	// to reclaim pools for endpoints that left. Freshness of SELECTION is not
+	// this interval's job — every Pick reads the resolver itself; this only
+	// decides when a departed endpoint's pool is closed.
+	sweepInterval time.Duration
 }
 
 // newEndpointPool builds the router over the seed pool (already open) and the
@@ -99,14 +108,15 @@ func newEndpointPool(service string, seedAddr string, seed *sql.DB,
 	open func(addr string) (*sql.DB, error), picker loadbalance.Picker,
 	resolver discovery.Resolver, pool PoolConfig) *endpointPool {
 	return &endpointPool{
-		service:  service,
-		picker:   picker,
-		resolver: resolver,
-		open:     open,
-		pool:     pool,
-		seed:     seed,
-		seedAddr: seedAddr,
-		pools:    map[string]*sql.DB{},
+		service:       service,
+		picker:        picker,
+		resolver:      resolver,
+		open:          open,
+		pool:          pool,
+		seed:          seed,
+		seedAddr:      seedAddr,
+		pools:         map[string]*sql.DB{},
+		sweepInterval: time.Second,
 	}
 }
 
@@ -175,7 +185,7 @@ func (p *endpointPool) poolFor(addr string) (*sql.DB, error) {
 // working pools.
 func (p *endpointPool) sweep(ctx context.Context, keep string) {
 	p.mu.Lock()
-	if p.closed || (!p.lastSweep.IsZero() && time.Since(p.lastSweep) < endpointSweepInterval) {
+	if p.closed || (!p.lastSweep.IsZero() && time.Since(p.lastSweep) < p.sweepInterval) {
 		p.mu.Unlock()
 		return
 	}

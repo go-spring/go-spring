@@ -67,7 +67,7 @@ func freeAddr(t *testing.T) string {
 func TestNewInstance(t *testing.T) {
 	instance, err := NewInstance(newTestConfig("127.0.0.1:0"))
 	assert.That(t, err).Nil()
-	assert.String(t, instance.Addr).Equal("127.0.0.1:0")
+	assert.String(t, instance.Hertz.GetOptions().Addr).Equal("127.0.0.1:0")
 	instance.Hertz.GET("/ping", func(_ context.Context, c *app.RequestContext) { c.String(http.StatusOK, "pong") })
 	w := ut.PerformRequest(instance.Hertz.Engine, http.MethodGet, "/ping", nil)
 	assert.That(t, w.Code).Equal(http.StatusOK)

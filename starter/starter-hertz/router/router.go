@@ -22,9 +22,10 @@ package router
 
 import (
 	"context"
-	"fmt"
 	"net/http"
 	"strings"
+
+	"go-spring.org/stdlib/errutil"
 
 	"github.com/cloudwego/hertz/pkg/app"
 	"github.com/cloudwego/hertz/pkg/app/server"
@@ -66,7 +67,7 @@ func (rc *hertzRequestContext) PathValue(name string) string        { return rc.
 func Mount(h *server.Hertz, routers []httpsvr.Router) error {
 	for _, r := range routers {
 		if r.Pattern == "" {
-			return fmt.Errorf("convert pattern %q: empty path", r.Pattern)
+			return errutil.Explain(nil, "empty route pattern %q", r.Pattern)
 		}
 		pattern := colonPattern(r.Pattern)
 		h.Handle(r.Method, pattern, func(ctx context.Context, c *app.RequestContext) {

@@ -1,529 +1,250 @@
-# 控制面规则源使用说明 — file / http（泛型传输在 cloud/governance/capability/source）
+# source 使用说明
 
-> 传输只有一份实现，住在 `cloud/governance/capability/source`，**不知道任何文档类型**。每个根（治理、放火）
-> 消费一个 `source.Source[T]`；**根不负责创建它的接线**。部署从哪种传输读文档——本地文件、配置中心、
-> 控制面流——属于持有该部署配置的一方，由公司级 source starter 注册。
-> `governance/example/source.go` 是一份完整的参考实现。这份手册与它所描述的传输实现放在一起。
+[English](USAGE.md) | [中文](USAGE_CN.md)
 
-详细使用参考。概览见 [README.md](../governance/README.md)。所有行为声明均核对过源码
-（`cloud/governance/capability/source` 的 `source.go` / `file.go` / `http.go` / `parse.go`，
-以及治理包的 `center.go`、`config.go`、`starter.go`）和可运行的
-[example/](../governance/example/)（`example/main.go` 每秒打印政策与放火状态，提示你在线编辑规则文件，6 秒后自动退出，`-manual` 可保持运行）。
+`cloud/governance/capability/source` 负责把治理文档从它存放的地方送到应用这份文档的控制面根。这个包只管文档怎么到达，不管文档是什么意思。`timeoutretry`、`fault` 这样的根声明文档的类型，这个包负责读取、解析、监听和投递这个类型的文档。
 
-**控制面有两个并列的根**，共享传输、不共享文档：
+## 1. 包里有什么
 
-| 根 | 文档键 | 源 | 中心 |
-|---|---|---|---|
-| 治理 | `spring.governance.*` | `Source[governance.Config]`，由 source starter 提供 | `governance.Center` |
-| 放火 | `spring.fault.*` | `Source[fault.Document]`，由 source starter 提供 | `fault.Center` |
+| 名称 | 种类 | 作用 |
+| --- | --- | --- |
+| `Source[T]` | 接口 | 保存类型为 `T` 的最新已提交文档，并把每一份新文档投递给唯一的订阅方。 |
+| `Snapshot[T]` | 结构体 | 文档的一个版本：内容、版本号和来源。 |
+| `PushSource[T]` | 结构体 | 现成的 `Source[T]`，只有一份快照和一个订阅方。 |
+| `FileSource[T]` | 结构体 | 监听一个文件的 `Source[T]`，文件变化时重新加载。 |
+| `FileConfig` | 结构体 | 文件源可以绑定的配置，只有 `Path` 一个字段。 |
+| `Parse[T]` | 函数 | 用配置文件格式解析字节，再绑定成 `T`。 |
+| `ContentVersion` | 函数 | 由文档的字节算出一个短的版本号。 |
+| `Root[T]`、`Arm` | 结构体、函数 | 消费方：根应用每一份快照，并记录结果。 |
+| `Report`、`State`、`Reporter` | 结构体、类型、接口 | 一个根的收敛状态，actuator 对外展示的就是它。 |
 
-一个根 = 一份文档 + 一个 source bean。没有 source bean 的根武装空文档、保持未治理；
-同一个文档类型出现两个 source，gs 会拒绝歧义注入而不是替用户选。
-不要用一份字节流喂两个解码器："没有我的前缀"到底是"对方刚改"还是"我的段被截断"无法区分，
-而 `Parse` 刻意把后者当错误。
+这个包不 import 任何文档类型。`T` 总是由调用方给出，文档类型定义在控制面和数据面的包里。
 
-两个根现在都不内置传输：框架既不再提供 `spring.governance.source.file` 模块，也没有
-`spring.fault.source.*` 模块。示例的 `source.go` 是参考接线，上面的 `FileSource` 就是它使用的零件。
+## 2. 解析文档
 
-治理配置是它自己的一份文档（规则文件、控制台、配置中心），**不写进 `app.properties`**；
-传输是一个 `Source[governance.Config]` bean，由部署的 source starter 提供。
-
-治理语义本身（policy 解析、breaker/retry/ratelimit 行为、故障注入模型）见各策略根 `cloud/governance/controlplane/{timeoutretry,circuitbreaker,ratelimit,loadbalance,admission}`
-文档——下面全部是 starter 的接线增量加上使用契约所需的部分。
-
----
-
-## 1. 完整工程示例
-
-一个治理规则放在独立文件、支持在线热更的最小服务。文件树（即 checked-in 的 example，原样）：
-
-```
-demo/
-├── go.mod
-├── main.go
-└── conf/
-    ├── app.properties
-    └── governance.yaml
+```go
+func Parse[T any](name string, data []byte, format string) (T, error)
 ```
 
-**go.mod**（关键依赖）：
+`Parse` 先用应用配置同一套 reader 解析字节，把结果拍平，再用 `conf.Bind` 绑定成 `T`。
 
+`name` 是文档的标识，比如一个路径或配置中心的一个 key。它有两个用途。一是给错误信息加上标识。二是当 `format` 为空时，按文件扩展名挑 reader。名字里没有扩展名时按 properties 解析。显式传入的 `format` 优先于扩展名，写成 `yaml` 这样的格式名或 `.yaml` 这样的扩展名都可以。
+
+| 扩展名 | reader |
+| --- | --- |
+| `.json` | JSON |
+| `.properties`、`.props` | Java properties |
+| `.yaml`、`.yml` | YAML |
+| `.toml`、`.tml` | TOML |
+
+键空间由 `T` 自己声明。`T` 的每个顶层字段在自己的 `value` 标签上写完整的键，下级字段的键相对于它的上层。仓库里的两种文档正好覆盖了两头。`resilience.TimeoutRetrySettings` 只有一个字段，标签是 `${services:=}`，所以它的文件从 `services[0].service=...` 开始。`fault.Document` 的字段标签是 `${spring.fault.run-id}`、`${spring.fault.client:=}` 和 `${spring.fault.server:=}`，所以它的文件从 `spring.fault.` 开始。
+
+绑定遵守 `conf.Bind` 的规则：
+
+- `T` 没有声明的键会被忽略。
+- 文档里一个 `T` 声明的键都没有时，绑出来的是 `T` 的零值，这不算错误。
+- 标签里没有默认值的字段，缺了键就绑定失败。
+- 每个字段的 `expr` 标签都会求值，求值失败则绑定失败。
+- `T` 有 `Validate() error` 方法时，`conf.Bind` 在所有字段绑完以后调用它。
+
+这里不检查文档是不是属于这个根。被清空的配置段和有意的空文档读出来是一样的，所以不允许为空的文档要在自己的绑定里说出来。`fault.Document` 的做法是把 `spring.fault.run-id` 设为必填。
+
+`Parse` 自己会返回三种错误。格式没有注册 reader 时返回 `unsupported config format "<format>"`。reader 解析不了字节时返回 `source <name>: parse failed`。绑定失败时返回 `source <name>: bind failed`，后面跟着绑定给出的原因。
+
+`gs/gs-console` 发布文档前也用这个函数校验，所以控制台接受的文档，source 也接受。
+
+## 3. `Source` 契约
+
+```go
+type Source[T any] interface {
+    Snapshot() Snapshot[T]
+    Subscribe(cb func(ctx context.Context, snapshot Snapshot[T]))
+}
 ```
-require (
-    go-spring.org/spring            v1.3.x
-    go-spring.org/cloud             latest   // 源就在这个包里
+
+`Snapshot` 返回最新已提交的文档，它是一次纯内存读取。`Snapshot` 不会去拉取数据，因为根在启动过程中调用它，阻塞的读取会把启动卡住。
+
+```go
+type Snapshot[T any] struct {
+    Value   T      // 已提交的文档
+    Version string // source 给这份文档的版本号
+    Source  string // 文档的来源，比如 "etcd:/app/governance.yaml"
+}
+```
+
+`Version` 对根是不透明的。根把它显示在报告里，并用它跳过已经应用过的版本。文档变了，source 给的版本号也要变。`Source` 由实现填写，仓库里出现的值有 `default`、`file:<path>`、`etcd:<key>`、`consul:<key>`、`nacos:<group>/<dataId>` 和 `k8s:<namespace>/<name>#<key>`。
+
+`Subscribe` 注册 source 唯一的消费者。再调用一次会替换掉前一个回调。
+
+source 遵守下面几条：
+
+- 第一次读取是构造的一部分。构造函数返回时，`Snapshot` 里已经是最新已提交的文档。读不到文档的 source 让构造函数失败，进程启动失败。
+- 零值的 `Value` 表示 source 确实读到的一份空文档，它从不表示「还没加载」。
+- 投递是串行的。回调不会和自己并发执行。
+- 投递只向前走。source 不会投递比已投递内容更旧的内容。
+- 回调不会看到解析或绑定失败的文档。遇到坏文档，source 保留上一份好的快照并打日志。
+- 回调没有错误返回值。回调里的失败只进日志，不会传回 source。
+
+交给回调的 ctx 属于这一次变更。source 会把变更的坐标放到 ctx 上，`FileSource` 还会加一个 `trace_id`，这样根打日志时用的是同一个标识。source 对这次投递没有什么可说的，就传 `log.RootFields`。
+
+接口里没有 `Close`。持有资源的 source 自己导出 `Close() error`，注册这个 source 的 bean 把这个方法交给 `Destroy`。
+
+## 4. `PushSource`
+
+```go
+func NewPushSource[T any](initial T, source ...string) *PushSource[T]
+func (s *PushSource[T]) Push(ctx context.Context, snapshot Snapshot[T])
+```
+
+`NewPushSource` 返回一个已经持有 `initial` 的 source。初始值是一份已提交的文档，传零值的意思是「从空文档开始」。可选的名字用来填 `Snapshot.Source`。
+
+`Push` 把一份快照设为最新的快照。已经注册了回调时，`Push` 还会把这份快照连同传入的 ctx 一起投递给回调。还没有 `Subscribe` 时，`Push` 只更新快照，根会在装配时自己读到它。投递的快照里 `Source` 为空时，沿用 source 自己的名字。
+
+`PushSource` 没有加锁。`Subscribe` 必须在第一次并发的 `Push` 之前完成，容器给的正是这个顺序，因为根在装配期间订阅，source 的投递循环在装配之后才启动。
+
+适配器嵌入 `PushSource` 来成为一个 `Source`，嵌入的同时也把 `Push` 提升了出去。`Push` 会绕过适配器自己的解析和去重，所以适配器的调用方不能在适配器上调 `Push`。
+
+## 5. `FileSource`
+
+```go
+func NewFileSource[T any](ctx context.Context, path string) (*FileSource[T], error)
+func (s *FileSource[T]) Run(ctx context.Context) error
+func (s *FileSource[T]) Close() error
+```
+
+`NewFileSource` 把文件读取并解析一次，返回持有这份结果的 source。快照的 `Source` 是 `file:<path>`，`Version` 是文件字节算出的 `ContentVersion`。文件读不了时返回 `file source: read <path> failed`，文件解析不了时返回第 2 节说的错误。两种情况都让构造函数失败。
+
+`Run` 是 `gs.Runner` 钩子，容器在所有 bean 装配完以后调用它。它启动一个监听器，然后立刻返回。监听器监听的是文件所在的目录，不是文件本身，所以用改名方式替换文件的更新也能被发现。这个目录里的每个事件都会触发一次重新加载。监听器创建不了，或者目录加不进去时，`Run` 返回错误。还没有根订阅时，`Run` 打一条带路径的 Warn，监听器照样启动。
+
+重新加载会再读一次、再解析一次文件：
+
+- 读取或解析失败：source 打一条 Error，保留上一份好的快照，不投递。
+- 文件内容没变：不投递。只 touch 没有编辑，版本号不会变。
+- 内容变了：source 投递新文档。这次投递带一个新的 `trace_id` 和 `path` 字段。
+
+监听器自己报出的错误不记日志。监听器的通道关闭时，循环结束。
+
+`Close` 停掉监听器，并等重新加载的循环返回，所以关掉的 source 不会再投递。没启动过的 source 也可以调 `Close`，调多次也可以。它返回监听器自己的关闭错误。
+
+`FileConfig` 是文件源配置可以绑定的形式：
+
+```go
+type FileConfig struct {
+    Path string `value:"${path}"`
+}
+```
+
+这个键是 `path`，挂在调用方传进来的前缀之下。仓库里目前没有任何地方绑定 `FileConfig`。示例里的文件源把路径当作普通参数直接传给 `NewFileSource`。
+
+## 6. `Root` 和 `Arm`
+
+```go
+func Arm[T any](ctx context.Context, name string, src Source[T],
+    apply func(ctx context.Context, doc T) error) (*Root[T], error)
+
+func (r *Root[T]) Refresh(ctx context.Context, doc T) error
+func (r *Root[T]) Status() Report
+```
+
+`Arm` 是根消费 source 的方式，它依次做三件事。先应用 source 当前的快照。再订阅 source。最后返回根。
+
+第一次应用发生在装配期间。这次应用失败时，`Arm` 返回错误，进程启动失败。之后的推送没有人能当场处理，所以应用失败时只打日志并记进报告，上一份文档继续生效。
+
+每一份推送来的快照都走同一个 `apply`。版本号和已应用的版本号相同的快照会被跳过。成功时根打 `<name>: config applied`。失败时根打 `<name>: config apply failed`，并带上错误。
+
+`Refresh` 不经过 source，直接把一份文档推进数据面，并返回应用的错误。`Refresh` 不改报告。
+
+根不能并发使用。它的 source 一次只投递一个变更，初次加载发生在装配期间。
+
+## 7. 谁来提供 source
+
+根不注册自己的传输。每个控制面根的包在 `init` 里注册两个 bean：
+
+- 一个默认的 source，是用零值文档建的 `NewPushSource`，名字是 `default`。这个 bean 带条件，已经有别的 `Source[T]` 时它不生效，所以没有配置传输的进程从空文档启动。
+- 中心，它是一个 `Root[T]`。它的构造函数接收数据面的管理器和 source，调用 `Arm`，并导出成 `gs.Rooter` 和 `source.Reporter`。
+
+| 根 | 文档类型 | 默认 source bean | 中心 bean |
+| --- | --- | --- | --- |
+| `loadbalance` | `loadbalance.Settings` | `selection.source` | `selectionCenter` |
+| `timeoutretry` | `resilience.TimeoutRetrySettings` | `limits.source` | `limitsCenter` |
+| `ratelimit` | `resilience.RateLimitSettings` | `rateLimit.source` | `rateLimitCenter` |
+| `circuitbreaker` | `resilience.BreakerSettings` | `breaker.source` | `breakerCenter` |
+| `admission` | `admission.Settings` | `admission.source` | `admissionCenter` |
+| `fault` | `fault.Document` | `fault.source` | `faultCenter` |
+
+一个根只能有一个 `Source[T]`。同类型的 bean 有两个时注入是有歧义的，容器会拒绝。
+
+根的包被 import 了，这个根才存在于进程里。治理各 starter 把六个根都 import 进来，这样它们注册的 source 才有消费者。
+
+有三类代码会注册真正的 source：
+
+- `starter-governance-consul`、`starter-governance-etcd`、`starter-governance-k8s` 和 `starter-governance-nacos` 给每个配置了的根注册一个远程 source。`spring.governance.source.backend` 选 starter，各自的键列在各个 starter 的 README 里。这些 source 嵌入 `PushSource`，以 `gs.Runner` 的身份启动，并共用进程里唯一的一个客户端。
+- 治理相关的示例注册 `FileSource` bean，写法见下面这段代码。
+- 别的推送方，比如一条控制台事件流，可以自己建一个 `PushSource` 然后调 `Push`。
+
+```go
+gs.Provide(func(ctx context.Context) (*source.FileSource[resilience.TimeoutRetrySettings], error) {
+    return source.NewFileSource[resilience.TimeoutRetrySettings](ctx, "conf/timeoutretry.properties")
+}, gs.IndexArg(0, gs.ContextArg())).
+    Name("example.timeoutretry.source").
+    Destroy((*source.FileSource[resilience.TimeoutRetrySettings]).Close).
+    As[source.Source[resilience.TimeoutRetrySettings]]().As[gs.Runner]()
+```
+
+中心能注入到这个 source，靠的是 `As[source.Source[T]]` 这个导出。文件的监听能启动，靠的是 `As[gs.Runner]` 这个导出。停机时监听能停下，靠的是 `Destroy`。
+
+## 8. 报告
+
+```go
+type State string
+
+const (
+    StateReady State = "ready"
+    StateFailed State = "failed"
 )
-```
 
-**main.go**：
-
-```go
-package main
-
-import (
-    "context"
-    "flag"
-    "fmt"
-    "time"
-
-    "go-spring.org/cloud/governance/capability/fault"
-    "go-spring.org/cloud/governance/dataplane/outbound/resilience"
-    "go-spring.org/spring/gs"
-)   // 没有需要空导入的东西：file 源随各策略根注册
-
-// printer 每秒打印一个服务 label 解析出的 policy 与 fault 注入配置——
-// 两者来自两个独立的根与 source。两个权威都是可空 bean：没链接对应根包的容器
-// 注入到 nil，printer 随即报告透传状态。
-type printer struct {
-    Res *resilience.Manager `autowire:"?"`
-    Inj *clientfault.Manager     `autowire:"?"`
+type Report struct {
+    Root     string    `json:"root"`
+    Source   string    `json:"source"`
+    Applied  string    `json:"applied"`
+    Seen     string    `json:"seen"`
+    State    State     `json:"state"`
+    Error    string    `json:"error,omitempty"`
+    At       time.Time `json:"at"`
+    Document any       `json:"document,omitempty"`
 }
 
-func (p *printer) Run(ctx context.Context) error {
-    tk := time.NewTicker(time.Second)
-    defer tk.Stop()
-    for i := 0; ; i++ {
-        var pol resilience.Policy
-        if p.Res != nil {
-            pol = p.Res.PolicyFor("demo:service")
-        }
-        fmt.Printf("policy: enabled=%v timeout=%v retries=%d rate-limit=%v",
-            !pol.IsZero(), pol.Timeout, pol.MaxRetries, pol.RateLimit)
-        if p.Inj != nil {
-            c := p.Inj.Config()
-            fmt.Printf(" | fault: armed=%v rules=%d", !c.Inert(), len(c.Rules))
-        }
-        fmt.Println()
-        if i == 3 {
-            fmt.Println(">>> edit conf/governance.yaml (or conf/fault.yaml) now: policy and fault toggle live")
-        }
-        select {
-        case <-ctx.Done():
-            return nil
-        case <-tk.C:
-        }
-    }
-}
-
-func init() {
-    gs.Provide(&printer{}).As[gs.Runner]()
-}
-
-func main() {
-    manual := flag.Bool("manual", false, "run in manual verification mode (stay up until killed)")
-    flag.Parse()
-    go func() {
-        time.Sleep(6 * time.Second) // 留时间给操作者编辑，然后退出
-        _ = syscall.Kill(os.Getpid(), syscall.SIGTERM)
-    }()
-    gs.Run()
+type Reporter interface {
+    Status() Report
 }
 ```
 
-**example/source.go** —— 示例自己的 source starter，没有任何配置 key：
-
-```go
-func init() {
-	gs.Provide(func() (*source.FileSource[governance.Config], error) {
-		return source.NewFileSource[governance.Config]("conf/governance.yaml")
-	}).
-		Name("example.governance.source").
-		Destroy((*source.FileSource[governance.Config]).Close).
-		As[source.Source[governance.Config]]().As[gs.Runner]().
-		Caller(1)
-
-	gs.Provide(func() (*source.FileSource[faultplane.Document], error) {
-		return source.NewFileSource[faultplane.Document]("conf/fault.yaml")
-	}).
-		Name("example.fault.source").
-		Destroy((*source.FileSource[faultplane.Document]).Close).
-		As[source.Source[faultplane.Document]]().As[gs.Runner]().
-		Caller(1)
-}
-```
-
-注册直接写在接线处，不藏进 helper：哪个 bean、导出成什么、生命周期是什么，必须一眼可见。
-容器只要 `Source[T]`。
-
-文件路径由 starter 自己决定，gs 不管：部署可以从配置中心、环境变量或直接写死。
-每个根一个 `Source[T]` bean；没有就保持不武装，一个根的缺席永远不影响另一个。
-
-**conf/governance.yaml** —— 只有策略；在线监听：
-
-```yaml
-spring:
-  governance:
-    client:
-      resilience:
-        timeout: 100ms
-        retry:
-          max-retries: 2
-        services:
-          - service: demo:service
-            timeout: 50ms
-```
-
-**conf/fault.yaml** —— 并列的实验根，自己的文档、以 `name` 标识的实验：
-
-```yaml
-spring:
-  fault:
-    client:
-      rules: ""                 # 空列表 = 惰性；不要写 []（会绑出一条无名字的规则）
-      # rules:
-      #   - name: demo-errors   # 必填身份，方向内唯一
-      #     service: "demo:service"
-      #     rate: 0.5
-    server:
-      rules: ""
-```
-
-**验证**（在 example 目录；应用 6 秒后自灭，除非 `-manual`）：
-
-```bash
-go run . -manual
-# policy: enabled=true timeout=100ms retries=2 rate-limit=0 | fault: client(armed=false rules=0) server(armed=false rules=0)
-# >>> edit conf/governance.yaml or conf/fault.yaml now: policy and fault toggle live
-#   ... 把 timeout 改成 77ms，或给 fault.yaml 加一条带 name 的规则 ...
-# policy: enabled=true timeout=77ms retries=2 rate-limit=0 | fault: client(armed=true rules=1) server(armed=false rules=0)
-```
-
-保存后 ~1 秒内生效（fsnotify），无需重启、无全应用 re-bind。
-
-**变体 —— 换一个 source**：在你的 source starter 里改为提供 nacos/etcd 模块的 source、
-由控制台推送通道喂入的 `PushSource`，或任何其他 `Source[T]`。每个文档类型只有一个活跃 source；
-规则一律经 Source 进入，不存在 app.properties 内嵌规则的路径。
-
-**变体 —— 与 server starter 组合**：任何注入了模块权威（本 starter 注册的
-`*resilience.Manager` / `*clientfault.Manager` bean）的 client starter 都自动获得 policy，应用代码
-零改动。HTTP server 侧 `match.traffic.exact=loadtest` 的完整放火演练见 starter-echo 的 USAGE §4.4。
-
----
-
-## 2. 装配与时序
-
-### 2.1 Source 契约 —— 中心真正依赖的东西
-
-`center` 本身容器无关：其 只依赖两方法的 `Source` 接口
-（`cloud/governance/capability/source/source.go:43`）：
-
-```go
-type Source interface {
-    Snapshot() Config                              // 最新已提交值；推送前为零 Config
-    Subscribe(cb func(ctx context.Context, cfg Config)) // 每份新配置，并带上产生它的那次变更的 context
-}
-```
-
-交给 `cb` 的 context 就是**那次变更自己的**——source 用它命名了什么（坐标、变更的 `trace_id`），
-中心就按同一身份记录"我对这次变更做了什么"。对某次投递无话可说的 source，传 `context.Background()`。
-
-刻意的省略（来自接口文档注释）：
-
-- **无错误返回** —— 中心无法回滚坏推送。"你推的一切你兜底"：坏文档保留上一份好配置是
-  source 的职责（这里两个适配器都这么做）。
-- **接口无 Close** —— 生命周期属于实现；中心在 Destroy 时对 `interface{ Close() error }`
-  做类型断言，顺带关闭恰好实现了它的 source。
-- **单一回调** —— 中心是唯一消费者；第二次 Subscribe 可以替换第一次。
-
-source 就是导出为 `source.Source[governance.Config]` 的那个 bean：容器把它注入到中心
-（**可选**——没有这个 bean 时以空文档武装，即治理关闭）。这些实现是可复用的库件，由 source starter 接线：
-`FileSource`（fsnotify）在这里；
-nacos（ListenConfig 推送）在 `starter-governance-nacos`，etcd（Watch 推送）在
-`starter-governance-etcd`；`source.PushSource` 用于手写推送集成。
-`governance/example/source.go` 展示了一个公司 starter 该怎么写。
-放火侧同理：它有自己的 `fault.Document` 与 `fault.Parse`，用同一套源实现，但没有内置接线。
-
-### 2.2 bean 生命周期时间线
-
-```
-链接 cloud/governance                                  （任何 client/server starter 已经替你链了）
-  ├─ 两个控制面根都经 runtime/starter.go 的 DependsOn 排到 Runtime 之前：
-  │      cloud/governance/controlplane/{policy roots} → *<root>.Center
-  │      cloud/governance/controlplane/fault      → *fault.Center       （faultCenter）
-  ├─ authority 包（任何 client starter 本来就链接了）：
-  │      cloud/governance/dataplane/outbound/resilience → *resilience.Manager + 内置 driver
-  │      cloud/governance/dataplane/outbound/loadbalance  → *loadbalance.Manager
-  │      cloud/governance/dataplane/{outbound,inbound}/fault → 两个独立的 fault manager
-  ├─ 部署的 source starter 为它驱动的每个根注册一个 Source[T]
-  │      （示例直接提供 Source bean；不需要任何 key）
-  └─ 两个 Center 都 .As[gs.Rooter]()：没人注入也会被构造并武装
-
-gs.Run()
-  ├─ source 构造：由 source starter 自己的接线决定（示例不需要 key）
-  ├─ bean wiring: 依赖都是注入字段
-  │      resilience.Manager  ← 每个导出为 resilience.Driver 的 bean
-  │      loadbalance.Manager ← 构造时注入 Factory；策略从收集到的 Provider bean 解析
-  │      source bean：先构造（同步首读），再由 Run 启动 fsnotify 监听循环
-  │      Center ← 本根的 authority bean + source（**可空注入字段**：没有 source bean ⇒ 空文档）
-  ├─ center bean 构造（Rooter，先于 Runtime）:
-  │      NewCenter 先应用 Snapshot() 再订阅 source，把初始文档整体推给本根的 manager
-  │        governance → resilience/admission/loadbalance 的 Apply（坏文档使构造失败）
-  │        fault      → 两个 fault manager 的 Refresh（文档在绑定时已校验，
-  │                     坏文档由 source 适配器拒绝，而不是 center）
-  ├─ 你的 Runner 运行（policy 已 arm —— 两个 Center 先于 Runtime）
-  └─ SIGTERM: 每个 source adapter bean 的 Destroy 钩子 → Close()
-        （当且仅当 source 实现了 Close 才关闭；FileSource 停 watcher）
-```
-
-两个值得知道的设计点（均来自源码注释，已核对）：
-
-- **Rooter export 是承重的。** 没有可治理 client 的进程里，center bean 不被任何东西注入，而 gs 不会实例化既未导出又
-  未被注入的 bean——没有 `.As[gs.Rooter]()` 生产环境不会触发任何注册
-  （`cloud/governance/controlplane/timeoutretry/starter.go`）。同理，你自己的自定义 Source bean 若不 `.As[source.Source[governance.Config]]()`
-  就对接口注入不可见——少了 Export 会让治理静默 disabled。
-- **Center 本身就是 bean。** 各策略根不暴露包级门面、也不持全局；它自己的 `starter.go`
-  把 `*outbound.Runtime` 建在同它导出给客户的 `*resilience.Manager` / `*loadbalance.Manager` /
-  `*clientfault.Manager` bean 之上 —— 接线驱动的正是客户注入的那几个权威。容器背后没有进程级单例可摸。
-
-### 2.3 Rooter 与 Runner 的顺序
-
-gs 先收集运行 `gs.Rooter` 再运行 `gs.Runner`。center bean 是 Rooter，所以你的 Runner 启动前
-治理已 arm——常见场景无需任何处理。本身就是 Rooter、又注入 center 的推送型调用方（如
-starter-dubbo 的 poller）必然排在 center 之后，看到的就是已 live 的中心。
-
-### 2.4 一次规则编辑的端到端走读
-
-1. 你保存 `conf/governance.yaml`（任何编辑器；原子重命名也行——watcher 监听的是父**目录**而非
-   文件本身，正因为 rename 会换 inode（`file.go`）。循环对每个目录事件反应，
-   不只看文件名。）
-2. `FileSource.reload()` 重新读取并经 `source.Parse` 解析——格式按扩展名推断（`.yaml`），
-   由共享 conf reader registry 解析、展平、要求至少含一个 `spring.governance.*` key，再经 value-tag
-   机制绑成 `governance.Config`（`cloud/governance/controlplane/timeoutretry/center.go`）。解析失败或
-   无 govern key 的文档记 `reload ... failed (keeping last good config)` 日志并终止。
-3. 配置未变（DeepEqual）不推送——touch 不会搅动 executor。
-4. 中心订阅回调采纳配置（`adopt` → `dispatch`），分**两阶段**：先 `Center.Validate` 校验文档
-   （重复 label、driver 名、每个 balancer 名）而**不碰任何状态**，通过后才提交——存原子快照，把每个
-   模块自己的那一片 PUSH 出去——`resilience.Manager.Apply`（default + 出站/入站规则列表）与
-   `loadbalance.Manager.Apply`（default + 选择规则），由 `dispatch` 从文档翻译而来——再经
-   `injClient.Refresh` + `injServer.Refresh` 原地热换 fault（`center.go`）。提交阶段不可能失败，所以被拒的文档会让快照与三个权威
-   全部停在上一份好文档上。各 manager 自己做 label 匹配，只通知 policy 真变了的订阅者。
-5. 权威生效：client starter 从不 import governance——它们注入自己需要的模块权威
-   （`*resilience.Manager`、`*loadbalance.Manager`、`*clientfault.Manager`），再向它要 executor、
-   binding 或 injector；权威为 nil（从没链接过策略根的容器）即未武装，也就是透明透传。
-   后备 executor 在调用期惰性解析（见 `ExecutorFor`）；中心一次 push 会淘汰它、下次调用按新
-   policy 重建，而 fault injector 的配置原地热换，所以给 fault 配好 `rate` 后下一次调用即生效，无需重启。
-
----
-
-## 3. 逐 key 行为参考
-
-### 3.1 Source 实现的字段
-
-source starter 自己决定 key 前缀，并把下面的字段绑定在那个前缀下。框架内置的
-`spring.governance.source.*` 模块已经不存在：示例的 `source.go` 用固定路径构造 `FileSource`，
-配置中心 starter 绑定它自己的 key。
-
-| 字段 | 类型 | 默认值 | 必填 | 行为 / 联动 | 配错后果 |
-|-----|------|--------|------|-------------|----------|
-| `path`（file） | string | — | 是（`expr:"$ != ''"`） | fsnotify 监听父目录；格式按扩展名（json/properties/yaml/toml）。初始加载失败直接启动报错。 | 路径错/缺失 → 启动错误（刻意：坏 source 不许静默 arm）。 |
-
-每个文档类型恰有一个 source bean：两个会让 gs 拒绝歧义注入。远端 source 以独立模块提供
-（nacos 的 ListenConfig 推送、etcd 的 Watch 推送），它们与文件源的文档逐字节可移植。
-
-没有默认传输：没有 source bean 时中心武装一个空 `PushSource`，进程保持未治理；source bean
-启动失败则在它自己的适配器里失败。规则本身绝不写进 app.properties。
-
-### 3.2 规则文档 —— 顶层
-
-| Key | 类型 | 默认 | 行为 | 配错后果 |
-|-----|------|------|------|----------|
-| `spring.resilience.driver` | string | "default" | 所有服务共用的 resilience 后端。**静态 app 配置键，不是文档键**：按名注入已贡献的 driver bean（如 "sentinel"），或内置的 "default"。 | 未知 driver → 注入不到该 `Driver` bean，启动失败（拼错不能静默关掉保护）。 |
-| `spring.governance.client.resilience.*` | resilience.Policy | 全 off | 没有规则匹配的服务的基础 policy。 | — |
-| `spring.governance.client.resilience.services[n].*` | []ResilienceService | 空 | `service` 的按调用策略，可用 `match`/`action` 进一步收窄；同一 (service, action, match) 重复即拒绝。⚠ 命中的条目 **整体替换**块级默认——不做字段级合并：零值 policy 字段意为"禁用"，部分合并无法区分"显式 0"与"未设"。 | 只设 `timeout` 的条目会静默关掉该服务的块级 retries。 |
-| `spring.governance.client.loadbalance.*` | loadbalance.Selection | round_robin | 没有条目匹配的服务的基础选点。按**连接**、接线期解析。 | — |
-| `spring.governance.client.loadbalance.services[n].*` | []LoadBalanceService | 空 | `service` 的**完整**选点（唯一；`balancer` 必填）。没有 `match`/`action`：一个服务只有一种选点。 | 省略 `balancer` 会被拒绝，而不是取默认。 |
-| `spring.governance.loadbalance.enable-suspend-metrics` | bool | false | 开启本进程**所有服务**的端点摘除计数与 gauge（opt-in）。**静态 app 配置键，不是文档键**：运维开关不能被逐服务推送。 | — |
-| `spring.fault.client.*` | fault.Config | 全 off | **出站**故障注入——烧的是本进程自己的 retry/breaker/timeout，见 §3.4。 | — |
-| `spring.governance.server.admission.*` | admission.Policy | 全 off | 没有 AdmissionService 匹配的路由的基础**入站**准入：限流、并发上限、处理预算。没有熔断器。 | — |
-| `spring.governance.server.services[n].*` | []AdmissionService | 空 | 按**入站 label** 逐路由覆盖（如 `gin::8080`、`grpc:/pkg.Svc/Method`），整体替换语义与出站规则一致。 | — |
-| `spring.fault.server.*` | fault.Config | 全 off | **入站**故障注入——烧的是本服务的错误路径与 observe 归类，见 §3.4. | — |
-
-服务 label 在 **value** 里、绝不在 key 里（`config.go`）：`redis:cache`、
-`gorm:mysql:primary`、`gin:api`、`dubbo:com.example.Foo:1.0.0`——冒号和点都不用转义。
-
-### 3.3 policy 旋钮（16 个，可用于 `spring.governance.client.resilience.*` 与每个 `spring.governance.client.resilience.services[n].*`，默认全 0/off）
-
-入站模型是 `admission.Policy`，配在 `spring.governance.server.*`。它刻意比客户端模型小：
-没有重试（handler 已产生副作用、不能重放）、没有端点选择，也**没有熔断器**——
-实例级“全拒”没有安全的爆炸半径（见出站的[熔断规则](../../dataplane/outbound/resilience/README_CN.md#熔断规则)）。它的旋钮是：
-
-| Key | 类型 | 说明 |
-|-----|------|------|
-| `rate-limit` / `burst` / `max-wait` | float / int / duration | ops/sec 上限；burst 未设时默认取 rate-limit 的小倍数；max-wait 让超限请求排队等待而非立即拒绝（0 = 立即拒绝）。 |
-| `algorithm` / `window` | 枚举 / duration | 计数算法（空 = `token-bucket`，或 `sliding-window`）及其滚动窗口。 |
-| `warm-up` / `cold-factor` | duration / int | 冷启动 ramp-in；0 关闭。 |
-| `max-concurrent` / `bulkhead-queue-duration` | int / duration | 并发上限（bulkhead），以及满时排队等待槽位的最长时间；并发 0 关闭该层，排队 0 表示立即拒绝。 |
-| `timeout` | duration | adapter 施加到 handler context 上的处理预算。 |
-
-**迁移（2026-10-24）**：入站熔断键（`error-threshold`、`open-duration`、
-`breaker-strategy`、`error-rate-threshold`、`min-requests`、`breaker-window`、
-`slow-call-*`、`half-open-*`、`degrade-on-open`）在 `admission.Policy` 里已没有对应字段，
-不再绑定。请从推送文档中删除；其余键继续生效。出站熔断不变，仍在
-`spring.governance.client.*` 下配置。
-
-| Key | 类型 | 分组 | 说明 |
-|-----|------|------|------|
-| `rate-limit` / `burst` / `max-wait` | float / int / duration | ratelimit | ops/sec 上限；burst 未设时默认取 rate-limit 的小倍数；max-wait 让超限调用排队等待而非立即拒绝（0 = 立即拒绝）。 |
-| `breaker-disabled` | bool | breaker | 保留熔断旋钮但显式关闭保护（kill switch）。关闭时旋钮被忽略、不做校验。 |
-| `error-threshold` / `open-duration` | int / duration | breaker | 连续失败/窗口内失败数的跳闸阈值与冷却时长。`error-threshold` 默认 5，`open-duration` 默认 5s。 |
-| `breaker-strategy` | 枚举 | breaker | `consecutive`（未设时默认）\| `error-rate` \| `slow-call` \| `error-count`。设置 error-rate/slow-call 旋钮、或只设置通用旋钮时必须显式选择。 |
-| `error-rate-threshold` / `min-requests` / `breaker-window` | float / int / duration | breaker | error-rate 的跳闸比例与窗口。默认 0.5（50%）、5 个样本、1s（Sentinel）。 |
-| `slow-call-duration-threshold` / `slow-call-rate-threshold` | duration / float | breaker | slow-call 必须成对配置；在 error-rate 下它是与（默认的）失败率并行的 OR 臂。 |
-| `half-open-requests` | int | breaker | 半开态放行的试探请求数（0/1 = 单次；全部成功才闭合）。 |
-| `half-open-timeout` | duration | breaker | 半开轮次等待试探结果的最长时间；0（默认）无限等待，低流量下持续试探；正数表示轮次超时后重新打开熔断。 |
-| `retry.max-retries` / `retry.initial-interval` / `retry.multiplier` / `retry.max-interval` / `retry.randomization-factor` | … | retry | 重试节点 —— **默认关闭**；重试由调用方逐次声明，中心可在此下发节点。 |
-| `retry.retry-budget` | int | retry | 单个 executor 内在途重试总量上限；超预算的重试得到 `resilience: retry budget exceeded`。 |
-| `timeout` | duration | timeout | 整通调用的墙钟上限，作为**一个** context deadline 在入口罩住全部；重试与退避共用它，不是每轮各得一份。 |
-
-**熔断开关语义**：只要配置了任意一个熔断旋钮，熔断就是开启的；`breaker-disabled=true` 是保留旋钮、显式关闭保护的方式。选中策略但没写跳闸条件时会套用该策略的主流默认值；非法或含糊的配置在文档校验时被拒绝，绝不会静默退化成不熔断。
-
-driver 选择是静态启动选择（`spring.resilience.driver`，app 配置键，不在治理文档），刻意**不可**按服务重绑。
-每个旋钮的语义（退避数学、breaker 状态机）属于 `cloud/governance/dataplane/outbound/resilience`——starter 只
-负责绑定与分发。
-
-### 3.4 fault 实验（`spring.fault.client.rules[]` 与 `spring.fault.server.rules[]`）
-
-一条规则 = 一个实验：目标 + 效果 + 剂量/自愈。**没有方向级的全局旋钮**——没有规则匹配就不放火；
-要"全烧"就写一条 `service` 为空的 catch-all 规则。client 块驱动 `WrapClientExecutor` 的
-per-attempt 闸门（出站），server 块驱动 `Injector.Server.Fire` 的入站判断。每条护栏按规则各算各的。
-
-| Key（均在 `rules[n].` 下） | 类型 | 默认 | 行为 |
-|-----|------|------|------|
-| `service` | string | "" | 目标/入口标签，精确匹配；空 = catch-all（匹配一切）。 |
-| `action.exact` / `action.prefix` | string | "" | 接口匹配（`insert`、`GET /users`）；prefix 覆盖一族路径。 |
-| `match.<key>` | string | 空 | metadata 子集匹配（如 `match.tenant=acme`），可叠加多个键。流量类别是其中一维：`match.traffic.exact=real` 只打真实流量、`=loadtest` 只打带压测标记的流量；不写则不限类别。 |
-| `rate` | float | 0 | 单次调用注入所配错误的概率（0..1）。配了它（或 `latency`）才算武装这条规则。 |
-| `latency` / `latency-jitter` | duration | 0 | 每次命中前注入（先于错误决策），无视 rate 对**每个**调用生效；jitter 在 ± 区间内随机。 |
-| `error` | string | "" | `""`/`generic`（可重试 ErrInjected）\| `timeout`（包 DeadlineExceeded）\| `reset`（包 ECONNRESET）\| `refused`（包 ECONNREFUSED）。空 + rate 0 不注入。 |
-| `max-duration` | duration | 0 | 该实验的安全自动熄火：自它首次生效起经过该时长后停止——放火忘了关会自愈。⚠ 跨配置推送保留；调长不会重启已过期的火。 |
-| `max-affected` | int64 | 0 | 该实验的爆炸半径上限：受影响调用达到该数即停。按规则身份计数，互不影响。 |
-
-> 没有任何规则的 `rate`/`latency` 非零时，该方向完全惰性。规则身份是 the rule's `name`；调整规则顺序会重置它的护栏计数（等价于重新武装）。
-
----
-
-## 4. 验证与故障演练
-
-### 4.1 观察热更（example 应用）
-
-```bash
-cd example && go run . -manual
-# 基线:  policy: enabled=true timeout=100ms retries=2 rate-limit=0 | fault: client(armed=false rules=0) server(armed=false rules=0)
-sed -i '' 's/timeout: 100ms/timeout: 77ms/' conf/governance.yaml   # ~1s 内生效
-```
-
-负向演练 —— 坏编辑保留上一份好配置（看默认日志 tag `_app_def`）：
-
-```bash
-echo "spring.governance: {client: {default: {timeout: 1s}}}" > conf/governance.yaml  # 截断：仍带 spring.governance key
-printf '' > conf/governance.yaml                              # 空：无 spring.governance.* key → reload 错误
-# log: file source: reload failed (keeping last good config): ...
-```
-
-关治理的正确姿势是发布一份什么都不配的文档——空的 `client`/`server`、无规则——但仍要带一个 `spring.governance.*` key（如 `spring.governance.client.resilience.timeout=1s`）；绝不是清空文件。
-
-### 4.2 放火演练，不重启
-
-下面的演练点的是**出站**火（在 `client.fault.rules[]` 里加一条规则）；`server.fault.*` 是入站孪生，
-行为一致，只是对象换成"本进程收到的请求"。
-
-1. governance.yaml 里不写任何带 `rate`/`latency` 的 client 规则启动——什么都不放火。
-2. 加 `client.fault.rules[0].service=...` 与 `.rate: 0.5` 并保存——`injClient.Refresh` 原地热换；
-   下一次调用即受影响。
-3. 规则上的 `match.traffic.exact=loadtest` 只有带 `X-Traffic: loadtest` 标记的流量被烧；`real` 反过来（只用于专用
-   环境）；不写 `match.traffic.exact` 则全量。
-4. 离开前给同一条规则加保险：`max-duration: 5m`（自动熄火）与 `max-affected: 1000`（爆炸半径上限）。
-5. 删掉这条规则熄火（或等 max-duration 到期）。
-
-### 4.3 在自己的代码里探查权威
-
-```go
-// mgr、lbMgr、inj、ctr 是注入的 bean（*resilience.Manager、*loadbalance.Manager、
-// *clientfault.Manager、*outbound.Runtime），各自可空。
-if mgr.Enabled() { ... }                           // 是否 arm？（live 前为 false）
-p := mgr.PolicyFor("redis:cache")                  // 零 Policy = 透传
-sub := mgr.Subscribe("redis:cache", func(p resilience.Policy) { /* 重 arm 客户端 */ })
-defer sub.Cancel()                                 // 客户端非进程级时**必须** Cancel
-lbMgr.Chain(resolver, "redis:cache")  // 建链并注册到该 label
-c := inj.ClientConfig()                            // 读出站实时 fault 配置
-s := inj.ServerConfig()                            // 再读入站那份
-```
-
-请求路径上客户端调的是 `mgr.ExecutorFor(system, label)`；上面这些只读/重绑助手服务于
-「自己持有被保护对象、只需观察或重 arm」的调用方。
-
-### 4.4 手工构建 center（测试）
-
-没有包级单例可 arm：测试在自己的权威之上自建 center ——
-
-```go
-driver := resilience.NewDefaultDriver(nil)
-resClient, resServer := resilience.NewManager(driver), resilience.NewManager(driver)
-lb, fc, fs := loadbalance.NewManager(), fault.NewManager(nil), fault.NewManager(nil)
-cfg := governance.Config{}
-cfg.Client.Default.Timeout = 100 * time.Millisecond
-ctr, err := governance.NewCenter(resClient, resServer, lb, fc, fs, disc, source.NewPushSource(cfg))
-if err != nil { t.Fatal(err) }
-defer ctr.Close()
-// 经 resClient.PolicyFor(...) / resClient.ExecutorFor(...) 断言
-```
-
-⚠ `gs.RunTest` **不会**替你接这个 center：gs 为测试隔离克隆全局 bean 定义，测试应用装配的是
-bean 的*副本*，而你自建的 center 在它之外——两者永不相遇。治理包自己的测试改为
-直接驱动 `NewCenter`（`starter_test.go`）。应用测试里，要么注入你代码本来就取的
-权威 bean，要么用 `NewCenter` 自建 center 并对你传进去的权威断言。
-
-### 4.5 推送式自定义 source
-
-```go
-src := source.NewPushSource(governance.Config{})
-ctr := governance.NewCenter(resClient, resServer, lb, fc, fs, disc, src)  // 或把 src 导出为 bean
-// 每个上游事件：
-src.Push(ctx, cfg)
-```
-
-source 在构造期绑定、终身不变（bean 路径走的也是同一个构造参数）；一个 center 只有一个
-source；中心从不合并——整体替换；换 source 即重启。
-
----
-
-## 5. 排障表
-
-| 症状 | 可能原因 | 处置 |
-|------|----------|------|
-| 全配了却没治理 | 没有规则匹配调用的 label | 给该服务配一条匹配规则——没有总开关。 |
-| 改了规则文件 policy 不动 | 路径错；或目录监听漏掉的罕见 symlink 场景 | 核对启动时 arm 的路径；看默认日志 tag `_app_def` 有没有 `reload ... failed`。 |
-| 日志出现 `reload ... failed (keeping last good config)` | 文档被截断/清空（无 `spring.governance.*` key）或语法错 | 修文档；"关"是一份什么都不配、但仍带 `spring.governance.*` key 的文档，不是空文件。 |
-| 启动报错 `governance source: ... contains no spring.governance.* keys` | 首次加载到空文档 | 同上，发生在构造期——刻意设计。 |
-| 自定义 Source bean 被静默忽略 | 少了 `.As[source.Source[governance.Config]]()` | 补上 .As[T]()——没有它 bean 对接口注入不可见。 |
-| 按服务的规则把默认 retries 干掉了 | 命中规则整体**替换** default（无合并） | 在规则里重述所有想保留的旋钮。 |
-| fault `max-duration` 调大火没复燃 | 调长不会重启已过期的火 | 窗口从规则的首次生效算起、跨推送保留；改规则身份（如调整位置）或重启进程来重新武装。 |
-| RunTest 断言治理、看到 disabled 中心 | RunTest 克隆 bean；你自建/配置的 center 在克隆之外 | 注入你代码本来就取的权威 bean，或测试里用 `governance.NewCenter` 自建 center。 |
-| 某个 Rooter bean 在治理 arm 前启动 | Rooter 之间顺序未定义 | 把 center 作为构造依赖注入——gs 把依赖方排在它之后，看到的必然是已 live 的中心。 |
-
----
-
-## 6. 设计体检表
-
-| 指标 | 数值 |
-|------|------|
-| 配置 key（source） | 5（本 starter）+ 各自模块里的 nacos/etcd |
-| 必填 | 1（所选 source 的 `path`/`url`） |
-| 规则文档 key | 顶层 4 + 16 个 policy 旋钮 ×2（default/rules[n]）+ fault 7 + fault 规则 4 |
-| quickstart 前置外部依赖 | 0（file source）；http 需一个控制台 |
-| "注意/坑"条数（上文 ⚠） | 7 |
-
-设计嫌疑清单（审计台账；沿用上一版，无新修复项）：
-
-1. 传输完全由 source starter 负责：配错在它自己的接线处失败，而不是在框架固定的 key 上。
-   只有一处可查，但框架侧没有校验。
-2. resilience 规则（整体替换、空 service 不匹配）与 fault 规则（catch-all + 全局兜底）的
-   替换/合并不对称——必须死记。
-3. 少了 `.As[...]()` 的自定义 Source bean 对注入不可见，中心会以空文档武装，进程静默地无治理运行。
-5. example 的自灭冒烟脚本仍未以可跑的 `check.sh` 形式入库。
-6. 文档必须定义的概念（Center / Source / Snapshot vs Subscribe / 权威）——对初次
-   使用者是实打实的认知负担。
-7. ~~Rooter bean 可能在治理 arm 前初始化，且无顺序保证~~ —— 已修复：center 是所有
-   受治理 bean 的构造依赖，依赖方必然排在它之后接线。
-8. ~~故障注入切换需要重启~~ —— 已修复：每次 source 推送都 `injClient.Refresh` 原地热换
-   （`center.go`，`dispatch`）。
+`Report` 回答的是哪个版本在生效、最后收到的是哪个版本：
+
+- `Applied` 是正在生效的版本。值为空表示生效的是 source 的空文档。
+- `Seen` 是最后收到的版本。推送被拒绝以后，它和 `Applied` 就不一样了。
+- `State` 在应用成功后是 `ready`，在被拒绝后是 `failed`。
+- `Error` 是被拒绝的原因，只在 `State` 为 `failed` 时有值。
+- `At` 是最后一次尝试应用的时间。
+- `Document` 是正在生效的文档。推送被拒绝以后，它停在上一份好的文档上。
+
+根的中心实现了 `Reporter`。actuator 打开时，`starter-actuator` 收集所有的 `Reporter`，提供两个端点：
+
+- `GET /governance` 返回 `{"roots":[...]}`，报告按根名排序。查询参数 `doc=1` 或 `doc=true` 会带上每份报告的 `Document`。查询参数 `root=<name>` 只返回一个根。没有治理根的进程返回 `{"roots":[]}`。
+- `GET /refresh` 把各个根和动态配置项列在一起。
+
+## 9. 日志
+
+这个包的日志用的是应用默认的 tag。
+
+| 文案 | 级别 | 出现的时机 |
+| --- | --- | --- |
+| `<name>: config applied` | Info | 根应用了一份文档。 |
+| `<name>: config apply failed` | Error | 根拒绝了推送来的一份文档。 |
+| `file source: reload failed (keeping last good config)` | Error | 重新加载时文件读取或解析失败。 |
+| `file source: no consumer subscribed; ...` | Warn | `Run` 启动时还没有根订阅。 |
+| `file source: create watcher failed` | Error，由 `Run` 返回 | fsnotify 创建不了监听器。 |
+| `file source: watch <dir> failed` | Error，由 `Run` 返回 | 目录加不进监听器。 |
+| `file source: read <path> failed` | Error，由 `NewFileSource` 返回 | 文件读取失败。 |
+| `source <name>: parse failed` | Error，由 `Parse` 返回 | reader 解析不了字节。 |
+| `source <name>: bind failed` | Error，由 `Parse` 返回 | 文档绑定不成 `T`。 |

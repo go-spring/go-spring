@@ -36,14 +36,14 @@ spring.grpc.api.addr=:9494
 | Key | 默认值 | 说明 |
 | --- | --- | --- |
 | `spring.grpc.<name>.addr` | — (必填) | 监听地址；不配置就没有这个 server |
-| `spring.grpc.<name>.connection-timeout` | `0` | 连接超时（`0` 保持 gRPC 默认） |
-| `spring.grpc.<name>.max-recv-msg-size` | `0` | 入站消息大小上限，单位字节（`0` 保持 gRPC 默认） |
-| `spring.grpc.<name>.max-send-msg-size` | `0` | 出站消息大小上限，单位字节（`0` 保持 gRPC 默认） |
+| `spring.grpc.<name>.connection-timeout` | `0` | 连接超时（`0` 保持 gRPC 默认） 负值在绑定期报错。 |
+| `spring.grpc.<name>.max-recv-msg-size` | `0` | 入站消息大小上限，单位字节（`0` 保持 gRPC 默认） 负值在绑定期报错。 |
+| `spring.grpc.<name>.max-send-msg-size` | `0` | 出站消息大小上限，单位字节（`0` 保持 gRPC 默认） 负值在绑定期报错。 |
 | `spring.grpc.<name>.max-concurrent-streams` | `0` | 每连接最大并发流（`0` 保持 gRPC 默认） |
-| `spring.grpc.<name>.keepalive.time` | `0` | keepalive ping 间隔 |
-| `spring.grpc.<name>.keepalive.timeout` | `0` | keepalive ping 超时 |
-| `spring.grpc.<name>.keepalive.max-connection-idle` | `0` | 连接空闲多久后关闭 |
-| `spring.grpc.<name>.keepalive.max-connection-age` | `0` | 连接最大存活时间 |
+| `spring.grpc.<name>.keepalive.time` | `0` | keepalive ping 间隔 负值在绑定期报错。 |
+| `spring.grpc.<name>.keepalive.timeout` | `0` | keepalive ping 超时 负值在绑定期报错。 |
+| `spring.grpc.<name>.keepalive.max-connection-idle` | `0` | 连接空闲多久后关闭 负值在绑定期报错。 |
+| `spring.grpc.<name>.keepalive.max-connection-age` | `0` | 连接最大存活时间 负值在绑定期报错。 |
 | `spring.grpc.<name>.tls.enabled` | `false` | 是否以 TLS 提供服务 |
 | `spring.grpc.<name>.tls.cert-file` | | 服务端证书 |
 | `spring.grpc.<name>.tls.key-file` | | 服务端私钥 |

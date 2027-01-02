@@ -44,11 +44,10 @@ type Server interface {
 }
 
 // Instance is what a Hertz server serves with: the engine, which owns its
-// listener, and the address it listens on. TLS, when enabled, is already
-// inside the engine.
+// listener and its configured address (read through GetOptions().Addr). TLS,
+// when enabled, is already inside the engine.
 type Instance struct {
 	Hertz *server.Hertz
-	Addr  string
 }
 
 // NewInstance builds the standard [Instance]: a Hertz engine configured from
@@ -69,7 +68,7 @@ func NewInstance(config Config) (*Instance, error) {
 		}
 		opts = append(opts, server.WithTLS(tlsConfig))
 	}
-	return &Instance{Hertz: server.New(opts...), Addr: config.Addr}, nil
+	return &Instance{Hertz: server.New(opts...)}, nil
 }
 
 // ServerStarter adapts a Hertz [Instance] to the Go-Spring server lifecycle.
@@ -91,22 +90,22 @@ func NewServerStarter(name string, instance *Instance) *ServerStarter {
 func (s *ServerStarter) Run(ctx context.Context, sig gs.ReadySignal) error {
 	<-sig.TriggerAndWait()
 
+	addr := s.instance.Hertz.GetOptions().Addr
 	log.Info(ctx, serverTag, "hertz server starting",
-		log.String("name", s.name), log.String("addr", s.instance.Addr))
+		log.String("name", s.name), log.String("addr", addr))
 
 	if err := s.instance.Hertz.Run(); err != nil && !s.stopped.Load() {
 		log.Error(ctx, serverTag, err, "hertz server failed",
-			log.String("name", s.name), log.String("addr", s.instance.Addr))
+			log.String("name", s.name), log.String("addr", addr))
 		return errutil.Explain(err, "hertz: serve server %q", s.name)
 	}
-	log.Debug(ctx, serverTag, "hertz server stopped")
 	return nil
 }
 
 // Stop gracefully shuts down the Hertz engine.
 func (s *ServerStarter) Stop(ctx context.Context) error {
 	log.Info(ctx, serverTag, "hertz server shutting down",
-		log.String("name", s.name), log.String("addr", s.instance.Addr))
+		log.String("name", s.name), log.String("addr", s.instance.Hertz.GetOptions().Addr))
 	s.stopped.Store(true)
 	return s.instance.Hertz.Shutdown(ctx)
 }

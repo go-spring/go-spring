@@ -43,8 +43,7 @@ Go-Spring **尚未发布**。整个体系——`stdlib`、`log`、`spring`、`cl
 
 - **F-5 `cloud/scheduling` 缺 bean 缝**:`scheduling.Server.Run` 里无条件 `NewScheduler(s.Observer)`,私有无 `OnMissingBean`。已判分布式/编排调度排除(转 `starter-xxljob`)。**触发条件 = 第二个进程内后端落地**才加 `Scheduler autowire:"?"`——勿为单一实现预开抽象。
   - *注(2026-12-22):`starter-scheduler` 已并入 `cloud/scheduling/starter.go`(`scheduling.Server`)——单实现、无第三方依赖,不值得单独立 starter;`NewScheduler()` 仍无条件调用,条目仍成立。*
-- **`starter-grpc` 的扩展缝是包级 registry**:`RegisterBalancer` 等走包级注册 + RWMutex(init 期注册、wiring 期读),进程级共享、无法逐 server 组合(对照 redigo 折叠单 wrap / gin 的 bean 形)。experimental 阶段可接受,**转正前宜改 bean 缝**。
-  - *注(2026-10-06):原记录写的 `UseUnaryInterceptor` **在代码里不存在**(全仓零命中)。grpc 实际导出的是拦截器构造器(`AccessLogUnaryInterceptor` / `LoadTest...` / `Fault...` / `Recover...` / `Metrics...` / `Tracing...`,各有 Unary/Stream)加 `RegisterBalancer` 这一族。*
+- **`starter-grpc` 的包级扩展缝已不存在(2027-01-02 核实)**:`RegisterBalancer` 与拦截器构造器那一家子全仓已无导出,`client/balancer.go` 只剩一处上游 `balancer.Register` 的内部注册;server 侧扩展走 `Server` bean 缝,client 侧走治理驱动的发现/负载均衡链。
 
 - **F-6 出站并发隔离（client-side bulkhead）未实现**（2026-10-17）。`Policy` 没有
   `MaxConcurrent` / `BulkheadQueueDuration`，`defaultExecutor` 的 `serviceState` 也不再持有

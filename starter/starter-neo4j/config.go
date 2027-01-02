@@ -64,12 +64,14 @@ type Config struct {
 	// reused before it is retired, e.g., "1h".
 	MaxConnectionLifetime time.Duration `value:"${max-connection-lifetime:=1h}"`
 
-	// TLS configures the certificate trust used for the encrypted URI schemes
-	// ("bolt+s", "bolt+ssc", "neo4j+s", "neo4j+ssc"). Encryption itself is
-	// selected by the URI scheme — tls.enabled does NOT control it here, it is
-	// a placeholder for config-shape parity; these fields only customize the
-	// trust store, peer name and client certificate. They are ignored for the
-	// plaintext "bolt"/"neo4j" schemes.
+	// TLS configures certificate trust for the encrypted URI schemes ("bolt+s",
+	// "bolt+ssc", "neo4j+s", "neo4j+ssc"). Encryption and peer verification are
+	// selected by the URI scheme and the dialed host: tls.enabled is a
+	// placeholder, and tls.server-name / tls.insecure-skip-verify are rejected
+	// by [Config.Validate] because the driver rewrites both per connection
+	// ("+ssc" is the only way to skip verification). Only ca-file and
+	// cert-file/key-file take effect, customizing the trust store and the client
+	// certificate; they are ignored for the plaintext "bolt"/"neo4j" schemes.
 	TLS security.TLSConfig `value:"${tls}"`
 
 	// ServiceName resolves the routing driver's seed address through a registered
@@ -119,6 +121,14 @@ type Config struct {
 	// rotation.
 	Health bool `value:"${health:=true}"`
 
+	// RetryWrites lifts the no-retry guard on auto-commit statements. Off by
+	// default: an auto-commit statement may write, and a governance retry
+	// re-runs it as a new query, so a write whose reply was lost could execute
+	// twice. Managed and explicit transactions are never retried regardless.
+	// Turn it on only for statements made idempotent by the caller, and own
+	// that guarantee.
+	RetryWrites bool `value:"${retry-writes:=false}"`
+
 	// The embedded [resilience.TimeoutRetry] is this instance's STATIC
 	// timeout/retry baseline, seeded into the governance channel at
 	// construction: the policy a call runs under when the pushed document
@@ -131,7 +141,8 @@ type Config struct {
 	resilience.TimeoutRetry
 }
 
-// Validate enforces the scheme × service-name contract at bind time. Discovery
+// Validate parses the URI and enforces the scheme × service-name contract at
+// bind time. Discovery
 // keeps following the naming service only through the routing driver's
 // AddressResolver, so a service name is meaningful only with a routing URI
 // scheme ("neo4j", "neo4j+s", "neo4j+ssc"). A direct scheme ("bolt", "bolt+s",
@@ -141,14 +152,30 @@ type Config struct {
 // degraded.
 //
 // A direct address stays valid — a VIP, a sidecar, or a single instance just
-// carries its address in the URI and leaves service-name unset.
+// carries its address in the URI and leaves service-name unset. The URI is
+// parsed at bind time either way, so a malformed one fails here instead of at
+// construction.
+//
+// It also rejects tls.server-name and tls.insecure-skip-verify: the driver
+// rewrites both from the dialed host and the URI scheme on every connection, so
+// these shared-block keys cannot take effect here; failing at bind time beats
+// accepting a config that is silently ignored ("+ssc" is the way to skip
+// verification).
 func (c Config) Validate() error {
-	if c.ServiceName == "" {
-		return nil
+	if c.TLS.ServerName != "" {
+		return errutil.Explain(nil,
+			"neo4j: tls.server-name does not apply: the driver uses the dialed host as the server name; drop tls.server-name")
+	}
+	if c.TLS.InsecureSkipVerify {
+		return errutil.Explain(nil,
+			"neo4j: tls.insecure-skip-verify does not apply: skip verification with a +ssc URI scheme instead")
 	}
 	u, err := url.Parse(c.URI)
 	if err != nil {
 		return errutil.Explain(netutil.RedactURLInError(err, c.URI), "neo4j: parse uri %q", netutil.RedactURL(c.URI))
+	}
+	if c.ServiceName == "" {
+		return nil
 	}
 	switch u.Scheme {
 	case "neo4j", "neo4j+s", "neo4j+ssc":

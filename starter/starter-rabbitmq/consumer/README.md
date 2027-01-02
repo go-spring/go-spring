@@ -40,8 +40,9 @@ competing consumers arise from several instances consuming the same queue.
 
 Provide one `messaging.Handler` bean; every consumer instance injects it by
 type and calls it with the queue the message came from. The consumer owns the
-channels and delivery loops, declares+consumes before signaling readiness and
-closes them on shutdown.
+channels and delivery loops: it declares+consumes the queues, signals
+readiness, starts the delivery loops only after readiness and closes
+everything on shutdown.
 
 ```go
 type Handler struct{}
@@ -72,4 +73,5 @@ requeues to the front of the queue.
   handler.
 * **Health**: each instance registers a readiness/startup indicator (probe =
   `(*Consumer).Ping`) unless `health=false`.
-* **Raw escape hatch**: `(*Consumer).Conn` is the original `*amqp.Connection`.
+* **Reconnect recovery**: if the connection or a delivery stream closes unexpectedly, `Run` logs it and recovers — it redials through the Driver when the connection is dead (fixed 1s retry interval until it succeeds or the consumer stops), then redeclares and resubscribes every queue and restarts the delivery loops; the health probe reports DOWN until recovery completes.
+* **Raw escape hatch**: `(*Consumer).Conn()` returns the current raw `*amqp.Connection`; a reconnect swaps it for a fresh connection, so do not hold the old pointer across a drop.

@@ -82,8 +82,13 @@ func (c Config) tlsServerOption() (grpc.ServerOption, error) {
 	return grpc.Creds(credentials.NewTLS(tlsCfg)), nil
 }
 
-// checkAddr validates Addr as host:port with a port in 1..65535, so a bad
-// address fails at construction like the rest starter's does. ListenOn takes
+// Validate checks Addr at bind time through checkAddr, so a malformed address
+// fails before the Server bean is constructed.
+func (c Config) Validate() error {
+	return c.checkAddr()
+}
+
+// checkAddr validates Addr as host:port with a port in 1..65535. ListenOn takes
 // the whole string, so an empty host (all interfaces) is left as is.
 func (c Config) checkAddr() error {
 	_, port, err := net.SplitHostPort(c.Addr)

@@ -5,9 +5,9 @@
 (`examples/basic/check.sh`,零外部依赖——它自己拉起两个 fake actuator)。actuator 端点语义
 属于 starter-actuator——这里只讲 dashboard server 接线。
 
-**激活条件**:blank import;bean 条件同时检查 `spring.admin-ui.enabled`(默认 `true`,
-用于显式关闭)和 `spring.admin-ui.addr`(无默认,配置即激活),与 `starter-actuator`
-契约一致。不配 `addr` 就没有 admin-ui server bean。
+**激活条件**:blank import;bean 条件只检查 `spring.admin-ui.addr`(无默认,配置即激活),
+与 `starter-actuator` 契约一致。不配 `addr` 就没有 admin-ui server bean;删掉 addr 即
+关闭,没有 `enabled` 开关。
 
 **鉴权**:
 - **入口鉴权(访问看板)**:`spring.admin-ui.token`(Bearer)或
@@ -61,9 +61,16 @@ func main() { gs.Run() }
 **conf/app.properties**——完整注释配置面(取自 examples/basic/):
 
 ```properties
-# 监听地址——配置即激活(spring.admin-ui.enabled 默认 true,可设为 false 关闭)。
+# 监听地址——配置即激活;删掉 addr 即关闭(没有 enabled 开关)。
 # 与主 HTTP server(:9090)、actuator(:9370)、pprof(:9981)互不冲突,四者可共存。
 spring.admin-ui.addr=:9280
+
+# 可选:共享 tls 块,同时作用于看板监听和轮询两侧。开启后看板走 HTTPS
+# (cert-file/key-file 必填);轮询用 ca-file 校验 https 实例。
+# spring.admin-ui.tls.enabled=false
+# spring.admin-ui.tls.cert-file=
+# spring.admin-ui.tls.key-file=
+# spring.admin-ui.tls.ca-file=
 
 # 可选的看板入口鉴权(cloud/security.Guard):Bearer token,或 HTTP Basic
 # (username + password)。全不配且 addr 非 loopback 时启动打告警。示例用的是 token。
@@ -75,7 +82,7 @@ spring.admin-ui.token=example-token
 # spring.admin-ui.poll-password=pw
 
 # UI 轮询的 actuator base URL(下标形式;逗号分隔也可)。
-# /health、/readiness、/startup、/info、/components 由 UI 自行拼接。
+# /healthz、/readyz、/startupz、/info、/components 由 UI 自行拼接。
 spring.admin-ui.instances[0]=http://127.0.0.1:19371
 spring.admin-ui.instances[1]=http://127.0.0.1:19372
 
@@ -109,15 +116,14 @@ import starter-admin-ui
   └─ init():
        - starter.Component("admin-ui", Kind("admin-ui"), Claims("${spring.admin-ui}", ""), Config[Config]())
        - gs.Provide(NewServer, gs.TagArg("${spring.admin-ui}")).Name("admin-ui")
-           .Condition(And(OnProperty("spring.admin-ui.enabled")=true|missing,
-                          OnProperty("spring.admin-ui.addr")))
+           .Condition(OnProperty("spring.admin-ui.addr"))
            .As[gs.Server]()
 
 gs.Run()
   ├─ 配置绑定与 Validate():${spring.admin-ui} → Config(expr 与 Validate() 启动期快速失败)
-  ├─ NewServer(cfg):构建共享 http.Client(MaxIdleConnsPerHost=5 复用长连接)
+  ├─ NewServer(cfg):构建共享 http.Client(克隆 http.DefaultTransport 保留代理,MaxIdleConnsPerHost=5 复用长连接;tls.enabled 时带客户端 TLS)
   ├─ Server.Run(ctx, sig):
-  │    1. net.Listen(addr)            — 端口冲突在就绪屏障前快速失败
+  │    1. net.Listen(addr)            — 端口冲突在就绪屏障前快速失败;tls.enabled 时包 tls.NewListener
   │    2. pollCtx, cancel := WithCancel(ctx)
   │    3. newHandler(ctx):GET /{$} 与 GET /api/status,外包 security.Guard;
   │       非 loopback 无凭证时打 WARN
@@ -134,9 +140,9 @@ gs.Run()
 1. Ticker 每 `interval` 触发(绑定期 `expr` 保证 `> 0`)。
 2. `refresh` **并行轮询全部实例**。
 3. 每实例 `pollOne` **并行发起五个独立 GET**:
-   - `/health`(探针:接受 `200`/`503`;失败置 `Health=DOWN` + `Error`)
-   - `/readiness`(探针:接受 `200`/`503`;抽取按名排序的 `components`;支持 `UP`/`DEGRADED`/`DOWN`/`OUT_OF_SERVICE`)
-   - `/startup`(探针:接受 `200`/`503`)
+   - `/healthz`(探针:接受 `200`/`503`;失败置 `Health=DOWN` + `Error`)
+   - `/readyz`(探针:接受 `200`/`503`;抽取按名排序的 `components`;支持 `UP`/`DEGRADED`/`DOWN`/`OUT_OF_SERVICE`)
+   - `/startupz`(探针:接受 `200`/`503`)
    - `/info`(2xx,尽力而为;解析 `go`、`module.path`/`version` 以及 `vcs["vcs.revision"]`/`vcs["vcs.time"]`)
    - `/components`(2xx,尽力而为;解析声明的 `starter.Component` 目录并按名排序)
    单次响应体上限 1 MiB。探针端点若返回 `401`/`404` 等非 `200`/`503` 状态码,会直接报错
@@ -157,8 +163,8 @@ gs.Run()
 
 | Key | 类型 | 默认 | 行为/联动 | 配错的后果 |
 |-----|------|------|----------|-----------|
-| `enabled` | bool | `true` | 总开关;设为 `false` 时即使配置了 `addr` 也不装配 server。 | — |
 | `addr` | string | 无(必填) | **激活 key**(`$ != ''`),与主(:9090)、actuator(:9370)、pprof(:9981)错开。 | 不设 → 无 server bean。端口冲突 listen 期快速失败;非 loopback 无凭证打 WARN。 |
+| `tls.*` | 共享块 | `enabled=false` | 两侧共用:`enabled=true` 时看板监听 HTTPS(`cert-file`/`key-file` 必填);轮询 https 实例用 `ca-file`/`server-name`/`insecure-skip-verify`(配置的 cert/key 也作为客户端证书出示)。 | `enabled=true` 缺证书/文件不可读 → 启动失败(`admin-ui: tls`)。 |
 | `token` | string | `""` | 入口 `Authorization: Bearer <token>`,优先于 `username`/`password`。 | 非 loopback 不设 → 打 WARN;看板可匿名读取。 |
 | `username` / `password` | string | `""` | 入口 HTTP Basic 鉴权(失败返回 `WWW-Authenticate` 挑战)。 | 只设其一 → 启动校验失败(`Config.Validate`)。 |
 | `poll-token` | string | `""` | 轮询目标时携带的 `Authorization: Bearer <poll-token>`,优先于 `poll-username`/`poll-password`。 | 不匹配 → 目标返回 `HTTP 401`,行内直接显示错误。 |
@@ -211,6 +217,6 @@ curl -s -H "Authorization: Bearer example-token" http://127.0.0.1:9280/api/statu
 | 启动报错 `interval` / `timeout` | 值 `<= 0` 被 `expr:"int($) > 0"` 拒绝 | 改为正时长(如 `10s` / `3s`)。 |
 | 行显示 DOWN 且 `HTTP 401` | 目标 actuator 开启了鉴权 | 配置 `spring.admin-ui.poll-token` 或 `poll-username`/`poll-password`。 |
 | 全部行 DOWN 且 `connection refused` | 端口写错——actuator 在 `:9370`,不在应用端口 | 把 `instances` 指向 actuator 管理端口。 |
-| 启动失败:`failed to listen` | 端口冲突 | 换 `addr`,或设 `spring.admin-ui.enabled=false`。 |
-| Components 列显示 "—" | 目标 `/readiness` 没有 `components` map | 未注册 health indicator 时的预期行为。 |
+| 启动失败:`failed to listen` | 端口冲突 | 换 `addr`,或删掉 `addr` 关闭 admin-ui。 |
+| Components 列显示 "—" | 目标 `/readyz` 没有 `components` map | 未注册 health indicator 时的预期行为。 |
 | Declared components 列收起 | 使用原生 `<details>` 折叠以保持行高紧凑 | 点击 `<N> components` 即可展开查看。 |

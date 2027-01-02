@@ -122,11 +122,15 @@ spring.cassandra.main.proxy=true
 必须恰好一个——一条 `hosts`，或 `service-name` 解析出的唯一端点（多代理实例请
 收敛到一个 VIP/域名）。地址来自哪种来源是正交的，模式由用户显式声明，不做推断。
 
-注意：经普通 L4 代理时，节点由代理转发选择，token-aware 选中的节点数据本地性
-会丢失，正确性不受影响。
+默认的 `DefaultDriver` 把 `HostSelectionPolicy` 设为
+`TokenAwareHostPolicy(RoundRobinHostPolicy())`：带路由信息（分区键/token）的语句直发
+持有该数据的副本，没有路由信息的语句与失败回退走 RoundRobin；自定义 `Driver` 可以替换
+`HostSelectionPolicy`（见下文「自定义 driver」）。经普通 L4 代理时，节点由代理转发
+选择，即使客户端按 token-aware 选中了节点，该节点的数据本地性也会丢失，正确性不受
+影响。
 
 **自定义 driver** — 把自己的 `Driver` 作为具名容器 bean 提供，并让条目指向它，替换
-session 装配（例如锁定 HostSelectionPolicy 或 Scylla 分片感知驱动）。starter 始终注册
+session 装配（例如设置自己的 `HostSelectionPolicy`，如换用 Scylla 分片感知驱动）。starter 始终注册
 内置 `DefaultDriver`；`${driver}` 留空表示容器中唯一的 `Driver` bean，因此自己的 bean
 与之并存后留空即启动歧义报错。给 bean 起名，并在每个要经它构建的条目上设置
 `spring.cassandra.<name>.driver`：

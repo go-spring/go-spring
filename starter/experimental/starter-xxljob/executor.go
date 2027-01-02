@@ -258,7 +258,7 @@ func (e *Executor) handleRun(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithCancel(e.baseCtx)
 	entry := e.trackRunning(p.JobID, cancel)
 
-	go func() {
+	goutil.Go(ctx, func(ctx context.Context) {
 		defer func() {
 			e.untrackRunning(p.JobID, entry)
 			cancel()
@@ -278,7 +278,7 @@ func (e *Executor) handleRun(w http.ResponseWriter, r *http.Request) {
 		if err := e.callback(cbCtx, p.LogID, p.LogDateTime, res); err != nil {
 			log.Error(cbCtx, log.TagAppDef, err, "xxl-job callback failed")
 		}
-	}()
+	}, goutil.InheritCancel)
 	writeTriggerResponse(w, 200, "")
 }
 

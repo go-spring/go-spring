@@ -30,10 +30,6 @@ import (
 // The etcd, consul and redis lock starters also expose a starter-level `ttl`
 // default; k8s does not, and per-call options are the portable surface.
 type Config struct {
-	// Backend names this instance's implementation; only backend=k8s entries
-	// are claimed by this starter.
-	Backend string `value:"${backend}" expr:"$ == 'k8s'"`
-
 	// Namespace is the Kubernetes namespace the Lease objects live in. The
 	// application's ServiceAccount needs get/create/update RBAC on
 	// coordination.k8s.io/leases in this namespace.

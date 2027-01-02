@@ -48,15 +48,17 @@ type greeting struct {
 func (greeting) TableName() string { return "obs_greeting" }
 
 func main() {
-	gs.Provide(&Service{}).As[gs.Rooter]()
+	gs.Provide(&Service{})
 
 	smoke.Run(runTest)
 }
 
 func runTest(ctx context.Context, ts *struct {
-	Service *Service `autowire:""`
+	Service      *Service `autowire:""`
+	ActuatorAddr string   `value:"${spring.actuator.addr}"`
 }) {
 	s := ts.Service
+	metricsURL := "http://" + ts.ActuatorAddr + "/metrics"
 
 	if err := s.DB.WithContext(ctx).Migrator().DropTable(&greeting{}); err != nil {
 		smoke.Fail("DROP failed: %v", err)
@@ -68,10 +70,10 @@ func runTest(ctx context.Context, ts *struct {
 		smoke.Fail("CREATE failed: %v", err)
 	}
 
-	if err := telemetry.Verify("http://127.0.0.1:9370/metrics", "go_goroutine_count", "gorm-mysql-observability-example"); err != nil {
+	if err := telemetry.Verify(metricsURL, "go_goroutine_count", "gorm-mysql-observability-example"); err != nil {
 		smoke.Fail("%v", err)
 	}
-	body := smoke.Get("http://127.0.0.1:9370/metrics").Body
+	body := smoke.Get(metricsURL).Body
 	if !metrics.Has(body, "db_client_operation_duration_seconds_count", map[string]string{"db_operation": "create", "db_system": "mysql"}) {
 		smoke.Fail("metrics carry no db_client_operation_duration series for db_system=mysql / db_operation=create")
 	}

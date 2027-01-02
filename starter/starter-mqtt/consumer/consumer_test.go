@@ -20,18 +20,35 @@ import (
 	"context"
 	"testing"
 
+	"go-spring.org/cloud/governance/capability/ratelimit"
 	"go-spring.org/cloud/governance/dataplane/inbound"
+	"go-spring.org/cloud/governance/dataplane/inbound/admission"
+	serverfault "go-spring.org/cloud/governance/dataplane/inbound/fault"
+	"go-spring.org/cloud/traffic"
+	"go-spring.org/starter-mqtt/common"
 	"go-spring.org/stdlib/testing/assert"
 )
 
-// With no observer attached (a standalone, non-container consumer) the consume
-// seam runs the handler inline, unobserved. The publish seam is not exercised
-// here because it needs a live connection manager.
-func TestGuardedConsumeRunsInlineWithoutObserver(t *testing.T) {
-	c := &Consumer{}
+// TestInboundMiddlewareRunsHandler pins that a delivery runs through the
+// consumer's inbound handle and reaches the handler.
+func TestInboundMiddlewareRunsHandler(t *testing.T) {
+	factories, err := ratelimit.NewFactory([]ratelimit.Provider{ratelimit.NewLocalProvider()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, err := admission.NewManager(factories)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = m.Close() }()
+	inb, err := inbound.Over(common.System, "mqtt:svc", m, nil, serverfault.NewManager())
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := &Consumer{inb: inb, prop: traffic.NewDefaultPropagator(traffic.DefaultBinding())}
 
 	ran := false
-	err := inbound.Chain(func(context.Context) error {
+	err = inbound.Chain(func(context.Context) error {
 		ran = true
 		return nil
 	}, c.inboundMiddleware("sensors/temp"))(context.Background())
@@ -47,16 +64,9 @@ func TestGuardedConsumeRunsInlineWithoutObserver(t *testing.T) {
 // plain subscription. The registry is keyed by the delivered topic, so only the
 // SUBSCRIBE string carries the prefix.
 func TestSharedSubscriptionTopic(t *testing.T) {
-	shared, err := sharedTopicOf("sensors/temp", "workers")
-	assert.Error(t, err).Nil()
+	shared := sharedTopicOf("sensors/temp", "workers")
 	assert.String(t, shared).Equal("$share/workers/sensors/temp")
 
-	plain, err := sharedTopicOf("sensors/temp", "")
-	assert.Error(t, err).Nil()
+	plain := sharedTopicOf("sensors/temp", "")
 	assert.String(t, plain).Equal("sensors/temp")
-
-	// '/' separates the shared-subscription prefix, so it cannot be part of the
-	// group name.
-	_, err = sharedTopicOf("sensors/temp", "a/b")
-	assert.Error(t, err).NotNil()
 }

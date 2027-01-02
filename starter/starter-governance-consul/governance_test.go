@@ -98,7 +98,7 @@ func newGovTestSource(t *testing.T, val string) (*ConsulSource[loadbalance.Setti
 
 func TestConsulSource_PushChain(t *testing.T) {
 	src, fake := newGovTestSource(t, govRulesV1)
-	if err := src.Init(); err != nil {
+	if err := src.Run(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 	defer func() { _ = src.Close() }()

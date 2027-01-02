@@ -170,3 +170,12 @@ dev agent,启动 [examples/basic/](examples/basic/main.go)(注册、经派生的
 （loadbalance 池）在下一个发现快照（一个 Watch 推送周期）生效。权重 0 即摘流
 （不接流量但保持注册），是下线前零损失轮转的标准一步。运维也可以直接改注册中心
 里的权重值，效果等同。
+### 日志 tag
+
+本模块的运行期日志使用 tag `_app_discovery_consul`（consul 注册中心）。如需与主日志分开单独调整，可为该 tag 绑定独立的 logger：
+
+```properties
+logger.discovery_consul.type=Logger
+logger.discovery_consul.level=WARN
+logger.discovery_consul.tag=_app_discovery_consul
+```

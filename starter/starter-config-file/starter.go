@@ -60,6 +60,6 @@ func init() {
 	fileCtrl := newFileWatchCtrl()
 	conf.RegisterProvider("configtree", treeCtrl)
 	conf.RegisterProvider("file-watch", fileCtrl)
-	gs.Provide(func() refresh.Reporter { return fileCtrl }).Name("configFileWatchRefreshReporter")
-	gs.Provide(func() refresh.Reporter { return treeCtrl }).Name("configTreeRefreshReporter")
+	gs.Provide(func() refresh.Reporter { return fileCtrl }).Name("config.file.watch.refresh-reporter")
+	gs.Provide(func() refresh.Reporter { return treeCtrl }).Name("config.file.tree.refresh-reporter")
 }

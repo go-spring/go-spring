@@ -3,9 +3,9 @@
 Shows outbound governance rules read from `conf/*.properties` through
 `source.FileSource` beans and hot-reloaded into the running gRPC client. The
 rules target the connection's real service label, `grpc:echo` (the label
-`StarterGRPCClient.GovernLabel("echo")` registers): the example installs a
-unary interceptor backed by `runtime.ExecutorFor("grpc", label, ...)`, so every
-RPC runs through the same outbound executor as the other client starters.
+`StarterGRPCClient.GovernLabel("echo")` registers): the starter's default unary
+interceptor hands every RPC to the entry's governance executor (assembled at
+construction via `runtime.ExecutorFor`), the same as the other client starters.
 
 - `conf/timeoutretry.properties` — timeout/retry: a tight timeout makes a slow
   RPC fail with `chain.ErrCallTimeout` (or the underlying

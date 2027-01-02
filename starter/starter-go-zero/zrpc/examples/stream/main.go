@@ -31,6 +31,7 @@ import (
 	"go-spring.org/cloud/smoke"
 	"go-spring.org/spring/gs"
 	StarterGoZeroZRPC "go-spring.org/starter-go-zero/zrpc"
+	"go-spring.org/stdlib/errutil"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/protobuf/types/known/wrapperspb"
@@ -166,7 +167,7 @@ func trySum(ctx context.Context, conn *grpc.ClientConn, n int32) (int32, error) 
 	}
 	// The server answered once and returned; the next receive is the clean end.
 	if err := stream.RecvMsg(new(wrapperspb.Int32Value)); err != io.EOF {
-		return 0, fmt.Errorf("second receive returned %v, want io.EOF", err)
+		return 0, errutil.Explain(nil, "second receive returned %v, want io.EOF", err)
 	}
 	return total.GetValue(), nil
 }

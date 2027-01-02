@@ -29,3 +29,7 @@ spec:
         - name: example
           image: REPLACE_ME/config-k8s-example:latest
           imagePullPolicy: IfNotPresent
+          env:
+            # Empty: use the ServiceAccount instead of the example's mock cluster.
+            - name: K8S_KUBECONFIG
+              value: ""

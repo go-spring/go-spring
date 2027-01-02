@@ -79,7 +79,7 @@ func TestRouteOAuth2(t *testing.T) {
 	t.Cleanup(func() { _ = r.Close() })
 
 	req, _ := http.NewRequest(http.MethodGet, "http://orders.local/x", nil)
-	resp, err := r.rt.RoundTrip(req)
+	resp, err := r.transport.RoundTrip(req)
 	if err != nil {
 		t.Fatalf("round trip: %v", err)
 	}
@@ -94,7 +94,7 @@ func TestRouteOAuth2(t *testing.T) {
 	t.Cleanup(func() { _ = plain.Close() })
 	seen = "unset"
 	req, _ = http.NewRequest(http.MethodGet, "http://plain.local/x", nil)
-	resp, err = plain.rt.RoundTrip(req)
+	resp, err = plain.transport.RoundTrip(req)
 	assert.Error(t, err).Nil()
 	_ = resp.Body.Close()
 	assert.String(t, seen).Equal("")

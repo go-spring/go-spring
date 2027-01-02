@@ -35,21 +35,26 @@ import (
 
 func init() {
 	// One bean, one instance: the bean carries the entry's name (spring.thrift.api).
-	gs.Provide(func() StarterThriftServer.Server { return apiServer{} }).Name("api")
+	gs.Provide(func() *apiServer { return &apiServer{} }).Name("api").As[StarterThriftServer.Server]()
 }
 
 // apiServer binds this example's services on a server built by NewInstance.
-type apiServer struct{}
+// middleware is the application's logging decorator it installed, whose call
+// count the self-test reads.
+type apiServer struct {
+	middleware *loggingProcessor
+}
 
-func (apiServer) Build(ctx context.Context, name string, config StarterThriftServer.Config,
+func (s *apiServer) Build(ctx context.Context, name string, config StarterThriftServer.Config,
 	_ *inbound.Runtime) (*StarterThriftServer.Instance, error) {
-	s, err := StarterThriftServer.NewInstance(config)
+	instance, err := StarterThriftServer.NewInstance(config)
 	if err != nil {
 		return nil, err
 	}
 	// The application's logging decorator around the generated processor.
-	s.Processor = newLoggingProcessor(proto.NewEchoServiceProcessor(&Controller{}))
-	return s, nil
+	s.middleware = newLoggingProcessor(proto.NewEchoServiceProcessor(&Controller{}))
+	instance.Processor = s.middleware
+	return instance, nil
 }
 
 // Controller is the EchoService handler. Echo returns the request message
@@ -60,12 +65,6 @@ type Controller struct{}
 func (c *Controller) Echo(ctx context.Context, req *proto.EchoRequest) (*proto.EchoResponse, error) {
 	return &proto.EchoResponse{Message: req.Message}, nil
 }
-
-// middlewareCallCount records how many times loggingProcessor observed a
-// Thrift RPC. Because the example runs the server and the test client in
-// one process, the client can read this counter to prove the decorator
-// was actually invoked per call.
-var middlewareCallCount int64
 
 // loggingProcessor is the application's own thrift.TProcessor decorator: it
 // counts and logs each RPC's method name, then dispatches to the wrapped
@@ -81,6 +80,10 @@ var middlewareCallCount int64
 // thrift.TProcessor and remains a drop-in decorator.
 type loggingProcessor struct {
 	inner thrift.TProcessor
+	// calls records how many RPCs the decorator observed. Because the example
+	// runs the server and the test client in one process, the client can read
+	// the count to prove the decorator was invoked per call.
+	calls atomic.Int64
 }
 
 func newLoggingProcessor(inner thrift.TProcessor) *loggingProcessor {
@@ -94,7 +97,7 @@ func (p *loggingProcessor) Process(ctx context.Context, iprot, oprot thrift.TPro
 		return false, thrift.WrapTException(err)
 	}
 
-	n := atomic.AddInt64(&middlewareCallCount, 1)
+	n := p.calls.Add(1)
 	fmt.Printf("thrift middleware: method=%s seq_id=%d n=%d\n", name, seqId, n)
 
 	if processor, ok := p.inner.ProcessorMap()[name]; ok {
@@ -138,7 +141,8 @@ func main() {
 // The parameter is what the self-test is given: the address the
 // spring.thrift.api entry listens on.
 func runTest(ctx context.Context, ts *struct {
-	Addr string `value:"${spring.thrift.api.addr}"`
+	Addr string     `value:"${spring.thrift.api.addr}"`
+	API  *apiServer `autowire:"api"`
 }) {
 
 	socket := thrift.NewTSocketConf(ts.Addr, nil)
@@ -170,7 +174,7 @@ func runTest(ctx context.Context, ts *struct {
 	}
 
 	// The application's decorator ran once per RPC, not once at startup.
-	if got := atomic.LoadInt64(&middlewareCallCount); got != 2 {
+	if got := ts.API.middleware.calls.Load(); got != 2 {
 		smoke.Fail("loggingProcessor fired %d time(s), want 2", got)
 	}
 }

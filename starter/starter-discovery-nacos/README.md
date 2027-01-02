@@ -91,8 +91,9 @@ spring.registration.metadata.version=v1
 ```
 
 That is all: on startup the instance is registered as an **ephemeral** Nacos
-instance in every configured entry and kept alive by the SDK's own heartbeat;
-on shutdown it is deregistered everywhere.
+instance in every configured entry; the SDK keeps it registered over its gRPC
+connection and Nacos drops it when the connection goes away; on shutdown it is
+deregistered everywhere.
 
 ## Discovery
 
@@ -155,9 +156,9 @@ not a config migration):
   misconfigured or unreachable Nacos fails startup once per entry.
 - The `discoveryServer` from the cloud/governance/controlplane/registration core collects every backend's
   registry, waits for readiness, then `Register`s the instance as
-  **ephemeral** into each center. The Nacos SDK keeps it alive with its own
-  background heartbeat, and Nacos drops it automatically if the process dies
-  without deregistering.
+  **ephemeral** into each center. The instance stays alive through the SDK's
+  gRPC connection; if the process dies without deregistering, Nacos drops it
+  when the connection goes away.
 - On shutdown `PreStop` deregisters from every center before the pre-stop
   delay, so discovery removes the instance while in-flight requests keep being
   served. `Stop` deregisters again as an idempotent fallback.

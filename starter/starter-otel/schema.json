@@ -44,7 +44,7 @@
               "type": "boolean"
             },
             "min-read-mem-stats-interval": {
-              "default": "15s",
+              "default": "0",
               "description": "MinReadMemStatsInterval caps how often runtime.ReadMemStats is called, which is stop-the-world; zero keeps the instrumentation's own default.",
               "type": "string"
             }
@@ -86,6 +86,7 @@
         "sampler-ratio": {
           "default": 1,
           "description": "must be \u003e 0; non-positive is rejected at startup (use exporter=none/enable=false to disable tracing)",
+          "exclusiveMinimum": 0,
           "type": "number"
         }
       },

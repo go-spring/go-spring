@@ -30,7 +30,9 @@ import (
 
 	"go-spring.org/cloud/experimental/loadtest"
 	"go-spring.org/cloud/smoke"
+	"go-spring.org/log"
 	_ "go-spring.org/starter-http/client"
+	"go-spring.org/stdlib/goutil"
 	"go-spring.org/stdlib/httpclt"
 )
 
@@ -47,7 +49,7 @@ func main() {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/ping", func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write([]byte("pong")) })
 	srv := &http.Server{Addr: backendAddr, Handler: mux}
-	go func() { _ = srv.ListenAndServe() }()
+	goutil.Go(log.RootFields(), func(ctx context.Context) { _ = srv.ListenAndServe() }, goutil.InheritCancel)
 	smoke.Run(runLoad)
 }
 

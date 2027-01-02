@@ -18,7 +18,6 @@ package main
 
 import (
 	"context"
-	"fmt"
 	"time"
 
 	amqp "github.com/rabbitmq/amqp091-go"
@@ -35,15 +34,14 @@ const (
 	inboundQueue = "hello-inbound"
 )
 
-// received carries messages the managed consumer delivers to recvHandler.
-var received = make(chan string, 4)
+type recvHandler struct {
+	received chan<- string
+}
 
-type recvHandler struct{}
-
-func (recvHandler) Handle(_ context.Context, topic string, m *messaging.Message) error {
+func (h *recvHandler) Handle(_ context.Context, topic string, m *messaging.Message) error {
 	if topic == inboundQueue {
 		select {
-		case received <- string(m.Payload):
+		case h.received <- string(m.Payload):
 		default:
 		}
 	}
@@ -54,16 +52,18 @@ type Service struct {
 	Pub *StarterRabbitMQProducer.Publisher `autowire:"a"`
 }
 
-func init() {
-	gs.Provide(&recvHandler{}).As[messaging.Handler]()
-}
-
 func main() {
 	// Here `s` is not referenced by any other object,
 	// so we need to register it as a root object.
-	gs.Provide(&Service{}).As[gs.Rooter]()
+	received := make(chan string, 4)
+	gs.Provide(&recvHandler{received: received}).As[messaging.Handler]()
+	gs.Provide(&Service{})
 
-	smoke.Run(runTest)
+	smoke.Run(func(ctx context.Context, ts *struct {
+		Service *Service `autowire:""`
+	}) {
+		runTest(ctx, ts, received)
+	})
 }
 
 // publish declares the queue and sends a message onto it on the RAW connection.
@@ -71,7 +71,7 @@ func main() {
 // stays on the raw escape hatch: no messaging declaration, governance or
 // observability applies here. Use the messaging Publisher bean for the governed path.
 func (s *Service) publish(ctx context.Context, body string) error {
-	ch, err := s.Pub.Conn.Channel()
+	ch, err := s.Pub.Conn().Channel()
 	if err != nil {
 		return err
 	}
@@ -88,7 +88,7 @@ func (s *Service) publish(ctx context.Context, body string) error {
 // consume declares the queue and pulls a single message from it. A raw ch.Get
 // pull is not part of the instrumented driver path, so it runs unobserved here.
 func (s *Service) consume() (string, error) {
-	ch, err := s.Pub.Conn.Channel()
+	ch, err := s.Pub.Conn().Channel()
 	if err != nil {
 		return "", err
 	}
@@ -116,7 +116,7 @@ func getWithTimeout(ch *amqp.Channel, queue string, autoAck bool, timeout time.D
 			return err
 		}
 		if !ok {
-			return fmt.Errorf("no message on queue %q", queue)
+			return errutil.Explain(nil, "no message on queue %q", queue)
 		}
 		msg = m
 		return nil
@@ -126,12 +126,12 @@ func getWithTimeout(ch *amqp.Channel, queue string, autoAck bool, timeout time.D
 
 func runTest(ctx context.Context, ts *struct {
 	Service *Service `autowire:""`
-}) {
+}, received <-chan string) {
 	s := ts.Service
 
 	// Feature 1: Default-exchange publish/consume on queue "hello".
 	// Purge first so a leftover message from a previous run cannot poison this test.
-	if ch, err := s.Pub.Conn.Channel(); err == nil {
+	if ch, err := s.Pub.Conn().Channel(); err == nil {
 		_, _ = ch.QueueDeclare(queueName, false, false, false, false, nil)
 		_, _ = ch.QueuePurge(queueName, false)
 		_ = ch.Close()
@@ -170,7 +170,7 @@ func runTest(ctx context.Context, ts *struct {
 
 	// Feature 5: managed consumer (governed inbound path, registered by the
 	// starter's messaging.consumer.<name> entry and its health indicator).
-	if ch, err := s.Pub.Conn.Channel(); err == nil {
+	if ch, err := s.Pub.Conn().Channel(); err == nil {
 		_, _ = ch.QueueDeclare(inboundQueue, false, false, false, false, nil)
 		_, _ = ch.QueuePurge(inboundQueue, false)
 		_ = ch.Close()
@@ -193,7 +193,7 @@ func runTest(ctx context.Context, ts *struct {
 // routing key. Both the exchange and the queue are auto-deleted so the
 // example stays self-contained.
 func runDirectExchange(ctx context.Context, s *Service) (string, error) {
-	ch, err := s.Pub.Conn.Channel()
+	ch, err := s.Pub.Conn().Channel()
 	if err != nil {
 		return "", err
 	}
@@ -225,7 +225,7 @@ func runDirectExchange(ctx context.Context, s *Service) (string, error) {
 // runQosManualAck demonstrates channel prefetch (Qos) combined with manual
 // ack: the consumer must explicitly acknowledge each delivery.
 func runQosManualAck(ctx context.Context, s *Service) (string, error) {
-	ch, err := s.Pub.Conn.Channel()
+	ch, err := s.Pub.Conn().Channel()
 	if err != nil {
 		return "", err
 	}

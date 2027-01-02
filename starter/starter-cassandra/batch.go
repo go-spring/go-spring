@@ -28,6 +28,7 @@ import (
 
 	"github.com/gocql/gocql"
 	"go-spring.org/cloud/governance/dataplane/outbound/chain"
+	"go-spring.org/cloud/governance/dataplane/outbound/resilience"
 	"go-spring.org/cloud/traffic"
 )
 
@@ -67,7 +68,9 @@ type InnerBatch interface {
 // batch — trace, observer, retry policy, speculative execution, timestamp
 // defaults, metadata getters — is deliberately absent, so no batch call can
 // bypass the chain. RetryPolicy is absent for the same reason as on [Query]:
-// retries belong to the governance layer alone.
+// retries belong to the governance layer alone. A batch is never retried:
+// Exec, ExecCAS and MapExecCAS mark the call NoRetry at the wrapper, because a
+// batch carries writes with no idempotency opt-in.
 //
 // A custom layer is configured once on the client ([Client.SetBatchWrapper]) and is
 // installed over every batch chain the client assembles; the chain is private
@@ -112,20 +115,26 @@ func (b *Batch) WithTimestamp(timestamp int64) *Batch {
 }
 
 // Exec executes the batch, atomically by default. On rejection (rate-limit or
-// open circuit) the batch is never attempted.
-func (b *Batch) Exec(ctx context.Context) error { return b.chain.Exec(ctx) }
+// open circuit) the batch is never attempted. A batch is never retried: it
+// carries writes with no per-entry idempotency opt-in, so re-running it could
+// duplicate them.
+func (b *Batch) Exec(ctx context.Context) error {
+	return b.chain.Exec(resilience.NoRetry(ctx))
+}
 
 // ExecCAS executes the batch as a light-weight transaction, returning whether
 // it was applied and the result iterator (nil when rejected). A batch that was
-// not applied comes back as applied=false with a nil error, as in gocql.
+// not applied comes back as applied=false with a nil error, as in gocql. Like
+// [Batch.Exec], it is never retried.
 func (b *Batch) ExecCAS(ctx context.Context, dest ...any) (bool, *gocql.Iter, error) {
-	return b.chain.ExecCAS(ctx, dest...)
+	return b.chain.ExecCAS(resilience.NoRetry(ctx), dest...)
 }
 
 // MapExecCAS executes the batch as a light-weight transaction, scanning the
 // first row into m. The applied flag lands in m as gocql's own method does.
+// Like [Batch.Exec], it is never retried.
 func (b *Batch) MapExecCAS(ctx context.Context, m map[string]any) (bool, *gocql.Iter, error) {
-	return b.chain.MapExecCAS(ctx, m)
+	return b.chain.MapExecCAS(resilience.NoRetry(ctx), m)
 }
 
 // RawBatch is the adapter layer at the tail of a batch's chain: it owns the

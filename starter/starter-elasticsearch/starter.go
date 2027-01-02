@@ -22,12 +22,12 @@
 //
 // [Config] is the per-entry block: at least one of "addresses", "cloud-id" or
 // "service-name" names the cluster; the rest covers credentials ("username" /
-// "password", "api-key", "service-token"), "certificate-fingerprint",
-// "discovery-scheme", "compress-request-body", "enable-metrics",
-// "enable-debug-logger", "ping" / "ping-timeout", "health" and the embedded
-// timeout/retry baseline. An entry's "driver" key names the [Driver] bean that
-// assembles the client; the bundled [DefaultDriver] is registered
-// unconditionally, and "spring.elasticsearch.default-driver" is the
+// "password", "api-key", "service-token"), the shared "tls" block or
+// "certificate-fingerprint", "discovery-scheme", "compress-request-body",
+// "enable-metrics", "enable-debug-logger", "ping" / "ping-timeout", "health"
+// and the embedded timeout/retry baseline. An entry's "driver" key names the
+// [Driver] bean that assembles the client; the bundled [DefaultDriver] is
+// registered unconditionally, and "spring.elasticsearch.default-driver" is the
 // family-level default for that key.
 //
 // *Client embeds the raw *elasticsearch.Client, so its whole API tree promotes

@@ -99,7 +99,7 @@ func newGovTestSource(t *testing.T, data string) (*NacosSource[loadbalance.Setti
 // parse → push, bad publish keeps last good, byte-equal re-push is a no-op.
 func TestNacosSource_PushChain(t *testing.T) {
 	src, fake := newGovTestSource(t, govRulesV1)
-	if err := src.Init(); err != nil {
+	if err := src.Run(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 
@@ -194,7 +194,7 @@ func TestNacosSource_CloseCancelsListenerOnly(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := src.Init(); err != nil {
+	if err := src.Run(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 	if err := src.Close(); err != nil {

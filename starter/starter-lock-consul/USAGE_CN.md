@@ -71,7 +71,7 @@ import (
 
 type Worker struct {
     // 实例名下的 bean 默认已带 observe 包装（trace span + metric + 访问日志）；
-    // 无开关：始终用 observe-lock 包装（见 §6）。
+    // 无开关：始终用 `lock.ObservedLocker` 包装（见 §6）。
     Jobs      lock.Locker `autowire:"jobs"`
     Singleton lock.Locker `autowire:"singleton"`
 }
@@ -82,11 +82,15 @@ func init() {
 
 func (w *Worker) Init(ctx context.Context) {
     // 同一个 Locker 之上直接选主——任何后端都免费获得。
-    e := lock.NewElection(lock.ElectionConfig{
+    e, err := lock.NewElection(lock.ElectionConfig{
         Locker:    w.Singleton,
         Key:       "singleton-worker",
         OnStartedLeading: func(context.Context) { log.Info(ctx, log.TagAppDef, "elected leader") },
     })
+    if err != nil {
+        log.Error(ctx, log.TagAppDef, err, "create election failed")
+        return
+    }
     go func() { _ = e.Run(ctx) }()
 }
 
@@ -127,7 +131,7 @@ spring.observability.service-name=demo
 spring.observability.trace.exporter=otlp-grpc
 spring.observability.trace.endpoint=127.0.0.1:4317
 
-# observe-lock 适配器的访问日志粒度（以下为默认值）。
+# `lock.ObservedLocker` 的访问日志粒度（以下为默认值）。
 ```
 
 **验证**（本地 Consul agent，可用 `examples/basic/docker-compose.yml`）：
@@ -155,7 +159,7 @@ import starter-lock-consul
              │  缺 address 在此失败并点名实例）
              ├─ Provide newLocker  → bean "<name>"        （Export lock.Locker，
              │                                                        Destroy → Close）
-             └─ newLocker 始终用 observe-lock 包装
+             └─ newLocker 始终用 `lock.ObservedLocker` 包装
   ├─ newConsulLocker：api.NewClient（tls.enabled 时加载 TLS）；记录 TTL 默认值
   ├─ bean 装配：消费方 autowire:"<name>" 解析（bean 已默认带 observe 包装）
   └─ SIGTERM：逐 bean Destroy —— consulLocker.Close 只是契约空操作
@@ -167,7 +171,7 @@ buildLock），取消一个句柄不影响其他句柄。
 
 ### 2.2 三层时序解析（所有锁后端共享）
 
-TTL / renew / retry 经 `lock.Resolve`（cloud/lock/resolve.go）解析，高层优先：
+TTL / renew / retry 经 `lock.Resolve`（cloud/lock/lock.go）解析，高层优先：
 
 | 层 | 来源 | 本后端 |
 |----|------|--------|
@@ -221,8 +225,7 @@ TTL / renew / retry 经 `lock.Resolve`（cloud/lock/resolve.go）解析，高层
 ⚠ 本 starter **没有** `renew-interval`/`retry-interval` key：Consul 按 TTL/2 自动续约且在
 内部阻塞（§2.2 第 2 层），因此正数的 per-call `lock.WithRenewInterval` 是无操作。
 per-call `lock.WithRenewInterval(<0)` 表达的是"不续约"，而 `api.Lock` 无法表达，因此会被
-**显式拒绝**，而不是静默地继续续约。实例权重（`Weight=0` 摘流）是注册中心/负载均衡概念，
-与锁后端无关。
+**显式拒绝**，而不是静默地继续续约。
 
 ---
 
@@ -257,7 +260,8 @@ curl -s 'localhost:8500/v1/kv/demo/jobs/nightly-sync?raw'   # 即 fencing token
 注入 `autowire:"jobs"`，配置 starter-otel 后制造锁流量：
 
 - span 名 `acquire` / `try_acquire`，属性 `lock.system="consul"`、`lock.operation`、
-  `lock.key`（detailed 级别）。竞争失败带 `lock.acquired=false`。
+  `lock.key`（detailed 级别）与 `status`；竞争失败的状态是 `missed`（访问日志同字段，另有
+  `duration_ms`）。
 - 指标直方图 `lock.operation.duration`，属性同上——流量后到采集端（Jaeger UI 等）查看。
 
 ```bash
@@ -294,7 +298,7 @@ cd examples/basic/ && ./check.sh    # docker 门控：compose 起 consul，跑�
 | 指标 | 数值 |
 |------|------|
 | 配置 key 总数（含 tls/observer） | 14 |
-| 其中必填 | 1（`address`） |
+| 其中必填 | 2（`backend`、`address`） |
 | quickstart 前置外部依赖 | 1（Consul） |
 | "注意/坑"条数 | 4 |
 

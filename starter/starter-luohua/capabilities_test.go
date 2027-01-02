@@ -84,7 +84,7 @@ func TestLuohuaCatalog(t *testing.T) {
 
 // TestMemoryCacheRoundTrip exercises the luohua uniform driver backend.
 func TestMemoryCacheRoundTrip(t *testing.T) {
-	c, err := NewLuohuaCache()
+	c, err := cache.New(&byteCache{m: make(map[string]luohuaValue)})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -20,7 +20,7 @@
 
 // Package common holds what the mqtt producer and consumer packages share.
 // [ConnConfig] is the connection block both direction configs embed by
-// property name (backend, broker, client-id, username, password,
+// property name (broker, client-id, username, password,
 // clean-session, keep-alive, connect-timeout, ping, ping-timeout, tls,
 // health), so an entry keeps its keys when it switches to backend=mqtt; the
 // two sides never share a bean. [Dial] starts one autopaho connection manager
@@ -36,25 +36,27 @@
 package common
 
 import (
+	"net/url"
+	"strings"
 	"time"
 
 	"go-spring.org/cloud/security"
+	"go-spring.org/stdlib/errutil"
+	"go-spring.org/stdlib/netutil"
 )
 
 // ConnConfig is the connection-level half shared, by property name, by the
 // outbound (publisher) and inbound (consumer) sides. The two sides never share
 // a bean: each declared instance dials its own connection over these keys.
 type ConnConfig struct {
-	// Backend names this instance's implementation; only backend=mqtt entries
-	// are claimed by this starter.
-	Backend string `value:"${backend}" expr:"$ == 'mqtt'"`
-
-	// Broker is the MQTT broker address,
-	// e.g., "tcp://127.0.0.1:1883".
+	// Broker is the MQTT broker address, e.g., "tcp://127.0.0.1:1883". The URL
+	// scheme selects the transport: tcp, mqtt, ws (or none) is plaintext;
+	// ssl, tls, mqtts, mqtt+ssl, tcps and wss use TLS.
 	Broker string `value:"${broker}" expr:"$ != ''"`
 
-	// ClientID is the client identifier presented to the broker,
-	// default is empty (the client library generates one).
+	// ClientID is the client identifier presented to the broker, default is
+	// empty. An empty id asks an MQTT 5 broker to assign one and return it as
+	// AssignedClientID in CONNACK.
 	ClientID string `value:"${client-id:=}"`
 
 	// Username is the auth username, default is empty.
@@ -63,15 +65,19 @@ type ConnConfig struct {
 	// Password is the auth password, default is empty.
 	Password string `value:"${password:=}"`
 
-	// CleanSession controls whether the broker discards session state
-	// on disconnect, default is true.
+	// CleanSession sets the MQTT 5 Clean Start flag on the first connection
+	// only (autopaho's CleanStartOnInitialConnection): true clears existing
+	// session state when the first connection is made; later reconnects by the
+	// same manager use Clean Start false. Default is true.
 	CleanSession bool `value:"${clean-session:=true}"`
 
-	// KeepAlive is the interval between PING packets, default is "30s".
-	KeepAlive time.Duration `value:"${keep-alive:=30s}"`
+	// KeepAlive is the interval between PING packets, default is "30s". It
+	// travels as a 16-bit count of seconds, so a negative value or one over
+	// 65535s is rejected at bind time instead of wrapping to another interval.
+	KeepAlive time.Duration `value:"${keep-alive:=30s}" expr:"int($) >= 0 && int($) <= 65535000000000"`
 
-	// ConnectTimeout bounds how long Connect waits for the broker,
-	// 0 disables the timeout, default is "10s".
+	// ConnectTimeout bounds one broker connect attempt, default is "10s".
+	// 0 falls back to autopaho's 10s default; it does not disable the timeout.
 	ConnectTimeout time.Duration `value:"${connect-timeout:=10s}"`
 
 	// Ping enables the startup connectivity probe: when true the starter's bean
@@ -89,8 +95,14 @@ type ConnConfig struct {
 	// reason to leave Ping off, not a longer wait.
 	PingTimeout time.Duration `value:"${ping-timeout:=1500ms}" expr:"int($) > 0"`
 
-	// TLS configures transport security for MQTTS. Use a "ssl://" or "tls://"
-	// broker URL together with TLS.Enabled.
+	// TLS supplies an optional custom TLS configuration. Whether the connection
+	// uses TLS is chosen by the broker URL scheme (ssl/tls/mqtts/mqtt+ssl/tcps/wss
+	// use TLS; tcp/mqtt/ws or no scheme is plaintext); TLS.Enabled only decides
+	// whether this block (ca-file/cert-file/key-file/server-name/
+	// insecure-skip-verify) is built and loaded. With a TLS scheme and
+	// TLS.Enabled=false the client uses Go's default TLS configuration and the
+	// keys in this block are ignored; with a plaintext scheme TLS.Enabled=true
+	// adds no TLS and is rejected by Validate at binding.
 	TLS security.TLSConfig `value:"${tls}"`
 
 	// Health controls whether the starter contributes a health.Indicator bean
@@ -100,4 +112,39 @@ type ConnConfig struct {
 	// report, e.g. when the broker's downtime must not pull the pod out of
 	// rotation.
 	Health bool `value:"${health:=true}"`
+}
+
+// Validate rejects an undialable broker scheme and the two contradictory
+// scheme/TLS combinations that would otherwise connect with a transport other
+// than the configured one. The broker URL scheme alone picks the transport
+// (plaintext: tcp, mqtt, ws or none; TLS: ssl, tls, mqtts, mqtt+ssl, tcps,
+// wss), and tls.enabled only decides whether the custom TLS block is built and
+// loaded: tls.enabled with a plaintext scheme adds no TLS, and custom TLS keys
+// with tls.enabled=false are ignored. It runs at binding through conf's
+// Validator hook (the binder calls it on both direction configs, which embed
+// ConnConfig). An empty broker is left to the field's expr check.
+func (c ConnConfig) Validate() error {
+	if c.Broker == "" {
+		return nil
+	}
+	displayBroker := netutil.RedactURL(c.Broker)
+	u, err := url.Parse(c.Broker)
+	if err != nil {
+		err = netutil.RedactURLInError(err, c.Broker)
+		return errutil.Explain(err, "mqtt: parse broker url %q", displayBroker)
+	}
+	switch strings.ToLower(u.Scheme) {
+	case "", "mqtt", "tcp", "ws":
+		if c.TLS.Enabled {
+			return errutil.Explain(nil, "mqtt: broker %q has a plaintext scheme, so tls.enabled=true adds no TLS; use a TLS scheme (ssl, tls, mqtts, mqtt+ssl, tcps, wss) or disable tls", displayBroker)
+		}
+	case "ssl", "tls", "mqtts", "mqtt+ssl", "tcps", "wss":
+		if !c.TLS.Enabled && (c.TLS.CAFile != "" || c.TLS.CertFile != "" || c.TLS.KeyFile != "" ||
+			c.TLS.ServerName != "" || c.TLS.InsecureSkipVerify) {
+			return errutil.Explain(nil, "mqtt: broker %q uses TLS, but tls.enabled=false ignores the custom tls keys; set tls.enabled=true to load them or remove them", displayBroker)
+		}
+	default:
+		return errutil.Explain(nil, "mqtt: unsupported broker scheme %q in %q; use tcp, mqtt, ws or no scheme for plaintext, or ssl, tls, mqtts, mqtt+ssl, tcps, wss for TLS", u.Scheme, displayBroker)
+	}
+	return nil
 }

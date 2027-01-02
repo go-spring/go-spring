@@ -38,7 +38,7 @@ spring.thrift.api.addr=:9292
 | `spring.thrift.<name>.addr` | — (必填) | 监听地址；不配置就没有这个 server |
 | `spring.thrift.<name>.client-timeout` | `0` | 每连接的客户端 socket 超时（`0` 表示不超时） |
 | `spring.thrift.<name>.protocol` | `binary` | 线协议：`binary` / `compact` / `json` / `header` |
-| `spring.thrift.<name>.transport` | `none` | 传输层包装：`none`（裸 socket）/ `buffered` / `framed` |
+| `spring.thrift.<name>.transport` | `none` | 传输层包装：`none`（裸 socket）/ `buffered` / `framed`；`protocol=header` 不能配 `framed`，绑定期报错 |
 | `spring.thrift.<name>.buffer-size` | `4096` | `buffered` 的缓冲大小、`framed` 的最大帧大小 |
 | `spring.thrift.<name>.tls.enabled` | `false` | 是否以 TLS 提供服务 |
 | `spring.thrift.<name>.tls.cert-file` | | 服务端证书 |

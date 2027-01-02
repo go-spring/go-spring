@@ -19,7 +19,6 @@ package main
 import (
 	"context"
 	"fmt"
-	"io"
 	"net/http"
 
 	"go-spring.org/cloud/smoke"
@@ -29,8 +28,8 @@ import (
 func main() {
 	smoke.Run(runTest)
 
-	// Example usage (the pprof starter serves its endpoints on 127.0.0.1:9981
-	// by default and requires the configured token):
+	// Example usage (the pprof starter serves its endpoints on :9981 by
+	// default and requires the configured token):
 	//
 	// ~ curl -H 'Authorization: Bearer s3cr3t' http://127.0.0.1:9981/debug/pprof/
 	// ~ curl -H 'Authorization: Bearer s3cr3t' http://127.0.0.1:9981/debug/pprof/heap
@@ -57,16 +56,8 @@ func runTest(ctx context.Context, ts *struct {
 
 	// Without the token every endpoint must be rejected.
 	for _, path := range endpoints {
-		resp, err := http.Get(base + path)
-		if err != nil {
-			smoke.Fail("request failed: %s: %v", path, err)
-		}
-		_, _ = io.Copy(io.Discard, resp.Body)
-		_ = resp.Body.Close()
-		if resp.StatusCode != http.StatusUnauthorized {
-			smoke.Fail("expected 401 without token: %s: got %d", path, resp.StatusCode)
-		}
-		fmt.Println("Rejected without token:", path, resp.Status)
+		smoke.Get(base + path).AssertStatus(http.StatusUnauthorized)
+		fmt.Println("Rejected without token:", path)
 	}
 
 	// With the bearer token the endpoints serve normally.

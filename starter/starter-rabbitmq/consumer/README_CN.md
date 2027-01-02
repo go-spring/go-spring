@@ -38,8 +38,8 @@ spring.messaging.consumer.a.topics=orders
 ### 3. 消费
 
 提供一个 `messaging.Handler` bean；每个 consumer 实例按类型注入它，并把消息
-来源队列作为参数传入。consumer 持有 channel 与投递循环，先声明并消费队列、再发就绪信号，
-关闭时释放。
+来源队列作为参数传入。consumer 持有 channel 与投递循环，先声明并订阅队列、再发就绪信号，
+就绪后才启动投递循环处理消息，关闭时释放。
 
 ```go
 type Handler struct{}
@@ -66,4 +66,5 @@ gs.Provide(&Handler{}).As[messaging.Handler]()
 * **中间件**：可选的 `messaging.Middleware` bean 会包裹 handler。
 * **健康检查**：除非 `health=false`，每个实例注册一个就绪/启动探针
   （探针 = `(*Consumer).Ping`）。
-* **原始逃生口**：`(*Consumer).Conn` 是原始 `*amqp.Connection`。
+* **断线恢复**：连接或某个投递流意外关闭时，`Run` 记录告警并恢复——连接已死则经 Driver 重拨（固定间隔 1s 重试，直到成功或停止），随后重新声明并订阅所有队列、重启投递循环；健康探针在恢复前报 DOWN。
+* **原始逃生口**：`(*Consumer).Conn()` 返回当前的原始 `*amqp.Connection`；重连后会换成新连接，不要跨重连长期持有旧值。

@@ -8,7 +8,7 @@ DSN 格式与 driver-go WebSocket 连接器属于 [TDengine 官方文档](https:
 本文只写 go-spring 的增量。
 
 **激活条件**：出现任意 `spring.tdengine` key（模块为 `OnProperty("spring.tdengine")` 前缀匹配，
-[starter.go:40]）。前缀即实现名，`conf.BindEach` 直接绑定每个 `spring.tdengine.<name>` 条目
+[starter.go:75]）。前缀即实现名，`conf.BindEach` 直接绑定每个 `spring.tdengine.<name>` 条目
 ——没有 `backend` 判别字段。每个条目创建一个名为 `<name>` 的 `*StarterTDengine.Client` bean，
 并注册名为 `tdengine:<name>` 的健康指示器。
 
@@ -144,41 +144,41 @@ docker exec -it <container> taos -s "SELECT COUNT(*) FROM power.meters"   # 1
 ```
 import starter-tdengine
   └─ gs.Module(OnProperty("spring.tdengine"))：出现任意 spring.tdengine key 触发
-        └─ conf.BindEach(p, "${spring.tdengine}", ...)
-              → 每个 <name> 条目一份 Config
-              ├─ Provide(newClient, IndexArg(1, ValueArg(c)),
-              │         IndexArg(2, TagArg(c.Driver))).Name(<name>)
-              │       .Destroy((*Client).Close).Caller(1)
-              └─ Provide health.Indicator，命名 "tdengine:<name>"，导出为
-                  health.Indicator（除实例 health=false 外均注册）
+        └─ conf.BindEach(p, "${spring.tdengine}", ...) → 每个 <name> 条目一份 Config
+              ├─ Provide(newClient, ContextArg(), ValueArg(name), ValueArg(c),
+              │         TagArg(c.Driver)).Name(<name>).Destroy((*Client).Close)
+              └─ health=true 时：Provide health.Indicator，命名 "tdengine:<name>"
+                     （按名注入 *Client；Probe 调 HealthCheck）
 
 gs.Run()
-  ├─ 构造 newClient [starter.go]：注入的 Driver bean——必填、永不为 nil；内置
+  ├─ 构造 newClient [starter.go:120]：注入的 Driver bean——必填、永不为 nil；内置
   │     DefaultDriver 无条件注册，条目按名选择自己的 Driver：
-  │     `spring.tdengine.<name>.driver = <bean 名>`（留空 = 容器中唯一的 Driver bean，
+  │     `spring.tdengine.<name>.driver = <bean 名>`（留空继承
+  │     spring.tdengine.default-driver；它也留空则取容器中唯一的 Driver bean，
   │     仅当只有内置 DefaultDriver 时成立；应用自己的 Driver 必须命名并显式指定，
   │     否则启动报歧义错；指定的 bean 不存在则启动失败）
-  │     → d.CreateClient(ctx, name, c, center)：构造器把注入的
-  │       *outbound.Runtime（变量 center）交给 driver；它所需的
-  │       *resilience.Manager / *clientfault.Manager 从治理中心读取
-  │       （经 center.ResilienceClient() / center.FaultClient()）→
-  │       ParseDSN → taosws.NewConnector → NewClient
-  │     → NewClient [client.go]：建 slot、包 guardedConnector、
-  │       开 *sql.DB 池、把 pool 块翻译到池上、把池的 stats 快照注册到运行时的
-  │       pool observer——身份 + 守卫一次装好，无 Init 钩子
-  │     → NewClient 算出 serviceLabel（"tdengine:<dsn addr>"）与
-  │       exec = center.ExecutorFor("tdengine", serviceLabel)，并装到 slot 上——
-  │       client 返回时即已完整。resilience manager 必填——容器始终提供，
-  │       不存在 unmanaged/仅观测的兜底
-  │     → 仅 ping=true：fail-fast 探测 HealthCheck(ctx, cl)——一次 PingContext，10s
-  │       上限，在装配完成之后跑；失败则 Close 半成品 client，启动失败
-  ├─ readiness：指示器对每实例跑 HealthCheck（即 db.PingContext）
-  └─ SIGTERM → PreStop（pool observer）：注销池指标；Close：exec.Close → db.Close
+  │     → d.CreateClient(ctx, name, c, runtime) [driver.go:88]：构造器把注入的
+  │       *outbound.Runtime 交给 driver；DefaultDriver 经 taosws.ParseDSN 解析 DSN、
+  │       按 tls 块改端点 scheme / skipVerify（applyTLS）、taosws.NewConnector 建
+  │       taosWS connector，再调 NewClient
+  │     → NewClient [client.go:106]：建共享 slot、包 guardedConnector、开 *sql.DB 池、
+  │       把 pool 块翻译到池上（SetMaxOpenConns/SetMaxIdleConns/SetConnMaxLifetime）、
+  │       把池的 stats 快照注册到 runtime.PoolObserver——身份 + 守卫一次装好，无 Init 钩子
+  │     → NewClient 算出 service = label.ServiceLabel("tdengine", dsnAddr)
+  │       （"tdengine:<dsn addr>"）与 exec = runtime.ExecutorFor("tdengine", service,
+  │       nil, c.TimeoutRetry)，并装到 slot 上——client 返回时即已完整。resilience
+  │       manager 必填——容器始终提供，不存在 unmanaged/仅观测的兜底
+  │     → 仅 ping=true：fail-fast 探测 HealthCheck(ctx, cl)——在装配完成之后跑；
+  │       starter 用墙钟按 ping-timeout 限定探活（后台 db.PingContext，到期即返回，
+  │       不依赖 taosWS 遵守 context；底层调用仍跑到驱动 socket 超时）；
+  │       失败则 Close 半成品 client，启动失败
+  ├─ readiness：指示器对每实例跑 HealthCheck（starter 墙钟限定 ping）
+  └─ SIGTERM → PreStop（pool observer）：注销池指标；Close：chain Release → db.Close
 ```
 
-DSN 写错、凭据不对或 server 低于驱动下限都会导致启动失败——进程不会带着死的
-TDengine 进入 "serving"（版本下限：driver-go v3.8.2 在 WebSocket 路径要求
-server ≥ 3.3.6.0；见 README 的设计说明）。
+DSN 格式非法会在 DSN 解析阶段让启动失败。凭据不对、server 不可达或 server 低于驱动下限
+只在 `ping=true` 时让启动失败；默认 `ping=false` 时它们在首次使用时暴露（版本下限：
+driver-go v3.8.2 在 WebSocket 路径要求 server ≥ 3.3.6.0；见 README 的设计说明）。
 
 **装配扩展点**：client 装配由 `Driver`（接口，见 `driver.go`）负责。内置 `DefaultDriver`
 **无条件**注册（`gs.Provide(func() Driver {...})`）；没有任何东西覆盖或取代它。公司/伞包
@@ -192,40 +192,42 @@ starter 把自己的 `Driver` 作为**具名** bean 提供（`gs.Provide(func() 
 ### 2.2 语句 seam —— 精确顺序与理由
 
 `database/sql` 没有拦截器链，因此 guard 落在 `driver.Conn` 层：DefaultDriver 把
-taosWS connector 包进 `guardedConnector`，池内每条连接都是 `guardedConn`
-[driver.go:96-124]。这是 gorm callback 链与 HTTP RoundTripper 适配器在 database/sql
-里的对应物——意味着治理是**逐语句且透明的**：调用点无需 opt-in，架在池上的 ORM
-同样被覆盖 [driver.go:115-124；见 README 的设计说明]。
+taosWS connector 交给 `NewClient`，由它包进 `guardedConnector`，池内每条连接都是
+`guardedConn` [driver.go:195-348]。这是 gorm callback 链与 HTTP RoundTripper 适配器在
+database/sql 里的对应物——意味着治理是**逐语句且透明的**：调用点无需 opt-in，架在池上的
+ORM 同样被覆盖 [见 README 的设计说明]。
 
 一条语句，例如 `QueryContext("SELECT COUNT(*) ...")`：
 
 ```
 *sql.DB 池
-  └─ guardedConn.QueryContext [driver.go]
-        ├─ 声明：chain.WithOperation(ctx, operation("query", sql))——语句身份
-        │    在 executor 运行**之前**放到 ctx 上，因为 executor 在 Execute 入口读它：
-        │    在它内部（每次尝试）声明则无人读取 [driver.go]。
-        ├─ run：resilience.Run(ctx, exec, chain.Call{}, call)
-        │    （外层：限流/熔断/故障注入在语句执行**之前**裁决；被拒绝的语句
-        │     根本到不了连接——有单测 [tdengine_test.go:62-76]。
-        │     resilience manager 必填、容器始终提供，调用被观测且受治理，
-        │     声明总能到达发射器。）
-        │    └─ resilience executor **发射**（starter 自身不发射任何东西）：一个 call
-        │         span（"query"）、call 级 db.client.operation.duration、每次下游尝试一条
-        │         db.client.attempt.duration、resilience.client.calls 计数，以及一条访问
-        │         日志——重试一并包含。
+  └─ guardedConn.QueryContext [driver.go:253]
+        ├─ 构造操作：operation(ctx, prop, "query", sql)——语句的语义身份
+        │    （db.system/db.operation、SQL 作 detail、访问日志 tag）
+        ├─ 经 client 的链运行：slot.chain.Run(ctx, op, call)；默认链是
+        │    GuardCall → RawCall [client.go:109, driver.go:176]
+        │    ├─ GuardCall 在 op 上写明 service，并执行 chain.Run(ctx, exec, op, fn)
+        │    │    （外层：限流/熔断/故障注入在语句执行**之前**裁决；被拒绝的语句
+        │    │     根本到不了连接——有单测 [tdengine_test.go:148-176]。
+        │    │     resilience manager 必填、容器始终提供，声明总能到达发射器。）
+        │    │    └─ resilience executor **发射**（starter 自身不发射任何东西）：一个
+        │    │         call span（"query"）、call 级 db.client.operation.duration、
+        │    │         每次下游尝试一条 db.client.attempt.duration、
+        │    │         resilience.client.calls 计数，以及一条访问日志——重试一并包含。
+        │    └─ RawCall 以本轮 context 执行调用
         └─ taosWS conn → websocket → taosAdapter
 ```
 
-与 starter-redigo 对比：那边的声明挂在熔断器上方的拦截器里；这里声明在调用缝上、
-executor 在最外层，因此发射器看得见整次调用。driver-go 自身不带埋点，所以本 starter
-只声明语句身份（见 driver.go），由 resilience 层作为三信号（span + 指标 + 日志）的
-唯一发射点。
+操作在知道语句文本的地方构造，并作为 `chain.Operation` 参数显式传给 `chain.Run`，
+executor 在 Execute 入口读取它。driver-go 自身不带埋点，所以本 starter 只声明语句身份
+（见 driver.go），由 resilience 层作为三信号（span + 指标 + 日志）的唯一发射点。
 
 预处理语句路径同样受守卫：`PrepareContext` 本身是独立一轮（声明为 `prepare`——驱动会
 初始化服务端语句句柄并把 SQL 发过去），它返回的语句是 `guardedStmt`，其每次 `Exec`/`Query`
-都经 chain 执行，以预处理时的 SQL 为身份。一个限制：`driver.Stmt` 不带 context，所以该轮
-的超时到不了网络层——由驱动自己的 `readTimeout` 兜底；限流、熔断、放火层和所有信号仍然生效。
+都经 chain 执行，以预处理时的 SQL 为身份。一个限制：taosWS 的 `Stmt` 只实现了无 ctx 的
+`Exec`/`Query` 一对（没有 `driver.StmtExecContext`/`driver.StmtQueryContext`），
+`database/sql` 因此回退到它们，调用方的 context 到不了驱动；该轮的超时到不了网络层——
+由驱动自己的 `readTimeout` 兜底。限流、熔断、故障注入层和所有信号仍然生效。
 
 **归咎规则**：带服务端错误码的错误（`*taoserrors.TaosError`，码既不是驱动的 UNKNOWN 也不是
 invalid-connection）在轮结算前被标记为 `chain.AnswerError`——服务端已答复该语句，所以不是
@@ -234,14 +236,23 @@ invalid-connection）在轮结算前被标记为 `chain.AnswerError`——服务
 
 **不在 guard 覆盖内**的路径：
 
-- 拨号（`guardedConnector.Connect`）：它发生在每条语句的轮之外，且 taosWS 忽略传入的
-  context——所以 `connect-timeout` 管不到它。它会被计数（dialed / dialFailed）供池指标使用。
+- 拨号（`guardedConnector.Connect`）：它发生在每条语句的轮之外。它会被计数
+  （dialed / dialFailed）供池指标使用。
 - `Begin` 透传：TDengine 无事务，底层 driver 会报错。
 - 健康探测（`PingContext`）不经过声明/executor。
 - `QueryContext` 返回后的结果集读取：`rows.Next()` 在轮之外执行。
 
-槽位执行器为 nil 时语句原样透传——零配置直通，在槽位层有单测覆盖
-[tdengine_test.go:51-58]。经构造器出来的槽位一定有执行器（由 [NewClient] 装入），
+**taosWS 在所有调用上都忽略请求 context。** `Connect`、`Ping`、`PrepareContext`、
+`ExecContext`、`QueryContext` 都只从 context 里取请求 ID（或直接丢弃），从不等待其截止
+时间。治理 `timeout` 规则或 `connect-timeout` 因此无法中断在途交换：调用会在驱动自己的
+DSN `readTimeout` / `writeTimeout`（默认 5m / 10s）或 websocket 拨号器 45s 握手超时到期时
+返回。resilience 层随后对结果分类——治理截止时间已过时，指标与访问日志里出现
+`call_timeout`，而调用方拿到的是驱动的错误。`ping-timeout` 则不同：starter 自己用墙钟限定
+`HealthCheck`（启动探活与健康检查都走它），到期即返回；taosWS 的 `Ping` 仍不感知 context，
+超时后底层调用会继续跑到驱动自身的 socket 超时。
+
+执行器为直通实现时语句原样透传——零配置直通，在槽位层有单测覆盖
+[tdengine_test.go:137-146]。经构造器出来的槽位一定有真实执行器（由 [NewClient] 装入），
 且 resilience manager 必填、容器始终提供，所以实际中语句总被观测并受治理。
 
 ### 2.3 service label
@@ -266,12 +277,13 @@ client（上面的 `a` 与 `b`）即使 DSN 不同也共享一个桶；多端点
 |-----|------|--------|-------------|----------|
 | `driver` | string | 空 | 指定装配 client 的 `Driver` bean 名。留空表示容器中唯一的 `Driver` bean——仅当只有内置 `DefaultDriver` 时成立；应用自己注册了 `Driver` 后留空即歧义报错，须写明用哪个 bean。 | 拼错 → 启动失败。 |
 | `spring.tdengine.default-driver` | string | 空 | 族级键，与条目并列（实例不能叫 `default-driver`）：所有自身 `driver` 留空的条目都经它指定的 Driver bean 构建。在公司基线里写一次，不用逐条目写；条目自己的 `driver` 可覆盖。 | 拼错 → 第一个继承它的条目启动失败。该键下写成 map → 启动报错。 |
-| `dsn` | string | — | **必填**（expr `$ != ''` [config.go:41]）。驱动统一 DSN `[user[:password]@]ws(host:port)/[dbname][?params]`。也是 resilience service label（§2.3）与启动错误信息的来源。TLS 在这里表达：`wss(...)` scheme 加 DSN 参数 `skipVerify=true`；驱动（`ws/unified/dsn.go`）没有证书参数，所以没有 `tls.*` 块。 | 空 → 绑定启动报错。地址/凭据错 → 首次使用时（`ping=true` 时为 fail-fast ping）报 "failed to reach tdengine at <addr>"。 |
+| `dsn` | string | — | **必填**（expr `$ != ''` [config.go:44]）。驱动统一 DSN `[user[:password]@]ws(host:port)/[dbname][?params]`。也是 resilience service label（§2.3）与启动错误信息的来源。taosWS 忽略请求 context（§2.2），所以真正限定交换的是 DSN 参数 `readTimeout` / `writeTimeout`（默认 5m / 10s）。TLS 也可由 `tls` 块开启（见下）；不配 `tls` 时沿用 DSN 的 `wss(...)` scheme 与 `skipVerify=true`。 | 空 → 绑定启动报错。地址/凭据错 → 首次使用时（`ping=true` 时为 fail-fast ping）报 "failed to reach tdengine at <addr>"。 |
+| `tls.*` | block | `tls.enabled=false` | 共享 `security.TLSConfig` 块，但 taosWS 驱动只能表达其中两项：`tls.enabled=true` 把所有端点强制为 `wss`（不重写 DSN 即开启加密）；`tls.insecure-skip-verify=true` 映射驱动的 `skipVerify`。驱动（`ws/unified/config.go`）只有 `Net`（ws/wss）与 `SkipVerify`，没有证书或拨号器钩子，所以 `tls.ca-file`、`tls.cert-file`、`tls.key-file`、`tls.server-name` 无法生效，`Config.Validate` 在绑定期直接拒绝。`tls.enabled=false` 时由 DSN scheme 决定是否加密。 | 设置 CA/证书/server-name → 绑定报 "not supported: the taosWS driver exposes only wss and skipVerify (no certificate hook)"。 |
 | `pool.max-active` | int | 10 | 内嵌池的 `db.SetMaxOpenConns`（0 = 不限）。即共享的 `connpool.Settings` 块，翻译到 database/sql 上。 | 过小 → 语句排队等连接。 |
 | `pool.max-idle` | int | 5 | `db.SetMaxIdleConns`。⚠ 应 ≤ max-active（database/sql 会静默封顶，但超出即是配置坏味道）。 | 大于 open conns → 被钳制，idle 抖动。 |
 | `pool.max-lifetime` | duration | 2m | `db.SetConnMaxLifetime`：连接的总寿命。家族默认值；这里没有 discovery 需要跟随，调大也安全。 | — |
 | `ping` | bool | `false` | 启动连通探活：true 时构造期 ping 一次（`HealthCheck`），不可达则启动失败，恢复 fail-fast。默认关闭，使尚未就绪的 server 不阻塞启动。 | `ping=true` 且 server 已挂 → 启动报 "failed to reach tdengine at <addr>"。 |
-| `ping-timeout` | duration | `1500ms` | `ping` 启动探测的预算：一次拨号 + TLS 握手 + 鉴权 + 一个最简请求。只在握手确实慢时调大；服务端没起来应该关 `ping`，而不是拉长等待。 | 太小 → 握手慢的后端启动失败；太大 → 后端宕机时启动缓慢。 |
+| `ping-timeout` | duration | `1500ms` | starter 自己实现探活（`HealthCheck`，启动 ping 与健康指示器共用）的墙钟上限：`database/sql` 的 Ping 放到后台执行，到期即返回超时错误，不依赖 taosWS 是否遵守 context。超时后底层驱动调用仍会继续到自身 socket 超时（45s 握手或 DSN `readTimeout` / `writeTimeout`）。 | 到期返回 `tdengine: ping timed out after <值>`；调大需权衡启动/就绪探测的等待时间。 |
 | `health` | bool | `true` | 本实例是否贡献 `health.Indicator`（名 `tdengine:<name>`）供 actuator 就绪/启动探测。置 false 可把该实例排除在聚合健康报告之外。 | `health=false` → `/readyz` 无 `tdengine:<name>` 组件。 |
 
 client 装配由 `Driver` bean（见 §2.1）负责：无条件注册的内置 `DefaultDriver`，或应用自己
@@ -298,14 +310,14 @@ docker start <tdengine>
 
 ### 4.2 starter 声明什么，resilience 层发射什么
 
-starter 逐调用不发射任何东西：它只在 ctx 上声明每条语句的身份（`driver.go`）——
-语句种类（`exec`/`query`）、`db.system`/`db.operation` 标签，以及作为 `db.statement`
-detail 的 SQL（截断至 512 字节）。resilience 层是 executor 链条上唯一看得见整次调用
-的点，它据此发射全部信号。
+starter 逐调用不发射任何东西：它把每条语句的身份声明为一个 `chain.Operation`
+（`driver.go`）——语句种类（`exec`/`query`/`prepare`）、`db.system`/`db.operation`
+标签，以及作为 `db.statement` detail 的 SQL（截断至 512 字节）——并显式传给
+`chain.Run`。resilience 层是 executor 链条上唯一看得见整次调用的点，它据此发射全部信号。
 
 | 信号 | 名称 / 形态 | 属性 |
 |--------|--------------|------------|
-| Span | `exec` / `query`（操作名，由 resilience 层开启） | `db.system=tdengine`、`db.operation=exec\|query`、`db.statement=<sql，截断至 512 字节>` |
+| Span | `exec` / `query` / `prepare`（操作名，由 resilience 层开启） | `db.system=tdengine`、`db.operation=exec\|query\|prepare`、`db.statement=<sql，截断至 512 字节>` |
 | 指标 | `db.client.operation.duration`（直方图，s）——每次调用，含重试 | `db.system`、`db.operation`、`status` |
 | 指标 | `db.client.attempt.duration`（直方图，s）——每次下游尝试 | `db.system`、`db.operation`、`status` |
 | 指标 | `db.client.active_requests`（up-down counter） | `db.system`、`db.operation` |
@@ -324,10 +336,13 @@ grep _app_tdengine_access app.log | tail -1
 ### 4.3 resilience 演练
 
 配好治理规则源后，为 service `tdengine:127.0.0.1:6041`（§2.3）配策略——
-例如限流。压测 `ExecContext`；超限语句以 `resilience.ErrRateLimited` 拒绝，
-**不会到达连接**（有单测 [tdengine_test.go:62-76]），体现在
+例如限流。压测 `ExecContext`；超限语句以 `chain.ErrRateLimited` 拒绝，
+**不会到达连接**（有单测 [tdengine_test.go:148-176]），体现在
 `resilience.client.calls{resilience.error_type="rate_limited"}` 与 `_app_tdengine_access` tag 下的一条
-Warn 日志。运行期切换策略——executor 经 governance 中心热加载，无需重启。
+Warn 日志。运行期切换策略——规则文档变化后 executor 热加载，无需重启。governance 示例
+[examples/governance/](examples/governance/) 经本地慢代理与 `conf/*.properties`
+FileSource 演练超时/重试、熔断与限流规则；它的 DSN 设置了 `readTimeout=300ms`，因为
+taosWS 忽略治理超时的 context（§2.2）。
 
 ### 4.4 fail-fast 演练
 
@@ -335,8 +350,10 @@ Warn 日志。运行期切换策略——executor 经 governance 中心热加载
 docker stop <tdengine> && go run .    # 退出并报 "failed to reach tdengine at 127.0.0.1:6041"
 ```
 
-启动 ping 仅在 `ping=true` 时执行、10s 封顶 [starter.go:98-108]——启动成功即证明凭据、
-DSN 与 server 版本全部正常；默认 `ping=false` 时失败推到首次使用才暴露。
+启动 ping 仅在 `ping=true` 时执行。它调用 starter 自己的 `HealthCheck`，由 `ping-timeout`
+（默认 `1500ms`，[config.go:66]、[starter.go:141-147]）在 starter 侧墙钟截断：到期即返回超时，
+不再等 taosWS（其 `Ping` 忽略 context；超时后底层调用仍会跑到自身 socket 超时）。启动成功即
+证明凭据、DSN 与 server 版本全部正常；默认 `ping=false` 时失败推到首次使用才暴露。
 
 ---
 
@@ -350,27 +367,33 @@ DSN 与 server 版本全部正常；默认 `ping=false` 时失败推到首次使
 | SQL 正常但健康检查 DOWN | 池被占满（pool.max-active 过低），探针拉不到新连接 | 调大 pool.max-active；看 /readiness 里 component 的错误详情。 |
 | 无 span/指标 | 未引入 starter-otel | resilience 层在 OTel 全局 provider 上发射；import starter-otel。 |
 | 无访问日志 | logger 级别过滤掉 Debug/Info，或日志 tag 被过滤 | 检查 logger 级别及对 `_app_tdengine_access` 的配置。 |
-| 预处理语句的超时在网络上不生效 | `driver.Stmt` 不带 context；轮的 deadline 到不了驱动 | 用驱动的 `readTimeout` DSN 参数兜底；熔断器仍能看到失败。 |
+| 治理 timeout 或 `connect-timeout` 无法中断慢调用 | taosWS 在所有调用上忽略请求 context（`Connect`、`Ping`、`ExecContext`、`QueryContext`、`PrepareContext`） | 设置 DSN 的 `readTimeout` / `writeTimeout`；拨号由驱动 45s 握手超时兜底。（`ping-timeout` 已由 starter 墙钟强制，不受此限。） |
+| 预处理语句的超时在网络上不生效 | taosWS 的 `Stmt` 只实现无 ctx 的 `Exec`/`Query` 一对；调用方的 context 到不了驱动 | 用驱动的 `readTimeout` DSN 参数兜底；熔断器仍能看到失败。 |
 | 服务端错误（"表不存在"）不触发熔断 | 设计如此：带服务端码的答复是 answer，不是端点证据 | 修语句；真正的宕机（传输失败）仍会触发。 |
 | 缺少 `connpool.acquire.total{outcome="hit"}` | `database/sql` 不暴露 reuse 计数 | reuse 看 idle/active 水位。 |
 | 熔断状态跨"库"共享 | service label 按 host:port 划分，DSN 参数不参与 | 有意为之（按实例划分）；要分桶就分开 host。 |
 | `Begin` 报错 | TDengine 无事务 | 设计如此——driver 会报错。 |
+| 绑定报 `tls.ca-file` / `tls.cert-file` / `tls.key-file` / `tls.server-name` 不支持 | taosWS 驱动只有 `Net` 与 `SkipVerify`，没有证书钩子 | 去掉这些键；私有 CA/mTLS 需由驱动修复后再支持，当前只能依赖系统根证书与 `tls.insecure-skip-verify`。 |
 
 ## 6. 设计体检表
 
 | 指标 | 数值 |
 |------|------|
-| 配置 key 总数 | 8 个实例 key（`pool.*` 按一个块计） |
+| 配置 key 总数 | 7 个实例 key（`pool`、`tls` 各按一个块计）加内嵌的 `timeout` / `connect-timeout` / `retry.*` 基线 |
 | 其中必填 | 1（`dsn`） |
 | quickstart 前置外部依赖 | 1（TDengine 及其自带 taosAdapter） |
 | "注意/坑" 条数 | 4 |
 
-设计嫌疑（保留上一轮审计条目，另加新增）：
+设计说明（审计台账）：
 - DSN 是不透明字符串——仅参数或库名不同的两个 DSN 共享同一个桶；多端点 DSN 是
   一个桶，以首个端点命名。
-- 没有 `tls.*` 块、没有 `service-name`，与兄弟 starter 不一致——两者都是驱动限制而非遗漏：
-  taosWS 不暴露证书钩子（TLS 走 DSN 的 `wss://` + `skipVerify`），并自己负责 DSN 内各端点
-  间的故障转移。
-- `driver.Stmt` 不带 context：预处理语句的那一轮无法在网络上超时。
-- 健康指示器每实例默认注册（`health=false` 可关）；启动探活为 opt-in（`ping=true`）——即
-  redigo 拆成 `health.enabled`/`startup-ping` 的那两个旋钮。
+- 有 `tls` 块但只映射驱动能表达的两项（`tls.enabled` → `wss`、`tls.insecure-skip-verify` →
+  `skipVerify`）；`tls.ca-file`/`cert-file`/`key-file`/`server-name` 在 `Config.Validate` 被拒，
+  因为 taosWS 只有 `Net` 与 `SkipVerify`、没有证书钩子。仍没有 `service-name`：taosWS 自己
+  负责 DSN 内各端点间的故障转移，这是驱动限制而非遗漏。
+- taosWS 在所有调用上忽略请求 context（`Connect`、`Ping`、`ExecContext`、`QueryContext`、
+  `PrepareContext`），所以治理 `timeout` 与 `connect-timeout` 都无法取消
+  在途调用；真正的限制是 DSN 的 `readTimeout` / `writeTimeout`（默认 5m / 10s）与 45s
+  拨号握手超时。`ping-timeout` 例外：它由 starter 自己墙钟强制（`HealthCheck`），到期即返回。
+- `Stmt` 只实现无 ctx 的 `Exec`/`Query` 一对：预处理语句的那一轮无法在网络上超时。
+- 健康指示器每实例默认注册（`health=false` 可关）；启动探活为 opt-in（`ping=true`）。

@@ -35,8 +35,8 @@ type InnerCall interface {
 	// Run executes one call declared as op, with fn doing the work under the
 	// per-round context.
 	Run(ctx context.Context, op chain.Operation, fn func(context.Context) error) error
-	// Release releases this layer's own resources, then tears down the layer under
-	// it.
+	// Release tears down the layer under it, then releases this layer's own
+	// resources.
 	Release() error
 }
 

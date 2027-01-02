@@ -19,6 +19,7 @@ package StarterRocketMQConsumer
 import (
 	"context"
 	"errors"
+	"sync"
 	"testing"
 	"time"
 
@@ -98,6 +99,9 @@ type capturePushConsumer struct {
 	rocketmq.PushConsumer
 	cb      func(context.Context, ...*primitive.MessageExt) (consumer.ConsumeResult, error)
 	started chan struct{}
+
+	mu        sync.Mutex
+	shutdowns int
 }
 
 func (f *capturePushConsumer) Subscribe(_ string, _ consumer.MessageSelector,
@@ -111,7 +115,18 @@ func (f *capturePushConsumer) Start() error {
 	return nil
 }
 
-func (f *capturePushConsumer) Shutdown() error { return nil }
+func (f *capturePushConsumer) Shutdown() error {
+	f.mu.Lock()
+	f.shutdowns++
+	f.mu.Unlock()
+	return nil
+}
+
+func (f *capturePushConsumer) shutdownCount() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.shutdowns
+}
 
 // TestHandlerContextDerivesFromConsumerLoop pins that a delivered message's
 // handler context descends from the consumer loop context, not the SDK

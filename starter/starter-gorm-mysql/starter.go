@@ -48,8 +48,8 @@ import (
 // through a helper, so a reader of this file sees exactly which beans it
 // contributes: one *DB named after its entry plus a paired health.Indicator, per
 // "spring.gorm" entry whose backend is mysql. The construction those beans run —
-// build → [gormcore.NewDB] (open, observe, governance, startup ping) — is shared
-// in starter-gorm.
+// build → [gormcore.Open] (open, observe, governance) and the startup ping in
+// newClient — is shared in starter-gorm.
 func init() {
 	// Component declares what this starter contributes: the mysql share of the
 	// "spring.gorm" capability family.
@@ -112,7 +112,7 @@ func newClient(ctx context.Context, name string, c Config, d Driver, runtime *ou
 }
 
 // build constructs the driver-specific dialector for a Config, handling TLS and
-// service-discovery routing, and returns the Spec [gormcore.NewDB] assembles.
+// service-discovery routing, and returns the Spec [DefaultDriver.CreateClient] hands to [gormcore.Open].
 //
 // When in-process discovery applies (a service name is set and the process is
 // not in mesh mode), the client is opened over the first live endpoint and armed
@@ -206,9 +206,21 @@ func build(ctx context.Context, c Config, runtime *outbound.Runtime) (gormcore.S
 		}
 		nd := &net.Dialer{}
 		disc.OpenEndpoint = func(addr string) (*sql.DB, error) {
+			host, _, herr := net.SplitHostPort(addr)
+			if herr != nil {
+				return nil, errutil.Explain(herr, "gorm mysql: endpoint %q", addr)
+			}
 			cfg := *parsed
 			cfg.Net = "tcp"
 			cfg.Addr = addr
+			// The parsed DSN's TLS config carries the seed host in ServerName;
+			// unless tls.server-name was named explicitly, verify each endpoint
+			// against its own host.
+			if cfg.TLS != nil && c.TLS.ServerName == "" {
+				tc := cfg.TLS.Clone()
+				tc.ServerName = host
+				cfg.TLS = tc
+			}
 			cfg.DialFunc = func(dctx context.Context, network, daddr string) (net.Conn, error) {
 				dctx, cancel := gormcore.RoundConnectTimeout(dctx)
 				defer cancel()
@@ -224,12 +236,10 @@ func build(ctx context.Context, c Config, runtime *outbound.Runtime) (gormcore.S
 
 	closers := []func(){}
 	if tlsCfg != nil {
-		if err := mysql.RegisterTLSConfig(tlsName, tlsCfg); err != nil {
-			return gormcore.Spec{}, err
-		}
 		closers = append(closers, func() { mysql.DeregisterTLSConfig(tlsName) })
 	}
 	return gormcore.Spec{
+		RetryWrites: c.RetryWrites,
 		Engine: "mysql",
 		// SkipInitializeWithVersion: the driver's SELECT VERSION() probe would
 		// connect at construction even when ping=false. The migrator flags that

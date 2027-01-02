@@ -25,12 +25,6 @@ import (
 
 // Config defines Redis connection configuration.
 type Config struct {
-	// Backend names this instance's implementation; only backend=redigo
-	// entries are claimed by this starter (conf.BindByBackend). The family
-	// prefix is the CAPABILITY (spring.redis) because callers inject the neutral
-	// [go-spring.org/cloud/redis.Client], not redigo's own type.
-	Backend string `value:"${backend}" expr:"$ == 'redigo'"`
-
 	// Driver names the [Driver] bean that assembles this instance's pool, selected
 	// by bean name. An entry that does not set it inherits the implementation's
 	// family-level key `spring.redigo.default-driver` (set once for every
@@ -73,6 +67,12 @@ type Config struct {
 	// commands of every chunk after it answer the family's ErrNotSent. Zero
 	// (the default) sends a whole batch in one write.
 	MaxBatchSize int `value:"${max-batch-size:=0}" expr:"$ >= 0"`
+
+	// RetryWrites lifts the no-retry guard on write commands (and pipelines
+	// containing one). Off by default: a governance retry re-runs the command,
+	// so a write whose reply was lost could execute twice. Turn it on only for
+	// writes made idempotent by the caller, and own that guarantee.
+	RetryWrites bool `value:"${retry-writes:=false}"`
 
 	// The embedded [resilience.TimeoutRetry] is this instance's STATIC
 	// timeout/retry baseline, seeded into the governance channel at

@@ -25,7 +25,7 @@ not belong here.
   that owns a third-party CONNECTION adapter shared by several capability
   starters (`starter-etcd`, `starter-nacos`, `starter-consul`, `starter-k8s`, ...
   for their config / discovery / governance / lock consumers) declares no `init()`, registers no bean, and is
-  the one shape a leaf starter may import (besides an aggregator, §2.6). It carries the
+  the one shape a leaf starter may import (besides an aggregator, §2.5). It carries the
   connection block (`Settings`) plus the client constructor and startup probe;
   capability policy — lease TTLs, document keys, probe switches — stays in the
   capability starter, which still owns and closes its own client.
@@ -37,9 +37,10 @@ not belong here.
   has several examples, `examples/<topic>/` modules) that
   exists for smoke tests and integration only — no `build.sh` / `bootstrap.sh` /
   deployment scaffolding, only `check.sh` / `gen.sh` / source. Config-provider
-  starters (§2.5) vary this: they carry `provider.go` instead of `config.go`
-  (no bound `Config` — connection parameters are parsed from the import source
-  string), and their smoke module is `examples/config/`.
+  starters (§2.4) vary this: they have no `config.go` — connection parameters
+  are parsed from the import source string, and their body is `starter.go` plus
+  `watch.go` (`config-file` also has `file.go` / `configtree.go`); their smoke
+  module is `examples/basic/`.
 - **Every `init()` lives in `starter.go`.** Registration is the starter's entry
   point, so it must be readable in one place: no other file in the package
   declares an `init()`. A component is declared and registered there in one
@@ -58,9 +59,8 @@ not belong here.
   is the point: the starter's registration is one readable list. The same holds
   for defaults a public sub-package owns: `starter-otel/trace` keeps its W3C
   propagator pair behind `RegisterDefaults`, which the starter calls — a caller
-  that links the package without the starter root (the luohua umbrella, that
-  package's tests) calls it explicitly rather than getting the registration from
-  a hidden `init()`.
+  that links the package without the starter root (that package's tests) calls
+  it explicitly rather than getting the registration from a hidden `init()`.
 - **Apache License header** on every source file (see
   [../LICENSE_HEADER](../LICENSE_HEADER)).
 - **Every `examples/<topic>/` owns its own `go.mod`.** Every starter example is a standalone Go
@@ -125,12 +125,12 @@ below is the only thing that differs per family:
 | --- | --- | --- | --- | --- | --- |
 | `echo` | `spring.echo.<name>` | per entry | `echo.<name>` | `NewInstance(c)` → `Instance.Echo` | your own `&Instance{Echo, HTTPServer, TLSConfig}` |
 | `gin` | `spring.gin.<name>` | per entry | `gin.<name>` | `NewInstance(c)` → `Instance.Engine` | your own `&Instance{Engine, HTTPServer, TLSConfig}` |
-| `hertz` | `spring.hertz.<name>` | per entry | `hertz.<name>` | `NewInstance(c)` → `Instance.Hertz` | your own `&Instance{Hertz, Addr}` |
+| `hertz` | `spring.hertz.<name>` | per entry | `hertz.<name>` | `NewInstance(c)` → `Instance.Hertz` | your own `&Instance{Hertz}` |
 | `http-server` | `spring.http.<name>` | per entry | `http.<name>` | `NewInstance(c)` → `Instance.ServeMux`; middleware via `Instance.HTTPServer.Handler` | your own `&Instance{ServeMux, HTTPServer, TLSConfig}` |
 | `thrift` | `spring.thrift.<name>` | per entry | `thrift.<name>` | `NewInstance(c)` validates the wire settings → set `Instance.Processor` | none: `NewServerStarter` builds the `TSimpleServer` from `Instance.Config` |
 | `grpc-server` | `spring.grpc.<name>` | per entry | `grpc.<name>` | `NewInstance(c)` → `Instance.GRPC`; options from `Config.ServerOptions()` | your own `&Instance{Addr, GRPC}` with `grpc.NewServer(opts...)` |
 | `dubbo` | `spring.dubbo.server.<name>` (instance: `spring.dubbo.global`) | per entry, one process-level instance | `dubbo.<name>` | inject the `*Assembly` bean → `Assembly.NewServer(name, c)` → `Instance.Native` | the same `Assembly.NewServer(name, c, opts...)` |
-| `goframe-{http,tcp,ws}` | `spring.goframe-<proto>.<name>` | per entry | `<family>.<name>` | `NewInstance(c)` → `Instance.HTTP` / `.TCP` / `.WS` | none: the native object is configured from `Config` alone |
+| `goframe-{http,tcp,ws}` | `spring.goframe-<proto>.<name>` | per entry | `<family>.<name>` | `NewInstance(c)` → `Instance.HTTP` / `.TCP` / `.WS` | build `&Instance{...}` yourself (all fields exported, `Addr` and the rest set by hand); grpc is the exception — its `Instance` wraps the grpcx server `NewInstance` builds |
 | `goframe-grpc` | `spring.goframe-grpc.<name>` | per entry | `goframe-grpc.<name>` | `NewInstance(c)` → `Instance.GRPC` | `NewInstance(c, grpc.ServerOption...)`; base options from `Config.GrpcServerConfig()` |
 | `kratos-{http,grpc,ws}` | `spring.kratos-<proto>.<name>` | per entry | `kratos-<proto>.<name>` | `NewInstance(c)` → `Instance.HTTP` / `.GRPC` / `.WS` | `NewInstance(c, kratos.Option...)` — registrar, metadata, start/stop hooks |
 | `kitex` | `spring.kitex` | one per process | `kitex` | `NewInstance(c)` → `Instance.Server` | `NewInstance(c, server.Option...)`; base options from `Config.ServerOptions()` |
@@ -140,11 +140,14 @@ below is the only thing that differs per family:
 
 The single-instance families (`kitex`, `trpc`, `go-zero/{rest,zrpc}`) keep
 their flat prefix: a `gs.Module(gs.OnProperty("spring.<family>"))` binds the
-flat `Config` and provides the server with `gs.TagArg("<family>")`. `trpc`
+flat `Config` and provides the server with `gs.TagArg("<family>")`; per-family
+conditions are `OnProperty("spring.kitex")`, `OnProperty("spring.trpc")`,
+`OnProperty("spring.go-zero-rest")` and `OnProperty("spring.go-zero-zrpc")`.
+The per-entry `kratos-{http,grpc,ws}` protocols each activate on
+`OnProperty("spring.kratos-<proto>")`. `trpc`
 additionally gates the server bean on `gs.OnBean[Server]()` — a `Server` bean
 is what makes the process a server, and a process that only calls contributes
-a `SetupFunc` instead (the framework root bean is gated on
-`gs.Not(gs.OnBean[Server]())`; the two never both apply).
+nothing extra: the module loads the framework on `OnProperty("spring.trpc")`.
 
 **Division of labor & shared storage backends (2026-12-14).** Go-Spring owns
 process lifecycle (startup, readiness, graceful shutdown), DI wiring, and the
@@ -165,8 +168,11 @@ frameworks keep their native governance; never translate Go-Spring governance
 rules into framework-native rule formats (cross-ecosystem unification belongs to
 the platform layer, or a thin interceptor wired in app/baseline code).
 
-- **Each server binds its own port, and the port must be explicitly configured.** A server starter reads a distinct address from its own `Config` (e.g. `${spring.<family>.<name>}` → `addr`). No default value is set — the `addr` tag is written as `value:"${addr}"` with `expr:"$ != ''"`, so an entry that omits it fails at config bind. The module activates on family presence (`gs.OnProperty("spring.<family>")`); the server bean's only gate is that the entry exists. Two server starters in one process must not share a port; the application assigns non-conflicting addresses. Contributor starters (§2.2) deliberately do *not* open a port — they mount onto a server the app already runs. The pprof server is the exception and uses a unified default port `:9981`.
-- **Listen early, serve on the ready signal.** `Run(ctx, sig)` binds the
+- **Each server binds its own port, and the port must be explicitly configured.** A server starter reads a distinct address from its own `Config` (e.g. `${spring.<family>.<name>}` → `addr`). No default value is set — the `addr` tag is written as `value:"${addr}"` with `expr:"$ != ''"`, so an entry that omits it fails at config bind. The module activates on family presence (`gs.OnProperty("spring.<family>")`); the server bean's only gate is that the entry exists. Two server starters in one process must not share a port; the application assigns non-conflicting addresses. The pprof server is the exception and uses a unified default port `:9981`.
+- **Listen early, serve on the ready signal (with exceptions for upstreams that
+  bind inside their own Serve or only offer a construction-time listener
+  option: hertz, goframe grpc/tcp, kratos, non-TLS kitex, go-zero rest/zrpc,
+  trpc, dubbo).** `Run(ctx, sig)` binds the
   listener immediately so a port conflict fails startup, then blocks on
   `<-sig.TriggerAndWait()` before `Serve`. This guarantees the socket is bound
   before Go-Spring reports readiness, but no traffic is served until all beans
@@ -188,36 +194,53 @@ the platform layer, or a thin interceptor wired in app/baseline code).
   `gs.Server` so its `Stop` runs on shutdown — never a `gs.Runner`, whose `Run` must
   return quickly. When the wrapped library's own `Run` installs a signal handler,
   drive its `Start` and block on the context instead, so it cannot race Go-Spring's
-  own shutdown.
+  own shutdown. Upstreams with no way to turn theirs off (kratos's `App.Run`,
+  go-zero's `core/proc` init, trpc's `Server.Serve`) are listed as exceptions, with the
+  timing and cost in each module's README; kitex turns its off with
+  `server.WithExitSignal`, and dubbo-go with `ShutdownConfig.InternalSignal=false`.
 - **`Run` starts and blocks; `Stop` owns teardown.** `Run` must not defer-close the
   server's resources: canceling its loop context on return is fine, but channels,
-  connections and clients are released only in `Stop` (idempotent). Normal shutdown and
+  connections and clients are released only in `Stop`. Normal shutdown and
   ctx cancellation both converge on `Stop`; the pre-readiness error path gets no separate
-  cleanup in `Run` — one lifecycle model beats a fallback on every path.
-- **Operator-facing servers serve during startup.** An operator or diagnostic server
-  (a dashboard, a bean/config inspector) answers before the ready signal rather than
-  waiting on it, so an operator can watch the boot. A dev-facing docs UI instead
-  mounts on the existing app/actuator mux rather than owning a port of its own.
-- **A server `Config`'s first field is an `Enabled` switch (opt-out), and the
-  condition combines it with the address (opt-in).** Field name `Enabled`, tag
-  `value:"${enabled:=true}"` (past participle, not `Enable`); the semantics are
-  "the switch governs exit, the addr governs entry". The condition is
-  `gs.And(gs.OnProperty("spring.xxx.enabled").HavingValue("true").MatchIfMissing(),
-  gs.OnProperty("spring.xxx.addr"))`.
+  cleanup in `Run` — one lifecycle model beats a fallback on every path. The kernel calls
+  `Stop` only after startup succeeded, exactly once per server, so `Stop` does not guard
+  against re-entry; the pre-readiness failure path exits without
+  calling it. So fields that `Run` assigns before the ready barrier (the `http.Server`,
+  and the like) are always set when `Stop` runs, and `Stop` does not nil-check them.
+- **A `Run` that returns nil without calling `sig.TriggerAndWait()` fails the
+  startup.**
+  A server reports by calling `<-sig.TriggerAndWait()`, and the application
+  reports its own readiness only after every server has done so. When `Run`
+  returns nil and the server has not called it, then the kernel fails the startup
+  with an error that names the server's type, because a server that has
+  returned is never going to serve. So a `Run` with nothing to serve returns a
+  non-nil error that says why.
+- **Operator-facing servers wait for the ready barrier too.** An operator or diagnostic
+  server (actuator, pprof, admin-ui) is a `gs.Server` like any other and only starts
+  serving after the ready signal; the port does not answer during startup, and a K8s
+  `startupProbe` covers that window with its retry budget. They belong to the
+  global/infrastructure archetype (§2.3).
+- **Whether a config key is present is the activation test; default-off components
+  have no `enabled` switch.** Writing the key turns the component on, removing it
+  turns it off. A server starter's entry still must configure `addr` explicitly
+  (`value:"${addr}" expr:"$ != ''"`), and the module gates on family prefix
+  presence (`gs.OnProperty("spring.<framework>")`) — both are key-presence tests.
+  - **Only default-on components carry an explicit switch.** A component active on
+    import with no key to test (pprof, otel, cloud's scheduling) declares the switch
+    in `Config` (`enabled` / `enable`, default `true`); setting it `false` opts out.
+    pprof's registration condition is
+    `gs.OnProperty("spring.pprof.enabled").HavingValue("true").MatchIfMissing()`, and
+    the `Enabled` field in `Config` makes the key appear in the generated schema.
   - **Not applied** (do not force it): `websocket` / `websocket-coder` (infrastructure
     with no server of its own), `xxljob` (a named-instance family where the
     `instances` key is itself the opt-in), and `oauth2-authorization-server` (the other activation
     model, `enabled` defaulting off).
-  - **Landed range — do not treat this as repo-wide.** The `Enabled` first field +
-    `gs.And` combination currently exists only in actuator / thrift / trpc /
-    admin-ui; grpc / gateway / go-zero / goframe are **still addr/port-only** (first field `Address`/`Addr`/`Name`, condition
-    `OnProperty(<prefix>.addr)`). §2.1's own "the port configuration is the gate"
-    rule above describes that older shape — the two have not yet been reconciled,
-    so do not hold it against an old starter.
   - **A named-instance family (discovery's zookeeper/consul/etcd/nacos/k8s, ...)
-    does not use `gs.And`**: `Config`'s first field is `Enabled`
+    keeps a per-entry opt-out**: `Config`'s first field is `Enabled`
     (`${enabled:=true}`) and the `BindEach` callback opens with `if !c.Enabled {
-    return nil }`; a required `servers`/`address` is still the entry condition.
+    return nil }`; a required `servers`/`address` is still the entry condition. This
+    is a per-entry switch to keep an entry's config while disabling it, not a
+    module switch.
 - **Two probes, two per-instance switches.** Field `Ping`
   (`value:"${ping:=false}"` — a construction-time connectivity probe, off by
   default so an unready backend cannot block boot) and field `Health`
@@ -262,7 +285,10 @@ Database, cache, and message-queue clients (`redigo`, `gorm-*`, `mongodb`,
   `http.DefaultTransport` per client. A starter that passes the global object
   in gives up the isolation the library had by default. Check: search a client
   starter for `http.DefaultTransport`; it may appear only as something being
-  cloned, never as the transport handed to the driver.
+  cloned, never as the transport handed to the driver. Exception:
+  `starter-mongodb` uses the driver-native pool keys (`max-pool-size` /
+  `min-pool-size` / `max-conn-idle-time`), because mongo v2 has no idle cap and
+  `MaxLifetime` is not idle-time; a forced mapping would be a false promise.
 - **Config namespace: one entry per instance; `backend` only when the user's
   contract is a capability.** A client family prefix holds `<family>.<name>`
   entries and nothing else. The shape is decided by **what application code
@@ -382,19 +408,20 @@ Database, cache, and message-queue clients (`redigo`, `gorm-*`, `mongodb`,
 
     A seam (a type under `cloud/` that is a neutral, wholesale-replaceable
     contract: `session.SessionStore`, `batch.JobRepository`,
-    `discovery.Discovery`, `resilience.Driver`, `loadbalance.Provider`, ...; or a
+    `discovery.Discovery`, `ratelimit.Provider`, `loadbalance.Provider`, ...; or a
     framework interface such as `gs.Server`) → **every implementation's bean
     name must carry the implementation name**, as `<impl>.<instance>` when the
     family has instances. Beans are keyed by (name, type), so a second
     implementation carrying an instance of the same name would register the same
-    pair and the container would refuse to start. The gorm family's five dialect
-    modules (`starter-gorm-mysql`, `-postgres`, `-sqlite`, `-sqlserver`,
-    `-clickhouse`) all register `gormcore.DB`, so they qualify the bean name as
-    `<dialect>.<name>` (each dialect starter hardcodes its own qualifier in the
-    `gs.Module` block it registers); batch-redis' `redis.<name>` is the same
-    shape. Discovery and session no longer qualify: since 2026-12-09 they are
-    capability tables (`spring.discovery.<name>.backend`, `spring.session.<name>.backend`)
-    whose bean is the bare instance name.
+    pair and the container would refuse to start. Gorm is a capability table
+    (`spring.gorm.<name>.backend` partitions the entries), so a same-name entry
+    can only be claimed by one dialect; the five dialect modules
+    (`starter-gorm-mysql`, `-postgres`, `-sqlite`, `-sqlserver`, `-clickhouse`)
+    therefore name their bean with the bare `<name>` (only the health indicator
+    carries the qualifier, `gorm:<dialect>:<name>`). Discovery and session no
+    longer qualify either: since 2026-12-09 they are capability tables
+    (`spring.discovery.<name>.backend`, `spring.session.<name>.backend`) whose
+    bean is the bare instance name.
 
     Not a seam (a type private to the starter, which no second implementation
     will claim, such as `*gredis.Client`) → the bare instance name is fine. And
@@ -426,8 +453,8 @@ Database, cache, and message-queue clients (`redigo`, `gorm-*`, `mongodb`,
   `localhost`. Fields default to empty (`${addr:=}`). Single-field validation
   uses the `expr` tag (e.g. `expr:"$ != ''"` on a string, `expr:"len($) > 0"`
   on a slice), which fails at config-binding time. Cross-field rules ("addr OR
-  service-name") use `errutil.RequireAny` in the constructor, since `expr` cannot
-  express cross-field constraints.
+  service-name") go in the exported `Validate()` method (the `conf.Validator`
+  binding hook), since `expr` cannot express cross-field constraints.
 - **Driver pattern for pluggable backends.** A client exposes a `Driver`
   interface; `DefaultDriver` is registered unconditionally and the container is
   the driver directory — a company contributes its own with
@@ -502,27 +529,32 @@ Database, cache, and message-queue clients (`redigo`, `gorm-*`, `mongodb`,
   an exception to this rule.)
   The constructor wires them **at construction time**, as part of what the client
   *is* rather than as a step someone must remember: it takes the injected
-  `*outbound.Runtime` and pins `exec = rt.ExecutorFor(system, label)` before
-  returning. `ExecutorFor` reads a non-nil `rt.ResilienceClient()` and panics on a
+  `*outbound.Runtime` and pins `exec = rt.ExecutorFor(system, label, picker, def)`
+  (the discovery chain or static pool, and the label's baseline
+  `resilience.TimeoutRetry`) before returning. `ExecutorFor` reads `rt.Resilience` and panics on a
   nil manager, so a client assembled outside the container without a resilience
   manager is an assembly error rather than a silent hole: the container always
   supplies the runtime, and there is no unmanaged/observe-only fallback.
+- **A non-idempotent write or publish is never retried unless the instance opts in.** For the outbound clients that own write or publish operations — DB clients (mongodb, iotdb, gorm-*, neo4j, cassandra, redigo/redis) and message producers (kafka, nats, mqtt, rabbitmq, pulsar, rocketmq) — a governance `retry.*` rule only sets the retry schedule; it never authorizes repeating a non-idempotent operation. Writes and publishes run once by default (`chain.Operation.NoRetry`), and the one way to open retry is the instance-level boolean config key `retry-writes` (default false) — a statement that the caller makes the operation idempotent and owns the duplicate-side-effect guarantee. Operations that cannot safely repeat at all (statements inside a transaction, CAS, a Cassandra batch) stay no-retry regardless of `retry-writes`. Each writer documents which of its operations the key covers.
 - **A component with nothing to protect emits its own signals.** The rule above is
   for a client of an external service; a component whose dependency lives in the
-  same process is the exception, and `starter-bigcache` is its only member. A rate
+  same process is the exception, and there are two members: `starter-bigcache`
+  (emits on its own) and `starter-ants` (emits `ants.*` metrics by delegating to
+  the family package `cloud/gopool`'s Observer seam). A rate
   limit, breaker or retry has nothing to act on there — and a breaker tripped by a
   transient local failure (an oversized entry) would reject calls that would have
   hit, since the "shared downstream is down" premise does not hold. So bigcache
   injects no governance bean, `Driver.CreateClient` takes no
   `*outbound.Runtime`, and it does not route through the executor chain at all:
-  it opens the operation's span and records its own metrics
-  (`bigcache.operation.total` / `.duration`), and writes no access log — a cache
-  call is high-frequency, and it is not a call to anything outside the process.
-  Its span still rides the span-attribute carrier, so a layer above it contributes
-  its attributes with no cooperation from either side. This is the one exception
-  to the one-emitter rule below; `scripts/check-observability.sh` carries it as a
-  section of its own, so it neither fails every family's check nor drifts back
-  onto the chain unnoticed.
+  it emits the same three signals itself — one span per call, the
+  `bigcache.operation.total` counter plus the per-instance statistics gauges,
+  and one access-log line per call. Its span still rides the span-attribute
+  carrier, so a layer above it contributes its attributes with no cooperation
+  from either side. This is the exception to
+  the one-emitter rule below (bigcache emits on its own, ants delegates to the
+  family Observer); `scripts/check-observability.sh` carries bigcache as a section
+  of its own and ants in the delegate section, so neither fails every family's
+  check nor drifts back onto the chain unnoticed.
 - **Startup connection check is opt-in (`ping`).** Where the client library
   allows it, a single probe is bounded by a timeout (e.g. Redis `PING` with
   `DialTimeout`); whether it runs at construction is enabled explicitly per
@@ -530,7 +562,16 @@ Database, cache, and message-queue clients (`redigo`, `gorm-*`, `mongodb`,
   boot. In `starter-gorm`, gorm's automatic ping is disabled and mysql/clickhouse
   skip their version probes, so the opt-in probe is the only connection made at
   construction; a deployment needing those drivers' version-derived migrator
-  flags supplies its own Driver bean.
+  flags supplies its own Driver bean. Drivers whose client library connects
+  during construction (e.g. cassandra's `gocql.NewSession`) record that honestly
+  in their own documentation: `ping=false` does not skip that connection, and
+  `ping=true` only adds one bounded probe on top of it. When the library offers a
+  switch that turns a failed first connect into background reconnection (e.g.
+  nats's `nats.RetryOnFailedConnect`), the starter enables it in its base
+  options: construction still makes one synchronous dial bounded by
+  `connect-timeout`, a failure no longer aborts boot, and the connection enters
+  the reconnecting state, surfacing through the health probe and first use; with
+  `ping=true` a connection that is not established fails the startup probe.
 - **Every instance has a `Destroy`.** Each bean registers a destructor that
   `Close()`s the connection and stops any background goroutine or discovery
   watch behind it. Missing destroy hooks were a known gap and are now required.
@@ -542,13 +583,17 @@ Database, cache, and message-queue clients (`redigo`, `gorm-*`, `mongodb`,
     Connection-creation only.
   - `starter.go` — the `init()`-time `gs.Module` registration and
     the constructor (`newClient`) that assembles the bean.
-  - `discovery.go` — the client-side service-discovery seam: the driver's entry
-    asks `Runtime.UsesDiscovery(serviceName)` once and, on yes, calls
+  - `discovery.go` — the client-side service-discovery seam: an entry resolves its
+    `${discovery}` label to a backend bean through `Runtime.Directory.Get` (see
+    `cloud/discovery/addressing.go`), and the driver's entry asks
+    `Runtime.UsesDiscovery(serviceName)` once; on yes, clients that share the
+    governed load-balance chain call
     `Runtime.DiscoveryChain(ctx, system, c.Discovery, c.ServiceName, c.Scheme)`
-    — or `Runtime.DiscoveryResolver` for the first half when the client only
-    seeds addresses and routes by its own means — never resolving the label or
-    building the resolver by hand; a missing service-name or mesh mode takes
-    the direct-addressing branch instead. A `Resolver` is a pure snapshot function — no resources, no
+    — or `Runtime.DiscoveryResolver` when the client only seeds addresses and
+    routes by its own means — while http-client's transport assembles its own
+    chain and builds the resolver with
+    `discovery.NewResolver(ctx, backend, service, scheme)`; a missing
+    service-name or mesh mode takes the direct-addressing branch instead. A `Resolver` is a pure snapshot function — no resources, no
     `Stop`, freshness lives inside the discovery backend bean — so nothing is
     cached per client and nothing is torn down on `Destroy`. The driver's
     per-backend dialer (which builds a
@@ -629,8 +674,14 @@ Database, cache, and message-queue clients (`redigo`, `gorm-*`, `mongodb`,
   both. If the library delivers an interface or a hook (gorm, mongodb,
   redigo, neo4j, pulsar, mqtt), do not hollow — wrapping the
   delivered interface already is this pattern's seam.
-- **Messaging-driver convention.** One producer per publisher, one push consumer per
-  subscriber, and a handler error triggers redelivery.
+- **Messaging-driver convention.** One producer per publisher and one push consumer per
+  subscriber. What a handler error does next follows the protocol's capability: rabbitmq,
+  pulsar and rocketmq redeliver through the broker nack path; kafka relies on the consumer
+  group offsets (only the contiguous-success prefix is committed, so a failed record and
+  the records already handled after it on the same partition are redelivered on the next
+  rebalance/restart); core NATS and MQTT have no application-level nack (MQTT 5 acks
+  automatically), so a refusal or handler error is logged and the message is dropped, and a
+  handler that needs retries owns them.
 - **A process-wide driver bean serves every instance.** Because the `Driver` bean is
   process-wide, a custom driver delegates to the bundled default to keep per-instance
   behaviour. Wrapping a library that is itself process-wide (one client per process)
@@ -648,17 +699,23 @@ Database, cache, and message-queue clients (`redigo`, `gorm-*`, `mongodb`,
 - **The driver's contract is one signature.** `CreateClient(ctx context.Context,
   name string, config Config, center *outbound.Runtime) (T, error)`, where `T` is the
   *module's exported client type* — the wrapper if there is one, the bare type if
-  not. The instance name always travels after the ctx and before the Config; the
-  driver decides whether it needs it, and it is never part of `Config`. A driver
-  only builds: it does not register, does not probe (the starter constructor owns
-  ping/health), and returns an identity-complete type, never a partial one.
+  not. Usually it is a client; a module whose configured entry is not a client
+  object returns its own exported resource type carrying `Close()` instead, and
+  the starter registers that `Close` as the bean's destroy hook, never a separate
+  close function returned beside `T` (http-client returns `*Transport`, the
+  assembled `http.RoundTripper` whose `Close` releases its discovery watch and
+  resilience executor). The instance name always travels after the ctx and before
+  the Config; the driver decides whether it needs it, and it is never part of
+  `Config`. A driver only builds: it does not register, does not probe (the
+  starter constructor owns ping/health), and returns an identity-complete type,
+  never a partial one.
 - **`Config` is what the user writes; `Center` is what the container
   provides.** One declares, the other injects — never put a container bean into
   a `Config` field. `*outbound.Runtime` is the one object the container hands a
   client: it exposes `Resilience *resilience.Manager` / `Loadbalance
   *loadbalance.Manager` / `ClientFault *clientfault.Manager` / `Directory
   *discovery.Manager` (the directory a driver resolves its backend label against,
-  via `Get`), plus `ExecutorFor(system, label) chain.Executor`. A server-side
+  via `Get`), plus `ExecutorFor(system, label, picker, def) chain.Executor`. A server-side
   driver takes `*inbound.Runtime` instead: `Admission`, `ServerFault`,
   `InboundFor(system, label)`. **`Resilience` is required**: `ExecutorFor` panics
   on a nil manager, so a hand-built client (an example, a test) must supply one
@@ -671,10 +728,19 @@ Database, cache, and message-queue clients (`redigo`, `gorm-*`, `mongodb`,
   moment as its creation. The probe (`c.client.Ping()` on the raw client, not a
   method invented for it) runs after assembly, and a failed probe must release
   the governance that was just installed.
-- **Type hardening: no exported `Raw()`.** Where a client holds its bare client as
-  an unexported field, `NewClient` is the only constructor and there is **no**
-  exported accessor back to the raw instance — that would be a hole silently
-  bypassing observe and governance.
+- **Type hardening: no accessor back to the raw instance by default.** Where a
+  client holds its bare client as an unexported field, `NewClient` is the only
+  constructor, and an exported `Raw()` would be a hole silently bypassing
+  observe and governance. The one exception is a wrapper-driven starter that
+  writes its API by hand (`starter-mongodb`, `starter-neo4j`): the
+  hand-written surface cannot cover the whole driver, so it offers a `Raw()`
+  escape hatch, and its README states that whatever goes through `Raw()` is
+  neither governed nor observed. An escape hatch counts only when the caller
+  spells it out: `rows.Raw().Next()` escapes, `rows.Next(ctx)` does not.
+  `Rows` in `starter-iotdb` is the same rule written another way: it embeds
+  `*client.SessionDataSet` only to promote the typed getters that send no RPC,
+  its own governed `Next` and `Close` shadow the embedded ones, and the
+  embedded field is the escape hatch (`rows.SessionDataSet.Next()`).
 - **Embed or unexported field — decide by where the instrumentation sits.**
   *Instrumentation in the wrapper's own methods* → hold the wrapped thing as an
   **unexported field** and write out the full wrapped API; *instrumentation
@@ -738,21 +804,28 @@ Database, cache, and message-queue clients (`redigo`, `gorm-*`, `mongodb`,
   belongs to middleware, CEL, or WASM, so a Lua filter starter is a gateway-edge
   tool rather than a general component.
 
-### 2.4 Global / infrastructure starters
+### 2.3 Global / infrastructure starters
 
-`otel` (observability core) and `pprof` (diagnostics) install process-wide
-facilities.
+`otel` (observability core), `pprof` (diagnostics), `actuator` (ops probes and
+introspection) and `admin-ui` (management dashboard) install process-wide
+facilities or dedicated ops ports.
 
 - **`starter-otel`** builds shared Tracer/Meter providers and installs them as
   OTel globals; client starters instrument against those globals so that when
   otel is absent the hooks are no-ops (zero-config opt-in).
 - **`starter-pprof`** runs a *dedicated* HTTP server on its own port for runtime
   profiles, kept off the application's main port on purpose.
-- **`starter-governance-sentinel`** contributes one process-wide bean — the
-  `sentinel`-named `resilience.Driver` — that the resilience manager injects when
-  `spring.resilience.driver=sentinel`. It selects every executor at once — inbound
-  admission included, since one `Driver` answers for both directions. No port, no
-  keys of its own.
+- **`starter-actuator`** exposes the K8s probes (`/healthz`, `/readyz`, `/startupz`)
+  and `/info` introspection endpoints on a dedicated management port, and mounts
+  `endpoint.Endpoint` beans contributed by other components (e.g. otel's
+  `/metrics`); it is a `gs.Server` and waits for the readiness barrier before serving.
+- **`starter-admin-ui`** owns its own management dashboard port and periodically
+  polls a list of actuator instances to render an aggregated status; it is a
+  `gs.Server` and likewise waits for the readiness barrier before serving.
+- **`starter-governance-sentinel`** contributes one `ratelimit.Provider` bean
+  that exports the rate-limit algorithm `sentinel:flow`, selected in a rule with
+  `limiter: sentinel:flow`; it is an algorithm, not bound to one direction. No
+  port, no keys of its own.
 - **A global starter installs its globals during `gs.Module` setup and tears them
   down via `gs.RegisterStopper`.** Setup runs before any bean constructor; the
   stopper runs after every server has stopped and the container has closed.
@@ -761,7 +834,7 @@ facilities.
 - **Cap each background sweep's context at its own interval**, so a wedged target
   cannot make consecutive sweeps overlap.
 
-### 2.5 Config-provider starters (remote configuration center)
+### 2.4 Config-provider starters (remote configuration center)
 
 `starter-config-nacos`, `starter-config-etcd`, and `starter-config-consul`
 integrate a remote configuration center (Nacos / etcd / Consul KV) so an
@@ -775,13 +848,15 @@ application can load configuration from it at startup and hot-reload at runtime.
   A config-provider starter does the config role and
   nothing else. The naming mirrors Spring Cloud Alibaba
   (`nacos-config` vs `nacos-discovery`).
-- **It registers a provider, not a bean.** The seam is
-  `conf.RegisterProvider(name, p)` called in `init()`, not `gs.Provide`. A
-  config-provider starter produces no injectable bean; the application just
-  blank-imports it. This is why it carries `provider.go` and no `config.go`.
-  Register the controller object itself, never `ctrl.Load` as a method value:
-  the runtime holds the registered provider and calls its `Close` once at
-  shutdown, which is the only handle it has on the watchers and listeners.
+- **It registers a provider and contributes one `refresh.Reporter` bean for
+  `/refresh`, which is its only bean.** The seam is
+  `conf.RegisterProvider(name, p)` called in `init()`, not `gs.Provide`. Apart
+  from that reporter, a config-provider starter produces no injectable bean;
+  the application just blank-imports it. This is why it registers `conf.RegisterProvider` in
+  `init()` in `starter.go` (with `watch.go`, and no `config.go`). Register the controller object itself, never `ctrl.Load`
+  as a method value: the runtime holds the registered provider and calls its
+  `Close` once at shutdown, which is the only handle it has on the watchers and
+  listeners.
 - **The provider runs before the container exists.** `spring.config.import=`
   `[optional:]<name>:<host>:<port>/<key>?<query>` invokes the provider during
   `AppConfig.Refresh`, before any bean is wired. It therefore cannot inject a
@@ -795,11 +870,22 @@ application can load configuration from it at startup and hot-reload at runtime.
   cancels the controller's watch generation, drops the cached clients and the
   dedup sets, and the next `Load` rebuilds them from scratch. Never let `Close`
   leave state that the next `Load` would trust.
-- **Register the change listener unconditionally, before the fetch.** The
-  provider must install its watch/listener *before* the fetch's
-  `optional`-and-missing early return. Otherwise an app that starts before the
-  key exists never registers a watch, and a later publish never triggers a
-  reload. Dedup listeners per `(client, key)`.
+- **Register the change listener unconditionally, not skipped by the
+  `optional` early return.** Otherwise an app that starts before the key exists
+  never registers a watch, and a later publish never triggers a reload.
+  Backends that can seed a watch from the version they read (consul, etcd) read
+  first and register with that version, closing the gap between the read and
+  the registration; the others register first and read after. Dedup listeners
+  per `(client, key)`.
+- **At startup, distinguish a failed fetch from a missing or empty config;
+  `optional` waives only the latter.** An unreachable backend, auth failure,
+  timeout or server error is a fetch failure: startup fails whether or not the
+  import is `optional:`. Only an object the backend explicitly reports as
+  missing, or content read as empty, is skipped by `optional:`. Reason: when the
+  config exists but cannot be read right now, treating it as empty starts the
+  app on defaults and hides the failure until after startup. When the backend
+  SDK folds the two causes into one error or one empty result (for example
+  agollo's `MustStart`), the adapter asks the backend again to tell them apart.
 - **Hot-reload reuses the framework refresh, via the process-level
   `gs.RefreshProperties(ctx)` facade.** The controller is no longer a bean: on a
   remote change the watch/listener calls `gs.RefreshProperties(ctx)` directly — a
@@ -815,7 +901,7 @@ application can load configuration from it at startup and hot-reload at runtime.
   `format` query param, then `flatten.Flatten` before returning
   `map[string]string`.
 
-### 2.6 Aggregator / profile starters (company baseline)
+### 2.5 Aggregator / profile starters (company baseline)
 
 An aggregator starter re-bases go-spring onto one organization's conventions by
 *composing* other starters and supplying defaults, not by re-implementing
@@ -862,7 +948,8 @@ baseline (its identity, wire vocabulary, error catalog, standard drivers).
   client). A family with several interchangeable implementations shares one
   prefix and discriminates by the entry's `backend` field:
   `spring.lock.<name>.backend=redis`, and
-  `spring.messaging.<name>.backend=kafka|nats|rabbitmq|rocketmq|pulsar|mqtt`.
+  `spring.messaging.consumer.<name>.backend=kafka|nats|rabbitmq|rocketmq|pulsar|mqtt` (the producer
+  side is the same with the `spring.messaging.publisher.<name>` prefix).
   Each starter claims only its own entries with `conf.BindByBackend`, so
   importing several implementations is safe, and the config key itself declares
   the technology choice.
@@ -877,7 +964,7 @@ baseline (its identity, wire vocabulary, error catalog, standard drivers).
   platforms do not expose the same capabilities (Apollo is config-only,
   Kubernetes has no registry write side, Istio has no config center), so such
   a profile either lies or accretes per-platform exceptions. A company-baseline
-  aggregator (§2.6) may supply defaults across capabilities, but it must keep
+  aggregator (§2.5) may supply defaults across capabilities, but it must keep
   each capability on its own table/prefix and remain overridable per
   capability — never an atomic platform choice.
 - **The platform is a config/registry/rule-document store, not an L7
@@ -912,6 +999,28 @@ baseline (its identity, wire vocabulary, error catalog, standard drivers).
 - **Fail-fast over silent defaults.** Required inputs (addresses, credentials,
   mode-specific fields) are validated at startup with a clear `errutil.Explain`
   message rather than defaulted to something that half-works.
+- **A key a starter exposes must be enforced by the starter.** If the underlying
+  driver ignores the request context or does not map a timeout setting, the
+  starter supplies the guarantee instead of documenting the key as a no-op: map
+  a positive timeout statically onto the driver's own knob when one exists
+  (`connect-timeout` → gocql `ClusterConfig.ConnectTimeout`), and when a driver
+  call cannot be cancelled, bound it on the starter's wall clock (run the call
+  in the background and return when the deadline fires; document that the
+  underlying call continues until its own timeout). A timeout or probe that
+  returns late, or a key that does nothing, is a bug.
+- **Defaults are ours to keep valid; explicit collisions are the user's.** A
+  starter default must be valid for every entry with no user configuration.
+  When the native library keys objects in a process-global namespace (goframe's
+  `g.Server(name)` for http and ws), derive the default from the family and
+  entry (`goframe-http.<entry>`) so two entries without a name never collapse
+  into one object; do not add duplicate-name validation for names the user
+  explicitly configured.
+- **A write is never retried unless explicitly idempotent.** Adapters mark
+  writes and batches `resilience.NoRetry` by default; only read-only calls and
+  calls the caller marked idempotent keep the configured retry policy. CAS is
+  never retried — a repeated CAS can report `applied=false` for a write that
+  landed. An idempotency knob the adapter exposes must control the governance
+  retry decision, not only set a driver field that is never read.
 - **Production capabilities are part of the wrapper.** Health/readiness,
   startup connection validation, TLS, and destroy hooks are considered part of
   what a starter must provide, not optional extras. Two of them carry a
@@ -922,8 +1031,9 @@ baseline (its identity, wire vocabulary, error catalog, standard drivers).
   no indicator, because a probe that cannot fail is a constant term in an
   AND-aggregated readiness and carries no signal. TLS is a nested `TLSConfig`
   (`enabled` + cert/key/CA), off by default.
-  - **A starter that owns the connection to a remote peer offers the shared
-    `tls` block (2026-12-31).** A private CA, a client certificate or an audit
+  - **A starter that owns the connection to a remote peer or listens on a port
+    of its own offers the shared `tls` block (2026-12-31; the listen side since
+    2027-01-01).** A private CA, a client certificate or an audit
     requirement is common in production. Without the block the only way out is
     to drop the starter's client and build one by hand, and the resilience,
     metrics and token handling that ride on that client go with it. When the
@@ -937,7 +1047,9 @@ baseline (its identity, wire vocabulary, error catalog, standard drivers).
     instead of leaving the reader to find out. Starters that already expose
     TLS under keys of their own are not migrated by this rule. To check, list
     the starters whose own code never mentions `security.TLSConfig` and
-    confirm that each one is one of the four cases or one of those.
+    confirm that each one is one of the four cases or one of those. The one
+    exception on the listen side is pprof (2027-01-01): it offers no `tls`
+    block, and its USAGE says so.
 - **Shared helpers live in their natural homes, not in a starter-shared
   package.** The three concerns every starter touches - TLS config, health
   indicator construction, fail-fast validation - each have a single home
@@ -1026,7 +1138,7 @@ baseline (its identity, wire vocabulary, error catalog, standard drivers).
   where the platform registers every Pod behind a Service (discover with
   `starter-discovery-k8s`); instance-level registration exists for VM /
   bare-metal / hybrid deployments. The registration core is a
-  global/infrastructure archetype (§2.4): it exports a `gs.Server` that
+  global/infrastructure archetype (§2.3): it exports a `gs.Server` that
   registers once the app is ready and deregisters on `PreStop`, so a rolling
   restart is lossless.
 - **Observability is central-define, edge-bridge.** A client-side starter does
@@ -1041,10 +1153,11 @@ baseline (its identity, wire vocabulary, error catalog, standard drivers).
   first one, so a duplicate creation is a no-op that silently keeps the first
   description. Duplicating is therefore not the risk — **registering** is.
   - *A registration belongs to whoever holds the value.* An instance registers
-    its own observation of a shared observable gauge and unregisters it from the
-    same destructor that tears the instance down; a process-level value is
-    registered once, by the component itself. A registration held anywhere else
-    outlives its value — it reports a dead instance, and keeps it reachable.
+    its own observation of a shared observable gauge, and the observer
+    unregisters it in `PreStop` (before the instance is destroyed); a
+    process-level value is registered once, by the component itself. A
+    registration held anywhere else outlives its value — it reports a dead
+    instance, and keeps it reachable.
   - *Register a gauge; never create it with a callback.*
     `metric.WithInt64Callback` applies a callback to the **first** creation of a
     descriptor only and drops every later one without an error. It is correct
@@ -1118,6 +1231,10 @@ baseline (its identity, wire vocabulary, error catalog, standard drivers).
     attempt — sending mail, publishing a message, handling a consumed record — is
     protected by the governance document simply not declaring a schedule for its
     label. Whoever configures the document owns the safety of what it declares.
+    When the client library retries internally and has no per-client switch, the
+    starter turns it into one attempt at assembly (e.g. `starter-s3` sets
+    minio-go's package-level `minio.MaxRetry` to 1) and records in the module
+    documentation that the setting is process-wide and what it affects.
   Three principles bound the rule, and dropping any one bends it:
   - *Completeness is the emitter's obligation, discharged once.* The signals —
     a span, a duration metric, an in-flight gauge, and one access-log line per
@@ -1162,29 +1279,31 @@ baseline (its identity, wire vocabulary, error catalog, standard drivers).
   `scripts/check-observability.sh`, which is the enforcement — a family rule
   lists what every member must have, and anything outside that list is left
   alone. Its sections, and the gaps that are registered rather than closed:
-  - *families* — DB. A member **declares** (the family's `Metric`
+  - *families* — DB and messaging. A member **declares** (the family's `Metric`
     prefix and the family's bounded attribute keys, through its
-    `chain.Operation`) and routes the call through the executor; the
-    rule checks that declaration and that the member has not gone back to
-    building its own span (`otel.Tracer`) or its own duration/in-flight
-    instrument. The RPC family is **not migrated** — its members still
+    `chain.Operation`) and routes the call through the executor (the messaging
+    consumer side through `InboundFor` + `MessagingServerOp`, with a fixed
+    Consumer span kind); the rule checks that declaration and that the member has
+    not gone back to building its own span (`otel.Tracer`) or its own
+    duration/in-flight instrument. The messaging producer side constructs its
+    declaration through `chain.MessagingOp` and must carry the Producer span kind
+    for its direction. The RPC family is **not migrated** — its members still
     self-build their spans and instruments and are checked as before.
   - *observability-only* — components **unfriendly to the executor seam**, which
     must not be forced through it and are allowed to implement observability
-    alone: the messaging clients (its producer/consumer hooks are call-site-only,
-    or the poll loop belongs to the caller, so a hand-written layer would be
-    needed to insert an executor), the HTTP server family, and the clients with no
-    per-call hook at all (`starter-mongodb`, whose driver offers only a command
-    monitor and a dialer; `starter-bigcache`, in-process with nothing to
-    protect). They declare no operation for the emitter and route nothing through
-    an executor: each holds its own observer — `observability.NewOperationObserver`
-    outbound, `observability.NewServerObserver` inbound — which emits the SAME
-    span, metric names, labels and access log the executor path emits, and applies
-    **no governance** (no rate limit, breaker, retry, timeout or bulkhead). The
-    messaging layer's own Retry/DeadLetter still covers delivery; everything else
-    is observability only. The checker classifies the members and this round
-    writes no criterion for them — the signals they must carry are the emitter's
-    vocabulary, asserted where the emitter is. A member whose metric or span is emitted by a third-party library is
+    alone: the HTTP server family, webhook (emits on its own without the
+    executor), and the clients with no per-call hook at all (`starter-bigcache`,
+    in-process with nothing to protect). `starter-mongodb`'s driver has no
+    per-command hook, but the starter wraps each command into `chain.DBOp` and
+    `ExecutorFor`, so it belongs to the declarative DB family, not here. They
+    declare no operation for the emitter and route nothing through an executor:
+    each holds its own observer — `observability.NewOperationObserver` outbound,
+    `observability.NewServerObserver` inbound — which emits the SAME span, metric
+    names, labels and access log the executor path emits, and applies **no
+    governance** (no rate limit, breaker, retry, timeout or bulkhead).
+    Everything else is observability only. The checker classifies the members and
+    this round writes no criterion for them — the signals they must carry are the
+    emitter's vocabulary, asserted where the emitter is. A member whose metric or span is emitted by a third-party library is
     registered with an access-point evidence regex (checked against
     comment-stripped source, so deleting the wiring but keeping the comment still
     fails); the per-call third-party spans that
@@ -1208,15 +1327,12 @@ baseline (its identity, wire vocabulary, error catalog, standard drivers).
     members by the signals they already carry, so a component that was never
     instrumented is invisible to it; this list is what makes "should have been
     done and was not" visible.
-  - *accepted gaps* — `starter-mongodb` emits at the **command** layer instead of
-    declaring an operation, because the mongo driver v2 offers no per-command
-    execute hook (only a `CommandMonitor`, an observer that cannot gate), so its
-    resilience/executor seam is the **dialer**. Per-command signals must therefore
-    ride the driver's command monitor while protection rides the dial. It keeps
-    the emitter's vocabulary — bounded `db.system` / `db.operation` labels, the
-    statement as span-and-log-only detail, the same metric names, its own access
-    tag — and its protection stays dial-level. This is a driver constraint,
-    deliberately accepted.
+  - *wrapper-driven declarative DB* — `starter-mongodb`'s driver offers no
+    per-command execute hook (only a `CommandMonitor`, an observer that cannot
+    gate), so the starter wraps each command in `GuardCall`: every command
+    declares `chain.DBOp` and goes through `ExecutorFor` (`Raw()` bypasses
+    governance by design), Cursor getMore is governed too, and writes and
+    transactions use `NoRetry`; the dialer only handles discovery selection.
     `starter-oauth2-client` logs every call through the same resilience layer as
     `starter-http/client` (it reaches that layer via the injected `*outbound.Runtime`
     and installs it with `resilience.NewRoundTripper` twice: once on the provider's
@@ -1242,15 +1358,18 @@ baseline (its identity, wire vocabulary, error catalog, standard drivers).
   Each configured block builds one `discovery.Observer` at construction — from
   its backend name and its block name — and reports through its methods
   (`RegisterAttempt`, `DeregisterAttempt`, `WeightChange`, `Synced`), passing
-  `discovery.ReasonSelfHeal` for a background re-registration; the block's
-  destructor closes the observer, which drops its gauges. The observer is a
+  `discovery.ReasonSelfHeal` for a background re-registration; the block closes
+  the observer in `PreStop`, which drops its gauges. The observer is a
   layer the block owns, so the state behind those gauges lives exactly as long
   as the block: two blocks in one process cannot contaminate each other, and
   nothing is left to reset between tests. Report where BOTH the initial publish
-  and the self-healing path funnel through (etcd `publish`, zookeeper
-  `createNode`, consul `upsert`), not around the `registration.Registry`
+  and the self-healing path funnel through (etcd `publish`, both zookeeper
+  `Register` and `reRegisterAll`, consul `upsert`), not around the `registration.Registry`
   interface: the self-heal path never crosses that interface, and it is the one
-  that leaves an instance serving while no longer discoverable. The metric and
+  that leaves an instance serving while no longer discoverable. A Nacos ephemeral
+instance is re-registered by the SDK after it reconnects, without calling back
+into the starter, so the funnel only sees the initial registration there and
+`reason=self_heal` never occurs on that backend. The metric and
   span definitions live once in `cloud/discovery/observe.go` — backends never
   name an instrument themselves.
   A **discovery-only** backend of this family (`starter-discovery-k8s`, where the
@@ -1282,7 +1401,7 @@ baseline (its identity, wire vocabulary, error catalog, standard drivers).
   registered into a package-global map — globals are wrong across tests and
   restarts.
 - **Starters are independently versioned and never depend on each other** — with
-  two named exceptions: an aggregator (§2.6) composes starters by design, and a
+  two named exceptions: an aggregator (§2.5) composes starters by design, and a
   capability starter may import a COMPONENT starter (§1) for its connection
   adapter. A second starter of the same capability re-implements the proven
   pattern rather than importing its sibling, and distributed-transaction
@@ -1295,8 +1414,8 @@ baseline (its identity, wire vocabulary, error catalog, standard drivers).
   call is worse than a first-send error.
 - **Bind an aggregate struct with field-level `value:"..."` tags**, never
   `gs.TagArg("${prefix}")`.
-- **A second `gs.Server` bean must be `.Name(...)`d** — the container already holds
-  a default web-server bean.
+- **Every `gs.Server` bean must be `.Name(...)`d** — the container registers no
+  default server, and server beans are keyed by (name, type), so unnamed ones collide.
 - **A `gs.Dync[map]` default must be empty**, never a non-empty map literal.
 - **Prefer owning a small protocol with the stdlib over depending on a dormant
   SDK**, and ship a self-contained mock-server example when the official counterpart
@@ -1374,9 +1493,10 @@ baseline (its identity, wire vocabulary, error catalog, standard drivers).
   families declare the family name (`discovery`, `lock`, `messaging`, `gorm`);
   standalone components declare `Kind == Name`. Requiring it prevents a new
   backend from silently drifting out of its family.
-- **Never inject log fields into `context.Context`.** Do not use
-  `log.WithFields(ctx, ...)` in starters; pass log fields explicitly at each
-  log call site.
+- **Log fields on the context are allowed, but never duplicated**:
+  `log.WithFields(ctx, ...)` is permitted; a single log line must not repeat a
+  field name, and an orphan context with no caller-provided ctx uses
+  `log.RootFields()`.
 
 ## 4. Adding a New Starter — Checklist
 
@@ -1416,10 +1536,11 @@ baseline (its identity, wire vocabulary, error catalog, standard drivers).
    USAGE.
 5. Server? → own port, listen-early/serve-on-ready, graceful `Stop`,
    app-supplied register bean, port-as-startup-gate (no `enabled` toggle — see §2.1).
-6. Config-provider? → `provider.go` with `conf.RegisterProvider` (no `config.go`,
-   no bean), parse params from the source string, cache the client, register the
-   listener unconditionally before the fetch, call the `gs.RefreshProperties(ctx)`
-   facade from the change callback, ship `examples/config/`.
+6. Config-provider? → `conf.RegisterProvider` in `init()` in `starter.go` (no
+   `config.go`, one `refresh.Reporter` bean), parse params from the source string,
+   cache the client, register the listener unconditionally (not skipped by the
+   `optional` early return), call the `gs.RefreshProperties(ctx)` facade from the
+   change callback, ship `examples/basic/`.
 7. Discovery starter? → define `obsSystem` and report at the seams the initial
    publish and the self-healing path share (`discovery.RegisterAttempt` with
    `ReasonInitial`/`ReasonSelfHeal`, `DeregisterAttempt`, `WeightChange`, and

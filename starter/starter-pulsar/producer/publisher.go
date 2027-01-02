@@ -27,6 +27,7 @@ import (
 	"github.com/apache/pulsar-client-go/pulsar"
 	"go-spring.org/cloud/governance/dataplane/outbound"
 	"go-spring.org/cloud/governance/dataplane/outbound/chain"
+	"go-spring.org/cloud/governance/dataplane/outbound/resilience"
 	"go-spring.org/cloud/messaging"
 	"go-spring.org/cloud/traffic"
 	"go-spring.org/starter-pulsar/common"
@@ -39,10 +40,11 @@ import (
 // cached; Close releases them all and the client. The outbound executor and
 // the service label it reports under are the publisher's own.
 type Publisher struct {
-	cl      pulsar.Client
-	prop    traffic.Propagator
-	exec    chain.Executor
-	service string
+	cl          pulsar.Client
+	prop        traffic.Propagator
+	exec        chain.Executor
+	service     string
+	retryWrites bool
 
 	// healthCheckTopic is the topic the runtime health probe looks up.
 	healthCheckTopic string
@@ -53,6 +55,8 @@ type Publisher struct {
 	// publish is the full publish chain: the shared prepare layers over the
 	// encode-and-send terminal.
 	publish messaging.PublishFunc
+
+	closeOnce sync.Once
 }
 
 // NewPublisher assembles one outbound instance: the client (via the optional
@@ -72,8 +76,9 @@ func NewPublisher(ctx context.Context, name string, c PublisherConfig, d Driver,
 	p := &Publisher{
 		cl:               cl,
 		prop:             runtime.Traffic,
-		exec:             runtime.ExecutorFor(common.System, serviceLabel, nil, c.TimeoutRetry),
+		exec:             runtime.ExecutorFor(common.System, serviceLabel, nil, resilience.TimeoutRetry{Retry: c.Retry, Timeout: c.Timeout}),
 		service:          serviceLabel,
+		retryWrites:      c.RetryWrites,
 		healthCheckTopic: c.HealthCheckTopic,
 	}
 	p.publish = messaging.PublishChain(p.send,
@@ -98,6 +103,8 @@ func (p *Publisher) govern(next messaging.PublishFunc) messaging.PublishFunc {
 		op.Observe.Log.Tag = common.AccessTag
 		// Service is the identity a governance rule matches on.
 		op.Service = p.service
+		// A publish is not idempotent: a governance retry sends a second message.
+		op.NoRetry = !p.retryWrites
 		_, err := chain.Run(ctx, p.exec, op, func(attemptCtx context.Context, _ chain.Peer) (struct{}, error) {
 			return struct{}{}, next(attemptCtx, topic, msg)
 		})
@@ -152,14 +159,18 @@ func (p *Publisher) Ping(ctx context.Context) error {
 	return common.Ping(ctx, p.cl, p.healthCheckTopic)
 }
 
-// Close releases every producer and the client.
+// Close releases every producer, the client and the governance executor. It
+// is idempotent: repeated calls return without releasing anything again.
 func (p *Publisher) Close() error {
-	p.mu.Lock()
-	for _, pr := range p.producers {
-		pr.Close() // pulsar Producer.Close has no error return
-	}
-	p.producers = nil
-	p.mu.Unlock()
-	p.cl.Close()
+	p.closeOnce.Do(func() {
+		p.mu.Lock()
+		for _, pr := range p.producers {
+			pr.Close() // pulsar Producer.Close has no error return
+		}
+		p.producers = nil
+		p.mu.Unlock()
+		p.cl.Close()
+		_ = p.exec.Close()
+	})
 	return nil
 }

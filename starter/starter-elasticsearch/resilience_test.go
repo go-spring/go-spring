@@ -61,7 +61,10 @@ func TestPoolIsOwnAndConfigured(t *testing.T) {
 	global := http.DefaultTransport.(*http.Transport)
 	before := struct{ conns, idle int }{global.MaxConnsPerHost, global.MaxIdleConnsPerHost}
 
-	pool := newPool(connpool.Settings{MaxActive: 7, MaxIdle: 3})
+	pool, err := newPool(Config{Pool: connpool.Settings{MaxActive: 7, MaxIdle: 3}})
+	if err != nil {
+		t.Fatalf("newPool: %v", err)
+	}
 	if pool == global {
 		t.Fatal("pool is the process-global http.DefaultTransport")
 	}
@@ -69,7 +72,11 @@ func TestPoolIsOwnAndConfigured(t *testing.T) {
 		t.Fatalf("settings not applied: MaxConnsPerHost=%d MaxIdleConnsPerHost=%d, want 7/3",
 			pool.MaxConnsPerHost, pool.MaxIdleConnsPerHost)
 	}
-	if got := newPool(connpool.Settings{MaxActive: 7}).MaxIdleConnsPerHost; got != -1 {
+	noIdle, err := newPool(Config{Pool: connpool.Settings{MaxActive: 7}})
+	if err != nil {
+		t.Fatalf("newPool: %v", err)
+	}
+	if got := noIdle.MaxIdleConnsPerHost; got != -1 {
 		t.Fatalf("max-idle 0 maps to %d, want -1 (no idle connection kept)", got)
 	}
 	if global.MaxConnsPerHost != before.conns || global.MaxIdleConnsPerHost != before.idle {
@@ -83,7 +90,11 @@ func TestPoolIsOwnAndConfigured(t *testing.T) {
 // down to the stack it was handed.
 func TestTransportWrapperApplies(t *testing.T) {
 	base := &mockRT{status: http.StatusOK}
-	dyn := newDynamicTransport(newPool(connpool.Settings{}))
+	pool, err := newPool(Config{})
+	if err != nil {
+		t.Fatalf("newPool: %v", err)
+	}
+	dyn := newDynamicTransport(pool)
 	c := &Client{transport: base, dyn: dyn}
 
 	hit := false
@@ -108,7 +119,11 @@ func TestTransportWrapperApplies(t *testing.T) {
 // round-trippers are other types). It now uses an RWMutex, so swapping between
 // heterogeneous transports must neither panic nor lose the active transport.
 func TestDynamicTransportSwapDifferentTypes(t *testing.T) {
-	tr := newDynamicTransport(newPool(connpool.Settings{}))
+	pool, err := newPool(Config{})
+	if err != nil {
+		t.Fatalf("newPool: %v", err)
+	}
+	tr := newDynamicTransport(pool)
 
 	// The slot starts pointing at the instance's own pool.
 	if tr.cur != tr.pool {
@@ -147,7 +162,11 @@ func TestDynamicTransportSwapDifferentTypes(t *testing.T) {
 // concurrent Swap + RoundTrip, so installTransport can hot-swap transports while
 // in-flight requests read the active one.
 func TestDynamicTransportSwapConcurrent(t *testing.T) {
-	tr := newDynamicTransport(newPool(connpool.Settings{}))
+	pool, err := newPool(Config{})
+	if err != nil {
+		t.Fatalf("newPool: %v", err)
+	}
+	tr := newDynamicTransport(pool)
 	req, _ := http.NewRequest(http.MethodGet, "http://example.com/x", nil)
 
 	const n = 64

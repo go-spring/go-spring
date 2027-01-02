@@ -178,7 +178,7 @@ func runTest(ctx context.Context, ts *struct {
 	_ = conn.Close()
 }
 
-// dial retries until the server is listening; rest.Server binds inside Run.
+// dial retries until the server is listening; rest.Server binds inside Start.
 func dial(addr string) *websocket.Conn {
 	dialer := *websocket.DefaultDialer
 	dialer.HandshakeTimeout = 5 * time.Second

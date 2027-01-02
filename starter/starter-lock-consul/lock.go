@@ -28,6 +28,7 @@ import (
 	"go-spring.org/log"
 	StarterConsul "go-spring.org/starter-consul"
 	"go-spring.org/stdlib/errutil"
+	"go-spring.org/stdlib/goutil"
 )
 
 // Consul allows session TTL only in [10s, 86400s]; clamp caller-supplied
@@ -210,10 +211,10 @@ func ctxStopCh(ctx context.Context) (<-chan struct{}, context.CancelFunc) {
 	stopCh := make(chan struct{})
 	// Use a child context so we can also stop the watcher on Acquire return.
 	child, cancel := context.WithCancel(ctx)
-	go func() {
-		<-child.Done()
+	goutil.Go(child, func(ctx context.Context) {
+		<-ctx.Done()
 		close(stopCh)
-	}()
+	}, goutil.InheritCancel)
 	return stopCh, cancel
 }
 
@@ -234,13 +235,13 @@ func newConsulLock(ctx context.Context, al *api.Lock, key, token string, leaderC
 	// says we cannot know). Release the handle either way: leaving a
 	// still-renewed session behind after Lost() fired would hold the lock
 	// forever while the caller has already abandoned the critical section.
-	go func() {
+	goutil.Go(ctx, func(ctx context.Context) {
 		<-leaderCh
 		if err := h.release(); err != nil {
 			log.Warn(ctx, log.TagAppDef, "lock-consul: release after loss failed",
-				log.String("key", key), log.Err(err))
+				log.String("lock.key", key), log.Err(err))
 		}
-	}()
+	}, goutil.InheritCancel)
 	return h
 }
 

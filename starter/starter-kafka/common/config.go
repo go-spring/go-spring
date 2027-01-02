@@ -16,7 +16,7 @@
 
 // Package common holds what the kafka producer and consumer packages share.
 // [ConnConfig] is the connection block both direction configs embed by
-// property name (backend, brokers, sasl, tls, ping, ping-timeout, health), so
+// property name (brokers, sasl, tls, ping, ping-timeout, health), so
 // an entry keeps its keys when it switches to backend=kafka; the two sides
 // never share a bean. [BaseOptions], [Dial] and [Probe] assemble a franz-go
 // client from it and run the opt-in startup ping. [ToRecord], [FromRecord] and
@@ -39,10 +39,6 @@ import (
 // outbound (publisher) and inbound (consumer) sides. The two sides never share
 // a bean: each declared instance builds its own client over these same keys.
 type ConnConfig struct {
-	// Backend names this instance's implementation; only backend=kafka entries
-	// are claimed by this starter.
-	Backend string `value:"${backend}" expr:"$ == 'kafka'"`
-
 	// Brokers is a comma-separated list of seed broker addresses,
 	// e.g., "127.0.0.1:9092" or "host1:9092,host2:9092".
 	Brokers string `value:"${brokers}" expr:"$ != ''"`

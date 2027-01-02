@@ -7,9 +7,9 @@
 > of application instances and renders their aggregated status.
 
 `starter-admin-ui` self-hosts a dedicated HTTP server (activated by configuring
-`spring.admin-ui.addr`; `spring.admin-ui.enabled` defaults to `true` and can
-opt out) and runs a background poller that periodically fetches `/health`,
-`/readiness`, `/startup`, `/info`, and `/components` from each configured
+`spring.admin-ui.addr`; remove it to turn the server off — there is no
+`enabled` switch) and runs a background poller that periodically fetches `/healthz`,
+`/readyz`, `/startupz`, `/info`, and `/components` from each configured
 instance in parallel. The dashboard renders a top summary line and one row per
 instance with color-coded status pills (including `DEGRADED`), per-component
 readiness breakdown, collapsible declared component catalog, and build metadata.
@@ -54,7 +54,7 @@ import _ "go-spring.org/starter-admin-ui"
 Add settings to your project's [configuration file](examples/basic/conf/app.properties):
 
 ```properties
-# Setting addr activates the starter (enabled defaults to true and can opt out).
+# Setting addr activates the starter; remove it to turn the server off (no enabled switch).
 spring.admin-ui.addr=:9280
 spring.admin-ui.instances[0]=http://10.0.0.1:9370
 spring.admin-ui.instances[1]=http://10.0.0.2:9370
@@ -77,7 +77,7 @@ spring.admin-ui.title=Go-Spring Admin
 
 Each `instances[i]` entry is a plain `http`/`https` base URL (embedded URL
 credentials are rejected; use `poll-token` or `poll-username`/`poll-password`
-instead) — the UI appends `/health`, `/readiness`, `/startup`, `/info`, and
+instead) — the UI appends `/healthz`, `/readyz`, `/startupz`, `/info`, and
 `/components` when polling. If `instances` is empty the dashboard still serves
 and shows a "No instances configured" state.
 
@@ -133,7 +133,7 @@ Example JSON payload:
 - Unreachable or mis-authenticated instances show up as `DOWN` with the
   underlying error (e.g. `HTTP 401` or `connection refused`), never breaking
   the dashboard.
-- `/readiness` legitimately returns `503` when a critical component is down or
+- `/readyz` legitimately returns `503` when a critical component is down or
   draining, and `200` with `DEGRADED` when an optional component is down; the
   poller preserves the body and renders the matching status pill.
 
@@ -149,8 +149,8 @@ there is nothing to flip on drain.
 
 | Property | Default | Description |
 | --- | --- | --- |
-| `spring.admin-ui.enabled` | `true` | Opt-out switch. Setting `false` disables the server even when `addr` is configured. |
 | `spring.admin-ui.addr` | *(none — required)* | Listen address; setting it activates the admin-ui server. Distinct from the main HTTP server (`:9090`), the actuator (`:9370`), and pprof (`:9981`). |
+| `spring.admin-ui.tls.*` | `enabled=false` | Shared `tls` block, used on both sides: when enabled the dashboard listener serves HTTPS (`cert-file`/`key-file` required); polling verifies https instances with `ca-file`/`server-name`/`insecure-skip-verify`. |
 | `spring.admin-ui.token` | *(empty)* | When set, requires `Authorization: Bearer <token>` on every incoming request. Takes precedence over `username`/`password`. |
 | `spring.admin-ui.username` / `spring.admin-ui.password` | *(empty)* | When both set, require HTTP Basic auth on incoming requests (setting only one fails validation). Without any credentials on a non-loopback addr, startup logs a warning. |
 | `spring.admin-ui.poll-token` | *(empty)* | Optional Bearer token sent to polled actuator instances (`Authorization: Bearer <poll-token>`). Takes precedence over `poll-username`/`poll-password`. |

@@ -97,13 +97,16 @@ bean 名就是 `<name>` 本身。
 不同后端间无缝切换：
 
 ```go
-e := lock.NewElection(lock.ElectionConfig{
+e, err := lock.NewElection(lock.ElectionConfig{
     Locker: locker,
     Key:    "singleton-worker",
     OnStartedLeading: func(ctx context.Context) {
         // ctx 被取消前，我是 Leader。
     },
 })
+if err != nil {
+    panic(err)
+}
 go e.Run(ctx)
 ```
 

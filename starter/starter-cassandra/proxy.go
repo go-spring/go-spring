@@ -54,10 +54,12 @@ type entryAddr struct {
 // cluster's internal addresses, which the application cannot reach.
 //
 // The ring keys hosts by host ID (gocql's ring), so N translated hosts stay N
-// selectable nodes even though they share one address — token-aware selection
-// still works. Only the physical address collapses; a transparent L4 proxy
-// forwards each connection to a node of its choosing, which costs the selected
-// node's data locality but never correctness.
+// selectable nodes even though they share one address; selection follows the
+// driver's HostSelectionPolicy (token-aware with a RoundRobin fallback by
+// default). Only the physical
+// address collapses; a transparent L4 proxy forwards each connection to a node
+// of its choosing, which costs the selected node's data locality but never
+// correctness.
 //
 // [proxyTranslator] implements [gocql.AddressTranslator].
 type proxyTranslator struct {

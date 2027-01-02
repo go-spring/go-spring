@@ -60,12 +60,12 @@ func init() {
 
 	ctrl := newEtcdCtrl()
 	conf.RegisterProvider("etcd", ctrl)
-	gs.Provide(func() refresh.Reporter { return ctrl }).Name("configEtcdRefreshReporter")
+	gs.Provide(func() refresh.Reporter { return ctrl }).Name("config.etcd.refresh-reporter")
 }
 
 // etcdClient is the slice of the etcd client this starter consumes. It exists so
 // tests can fake the etcd backend without a live server, mirroring consul's
-// kvAPI.
+// consulClient.
 type etcdClient interface {
 	Get(ctx context.Context, key string, opts ...clientv3.OpOption) (*clientv3.GetResponse, error)
 	Watch(ctx context.Context, key string, opts ...clientv3.OpOption) clientv3.WatchChan
@@ -238,7 +238,6 @@ func (c *etcdCtrl) clientFor(ctx context.Context, cs configSource) (etcdClient, 
 	}
 	log.Info(ctx, starterTag, "create etcd client success",
 		log.String("endpoint", strings.Join(cs.Endpoints, ",")),
-		log.String("format", cs.format),
 		log.String("key", cs.key))
 	c.clients[key] = cli
 	return cli, nil
@@ -261,7 +260,6 @@ func (c *etcdCtrl) Load(ctx context.Context, optional bool, source string, stora
 	log.Debug(ctx, starterTag, "loading etcd config", func() []log.Field {
 		return []log.Field{
 			log.String("endpoint", strings.Join(cs.Endpoints, ",")),
-			log.String("format", cs.format),
 			log.String("key", cs.key),
 		}
 	})
@@ -271,7 +269,6 @@ func (c *etcdCtrl) Load(ctx context.Context, optional bool, source string, stora
 		c.watch.tracker.Record(display, "", err)
 		log.Error(ctx, starterTag, err, "create etcd client failed",
 			log.String("endpoint", strings.Join(cs.Endpoints, ",")),
-			log.String("format", cs.format),
 			log.String("key", cs.key))
 		return nil, err
 	}
@@ -302,32 +299,21 @@ func loadFromClient(ctx context.Context, cli etcdClient, cs configSource, option
 		since = resp.Header.Revision
 	}
 	if err != nil {
-		if optional {
-			log.Warn(ctx, starterTag, "skip optional config get key failed",
-				log.String("endpoint", strings.Join(cs.Endpoints, ",")),
-				log.String("format", cs.format),
-				log.String("key", cs.key),
-				log.Err(err))
-			return nil, since, nil
-		}
 		log.Error(ctx, starterTag, err, "get etcd key failed",
 			log.String("endpoint", strings.Join(cs.Endpoints, ",")),
-			log.String("format", cs.format),
 			log.String("key", cs.key))
 		return nil, since, errutil.Explain(err, "get etcd key %s failed", cs.key)
 	}
-	if len(resp.Kvs) == 0 {
+	if len(resp.Kvs) == 0 || len(resp.Kvs[0].Value) == 0 {
 		if optional {
-			log.Warn(ctx, starterTag, "skip optional config key is empty",
+			log.Warn(ctx, starterTag, "skip optional config key is missing or empty",
 				log.String("endpoint", strings.Join(cs.Endpoints, ",")),
-				log.String("format", cs.format),
 				log.String("key", cs.key))
 			return nil, since, nil
 		}
-		err := errutil.Explain(nil, "etcd key %s is empty", cs.key)
-		log.Error(ctx, starterTag, err, "etcd key is empty",
+		err := errutil.Explain(nil, "etcd key %s is missing or empty", cs.key)
+		log.Error(ctx, starterTag, err, "etcd key is missing or empty",
 			log.String("endpoint", strings.Join(cs.Endpoints, ",")),
-			log.String("format", cs.format),
 			log.String("key", cs.key))
 		return nil, since, err
 	}
@@ -344,7 +330,6 @@ func loadFromClient(ctx context.Context, cli etcdClient, cs configSource, option
 
 	log.Info(ctx, starterTag, "load etcd config success",
 		log.String("endpoint", strings.Join(cs.Endpoints, ",")),
-		log.String("format", cs.format),
 		log.String("key", cs.key))
 	return flatten.Flatten(m), since, nil
 }

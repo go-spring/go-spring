@@ -20,6 +20,7 @@
       "connect-timeout": {
         "default": "0",
         "description": "Login/connection timeout",
+        "minimum": 0,
         "type": "string"
       },
       "db": {
@@ -29,12 +30,13 @@
       },
       "dial-timeout": {
         "default": "0",
-        "description": "Connect/dial timeouts. SQL Server has no DSN-level read/write timeout; per-operation deadlines are driven through context. A zero value leaves the driver default in place. The DSN parameters take whole seconds, so sub-second durations round up to 1s rather than truncating to 0 (= no timeout). TCP dial timeout",
+        "description": "Connect/dial timeouts. SQL Server has no DSN-level read/write timeout; per-operation deadlines are driven through context. A zero value leaves the driver default in place. The DSN parameters take whole seconds, so sub-second durations round up to 1s rather than truncating to 0 (= no timeout). A negative value is rejected at bind time. TCP dial timeout",
+        "minimum": 0,
         "type": "string"
       },
       "discovery": {
         "default": "",
-        "description": "Discovery is the name of the discovery backend that resolves ServiceName (its bean name, \"\u003cbackend\u003e.\u003cname\u003e\", registered by a discovery starter). Empty means unset: no discovery backend is wired, and the entry must not route by service-name alone. There is no family-wide fallback; an entry that routes by service-name names its backend here.",
+        "description": "Discovery is the name of the discovery backend that resolves ServiceName (its bean name, the configured entry's \u003cname\u003e, registered by a discovery starter). Empty means unset: no discovery backend is wired, and the entry must not route by service-name alone. There is no family-wide fallback; an entry that routes by service-name names its backend here.",
         "type": "string"
       },
       "driver": {
@@ -81,6 +83,11 @@
         "description": "Database port",
         "type": "string"
       },
+      "retry-writes": {
+        "default": false,
+        "description": "RetryWrites lifts the no-retry guard on write statements (create, update, delete, raw). Off by default: a governance retry re-runs the statement, so a write whose reply was lost could execute twice. Turn it on only for writes made idempotent by the caller, and own that guarantee.",
+        "type": "boolean"
+      },
       "scheme": {
         "default": "",
         "description": "Scheme narrows discovery to endpoints of one transport scheme (e.g. \"tls\", \"https\"). Empty (the default) returns every scheme; set it when a service exposes both plain and secure instances and this client should reach only one. Only consulted when ServiceName is set.",
@@ -101,22 +108,31 @@
         "properties": {
           "ca-file": {
             "default": "",
-            "description": "CAFile is a PEM server certificate / CA path mapped to the DSN \"certificate\" parameter.",
+            "description": "CAFile is a PEM bundle of root CAs used to verify the peer certificate. When empty the host's default root set is used.",
+            "type": "string"
+          },
+          "cert-file": {
+            "default": "",
+            "description": "CertFile and KeyFile are the PEM key pair this side presents. Leave both empty when no client/peer certificate is required.",
             "type": "string"
           },
           "enabled": {
             "default": false,
-            "description": "Enabled turns on encryption (\"encrypt=true\").",
+            "description": "Enabled turns TLS on. It defaults to false so a starter never negotiates TLS unless the operator asks for it. A starter that selects TLS another way — e.g. from the broker URL or endpoint URI scheme — may ignore this key or use it only to decide whether the custom TLS fields below load.",
             "type": "boolean"
           },
           "insecure-skip-verify": {
             "default": false,
-            "description": "InsecureSkipVerify maps to \"TrustServerCertificate=true\": trust the server's certificate without validating it against a CA. Dev/testing only.",
+            "description": "InsecureSkipVerify disables peer certificate verification. Intended for local testing only - never enable it in production.",
             "type": "boolean"
+          },
+          "key-file": {
+            "default": "",
+            "type": "string"
           },
           "server-name": {
             "default": "",
-            "description": "ServerName overrides the name checked against the server certificate, mapped to the DSN \"hostNameInCertificate\" parameter. Set it when dialing by IP or through a discovery label, where the address no longer matches the name in the certificate.",
+            "description": "ServerName overrides the name checked against the peer certificate, useful when dialing by IP or through a service-discovery label.",
             "type": "string"
           }
         },

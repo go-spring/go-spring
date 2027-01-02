@@ -24,6 +24,7 @@ import (
 
 	"go-spring.org/log"
 	"go-spring.org/stdlib/errutil"
+	"go-spring.org/stdlib/goutil"
 	"go-spring.org/stdlib/randutil"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/informers"
@@ -87,10 +88,6 @@ func (c *k8sCtrl) trigger(id, source string, obj any, event string) {
 	err := c.refreshFn(ctx)
 	c.tracker.Triggered(source, err)
 }
-
-// watchSyncTimeout bounds how long Load waits for a new informer's initial
-// cache sync before giving up on hot-reload for that object.
-var watchSyncTimeout = 30 * time.Second
 
 // ensureWatch starts a namespaced, name-scoped informer on the target object
 // and triggers a full property refresh on every add/update/delete.
@@ -163,7 +160,7 @@ func (c *k8sCtrl) ensureWatch(ctx context.Context, client k8sClient, cs configSo
 	// (e.g. RBAC missing the watch verb) — the reflector retries indefinitely
 	// and the cache never syncs.
 	synced := make(chan bool, 1)
-	go func() { synced <- cache.WaitForCacheSync(stop, informer.HasSynced) }()
+	goutil.Go(ctx, func(ctx context.Context) { synced <- cache.WaitForCacheSync(stop, informer.HasSynced) }, goutil.InheritCancel)
 	select {
 	case ok := <-synced:
 		if !ok {
@@ -173,11 +170,11 @@ func (c *k8sCtrl) ensureWatch(ctx context.Context, client k8sClient, cs configSo
 			c.manager.forget(id)
 			return
 		}
-	case <-time.After(watchSyncTimeout):
+	case <-time.After(c.watchSync):
 		close(stop)
-		err := errutil.Explain(nil, "k8s config cache sync timed out after %s", watchSyncTimeout)
+		err := errutil.Explain(nil, "k8s config cache sync timed out after %s", c.watchSync)
 		log.Error(ctx, starterTag, err, "k8s config: cache sync timed out; it will not hot-reload until a restart",
-			log.String("timeout", watchSyncTimeout.String()))
+			log.String("timeout", c.watchSync.String()))
 		c.manager.forget(id)
 		return
 	}

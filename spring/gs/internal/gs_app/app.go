@@ -59,6 +59,10 @@ type Runner interface {
 
 // ReadySignal defines an interface for signaling application readiness.
 // Servers can use this to indicate when they are ready to accept requests.
+//
+// A server's Run calls TriggerAndWait once before it returns, whatever happens
+// next: the application reports its own readiness only after every server has
+// made that call. A Run that returns nil without making it fails the startup.
 type ReadySignal interface {
 	TriggerAndWait() <-chan struct{}
 }
@@ -301,7 +305,8 @@ func (app *App) initLog(p flatten.Storage) error {
 //  5. Execute all Runner beans sequentially
 //  6. Start all configured servers in separate goroutines
 //     - Each server signals readiness via ReadySignal
-//     - If a server panics or returns an unexpected error, ReadySignal is intercepted
+//     - If a server panics, returns an error, or returns nil without calling
+//     sig.TriggerAndWait, ReadySignal is intercepted
 //     and the application initiates a graceful shutdown
 //  8. Wait until all servers signal readiness or intercept occurs
 func (app *App) Start() (err error) {
@@ -360,9 +365,16 @@ func (app *App) Start() (err error) {
 						panic(r) // re-panic so goutil.Go can handle it
 					}
 				}()
-				if err := svr.Run(ctx, svrSig); err != nil {
-					log.Error(ctx, log.TagAppDef, err, "server serve error")
+				err := svr.Run(ctx, svrSig)
+				if err == nil && !svrSig.Done() {
+					err = errutil.Explain(nil, "server %T returned without calling sig.TriggerAndWait()", svr)
+				}
+				if err != nil {
+					// Intercept comes first: a server that reported readiness
+					// and failed right after has a head start of only a few
+					// instructions on Start, which is about to read the flag.
 					svrSig.Intercept()
+					log.Error(ctx, log.TagAppDef, err, "server serve error")
 					app.ShutDown(err)
 				} else {
 					log.Info(ctx, log.TagAppDef, "server closed")

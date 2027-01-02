@@ -78,6 +78,8 @@ pprof 端点会暴露敏感的运行时内部信息（goroutine 栈、堆、CPU 
 无鉴权情况下被外部访问。默认地址为运维便利绑定到所有接口；当以此地址运行却未配置任何
 鉴权时，starter 会在启动时打印告警——请设置 token 或用户名/密码，或将绑定限制为 loopback。
 
+该 starter 不提供 `tls` 块（共享 `tls` 块规则在监听侧的例外，2027-01-01 定），只走明文 HTTP。
+
 ## 可用端点
 
 该 starter 注册了标准 pprof handler：

@@ -292,7 +292,7 @@ fixed feature set and hope it fits. So in the framework layers — `stdlib/`,
   [CODING_GUIDELINES.md §1.1](CODING_GUIDELINES.md)). The framework's line
   is crossed almost by definition; a business app's rarely is.
 - **Aggregator starters are the consumers that keep this honest.** A company
-  baseline starter (`starter-luohua`, DESIGN §2.6) re-bases a whole fleet onto one
+  baseline starter (`starter-luohua`, DESIGN §2.5) re-bases a whole fleet onto one
   organization's conventions by composing other starters *through these same
   seams* — it is the first external consumer of every seam, so a seam that only
   its own built-in can use is caught the moment an aggregator needs it.
@@ -322,6 +322,20 @@ collection point answers a real need — legitimate.
   wins*. Do not propose a container-level `@Primary` or "auto-pick one when
   several beans match a type" — the answer is: name the injection point, or add
   a condition.
+- **A condition is judged before anything is bound, and it compares text.**
+  A `Condition` is evaluated while modules and beans are still being resolved,
+  so it can ask whether a property or a bean exists and it can read a
+  property's text, and it cannot read a bound `Config` struct. A check that
+  needs the struct goes in a field `expr` or in `Validate()`, which run while
+  the struct is bound. `HavingValue` compares the property's text with the
+  given string exactly, and only a value that starts with `expr:` is evaluated
+  as an expression, so `HavingValue("true")` does not match `True`.
+- **A constructor's unfilled parameters are injected by type.** When a
+  constructor is registered with fewer arguments than it has parameters, the
+  container fills each remaining parameter by type, as `TagArg("")` would. The
+  hertz server starter relies on this: `newServer` is registered with four
+  arguments and takes `*inbound.Runtime` as a fifth, which the container
+  injects.
 - **Rejected outright, on the same ground:** runtime scanning, compile-time DI,
   and implicit interface indexing. These are instances of "assemble, don't
   adjudicate".
@@ -422,9 +436,10 @@ pattern) — `cloud/experimental/aspect` was deleted for this reason.
   and no `chain` types. An adapter gets one Guard per server instance from
   `admission.Manager.GuardFor`. `outbound.Runtime` and `inbound.Runtime` each hold
   the data-plane objects of one direction and are deliberately not merged.
-  `resilience.Driver` answers for outbound only, and `starter-governance-sentinel`
-  and `starter-luohua` contribute outbound behavior only. A new manager elsewhere
-  that merges inbound and outbound is a regression.
+  `starter-luohua` contributes outbound behavior only, while
+  `starter-governance-sentinel` contributes a rate-limit algorithm
+  (`ratelimit.Provider`) that is not bound to a direction. A new manager
+  elsewhere that merges inbound and outbound is a regression.
 - **A service label is a governance convention, not a private helper of each
   starter.** Both directions and every protocol adapter must build it with
   `cloud/governance/capability/label.ServiceLabel`. A starter must never implement

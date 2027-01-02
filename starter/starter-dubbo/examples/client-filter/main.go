@@ -64,6 +64,8 @@ type gate struct {
 	methods []string
 }
 
+func newGate() *gate { return &gate{} }
+
 func (g *gate) hit(method string) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
@@ -150,7 +152,7 @@ func runTest(ctx context.Context, ts *struct {
 }
 
 func init() {
-	gs.Provide(&gate{})
+	gs.Provide(newGate)
 
 	// Registering the extension is the whole setup: it captures the injected
 	// bean, and the consumer.filter key in the native file selects it.

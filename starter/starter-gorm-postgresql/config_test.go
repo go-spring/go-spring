@@ -17,7 +17,6 @@
 package StarterGormPostgreSQL
 
 import (
-	"context"
 	"strings"
 	"testing"
 	"time"
@@ -93,12 +92,32 @@ func TestDSNConnectTimeoutSubSecond(t *testing.T) {
 	}
 }
 
-// TestBuildTLSConflict proves tls.enabled with sslmode=disable fails loudly at
-// build time instead of silently dialing plaintext.
-func TestBuildTLSConflict(t *testing.T) {
+// TestValidateTLSConflict proves tls.enabled with sslmode=disable, or with the
+// ssl* certificate keys, fails at bind time instead of silently dialing
+// plaintext or mixing two certificate sources.
+func TestValidateTLSConflict(t *testing.T) {
 	c := Config{Host: "h", Port: "5432", User: "u", Password: "p", DB: "d", SSLMode: "disable"}
 	c.TLS.Enabled = true
-	if _, err := build(context.Background(), c, nil); err == nil || !strings.Contains(err.Error(), "sslmode=disable") {
+	if err := c.Validate(); err == nil || !strings.Contains(err.Error(), "sslmode=disable") {
 		t.Fatalf("tls.enabled + sslmode=disable must fail loudly, got %v", err)
+	}
+	c = Config{Host: "h", Port: "5432", User: "u", Password: "p", DB: "d", SSLMode: "require", SSLRootCert: "/ca.pem"}
+	c.TLS.Enabled = true
+	if err := c.Validate(); err == nil || !strings.Contains(err.Error(), "sslrootcert") {
+		t.Fatalf("tls.enabled + sslrootcert must fail loudly, got %v", err)
+	}
+	// The two certificate key sets conflict even while tls.enabled is off:
+	// the tls.* material would sit inert beside the ssl* material instead of
+	// being rejected.
+	c = Config{Host: "h", Port: "5432", User: "u", Password: "p", DB: "d", SSLMode: "require", SSLRootCert: "/ca.pem"}
+	c.TLS.CAFile = "/tls-ca.pem"
+	if err := c.Validate(); err == nil || !strings.Contains(err.Error(), "tls.ca-file") {
+		t.Fatalf("tls.ca-file + sslrootcert must fail loudly, got %v", err)
+	}
+	// A single key set is fine even when it is the inert one.
+	c = Config{Host: "h", Port: "5432", User: "u", Password: "p", DB: "d", SSLMode: "require"}
+	c.TLS.CAFile = "/tls-ca.pem"
+	if err := c.Validate(); err != nil {
+		t.Fatalf("tls.ca-file alone must pass, got %v", err)
 	}
 }

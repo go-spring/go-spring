@@ -79,7 +79,8 @@ func (i *Instance) protocolFactory() (thrift.TProtocolFactory, error) {
 	case "header":
 		// THeaderProtocol self-frames and carries per-message headers, which is
 		// what makes W3C trace-context propagation possible. Pair it with
-		// transport "none" (it manages framing itself).
+		// transport "none" (it manages framing itself); Validate rejects the
+		// framed pairing at bind time.
 		return thrift.NewTHeaderProtocolFactoryConf(nil), nil
 	default:
 		return nil, errutil.Explain(nil, "unknown thrift protocol %q (want binary/compact/json/header)", i.Config.Protocol)

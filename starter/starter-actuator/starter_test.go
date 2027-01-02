@@ -131,11 +131,7 @@ func TestActuatorNeedsBothKeys(t *testing.T) {
 		return n
 	}
 	assert.Number(t, endpoints(map[string]string{"spring.actuator.addr": "127.0.0.1:0"})).Equal(3)
-	assert.Number(t, endpoints(map[string]string{
-		"spring.actuator.addr":    "127.0.0.1:0",
-		"spring.actuator.enabled": "false",
-	})).Equal(0)
-	assert.Number(t, endpoints(map[string]string{"spring.actuator.enabled": "true"})).Equal(0)
+	assert.Number(t, endpoints(map[string]string{"spring.actuator.check-timeout": "3s"})).Equal(0)
 }
 
 // TestEmptyGovernanceAndRefresh pins that both endpoints return empty lists

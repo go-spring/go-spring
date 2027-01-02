@@ -38,10 +38,7 @@ import (
 	"go.opentelemetry.io/otel/trace"
 )
 
-var (
-	accessTag = log.RegisterAppTag("bigcache", "access")
-	opTracer  = otel.Tracer(componentName)
-)
+var accessTag = log.RegisterAppTag("bigcache", "access")
 
 // The operation names and the status axis the per-call metric carries.
 const (
@@ -63,7 +60,8 @@ type statObserver struct {
 }
 
 // newStatObserverWith is the injection point: obs may be nil, which disables
-// observation for this cache.
+// the Observer metrics (operation events and stats gauges); spans and access
+// logs still run.
 func newStatObserverWith(client *bigcache.BigCache, name string, obs Observer) *statObserver {
 	o := &statObserver{obs: obs, name: name}
 	if obs == nil {
@@ -101,7 +99,9 @@ func statusOf(err error) string {
 // an open set, and one as a label would multiply the series without bound.
 func (o *statObserver) observe(ctx context.Context, op string, fn func(context.Context) error) error {
 	start := time.Now()
-	ctx, span := opTracer.Start(ctx, op, trace.WithAttributes(
+	// The tracer is looked up per use, not held: a captured otel.Tracer stops
+	// forwarding once the global provider is set again.
+	ctx, span := otel.Tracer(componentName).Start(ctx, op, trace.WithAttributes(
 		attribute.String("bigcache.instance", o.name),
 		attribute.String("bigcache.operation", op),
 	))

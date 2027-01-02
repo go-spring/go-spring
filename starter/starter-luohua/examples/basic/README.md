@@ -3,7 +3,8 @@
 [English](README.md) | [中文](README_CN.md)
 
 A minimal service that blank-imports starter-luohua. Luohua provides the SSO
-validator, the error catalog and the log baseline; the application wires its
+validator, the error catalog and a propagator that turns business headers into
+span attributes (it does not inject log fields); the application wires its
 routes on top the way it would with any starter.
 
 ## What it teaches
@@ -24,7 +25,6 @@ routes on top the way it would with any starter.
 
 ```properties
 spring.gin.api.addr=127.0.0.1:18080
-spring.gin.api.driver=api
 spring.luohua.identity.secret=example-secret
 spring.luohua.identity.issuer=luohua
 spring.luohua.i18n.default-locale=zh

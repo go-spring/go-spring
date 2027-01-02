@@ -26,15 +26,16 @@ import (
 
 	"go-spring.org/spring/gs"
 	_ "go-spring.org/starter-discovery-nacos"
+	"go-spring.org/stdlib/goutil"
 )
 
 type ready struct{}
 
-func (r *ready) Run(context.Context) error {
-	go func() {
+func (r *ready) Run(ctx context.Context) error {
+	goutil.Go(ctx, func(ctx context.Context) {
 		time.Sleep(time.Second)
 		fmt.Println("PROVIDER_READY")
-	}()
+	}, goutil.InheritCancel)
 	return nil
 }
 

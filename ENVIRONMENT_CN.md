@@ -28,6 +28,7 @@
 | `scripts/check-schemas.sh` | 检查 `schema.json` 和 `Config` 声明一致；`-w` 重新生成漂移的 schema | 改了 `Config` |
 | `scripts/check-driver-name.sh` | 检查 client 侧 `Driver` 的 `name` 参数保持不透明 | 改了 `driver.go`、`factory.go`、`server.go` |
 | `scripts/check-ctx-root.sh` | 检查非测试代码里孤立的 ctx 根走 `log.RootFields()` | 改了非测试代码里的 context 用法 |
+| `scripts/check-bare-go.sh` | 检查非测试代码的后台协程一律走 `goutil.Go`，不用裸 `go` | 新增或改动后台协程 |
 | `scripts/check-examples.sh` | 跑示例冒烟，见下一节 | diff 触及了示例 |
 | `scripts/check-control-plane.sh` | config 和 registry 适配器的真后端冒烟 | 动到了控制面的适配器 |
 | `scripts/check-observability.sh` | 检查插桩规约，规约正文在 `starter/DESIGN_CN.md` §3 | 它不在 `check-all.sh` 里，动到可观测声明时手动跑 |
@@ -42,11 +43,12 @@
 
 构建和测试的范围要限制在 diff 触及的模块里，也就是 `git diff --name-only` 列出来的文件所在的模块目录。如果改动了 Driver 或者注册的接缝，那么就再加上 `contrib/conformance`。diff 触及的示例要通过 `scripts/check-examples.sh <dir|glob>` 来验证。
 
-只有用户要求时才跑全量的 `scripts/check-build-all.sh` 和 `check-all.sh`（2026-12-30；在此之前，改动跨共享内核、动 `go.mod` 或 `go.work` 的版本也会触发）。全量跑一遍接近半小时，其中 364 个模块的编译就占 9 分钟，而它找到的主要是 [KNOWN_ISSUES_CN.md](KNOWN_ISSUES_CN.md) 里的存量失败，那些单独找时间修。改到共享内核时这样覆盖：按 import 路径搜出引用了被改包的模块，和改动的模块一起跑 vet 和 test。再跑改动可能影响的定向脚本，每个只要几秒：改了 `Config` 跑 `scripts/check-schemas.sh`，改了 context 跑 `scripts/check-ctx-root.sh`，改了 Driver 跑 `scripts/check-driver-name.sh`。
+只有用户要求时才跑全量的 `scripts/check-build-all.sh` 和 `check-all.sh`（2026-12-30；在此之前，改动跨共享内核、动 `go.mod` 或 `go.work` 的版本也会触发）。全量跑一遍接近半小时，其中 364 个模块的编译就占 9 分钟，而它找到的主要是 [KNOWN_ISSUES_CN.md](KNOWN_ISSUES_CN.md) 里的存量失败，那些单独找时间修。改到共享内核时这样覆盖：按 import 路径搜出引用了被改包的模块，和改动的模块一起跑 vet 和 test。再跑改动可能影响的定向脚本，每个只要几秒：改了 `Config` 跑 `scripts/check-schemas.sh`，改了 context 跑 `scripts/check-ctx-root.sh`，改了后台协程跑 `scripts/check-bare-go.sh`，改了 Driver 跑 `scripts/check-driver-name.sh`。
 
 ## 5. 示例冒烟
 
 - **入口统一是 `cloud/smoke` 的 `smoke.Run(test)`**，需要先设属性的写 `smoke.Configure(fn).Run(test)`。示例不自己写切换工作目录、等待就绪和取 bean 的代码，这些由 `smoke.Run` 负责。`test` 返回之后它打印 `SMOKE OK`，然后给自己发 `SIGTERM`，进程以 0 退出。
+- **`smoke.Run` 按调用位置找到示例目录。** 它先切到调用它的文件所在的目录，所以不管从哪里启动示例，读到的都是示例目录下的 `conf/app.properties`，示例里的相对路径也都相对这个目录。这要求 `main.go` 直接调用 `smoke.Run`，并且编译时不加 `-trimpath`，因为这两件事都会让编译器记录的文件名里丢掉目录。二进制在别的路径下运行、那个目录不存在的时候，保持启动时的工作目录。`smoke.Run` 在应用启动后固定等 500ms 再跑 `test`，因为 gs 没有「server 都起来了」这样的信号，所以 `test` 运行时 server 可能还在启动。
 - **每个示例目录带一个 `check.sh`。** 现成的骨架是引入 `scripts/smoke/lib.sh`，然后依次调用 `smoke_require_docker`、`compose up -d`、`smoke_wait_healthy` 这类等待函数、`smoke_run_go_example`，最后用 `grep` 确认输出里有成功 marker。`lib.sh` 里还有 `smoke_wait_tcp`、`smoke_wait_http` 和 `smoke_cleanup`。
 - **等容器就绪不靠端口（2026-12-31）。** 示例的 compose 给冒烟要等的每个容器配 healthcheck，`check.sh` 用 `smoke_wait_healthy <容器名> <秒数>` 等它。镜像里没有任何可用的探测手段、写不了 healthcheck 的时候，比如 `scratch` 镜像，改为用 `smoke_wait_http` 等服务发布的就绪端点，nats 和 Nacos 的示例是这么做的。`smoke_wait_tcp` 只用来等示例自己的进程。端口会在后面的服务能干活之前就打开；`smoke_wait_healthy` 超时会打出 Docker 自己的探测日志，能分清是容器没起来还是探测命令写错了。等待的秒数要覆盖 healthcheck 自己的预算，也就是 `start_period` 加 `interval` 乘 `retries`。检查方法：把 `smoke_wait_tcp` 的调用列出来，确认每一处等的都是示例进程自己监听的端口。
 - **没跑起来的冒烟不算通过。** `check-examples.sh` 默认把 `SMOKE_REQUIRE_DOCKER` 设成 1，所以缺 docker 的时候 `smoke_require_docker` 会报错退出，而不是跳过。只有没有 docker 的机器才用 `SMOKE_REQUIRE_DOCKER=0` 主动退出，这时候汇总会把跳过和通过分开来数。CI 里每个示例一个 job。

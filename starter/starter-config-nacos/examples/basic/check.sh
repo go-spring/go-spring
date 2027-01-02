@@ -20,7 +20,7 @@ smoke_wait_http "http://127.0.0.1:8848/nacos/v1/console/health/readiness http://
 smoke_run_go_example 60
 
 echo "== config conformance =="
-bash ../../conformance/check.sh
+bash "$(git rev-parse --show-toplevel)/contrib/conformance/config/check.sh" nacos
 
 echo "== OK =="
 exit 0

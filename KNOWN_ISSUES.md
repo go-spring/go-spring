@@ -25,7 +25,6 @@ Logged on 2026-10-06. **Every judgement in this file carries a date, so check it
 
 ### Known failures (not regressions, logged 2026-12-18)
 
-- `TestPicker_RotatesAndEvictsFailingInstance` in `starter-grpc/client`.
 - `scripts/versions.sh check`: the gate is stale and was set aside on 2026-12-30, to be picked up again later. It reports version drift everywhere (1495 places on 2026-12-30, up from 1151 across 290 modules on 2026-12-25; for example otel 1.45.0 is above the 1.43.0 baseline), so its result says nothing about the change under verification. Do not run it for verification and do not report what it prints. `check-all.sh` still lists it, so that one line shows red there; read past it.
 - The observability gate `scripts/check-observability.sh` is not in `check-all.sh`. See the observability gate section below.
 - `scripts/gofmt-all.sh --check` reports 9 files (seen 2026-12-30): the generated `greet.pb.go` and `greet.triple.go` under `starter/starter-dubbo/examples/{discovery-etcd,discovery-nacos,discovery-polaris,observability-stack}/idl/proto`, and `gs/gs-http-gen/lib/pathidl/parser_test.go`. The generated files are fixed by rerunning their generator, not by hand.
@@ -51,7 +50,7 @@ The gate has drifted away from the code, and the observability item in `check-al
 
 ### Structural Pitfalls and Ports
 
-- If the first call to the governance `ExecutorFor` comes earlier than GoLive, which is when the providers register, then it falls back to the no-op, because the lookup is lazy. A test has to wait for readiness. `spring.resilience.driver` is now a static gs property. At startup the Driver is injected by bean name through `gs.TagArg`, and the property can be set either through `app.Property` or in a conf file.
+- If the first call to the governance `ExecutorFor` comes earlier than GoLive, which is when the providers register, then it falls back to the no-op, because the lookup is lazy. A test has to wait for readiness.
 - A dubbo example whose port is already taken reports a successful start (seen on 2026-12-30: `starter-dubbo/examples/stream` started next to `basic`, both on 20000). The driver logs `server serve failed with err: listen tcp 127.0.0.1:20000: bind: address already in use`, the application still prints `application started successfully`, and the process stays up. The smoke test fails on an `unimplemented: HTTP status 404 Not Found` from the other example's server, not on the bind error. Only this pair was run, so whether the other RPC starters behave the same is unchecked. Not fixed.
 
 ### To Be Run Later

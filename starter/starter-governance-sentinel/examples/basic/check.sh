@@ -1,10 +1,9 @@
 #!/usr/bin/env bash
 #
-# Smoke test for the resilience seams added on top of the stdlib abstraction.
-# The example exercises the client Dialer seam (circuit breaking) and a composed
-# rate-limit + breaker + retry policy over a RoundTripper, both carried by the
-# sentinel driver. It self-asserts and exits non-zero on failure, so no external
-# services (or docker) are required.
+# Smoke test for starter-governance-sentinel. The example exercises the
+# `sentinel:flow` rate-limit algorithm through the governance rule path, carried
+# by the sentinel ratelimit.Provider. It self-asserts and exits non-zero on
+# failure, so no external services (or docker) are required.
 #
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"

@@ -22,7 +22,6 @@ package main
 import (
 	"context"
 	"errors"
-	"fmt"
 	"os"
 	"time"
 
@@ -30,6 +29,7 @@ import (
 	"go-spring.org/cloud/smoke"
 	"go-spring.org/spring/gs"
 	StarterCassandra "go-spring.org/starter-cassandra"
+	"go-spring.org/stdlib/errutil"
 )
 
 const (
@@ -44,19 +44,21 @@ type Service struct {
 	Client *StarterCassandra.Client `autowire:"a"`
 }
 
-var proxy *slowProxy
-
 func main() {
-	proxy = startSlowProxy(listenAddr, targetAddr, "")
+	proxy := startSlowProxy(listenAddr, targetAddr, "")
 
-	gs.Provide(&Service{}).As[gs.Rooter]()
+	gs.Provide(&Service{})
 
-	smoke.Run(runTest)
+	smoke.Run(func(ctx context.Context, ts *struct {
+		Service *Service `autowire:""`
+	}) {
+		runTest(ctx, ts, proxy)
+	})
 }
 
 func runTest(ctx context.Context, ts *struct {
 	Service *Service `autowire:""`
-}) {
+}, proxy *slowProxy) {
 	client := ts.Service.Client
 	quickCall := func() error {
 		var name string
@@ -96,7 +98,7 @@ func runTest(ctx context.Context, ts *struct {
 	if err := applyAndWait("conf/timeoutretry.properties", tinyTimeoutRule, func() error {
 		err := slowCall()
 		if !errors.Is(err, chain.ErrCallTimeout) && !errors.Is(err, context.DeadlineExceeded) {
-			return fmt.Errorf("want timeout, got %v", err)
+			return errutil.Explain(nil, "want timeout, got %v", err)
 		}
 		return nil
 	}); err != nil {
@@ -113,7 +115,7 @@ func runTest(ctx context.Context, ts *struct {
 	if err := applyAndWait("conf/timeoutretry.properties", tinyTimeoutRule, func() error {
 		err := slowCall()
 		if !errors.Is(err, chain.ErrCallTimeout) && !errors.Is(err, context.DeadlineExceeded) {
-			return fmt.Errorf("want timeout, got %v", err)
+			return errutil.Explain(nil, "want timeout, got %v", err)
 		}
 		return nil
 	}); err != nil {
@@ -126,7 +128,7 @@ func runTest(ctx context.Context, ts *struct {
 		if err := slowCall(); errors.Is(err, chain.ErrCircuitOpen) {
 			return nil
 		}
-		return fmt.Errorf("breaker did not open on timeout failure")
+		return errutil.Explain(nil, "breaker did not open on timeout failure")
 	}); err != nil {
 		fail("breaker hot rule opens the circuit: %v", err)
 	}
@@ -153,11 +155,11 @@ func runTest(ctx context.Context, ts *struct {
 			if errors.Is(err, chain.ErrRateLimited) {
 				rejected++
 			} else if err != nil {
-				return fmt.Errorf("unexpected error: %v", err)
+				return errutil.Explain(nil, "unexpected error: %v", err)
 			}
 		}
 		if rejected == 0 {
-			return fmt.Errorf("rate limit did not reject any call")
+			return errutil.Explain(nil, "rate limit did not reject any call")
 		}
 		return nil
 	}); err != nil {
@@ -184,7 +186,7 @@ func applyAndWait(path, body string, cond func() error) error {
 		}
 		time.Sleep(150 * time.Millisecond)
 	}
-	return fmt.Errorf("deadline exceeded: %v", last)
+	return errutil.Explain(nil, "deadline exceeded: %v", last)
 }
 
 func snapshotRules() map[string][]byte {

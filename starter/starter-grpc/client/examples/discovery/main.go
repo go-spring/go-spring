@@ -43,12 +43,13 @@ import (
 	"go-spring.org/cloud/governance/dataplane/outbound/loadbalance"
 	balancer "go-spring.org/cloud/loadbalance"
 	"go-spring.org/cloud/smoke"
+	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	StarterGRPCClient "go-spring.org/starter-grpc/client"
 	"go-spring.org/starter-grpc/client/examples/basic/idl/proto"
+	"go-spring.org/stdlib/goutil"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
-	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/grpc/status"
 )
 
@@ -86,7 +87,7 @@ func startBackend(id string) (*backend, error) {
 	h := &echoServer{id: id}
 	srv := grpc.NewServer()
 	proto.RegisterEchoServiceServer(srv, h)
-	go func() { _ = srv.Serve(lis) }()
+	goutil.Go(log.RootFields(), func(ctx context.Context) { _ = srv.Serve(lis) }, goutil.InheritCancel)
 	return &backend{id: id, addr: lis.Addr().String(), h: h, srv: srv}, nil
 }
 
@@ -127,11 +128,11 @@ type world struct {
 	disco    *disco
 }
 
-// Service consumes the starter's dialer bean and the container runtime; the
-// runtime supplies the load-balancing authority the short-fused eviction rule
-// is pushed to.
+// Service consumes the gRPC client bean the example's spring.grpc-client.echo
+// entry registers and the container runtime; the runtime supplies the
+// load-balancing authority the short-fused eviction rule is pushed to.
 type Service struct {
-	Client  *StarterGRPCClient.Client `autowire:"grpc-client"`
+	Client  *StarterGRPCClient.Client `autowire:"echo"`
 	Runtime *outbound.Runtime         `autowire:""`
 	World   *world                    `autowire:""`
 }
@@ -188,7 +189,7 @@ func main() {
 
 	gs.Provide(func() *world { return w })
 	gs.Provide(func() discovery.Discovery { return w.disco }).Name("default")
-	gs.Provide(&Service{}).As[gs.Rooter]()
+	gs.Provide(&Service{})
 
 	smoke.Run(runTest)
 }
@@ -217,13 +218,7 @@ func runTest(ctx context.Context, ts *struct {
 		smoke.Fail("apply loadbalance settings: %v", err)
 	}
 
-	conn, err := s.Client.Dial("echo", "",
-		grpc.WithTransportCredentials(insecure.NewCredentials()))
-	if err != nil {
-		smoke.Fail("dial: %v", err)
-	}
-	defer conn.Close()
-	client := proto.NewEchoServiceClient(conn)
+	client := proto.NewEchoServiceClient(s.Client)
 
 	waitReady(ctx, client, 3)
 

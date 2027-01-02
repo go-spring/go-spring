@@ -82,11 +82,15 @@ func init() {
 
 func (w *Worker) Init(ctx context.Context) {
     // Elected leader runs the singleton loop; the other replicas wait.
-    e := lock.NewElection(lock.ElectionConfig{
+    e, err := lock.NewElection(lock.ElectionConfig{
         Locker:    w.Singleton,
         Key:       "singleton-worker",
         OnStartedLeading: func(context.Context) { log.Info(ctx, log.TagAppDef, "elected leader") },
     })
+    if err != nil {
+        log.Error(ctx, log.TagAppDef, err, "create election failed")
+        return
+    }
     go func() { _ = e.Run(ctx) }()
 }
 
@@ -128,7 +132,7 @@ spring.observability.service-name=demo
 spring.observability.trace.exporter=otlp-grpc
 spring.observability.trace.endpoint=127.0.0.1:4317
 
-# Access-log verbosity of the observe-lock adapter (defaults shown).
+# Access-log verbosity of the `lock.ObservedLocker` wrapper (defaults shown).
 ```
 
 **Verify** (with a local Consul agent, e.g. `examples/basic/docker-compose.yml`):
@@ -156,7 +160,7 @@ import starter-lock-consul
              │  a missing address fails here, naming the instance)
              ├─ Provide newLocker  → bean "<name>"          (Export lock.Locker,
              │                                                           Destroy → Close)
-             └─ newLocker wraps it with observe-lock (always on)
+             └─ newLocker wraps it with `lock.ObservedLocker` (always on)
   ├─ newConsulLocker: api.NewClient (+TLS when tls.enabled); TTL default recorded
   ├─ bean wiring: consumers' autowire:"<name>" resolved (bean already observe-wrapped)
   └─ on SIGTERM: Destroy per bean — consulLocker.Close is a contract no-op
@@ -168,7 +172,7 @@ Each acquisition builds a **fresh `*api.Lock`** with its own Consul session
 
 ### 2.2 Three-layer timing resolution (all lock backends)
 
-TTL / renew / retry resolve through `lock.Resolve` (cloud/lock/resolve.go), higher
+TTL / renew / retry resolve through `lock.Resolve` (cloud/lock/lock.go), higher
 layer wins:
 
 | Layer | Source | This backend |
@@ -226,8 +230,7 @@ All keys live under `spring.lock.<name>` (exact-match, no relaxed forms).
 ⚠ There is **no** `renew-interval`/`retry-interval` key: Consul auto-renews the session at TTL/2
 and blocks internally (§2.2 layer 2), so a positive per-call `lock.WithRenewInterval` is a no-op.
 A `lock.WithRenewInterval(<0)` asks for an unrenewed lease, which `api.Lock` cannot express; it
-is **rejected** rather than silently renewing. Instance weight (`Weight=0` drain) is a
-registry/loadbalance concept and does not apply to lock backends.
+is **rejected** rather than silently renewing.
 
 ---
 
@@ -263,8 +266,8 @@ curl -s 'localhost:8500/v1/kv/demo/jobs/nightly-sync?raw'   # the fencing token
 Inject `autowire:"jobs"` and generate lock traffic with starter-otel configured:
 
 - Spans named `acquire` / `try_acquire` with attributes `lock.system="consul"`,
-  `lock.operation`, and `lock.key` (detailed level). A lost contention carries
-  `lock.acquired=false`.
+  `lock.operation`, `lock.key` (detailed level) and `status`. A lost contention
+  has `status=missed` (same field in the access log, plus `duration_ms`).
 - Metric histogram `lock.operation.duration` with the same attributes — check your collector
   (Jaeger UI) after traffic.
 
@@ -302,7 +305,7 @@ cd examples/basic/ && ./check.sh    # docker-gated: compose up consul, run self-
 | Metric | Value |
 |--------|-------|
 | Config keys (incl. tls/observer) | 14 |
-| Required | 1 (`address`) |
+| Required | 2 (`backend`, `address`) |
 | Quickstart external deps | 1 (Consul) |
 | "Watch out" entries | 4 |
 

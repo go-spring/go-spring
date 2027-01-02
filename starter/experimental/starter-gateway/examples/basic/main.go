@@ -28,11 +28,13 @@ import (
 
 	"go-spring.org/cloud/smoke"
 	"go-spring.org/cloud/smoke/telemetry"
+	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	_ "go-spring.org/starter-actuator"
 	gateway "go-spring.org/starter-gateway"
 	"go-spring.org/starter-gateway/luafilter"
 	_ "go-spring.org/starter-otel"
+	"go-spring.org/stdlib/goutil"
 )
 
 const backendAddr = "127.0.0.1:19000"
@@ -63,7 +65,7 @@ func startBackend() {
 	if err != nil {
 		smoke.Fail("backend listen: %v", err)
 	}
-	go func() { _ = http.Serve(ln, mux) }()
+	goutil.Go(log.RootFields(), func(ctx context.Context) { _ = http.Serve(ln, mux) }, goutil.InheritCancel)
 }
 
 func runTest(ctx context.Context, ts *struct {

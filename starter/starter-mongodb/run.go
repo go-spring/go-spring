@@ -17,7 +17,7 @@
 // run.go is the governed core: the ONE place an SDK call is placed inside
 // the chain. The mongo driver v2 exposes no per-command hook (see the package
 // note in client.go), so governance rides this function and the wrapper types
-// in client.go and cursor.go route every wrapped method through it.
+// in client.go route every wrapped method through it.
 
 package StarterMongoDB
 

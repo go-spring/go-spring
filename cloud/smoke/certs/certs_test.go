@@ -18,10 +18,14 @@ package certs
 
 import (
 	"crypto/ecdsa"
+	"crypto/tls"
 	"crypto/x509"
 	"encoding/pem"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"testing"
+	"time"
 
 	"go-spring.org/stdlib/testing/assert"
 )
@@ -106,4 +110,55 @@ func TestWriteDefault(t *testing.T) {
 	server := readCert(t, files.ServerCert)
 	assert.That(t, server.DNSNames).Nil()
 	assert.That(t, len(server.IPAddresses)).Equal(1)
+}
+
+func TestClient(t *testing.T) {
+	files, err := Write(t.TempDir(), Options{DNS: []string{"localhost"}, RogueCA: true})
+	assert.That(t, err).Nil()
+
+	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte("ok"))
+	}))
+	pair, err := tls.LoadX509KeyPair(files.ServerCert, files.ServerKey)
+	assert.That(t, err).Nil()
+	caPEM, err := os.ReadFile(files.CA)
+	assert.That(t, err).Nil()
+	pool := x509.NewCertPool()
+	pool.AppendCertsFromPEM(caPEM)
+	srv.TLS = &tls.Config{
+		Certificates: []tls.Certificate{pair},
+		ClientAuth:   tls.RequireAndVerifyClientCert,
+		ClientCAs:    pool,
+	}
+	srv.StartTLS()
+	defer srv.Close()
+
+	call := func(f Files) (int, error) {
+		resp, err := Client(f).Get(srv.URL)
+		if err != nil {
+			return 0, err
+		}
+		_ = resp.Body.Close()
+		return resp.StatusCode, nil
+	}
+
+	// With the client pair the mutual-TLS server accepts the call.
+	status, err := call(files)
+	assert.That(t, err).Nil()
+	assert.Number(t, status).Equal(http.StatusOK)
+
+	// Without the pair the server rejects the handshake.
+	_, err = call(Files{CA: files.CA})
+	assert.That(t, err).NotNil()
+
+	// Trusting the rogue CA fails verification even though the pair is sent.
+	_, err = call(Files{CA: files.RogueCA, ClientCert: files.ClientCert, ClientKey: files.ClientKey})
+	assert.That(t, err).NotNil()
+
+	// The client ignores proxy environment variables and bounds the call.
+	c := Client(files)
+	tr, ok := c.Transport.(*http.Transport)
+	assert.That(t, ok).True()
+	assert.That(t, tr.Proxy == nil).True()
+	assert.That(t, c.Timeout).Equal(5 * time.Second)
 }

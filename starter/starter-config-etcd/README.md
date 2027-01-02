@@ -38,7 +38,7 @@ spring.config.import=optional:etcd:127.0.0.1:2379/gs-config-demo?format=properti
 ```
 
 The full shared `Settings` block (cluster `endpoints` list, `tls.*`,
-`dial-timeout`, `ping`/`ping-timeout`, ...) binds flat from the fixed
+`dial-timeout`, ...) binds flat from the fixed
 `spring.config.etcd.*` properties; when that block is present the import URL
 carries only the key:
 
@@ -97,10 +97,12 @@ it constructs a clientv3 from the import string itself. Clients are cached per
 `(endpoint, username, password)` tuple; since the provider re-runs on every
 refresh, an uncached client would leak its background goroutines each time.
 
-**The watcher is armed before the read.** The watch is registered before the
-key is fetched, so an `optional:` import whose key does not exist yet still
-hot-loads: the first PUT triggers a refresh that picks the value up. Reversing
-the order would silently break this case.
+**Read first to get the revision, then arm the watcher with it as the seed.**
+The read returns the store revision and the watch resumes from it, so a change
+between the read and the registration is not missed. The watcher is registered
+regardless of the read's outcome, so an `optional:` import whose key does not
+exist yet still hot-loads: the first PUT triggers a refresh that picks the
+value up.
 
 **One key per import, no prefix watch.** An import targets a single key holding
 one config document; multi-key fan-out is left to the application. This keeps

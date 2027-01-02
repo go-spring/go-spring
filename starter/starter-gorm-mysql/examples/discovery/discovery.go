@@ -50,12 +50,10 @@ func (d *switchableDiscovery) Resolve(context.Context, string) ([]discovery.Endp
 	return append([]discovery.Endpoint(nil), d.eps...), nil
 }
 
-var discoveryBackend = &switchableDiscovery{
-	eps: []discovery.Endpoint{{Addr: "127.0.0.1:3306", Healthy: true, Weight: 1}},
-}
-
 func init() {
-	gs.Provide(func() (discovery.Discovery, error) {
-		return discoveryBackend, nil
-	}).Name("default")
+	gs.Provide(func() *switchableDiscovery {
+		return &switchableDiscovery{
+			eps: []discovery.Endpoint{{Addr: "127.0.0.1:3306", Healthy: true, Weight: 1}},
+		}
+	}).Name("default").As[discovery.Discovery]()
 }

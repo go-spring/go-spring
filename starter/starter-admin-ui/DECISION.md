@@ -7,7 +7,7 @@ aggregates Spring Boot Actuator data from every registered application and
 renders a rich management UI: live status, JVM metrics, thread dumps, log
 level toggles, session inspection, notifications, and so on. On its face,
 "Spring Boot Admin equivalent" is a natural item on the Go-Spring feature
-backlog (it appeared as Task 13.11 in `temp/task-13-p3-devexp.md`).
+backlog.
 
 Two things pull against a feature-for-feature port:
 
@@ -18,8 +18,7 @@ Two things pull against a feature-for-feature port:
    dashboards are the equivalent effect — with more depth — of the SBA
    overview screens. This is the officially recommended path.
 2. **The Go-Spring project convention discourages framework-shape porting.**
-   The user memory captured under `feedback_capability_equivalence.md`
-   states: when filling a Java/Spring gap, describe the fix as
+   When filling a Java/Spring gap, describe the fix as
    "equivalent effect via idiomatic Go", not as a reimplementation of the
    original framework or mechanism.
 
@@ -28,8 +27,8 @@ Two things pull against a feature-for-feature port:
 Ship `starter-admin-ui` as a **narrow, self-contained fallback** rather than
 an SBA clone.
 
-- **Scope:** poll the five actuator endpoints (`/health`, `/readiness`,
-  `/startup`, `/info`, `/components`) of a configured list of instances and
+- **Scope:** poll the five actuator endpoints (`/healthz`, `/readyz`,
+  `/startupz`, `/info`, `/components`) of a configured list of instances and
   render an aggregated HTML table plus a JSON snapshot API. Nothing else.
 - **Explicitly out of scope:** JVM-style deep introspection (Go doesn't
   expose these through actuator), log-level toggles, alerting, history,

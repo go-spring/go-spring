@@ -7,7 +7,7 @@ A [Dubbo-go](https://dubbo.apache.org/en/overview/mannual/golang-sdk/)
 transport with per-method (verb, path, param-source) routing served by
 go-restful — wired the Go-Spring way via the reusable **starter-dubbo** library: `spring.dubbo.global.config-file` points at a native `dubbogo.yaml`
 (application identity, registry, metrics and tracing are configured there), the
-provider supplies a `Server` bean, and `gs.Run()` drives the lifecycle of the
+provider supplies a `Server` bean, and `smoke.Run()` drives the lifecycle of the
 `gs.Server` bean created for the entry.
 
 Unlike the Triple sibling in [`../observability-stack`](../observability-stack), REST has no
@@ -32,7 +32,9 @@ This is a runnable example, **not** a reusable starter module.
 
 Provider and consumer pin the same verb/path map in `RestServiceConfig`; the
 consumer discovers the provider through etcd and calls it once. The smoke test
-asserts the REST round-trip and that `/metrics` serves dubbo metrics.
+brings up etcd only and asserts the REST round-trip, that `/metrics` serves
+dubbo metrics, that a log file is written under `logs/`, and that trace spans
+are exported to the provider's stdout.
 
 ## Topology
 
@@ -56,16 +58,15 @@ asserts the REST round-trip and that `/metrics` serves dubbo metrics.
 starter/starter-dubbo/examples/rest/
 ├── idl/greet.go             # the "IDL": interface name, method name, HTTP verb+path+query constants
 ├── idl/gen.sh               # no-op — REST has no IDL codegen
-├── provider/handler.go      # GreetProvider (Go struct) + RestServiceConfig + Server bean (service registration; registry/metrics/tracing come from conf/dubbogo.yaml)
-├── provider/main.go         # gs.Run(); long-lived, registers into etcd
+├── provider/handler.go      # GreetProvider (Go struct) + RestServiceConfig
+├── provider/main.go         # Server bean (service registration) + smoke.Run(); long-lived, registers into etcd
 ├── consumer/main.go         # RestServiceConfig registration + gs-wired consumer: starter's client + one reference bean
-├── provider/conf/app.properties  # provider config (listen address + log file + native config file)
+├── provider/conf/app.properties  # provider config (server entry, log file, native config file pointer)
 ├── provider/conf/dubbogo.yaml    # application name + etcd registry + metrics/tracing
-├── consumer/conf/app.properties  # consumer config (HTTP server off + native config file)
+├── consumer/conf/app.properties  # consumer config (native config file pointer)
 ├── consumer/conf/dubbogo.yaml    # application name + etcd registry + consumer protocol/metrics/tracing
-├── docker/                  # Prometheus & Promtail config for the backend stack
-├── docker-compose.yml       # local etcd + Prometheus + Jaeger + Loki + Promtail
-└── scripts/smoke-test.sh    # smoke test: bring up backends+provider, run consumer, tear down
+├── docker-compose.yml       # local etcd
+└── scripts/smoke-test.sh    # smoke test: bring up etcd+provider, run consumer, tear down
 ```
 
 ## How it was generated
@@ -147,115 +148,106 @@ bash scripts/smoke-test.sh
 
 ## Observability
 
-This example turns dubbo-go's **metrics and tracing on** as native
-`dubbo.WithMetrics` / `dubbo.WithTracing` options on the instance the
-provider and the consumer each build, and wires a
-full local backend stack in `docker-compose.yml` so all three signals —
-metrics, traces, logs — are visible end to end. Only the log file is
-configuration.
+This example turns dubbo-go's **metrics and tracing on** through the native
+`conf/dubbogo.yaml` only, with no external observability backend:
+`docker-compose.yml` holds etcd alone. The provider and the consumer each set their
+own `metrics:` and `otel:` blocks in their `dubbogo.yaml`; the log file comes from
+go-spring `log` properties in the provider's `conf/app.properties` (the consumer
+has no file logger and logs to the console).
 
-| Signal  | Produced by                                    | Backend         | Where to look                                        |
-| ------- | ---------------------------------------------- | --------------- | ---------------------------------------------------- |
-| Metrics | dubbo-go Prometheus exporter, port `:9090`     | Prometheus      | UI http://127.0.0.1:9099 (query `up`, `dubbo_*`)     |
-| Traces  | dubbo-go OTel → OTLP/gRPC `127.0.0.1:4317`     | Jaeger          | UI http://127.0.0.1:16686 (service `rest-demo`)      |
-| Logs    | go-spring `log` → `logs/provider.log`          | Loki (Promtail) | Loki HTTP API, port `:3100` (query below)            |
+| Signal  | Produced by                                                          | Where to look                                                    |
+| ------- | -------------------------------------------------------------------- | ---------------------------------------------------------------- |
+| Metrics | dubbo-go Prometheus exporter, provider `:9090`, consumer `:9091`     | `curl http://127.0.0.1:9090/metrics` (query `dubbo_*`)           |
+| Traces  | dubbo-go OTel, exported to stdout                                    | provider stdout (the `"Name": "Greet"` span)                     |
+| Logs    | go-spring `log` → `logs/provider.log`                                | structured JSON lines under the local `logs/` directory          |
 
-### Architecture & how it works
+### Configuration and how it works
 
-The provider and the consumer run **on the host** (scripts/smoke-test.sh
-builds and runs the provider); every backend runs **in a container**
-(docker-compose.yml). The host↔container boundary is why each signal takes a
-slightly different path:
+The matching blocks in the provider and consumer `conf/dubbogo.yaml` look like
+this (the consumer uses `port: "9091"` and declares `protocol: rest` under
+`consumer:`):
 
-```
-        HOST (provider + consumer)             DOCKER (docker-compose.yml)
-  ┌────────────────────────────────┐        ┌──────────────────────────────┐
-  │ provider                       │  reg/  │ etcd            :2379         │
-  │   REST (HTTP/1)    :20003      │◀─disc─▶│   service registry            │
-  │   /metrics (HTTP)  :9090       │        │                               │
-  │   OTel SDK ─┐                  │        │ Prometheus      :9099 (UI)    │
-  │   log file  │                  │        │ Jaeger    :4317 / :16686 (UI) │
-  │ consumer (instrumented, no log file)    │ Loki            :3100         │
-  │   one-shot call, then exits    │        │ Promtail (tails /var/log/app) │
-  └─────────────┼──────────────────┘        └──────────────────────────────┘
-                │
-   (1) METRICS — pull:   Prometheus ──GET /metrics every 5s──▶ provider :9090
-                         (reaches the host via host.docker.internal)
-   (2) TRACES  — push:   OTel SDK ──OTLP/gRPC spans──▶ Jaeger :4317 ─▶ :16686 UI
-   (3) LOGS    — tail+push: provider ─write▶ logs/provider.log ◀─bind-mount─ Promtail
-                         Promtail ──HTTP push──▶ Loki :3100 ─▶ query API
-```
-
-**(1) Metrics — a pull model.** dubbo-go's Prometheus registry
-(`dubbo.WithMetrics(metrics.WithEnabled(), metrics.WithPrometheus(), ...)`) stands up
-a plain HTTP endpoint that renders the current counter/gauge values on demand — it pushes nothing. The
-provider serves it on `:9090`. Prometheus is the active party: on its
-`scrape_interval` (5s here) it issues `GET /metrics`, parses the text-format
-response, and stores each sample with a timestamp. Because Prometheus is in a
-container and the target is on the host, `docker/prometheus.yml` targets
-`host.docker.internal:9090` (mapped via `extra_hosts` on Linux, native on
-macOS/Windows). Metrics are registered lazily, so `dubbo_*` rows only appear
-*after* the first RPC — that is why the smoke test calls before asserting.
-
-**(2) Traces — a push model.** dubbo-go's OTel integration
-(`dubbo.WithTracing(trace.WithEnabled(), ...)`) wraps each RPC in a span on the provider side. An
-in-process batch span processor buffers spans and exports them over
-**OTLP/gRPC** to the endpoint in the provider's `conf/dubbogo.yaml` (`127.0.0.1:4317`), which is Jaeger's
-mapped collector port. Here the *application* is the active party — it pushes
-to the collector; Jaeger stores the spans and serves them at the `:16686` UI
-under service `rest-demo`. `mode=always`/`ratio=1.0` samples every span, so
-even a single call shows up.
-
-**(3) Logs — tail then push.** No log ever travels over the network from the
-application. go-spring's `log` module (a `FileLogger` with a `JSONLayout`)
-writes structured JSON lines to `../logs/provider.log` on the host — the
-provider chdirs into `provider/` before `gs.Run()`, so `../logs` resolves to the
-module-root `logs/`. That `logs/` directory is
-**bind-mounted read-only** into the Promtail container at `/var/log/app`
-(docker-compose.yml). Promtail (`docker/promtail-config.yml`) tails `*.log`,
-tracks its read offset in a positions file, tags each line with
-`job="rest-demo"` plus the source `filename`, and **pushes** batches to Loki's
-`:3100` HTTP API.
-
-No application code talks to Prometheus, OTel, or Loki directly: metrics and
-tracing are dubbo-go instance options (configured in the provider's `dubbogo.yaml`; the
-consumer passes its own to `NewConsumer`, metrics on `:9091`),
-
-```go
-dubbo.WithMetrics(metrics.WithEnabled(), metrics.WithPrometheus(), metrics.WithPrometheusExporterEnabled(),
-    metrics.WithPort(9090), metrics.WithPath("/metrics")),
-dubbo.WithTracing(trace.WithEnabled(), trace.WithOtlpGrpcExporter(), trace.WithEndpoint("127.0.0.1:4317"),
-    trace.WithInsecure(), trace.WithW3cPropagator(), trace.WithAlwaysMode(), trace.WithRatio(1.0)),
+```yaml
+dubbo:
+  application:
+    name: rest-demo
+  registries:
+    etcdv3:
+      protocol: etcdv3
+      address: 127.0.0.1:2379
+  metrics:
+    enable: true
+    protocol: prometheus
+    port: "9090"
+    path: /metrics
+    prometheus:
+      exporter:
+        enabled: true
+  otel:
+    tracing:
+      enable: true
+      exporter: stdout
+      propagator: w3c
+      sample-mode: always
 ```
 
-and only the log file is a property:
+**(1) Metrics — an HTTP endpoint served by the app.** `metrics:` turns on dubbo-go's
+built-in Prometheus exporter: the provider serves `/metrics` on `:9090`, the
+consumer on `:9091`, rendering current counter/gauge values on demand; no
+external Prometheus scrape is involved. Metrics are registered lazily, so
+`dubbo_*` rows only appear *after* the first RPC — that is why the smoke test
+calls before asserting. No application code touches metrics: dubbo-go appends the
+metrics filter to the provider and consumer filter chains from the config.
+
+**(2) Traces — written to stdout.** `otel.tracing.exporter: stdout` writes each
+RPC's spans as JSON on process stdout; `sample-mode: always` samples every span
+and `propagator: w3c` propagates context. The in-process batch span processor
+flushes periodically, so about 5 seconds after the call the provider writes its
+server span named `"Name": "Greet"` to terminal A's stdout. The smoke script
+sleeps 6 seconds after the consumer ends and then greps the provider's stdout for
+the span.
+
+**(3) Logs — local JSON files.** go-spring's `log` module (a `FileLogger` with a
+`JSONLayout`) writes structured JSON lines to `../logs/provider.log`:
 
 ```properties
-# logging — structured JSON to ../logs/provider.log, collected by Promtail into Loki
+# logging — structured JSON to logs/provider.log
 logging.logger.root.type=FileLogger
 logging.logger.root.layout.type=JSONLayout
 logging.logger.root.dir=../logs
 logging.logger.root.file=provider.log
 ```
 
+**Two processes, two config files.** The provider and consumer read **separate**
+`conf/app.properties` files (under `provider/` and `consumer/`; `smoke.Run`
+chdirs into the directory of the file that calls it, so `../logs` resolves to the
+module-root `logs/`). The provider serves metrics on `:9090` and logs to
+`provider.log`; the consumer serves metrics on `:9091` and traces to stdout as
+well, but configures no file logger and logs to the console only. No env-var
+overrides are needed.
+
 ### Manual verification (step by step)
 
-`scripts/smoke-test.sh` asserts only **endpoint liveness** (the provider serves
-`dubbo_*` metrics, the RPC round-trips, no backend container crashed); it does
-**not** wait for data to actually land in Prometheus/Jaeger/Loki. The steps
-below let you confirm each signal by hand. Run them **while the stack is up**
-and **after at least one RPC has been made**.
+`scripts/smoke-test.sh` covers the full path: wait for etcd healthy, start the
+provider, assert `/metrics` serves `dubbo_*`, run the consumer and assert the
+echoed value, sleep 6 seconds, then assert a log file exists under `logs/` and
+the provider stdout holds a `Greet` span. The steps below let you confirm each
+signal by hand. Run them **after at least one RPC has been made**; all `curl`
+targets are on `127.0.0.1`, so if your shell has an HTTP proxy exported, add
+`127.0.0.1,localhost` to `no_proxy`/`NO_PROXY` first.
 
-> All `curl`/`open` targets are on `127.0.0.1`. If your shell has an HTTP proxy
-> exported, add `127.0.0.1,localhost` to `no_proxy`/`NO_PROXY` first, otherwise
-> the local requests get routed through the proxy and return nothing.
-
-**Step 0 — bring everything up and make the call.**
+**Step 0 — bring up etcd and make the call.** Keep terminal A in the foreground:
+spans are written to its stdout.
 
 ```bash
 docker compose up -d          # or docker-compose up -d
-go run ./provider &           # Terminal A: long-lived
-go run ./consumer             # Terminal B: makes one Greet call and exits
+go run ./provider             # Terminal A: long-lived; its stdout carries provider spans
+```
+
+Terminal B:
+
+```bash
+go run ./consumer             # makes one Greet call and exits
 ```
 
 Expected:
@@ -271,77 +263,46 @@ lazily, so this only returns rows *after* the call in step 0.
 curl -s http://127.0.0.1:9090/metrics | grep '^dubbo_provider_requests_total{'
 ```
 
-**Step 2 — Prometheus scraped the provider.** UI is on `:9099` (its container
-port `9090` is remapped to avoid clashing with the provider's `:9090`).
+Expected — a counter for the `Greet` method at `1` (the single call from step 0):
 
-```bash
-# the scrape target is healthy (value "1" = up)
-curl -s -G 'http://127.0.0.1:9099/api/v1/query' \
-  --data-urlencode 'query=up{job="rest-provider"}'
-
-# the dubbo metric made it into Prometheus
-curl -s -G 'http://127.0.0.1:9099/api/v1/query' \
-  --data-urlencode 'query=dubbo_provider_requests_total'
+```
+dubbo_provider_requests_total{application_name="rest-demo",group="",interface="com.example.GreetService",method="Greet",version="",...} 1
 ```
 
-Or open the UI and query `up` / `dubbo_*`:
+**Step 2 — spans are on stdout.** Wait for the batch exporter to flush (about 5
+seconds), then look for the provider span in terminal A's output. It carries
+`"Name": "Greet"`, `rpc.system=apache_dubbo`, and
+`rpc.service=com.example.GreetService`. When running the smoke script instead,
+the captured provider stdout is what holds the span.
 
-```bash
-open http://127.0.0.1:9099
-```
-
-**Step 3 — the trace reached Jaeger.**
-
-```bash
-curl -s 'http://127.0.0.1:16686/api/services'
-curl -s 'http://127.0.0.1:16686/api/traces?service=rest-demo&limit=10'
-```
-
-Or open the Jaeger UI, pick service `rest-demo`, and click *Find Traces*:
-
-```bash
-open http://127.0.0.1:16686
-```
-
-**Step 4 — the logs reached Loki (via Promtail).**
-
-```bash
-# Promtail is shipping provider.log
-curl -s -G 'http://127.0.0.1:3100/loki/api/v1/label/filename/values'
-
-# query the actual JSON log lines from the last hour
-END=$(date +%s)000000000; START=$(($(date +%s)-3600))000000000
-curl -s -G 'http://127.0.0.1:3100/loki/api/v1/query_range' \
-  --data-urlencode 'query={job="rest-demo"}' \
-  --data-urlencode "start=$START" --data-urlencode "end=$END" \
-  --data-urlencode 'limit=5'
-```
-
-Expected — the filename list contains `/var/log/app/provider.log`, and the
-query returns `"status":"success"` with one or more streams of JSON log lines.
-
-**Step 5 — the log file exists on disk.**
+**Step 3 — the log file exists on disk.**
 
 ```bash
 ls logs/
 head -1 logs/provider.log
 ```
 
-Expected — one file (`provider.log`; the consumer has no file logger and logs
-to the console) and structured JSON lines.
+Expected — one file (`provider.log`; the consumer has no file logger and logs to
+the console) and structured JSON lines:
 
-**Step 6 — no backend crashed.**
+```
+provider.log
+{"level":"info","time":"...","fileLine":"...","tag":"_app_def","msg":"ready",...}
+```
+
+**Step 4 — the backend container is healthy.**
 
 ```bash
 docker compose ps        # or docker-compose ps
 ```
 
-Expected — all five containers `Up`:
+Expected — one container, etcd, `Up`:
 
 ```
 starter-dubbo-rest-etcd         Up
-starter-dubbo-rest-jaeger       Up
-starter-dubbo-rest-loki         Up
-starter-dubbo-rest-prometheus   Up
-starter-dubbo-rest-promtail     Up
 ```
+
+To send spans to a real backend (Jaeger, an OTLP collector, ...), change
+`otel.tracing.exporter` and configure its endpoint in `conf/dubbogo.yaml`; this
+example deliberately keeps only the core configuration. Real backend stacks live
+in [starter-otel/examples/observability-stack](../../../starter-otel/examples/observability-stack/).

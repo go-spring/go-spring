@@ -23,6 +23,7 @@ import (
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	"go-spring.org/stdlib/errutil"
+	"go-spring.org/stdlib/goutil"
 	"go.uber.org/automaxprocs/maxprocs"
 	trpc "trpc.group/trpc-go/trpc-go"
 	trpclog "trpc.group/trpc-go/trpc-go/log"
@@ -92,10 +93,10 @@ func (s *ServerStarter) Run(ctx context.Context, sig gs.ReadySignal) error {
 	log.Info(ctx, serverTag, "trpc server starting",
 		log.String("name", s.name), log.String("conf", s.conf))
 	errCh := make(chan error, 1)
-	go func() {
+	goutil.Go(ctx, func(ctx context.Context) {
 		// Serve binds the listener and blocks until Close/ a signal.
 		errCh <- s.instance.Serve()
-	}()
+	}, goutil.InheritCancel)
 
 	select {
 	case err := <-errCh:

@@ -36,6 +36,7 @@ import (
 	"go-spring.org/spring/gs"
 	"go-spring.org/starter-pulsar/common"
 	"go-spring.org/stdlib/errutil"
+	"go-spring.org/stdlib/goutil"
 )
 
 // Consumer is the inbound server bean: one client, one consumer per topic
@@ -125,7 +126,7 @@ func (c *Consumer) Run(ctx context.Context, sig gs.ReadySignal) error {
 		c.wg.Add(1)
 		c.consumers = append(c.consumers, pc)
 		c.mu.Unlock()
-		go c.receiveLoop(loopCtx, topic, pc)
+		goutil.Go(loopCtx, func(ctx context.Context) { c.receiveLoop(loopCtx, topic, pc) }, goutil.InheritCancel)
 	}
 	log.Info(ctx, log.TagAppDef, "pulsar consumer started", log.String("group", c.group), log.Strings("topics", c.topics))
 
@@ -170,14 +171,11 @@ func (c *Consumer) receiveLoop(loopCtx context.Context, topic string, pc pulsar.
 	}
 }
 
-// inboundMiddleware runs one delivery through the consumer's inbound handle, or
-// inline when none is attached (a bare Consumer in tests).
+// inboundMiddleware runs one delivery through the consumer's inbound handle:
+// observe → admission → next. It is the single layer in the consume chain.
 func (c *Consumer) inboundMiddleware(topic string) inbound.Middleware {
 	return func(next inbound.Handler) inbound.Handler {
 		return func(ctx context.Context) error {
-			if c.inb == nil {
-				return next(ctx)
-			}
 			// A delivery is the handling of one message: the consumer edge.
 			op := inboundobserve.MessagingServerOp(ctx, c.prop, common.System, "process", topic)
 			op.Observe.Log.Tag = common.AccessTag
@@ -208,10 +206,8 @@ func (c *Consumer) close() {
 	c.stopOnce.Do(func() {
 		c.mu.Lock()
 		cancel := c.cancel
-		if cancel != nil {
-			cancel()
-		}
 		c.mu.Unlock()
+		cancel()
 		c.wg.Wait()
 		c.mu.Lock()
 		consumers := c.consumers

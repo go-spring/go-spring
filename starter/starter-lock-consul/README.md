@@ -83,7 +83,7 @@ All keys live under `spring.lock.<name>`; the entry declares
 | `address`          | required | Consul agent endpoint, e.g. `127.0.0.1:8500`. Fail-fast at startup when empty.         |
 | `scheme`           | `http`   | `http` or `https`. Auto-promoted to `https` when `tls.enabled=true` and left as `http`.|
 | `token`            | (empty)  | Consul ACL token used by the API client (distinct from the per-lock fencing token).    |
-| `ttl`              | `30s`    | Session TTL. Consul clamps to `[10s, 86400s]`; auto-renewed behind `api.Lock`.         |
+| `ttl`              | `30s`    | Session TTL. The starter clamps it to Consul's `[10s, 86400s]` window; auto-renewed behind `api.Lock`.         |
 | `monitor-retries`  | `5`      | Leadership-monitor retries over transient consistency errors. `0` restores consul's default (Lost fires on the first error). |
 | `monitor-retry-time` | `2s`   | Delay between monitor retries. |
 | `key-prefix`       | `lock/`  | Prepended to every lock key so many apps can share a Consul cluster.                   |
@@ -102,13 +102,16 @@ Any `lock.Locker` composes with `lock.NewElection`, so the same election code
 runs over any registered backend:
 
 ```go
-e := lock.NewElection(lock.ElectionConfig{
+e, err := lock.NewElection(lock.ElectionConfig{
     Locker: locker,
     Key:    "singleton-worker",
     OnStartedLeading: func(ctx context.Context) {
         // I'm the leader until ctx is cancelled.
     },
 })
+if err != nil {
+    panic(err)
+}
 go e.Run(ctx)
 ```
 

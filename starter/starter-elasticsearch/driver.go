@@ -36,13 +36,17 @@ import (
 // does not feed the library's transport metrics.
 func newElasticsearchConfig(config Config, transport http.RoundTripper, enableMetrics bool) elasticsearch.Config {
 	return elasticsearch.Config{
-		Addresses:              config.Addresses,
-		Username:               config.Username,
-		Password:               config.Password,
-		APIKey:                 config.APIKey,
-		ServiceToken:           config.ServiceToken,
-		CloudID:                config.CloudID,
-		CertificateFingerprint: config.CertificateFingerprint,
+		Addresses:    config.Addresses,
+		Username:     config.Username,
+		Password:     config.Password,
+		APIKey:       config.APIKey,
+		ServiceToken: config.ServiceToken,
+		CloudID:      config.CloudID,
+		// TLS, the CA bundle and certificate-fingerprint are mapped onto the
+		// starter's own connection pool (see newPool); the library applies its
+		// CACert / CertificateFingerprint options only when it owns the
+		// *http.Transport, and this starter hands it the swappable
+		// dynamicTransport over that pool.
 		// Pinned OFF, NOT the driver's default of 3 retries: a driver-side retry
 		// would multiply with the governance retry (which is the ONLY retry) and
 		// re-send non-idempotent requests.
@@ -138,7 +142,11 @@ func (DefaultDriver) CreateClient(ctx context.Context, name string, config Confi
 		}
 		config.Addresses = addrs
 	}
-	dyn := newDynamicTransport(newPool(config.Pool))
+	pool, err := newPool(config)
+	if err != nil {
+		return nil, err
+	}
+	dyn := newDynamicTransport(pool)
 	cfg := newElasticsearchConfig(config, dyn, true)
 	// The library's own pool stands over the seeded addresses. It still hands
 	// each request a starting URL, but the governance stack rewrites it onto the

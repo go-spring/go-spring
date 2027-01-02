@@ -2,19 +2,18 @@
 
 [English](README.md) | [中文](README_CN.md)
 
-最简单的形态：一个配置实例、一个 `Server` bean、两条路由。starter 拥有监听器；bean 用 NewInstance 建出引擎并在上面挂路由。没有别的——没有第二个实例，除一个响应头外没有中间件，没有 TLS。
+最简单的形态：一个配置实例、一个 `Server` bean、两条路由。starter 拥有监听器；bean 用 NewInstance 建出引擎并在上面挂路由。没有别的——没有第二个实例，没有中间件，没有 TLS。
 
 ## 验证
 
-`check.sh` 在进程内运行示例：一个 server bean（`api`）由 `spring.echo.api` 构建，`Server` bean 在 `Instance.Echo` 上挂 `/echo/:name` 与 `/greet`。断言覆盖两条路由；脚本随后要求退出码为 0，并确认监听端口已释放。
+`check.sh` 在进程内运行示例：一个 server bean（`api`）由 `spring.echo.api` 构建，`Server` bean 在 `Instance.Echo` 上挂 `/ping` 与 `/echo/:name`。断言覆盖两条路由；脚本随后要求退出码为 0，并确认监听端口已释放。
 
 ## 功能
 
 - **单实例**：`spring.echo.api` 在 `127.0.0.1:8002`，一个 `gs.Server` bean 以条目名命名
-- **`Server`**：bean 在 `Instance.Echo` 上挂一条路径参数路由与一条查询参数路由（JSON 响应），以及应用自己的 `X-App` 头
+- **`Server`**：bean 在 `Instance.Echo` 上挂一条纯文本路由与一条路径参数路由（JSON 响应）
 - **与条目同名的 bean**：`spring.echo.api` 由名为 `api` 的 `Server` bean 服务；没有自己 bean 的条目构造失败
-- **路由**：`/echo/:name` 路径参数 + JSON 响应，`/greet` 查询参数 + JSON 响应
-- **中间件**：应用自己的 `X-App` 响应头
+- **路由**：`/ping` 纯文本响应，`/echo/:name` 路径参数 + JSON 响应
 
 ## 配置
 
@@ -35,11 +34,11 @@ go run . -manual
 
 终端 2，执行验证命令：
 ```bash
+curl http://localhost:8002/ping
+# -> pong
+
 curl http://localhost:8002/echo/echo
 # -> {"message":"Hello, echo"}
-
-curl 'http://localhost:8002/greet?name=world'
-# -> {"message":"Hi, world"}
 ```
 
 验证完成后按 Ctrl+C 停止服务。

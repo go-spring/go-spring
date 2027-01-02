@@ -15,8 +15,8 @@
  */
 
 // Package StarterHertz registers Hertz servers as Go-Spring starter beans. Each
-// "${spring.hertz.<name>}" entry becomes one [ServerStarter] bean, named after
-// the entry and exported as a gs.Server.
+// "${spring.hertz.<name>}" entry becomes one [ServerStarter] bean named
+// "hertz.<name>" and exported as a gs.Server.
 //
 // # Configuration
 //
@@ -69,8 +69,10 @@
 // A misconfigured TLS block or an error from the [Server] bean fails at
 // construction. [ServerStarter.Run] serves only after the readiness signal, and
 // the engine binds its port there, not at construction; an address the engine
-// cannot listen on is reported by a panic out of Run. [ServerStarter.Stop]
-// drains in-flight requests through the engine's Shutdown.
+// cannot listen on is reported after the readiness signal: with the default
+// netpoll transport the engine panics out of Run (recovered into a failed
+// startup), with the standard transport Run returns the error.
+// [ServerStarter.Stop] drains in-flight requests through the engine's Shutdown.
 //
 // # Limits worth knowing
 //

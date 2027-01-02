@@ -43,16 +43,23 @@ type Config struct {
 
 	// JournalMode sets the SQLite journal mode (wal, delete, truncate,
 	// persist, memory, off). Default "wal". Appended as a _pragma.
-	JournalMode string `value:"${journal-mode:=wal}"`
+	JournalMode string `value:"${journal-mode:=wal}" expr:"$ in ['', 'wal', 'delete', 'truncate', 'persist', 'memory', 'off']"`
 
 	// BusyTimeout is the SQLite busy timeout in milliseconds, applied as a
 	// _busy_timeout pragma so concurrent writers wait rather than fail with
-	// SQLITE_BUSY. Default 5000.
-	BusyTimeout int `value:"${busy-timeout:=5000}"`
+	// SQLITE_BUSY. Default 5000; 0 leaves the pragma out, a negative value is
+	// rejected at bind time.
+	BusyTimeout int `value:"${busy-timeout:=5000}" expr:"$ >= 0"`
 
 	// ForeignKeys enables the foreign_keys pragma (1 = on). Default true, the
 	// common expectation for a relational database.
 	ForeignKeys bool `value:"${foreign-keys:=true}"`
+
+	// RetryWrites lifts the no-retry guard on write statements (create, update,
+	// delete, raw). Off by default: a governance retry re-runs the statement,
+	// so a write whose reply was lost could execute twice. Turn it on only for
+	// writes made idempotent by the caller, and own that guarantee.
+	RetryWrites bool `value:"${retry-writes:=false}"`
 }
 
 // DSN builds the modernc.org/sqlite URI the dialect opens. Pragmas ride the

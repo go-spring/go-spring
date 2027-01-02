@@ -12,9 +12,6 @@ source "$(git rev-parse --show-toplevel)/scripts/smoke/lib.sh"
 smoke_run_go_example 40
 grep -qE '\|\|msg=|\[INFO\]|\[DEBUG\]' "${SMOKE_OUT}" || { echo "ERROR: no log line in output" >&2; exit 1; }
 
-# A zero exit only means the process shut down gracefully; the example prints
-# the marker after every assertion, so check.sh also proves they all ran.
-
 # The trace exporter writes one JSON span per line to stdout. The example made
 # four requests, so four server spans must have been exported, and the first
 # one continued the caller's trace (a non-zero parent trace id).

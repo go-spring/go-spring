@@ -179,7 +179,10 @@ type limiterEntry struct {
 // zero takes the conservative floor, so "no baseline" for that leg is not a
 // state the model offers — partial config fills the gaps, it does not
 // expose them. A declared value is the executor's own: nothing inherits
-// it, nothing overrides it.
+// it, nothing overrides it. Wrap also registers the new executor with the
+// manager, and only [Executor.Close] takes it out again, so a starter that
+// calls Wrap closes the executor when the starter closes, or the executor
+// stays registered after the starter is gone.
 func (m *Manager) Wrap(service string, next chain.Executor, def TimeoutRetry) *Executor {
 	if def.Timeout == 0 {
 		def.Timeout = Conservative.Timeout
@@ -539,7 +542,7 @@ func (e *Executor) Execute(ctx context.Context, op chain.Operation, rec *chain.R
 		rd.Start = start
 		rd.Duration = attemptDur
 		rd.SetError(err)
-		if err == nil || callCtx.Err() != nil || !ShouldRetry(err) || noRetry(callCtx) || i == plan.attempts-1 {
+		if err == nil || callCtx.Err() != nil || !ShouldRetry(err) || op.NoRetry || noRetry(callCtx) || i == plan.attempts-1 {
 			break
 		}
 		if !timeutil.Sleep(callCtx, Backoff(plan.retry, i)) {

@@ -25,6 +25,7 @@ import (
 	"go-spring.org/cloud/observability/attrs"
 	"go-spring.org/log"
 	"go-spring.org/stdlib/errutil"
+	"go-spring.org/stdlib/goutil"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/codes"
@@ -292,7 +293,7 @@ func (l *ObservedLocker) observe(ctx context.Context, inner Lock, key string) Lo
 	// of reporting a loss at the moment it happens. A backend whose lease can
 	// never be lost returns nil, and there is nothing to watch.
 	if h.lost != nil {
-		go h.reportLost()
+		goutil.Go(h.ctx, func(ctx context.Context) { h.reportLost() }, goutil.InheritCancel)
 	}
 	return h
 }

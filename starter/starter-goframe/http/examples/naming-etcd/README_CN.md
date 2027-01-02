@@ -16,7 +16,7 @@ ghttp 的 server 名，goframe 用一个进程级注册表持有这些 server：
 同一个名字，而不是加条目。
 
 **3. ghttp 不注册回环地址。** 它注册的是自己监听的地址，`127.0.0.1` 会直接
-"no endpoints found" 放弃注册；`0.0.0.0` 让它注册本机内网 IP，发现客户端才能拨通。
+"no endpoints found" 放弃注册；host 留空（`:18201`）让它注册本机内网 IP，发现客户端才能拨通。
 
 **4. 客户端 URL 的 host 是服务名。** `g.Client().Discovery(registry)` 把
 `http://<服务名>/hello` 变成一次注册表查询：URL 的 host 从来不是网络主机。
@@ -26,7 +26,7 @@ ghttp 的 server 名，goframe 用一个进程级注册表持有这些 server：
 ## 配置
 
 ```properties
-spring.goframe-http.api.addr=0.0.0.0:18201
+spring.goframe-http.api.addr=:18201
 spring.goframe-http.api.name=goframe-http-naming
 ```
 

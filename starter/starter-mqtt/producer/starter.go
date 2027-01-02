@@ -27,8 +27,8 @@
 //
 // [PublisherConfig] embeds [common.ConnConfig] and adds driver (falling back
 // to spring.mqtt.producer.default-driver) and a Governance block, a
-// [resilience.TimeoutRetry] nested under the governance key because
-// connect-timeout already belongs to the dial options. The [Driver] bean named
+// [resilience.TimeoutRetryBase] nested under the governance key beside the
+// dial options (timeout and retry.* only; no connect-timeout). The [Driver] bean named
 // by ${driver} returns the autopaho connection manager; the [Publisher] owns
 // it and publishes to a topic chosen per call at [common.DefaultQoS] through
 // an [InnerPublisher] chain (identity over governance over the raw

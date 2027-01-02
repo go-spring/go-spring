@@ -35,7 +35,8 @@ spring.messaging.consumer.a.topics=hello
 ### 3. 消费
 
 提供一个 `messaging.Handler` bean；每个消费者实例按类型注入它，并以 record
-来源的 topic 调用。消费者持有 poll 循环，在应用就绪后启动，关闭时排空。
+来源的 topic 调用。消费者持有 poll 循环，在应用就绪后启动，关闭时停止并关闭
+client。
 
 ```go
 type Handler struct{}
@@ -48,9 +49,10 @@ func (Handler) Handle(ctx context.Context, topic string, m *messaging.Message) e
 gs.Provide(&Handler{}).As[messaging.Handler]()
 ```
 
-只有 handler 成功后 record 才会被提交。治理拒绝会在原地重试同一条 record；
-handler 报错则不提交，record 会在下次 rebalance/重启时重投。毒消息的兜底
-（重试/死信）是 handler 的职责。
+只有 handler 成功后 record 才会被提交，且只沿分区的连续成功前缀提交：handler
+报错后，该 record 及同分区之后已处理的 record 都不提交，在下次 rebalance/重启
+时一并重投（at-least-once，可能重复）。治理拒绝会在原地重试同一条 record。毒消息
+的兜底（重试/死信）是 handler 的职责。
 
 franz-go 在构造时固定 group 与 topics，因此**一个逻辑消费者用一个 consumer
 条目**。

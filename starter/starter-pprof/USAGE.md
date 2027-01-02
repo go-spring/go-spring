@@ -12,6 +12,10 @@ port exception (decision `starter-server-port-must-be-configured`): the pprof st
 to `:9981` on all interfaces and starts with zero configuration, explicitly to make runtime
 diagnostics available out of the box. Opt out with `spring.pprof.enabled=false`.
 
+**No `tls` block**: the one exception to the shared `tls` block rule on the listen side
+(2027-01-01). pprof serves plain HTTP only; access control is loopback binding plus
+token/basic auth.
+
 ---
 
 ## 1. Complete worked project
@@ -97,7 +101,7 @@ gs.Run()
   ├─ Run: net.Listen, then buildHandler
   │    ├─ mux: registers /debug/pprof/{,cmdline,profile,symbol,trace}
   │    ├─ warn check: !guard.Enabled() && !netutil.IsLoopback(addr) →
-  │    │   log.Warn(ctx, log.TagAppDef, "pprof server listening without authentication; ...")  [pprof.go:119-122]
+  │    │   log.Warn(ctx, log.TagAppDef, "pprof server listening without authentication; ...")  [pprof.go:126-131]
   │    └─ guard: security.Guard token/basic-auth wrapper around the mux (cloud/security)
   ├─ Run: the gs.Server collection starts it with the main HTTP server
   └─ SIGTERM: rides the framework's graceful server drain
@@ -112,13 +116,13 @@ import still gets defaults bound.
 
 1. `http.ServeMux` routes the `GET /debug/pprof/` pattern to `pprof.Index` (heap and the
    other profile handlers hang off the index — Go stdlib behavior).
-2. `guard` (`httpauth.Guard.Wrap`, stdlib/httpauth): token is configured, so the
+2. `guard` (`security.Guard.Wrap`, cloud/security): token is configured, so the
    `Authorization: Bearer` header is compared in constant time
    (`subtle.ConstantTimeCompare`) so timing does not leak the secret. A `?token=`
    query parameter is NOT accepted — header only.
 3. Match → stdlib pprof handler renders; mismatch → `401 unauthorized`.
 4. With no scheme configured, `guard` returns the handler unchanged — `Run` has already logged the
-   no-auth warning if the bind is non-loopback (pprof.go:119-122).
+   no-auth warning if the bind is non-loopback (pprof.go:126-131).
 
 **gs.Server, not Runner**: the bean is exported as `gs.Server` (starter.go:37) and collected
 into the `[]Server` slice by type — the framework runs it like any server. This matters:
@@ -132,10 +136,10 @@ a server that blocks would deadlock registration, but `SimplePProfServer.Run` on
 | Key | Type | Default | Behavior / interactions | Misconfiguration consequence |
 |-----|------|---------|-------------------------|------------------------------|
 | `spring.pprof.enabled` | bool | true | Activation condition with `MatchIfMissing` (starter.go:28). Absent = on. | Forgetting to disable → endpoints on `:9981` in every environment. |
-| `spring.pprof.addr` | string | `:9981` | Listen address. `:9981` binds **all interfaces**; `127.0.0.1:9981` loopback (`httpauth.IsLoopback`, stdlib/httpauth, treats ""/`0.0.0.0` host as non-loopback). ⚠ Deliberate exception to the no-default-port rule — every off-host deployment must set this or auth. | Default + no auth → runtime internals exposed off-host (only a startup warning). Port clash with another process → bind error at startup. |
-| `spring.pprof.token` | string | `""` | When set, requires an `Authorization: Bearer <token>` header on every request; **takes precedence over** username/password (`httpauth.Guard`, stdlib/httpauth). | Setting only username/password + token="" works; setting token makes basic auth unreachable. |
-| `spring.pprof.username` | string | `""` | HTTP Basic user — used only when **both** username and password are set (`httpauth.Guard.Enabled`, stdlib/httpauth). | Only one of the pair set → silently no auth (with the no-auth warning if non-loopback). |
-| `spring.pprof.password` | string | `""` | HTTP Basic password, constant-time compared (`httpauth`, stdlib/httpauth). | Same coupling as username. |
+| `spring.pprof.addr` | string | `:9981` | Listen address. `:9981` binds **all interfaces**; `127.0.0.1:9981` loopback (`netutil.IsLoopback`, stdlib/netutil, treats ""/`0.0.0.0` host as non-loopback). ⚠ Deliberate exception to the no-default-port rule — every off-host deployment must set this or auth. | Default + no auth → runtime internals exposed off-host (only a startup warning). Port clash with another process → bind error at startup. |
+| `spring.pprof.token` | string | `""` | When set, requires an `Authorization: Bearer <token>` header on every request; **takes precedence over** username/password (`security.Guard`, cloud/security). | Setting only username/password + token="" works; setting token makes basic auth unreachable. |
+| `spring.pprof.username` | string | `""` | HTTP Basic user — used only when **both** username and password are set (`security.Guard.Enabled`, cloud/security). | Only one of the pair set → silently no auth (with the no-auth warning if non-loopback). |
+| `spring.pprof.password` | string | `""` | HTTP Basic password, constant-time compared (`security.Guard`, cloud/security). | Same coupling as username. |
 
 ---
 
@@ -197,7 +201,7 @@ only signal. Restore loopback or auth to extinguish.
 |---------|--------------|-----|
 | 401 on every request | token/basic misconfigured or wrong credential | Check which scheme is active; remember token takes precedence over basic. |
 | Basic auth always 401 | `token` is also set — basic path unreachable | Clear `token`, set both `username` and `password`. |
-| Startup warning "without authentication" | `:9981` bind + no auth | Set `spring.pprof.addr=127.0.0.1:9981` or configure auth (pprof.go:119-122). |
+| Startup warning "without authentication" | `:9981` bind + no auth | Set `spring.pprof.addr=127.0.0.1:9981` or configure auth (pprof.go:126-131). |
 | Port :9981 already in use | Another process or a second gs app on the host | Change `addr` or disable via `spring.pprof.enabled=false`. |
 | Server not running at all | `spring.pprof.enabled=false` somewhere in the config chain | Remove/flip the key; absent means enabled. |
 | `go tool pprof` can't fetch profile behind auth | It does not send credentials from URL in some setups | Download with curl (§4.3) and pass the file to `go tool pprof`. |
@@ -220,5 +224,5 @@ Design suspects (kept from the previous audit, re-verified):
    must restate the exposure risk.
 2. RESOLVED: the `?token=` query fallback was removed (header-only now) because query
    strings leak tokens into access logs, browser history and shell history. The guard
-   itself now lives in the shared `stdlib/httpauth` package (bearer + Basic, constant-time
+   itself now lives in the shared `cloud/security` package (bearer + Basic, constant-time
    compares, `IsLoopback`), reusable by actuator and admin UI starters.

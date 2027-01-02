@@ -2,8 +2,9 @@
 
 Detailed usage reference. Overview: [README.md](README.md). All behavior claims are verified
 against the starter source (`starter.go`, `config.go`, `client.go`, `run.go`, `result.go`, `driver.go`,
-`health.go`) and the runnable examples ([examples/load/](examples/load/), [example-otel/](example-otel/),
-[example-cloudnative/](example-cloudnative/), [examples/governance/source.go](examples/governance/source.go)) — file:line
+`health.go`) and the runnable examples ([examples/basic/](examples/basic/), [examples/discovery/](examples/discovery/),
+[examples/driver/](examples/driver/), [examples/governance/source.go](examples/governance/source.go),
+[examples/load/](examples/load/), [examples/observability/](examples/observability/)) — file:line
 spot-checks in brackets below. **Cypher semantics and the neo4j-go-driver API are
 [the driver's own documentation](https://neo4j.com/docs/go-manual/current/)** — everything below
 is go-spring's increment.
@@ -130,7 +131,6 @@ spring.neo4j.analytics.uri=bolt://127.0.0.1:7687
 spring.neo4j.analytics.username=neo4j
 spring.neo4j.analytics.password=password
 spring.neo4j.analytics.max-connection-pool-size=50
-spring.neo4j.analytics.connection-acquisition-timeout=30s
 
 # --- observability (starter-otel: OTLP exporter + prometheus) ---------------
 spring.observability.service-name=demo
@@ -141,12 +141,10 @@ spring.observability.metrics.exporter=prometheus
 
 # --- actuator: readiness folds in neo4j:graph and neo4j:analytics -----------
 spring.actuator.addr=:9370
-# --- governance: guard for every call on the wrapper ---------------------------
-# NOTE: governance RULES go in conf/{timeoutretry,breaker,ratelimit}.properties, wired by the examples/governance/source.go (see cloud/governance/controlplane/source's USAGE).
-spring.resilience.driver=default
-spring.governance.client.resilience.rate-limit=100
-spring.governance.client.resilience.max-retries=1
-spring.governance.client.resilience.timeout=500ms
+# --- governance rule files (not app.properties) --------------------------------
+# Rules live in conf/{timeoutretry,breaker,ratelimit}.properties, each read by a
+# source.FileSource bean wired in the app (see examples/governance/source.go and
+# cloud/governance/capability/source's USAGE); labels are neo4j:<service-name|uri>.
 ```
 
 **Verify** (start Neo4j first — `docker run -d -e NEO4J_AUTH=neo4j/password -p 7687:7687 -p 7474:7474 neo4j:5`,
@@ -170,43 +168,42 @@ cypher-shell -a bolt://127.0.0.1:7687 -u neo4j -p password \
 ```
 import starter-neo4j
   └─ gs.Module(OnProperty("spring.neo4j")) fires when any spring.neo4j.* key exists
-        └─ conf.BindEach("${spring.neo4j}") → one Config per <name> entry
+        └─ conf.BindEach(p, "${spring.neo4j}", ...) → one Config per <name> entry
               (the prefix names the implementation; every entry is an instance)
-              ├─ Provide(newClient).Name(<name>)
-              │    .Destroy((*Client).Close).Caller(1)
-              └─ Provide health.Indicator named "neo4j:<name>", exported
-                 (injects the wrapper by name; probes the raw driver it holds)
-                 [health.go]
+              ├─ Provide(newClient, ContextArg(), ValueArg(name), ValueArg(c),
+              │         TagArg(c.Driver)).Name(<name>).Destroy((*Client).Close)
+              └─ if health=true: Provide health.Indicator named "neo4j:<name>"
+                     (injects the wrapper by name; probe calls HealthCheck)
 
 gs.Run()
-  ├─ ctor [newClient]: log instance creation
-  │   ├─ the entry's own `${discovery}` label rides on `c.Discovery` (no family-wide
-  │   │  fallback); the driver reads that label and, if service-name is set and mesh off,
-  │   │  runs resolveSeed itself → one eligible endpoint becomes the routing seed, its address
-  │   │  spliced into the URI host [driver.go]; the same resolver also feeds the driver's
-  │   │  AddressResolver fallback, so a routing client can re-find the cluster after the seed
-  │   │  host dies. No loadbalance authority is involved: the seed is not a per-call pick
-  │   ├─ required Driver bean — the bundled DefaultDriver registered
-  │   │  unconditionally; the entry selects one by name:
-  │   │  spring.neo4j.<name>.driver = <bean-name>; empty means the single
-  │   │  Driver bean in the container (fine only while the bundled
-  │   │  DefaultDriver is the only one; an application Driver must be named
-  │   │  and selected explicitly, else boot fails as ambiguous); naming a
+  ├─ ctor [newClient]: debug-log creating the client; info-log "create neo4j client success"
+  │     with the redacted configured URI and service_name once assembled
+  │   ├─ the Driver bean the entry's ${driver} selects — the bundled DefaultDriver is
+  │   │  registered unconditionally; an empty key inherits spring.neo4j.default-driver,
+  │   │  and when that is empty too means the single Driver bean in the container (fine
+  │   │  only while the bundled DefaultDriver is the only one; an application Driver must
+  │   │  be named and selected explicitly, else boot fails as ambiguous); naming a
   │   │  missing bean fails startup
-  │   ├─ d.CreateClient(ctx, name, c, center) (auth + pool knobs + TLS) returns the *Client
+  │   ├─ d.CreateClient(ctx, name, c, runtime) (auth + pool knobs + TLS) returns the *Client
   │   │  COMPLETE — identity (session + service label) and governance both applied
-  │   │  [DefaultDriver.CreateClient]; center is the injected *outbound.Runtime,
-  │   │  handing out the resilience/fault authorities (the resilience manager is required)
+  │   │  [DefaultDriver.CreateClient]; runtime is the injected *outbound.Runtime,
+  │   │  handing out the resilience/fault authorities (the resilience manager is required).
+  │   │  When service-name is set and mesh is off, the driver resolves the backend cited
+  │   │  by c.Discovery through runtime.DiscoveryResolver(ctx, "neo4j", c.Discovery,
+  │   │  c.ServiceName, c.Scheme) and runs resolveSeed → one eligible endpoint becomes the
+  │   │  routing seed, its address spliced into the URI host [driver.go]; the same resolver
+  │   │  also feeds the driver's AddressResolver fallback, so a routing client can re-find
+  │   │  the cluster after the seed host dies. No loadbalance authority is involved: the
+  │   │  seed is not a per-call pick
   │   ├─ [NewClient]: service = label.ServiceLabel("neo4j",
-  │   │  ServiceName, URI) → center.ExecutorFor("neo4j", service) — the governed executor
-  │   │  (fault over resilience over observe, see [outbound.Runtime.ExecutorFor]); the runtime is always
-  │   │  present (the resilience manager is required)
+  │   │  ServiceName, URI) → runtime.ExecutorFor("neo4j", service, nil, cfg.TimeoutRetry)
+  │   │  — the governed executor (observe over resilience over fault, with a nil picker;
+  │   │  see [outbound.Runtime.ExecutorFor]); the runtime is always present (the
+  │   │  resilience manager is required)
   │   └─ ping=true only: fail-fast HealthCheck (VerifyConnectivity on the raw driver),
-  │      bounded by ping-timeout; on failure the client is destroyed
-  │      and the boot aborts
+  │      bounded by ping-timeout; on failure the client is Closed and the boot aborts
   ├─ readiness: indicator runs [HealthCheck] per probe
-  └─ SIGTERM → [Client.Close]: exec.Close →
-      driver.Close(context.Background())
+  └─ SIGTERM → [Client.Close]: chain Release (exec.Close) → raw.Close(log.RootFields())
 ```
 
 There is no `Init` hook: the wrapper is complete when `newClient` returns — governance is applied
@@ -217,9 +214,9 @@ already-governed client (`Close`) rather than leaking the executor.
 `driver.go`). A company/umbrella starter may provide its own `Driver` as a **named
 container bean** (a `gs.Provide(func() StarterNeo4j.Driver{...}).Name("corp")`, so it can inject
 config bound from the properties file at wiring time); every instance whose `driver` key names
-it is then built through it. `CreateClient(ctx, name, c, center)` receives the injected
-`*outbound.Runtime`; the driver resolves the discovery backend itself from
-`center.Directory.Get(c.Discovery)` — the entry's own `${discovery}` label rides on the config
+it is then built through it. `CreateClient(ctx, name, c, runtime)` receives the injected
+`*outbound.Runtime`; the driver resolves the discovery backend itself through
+`runtime.DiscoveryResolver` — the entry's own `${discovery}` label rides on the config
 (there is no family-wide fallback), so no pre-resolved backend is passed. The starter registers
 the bundled `DefaultDriver` unconditionally — nothing overrides or displaces it. Each instance
 selects its Driver with `spring.neo4j.<name>.driver = <bean-name>`; empty means the single
@@ -229,8 +226,9 @@ candidates): name the bean and set `spring.neo4j.default-driver` once, or `drive
 instances that should be built through it.
 The module registers its implementation; the config selects which one is used.
 
-An unreachable server, or bad TLS material fails the boot — the process never reaches "serving"
-with a dead Neo4j.
+Bad TLS material (unreadable CA/certificate files) fails the boot. An unreachable server fails
+the boot only with `ping=true`; with the default `ping=false` the client is built and
+connectivity problems surface on first use.
 
 Teardown is named `Close`, the same word every client starter uses for it: `Client` does not
 embed `neo4j.DriverWithContext` (it is the private `raw` field), so the wrapper's own
@@ -258,10 +256,11 @@ Nothing is embedded. The raw driver, session, transaction and result are reachab
 through the `Raw()` methods, and whatever goes through them is neither governed nor observed —
 including `neo4j.ExecuteQuery(ctx, c.Raw(), ...)`, which opens a raw session.
 
-**Retry ownership** is the one rule worth knowing (`opKind`, run.go):
+**Retry ownership** is the one rule worth knowing (`OpKind`, run.go):
 
 - An **auto-commit** statement (`Session.Run`) and `VerifyConnectivity`
-  follow the configured retry policy — the governance layer may re-run the whole call.
+  follow the configured retry policy only when the instance sets `retry-writes=true`;
+  by default they are not retried.
 - A call **inside a transaction** is never re-run by the governance layer
   (`resilience.NoRetry`): the managed transactions (`ExecuteRead`/`ExecuteWrite`/`ExecuteQuery`)
   and every message of an explicit transaction (`begin`, `run`, `commit` — a second COMMIT would
@@ -295,20 +294,20 @@ Emissions per governed call:
   `db.client.attempt.duration` histogram, and `db.client.active_requests` (in-flight gauge),
   all labeled with db.system/operation
 - access log: one record per call under log tag `_app_neo4j_access` (`log.RegisterAppTag`)
-  at native levels — error → Warn; success with the captured Cypher argument → Debug;
-  plain success → Info
+  at native levels — error → Warn; success with the Cypher text (the statement text is the
+  only Cypher captured; parameters are never recorded) → Debug; plain success → Info
 
 ### 2.3 One query through the actual layers: `ExecuteQuery(... "MATCH ...")`
 
 1. `ExecuteQuery` builds the operation's identity (`operation("executeQuery", query)`,
    [run.go]) and passes it **explicitly** to the executor — no span, gauge or log is touched
    here.
-2. It then runs the call through `chain.Run(ctx, client.exec, op, fn)` [run.go]. `client.exec`
-   is fixed at construction, so the call routes through the client's executor — rate limit /
-   breaker / timeout scoped to the service label `neo4j:<service-name|uri>` [client.go], and,
-   because the executor was wrapped by `observe.WrapClientExecutor`, the emitter reports
-   the operation passed to it. Retry is narrowed away for this call (it is
-   a transaction call, §2.2).
+2. It then runs the call through the client's chain (`GuardCall.Run` → `chain.Run(ctx, exec,
+   op, fn, neo4jOptions...)`) [run.go]. The executor is fixed at construction, so the call
+   routes through it — rate limit / breaker / timeout scoped to the service label
+   `neo4j:<service-name|uri>` [client.go], and, because `runtime.ExecutorFor` wraps it with
+   `observe.WrapClientExecutor`, the emitter reports the operation passed to it. Retry is
+   narrowed away for this call (it is a transaction call, §2.2).
 3. The emitter opens the call span, then `neo4j.ExecuteQuery[T]` runs the Cypher on the raw
    driver (driver-side transaction retry is pinned to zero; see the
    [driver manual](https://neo4j.com/docs/go-manual/current/) for the semantics it would have).
@@ -321,9 +320,10 @@ fetch (op `pull`). Only calls made through `Raw()` bypass declaration and emissi
 ### 2.4 Discovery addressing — seed plus routing-mode recovery
 
 When `service-name` is set and mesh mode is off, the driver resolves the backend the entry's
-`discovery` label names from `center.Directory.Get(c.Discovery)`, builds a Resolver on it, and
-`resolveSeed` picks one eligible endpoint (non-disabled; healthy and non-draining preferred; a
-direct address on failure) whose address is spliced into the URI host [driver.go]. That is a
+`discovery` label names through `runtime.DiscoveryResolver(ctx, "neo4j", c.Discovery,
+c.ServiceName, c.Scheme)`, builds a Resolver on it, and `resolveSeed` picks one eligible
+endpoint (non-disabled; healthy and non-draining preferred; a direct address on failure)
+whose address is spliced into the URI host [driver.go]. That is a
 **routing seed**, not load balancing: the driver builds its pool over it and owns every later
 server choice. What keeps following the naming service is the driver's own `AddressResolver`
 hook, installed over the same resolver [driver.go]: the routing driver consults it after both its
@@ -362,8 +362,8 @@ not the absolute-property Pool rule.
 | Key | Type | Default | Behavior / interactions | Misconfiguration consequence |
 |-----|------|---------|-------------------------|------------------------------|
 | `driver` | string | — | Names the `Driver` bean that assembles the client. Empty inherits `spring.neo4j.default-driver`; when that is empty too, the single `Driver` bean in the container — fine while the bundled `DefaultDriver` is the only one; once the application registers its own `Driver`, an empty key is an ambiguity error, so name the bean to use. | Naming a missing bean → startup error. |
-| `spring.neo4j.default-driver` | string | `""` | | Family-level key beside the entries (an instance cannot be named `default-driver`): the Driver bean every entry with an empty `driver` is built through. Set it once in the organization's baseline instead of on every entry; an entry's own `driver` overrides. | Typo → the first entry that inherits it fails at boot. A map under this key → boot error. |
-| `uri` | string | — | **required** (`expr:"$ != ''"`). Scheme selects routing+encryption: `bolt`/`neo4j` plain, `neo4j+s`/`bolt+s` TLS, `+ssc` self-signed. ⚠ Host is replaced by the discovery seed when `service-name` is set (examples/discovery/ uses dummy `neo4j://0.0.0.0:0` on purpose). A routing scheme (`neo4j*`) is required with `service-name`. | Missing → bind error naming the instance; bad scheme → driver error at ctor; `bolt*` + `service-name` → bind-time Validate error. |
+| `spring.neo4j.default-driver` | string | `""` | Family-level key beside the entries (an instance cannot be named `default-driver`): the Driver bean every entry with an empty `driver` is built through. Set it once in the organization's baseline instead of on every entry; an entry's own `driver` overrides. | Typo → the first entry that inherits it fails at boot. A map under this key → boot error. |
+| `uri` | string | — | **required** (`expr:"$ != ''"`). Scheme selects routing+encryption: `bolt`/`neo4j` plain, `neo4j+s`/`bolt+s` TLS with peer verification, `+ssc` TLS without verification. ⚠ Host is replaced by the discovery seed when `service-name` is set (examples/discovery/ uses dummy `neo4j://0.0.0.0:0` on purpose). A routing scheme (`neo4j*`) is required with `service-name`. The URI syntax is checked at bind time, for a direct address too. | Missing → bind error naming the instance; bad scheme → driver error at ctor; `bolt*` + `service-name` → bind-time Validate error. |
 | `service-name` | string | — | Resolve the routing seed through a discovery backend, and keep the resolver behind the driver's `AddressResolver` fallback (§2.4). ⚠ Requires a routing scheme and a matching named backend bean. | Unregistered backend → boot error "neo4j: resolve service …"; direct scheme → Validate error. |
 | `scheme` | string | — | Narrows discovery to endpoints of one transport scheme; only consulted with `service-name`. | — |
 | `discovery` | string | — | Which registered backend resolves `service-name`. Cited by the entry itself; there is no family-wide fallback. | Unset or an unregistered name while service-name is set → boot error. |
@@ -375,21 +375,31 @@ not the absolute-property Pool rule.
 | `username` | string | — | BasicAuth together with `password`/`realm`. ⚠ Empty `username` ⇒ NoAuth — anonymous connection. | Empty on an auth-enabled server → connectivity error on first query (or the fail-fast probe at boot when `ping=true`). |
 | `password` | string | — | See above. | Wrong → error on first query (or the fail-fast probe when `ping=true`). |
 | `realm` | string | — | Auth realm passed to BasicAuth. | — |
-| `max-connection-pool-size` | int | 100 | Max connections per host (driver semantics). | Too low → `connection-acquisition-timeout` errors under burst. |
+| `max-connection-pool-size` | int | 100 | Max connections per host (driver semantics). | Too low → connection-acquisition errors under burst (the driver's fixed 1m acquisition timeout). |
 | `max-connection-lifetime` | duration | 1h | Retire-and-reconnect window. | — |
-| `connection-acquisition-timeout` | duration | 1m | Max wait for a pooled connection. | Too low → spuriously failed queries under burst. |
 | `ping` | bool | `false` | Startup connectivity probe: when true the ctor runs `HealthCheck` (`VerifyConnectivity`) once and fails the boot if unreachable, restoring fail-fast. Off by default so a server that is not up yet does not block startup. | `ping=true` against a down server → boot error "failed to verify neo4j connectivity …". |
 | `ping-timeout` | duration | `1500ms` | Budget of the `ping` startup probe: one dial, TLS handshake, auth and a trivial request. Raise it only for a genuinely slow handshake; a server that is not up yet is a reason to leave `ping` off. | Too small → boot fails on a slow handshake; huge → slow boot when the server is down. |
+| `retry-writes` | bool | `false` | Lifts the no-retry guard on auto-commit statements (`Session.Run` and `VerifyConnectivity`); in-transaction statements and result fetches are never retried regardless. | Off: governance `retry.*` does not re-run auto-commit statements. On: duplicates are the configurer's responsibility. |
 | `health` | bool | `true` | Whether this instance contributes a `health.Indicator` (name `neo4j:<name>`) for the actuator's readiness/startup probes. Set false to keep the instance out of the aggregated health report. | `health=false` → no `neo4j:<name>` component in `/readyz`. |
+
+Three driver knobs are fixed in code, not configurable: `ConnectionAcquisitionTimeout = 1m`,
+`SocketConnectTimeout = 5s`, and `MaxTransactionRetryTime = 0` (the governance retry is the
+only retry; [driver.go]).
 
 ### 3.3 TLS
 
+The URI scheme decides encryption and peer verification: `bolt`/`neo4j` are plaintext,
+`bolt+s`/`neo4j+s` encrypt and verify the dialed host, and `bolt+ssc`/`neo4j+ssc` encrypt
+without verification (`+ssc` is the only way to skip verification). The `tls` block only
+supplies the CA bundle and the client certificate.
+
 | Key | Type | Default | Behavior / interactions | Misconfiguration consequence |
 |-----|------|---------|-------------------------|------------------------------|
-| `tls.ca-file` | string | — | CA bundle into `RootCAs`. ⚠ Only effective for `+s`/`+ssc` URI schemes — encryption is chosen by the scheme; `tls.enabled` is a shape-parity placeholder and does NOT turn encryption on ([applyTLS] comment). | Set with plain `bolt://` → silently ignored. |
+| `tls.ca-file` | string | — | PEM CA bundle loaded into `RootCAs`. Only effective for `+s`/`+ssc` URI schemes; ignored for plaintext `bolt`/`neo4j` ([applyTLS]). | Set with plain `bolt://`/`neo4j://` → ignored. Unreadable/invalid → boot error "neo4j: read ca cert" / "neo4j: no certificates parsed from ...". |
 | `tls.cert-file` / `tls.key-file` | string | — | Mutual-TLS client certificate (static provider). ⚠ Both together. | Unreadable/invalid → boot error "neo4j: load client certificate". |
-| `tls.server-name` | string | — | Override peer name verification. | — |
-| `tls.insecure-skip-verify` | bool | false | Skip verification. | Convenience only; obvious risk. |
+| `tls.enabled` | bool | false | Placeholder for config-shape parity; it does not control encryption — the URI scheme does (`+s`/`+ssc`). | — |
+| `tls.server-name` | string | — | Rejected at bind time (`Config.Validate`): the driver rewrites `ServerName` from the dialed host on every connection, so peer verification always uses the host it dials. | Set → bind-time Validate error naming `tls.server-name`. |
+| `tls.insecure-skip-verify` | bool | false | Rejected at bind time (`Config.Validate`): the driver rewrites `InsecureSkipVerify` from the URI scheme; `+ssc` is the only way to skip verification. | Set true → bind-time Validate error naming `tls.insecure-skip-verify`. |
 
 ### 3.4 Instrumentation
 
@@ -398,8 +408,11 @@ helpers' declaration is unconditional ([run.go]) and the signals are emitted by 
 resilience layer; trace/metric ride the OTel globals starter-otel installs
 (`spring.observability.*`).
 
-Reconciliation: the 14 `value:"..."` tags in the starter (Config fields) are exactly the keys
-above — `grep -rhoE 'value:"[^"]+"'` matches both ways.
+Reconciliation: the 14 `value:"..."` tags in the starter's Config (including the `tls` block;
+its 6 sub-keys come from `cloud/security.TLSConfig`) are the keys above;
+`spring.neo4j.default-driver` is the family-level key beside them, and the embedded
+timeout/retry baseline supplies `timeout`, `connect-timeout` and `retry.*` (17 top-level
+properties in `schema.json`).
 
 ---
 
@@ -422,40 +435,54 @@ grep _app_neo4j_access app.log | tail -1
 # db.system=neo4j db.operation=run status success duration_ms=...  (one per
 # governed call; success with Cypher at Debug, plain success at Info, failure at
 # Warn) — emitted by the resilience layer
-curl -s :9464/metrics | grep -E 'db.client.(operation|attempt).duration|db.client.active_requests'
+curl -s :9370/metrics | grep -E 'db.client.(operation|attempt).duration|db.client.active_requests'
 # call-level + attempt-level duration histograms + in-flight gauge, db.system=neo4j
-# Jaeger (example-otel compose): span "executeQuery" with db.statement=<Cypher>
+# spans: examples/observability/ uses trace.exporter=stdout; its check.sh asserts an
+# exported span carrying db.system=neo4j
 ```
 
 Counter-drill: call `neo4j.ExecuteQuery(ctx, c.Raw(), ...)` — no span, no metric, no access
 log. That silence is the `Raw()` path, not a broken pipeline (§2.2).
 
-### 4.3 Resilience drill (example-cloudnative / examples/governance/source.go shape)
+### 4.3 Resilience drill (examples/governance/)
 
-```properties
-# NOTE: governance RULES go in conf/{timeoutretry,breaker,ratelimit}.properties, wired by the examples/governance/source.go (see cloud/governance/controlplane/source's USAGE).
-spring.resilience.driver=default
-spring.governance.client.resilience.rate-limit=5
-```
+Governance rules live in the example's own files, wired by `source.FileSource` beans in
+[examples/governance/source.go](examples/governance/source.go):
+[conf/timeoutretry.properties](examples/governance/conf/timeoutretry.properties),
+[conf/breaker.properties](examples/governance/conf/breaker.properties) and
+[conf/ratelimit.properties](examples/governance/conf/ratelimit.properties). Their rules key
+on the service label `neo4j:bolt://127.0.0.1:7687`.
 
-```bash
-go run ./example-cloudnative -manual   # self-asserts: burst of 15 → some admitted,
-                                       # some rejected with resilience.ErrRateLimited
-```
+Run the governance example (`cd examples/governance && go run .` or `./check.sh`): it
+rewrites each rule file while the app runs and self-asserts the effects without a restart —
+the tiny timeout fails the slow query with `chain.ErrCallTimeout` or the driver's
+context-deadline error, the opened breaker rejects the next call with
+`chain.ErrCircuitOpen`, and the tight rate-limit rule rejects part of a burst with
+`chain.ErrRateLimited`. A changed rule file is picked up by the `FileSource` and the
+executor rebuilds under the new policy.
 
-Fault injection (hot-reload, examples/governance/source.go): add a rule in `conf/{timeoutretry,breaker,ratelimit}.properties` while the
-load binary runs — e.g. `spring.fault.client.rules[0].service=neo4j:<service-name|uri>`
-with `.rate=0.5` and `.error=timeout` — the error breakdown moves without restart.
+The flags `-concurrency` and `-duration` belong to the load binary
+[examples/load/](examples/load/) (`go run . -concurrency=16 -duration=5s`); the governance
+example defines none.
+
+Fault injection is not wired by this example: its `source.go` registers only the
+timeoutretry, breaker and rate-limit FileSources. Fault rules (`spring.fault.client.rules[]`)
+come from a separate fault document with its own `Source[fault.Document]` bean (see
+cloud/governance/capability/fault's README).
 
 ### 4.4 Discovery drill
 
-Register a backend bean (see examples/discovery/discovery.go), set
-`spring.neo4j.graph.service-name=neo4j-cluster` with dummy `uri=neo4j://0.0.0.0:0`. Boot
-logs `neo4j client initialized, uri=neo4j://127.0.0.1:7687` — the spliced seed, not the dummy.
-With the static backend used by the examples/load/ there is nowhere to recover to when that instance
-dies (it always reports the same address). With a real backend that republishes the cluster, the
-routing driver calls `AddressResolver` after the seeded router fails, re-reads the routing table,
-and continues without a restart (§2.4).
+Register a backend bean (see examples/discovery/discovery.go — it registers the `default`
+backend), and set `discovery=default` with
+`spring.neo4j.graph.service-name=neo4j-cluster` and dummy `uri=neo4j://0.0.0.0:0`. The boot
+info log is `create neo4j client success` with `uri=neo4j://0.0.0.0:0` (the redacted
+configured URI) and `service_name=neo4j-cluster`; the spliced seed is not logged. The
+discovery example proves the seed was used by running a query through the
+backend-resolved address. With the static backend used by examples/discovery/ there is
+nowhere to recover to when that instance dies (it always reports the same address). With a
+real backend that republishes the cluster, the routing driver calls `AddressResolver` after
+the seeded router fails, re-reads the routing table, and continues without a restart
+(§2.4).
 
 ---
 
@@ -467,19 +494,19 @@ and continues without a restart (§2.4).
 | Boot fails "neo4j: resolve service X" | `service-name` set but no backend registered under `discovery` | Register the backend (examples/discovery/discovery.go) or drop service-name. |
 | Queries work but no spans/metrics/access log | Code reaches the driver through `Raw()` (or a driver it built itself) | Use the wrapper: `StarterNeo4j.ExecuteQuery`, or `Client.NewSession` and the handles it returns (§2.2); import starter-otel for real export. |
 | No protection though governance is on | Same as above: the call did not go through the wrapper | Same as above. A managed transaction is also never re-run by the governance layer (§2.2). |
-| TLS settings appear to do nothing | URI scheme is plain `bolt://`/`neo4j://` | Switch scheme to `neo4j+s://`/`bolt+s://`; tls.* only customizes trust for encrypted schemes [applyTLS]. |
-| Discovery endpoint changed, client still dials the old address | One-shot resolution — no dialer hook in the driver | Rebuild/restart the client (§2.4); or front with mesh/sidecar LB. |
+| TLS settings appear to do nothing | URI scheme is plain `bolt://`/`neo4j://` (the `tls` block is ignored there) | Switch scheme to `neo4j+s://`/`bolt+s://` (verifies the dialed host) or `+ssc://` (skips verification); use `tls.ca-file` / `tls.cert-file`+`key-file` for trust and client cert [applyTLS]. Setting `tls.server-name` / `tls.insecure-skip-verify` fails at bind time instead (the driver rewrites both per connection). |
+| Discovery endpoint changed, client still dials the old address | The static example backend always returns the same address, so `AddressResolver` has nowhere to recover to | Use a backend that republishes the current cluster; the routing driver's `AddressResolver` re-reads it after last-known routers and the seed fail (§2.4). Rebuilding the client is only needed when the backend keeps returning the stale address. |
 
 ## 6. Design Health
 
 | Metric | Value |
 |--------|-------|
-| Config keys | 15 instance keys + tls group (4) |
+| Config keys | 14 Config `value:` tags (13 scalar keys + the `tls` block with 6 sub-keys) plus the embedded timeout/retry baseline |
 | Required | 1 (`uri`) |
 | Quickstart external deps | 1 (Neo4j) |
 | "Watch out" entries | 6 |
 
-Design notes (audit ledger — rewritten for the wrapper, see §2.2):
+Design notes (audit ledger):
 
 - Governance is automatic for every call on the wrapper; only `Raw()` (or a driver the app
   built itself) is unguarded/unobserved. The earlier ledger called the opt-in helpers the
@@ -495,8 +522,9 @@ Design notes (audit ledger — rewritten for the wrapper, see §2.2):
   be re-issued. The driver's own transaction retry is pinned to zero (`MaxTransactionRetryTime`)
   so the two layers never multiply. A result fetch is never re-run either (the result keeps
   its first error). Timeout/breaker/limiter are unaffected.
-- `tls.enabled` is a dead placeholder key here (scheme owns encryption) — candidate for a
-  slimmer tls shape ([applyTLS]); one-shot discovery resolution (vs live re-resolution
-  in every other client starter) is forced by the missing dialer hook (§2.4).
-- Fail-fast probe is bounded by this starter's own `ping-timeout` key (config.go); it no longer
-  borrows `socket-connect-timeout`.
+- `tls.enabled` is a placeholder, and `tls.server-name` / `tls.insecure-skip-verify` are rejected
+  at bind time (the driver overwrites both per connection; the URI scheme owns encryption and
+  verification); `ca-file` and `cert-file`/`key-file` are the effective keys ([applyTLS]). Discovery is seed
+  resolution plus the driver's `AddressResolver` fallback (§2.4); there is no per-call
+  load-balance pick.
+- Fail-fast probe is bounded by this starter's own `ping-timeout` key (`config.go`).

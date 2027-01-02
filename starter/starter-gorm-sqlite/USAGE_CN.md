@@ -38,58 +38,64 @@ require (
 )
 ```
 
-**main.go**：
+**main.go**（节选自 `examples/basic/main.go`）：
 
 ```go
 package main
 
 import (
     "context"
-    "flag"
     "fmt"
-    "os"
-    "syscall"
-    "time"
 
+    "go-spring.org/cloud/smoke"
     "go-spring.org/spring/gs"
-    "go-spring.org/starter-gorm"
+    gormcore "go-spring.org/starter-gorm"
     _ "go-spring.org/starter-gorm-sqlite"
+    "gorm.io/gorm"
 )
+
+type Service struct {
+    DB *gormcore.DB `autowire:"primary"` // conf 里的 "primary" 实例
+}
+
+func main() {
+    gs.Provide(&Service{}).As[gs.Rooter]()
+    smoke.Run(runTest)
+}
 
 type greeting struct {
     ID      uint   `gorm:"primaryKey"`
     Message string `gorm:"size:255"`
 }
 
-type Service struct {
-    DB *gormcore.DB `autowire:"primary"` // conf 里的 "primary" 实例
-}
-
-var manual = flag.Bool("manual", false, "保持进程运行")
-
-func main() {
-    flag.Parse()
-    bean := gs.Provide(&Service{}).As[gs.Rooter]()
-    if !*manual {
-        go func() {
-            time.Sleep(500 * time.Millisecond)
-            runTest(bean.Interface().(*Service))
-        }()
-    }
-    gs.Run()
-}
-
-func runTest(s *Service) {
-    ctx := context.Background()
+func runTest(ctx context.Context, ts *struct {
+    Service *Service `autowire:""`
+}) {
+    s := ts.Service
     var version string
     if err := s.DB.WithContext(ctx).Raw("SELECT sqlite_version()").Scan(&version).Error; err != nil {
-        fmt.Println("VERSION failed:", err)
-        os.Exit(1)
+        smoke.Fail("VERSION failed: %v", err)
     }
-    if err := s.DB.WithContext(ctx).AutoMigrate(&greeting{}); err != nil { /* ... */ }
-    if err := s.DB.WithContext(ctx).Create(&greeting{Message: "hello"}).Error; err != nil { /* ... */ }
-    fmt.Println("SQLite round trip OK:", version)
-    syscall.Kill(os.Getpid(), syscall.SIGTERM)
+    if err := s.DB.WithContext(ctx).AutoMigrate(&greeting{}); err != nil {
+        smoke.Fail("MIGRATE failed: %v", err)
+    }
+    g := greeting{Message: "hello"}
+    if err := s.DB.WithContext(ctx).Create(&g).Error; err != nil {
+        smoke.Fail("CREATE failed: %v", err)
+    }
+    var loaded greeting
+    if err := s.DB.WithContext(ctx).First(&loaded, 1).Error; err != nil {
+        smoke.Fail("READ failed: %v", err)
+    }
+    if err := s.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+        return tx.Model(&greeting{}).Where("id = 1").Update("message", "world").Error
+    }); err != nil {
+        smoke.Fail("TX failed: %v", err)
+    }
+    if err := s.DB.WithContext(ctx).First(&loaded, 1).Error; err != nil {
+        smoke.Fail("TX-READ failed: %v", err)
+    }
+    fmt.Println("SQLite round trip OK: sqlite_version=", version, "final=", loaded.Message)
 }
 ```
 
@@ -106,6 +112,7 @@ spring.gorm.primary.foreign-keys=true
 spring.gorm.primary.max-open-conns=1
 
 # 文件型数据库展示更典型的多连接配置。
+# spring.gorm.file.backend=sqlite
 # spring.gorm.file.file=/tmp/go-spring-example.db
 # spring.gorm.file.max-open-conns=8
 ```
@@ -113,8 +120,8 @@ spring.gorm.primary.max-open-conns=1
 **验证**（与 `examples/basic/check.sh` 同构）：
 
 ```bash
-go run . > smoke.out 2>&1 &
-# ... 等待后：
+./check.sh          # 运行冒烟；成功时输出 "SQLite round trip OK: ..." 与 "SMOKE OK"
+# 或在 examples/basic/ 下直接 go run . —— smoke.Run 会切到示例源码目录并自断言
 grep "SQLite round trip OK:" smoke.out    # 必须打印；仅看退出码不算证明
 ```
 
@@ -133,15 +140,16 @@ import starter-gorm-sqlite
         │
 gs.Run()
   ├─ OnProperty("spring.gorm") 仅在存在 ≥1 条目时触发
-  ├─ conf.BindByBackend 绑定 backend 指向本方言的条目，每个 → Config（value tag；file 过 expr "$ != ''" 校验）
+  ├─ conf.BindByBackend 绑定 backend 指向本方言的条目，每个 → Config（value tag；file/journal-mode 过 expr 校验）
   ├─ build(): Config → Spec{Dialector: glebarez/sqlite.Open(DSN), Pool,
-  │          Service: "gorm:sqlite"+file}
-  ├─ DefaultDriver.CreateClient（按 ${driver} 选择）: gormcore.Open: gorm.Open → applyPoolSQL（连接池旋钮）
-  │                 → observe 插件
-  │                 → 治理：resilience 回调替换六个 gorm processor → *DB wrapper
-  ├─ ping 时启动探测：gormcore.HealthCheck（内部调用 Ping，受 ping-timeout 约束）—— 在装配完成之后
-  ├─ 运行；就绪检查折叠进 gorm:sqlite:<name> PING 指示器
-  └─ SIGTERM → DB.Close(): 关 executor → closers（sqlite 无）→ 关连接池
+  │          Service: label.ServiceLabel("gorm:sqlite", c.File)}
+  ├─ newClient（注入 *outbound.Runtime；按 ${driver} 选 Driver）：DefaultDriver.CreateClient → gormcore.Open:
+  │    gorm.Open → applyPoolSQL（连接池旋钮）→ observe 插件
+  │    → 治理：ApplyCallbacks 替换六个 gorm processor → *DB
+  ├─ ping 时启动探测：gormcore.StartupPing（HealthCheck → Ping，受 ping-timeout 约束）—— 在装配完成之后
+  ├─ Provide *DB .Name(<entry>).Destroy((*DB).Close)；health=true 时
+  │    Provide health.Indicator "gorm:sqlite:<name>"
+  └─ SIGTERM → DB.Close(): 关 exec.Close → closers（sqlite 无）→ 关连接池
 ```
 
 没有 TLS 注册（无传输层）、没有 discovery 拨号器（"服务器"就是文件路径）——
@@ -151,48 +159,52 @@ gs.Run()
 
 `db.WithContext(ctx).First(&g, 1)`：
 
-1. observe 插件的 `before_query` 在 statement 的 ctx 上声明本次操作（名称、
-   `db.system=sqlite`、`db.operation`、SQL；`starter-gorm/observe/plugin.go`）。
-2. gormcore 的 `ApplyCallbacks` 已把 gorm 的 `gorm:query` processor *替换*为在实例
-   resilience executor（治理规则 `spring.governance.*` 的 timeout/retry/breaker，放火时
-   还有 fault 注入器）之下运行的包装。`gorm.ErrRecordNotFound` 视为成功，"无行"
+1. gormcore 的 `ApplyCallbacks` 已把 gorm 的 `gorm:query` processor *替换*为
+   resilience 回调。回调调用 observe 插件的 `Plugin.Operation(tx, "query")` 构造
+   `chain.Operation`（名称、`db.system=sqlite`、`db.operation`、SQL 与访问 tag；
+   插件在共享 statement 的 dry-run session 上空跑方言 processor 取得 SQL，
+   `starter-gorm/observe/plugin.go`），并把它显式传给 `chain.Run`（不挂在 ctx 上）。
+2. executor 由 `runtime.ExecutorFor` 组装，在实例的治理策略（timeout/retry/breaker，
+   放火时还有 fault 注入器）下运行。`gorm.ErrRecordNotFound` 视为成功，"无行"
    不会触发熔断（`starter-gorm/resilience/callbacks.go:runGuard`）。
-3. 原 processor 执行：连接池取连接（SQLite：` :memory:` 的唯一连接，或文件库的 N
+3. 原 processor 执行：连接池取连接（SQLite：`:memory:` 的唯一连接，或文件库的 N
    个连接之一 —— 每个连接都会按 DSN 重新应用 `_pragma` 设置）、语句构建、行扫描。
-4. resilience 层从声明的操作发射信号：call span（含 SQL）、call 级
+4. executor 链最外层的 outbound observe 层发射信号：call span（含 SQL）、call 级
    `db.client.operation.duration`、attempt 级 `db.client.attempt.duration`、
-   `db.client.active_requests`，以及那一条访问日志（级别来自 wrapper 级
-   `observability` key）。
+   `db.client.active_requests`，以及那一条访问日志（错误 → Warn；无 SQL 的成功 →
+   Info；带 SQL 的成功 → Debug）。
 5. executor 包装把拒绝信号（`ErrCircuitOpen` 等）传播到 `tx.Error`。
 
 ---
 
 ## 3. 逐 key 行为参考
 
-key 位于 `spring.gorm.<name>.*`。连接池 keys（6 个，`gormcore.PoolSettings`）、
-wrapper 级 `observability` 为共享项 —— 见
-[gormcore](../starter-gorm/USAGE_CN.md#2-配置参考)。
+key 位于 `spring.gorm.<name>.*`。共享的 `gormcore.PoolSettings` keys（8 个：连接池、
+`ping`/`ping-timeout`、`health`、`slow-threshold`）见
+[gormcore USAGE §3](../starter-gorm/USAGE_CN.md) 的逐 key 表。
 
-### 3.1 SQLite 特有 key（config.go:29-49）
+### 3.1 SQLite 特有 key（`config.go`）
 
 | Key | 类型 | 默认值 | 行为 / 联动 | 配错后果 |
 |-----|------|--------|------------|---------|
+| `driver` | string | `""` | 按 bean 名选择 `Driver`；空 = 容器中的默认 `DefaultDriver`。 | 指定不存在的 bean → 构造失败。 |
 | `file` | string | — **必填**（expr `$ != ''`） | SQLite 路径或 `:memory:`；DSN() 的唯一来源。 | 空 → 绑定期 expr 失败，实例（及应用）启动失败。 |
-| `journal-mode` | string | `wal` | 追加为 `_pragma=journal_mode(wal)`。取值 wal/delete/truncate/persist/memory/off（SQLite 语义，见 [pragma 文档](https://sqlite.org/pragma.html#pragma_journal_mode)）。空字符串则完全省略该 pragma（config.go:56）。 | `memory`/`off` 削弱持久性；非法模式 → SQLite 带警告回退，数据照常可用。 |
-| `busy-timeout` | int（毫秒） | 5000 | `_pragma=busy_timeout(5000)`；并发写者等待而不是报 `SQLITE_BUSY`。`0` 省略该 pragma。 | 太小 + 并发写者 → 查询期 `database is locked`，而非启动期。 |
-| `foreign-keys` | bool | true | 为 true 时追加 `_pragma=foreign_keys(1)`；**false 是省略 pragma，而不是发 `foreign_keys(0)`**（config.go:62-64）。⚠ 逐连接生效：经 DSN 对池中每个连接生效。 | 期望 `foreign-keys=false` 时仍有关联约束 → 约束静默不生效（SQLite 默认本就关闭）。 |
+| `journal-mode` | string | `wal` | 追加为 `_pragma=journal_mode(wal)`。取值 wal/delete/truncate/persist/memory/off（绑定期 expr 校验枚举；SQLite 语义见 [pragma 文档](https://sqlite.org/pragma.html#pragma_journal_mode)）。空字符串则完全省略该 pragma（config.go:64）。 | `memory`/`off` 削弱持久性；非法模式 → 绑定期 expr 失败。 |
+| `busy-timeout` | int（毫秒） | 5000 | `_pragma=busy_timeout(5000)`；并发写者等待而不是报 `SQLITE_BUSY`。`0` 省略该 pragma；负值在绑定期报错。 | 太小 + 并发写者 → 查询期 `database is locked`，而非启动期。 |
+| `foreign-keys` | bool | true | 为 true 时追加 `_pragma=foreign_keys(1)`；**false 是省略 pragma，而不是发 `foreign_keys(0)`**（config.go:70）。⚠ 逐连接生效：经 DSN 对池中每个连接生效。 | 期望 `foreign-keys=false` 时仍有关联约束 → 约束静默不生效（SQLite 默认本就关闭）。 |
 | `max-open-conns`（共享池 key） | int | 0 | ⚠ 与 `file=:memory:` 组合必须为 `1` —— 见 §4.1。 | 缺失 → 间歇性 "table not found" / 写丢失。 |
 
 ### 3.2 已移除的 key
 
 `service-name`、`scheme`、`discovery` 曾随嵌入的 `gormcore.Common` 绑定，但 sqlite 的
 `build` **从不读取** —— 没有可发现的服务器。已于 2026-08 **移除**：sqlite Config 只嵌
-入 `gormcore.PoolSettings`（连接池 + ping + slow-threshold）。
-现在再设置会以未知 key 报错，而不是被静默忽略。
+入 `gormcore.PoolSettings`（8 键：连接池 + `ping`/`ping-timeout` + `health` +
+`slow-threshold`）。现在再设置这些 key 不会被绑定（conf 只绑定结构体字段，其余静默忽略），
+因此不会失败，也不会生效。
 
 ### 3.3 本方言不存在的 key
 
-`tls.*` —— sqlite 的 Config 根本没有 TLS 块（不同于 sqlserver/clickhouse）；
+`tls.*` —— sqlite 的 Config 根本没有 TLS 块（不同于 mysql/postgresql/sqlserver/clickhouse）；
 "传输加密"在这里是文件系统权限问题。
 
 ---
@@ -230,10 +242,10 @@ grep "SQLite round trip OK:" smoke.out     # CRUD + 事务往返
 curl -s :9370/readyz                        # 引入 starter-actuator 后：gorm:sqlite:<name> 折叠在内
 ```
 
-每查询可观测项（始终开启）：插件为每个 Create/Query/Update/Delete
-声明操作；resilience 层发射 span（`db.system=sqlite`，含 SQL）、call 级
+每查询可观测项（始终开启）：插件为每个 Create/Query/Update/Delete 构造操作身份；
+executor 链最外层的 outbound observe 层发射 span（`db.system=sqlite`，含 SQL）、call 级
 `db.client.operation.duration`、attempt 级 `db.client.attempt.duration`、
-`db.client.active_requests`，以及那一条访问日志。按实例关闭声明用
+`db.client.active_requests`，以及那一条访问日志。没有按实例关闭观测的开关。
 
 
 ### 4.3 演练：写者争用下的 busy-timeout
@@ -251,7 +263,7 @@ curl -s :9370/readyz                        # 引入 starter-actuator 后：gorm
 | 并发写下 `database is locked` | `busy-timeout` 太小 / journal-mode 非 wal | 保持默认（`busy-timeout=5000`、`journal-mode=wal`）。 |
 | 实例启动失败：expr `$ != ''` | `file` 为空/缺失 | 设置 `file` —— 唯一必填 key。 |
 | 外键约束不生效 | `foreign-keys=false`（pragma 被省略，SQLite 默认关闭） | 置 `true`。 |
-| 第二个实例看不到第一个的数据 | 文件路径不一致 / 相对路径依赖 cwd | 用绝对路径；examples/basic/ 的 `init()` 会 chdir 到源码目录。 |
+| 第二个实例看不到第一个的数据 | 文件路径不一致 / 相对路径依赖 cwd | 用绝对路径；示例由 `smoke.Run` 启动，会切到示例源码目录。 |
 | 查询无 db.* span/指标/访问日志 | 未引入 starter-otel | 引入 starter-otel；observe 插件始终安装，provider 就绪时每个操作都会声明自己的身份。 |
 | 慢查询日志条目格式怪 | `slow-threshold>0` 自 2026-08 起将 GORM 的 warn 输出改经 `go-spring.org/log`（TagAppDef）转发 | 内容是 GORM 的单行文本；嫌吵可按消息过滤。 |
 
@@ -259,7 +271,7 @@ curl -s :9370/readyz                        # 引入 starter-actuator 后：gorm
 
 | 指标 | 数值 |
 |------|------|
-| 方言特有 key | 4（+6 个共享池 key、+1 个 wrapper `observability`） |
+| 方言特有 key | 5 个 value tag（`driver`、`file`、`journal-mode`、`busy-timeout`、`foreign-keys`；共享 `PoolSettings` 见 gormcore USAGE） |
 | 必填 | 1（`file`） |
 | quickstart 外部依赖 | 0（唯一没有外部依赖的 gorm 方言） |
 | 死绑定 key | 0（discovery keys 已于 2026-08 移除） |
@@ -267,5 +279,5 @@ curl -s :9370/readyz                        # 引入 starter-actuator 后：gorm
 
 设计嫌疑：`foreign-keys=false` 是"省略"
 而非"取反"（旋钮不对称）；DSN 构造器表达不了无值 pragma 与
-`file::memory:?cache=shared`（config.go:50-53 已注明）；`:memory:` 与连接池的陷阱在
+`file::memory:?cache=shared`（config.go:58-61 已注明）；`:memory:` 与连接池的陷阱在
 配置面上不可见 —— 启动期没有守卫拒绝 `:memory:` + `max-open-conns != 1` 的组合。

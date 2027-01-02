@@ -18,6 +18,7 @@ package StarterHTTPClient
 
 import (
 	"context"
+	"io"
 	"net"
 	"net/http"
 
@@ -115,12 +116,44 @@ type TransportConfig struct {
 	WrapTransport func(http.RoundTripper) http.RoundTripper
 }
 
-// NewTransport assembles the http.RoundTripper for cfg and returns it with a
-// close function. Written in the order it runs, the stack is: otelhttp over the
-// base transport, so every call carries a client span; discovery and load
-// balancing; resilience; the load-test marker; and WrapTransport outermost. The
-// TLS surface is built into the base transport. With no OTel SDK registered
-// tracing is a no-op, so the transport stays usable bare.
+// Transport is the client type HTTP client's [Driver] returns for one
+// configured entry: the [http.RoundTripper] every request of the entry's target
+// runs through, plus Close, which releases what the assembly acquired (its
+// resilience executor). An entry has no separate client object — calls are
+// dispatched through the process-wide route table by target — so the assembled
+// transport itself is the value with a lifecycle.
+//
+// The embedded RoundTripper is exported, so a custom driver can wrap it in
+// place (ADD shape). Close calls the assembly's teardown when one was recorded;
+// otherwise it delegates to the RoundTripper's own [io.Closer] method when it
+// has one.
+type Transport struct {
+	http.RoundTripper
+	closeFn func() error
+}
+
+// Close releases the discovery watch and resilience executor behind the
+// transport. It is the route bean's destroy hook; a transport with nothing to
+// release returns nil.
+func (t *Transport) Close() error {
+	if t == nil {
+		return nil
+	}
+	if t.closeFn != nil {
+		return t.closeFn()
+	}
+	if c, ok := t.RoundTripper.(io.Closer); ok {
+		return c.Close()
+	}
+	return nil
+}
+
+// NewTransport assembles the [Transport] for cfg. Written in the order it
+// runs, the stack is: otelhttp over the base transport, so every call carries a
+// client span; discovery and load balancing; resilience; the load-test marker;
+// and WrapTransport outermost. The TLS surface is built into the base
+// transport. With no OTel SDK registered tracing is a no-op, so the transport
+// stays usable bare.
 //
 // ctx scopes the startup work, which is the initial discovery resolve and the
 // selection-chain registration. runtime is the runtime bean the caller received
@@ -130,13 +163,13 @@ type TransportConfig struct {
 // convention — the application's when it provides one, go-spring's default
 // otherwise.
 //
-// The close function releases the wrapper NewTransport put around a
-// caller-supplied executor. An executor taken from [resilience.Manager] is not
-// released: the manager owns it for the process lifetime. A ServiceName that
+// The returned Transport's Close releases the wrapper NewTransport put around
+// a caller-supplied executor. An executor taken from [resilience.Manager] is
+// not released: the manager owns it for the process lifetime. A ServiceName that
 // routes but names no discovery backend, or a selection chain that cannot be
 // built, fails here, so a misconfiguration surfaces at wiring time rather than
 // on the first request.
-func NewTransport(ctx context.Context, cfg TransportConfig, runtime *outbound.Runtime) (rt http.RoundTripper, close func() error, err error) {
+func NewTransport(ctx context.Context, cfg TransportConfig, runtime *outbound.Runtime) (*Transport, error) {
 	prop := runtime.Traffic
 
 	// Base dialer: an explicit Base wins; otherwise net/http's default
@@ -149,7 +182,7 @@ func NewTransport(ctx context.Context, cfg TransportConfig, runtime *outbound.Ru
 	if base == nil {
 		t := http.DefaultTransport.(*http.Transport).Clone()
 		if tlsCfg, e := cfg.TLS.BuildClient(); e != nil {
-			return nil, nil, e
+			return nil, e
 		} else if tlsCfg != nil {
 			t.TLSClientConfig = tlsCfg
 		}
@@ -158,7 +191,7 @@ func NewTransport(ctx context.Context, cfg TransportConfig, runtime *outbound.Ru
 		// budget: a blackholed endpoint fails at connect-timeout instead of the
 		// 30s default dial cap (which still applies when no budget is staged).
 		// An explicit Base owns its dialer and is left untouched.
-		if t, ok := base.(*http.Transport); ok && t.DialContext != nil {
+		if t.DialContext != nil {
 			inner := t.DialContext
 			t.DialContext = func(ctx context.Context, network, addr string) (net.Conn, error) {
 				if rd, has := chain.RoundFrom(ctx); has && rd.ConnectTimeout > 0 {
@@ -185,11 +218,11 @@ func NewTransport(ctx context.Context, cfg TransportConfig, runtime *outbound.Ru
 	// discovery backend, so the resolver has no resources to release.
 	if runtime.UsesDiscovery(cfg.ServiceName) {
 		if cfg.Discovery == nil {
-			return nil, nil, errutil.Explain(nil, "http-client: service-name %q is set without a discovery backend", cfg.ServiceName)
+			return nil, errutil.Explain(nil, "http-client: service-name %q is set without a discovery backend", cfg.ServiceName)
 		}
 		resolver, err := discovery.NewResolver(ctx, cfg.Discovery, cfg.ServiceName, cfg.Scheme)
 		if err != nil {
-			return nil, nil, err
+			return nil, err
 		}
 		// Endpoint selection is governed unconditionally: the chain is built
 		// through the center's manager and registers itself under the service's
@@ -209,7 +242,7 @@ func NewTransport(ctx context.Context, cfg TransportConfig, runtime *outbound.Ru
 		// time.
 		ch, cerr := runtime.LoadBalance.Chain(resolver, cfg.service())
 		if cerr != nil {
-			return nil, nil, cerr
+			return nil, cerr
 		}
 		picker = ch
 	} else if cfg.Addr != "" {
@@ -221,7 +254,7 @@ func NewTransport(ctx context.Context, cfg TransportConfig, runtime *outbound.Ru
 		// own host untouched (the generated client's Target).
 		sp, serr := loadbalance.NewStaticPool(cfg.service(), cfg.Addr)
 		if serr != nil {
-			return nil, nil, errutil.Explain(serr, "http-client: fixed-address transport for %q", cfg.Addr)
+			return nil, errutil.Explain(serr, "http-client: fixed-address transport for %q", cfg.Addr)
 		}
 		picker = sp
 	}
@@ -239,13 +272,8 @@ func NewTransport(ctx context.Context, cfg TransportConfig, runtime *outbound.Ru
 	// it is built once per label, shared by every user of the label, follows a
 	// policy change, and is a transparent pass-through when governance is off.
 	var raw chain.Executor
-	managerOwned := false
-	switch {
-	case cfg.Executor != nil:
+	if cfg.Executor != nil {
 		raw = cfg.Executor
-	default:
-		raw = runtime.Resilience.Wrap(cfg.service(), nil, resilience.TimeoutRetry{})
-		managerOwned = true
 		// The chain's endpoint-selection half follows the governance rule through
 		// the registration its construction performed — the protection policy
 		// reaches the executor, the selection reaches the chain, and each change
@@ -255,8 +283,9 @@ func NewTransport(ctx context.Context, cfg TransportConfig, runtime *outbound.Ru
 	// Default stack, written in the order it runs: fault innermost (its next is
 	// nil, so it fires just before the real call), resilience in the middle (its
 	// retry loop runs the fault per attempt), observability outermost. The
-	// manager-owned path relies on otelhttp for its client span, so it adds no
-	// observe layer; a caller's executor is observed here. WrapExec replaces the
+	// default path relies on otelhttp for its client span, so its observe layer
+	// is WithTransportSpan (metrics and access log, no second span); a caller's
+	// executor is observed with the span included here. WrapExec replaces the
 	// stack entirely and receives the raw executor either way.
 	// Addressing rides the chain, inside the retry loop: every round picks its
 	// endpoint and settles the outcome with the picker's tracker. The default
@@ -275,20 +304,12 @@ func NewTransport(ctx context.Context, cfg TransportConfig, runtime *outbound.Ru
 		exec = observability.WrapClientExecutor(
 			runtime.ClientFault.WrapClientExecutor(raw), "http", cfg.service(), runtime.ClientMetrics)
 	default:
-		inner := runtime.ClientFault.WrapClientExecutor(nil)
-		if picker != nil {
-			inner = loadbalance.Wrap(picker, inner)
-		}
-		exec = runtime.Resilience.Wrap(cfg.service(), inner, resilience.TimeoutRetry{})
+		exec = runtime.ExecutorFor("http", cfg.service(), picker, resilience.TimeoutRetry{}, outbound.WithTransportSpan())
 	}
 	base = resilience.NewRoundTripper(base, exec, cfg.service(), prop, func(req *http.Request) chain.Operation {
 		return callFor(req, prop)
 	})
-	// The process-owned manager's engine lives for the process, so it is never
-	// closed with one transport; the wrapper built above releases its own stack.
-	if !managerOwned {
-		closeFns = append(closeFns, exec.Close)
-	}
+	closeFns = append(closeFns, exec.Close)
 
 	// Traffic: inject the load-test marker onto every outbound request when the
 	// call's ctx carries it, so downstream hops can recognise synthetic load and
@@ -305,7 +326,7 @@ func NewTransport(ctx context.Context, cfg TransportConfig, runtime *outbound.Ru
 		base = cfg.WrapTransport(base)
 	}
 
-	return base, func() error { return closeAll(closeFns) }, nil
+	return &Transport{RoundTripper: base, closeFn: func() error { return closeAll(closeFns) }}, nil
 }
 
 // trafficTransport injects the load-test marker header onto each request when

@@ -201,23 +201,32 @@ naming example need no external service.
 
 ## Lifecycle
 
-A bad config file, a bad address or an error from the `Server` bean fails at
-construction, with one exception: zrpc's register callback only runs inside
-`Start`, because the `*grpc.Server` does not exist before then, so the starter
-reports that error from `Run`. `Run` serves after the readiness signal. go-zero
-binds its listener inside `Start` and panics on a bind failure, which is its
-native behaviour. go-zero exposes no per-server stop, so `Stop` runs its
-process-wide shutdown phase (`proc.Shutdown`), the same listeners its own signal
-handler runs.
+A bad address fails at config bind time, a bad config file or an error from the
+`Server` bean fails at construction, with one exception: zrpc's register
+callback only runs inside `Start`, because the `*grpc.Server` does not exist
+before then, so the starter reports that error from `Run`. `Run` serves after
+the readiness signal. go-zero binds its listener inside `Start` and panics on a
+bind failure; the starter recovers that panic in the `Run` goroutine and
+returns it as a `Run` error. go-zero exposes no per-server stop, so `Stop` runs
+its process-wide shutdown phase (`proc.Shutdown`), the same listeners its own
+signal handler runs.
 
 ## Limits worth knowing
 
 - **One server per process per family.** go-zero's `proc.Shutdown`, `logx` and
   its agents are process-wide. Scale out with processes, not with config
   entries.
-- **A port conflict is found late, and as a panic.** The address is not probed
-  at construction; go-zero reports an address it cannot listen on by panicking
-  out of `Start`, which Go-Spring's runtime turns into a failed startup.
+- **A port conflict is found late, after the readiness signal.** The address is
+  not probed at construction; go-zero reports an address it cannot listen on by
+  panicking out of `Start`, which the starter recovers into a `Run` error on the
+  normal shutdown path.
+- **go-zero installs its own signal handler.** Importing the starter makes
+  `core/proc`'s package init install handlers for SIGTERM/SIGINT/SIGUSR1/SIGUSR2:
+  SIGTERM first wraps up for about 1s, then closes the listeners, then re-sends
+  the same signal about 5.5s later (whose default action kills the process), so
+  a graceful shutdown that takes longer is cut off; raise
+  `Shutdown.WrapUpTime` / `WaitTime` in the shared `service.yaml` to widen the
+  window.
 - **The native file must be complete.** Because `conf.Load` applies go-zero's
   required-field checks, `Host`/`Port` (rest) and `ListenOn` (zrpc) must be in
   the file even though `addr` replaces them.

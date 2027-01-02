@@ -33,8 +33,9 @@ zkCli.sh -server 127.0.0.1:2181 create /dubbo/config/dubbo/com.example.EchoServi
 
 smoke_run_go_example 120
 
-# A zero exit only means the process shut down gracefully; the example prints
-# the marker after every assertion, so check.sh also proves they all ran.
+# A zero exit means the example finished its self-test and shut down cleanly:
+# smoke.Fail exits non-zero on the first failed assertion (startup failure
+# exits non-zero too), so reaching this point proves the assertions passed.
 
 if ! grep -q "Blocked filtered:" "${SMOKE_OUT}"; then
     echo "ERROR: the example did not report the routed failure" >&2

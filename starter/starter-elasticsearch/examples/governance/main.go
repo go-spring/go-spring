@@ -23,7 +23,6 @@ package main
 import (
 	"context"
 	"errors"
-	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -36,6 +35,7 @@ import (
 	"go-spring.org/cloud/smoke"
 	"go-spring.org/spring/gs"
 	StarterElasticsearch "go-spring.org/starter-elasticsearch"
+	"go-spring.org/stdlib/errutil"
 )
 
 const indexName = "starter-es-example"
@@ -45,15 +45,17 @@ type Service struct {
 }
 
 func main() {
-	gs.Provide(&Service{}).As[gs.Rooter]()
+	gs.Provide(&Service{})
 
 	smoke.Run(runTest)
 }
 
 func runTest(ctx context.Context, ts *struct {
-	Service *Service `autowire:""`
+	Service *Service             `autowire:""`
+	Disco   *switchableDiscovery `autowire:"default"`
 }) {
 	es := ts.Service.ES
+	disco := ts.Disco
 	call := func() error {
 		res, err := es.Get(indexName, "1")
 		if err != nil {
@@ -61,23 +63,29 @@ func runTest(ctx context.Context, ts *struct {
 		}
 		defer func() { _ = res.Body.Close() }()
 		if res.IsError() {
-			return fmt.Errorf("get status %s", res.Status())
+			return errutil.Explain(nil, "get status %s", res.Status())
 		}
 		_, err = io.Copy(io.Discard, res.Body)
 		return err
 	}
-	// slowCall is a request long enough to exceed the hot-reloaded timeout
-	// rule but short enough to succeed under the generous one: the discovery
-	// backend routes it to a local server that answers after a delay.
+	// slowCall is a governed request long enough to exceed the hot-reloaded
+	// timeout rule but short enough to succeed under the generous one: the
+	// discovery backend routes it to a local server that answers after a delay.
 	slowCall := func() error {
-		return StarterElasticsearch.HealthCheck(ctx, es)
+		res, err := es.Info(es.Info.WithContext(ctx))
+		if err != nil {
+			return err
+		}
+		defer func() { _ = res.Body.Close() }()
+		_, err = io.Copy(io.Discard, res.Body)
+		return err
 	}
 
 	realEndpoint := "127.0.0.1:9200"
-	discoveryBackend.set(discovery.Endpoint{Addr: realEndpoint, Healthy: true, Weight: 1})
+	disco.set(discovery.Endpoint{Addr: realEndpoint, Healthy: true, Weight: 1})
 	slowAddr, stopSlow := startSlowServer()
 	defer stopSlow()
-	defer discoveryBackend.set(discovery.Endpoint{Addr: realEndpoint, Healthy: true, Weight: 1})
+	defer disco.set(discovery.Endpoint{Addr: realEndpoint, Healthy: true, Weight: 1})
 
 	original := snapshotRules()
 	fail := func(format string, args ...any) {
@@ -102,16 +110,16 @@ func runTest(ctx context.Context, ts *struct {
 
 	// Hot reload timeout/retry: a tiny timeout makes the slow request fail with
 	// ErrCallTimeout; restoring the rule lets calls through again.
-	discoveryBackend.set(discovery.Endpoint{Addr: slowAddr, Healthy: true, Weight: 1})
+	disco.set(discovery.Endpoint{Addr: slowAddr, Healthy: true, Weight: 1})
 	if err := applyAndWait("conf/timeoutretry.properties", tinyTimeoutRule, func() error {
 		if err := slowCall(); !errors.Is(err, chain.ErrCallTimeout) && !errors.Is(err, context.DeadlineExceeded) {
-			return fmt.Errorf("want timeout, got %v", err)
+			return errutil.Explain(nil, "want timeout, got %v", err)
 		}
 		return nil
 	}); err != nil {
 		fail("timeout rule hot reload: %v", err)
 	}
-	discoveryBackend.set(discovery.Endpoint{Addr: realEndpoint, Healthy: true, Weight: 1})
+	disco.set(discovery.Endpoint{Addr: realEndpoint, Healthy: true, Weight: 1})
 	if err := applyAndWait("conf/timeoutretry.properties", generousTimeoutRule, call); err != nil {
 		fail("timeout rule restore: %v", err)
 	}
@@ -123,10 +131,10 @@ func runTest(ctx context.Context, ts *struct {
 	}); err != nil {
 		fail("breaker rule hot reload: %v", err)
 	}
-	discoveryBackend.set(discovery.Endpoint{Addr: slowAddr, Healthy: true, Weight: 1})
+	disco.set(discovery.Endpoint{Addr: slowAddr, Healthy: true, Weight: 1})
 	if err := applyAndWait("conf/timeoutretry.properties", tinyTimeoutRule, func() error {
 		if err := slowCall(); !errors.Is(err, chain.ErrCircuitOpen) {
-			return fmt.Errorf("want ErrCircuitOpen, got %v", err)
+			return errutil.Explain(nil, "want ErrCircuitOpen, got %v", err)
 		}
 		return nil
 	}); err != nil {
@@ -134,7 +142,7 @@ func runTest(ctx context.Context, ts *struct {
 	}
 	// A changed breaker document resets the breaker table; restoring the timeout
 	// budget lets calls through again.
-	discoveryBackend.set(discovery.Endpoint{Addr: realEndpoint, Healthy: true, Weight: 1})
+	disco.set(discovery.Endpoint{Addr: realEndpoint, Healthy: true, Weight: 1})
 	if err := applyAndWait("conf/breaker.properties", noTripBreakerRule, call); err != nil {
 		fail("breaker reset: %v", err)
 	}
@@ -152,11 +160,11 @@ func runTest(ctx context.Context, ts *struct {
 			if errors.Is(err, chain.ErrRateLimited) {
 				rejected++
 			} else if err != nil {
-				return fmt.Errorf("unexpected error: %v", err)
+				return errutil.Explain(nil, "unexpected error: %v", err)
 			}
 		}
 		if rejected == 0 {
-			return fmt.Errorf("rate limit did not reject any call")
+			return errutil.Explain(nil, "rate limit did not reject any call")
 		}
 		return nil
 	}); err != nil {
@@ -166,8 +174,8 @@ func runTest(ctx context.Context, ts *struct {
 	restoreRules(original)
 }
 
-// startSlowServer runs a fake Elasticsearch endpoint that answers HealthCheck
-// after 400ms, so a tight timeout fails it while a generous one succeeds.
+// startSlowServer runs a fake Elasticsearch endpoint that answers Info after
+// 400ms, so a tight timeout fails it while a generous one succeeds.
 func startSlowServer() (string, func()) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		time.Sleep(400 * time.Millisecond)
@@ -195,7 +203,7 @@ func applyAndWait(path, body string, cond func() error) error {
 		}
 		time.Sleep(150 * time.Millisecond)
 	}
-	return fmt.Errorf("deadline exceeded: %v", last)
+	return errutil.Explain(nil, "deadline exceeded: %v", last)
 }
 
 func snapshotRules() map[string][]byte {

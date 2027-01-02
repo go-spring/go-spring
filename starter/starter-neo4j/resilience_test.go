@@ -25,7 +25,7 @@ func (l callLayer) Run(ctx context.Context, kind OpKind, op, cypher string, fn f
 // declares.
 func TestCallWrapperApplies(t *testing.T) {
 	cap := &captureExec{next: newManager(t).Wrap("svc", nil, resilience.TimeoutRetry{})}
-	c := &Client{chain: NewGuardCall(NewRawCall(), cap, "svc", testProp)}
+	c := &Client{chain: NewGuardCall(NewRawCall(), cap, "svc", testProp, false)}
 	c.SetCallWrapper(func(head InnerCall) InnerCall { return callLayer{InnerCall: head} })
 
 	_, err := run(context.Background(), c, AutoCommit, "run", "RETURN 1",
@@ -38,7 +38,7 @@ func TestCallWrapperApplies(t *testing.T) {
 // test can observe what the guard declares.
 func withCapture(c *Client, cap *captureExec) *captureExec {
 	cap.next = c.chain.(*GuardCall).exec
-	c.chain = NewGuardCall(NewRawCall(), cap, "svc", testProp)
+	c.chain = NewGuardCall(NewRawCall(), cap, "svc", testProp, false)
 	return cap
 }
 
@@ -194,12 +194,12 @@ func limitedClient(t *testing.T) *Client {
 			Policy:      ratelimit.Policy{Limiter: ratelimit.TokenBucketAlgorithm, RateLimit: 1, Burst: 1},
 		}},
 	}}})).Nil()
-	return &Client{chain: NewGuardCall(NewRawCall(), m.Wrap("svc", nil, resilience.TimeoutRetry{}), "svc", testProp)}
+	return &Client{chain: NewGuardCall(NewRawCall(), m.Wrap("svc", nil, resilience.TimeoutRetry{}), "svc", testProp, false)}
 }
 
 // retryingClient builds a client whose executor re-runs a transient failure
-// up to twice.
-func retryingClient(t *testing.T) *Client {
+// up to twice; retryWrites is the instance's retry-writes opt-in.
+func retryingClient(t *testing.T, retryWrites bool) *Client {
 	m := newManager(t)
 	assert.Error(t, m.ApplyTimeoutRetry(resilience.TimeoutRetrySettings{Services: []resilience.TimeoutRetryService{{
 		Service: "svc",
@@ -208,7 +208,7 @@ func retryingClient(t *testing.T) *Client {
 			TimeoutRetry: resilience.TimeoutRetry{Retry: resilience.Retry{MaxRetries: 2}},
 		}},
 	}}})).Nil()
-	return &Client{chain: NewGuardCall(NewRawCall(), m.Wrap("svc", nil, resilience.TimeoutRetry{}), "svc", testProp)}
+	return &Client{chain: NewGuardCall(NewRawCall(), m.Wrap("svc", nil, resilience.TimeoutRetry{}), "svc", testProp, retryWrites)}
 }
 
 var (
@@ -221,7 +221,7 @@ var (
 // TestRunInline proves the no-executor stance: a hand-built Client runs the
 // call as is.
 func TestRunInline(t *testing.T) {
-	c := &Client{chain: NewGuardCall(NewRawCall(), passExec{}, "", testProp)}
+	c := &Client{chain: NewGuardCall(NewRawCall(), passExec{}, "", testProp, false)}
 	raw := &fakeSession{}
 	s := &Session{raw: raw, c: c}
 	_, err := s.Run(context.Background(), "RETURN 1", nil)
@@ -233,7 +233,7 @@ func TestRunInline(t *testing.T) {
 // unarmed manager applies nothing, and the call's identity reaches it
 // explicitly with the client's service label.
 func TestRunPassThrough(t *testing.T) {
-	c := &Client{chain: NewGuardCall(NewRawCall(), newManager(t).Wrap("svc", nil, resilience.TimeoutRetry{}), "svc", testProp)}
+	c := &Client{chain: NewGuardCall(NewRawCall(), newManager(t).Wrap("svc", nil, resilience.TimeoutRetry{}), "svc", testProp, false)}
 	cap := withCapture(c, &captureExec{})
 	raw := &fakeSession{}
 	s := &Session{raw: raw, c: c}
@@ -260,11 +260,11 @@ func TestRunRateLimit(t *testing.T) {
 	assert.Number(t, raw.runs).Equal(1) // the rejected statement never ran
 }
 
-// TestAutoCommitRetriesTransient proves an auto-commit statement follows the
-// configured retry policy: the driver's transient verdict re-runs the whole
-// call and the caller still receives the original error.
+// TestAutoCommitRetriesTransient proves an auto-commit statement re-runs on a
+// transient verdict only when retry-writes opted in: the caller still receives
+// the original error.
 func TestAutoCommitRetriesTransient(t *testing.T) {
-	c := retryingClient(t)
+	c := retryingClient(t, true)
 	raw := &fakeSession{err: transientErr}
 	s := &Session{raw: raw, c: c}
 
@@ -281,7 +281,7 @@ func TestClientErrorIsNormalOutcome(t *testing.T) {
 	assert.That(t, isClientError(transientErr)).False()
 	assert.That(t, isClientError(errors.New("connection refused"))).False()
 
-	c := retryingClient(t)
+	c := retryingClient(t, false)
 	raw := &fakeSession{err: clientErr}
 	s := &Session{raw: raw, c: c}
 	_, err := s.Run(context.Background(), "RETURN 1", nil)
@@ -293,7 +293,7 @@ func TestClientErrorIsNormalOutcome(t *testing.T) {
 // managed transaction (which the driver re-runs itself) is never re-run by the
 // governance layer, and its callback receives the governed Transaction handle.
 func TestManagedTransactionNotRetried(t *testing.T) {
-	c := retryingClient(t)
+	c := retryingClient(t, false)
 	cap := withCapture(c, &captureExec{})
 	raw := &fakeSession{err: transientErr}
 	s := &Session{raw: raw, c: c}
@@ -315,7 +315,7 @@ func TestManagedTransactionNotRetried(t *testing.T) {
 // RUN and COMMIT are governed calls the governance layer never re-runs, and
 // Rollback/Close are plain forwards that no breaker can reject.
 func TestExplicitTransactionMessages(t *testing.T) {
-	c := retryingClient(t)
+	c := retryingClient(t, false)
 	cap := withCapture(c, &captureExec{})
 	raw := &fakeTx{err: transientErr}
 	tx := &ExplicitTransaction{raw: raw, c: c}
@@ -358,7 +358,7 @@ func TestExplicitTransactionRejected(t *testing.T) {
 // statement and for one inside a transaction alike. The driver's result keeps
 // its first error, so a retry round could only read it again.
 func TestResultFetchesGuarded(t *testing.T) {
-	c := retryingClient(t)
+	c := retryingClient(t, false)
 	cap := withCapture(c, &captureExec{})
 
 	auto := &Result{raw: &fakeResult{records: 2, err: transientErr}, c: c, cypher: "RETURN 1", k: AutoCommit}
@@ -390,7 +390,7 @@ func TestResultFetchesGuarded(t *testing.T) {
 
 // TestVerifyConnectivityGuarded proves the one governed driver-level call.
 func TestVerifyConnectivityGuarded(t *testing.T) {
-	c := &Client{chain: NewGuardCall(NewRawCall(), newManager(t).Wrap("svc", nil, resilience.TimeoutRetry{}), "svc", testProp)}
+	c := &Client{chain: NewGuardCall(NewRawCall(), newManager(t).Wrap("svc", nil, resilience.TimeoutRetry{}), "svc", testProp, false)}
 	cap := withCapture(c, &captureExec{})
 	raw := &fakeDriver{}
 	c.raw = raw
@@ -409,3 +409,17 @@ type fakeDriver struct {
 }
 
 func (f *fakeDriver) VerifyConnectivity(context.Context) error { f.verify++; return nil }
+
+// TestAutoCommitNoRetryByDefault proves the unified write-guard default: an
+// auto-commit statement may write, so a transient verdict is not re-run unless
+// the instance set retry-writes.
+func TestAutoCommitNoRetryByDefault(t *testing.T) {
+	c := &Client{chain: NewGuardCall(NewRawCall(),
+		newManager(t).Wrap("svc", nil, resilience.TimeoutRetry{}), "svc", testProp, false)}
+	raw := &fakeSession{err: transientErr}
+	s := &Session{raw: raw, c: c}
+
+	_, err := s.Run(context.Background(), "CREATE (n)", nil)
+	assert.Error(t, err).Is(transientErr)
+	assert.Number(t, raw.runs).Equal(1)
+}

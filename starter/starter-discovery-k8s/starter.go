@@ -107,7 +107,10 @@ type Backend struct {
 // Close releases the backend's background resources: the endpointslice
 // mode's watchers. The DNS mode holds none.
 func (b *Backend) Close() error {
-	return errutil.Explain(b.close(), "discovery-k8s: close backend")
+	if err := b.close(); err != nil {
+		return errutil.Explain(err, "discovery-k8s: close backend")
+	}
+	return nil
 }
 
 // PreStop drops this entry's gauge callbacks before any server stops: the

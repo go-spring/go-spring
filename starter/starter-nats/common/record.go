@@ -30,6 +30,7 @@ import (
 	"go-spring.org/cloud/messaging"
 	"go-spring.org/log"
 	"go-spring.org/stdlib/netutil"
+	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/propagation"
 )
 
@@ -94,20 +95,21 @@ func FromNatsMsg(nm *nats.Msg) *messaging.Message {
 }
 
 // InjectW3C inserts the current trace context into msg.Header so the receiver
-// can continue the trace across the broker. With no valid span on ctx it
-// writes nothing.
+// can continue the trace across the broker, using the globally configured
+// propagator. With no valid span on ctx it writes nothing.
 func InjectW3C(ctx context.Context, msg *nats.Msg) {
 	if msg.Header == nil {
 		msg.Header = nats.Header{}
 	}
-	propagation.TraceContext{}.Inject(ctx, propagation.HeaderCarrier(msg.Header))
+	otel.GetTextMapPropagator().Inject(ctx, propagation.HeaderCarrier(msg.Header))
 }
 
-// ExtractW3C pulls the upstream trace context out of msg.Header. Returns the
-// input ctx unchanged when no context was propagated.
+// ExtractW3C pulls the upstream trace context out of msg.Header, using the
+// globally configured propagator. Returns the input ctx unchanged when no
+// context was propagated.
 func ExtractW3C(ctx context.Context, msg *nats.Msg) context.Context {
 	if len(msg.Header) == 0 {
 		return ctx
 	}
-	return propagation.TraceContext{}.Extract(ctx, propagation.HeaderCarrier(msg.Header))
+	return otel.GetTextMapPropagator().Extract(ctx, propagation.HeaderCarrier(msg.Header))
 }

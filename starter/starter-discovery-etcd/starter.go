@@ -95,10 +95,8 @@ func init() {
 			if c.Health {
 				r.Provide(func(b *etcdBackend) *health.Indicator {
 					return &health.Indicator{
-						Name: "discovery-etcd:" + name,
-						Probe: func(ctx context.Context) error {
-							return b.cli.Probe(ctx)
-						},
+						Name:  "discovery-etcd:" + name,
+						Probe: b.probe,
 					}
 				}, gs.TagArg(name)).Name("discovery-etcd:" + name)
 			}
@@ -107,10 +105,8 @@ func init() {
 	})
 }
 
-var (
-	// starterTag identifies logs emitted by the etcd discovery starter.
-	starterTag = log.RegisterAppTag("discovery", "etcd")
-)
+// starterTag identifies logs emitted by the etcd discovery starter.
+var starterTag = log.RegisterAppTag("discovery", "etcd")
 
 // obsSystem is this backend's value for the discovery instrumentation's
 // "system" attribute and log field.
@@ -186,11 +182,7 @@ func newEtcdBackend(ctx context.Context, c EtcdConfig, name string, discFactory 
 		_ = cli.Close()
 		return nil, err
 	}
-	reg, err := newEtcdRegistry(ctx, c, kv, regObs)
-	if err != nil {
-		_ = cli.Close()
-		return nil, err
-	}
+	reg := newEtcdRegistry(ctx, c, kv, regObs)
 	bgCtx, bgCancel := context.WithCancel(ctx)
 	return &etcdBackend{
 		reg:      reg,
@@ -244,4 +236,13 @@ func (b *etcdBackend) UpdateWeight(ctx context.Context, inst discovery.Instance,
 // key prefix.
 func (b *etcdBackend) Resolve(ctx context.Context, name string) ([]discovery.Endpoint, error) {
 	return b.disc.Resolve(ctx, name)
+}
+
+// probe reports this cluster's health for the entry's health.Indicator: one
+// Status call, the same check the startup probe runs, repeated on demand.
+func (b *etcdBackend) probe(ctx context.Context) error {
+	if err := b.cli.Probe(ctx); err != nil {
+		return errutil.Explain(err, "discovery-etcd: probe cluster")
+	}
+	return nil
 }

@@ -169,10 +169,11 @@ gs.Run()
   heartbeat goroutine, nothing to configure beyond `session-timeout`. Correctness never depends
   on Deregister running.
 - The zk library reconnects and re-establishes the session automatically on transient network
-  loss; if it cannot within the session timeout the session expires and **the node silently
-  disappears** — see the drill in §4 and the troubleshooting row "instance vanished while the
-  app was running". The starter does not re-register after session loss (no reconnect callback
-  is wired).
+  loss; if it cannot within the session timeout the session expires and **the node is removed**.
+  Once the session is re-established, the session monitor (`monitorSession`/`healAll`) re-creates
+  every registered node (retrying every `retryInterval` until it succeeds or Close, reporting
+  `reason=self_heal`) — see the drill in §4 and the troubleshooting row "instance vanished while
+  the app was running".
 - Restart replacement: an ephemeral node from a previous session may linger briefly; Register
   tolerates `ErrNodeExists` by deleting and re-creating the node, so a restart refreshes the
   entry instead of failing (`registry.go`).
@@ -224,7 +225,7 @@ discovery config: the backend bean IS the entry's bean, named `<name>` (`starter
 | `spring.discovery.<n>.base-path` | string | `/services` | persistent parent znode; trailing `/` trimmed; service dirs created on demand | consumers must list the same path; a mismatch is invisible to the provider |
 | `spring.discovery.<n>.ping` | bool | `false` | Probes the ensemble once at construction (an `Exists("/")` call that blocks until the session connects) and fails startup if unreachable. Off by default so an ensemble that is not up yet does not block boot; connectivity surfaces on first use. | — |
 | `spring.discovery.<n>.health` | bool | `true` | Contributes a `health.Indicator` bean named `discovery-zookeeper:<name>` probing the ensemble with one `Exists("/")` call (same check as the startup probe). Only instantiated when a collector (e.g. starter-actuator) autowires it. | `false` → the ensemble's health is invisible to readiness probes |
-| `spring.discovery.<n>.username` | string | `` | digest auth, applied via `AddAuth("digest", user:pass)`; set together with `password` | ⚠ one set, one empty → auth scheme error / ACL-denied writes |
+| `spring.discovery.<n>.username` | string | `` | digest auth, applied via `AddAuth("digest", user:pass)`; set together with `password` | ⚠ one set, one empty → bind-time error (`username and password must be set together`) |
 | `spring.discovery.<n>.password` | string | `` | digest password (see above) | as above |
 | `spring.discovery.<n>.tls.enabled` | bool | `false` | Turns TLS on for the session's connections. The client `*tls.Config` from the block is handed to `zk.Connect` as a `WithDialer` dialer (`starter.go` `tlsDialer`), so every (re)connection the library makes — a session that migrates to another server included — dials TLS within the library's own connect timeout. Off leaves the library's plain TCP dialer untouched. | on with unreadable files → construction error `discovery-zookeeper: build tls ...`; the entry's bean is not created. A TLS client against a plain ensemble → the session never connects (`ping=true` surfaces it at boot). |
 | `spring.discovery.<n>.tls.cert-file` / `spring.discovery.<n>.tls.key-file` | string | `` | Client key pair (PEM) presented when the ensemble requires client certificates; set both or neither. | one set, one empty → `tls: cert-file is set but key-file is empty` (or the reverse) at construction. |
@@ -292,7 +293,7 @@ shared registration lifecycle lines. Observability: registration and discovery e
 | startup fails `startup probe failed` (only with `ping=true`) | ensemble unreachable / wrong servers | start ZooKeeper, fix the entry's `servers`; the probe blocks up to `session-timeout` |
 | startup error `service-name and addr are required` | either instance key unset while registering | set both — note this fires at Run, after other servers are already up |
 | startup aborts "... but no discovery center is configured" | `service-name` set yet no connection entry anywhere | add at least one `spring.discovery.<name>` entry with `backend=zookeeper` |
-| instance vanished while the app was running | session expired (long GC pause, network partition, session-timeout too low); zk removed the ephemeral node and the starter never re-registers | raise `session-timeout`; restart the process; watch for reconnect gaps in the zk client logs |
+| instance vanished while the app was running | session expired (long GC pause, network partition, session-timeout too low); zk removed the ephemeral node, and the starter re-creates registered nodes once the session recovers (`healAll`/`self_heal`); until recovery the instance is absent from discovery | raise `session-timeout`; if the session stays down, check ensemble health and zk client logs |
 | node lingers long after `kill -9` | session not yet expired — removal takes up to one `session-timeout` | wait it out or lower `session-timeout`; do not add a reaper, the mechanism is ephemeral-by-design |
 | consumer still sends traffic after `UpdateWeight(0)` | consumer snapshot stale (watch not yet fired) or backend ignores the omitted-weight field and defaults it to 1 | re-read the node; ensure the backend decodes absent `weight` as 0, not 1 |
 | two processes, only one node | derived id collision (same name+addr) — later Register deletes and replaces the earlier node | set distinct `spring.registration.id` per instance |
@@ -316,10 +317,9 @@ Suspect ledger (kept from the previous edition, plus new findings):
 1. ~~`spring.discovery.*` instance keys bound in this one starter~~ RESOLVED 2026-09: the
    `${spring.registration}` identity block now lives in the shared cloud/governance/controlplane/registration core
    (`RegistrationConfig`), so every backend starter binds it exactly once.
-2. No re-registration after session loss: the zk library reconnects transparently, but once the
-   session has expired the ephemeral node is gone and the running process never notices — the
-   instance silently disappears from discovery until restart. A SessionW/State-driven
-   re-register loop is the candidate fix.
+2. ~~No re-registration after session loss~~ RESOLVED: `monitorSession` watches the session state
+   and `healAll` re-creates every registered node after recovery (retrying every `retryInterval`,
+   reporting `reason=self_heal`).
 3. ~~No shipped consumer side~~ RESOLVED: `discovery.go` ships the backend — since the
    2026-09 multi-discovery named-block redesign it IS the entry's bean (`<name>`),
    implementing both `registration.Registry` and `discovery.Discovery`; registration moved into

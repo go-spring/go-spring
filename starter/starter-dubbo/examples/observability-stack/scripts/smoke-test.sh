@@ -1,22 +1,16 @@
 #!/usr/bin/env bash
 #
-# Smoke test for the dubbo-go Triple (gRPC/HTTP2) example, extended to exercise
-# the built-in observability stack. Brings up etcd plus the observability
-# backends via docker compose, starts the provider (registers
-# greet.GreetService into etcd, exposes Prometheus metrics on :9090, exports
-# traces to :4317, writes JSON logs to logs/), runs the consumer (discovers the
-# provider, calls it, and prints the echoed value), then tears everything down.
-# Skipped gracefully when docker is unavailable.
+# Smoke test for the dubbo-go Triple (gRPC/HTTP2) example. Brings up etcd via
+# docker compose, starts the provider (registers greet.GreetService into etcd,
+# serves Triple on :20000, exposes Prometheus metrics on :9090, writes JSON logs
+# to logs/ and stdout spans via the stdout OTel exporter), runs the consumer
+# (discovers the provider, calls it, and prints the echoed value), then tears
+# everything down. Skipped gracefully when docker is unavailable.
 #
-# This example uses one direct backend stack (Prometheus + Jaeger + Loki). The
-# alternative multi-backend stacks (OTel Collector fan-out, LGTM, Elastic) are
-# now maintained in starter-otel/examples/observability-stack.
-#
-# Verification is "endpoint + liveness" (not "data landed"): we assert the
-# provider's /metrics endpoint serves dubbo metrics, the RPC round-trips, the
-# request counter climbs, and the stack's containers stay up. Confirming the
-# data is actually queryable in each backend UI is the manual step documented
-# in the README.
+# Assertions: the provider's /metrics endpoint serves dubbo_* metrics and the
+# Greet counter climbs with the batch calls, the RPC round-trips, log files are
+# written under logs/, and after `sleep 6` (batch span flush) the provider's
+# stdout holds a Greet span.
 #
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
@@ -37,13 +31,12 @@ smoke_cleanup() {
     [ -z "${SMOKE_COMPOSE_DOWN:-}" ] || compose down -v >/dev/null 2>&1 || true
 }
 
-# Create the log dir up front so Promtail's bind-mount attaches to a
-# host-created directory (not one docker fabricates as root).
+# Create the log dir up front so the file logger can write into it.
 mkdir -p ./logs
 
 compose up -d
 
-# Wait for etcd (registry) and the OTLP ingress (Jaeger directly owns :4317).
+# Wait for etcd (registry).
 smoke_wait_healthy starter-dubbo-observability-stack-etcd 60
 
 # Start the provider; it registers into etcd, serves Triple on :20000 and
@@ -71,7 +64,7 @@ fi
 # Run the consumer. It loads its own consumer/conf/app.properties (metrics on
 # :9091, logs to consumer.log), so it no longer collides with the provider and
 # needs no env-var overrides. The consumer makes one canonical call plus a
-# batch of further calls, so the observability backends receive real volume
+# batch of further calls, so the observability output gets real volume
 # (many spans, climbing counters, several log lines) rather than a single
 # sample. Capture stdout to assert on the echoed value. Built to a temp
 # binary like the provider — "go run" now and then reports the SIGTERM the
@@ -100,8 +93,7 @@ echo "OK: consumer discovered the provider and got the expected greeting"
 # per-method request counter is served locally on /metrics and is cumulative,
 # so after the consumer finishes it reflects every call (canonical + batch).
 # We assert it climbed well past 1 — proof the enriched load reached the
-# provider and is being counted (this is provider-local and deterministic;
-# whether it then landed in the stack's backends is the README's manual step).
+# provider and is being counted.
 if command -v curl >/dev/null 2>&1; then
     served="$(curl -fs http://127.0.0.1:9090/metrics \
         | awk '/^dubbo_provider_requests_total\{.*method="Greet".*\}/ {v=$NF} END {print v+0}')"
@@ -114,7 +106,8 @@ else
     echo "WARNING: curl not found — skipping request-volume assertion"
 fi
 
-# Assertion: logs are written and spans are exported to stdout.
+# Assertion: logs are written and spans are exported to stdout. The batch span
+# processor flushes periodically, so give it time before grepping stdout.
 sleep 6
 ls ./logs/*.log >/dev/null 2>&1 || { echo "FAIL: logs dir holds no log file"; exit 1; }
 grep -q 'Greet' ./logs/provider.out || { echo "FAIL: provider stdout holds no trace span"; exit 1; }

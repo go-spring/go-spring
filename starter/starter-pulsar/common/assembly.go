@@ -30,6 +30,7 @@ import (
 	"github.com/apache/pulsar-client-go/pulsar"
 	"go-spring.org/log"
 	"go-spring.org/stdlib/errutil"
+	"go-spring.org/stdlib/goutil"
 	"go-spring.org/stdlib/netutil"
 )
 
@@ -123,10 +124,10 @@ func Ping(ctx context.Context, cl pulsar.Client, topic string) error {
 	}
 
 	done := make(chan error, 1)
-	go func() {
+	goutil.Go(ctx, func(ctx context.Context) {
 		_, err := cl.TopicPartitions(topic)
 		done <- err
-	}()
+	}, goutil.InheritCancel)
 	timer := time.NewTimer(timeout)
 	defer timer.Stop()
 	select {

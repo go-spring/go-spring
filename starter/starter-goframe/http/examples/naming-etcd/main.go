@@ -50,7 +50,6 @@ import (
 	"go-spring.org/cloud/smoke"
 	"go-spring.org/spring/gs"
 	StarterGoFrameHTTP "go-spring.org/starter-goframe/http"
-	"go-spring.org/starter-goframe/registry"
 )
 
 const (
@@ -60,15 +59,20 @@ const (
 	callDeadline = 15 * time.Second
 )
 
-// etcdRegistry is the etcd registry the server publishes into and the client
-// resolves through; installed in init, before the server is constructed.
-var etcdRegistry *etcd.Registry
+// addr is the loopback address the listener on :18201 answers on. It
+// stays a constant because it is also used after smoke.Run returns, where the
+// test parameter is no longer available.
+const addr = "127.0.0.1:18201"
 
+// init installs the etcd registry before anything constructs a server:
+// ghttp.Server captures gsvc.GetRegistry() at construction time.
 func init() {
-	// This must run before Go-Spring constructs the server: ghttp.Server
-	// captures gsvc.GetRegistry() at construction time.
-	etcdRegistry = etcd.New(etcdAddr())
-	gsvc.SetRegistry(etcdRegistry)
+	registry := etcd.New(etcdAddr())
+	gsvc.SetRegistry(registry)
+	// One bean, one instance: the bean carries the entry's name (spring.goframe-http.api).
+	// The name it is handed is opaque — used here only as a label in the
+	// response.
+	gs.Provide(func() StarterGoFrameHTTP.Server { return apiServer{} }).Name("api")
 }
 
 func etcdAddr() string {
@@ -76,13 +80,6 @@ func etcdAddr() string {
 		return addr
 	}
 	return defaultEtcd
-}
-
-func init() {
-	// One bean, one instance: the bean carries the entry's name (spring.goframe-http.api).
-	// The name it is handed is opaque — used here only as a label in the
-	// response.
-	gs.Provide(func() StarterGoFrameHTTP.Server { return apiServer{} }).Name("api")
 }
 
 // apiServer mounts this example's routes on a server built by NewInstance.
@@ -106,17 +103,17 @@ func main() {
 	smoke.Run(runTest)
 
 	// smoke.Run has stopped the server, which deregisters it.
-	registry.AssertDeregistered(serviceName)
-	smoke.AssertPortClosed("127.0.0.1:18201")
+	assertDeregistered(serviceName)
+	smoke.AssertPortClosed(addr)
 	fmt.Println("the instance is deregistered and its listener is closed after shutdown")
 }
 
 // runTest waits until the instance is registered, then calls the service by
 // name — never by address — and asserts the discovered endpoint answered.
 func runTest(ctx context.Context) {
-	registry.WaitRegistered(serviceName, 1, callDeadline)
+	waitRegistered(serviceName, 1, callDeadline)
 
-	client := g.Client().Discovery(etcdRegistry)
+	client := g.Client().Discovery(gsvc.GetRegistry())
 	url := "http://" + serviceName + "/hello"
 	want := entryName + ":hello"
 	smoke.Until(func() bool {

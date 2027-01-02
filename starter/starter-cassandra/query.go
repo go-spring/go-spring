@@ -38,6 +38,7 @@ import (
 
 	"github.com/gocql/gocql"
 	"go-spring.org/cloud/governance/dataplane/outbound/chain"
+	"go-spring.org/cloud/governance/dataplane/outbound/resilience"
 	"go-spring.org/cloud/traffic"
 )
 
@@ -67,7 +68,7 @@ type PageIter interface {
 // terminal methods.
 //
 // The default chain is the guarded layer over a raw adapter, and
-// [WithQueryWrapper] is where a custom layer goes: implement this interface
+// [Client.SetQueryWrapper] is where a custom layer goes: implement this interface
 // (embed the head you are handed to inherit the methods you do not care about)
 // and return your layer wrapping it. The wrapper is held by the client, so
 // every statement that client creates carries it. The chain under the layer
@@ -116,7 +117,13 @@ type InnerQuery interface {
 // a second reason too: retries belong to the governance layer alone, and
 // gocql's driver retry is left at its zero value (none).
 //
-// A custom layer is configured once on the client ([WithQueryWrapper]) and is
+// Retry eligibility by terminal: read terminals (Iter, Scan, MapScan) follow
+// the configured retry policy; a write executed through Exec is never retried
+// unless Idempotent(true) was set; the CAS terminals (ScanCAS, MapScanCAS) are
+// never retried, because a retry can turn an applied write into an
+// applied=false verdict.
+//
+// A custom layer is configured once on the client ([Client.SetQueryWrapper]) and is
 // installed over every statement chain the client assembles; the chain is
 // private and cannot be replaced afterwards.
 //
@@ -137,6 +144,13 @@ type Query struct {
 	// first page). [Query.Iter] owns the states after that; it is tracked here
 	// because gocql exposes no getter for the statement's current state.
 	pageState []byte
+	// idempotent is the caller's explicit idempotency assertion set by
+	// [Query.Idempotent]. It decides whether Exec may be retried by the
+	// governance layer: without it a write is never repeated.
+	idempotent bool
+	// retryWrites is the instance's retry-writes opt-in, carried from the
+	// client; it opens the same retry permission as [Query.Idempotent].
+	retryWrites bool
 }
 
 // Consistency sets the consistency level and stays on the guarded wrapper.
@@ -172,14 +186,26 @@ func (q *Query) WithTimestamp(timestamp int64) *Query {
 }
 
 // Idempotent marks the statement idempotent and stays on the guarded wrapper.
+// It is the per-statement opt-in for retrying writes: Exec is never retried
+// unless Idempotent(true) was set or the instance set retry-writes (read
+// terminals are idempotent by nature and CAS is never retried). The driver flag
+// is still forwarded for gocql's own bookkeeping.
 func (q *Query) Idempotent(value bool) *Query {
+	q.idempotent = value
 	q.state.raw = q.state.raw.Idempotent(value)
 	return q
 }
 
 // Exec executes the statement synchronously through the chain. On rejection
-// (rate-limit or open circuit) the statement is never attempted.
-func (q *Query) Exec(ctx context.Context) error { return q.chain.Exec(ctx) }
+// (rate-limit or open circuit) the statement is never attempted. Retry is
+// off unless [Query.Idempotent] marked the statement idempotent or the instance
+// set retry-writes: a write whose reply was lost may already have landed.
+func (q *Query) Exec(ctx context.Context) error {
+	if !q.idempotent && !q.retryWrites {
+		ctx = resilience.NoRetry(ctx)
+	}
+	return q.chain.Exec(ctx)
+}
 
 // Iter executes the statement's first page through the chain — one governed
 // call — and returns an [Iterator] that fetches every further page as its own
@@ -317,25 +343,29 @@ func (it *Iterator) NumRows() int {
 	return it.iter.NumRows()
 }
 
-// Scan executes the query and scans the first row through the chain.
+// Scan executes the query and scans the first row through the chain. It is a
+// read terminal, so it stays retryable regardless of [Query.Idempotent].
 func (q *Query) Scan(ctx context.Context, dest ...any) error { return q.chain.Scan(ctx, dest...) }
 
 // ScanCAS executes a light-weight transaction and scans the first row through
-// the chain.
+// the chain. CAS is never retried: a retry can turn an applied write into an
+// applied=false verdict (the condition no longer holds on the second attempt).
 func (q *Query) ScanCAS(ctx context.Context, dest ...any) (bool, error) {
-	return q.chain.ScanCAS(ctx, dest...)
+	return q.chain.ScanCAS(resilience.NoRetry(ctx), dest...)
 }
 
 // MapScan executes the query and scans the first row into a map through the
-// chain.
+// chain. It is a read terminal, so it stays retryable regardless of
+// [Query.Idempotent].
 func (q *Query) MapScan(ctx context.Context, m map[string]any) error {
 	return q.chain.MapScan(ctx, m)
 }
 
 // MapScanCAS executes a light-weight transaction and scans the first row into a
-// map through the chain.
+// map through the chain. CAS is never retried, for the reason [Query.ScanCAS]
+// gives.
 func (q *Query) MapScanCAS(ctx context.Context, m map[string]any) (bool, error) {
-	return q.chain.MapScanCAS(ctx, m)
+	return q.chain.MapScanCAS(resilience.NoRetry(ctx), m)
 }
 
 // RawQuery owns a statement's driver state and is the tail of its chain: it
@@ -478,13 +508,17 @@ var callOptions = []chain.RunOption{
 // isRetryableQueryError reports whether the CQL protocol classifies the failure
 // as transient: the node could not serve this attempt but another may succeed
 // (unavailable, overloaded, a coordinator still bootstrapping, a read/write
-// timeout or failure). Client verdicts and transport errors are not retried.
+// timeout or failure). Client verdicts are not retried; transport errors are
+// the chain's default net-error class. Either class only takes effect when the
+// caller did not mark the call NoRetry — read terminals and Idempotent(true)
+// Exec allow retry, plain writes, batches and CAS do not.
 //
 // ErrCodeCASWriteUnknown is deliberately NOT retryable: the first attempt may
 // have been applied, and retrying the same CAS would find the condition no
 // longer holds and report applied=false — a "not applied" verdict for a write
-// that landed. The caller resolves the unknown outcome by reading back; the
-// error still counts as a downstream fault.
+// that landed. The CAS terminals also mark their call NoRetry, so no CAS
+// outcome is ever repeated; the caller resolves the unknown outcome by reading
+// back, and the error still counts as a downstream fault.
 func isRetryableQueryError(err error) bool {
 	var re gocql.RequestError
 	if !errors.As(err, &re) {

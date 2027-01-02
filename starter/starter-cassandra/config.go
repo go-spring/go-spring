@@ -81,9 +81,11 @@ type Config struct {
 	// through gossip (system.local / system.peers) that the application cannot
 	// reach, so every address the driver discovers is rewritten to the single
 	// entry in Hosts before it dials. The ring keeps one node per host ID, so
-	// token-aware selection still works; only the physical address collapses
-	// onto the proxy (a transparent L4 proxy forwards to whichever node the
-	// driver chose, losing that node's data locality but not correctness).
+	// every node stays selectable; selection follows the driver's
+	// HostSelectionPolicy (token-aware with a RoundRobin fallback by default —
+	// a custom Driver may replace it). Only the physical address collapses onto
+	// the proxy (a transparent L4 proxy forwards to whichever node the driver
+	// chose, losing that node's data locality but not correctness).
 	//
 	// The flag is static: it describes what the entry IS, not a runtime state,
 	// so it never changes after construction. True requires exactly one
@@ -137,9 +139,10 @@ type Config struct {
 	// constructor runs HealthCheck once, bounded by PingTimeout, and fails
 	// startup if the cluster is unreachable. Default is false. Note that
 	// gocql's NewSession already connects and discovers the protocol while
-	// the session is being built (bounded by ConnectTimeout), so an
-	// unreachable cluster fails or blocks construction regardless of Ping;
-	// Ping adds a bounded, starter-owned health query on top of that.
+	// the session is being built (bounded by gocql's ClusterConfig.ConnectTimeout:
+	// the kit's `connect-timeout` maps onto it when set, otherwise gocql's 11s
+	// default applies), so an unreachable cluster fails or blocks construction
+	// regardless of Ping; Ping adds a starter-owned health query on top of that.
 	Ping bool `value:"${ping:=false}"`
 
 	// PingTimeout bounds the startup probe run by Ping. The 1500ms default
@@ -154,6 +157,14 @@ type Config struct {
 	// report, e.g. for a backend whose downtime must not pull the pod out of
 	// rotation.
 	Health bool `value:"${health:=true}"`
+
+	// RetryWrites lifts the no-retry guard on statements run through Exec
+	// (including ones not marked [Query.Idempotent]). Off by default: a
+	// governance retry re-runs the statement, so a write whose reply was lost
+	// could execute twice. CAS and batch executions are never retried
+	// regardless. Turn it on only for writes made idempotent by the caller, and
+	// own that guarantee.
+	RetryWrites bool `value:"${retry-writes:=false}"`
 
 	// The embedded [resilience.TimeoutRetry] is this instance's STATIC
 	// timeout/retry baseline, seeded into the governance channel at

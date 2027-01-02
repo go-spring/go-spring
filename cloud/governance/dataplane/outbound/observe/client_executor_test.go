@@ -405,3 +405,28 @@ func TestRejectedCallStillEmits(t *testing.T) {
 	assert.Slice(t, histPairs(t, attempts)).Equal([]string{"error|rate_limited", "ok|"})
 	assert.Slice(t, histStatuses(t, attempts)).Equal([]string{"error", "ok"})
 }
+
+// TestWrapClientSignals_NoSpan pins the split: the signals layer emits the
+// same metrics and access-log path as the full wrapper without opening a span,
+// for a client whose transport already opens the call span.
+func TestWrapClientSignals_NoSpan(t *testing.T) {
+	exp := withTracer(t)
+	rdr := withMeter(t)
+	exec := WrapClientSignals(nil, "http", "http:svc", mustMetrics(t))
+	op := dbOperation()
+	rec := &chain.Recorder{}
+	err := exec.Execute(context.Background(), op, rec, func(context.Context, *chain.Round) error { return nil })
+	assert.That(t, err).Nil()
+
+	// No span from the emitter; the terminal call still opened its own round.
+	assert.Number(t, len(exp.GetSpans())).Equal(0)
+	assert.Number(t, len(rec.Rounds)).Equal(1)
+
+	got := collect(t, rdr)
+	_, ok := got["db.client.operation.duration"]
+	assert.That(t, ok).True()
+	_, ok = got["db.client.attempt.duration"]
+	assert.That(t, ok).True()
+	_, ok = got["resilience.client.calls"]
+	assert.That(t, ok).True()
+}

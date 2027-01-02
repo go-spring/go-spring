@@ -25,6 +25,7 @@ import (
 	"go-spring.org/log"
 	StarterK8s "go-spring.org/starter-k8s"
 	"go-spring.org/stdlib/errutil"
+	"go-spring.org/stdlib/goutil"
 	"go-spring.org/stdlib/timeutil"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -63,7 +64,7 @@ func newK8sLocker(ctx context.Context, c Config) (*k8sLocker, error) {
 	client, err := StarterK8s.NewClientset(c.Settings)
 	if err != nil {
 		log.Error(ctx, log.TagAppDef, err, "lock-k8s: build client failed")
-		return nil, err
+		return nil, errutil.Explain(err, "lock-k8s: build client")
 	}
 	log.Info(ctx, log.TagAppDef, "create k8s locker success", log.String("namespace", c.Namespace))
 	return newK8sLockerWithClient(ctx, client, c.Namespace, c.KeyPrefix), nil
@@ -148,7 +149,7 @@ func (l *k8sLocker) tryOnce(ctx context.Context, key string, o lock.Options) (lo
 		cancel()
 		return nil, false, nil
 	}
-	go h.renewLoop()
+	goutil.Go(h.loopCtx, func(ctx context.Context) { h.renewLoop() }, goutil.InheritCancel)
 	return h, true, nil
 }
 
@@ -206,8 +207,8 @@ func (h *k8sLock) Unlock(ctx context.Context) error {
 	if err != nil {
 		return nil
 	}
-	if record.HolderIdentity != h.token {
-		return nil // someone else already owns it; nothing to release
+	if record.HolderIdentity != "" && record.HolderIdentity != h.token {
+		return lock.ErrNotHeld // another holder owns it; nothing of ours to release
 	}
 	empty := *record
 	empty.HolderIdentity = ""
@@ -286,10 +287,12 @@ func (h *k8sLock) tryAcquireOrRenew(ctx context.Context) (bool, error) {
 		return true, nil
 	}
 
-	// A valid lease held by someone else means we lose this round.
+	// A valid lease held by someone else means we lose this round. Expiry uses
+	// the lease duration the holder recorded, as client-go's leaderelection
+	// does, so two callers with different TTLs agree on when the lease ends.
 	if oldRecord.HolderIdentity != "" &&
 		oldRecord.HolderIdentity != h.token &&
-		oldRecord.RenewTime.Add(h.ttl).After(now.Time) {
+		oldRecord.RenewTime.Add(time.Duration(oldRecord.LeaseDurationSeconds)*time.Second).After(now.Time) {
 		return false, nil
 	}
 

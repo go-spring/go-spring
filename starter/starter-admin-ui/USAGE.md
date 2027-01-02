@@ -6,10 +6,10 @@ the runnable, self-asserting [examples/basic/](examples/basic/) (`examples/basic
 dependencies — it stands up two fake actuator instances itself). Actuator endpoint semantics
 belong to starter-actuator — only the dashboard server wiring is covered here.
 
-**Activation**: blank import; the bean condition requires both
-`spring.admin-ui.enabled` (`true` by default — opt-out switch) and
+**Activation**: blank import; the bean condition checks only
 `spring.admin-ui.addr` (no default — opt-in listen address), matching the
-`starter-actuator` contract. Not configuring `addr` means no admin-ui server bean at all.
+`starter-actuator` contract. Not configuring `addr` means no admin-ui server bean
+at all; there is no `enabled` switch.
 
 **Auth**:
 - **Incoming (dashboard access)**: `spring.admin-ui.token` (Bearer) or
@@ -65,10 +65,18 @@ and exporting `gs.Server`.
 **conf/app.properties** — complete, commented surface (from the examples/basic/):
 
 ```properties
-# Listen address — REQUIRED to activate (spring.admin-ui.enabled defaults to
-# true and can opt out). Distinct from the main HTTP server (:9090), the
+# Listen address — REQUIRED to activate; removing it turns the server off (no
+# enabled switch). Distinct from the main HTTP server (:9090), the
 # actuator (:9370), and pprof (:9981), so all four can coexist in one process.
 spring.admin-ui.addr=:9280
+
+# Optional shared tls block, applied to both the dashboard listener and
+# polling. When enabled the dashboard serves HTTPS (cert-file/key-file
+# required); polling verifies https instances with ca-file.
+# spring.admin-ui.tls.enabled=false
+# spring.admin-ui.tls.cert-file=
+# spring.admin-ui.tls.key-file=
+# spring.admin-ui.tls.ca-file=
 
 # Optional dashboard auth (cloud/security.Guard): Bearer token, or HTTP Basic
 # (username + password). Without either on a non-loopback addr, startup logs a
@@ -81,7 +89,7 @@ spring.admin-ui.token=example-token
 # spring.admin-ui.poll-password=pw
 
 # Actuator base URLs the UI polls (indexed form; comma-separated also works).
-# The UI appends /health, /readiness, /startup, /info, /components itself.
+# The UI appends /healthz, /readyz, /startupz, /info, /components itself.
 spring.admin-ui.instances[0]=http://127.0.0.1:19371
 spring.admin-ui.instances[1]=http://127.0.0.1:19372
 
@@ -116,15 +124,14 @@ import starter-admin-ui
   └─ init():
        - starter.Component("admin-ui", Kind("admin-ui"), Claims("${spring.admin-ui}", ""), Config[Config]())
        - gs.Provide(NewServer, gs.TagArg("${spring.admin-ui}")).Name("admin-ui")
-           .Condition(And(OnProperty("spring.admin-ui.enabled")=true|missing,
-                          OnProperty("spring.admin-ui.addr")))
+           .Condition(OnProperty("spring.admin-ui.addr"))
            .As[gs.Server]()
 
 gs.Run()
   ├─ config bind & Validate(): ${spring.admin-ui} → Config (expr + Validate() fail fast)
-  ├─ NewServer(cfg): builds shared http.Client (MaxIdleConnsPerHost=5 for connection reuse)
+  ├─ NewServer(cfg): builds shared http.Client (clones http.DefaultTransport to keep proxy support, MaxIdleConnsPerHost=5 for connection reuse; adds client TLS when tls.enabled)
   ├─ Server.Run(ctx, sig):
-  │    1. net.Listen(addr)            — port conflict fails fast before readiness barrier
+  │    1. net.Listen(addr)            — port conflict fails fast before readiness barrier; wrapped in tls.NewListener when tls.enabled
   │    2. pollCtx, cancel := WithCancel(ctx)
   │    3. newHandler(ctx): GET /{$} and GET /api/status, wrapped by security.Guard;
   │       WARN when unguarded on non-loopback addr
@@ -143,9 +150,9 @@ gs.Run()
 1. Ticker fires every `interval` (`> 0`, enforced at bind time).
 2. `refresh` polls **all instances in parallel**.
 3. Per instance, `pollOne` issues **five independent GETs in parallel**:
-   - `/health` (probe: accepts `200`/`503`; failure sets `Health=DOWN` + `Error`)
-   - `/readiness` (probe: accepts `200`/`503`; extracts `components` map sorted by name; supports `UP`, `DEGRADED`, `DOWN`, `OUT_OF_SERVICE`)
-   - `/startup` (probe: accepts `200`/`503`)
+   - `/healthz` (probe: accepts `200`/`503`; failure sets `Health=DOWN` + `Error`)
+   - `/readyz` (probe: accepts `200`/`503`; extracts `components` map sorted by name; supports `UP`, `DEGRADED`, `DOWN`, `OUT_OF_SERVICE`)
+   - `/startupz` (probe: accepts `200`/`503`)
    - `/info` (2xx best-effort; reads `go`, `module.path`/`version`, and `vcs["vcs.revision"]`/`vcs["vcs.time"]`)
    - `/components` (2xx best-effort; reads declared `starter.Component` catalog sorted by name)
    Each response body is capped at 1 MiB. Unexpected status codes on probe endpoints (e.g.
@@ -168,8 +175,8 @@ Bound from the `spring.admin-ui` tree (`schema.json` is auto-checked by `gs-sche
 
 | Key | Type | Default | Behavior / interactions | Misconfiguration consequence |
 |-----|------|---------|-------------------------|------------------------------|
-| `enabled` | bool | `true` | Opt-out switch; `false` disables the server even when `addr` is set. | — |
 | `addr` | string | none (required) | **Activation key** (`$ != ''`). Distinct from main (:9090), actuator (:9370), pprof (:9981). | Unset → no server bean. Port clash fails fast at listen; non-loopback without auth logs WARN. |
+| `tls.*` | shared block | `enabled=false` | Used on both sides: `enabled=true` serves the dashboard over HTTPS (`cert-file`/`key-file` required); polling verifies https instances with `ca-file`/`server-name`/`insecure-skip-verify` (a configured cert/key is also presented as the client certificate). | `enabled=true` without a cert or with unreadable files → startup fails (`admin-ui: tls`). |
 | `token` | string | `""` | Incoming `Authorization: Bearer <token>`; takes precedence over `username`/`password`. | Unset on non-loopback addr → WARN logged; dashboard readable unauthenticated. |
 | `username` / `password` | string | `""` | Incoming HTTP Basic auth (`WWW-Authenticate` challenge on failure). | Only one set → startup fails (`Config.Validate`). |
 | `poll-token` | string | `""` | Outgoing `Authorization: Bearer <poll-token>` sent to polled instances; takes precedence over `poll-username`/`poll-password`. | Mismatch → target returns `HTTP 401`, shown inline as row error. |
@@ -222,6 +229,6 @@ curl -s -H "Authorization: Bearer example-token" http://127.0.0.1:9280/api/statu
 | Startup fails on `interval` / `timeout` | Value `<= 0` rejected by `expr:"int($) > 0"` | Set a positive duration (e.g. `10s` / `3s`). |
 | Rows DOWN with `HTTP 401` | Target actuator requires auth | Set `spring.admin-ui.poll-token` or `poll-username`/`poll-password`. |
 | Rows DOWN with `connection refused` | Wrong port — actuator runs on `:9370`, not the main app port | Point `instances` at the actuator management port. |
-| Startup fails: `failed to listen` | Port conflict | Change `addr`, or set `spring.admin-ui.enabled=false`. |
-| Components column shows "—" | Target `/readiness` has no `components` map | Expected when no health indicators are registered. |
+| Startup fails: `failed to listen` | Port conflict | Change `addr`, or remove `addr` to turn admin-ui off. |
+| Components column shows "—" | Target `/readyz` has no `components` map | Expected when no health indicators are registered. |
 | Declared components collapsed | Rendered inside native `<details>` to keep rows compact | Click `<N> components` to expand. |

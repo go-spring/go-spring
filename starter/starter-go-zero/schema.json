@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "config-file": {
+      "description": "ConfigFile names a native go-zero ServiceConf file (.yaml, .yml, .json, .json5 or .toml) loaded with go-zero's own conf.Load.",
+      "minLength": 1,
+      "type": "string"
+    }
+  },
+  "required": [
+    "config-file"
+  ],
+  "title": "spring.go-zero",
+  "type": "object"
+}

@@ -27,7 +27,6 @@ package main
 
 import (
 	"context"
-	"fmt"
 	"net/http"
 
 	"github.com/cloudwego/hertz/pkg/app"
@@ -88,5 +87,4 @@ func runTest(ctx context.Context, ts *struct {
 // entry built that instance, so a server can only answer with its own name.
 func assertWhoami(url, want string) {
 	smoke.Get(url).AssertStatus(http.StatusOK).AssertBody(want)
-	fmt.Printf("%s -> %s\n", url, want)
 }

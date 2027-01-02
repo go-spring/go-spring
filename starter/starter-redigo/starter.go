@@ -16,13 +16,14 @@
 
 // Package StarterRedigo registers the redigo (gomodule/redigo) Redis client as a
 // go-spring starter. Each "${spring.redis.<name>}" entry declaring
-// backend=redigo becomes one pooled client bean; the prefix is the capability,
-// so another Redis backend may share the table. The pool is wrapped by Pool,
-// which layers
-// observability (trace/metric/access log, see observe.go) and resilience
-// (rate-limit / circuit-breaker / retry / timeout via the resilience executor)
-// onto every command. Each pool is also exposed as a cache.Cache bean named
-// "redigo:<name>".
+// backend=redigo becomes one *gredis.Client bean named after the entry; the
+// prefix is the capability, so another Redis backend may share the table. The
+// client carries the family's governed command path (cloud/redis): interceptors,
+// operation identity, per-round addressing, the resilience executor and
+// observability (trace / metrics / access log) run over the starter's
+// per-endpoint connection pool. Each instance is also exposed as a cache.Cache
+// bean named "redigo:<name>" and, unless health is false, as a health.Indicator
+// named "redigo:<name>".
 package StarterRedigo
 
 import (

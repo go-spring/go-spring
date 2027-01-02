@@ -2,7 +2,8 @@
 
 Shows the client-side load-balancing adapter over service discovery. The example
 starts three in-process Echo backends, publishes them through a dynamic
-discovery backend and drives one gRPC client dialing `echo`:
+discovery backend and drives the gRPC client registered by the
+`spring.grpc-client.echo` entry:
 
 - **Even distribution** — round-robin spreads requests evenly across the three
   instances.

@@ -45,7 +45,7 @@ the client presents none.
 - a client that presents the client pair and verifies the server against the CA succeeds over
   mutual TLS;
 - a client that keeps the CA but presents no client certificate is rejected in the handshake
-  (`tls: certificate required`).
+  (the call returns a non-nil error that is not a timeout).
 
 The two clients are separate, so the second never reuses the first one's verified connection.
 

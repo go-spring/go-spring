@@ -4,13 +4,13 @@
   "properties": {
     "connect-timeout": {
       "default": "0",
-      "description": "ConnectTimeout bounds ESTABLISHING the connection within a round — the pool wait, the dial, and whatever the driver must finish before the connection is usable (TLS handshake, AUTH/SELECT session init) — independently of Timeout. \"Establishing\" is the user's mental model of \"getting a working connection\", so a driver applies this one budget to that whole sequence rather than to the TCP dial alone. It is the fast-fail knob for a blackholed peer (a refused connection answers immediately; only dropped packets eat the whole budget) and the transport counterpart mainstream drivers carry beside their call timeout (connectTimeout vs socketTimeout). It travels to the dial site on the round's context ([chain.RoundFrom]) and applies as min(connect-timeout, the site's own static cap, the remaining round budget) — it can only tighten, never widen. 0 means no bound of its own: the dial runs under the site's static cap and the round's remaining Timeout budget.",
+      "description": "ConnectTimeout bounds ESTABLISHING the connection within a round — the pool wait, the dial, and whatever the driver must finish before the connection is usable (TLS handshake, AUTH/SELECT session init) — independently of Timeout. \"Establishing\" is the user's mental model of \"getting a working connection\", so a driver applies this one budget to that whole sequence rather than to the TCP dial alone. It is the fast-fail knob for a blackholed peer (a refused connection answers immediately; only dropped packets eat the whole budget) and the transport counterpart mainstream drivers carry beside their call timeout (connectTimeout vs socketTimeout). It travels to the dial site on the round's context ([chain.RoundFrom]) and applies as min(connect-timeout, the site's own static cap, the remaining round budget) — it can only tighten, never widen. 0 means no bound of its own: the dial runs under the site's static cap and the round's remaining Timeout budget. Clients that never read the round at a dial site embed [TimeoutRetryBase] instead, so this key does not exist in their configuration.",
       "minimum": 0,
       "type": "string"
     },
     "discovery": {
       "default": "",
-      "description": "Discovery is the name of the discovery backend that resolves ServiceName (its bean name, \"\u003cbackend\u003e.\u003cname\u003e\", registered by a discovery starter). Empty means unset: no discovery backend is wired, and the entry must not route by service-name alone. There is no family-wide fallback; an entry that routes by service-name names its backend here.",
+      "description": "Discovery is the name of the discovery backend that resolves ServiceName (its bean name, the configured entry's \u003cname\u003e, registered by a discovery starter). Empty means unset: no discovery backend is wired, and the entry must not route by service-name alone. There is no family-wide fallback; an entry that routes by service-name names its backend here.",
       "type": "string"
     },
     "driver": {
@@ -96,6 +96,11 @@
       },
       "type": "object"
     },
+    "retry-writes": {
+      "default": false,
+      "description": "RetryWrites lifts the no-retry guard on auto-commit statements. Off by default: an auto-commit statement may write, and a governance retry re-runs it as a new query, so a write whose reply was lost could execute twice. Managed and explicit transactions are never retried regardless. Turn it on only for statements made idempotent by the caller, and own that guarantee.",
+      "type": "boolean"
+    },
     "scheme": {
       "default": "",
       "description": "Scheme narrows discovery to endpoints of one transport scheme (e.g. \"tls\", \"https\"). Empty (the default) returns every scheme; set it when a service exposes both plain and secure instances and this client should reach only one. Only consulted when ServiceName is set.",
@@ -103,7 +108,7 @@
     },
     "service-name": {
       "default": "",
-      "description": "ServiceName routes the entry through service discovery (and load balancing) instead of a fixed address. Empty means direct addressing; when set, the Discovery name must identify a registered backend bean or assembly fails. Mesh mode ignores it: the sidecar owns discovery+LB (see [go-spring.org/cloud/governance.Runtime.UsesDiscovery]).",
+      "description": "ServiceName routes the entry through service discovery (and load balancing) instead of a fixed address. Empty means direct addressing; when set, the Discovery name must identify a registered backend bean or assembly fails. Mesh mode ignores it: the sidecar owns discovery+LB (see [go-spring.org/cloud/governance/dataplane/outbound.Runtime.UsesDiscovery]).",
       "type": "string"
     },
     "timeout": {
@@ -127,7 +132,7 @@
         },
         "enabled": {
           "default": false,
-          "description": "Enabled turns TLS on. It defaults to false so a starter never negotiates TLS unless the operator asks for it.",
+          "description": "Enabled turns TLS on. It defaults to false so a starter never negotiates TLS unless the operator asks for it. A starter that selects TLS another way — e.g. from the broker URL or endpoint URI scheme — may ignore this key or use it only to decide whether the custom TLS fields below load.",
           "type": "boolean"
         },
         "insecure-skip-verify": {

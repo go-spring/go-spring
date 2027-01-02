@@ -22,7 +22,6 @@ package main
 import (
 	"context"
 	"errors"
-	"fmt"
 	"os"
 	"time"
 
@@ -30,6 +29,7 @@ import (
 	"go-spring.org/cloud/smoke"
 	"go-spring.org/spring/gs"
 	StarterMongoDB "go-spring.org/starter-mongodb"
+	"go-spring.org/stdlib/errutil"
 	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
@@ -38,7 +38,7 @@ type Service struct {
 }
 
 func main() {
-	gs.Provide(&Service{}).As[gs.Rooter]()
+	gs.Provide(&Service{})
 
 	smoke.Run(runTest)
 }
@@ -85,7 +85,7 @@ func runTest(ctx context.Context, ts *struct {
 	// ErrCallTimeout; restoring the rule lets calls through again.
 	if err := applyAndWait("conf/timeoutretry.properties", tinyTimeoutRule, func() error {
 		if err := slowCall(); !errors.Is(err, chain.ErrCallTimeout) && !errors.Is(err, context.DeadlineExceeded) {
-			return fmt.Errorf("want timeout, got %v", err)
+			return errutil.Explain(nil, "want timeout, got %v", err)
 		}
 		return nil
 	}); err != nil {
@@ -104,7 +104,7 @@ func runTest(ctx context.Context, ts *struct {
 	}
 	if err := applyAndWait("conf/timeoutretry.properties", tinyTimeoutRule, func() error {
 		if err := slowCall(); !errors.Is(err, chain.ErrCircuitOpen) {
-			return fmt.Errorf("want ErrCircuitOpen, got %v", err)
+			return errutil.Explain(nil, "want ErrCircuitOpen, got %v", err)
 		}
 		return nil
 	}); err != nil {
@@ -129,11 +129,11 @@ func runTest(ctx context.Context, ts *struct {
 			if errors.Is(err, chain.ErrRateLimited) {
 				rejected++
 			} else if err != nil {
-				return fmt.Errorf("unexpected error: %v", err)
+				return errutil.Explain(nil, "unexpected error: %v", err)
 			}
 		}
 		if rejected == 0 {
-			return fmt.Errorf("rate limit did not reject any call")
+			return errutil.Explain(nil, "rate limit did not reject any call")
 		}
 		return nil
 	}); err != nil {
@@ -160,7 +160,7 @@ func applyAndWait(path, body string, cond func() error) error {
 		}
 		time.Sleep(150 * time.Millisecond)
 	}
-	return fmt.Errorf("deadline exceeded: %v", last)
+	return errutil.Explain(nil, "deadline exceeded: %v", last)
 }
 
 func snapshotRules() map[string][]byte {

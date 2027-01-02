@@ -31,9 +31,8 @@ import (
 // built: the construction log. It never probes: the startup probe is owned by
 // the direction bean, which runs it after the driver has returned the complete
 // client.
-func Prepare(ctx context.Context, name string, c ConnConfig) error {
+func Prepare(ctx context.Context, name string, c ConnConfig) {
 	log.Debug(ctx, log.TagAppDef, "creating rocketmq connection", func() []log.Field {
 		return []log.Field{log.Strings("name_servers", c.NameServers), log.String("name", name)}
 	})
-	return nil
 }

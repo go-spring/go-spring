@@ -16,5 +16,7 @@ compose up -d
 smoke_wait_http http://127.0.0.1:2379/health 60
 
 smoke_run_go_example 60
+echo "== config conformance =="
+bash "$(git rev-parse --show-toplevel)/contrib/conformance/config/check.sh" etcd
 echo "== OK =="
 exit 0

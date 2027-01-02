@@ -26,6 +26,7 @@ import (
 	"go-spring.org/log"
 	StarterEtcd "go-spring.org/starter-etcd"
 	"go-spring.org/stdlib/errutil"
+	"go-spring.org/stdlib/goutil"
 	"go.etcd.io/etcd/client/v3/concurrency"
 )
 
@@ -146,7 +147,7 @@ func (l *etcdLocker) newMutex(key string, o lock.Options) (*concurrency.Session,
 		return nil, nil, errutil.Explain(nil,
 			"lock-etcd: disabling auto-renew is not supported; etcd's concurrency package owns the session keepalive")
 	}
-	sess, err := l.client.NewSession(int(ttlSeconds(o.TTL)))
+	sess, err := l.client.NewSession(ttlSeconds(o.TTL))
 	if err != nil {
 		return nil, nil, errutil.Explain(err, "lock-etcd: failed to create session")
 	}
@@ -156,11 +157,9 @@ func (l *etcdLocker) newMutex(key string, o lock.Options) (*concurrency.Session,
 
 // ttlSeconds converts a lease duration to the whole-second TTL the etcd
 // concurrency package requires, rounding sub-second values up and clamping to a
-// one-second floor.
+// one-second floor. The duration is positive: lock.Resolve has already replaced
+// a zero or negative one with the default.
 func ttlSeconds(d time.Duration) int {
-	if d <= 0 {
-		d = 30 * time.Second
-	}
 	s := int(d / time.Second)
 	if d%time.Second != 0 {
 		s++
@@ -197,7 +196,7 @@ func newEtcdLock(ctx context.Context, key, token string, sess *concurrency.Sessi
 	// voluntary Unlock) into the single channel returned by Lost(). It exits
 	// as soon as either signal fires, so no goroutine leaks past the lock's
 	// lifetime.
-	go func() {
+	goutil.Go(ctx, func(ctx context.Context) {
 		select {
 		case <-sess.Done():
 			// Unlock closes the session too, so a closed released channel means
@@ -207,12 +206,12 @@ func newEtcdLock(ctx context.Context, key, token string, sess *concurrency.Sessi
 			default:
 				log.Warn(ctx, log.TagAppDef,
 					"lock-etcd: lease lost before unlock",
-					log.String("key", h.key), log.String("token", h.token))
+					log.String("lock.key", h.key), log.String("token", h.token))
 			}
 		case <-h.released:
 		}
 		close(h.lost)
-	}()
+	}, goutil.InheritCancel)
 	return h
 }
 

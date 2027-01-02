@@ -43,22 +43,22 @@ type Config struct {
 	Shards int `value:"${shards:=1024}"`
 
 	// LifeWindow is how long an entry may live before it is considered stale.
-	LifeWindow time.Duration `value:"${life-window:=10m}"`
+	LifeWindow time.Duration `value:"${life-window:=10m}" expr:"int($) >= 0"`
 
 	// CleanWindow is the interval between background evictions of stale entries.
 	// 0 disables the background cleaner.
-	CleanWindow time.Duration `value:"${clean-window:=1m}"`
+	CleanWindow time.Duration `value:"${clean-window:=1m}" expr:"int($) >= 0"`
 
 	// MaxEntriesInWindow is the expected number of entries within LifeWindow,
 	// used only to pre-allocate memory at startup.
-	MaxEntriesInWindow int `value:"${max-entries-in-window:=600000}"`
+	MaxEntriesInWindow int `value:"${max-entries-in-window:=600000}" expr:"$ >= 0"`
 
 	// MaxEntrySize is the expected maximum size of a single entry in bytes,
 	// used only to pre-allocate memory at startup.
-	MaxEntrySize int `value:"${max-entry-size:=500}"`
+	MaxEntrySize int `value:"${max-entry-size:=500}" expr:"$ >= 0"`
 
 	// HardMaxCacheSize is the hard memory limit in MB, 0 means unlimited.
-	HardMaxCacheSize int `value:"${hard-max-cache-size:=0}"`
+	HardMaxCacheSize int `value:"${hard-max-cache-size:=0}" expr:"$ >= 0"`
 
 	// StatsEnabled records per-key hit/miss statistics. It is on by default,
 	// unlike bigcache's own DefaultConfig, because the bigcache.hits / misses /

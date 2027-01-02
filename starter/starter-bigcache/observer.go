@@ -44,7 +44,8 @@ type Stats struct {
 }
 
 // Observer receives bigcache's observability events. A nil Observer disables
-// observation; implementations must not block.
+// the Observer metrics (Operation events and stats gauge registration); spans
+// and access logs still run. Implementations must not block.
 type Observer interface {
 	// Operation records one cache operation. instance names the cache, operation
 	// is get|set|delete and status is ok|error.

@@ -8,8 +8,7 @@
     },
     "backend": {
       "const": "k8s",
-      "description": "Backend is the arbiter; only \"k8s\" binds this block.",
-      "minLength": 1,
+      "description": "Backend names this instance's implementation; only backend=k8s entries are claimed by this starter.",
       "type": "string"
     },
     "format": {
@@ -22,26 +21,32 @@
       "properties": {
         "admission": {
           "default": "",
+          "description": "admission rule document",
           "type": "string"
         },
         "circuitbreaker": {
           "default": "",
+          "description": "circuit-breaker rule document",
           "type": "string"
         },
         "fault": {
           "default": "",
+          "description": "fault-injection rule document",
           "type": "string"
         },
         "loadbalance": {
           "default": "",
+          "description": "Each field is \"\u003cconfigmap\u003e/\u003cdataKey\u003e\" for that root; empty derives \"\u003capp-name\u003e-governance/\u003croot\u003e.yaml\". loadbalance rule document",
           "type": "string"
         },
         "ratelimit": {
           "default": "",
+          "description": "rate-limit rule document",
           "type": "string"
         },
         "timeoutretry": {
           "default": "",
+          "description": "timeout/retry rule document",
           "type": "string"
         }
       },

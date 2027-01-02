@@ -34,8 +34,8 @@ import _ "go-spring.org/starter-config-etcd"
 spring.config.import=optional:etcd:127.0.0.1:2379/gs-config-demo?format=properties
 ```
 
-完整的共享 `Settings`（集群 `endpoints` 列表、`tls.*`、`dial-timeout`、
-`ping`/`ping-timeout` 等）从固定的 `spring.config.etcd.*` 属性平铺绑定；存在该块时
+完整的共享 `Settings`（集群 `endpoints` 列表、`tls.*`、`dial-timeout` 等）从固定的
+`spring.config.etcd.*` 属性平铺绑定；存在该块时
 import URL 只写 key：
 
 ```properties
@@ -88,9 +88,9 @@ etcd key 变更时，Provider 的 watcher 会触发一次应用属性刷新，�
 `(endpoint, username, password)` 元组缓存；由于每次刷新都会重跑 Provider，
 不缓存的话每轮都会泄漏一个 client 及其后台 goroutine。
 
-**先装 watcher 再读 key。** watch 在取值之前注册，因此 `optional:` 导入的 key
-即使尚不存在也能热加载：首次 PUT 会触发一次刷新取到新值。顺序颠倒会静默破坏
-这一场景。
+**先读 key 拿到版本号，再以它为种子装 watcher。** 读取拿到 revision，watch 从它
+续上，读与注册之间的变更不会漏掉；不论读的结果如何都注册，因此 `optional:` 导入的
+key 即使尚不存在也能热加载：首次 PUT 会触发一次刷新取到新值。
 
 **一个 import 一个 key，不做前缀 watch。** 一条 import 指向持有单个配置文档的
 单个 key；多 key 扇出交给应用自己组织。这让心智模型与 Consul、Nacos 配置

@@ -33,6 +33,7 @@ import (
 	_ "go-spring.org/starter-actuator"
 	StarterIoTDB "go-spring.org/starter-iotdb"
 	_ "go-spring.org/starter-otel"
+	"go-spring.org/stdlib/errutil"
 )
 
 const (
@@ -46,7 +47,7 @@ type Service struct {
 }
 
 func main() {
-	gs.Provide(&Service{}).As[gs.Rooter]()
+	gs.Provide(&Service{})
 
 	smoke.Run(runTest)
 }
@@ -81,7 +82,7 @@ func runTest(ctx context.Context, ts *struct {
 			return err
 		}
 		if !ok {
-			return fmt.Errorf("query returned no rows")
+			return errutil.Explain(nil, "query returned no rows")
 		}
 		name := column
 		for _, n := range rows.GetColumnNames() {

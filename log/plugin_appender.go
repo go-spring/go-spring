@@ -18,6 +18,7 @@ package log
 
 import (
 	"bytes"
+	"context"
 	"io"
 	"os"
 	"path/filepath"
@@ -28,6 +29,7 @@ import (
 	"unicode"
 
 	"go-spring.org/stdlib/errutil"
+	"go-spring.org/stdlib/goutil"
 )
 
 var (
@@ -307,12 +309,12 @@ func (w *RollingFileWriter) Rotate() (*File, error) {
 
 	if w.currFile != nil {
 		oldFile := w.currFile
-		go func() {
+		goutil.Go(RootFields(), func(ctx context.Context) {
 			// Delay closing old file. Some logs may be lost.
 			time.Sleep(5 * time.Minute)
 			CloseFile(oldFile)
 			w.clearExpiredFiles()
-		}()
+		}, goutil.InheritCancel)
 	}
 
 	w.currFile = file

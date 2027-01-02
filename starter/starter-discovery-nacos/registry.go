@@ -27,9 +27,12 @@ import (
 )
 
 // nacosRegistry publishes instances to a Nacos naming service. Instances are
-// registered as ephemeral, so the Nacos SDK keeps them alive with its own
-// background heartbeat and Nacos drops them automatically if the process dies
-// without Deregister — no heartbeat goroutine is needed here.
+// registered as ephemeral: on the gRPC path the SDK holds a connection to the
+// server instead of sending heartbeats, and Nacos drops the instance when that
+// connection goes away. If the connection recovers the SDK re-registers the
+// instance on its own, without calling back into this starter, so the
+// self-healing path is invisible to the registration funnel and no heartbeat
+// goroutine is needed here.
 type nacosRegistry struct {
 	client  namingClient
 	group   string
@@ -41,27 +44,16 @@ type nacosRegistry struct {
 }
 
 // newNacosRegistry returns a registry writing through client (the shared
-// center client; the server was already probed when client was built) with
-// c's group/cluster. It does NOT close client — the backend's bean destructor
+// center client; any startup probe is the caller's opt-in ping, not part of
+// StarterNacos.NewConfigClient) with c's group/cluster. It does NOT close client — the backend's bean destructor
 // does.
 func newNacosRegistry(c NacosConfig, client namingClient, obs registration.Observer) *nacosRegistry {
 	return &nacosRegistry{client: client, group: c.Group, cluster: c.Cluster, obs: obs}
 }
 
-// normalizeWeight clamps a misconfigured negative weight to 1 at write time.
-// 0 passes through as the drain signal; an unset weight is expressed by the
-// ${spring.registration.weight} default, not by this clamp. Register and
-// UpdateWeight share it so both write paths agree on the contract.
-func normalizeWeight(w int) int {
-	if w < 0 {
-		return 1
-	}
-	return w
-}
-
-// Register publishes reg as an ephemeral Nacos instance. The SDK then keeps it
-// alive with its own heartbeat until Deregister. Registering the same ip:port
-// again refreshes the entry.
+// Register publishes reg as an ephemeral Nacos instance. The SDK keeps it
+// registered over its gRPC connection until Deregister. Registering the same
+// ip:port again refreshes the entry.
 func (r *nacosRegistry) Register(ctx context.Context, reg discovery.Instance) error {
 	host, port, err := netutil.SplitHostPort(reg.Addr)
 	if err != nil {
@@ -69,7 +61,7 @@ func (r *nacosRegistry) Register(ctx context.Context, reg discovery.Instance) er
 	}
 	// Nacos treats weight 0 as "receive no traffic", so an explicit 0 is the
 	// drain signal and passes through untouched.
-	weight := float64(normalizeWeight(reg.Weight))
+	weight := float64(reg.Weight)
 	return registration.RegisterAttempt(ctx, r.obs, reg.ServiceName, registration.ReasonInitial, func(actx context.Context) error {
 		ok, err := r.client.RegisterInstance(actx, vo.RegisterInstanceParam{
 			Ip:          host,
@@ -126,10 +118,11 @@ func (r *nacosRegistry) Deregister(ctx context.Context, reg discovery.Instance) 
 }
 
 // UpdateWeight re-publishes reg with a new weight via the naming service's
-// UpdateInstance. Because the instance stays ephemeral, its heartbeat keeps
-// running and discovery subscribers (the Nacos push channel) receive the new
-// weight without any re-registration. Mirrors the etcd backend's
-// UpdateWeight so both starters offer the same optional hot-reload API.
+// UpdateInstance. Because the instance stays ephemeral, the SDK's gRPC
+// connection keeps it registered and discovery subscribers (the Nacos push
+// channel) receive the new weight without any re-registration. Mirrors the etcd
+// backend's UpdateWeight so both starters offer the same optional hot-reload
+// API.
 func (r *nacosRegistry) UpdateWeight(ctx context.Context, reg discovery.Instance, weight int) error {
 	host, port, err := netutil.SplitHostPort(reg.Addr)
 	if err != nil {
@@ -137,7 +130,7 @@ func (r *nacosRegistry) UpdateWeight(ctx context.Context, reg discovery.Instance
 	}
 	// Weight 0 is the drain signal and passes through — Nacos natively treats
 	// 0 as "receive no traffic".
-	w := float64(normalizeWeight(weight))
+	w := float64(weight)
 	return registration.WeightChange(ctx, r.obs, reg.ServiceName, func(actx context.Context) error {
 		ok, err := r.client.UpdateInstance(actx, vo.UpdateInstanceParam{
 			Ip:          host,

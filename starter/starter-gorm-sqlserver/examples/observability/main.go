@@ -48,7 +48,7 @@ type greeting struct {
 func (greeting) TableName() string { return "obs_greeting" }
 
 func main() {
-	gs.Provide(&Service{}).As[gs.Rooter]()
+	gs.Provide(&Service{})
 
 	smoke.Run(runTest)
 }

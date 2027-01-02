@@ -77,8 +77,6 @@ func TestParseSourceSettings(t *testing.T) {
 		"spring.config.etcd.tls.ca-file":              "/certs/ca.crt",
 		"spring.config.etcd.tls.server-name":          "etcd.internal",
 		"spring.config.etcd.tls.insecure-skip-verify": "true",
-		"spring.config.etcd.ping":                     "true",
-		"spring.config.etcd.ping-timeout":             "700ms",
 	})
 	cs, err := parseSource("config/app.yaml?username=u-override&dialTimeout=2s&format=yaml&retryMs=10", props)
 	assert.That(t, err).Nil()
@@ -92,8 +90,6 @@ func TestParseSourceSettings(t *testing.T) {
 	assert.That(t, cs.TLS.CAFile).Equal("/certs/ca.crt")
 	assert.That(t, cs.TLS.ServerName).Equal("etcd.internal")
 	assert.That(t, cs.TLS.InsecureSkipVerify).True()
-	assert.That(t, cs.Ping).True()
-	assert.That(t, cs.PingTimeout).Equal(700 * time.Millisecond)
 	assert.That(t, cs.key).Equal("config/app.yaml")
 	assert.That(t, cs.format).Equal("yaml")
 	assert.That(t, cs.retryMs).Equal(10)
@@ -193,13 +189,29 @@ func TestLoadGetFailure(t *testing.T) {
 	defer c.Close()
 
 	// Nothing listens on 127.0.0.1:1: the client is built lazily, but the Get
-	// fails. Required -> error; optional -> skipped without error.
+	// fails. Required and optional both error: a fetch failure is never
+	// treated as an absent key.
 	_, err := c.Load(context.Background(), false, "127.0.0.1:1/k?dialTimeout=100ms", nil)
 	assert.That(t, err).NotNil()
 
-	m, err := c.Load(context.Background(), true, "127.0.0.1:1/k2?dialTimeout=100ms", nil)
+	_, err = c.Load(context.Background(), true, "127.0.0.1:1/k2?dialTimeout=100ms", nil)
+	assert.That(t, err).NotNil()
+}
+
+func TestLoadEmptyValueTreatedAsEmpty(t *testing.T) {
+	// A key that exists with an empty value follows the same rule as a
+	// missing key: optional skips it, required fails.
+	fake := newFakeEtcd().get(kvResponse(3, ""), nil)
+	c, err := newCtrlWithFake("127.0.0.1:2379/app.properties", fake)
+	assert.That(t, err).Nil()
+	defer c.Close()
+
+	m, err := c.Load(context.Background(), true, "127.0.0.1:2379/app.properties", nil)
 	assert.That(t, err).Nil()
 	assert.That(t, m).Nil()
+
+	_, err = c.Load(context.Background(), false, "127.0.0.1:2379/app.properties", nil)
+	assert.That(t, err).NotNil()
 }
 
 func TestRegisterWatcherDedup(t *testing.T) {
@@ -335,21 +347,21 @@ func TestLoadPropertiesFromClient(t *testing.T) {
 	assert.That(t, m["num"]).Equal("42")
 }
 
-func TestLoadOptionalSkipsOnGetFailureAndEmptyKey(t *testing.T) {
-	// optional:true turns a fetch failure and an empty key into a skip.
+func TestLoadOptionalSkipsOnEmptyKeyButNotGetFailure(t *testing.T) {
+	// optional:true does not turn a fetch failure into a skip.
 	fail := newFakeEtcd().get(nil, errutil.Explain(nil, "down"))
 	c, err := newCtrlWithFake("127.0.0.1:2379/app.properties", fail)
 	assert.That(t, err).Nil()
 	defer c.Close()
-	m, err := c.Load(context.Background(), true, "127.0.0.1:2379/app.properties", nil)
-	assert.That(t, err).Nil()
-	assert.That(t, len(m)).Equal(0)
+	_, err = c.Load(context.Background(), true, "127.0.0.1:2379/app.properties", nil)
+	assert.That(t, err).NotNil()
 
+	// An empty key is skipped.
 	empty := newFakeEtcd().get(&clientv3.GetResponse{Header: &pb.ResponseHeader{Revision: 3}}, nil)
 	c2, err := newCtrlWithFake("127.0.0.1:2379/app.properties", empty)
 	assert.That(t, err).Nil()
 	defer c2.Close()
-	m, err = c2.Load(context.Background(), true, "127.0.0.1:2379/app.properties", nil)
+	m, err := c2.Load(context.Background(), true, "127.0.0.1:2379/app.properties", nil)
 	assert.That(t, err).Nil()
 	assert.That(t, len(m)).Equal(0)
 }

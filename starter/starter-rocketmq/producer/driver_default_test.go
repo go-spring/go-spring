@@ -1,9 +1,11 @@
 package StarterRocketMQProducer
 
 import (
+	"reflect"
 	"testing"
 
 	"go-spring.org/spring/conf"
+	"go-spring.org/starter-rocketmq/common"
 	"go-spring.org/stdlib/flatten"
 	"go-spring.org/stdlib/testing/assert"
 )
@@ -32,4 +34,19 @@ func TestDefaultDriver(t *testing.T) {
 	assert.That(t, len(m)).Equal(2)
 
 	assert.That(t, bind(map[string]string{"spring.rocketmq.producer.default-driver": "corp"})).Equal(map[string]PublisherConfig{})
+}
+
+// TestProducerOptionsPinSDKRetry pins the SDK retry default: WithRetry must be
+// set to 0, otherwise the SDK's own default (3) re-sends every failed publish
+// behind the governance layer's back. The option target is unexported in the
+// SDK, so the applied options are inspected reflectively.
+func TestProducerOptionsPinSDKRetry(t *testing.T) {
+	opts := DefaultDriver{}.ProducerOptions(common.ConnConfig{NameServers: []string{"127.0.0.1:9876"}})
+	target := reflect.New(reflect.TypeOf(opts[0]).In(0).Elem())
+	for _, opt := range opts {
+		reflect.ValueOf(opt).Call([]reflect.Value{target})
+	}
+	if got := target.Elem().FieldByName("RetryTimes").Int(); got != 0 {
+		t.Fatalf("SDK RetryTimes = %d, want 0 (retries belong to governance)", got)
+	}
 }

@@ -22,12 +22,14 @@ package StarterMQTTProducer
 
 import (
 	"context"
+	"sync"
 	"time"
 
 	"github.com/eclipse/paho.golang/autopaho"
 	"github.com/eclipse/paho.golang/paho"
 	"go-spring.org/cloud/governance/dataplane/outbound"
 	"go-spring.org/cloud/governance/dataplane/outbound/chain"
+	"go-spring.org/cloud/governance/dataplane/outbound/resilience"
 	"go-spring.org/cloud/messaging"
 	"go-spring.org/cloud/traffic"
 	"go-spring.org/log"
@@ -49,6 +51,9 @@ type Publisher struct {
 	// only.
 	chain   InnerPublisher
 	publish messaging.PublishFunc
+
+	closeOnce sync.Once
+	closeErr  error
 }
 
 // SetPublishWrapper installs wrap over the publisher's chain from now on. wrap
@@ -78,7 +83,7 @@ func NewPublisher(ctx context.Context, name string, c PublisherConfig, d Driver,
 		cm:   conn,
 		prop: runtime.Traffic,
 		chain: newGovernedPublisher(newRawPublisher(conn),
-			runtime.ExecutorFor(common.System, serviceLabel, nil, c.Governance), serviceLabel, runtime.Traffic),
+			runtime.ExecutorFor(common.System, serviceLabel, nil, resilience.TimeoutRetry{Retry: c.Governance.Retry, Timeout: c.Governance.Timeout}), serviceLabel, runtime.Traffic, c.RetryWrites),
 	}
 	p.publish = messaging.PublishChain(p.publishMessage,
 		messaging.EnsureID, messaging.LoadTest(p.prop))
@@ -129,9 +134,6 @@ func (r *rawPublisher) Publish(ctx context.Context, topic string, msg *messaging
 		pub.Properties = &paho.PublishProperties{}
 	}
 	otel.GetTextMapPropagator().Inject(ctx, common.NewUserCarrier(pub.Properties))
-	if r.cm == nil {
-		return common.ErrNotConnected
-	}
 	_, err := r.cm.Publish(ctx, pub)
 	return err
 }
@@ -142,14 +144,15 @@ func (r *rawPublisher) Publish(ctx context.Context, topic string, msg *messaging
 // injected fault) the returned error is a resilience sentinel and the terminal
 // is never reached.
 type governedPublisher struct {
-	next    InnerPublisher
-	exec    chain.Executor
-	service string
-	prop    traffic.Propagator
+	next        InnerPublisher
+	exec        chain.Executor
+	service     string
+	prop        traffic.Propagator
+	retryWrites bool
 }
 
-func newGovernedPublisher(next InnerPublisher, exec chain.Executor, service string, prop traffic.Propagator) *governedPublisher {
-	return &governedPublisher{next: next, exec: exec, service: service, prop: prop}
+func newGovernedPublisher(next InnerPublisher, exec chain.Executor, service string, prop traffic.Propagator, retryWrites bool) *governedPublisher {
+	return &governedPublisher{next: next, exec: exec, service: service, prop: prop, retryWrites: retryWrites}
 }
 
 func (g *governedPublisher) Publish(ctx context.Context, topic string, msg *messaging.Message) error {
@@ -158,6 +161,8 @@ func (g *governedPublisher) Publish(ctx context.Context, topic string, msg *mess
 	op.Observe.Log.Tag = common.AccessTag
 	// Service is the identity a governance rule matches on.
 	op.Service = g.service
+	// A publish is not idempotent: a governance retry sends a second message.
+	op.NoRetry = !g.retryWrites
 	_, err := chain.Run(ctx, g.exec, op, func(attemptCtx context.Context, _ chain.Peer) (struct{}, error) {
 		return struct{}{}, g.next.Publish(attemptCtx, topic, msg)
 	})
@@ -174,13 +179,13 @@ func (g *governedPublisher) Release() error {
 // Close releases the chain (its executor) and disconnects the connection. It
 // is the bean destroy method.
 func (p *Publisher) Close() error {
-	_ = p.chain.Release()
-	if p.cm == nil {
-		return nil
-	}
-	ctx, cancel := context.WithTimeout(log.RootFields(), time.Second)
-	defer cancel()
-	return p.cm.Disconnect(ctx)
+	p.closeOnce.Do(func() {
+		_ = p.chain.Release()
+		ctx, cancel := context.WithTimeout(log.RootFields(), time.Second)
+		defer cancel()
+		p.closeErr = p.cm.Disconnect(ctx)
+	})
+	return p.closeErr
 }
 
 // toPublish encodes an envelope into a paho Publish: the envelope headers and

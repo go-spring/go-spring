@@ -161,8 +161,9 @@ gs.Run()
   无 reaper、无 TTL 心跳 goroutine、除 `session-timeout` 外无需任何配置。正确性从不依赖
   Deregister 执行。
 - zk 库在瞬时网络断连时会自动重连并重建会话；若在一个 session timeout 内无法恢复，会话过期，
-  **节点无声消失**——见 §4 演练与排障表"运行中实例消失"一行。本 starter 不会在会话丢失后
-  重注册（未接线任何重连回调）。
+  临时节点被 zk 删除；会话恢复后 `monitorSession`/`healAll` 会重建全部已注册节点（失败按
+  `retryInterval` 重试直到成功或 Close，上报 `reason=self_heal`）——见 §4 演练与排障表
+  "运行中实例消失"一行。
 - 重启替换：上一会话的临时节点可能短暂残留；Register 容忍 `ErrNodeExists`，先删后建，
   重启即刷新条目而非报错（`registry.go`）。
 
@@ -208,7 +209,7 @@ unregistered instance`），负权重映射为 1 但 0 原样放行，然后用 
 | `spring.discovery.<n>.base-path` | string | `/services` | 持久父 znode；尾部 `/` 会被裁剪；服务目录按需创建 | 消费方必须列同一 path；不一致对提供方不可见 |
 | `spring.discovery.<n>.ping` | bool | `false` | 构造期对集群探活一次(一次 `Exists("/")` 调用,阻塞到会话连上),不可达即启动失败。默认关,故尚未就绪的集群不会阻塞启动,连通性问题在首次使用时暴露。 | — |
 | `spring.discovery.<n>.health` | bool | `true` | 贡献名为 `discovery-zookeeper:<name>` 的 `health.Indicator` bean,探针做一次 `Exists("/")`(与启动探活同一检查)。仅当有采集方(如 starter-actuator)注入时才实例化。 | `false` → 集群健康对 readiness 探针不可见 |
-| `spring.discovery.<n>.username` | string | `` | digest 认证，经 `AddAuth("digest", user:pass)` 生效；与 `password` 成对设置 | ⚠ 只设其一 → 认证报错 / ACL 拒绝写入 |
+| `spring.discovery.<n>.username` | string | `` | digest 认证，经 `AddAuth("digest", user:pass)` 生效；与 `password` 成对设置 | ⚠ 只设其一 → 绑定期报错（`username and password must be set together`） |
 | `spring.discovery.<n>.password` | string | `` | digest 密码（同上） | 同上 |
 | `spring.discovery.<n>.tls.enabled` | bool | `false` | 为会话连接打开 TLS。块构建出的客户端 `*tls.Config` 经 `WithDialer` 交给 `zk.Connect`（`starter.go` 的 `tlsDialer`），库的每次（重）连接——含会话迁移到别的 server——都在库自己的连接超时内以 TLS 拨号。关闭时库的明文 TCP dialer 原样不动。 | 打开但文件读不到 → 构造报错 `discovery-zookeeper: build tls ...`，条目的 bean 不会创建。TLS 客户端连明文 ensemble → 会话永远连不上（`ping=true` 时启动期暴露）。 |
 | `spring.discovery.<n>.tls.cert-file` / `spring.discovery.<n>.tls.key-file` | string | `` | ensemble 要求客户端证书时出示的客户端密钥对（PEM）；要么都设，要么都不设。 | 只设一个 → 构造期报 `tls: cert-file is set but key-file is empty`（或反过来）。 |
@@ -268,7 +269,7 @@ zk 侧检查均可用容器内 `zkCli.sh`（见 §1）或任意 zk 客户端完�
 | 启动失败 `startup probe failed`（仅 `ping=true` 时） | 集群不可达 / servers 配错 | 启动 ZooKeeper、修该条目的 `servers`；探活最多阻塞一个 `session-timeout` |
 | 启动报 `service-name and addr are required` | 注册时任一实例 key 未设 | 都设上——注意这在 Run 期才报，其他 server 已起来 |
 | 启动中止 "…… but no discovery center is configured" | 设了 `service-name` 却没有任何连接条目 | 至少加一个 `backend=zookeeper` 的 `spring.discovery.<name>` 条目 |
-| 运行中实例消失 | 会话过期（长 GC 停顿、网络分区、session-timeout 过低）；zk 删掉了临时节点，且 starter 不会重注册 | 调大 `session-timeout`；重启进程；关注 zk 客户端日志里的重连空档 |
+| 运行中实例消失 | 会话过期（长 GC 停顿、网络分区、session-timeout 过低）；zk 删掉了临时节点；会话恢复后 starter 会自动重建（`healAll`/`self_heal`），恢复前这段窗口实例不在发现侧 | 调大 `session-timeout`；若会话长时间不恢复，查集群健康与 zk 客户端日志 |
 | `kill -9` 后节点残留很久 | 会话尚未过期——摘除最多要一个 `session-timeout` | 等待，或调低 `session-timeout`；不要加 reaper，机制本身就是 ephemeral-by-design |
 | `UpdateWeight(0)` 后消费方仍来流量 | snapshot 未刷新（watch 未触发），或后端把省略的 weight 字段默认成 1 | 重读节点；确保后端把缺省 `weight` 解码为 0 而非 1 |
 | 两个进程只剩一个节点 | 派生 id 冲突（同名同 addr）——后注册者删掉并顶掉前者 | 每实例设不同 `spring.registration.id` |
@@ -292,8 +293,8 @@ zk 侧检查均可用容器内 `zkCli.sh`（见 §1）或任意 zk 客户端完�
 1. ~~`spring.discovery.*` 实例 key 绑定在本 starter 内~~ 2026-09 已解决：`${spring.registration}`
    身份块现在位于共享的 cloud/governance/controlplane/registration 核心（`RegistrationConfig`），每个后端 starter 恰好
    绑定一次。
-2. 会话丢失后无重注册：zk 库会透明重连，但会话一旦过期临时节点已删，运行中的进程毫无感知——
-   实例无声从发现侧消失，直到重启。候选修法是 SessionW/State 驱动的重注册循环。
+2. ~~会话丢失后无重注册~~ 已解决：`monitorSession` 观测会话状态，恢复后 `healAll` 重建全部已注册
+   节点（失败按 `retryInterval` 重试，上报 `reason=self_heal`）。
 3. ~~不带消费侧~~ 已解决：`discovery.go` 自带发现后端——自 2026-09 多注册中心命名块
    改造起，它就是该条目的 bean（`<name>`），同时实现 `registration.Registry` 与
    `discovery.Discovery`；注册收进共享的 cloud/governance/controlplane/registration 核心。

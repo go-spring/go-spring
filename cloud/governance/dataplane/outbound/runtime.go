@@ -209,17 +209,43 @@ func (r *Runtime) DiscoveryResolver(ctx context.Context, system, backendLabel, s
 // pushed document names no rule for the label (a pushed rule always wins).
 // The zero value declares no baseline. See [resilience.Manager.Wrap].
 //
+// opts adjusts the observe layer this method adds on top. The default is the
+// full layer: its own span, the metrics and the access log. [WithTransportSpan]
+// composes only the metrics and access log, for a client whose transport
+// already opens the call span (otelhttp), so the call keeps one span.
+//
 // The breaker sits ABOVE the picker on purpose: it answers whether the unit is
 // still worth attempting, and it samples the logical call (all retries), not an
 // endpoint's attempt. Instance-level trouble is the addressing layer's to act
 // on — a retry excludes the failed address and re-picks, and outlier suspension
 // takes a bad endpoint out of rotation — so one bad endpoint does not become
 // the unit's failure rate. When that rate does rise, the unit really is failing.
-func (r *Runtime) ExecutorFor(system, label string, picker loadbalance.Picker, def resilience.TimeoutRetry) chain.Executor {
+func (r *Runtime) ExecutorFor(system, label string, picker loadbalance.Picker, def resilience.TimeoutRetry, opts ...ExecutorOption) chain.Executor {
+	var o executorOptions
+	for _, opt := range opts {
+		opt(&o)
+	}
 	var exec chain.Executor = r.ClientFault.WrapClientExecutor(nil)
 	if picker != nil {
 		exec = loadbalance.Wrap(picker, exec)
 	}
 	exec = r.Resilience.Wrap(label, exec, def)
+	if o.transportSpan {
+		return observe.WrapClientSignals(exec, system, label, r.ClientMetrics)
+	}
 	return observe.WrapClientExecutor(exec, system, label, r.ClientMetrics)
+}
+
+// ExecutorOption customizes the composition [Runtime.ExecutorFor] performs.
+type ExecutorOption func(*executorOptions)
+
+type executorOptions struct {
+	transportSpan bool
+}
+
+// WithTransportSpan tells [Runtime.ExecutorFor] that the client's transport
+// already opens the per-call span (an otelhttp RoundTripper), so the observe
+// layer emits the metrics and access log without opening a second span.
+func WithTransportSpan() ExecutorOption {
+	return func(o *executorOptions) { o.transportSpan = true }
 }

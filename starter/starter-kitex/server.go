@@ -25,6 +25,7 @@ import (
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	"go-spring.org/stdlib/errutil"
+	"go-spring.org/stdlib/goutil"
 )
 
 // serverTag tags this starter's server logs.
@@ -109,7 +110,7 @@ func (s *ServerStarter) Run(ctx context.Context, sig gs.ReadySignal) error {
 	log.Info(ctx, serverTag, "kitex server starting",
 		log.String("name", s.name), log.String("addr", s.instance.Addr))
 	errCh := make(chan error, 1)
-	go func() { errCh <- s.instance.Server.Run() }()
+	goutil.Go(ctx, func(ctx context.Context) { errCh <- s.instance.Server.Run() }, goutil.InheritCancel)
 	select {
 	case err := <-errCh:
 		if err != nil {

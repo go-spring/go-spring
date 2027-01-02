@@ -140,18 +140,18 @@ consulted.
 
 Observability is built into the transport `NewTransport` assembles: the base
 transport is [`otelhttp`](https://pkg.go.dev/go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp)-wrapped,
-and an active resilience executor is wrapped with fault + observe (outcome-classified
-metrics). Every outbound request
-emits a client span and injects a W3C `traceparent` header through the
+and the call's executor runs through the shared observe layer (metrics and access log; the call
+span stays otelhttp's own) with fault and resilience inside it. Every outbound request
+emits one client span and injects a W3C `traceparent` header through the
 OpenTelemetry globals that [`starter-otel`](../../starter-otel)
 installs. Without `starter-otel` the globals are no-ops. This is the same
 zero-config opt-in the other client starters use.
 
-## Switching Resilience Backends
+## Choosing a Rate-Limit Algorithm
 
-`resilience.driver=default` uses the bundled, zero-dependency implementation.
-Switching to Sentinel is `driver=sentinel` plus a blank import of
-[`starter-governance-sentinel`](../../starter-governance-sentinel), with no code change.
+The rate-limit algorithm is selected per rule by its `limiter` name, for example
+`limiter: sentinel:flow` with a blank import of
+[`starter-governance-sentinel`](../../starter-governance-sentinel). There is no global driver key, and no code change.
 
 ## Imperative Calls
 

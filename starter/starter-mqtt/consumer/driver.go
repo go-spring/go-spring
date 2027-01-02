@@ -82,14 +82,14 @@ func (d DefaultDriver) CreateConsumer(ctx context.Context, name string, config c
 		}
 		observe = obs
 	}
-	cc := &ConsumerConn{}
+	cc := newConsumerConn(ctx)
 	cm, err := common.Dial(ctx, name, config, observe,
 		[]func(paho.PublishReceived) (bool, error){cc.onDelivery},
 		func(*autopaho.ConnectionManager) {
-			// The restore must outlive the constructor context: reconnects
-			// happen long after startup. The manager itself never changes, so
-			// only the subscriptions need restoring.
-			cc.reconnected(context.WithoutCancel(ctx))
+			// The manager itself never changes after this dial, so only the
+			// subscriptions need restoring; the restore runs off autopaho's
+			// connection loop (see [ConsumerConn.reconnected]).
+			cc.reconnected()
 		})
 	if err != nil {
 		return nil, err

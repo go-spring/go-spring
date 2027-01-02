@@ -17,6 +17,7 @@
 package main
 
 import (
+	"context"
 	"examples/ginsvr"
 	"examples/proto"
 	"examples/server"
@@ -29,6 +30,7 @@ import (
 	"time"
 
 	"go-spring.org/log"
+	"go-spring.org/stdlib/goutil"
 	"go-spring.org/stdlib/httpsvr"
 )
 
@@ -63,9 +65,9 @@ func runManager() {
 	for _, r := range proto.Routers(&server.ManagerServer{}, ginsvr.NewGinRequestContext) {
 		svr.HandleFunc(r)
 	}
-	go func() {
+	goutil.Go(log.RootFields(), func(ctx context.Context) {
 		fmt.Println(svr.ListenAndServe())
-	}()
+	}, goutil.InheritCancel)
 	time.Sleep(time.Millisecond * 300)
 
 	resp, err := http.Get("http://localhost:9191/managers/123")
@@ -86,9 +88,9 @@ func runStream() {
 	for _, r := range proto.Routers(&server.ManagerServer{}, httpsvr.NewSimpleContext) {
 		svr.Route(r)
 	}
-	go func() {
+	goutil.Go(log.RootFields(), func(ctx context.Context) {
 		fmt.Println(svr.ListenAndServe())
-	}()
+	}, goutil.InheritCancel)
 	time.Sleep(time.Millisecond * 300)
 
 	resp, err := http.PostForm("http://localhost:9191/assistant/stream", nil)

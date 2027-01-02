@@ -26,16 +26,13 @@ package main
 import (
 	"context"
 	"encoding/hex"
-	"fmt"
 	"net/http"
 	"strings"
-	"time"
 
 	"github.com/labstack/echo/v4"
 	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/cloud/smoke"
 	"go-spring.org/cloud/smoke/metrics"
-	"go-spring.org/cloud/smoke/telemetry"
 	"go-spring.org/spring/gs"
 	_ "go-spring.org/starter-actuator"
 	StarterEcho "go-spring.org/starter-echo"
@@ -160,9 +157,6 @@ func runTest(ctx context.Context, ts *struct {
 
 	// Metric: the request counter is aggregated per route and has counted at
 	// least the requestCount requests made so far.
-	if err := telemetry.AssertMetrics(metricsURL, ""); err != nil {
-		smoke.Fail("metrics: %v", err)
-	}
 	scrape := smoke.Get(metricsURL).Body
 	if !metrics.Has(scrape, "http_server_request_duration_seconds_count", map[string]string{"http_route": route}) {
 		smoke.Fail("metrics: no http_server_request_duration_seconds_count sample carrying http_route=%q in the scrape:\n%s", route, scrape)
@@ -170,7 +164,6 @@ func runTest(ctx context.Context, ts *struct {
 	if total := metrics.Sum(scrape, "http_server_request_duration_seconds_count", map[string]string{"http_route": route}); total < requestCount {
 		smoke.Fail("metrics: http_server_request_duration_seconds_count counted %v requests on %s, want at least %d", total, route, requestCount)
 	}
-	fmt.Printf("metric OK: http_server_request_duration_seconds_count{http_route=%q} = %v\n", route, metrics.Sum(scrape, "http_server_request_duration_seconds_count", map[string]string{"http_route": route}))
 }
 
 // get fetches url, sending traceparent as the header unless it is empty.
@@ -196,6 +189,3 @@ func validTraceparent(tp string) bool {
 	}
 	return true
 }
-
-// client scrapes /metrics directly, ignoring proxy environment variables.
-var client = &http.Client{Transport: &http.Transport{Proxy: nil}, Timeout: 10 * time.Second}

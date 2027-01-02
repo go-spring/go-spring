@@ -26,9 +26,11 @@ import (
 
 	"go-spring.org/cloud/discovery"
 	"go-spring.org/cloud/smoke"
+	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	_ "go-spring.org/starter-http/client"
 	"go-spring.org/starter-http/client/examples/basic/proto"
+	"go-spring.org/stdlib/goutil"
 )
 
 const (
@@ -45,8 +47,8 @@ func main() {
 		), nil
 	}).Name("static")
 
-	go startBackend(addrBackendA, "backend-A")
-	go startBackend(addrBackendB, "backend-B")
+	goutil.Go(log.RootFields(), func(ctx context.Context) { startBackend(addrBackendA, "backend-A") }, goutil.InheritCancel)
+	goutil.Go(log.RootFields(), func(ctx context.Context) { startBackend(addrBackendB, "backend-B") }, goutil.InheritCancel)
 
 	smoke.Run(runTest)
 }

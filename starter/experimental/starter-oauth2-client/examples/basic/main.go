@@ -35,8 +35,10 @@ import (
 	"sync"
 
 	"go-spring.org/cloud/smoke"
+	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	StarterOAuth2Client "go-spring.org/starter-oauth2-client"
+	"go-spring.org/stdlib/goutil"
 	"golang.org/x/oauth2"
 )
 
@@ -118,7 +120,7 @@ func startAuthServer() error {
 	if err != nil {
 		return err
 	}
-	go func() { _ = http.Serve(ln, mux) }()
+	goutil.Go(log.RootFields(), func(ctx context.Context) { _ = http.Serve(ln, mux) }, goutil.InheritCancel)
 	return nil
 }
 
@@ -138,7 +140,7 @@ func startResourceServer() error {
 	if err != nil {
 		return err
 	}
-	go func() { _ = http.Serve(ln, mux) }()
+	goutil.Go(log.RootFields(), func(ctx context.Context) { _ = http.Serve(ln, mux) }, goutil.InheritCancel)
 	return nil
 }
 

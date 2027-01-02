@@ -240,6 +240,35 @@ func TestApp(t *testing.T) {
 		assert.String(t, logBuf.String()).Contains("msg=panic||panic=server panic")
 	})
 
+	t.Run("server return nil without calling TriggerAndWait", func(t *testing.T) {
+		Reset()
+		t.Cleanup(Reset)
+
+		app := NewApp()
+		app.c.Provide(&funcServer{
+			run: func(ctx context.Context, sig ReadySignal) error {
+				return nil
+			},
+		}).As[Server]().Name("early")
+
+		// Start runs in its own goroutine because the bug it guards against
+		// is a Start that never returns.
+		started := make(chan error, 1)
+		go func() { started <- app.Start() }()
+		select {
+		case err := <-started:
+			assert.Error(t, err).String("server intercepted")
+			// Intercept releases Start before the server's goroutine logs the
+			// cause and records it, so wait for that goroutine to finish.
+			app.wg.Wait()
+			assert.Error(t, app.Err()).Matches("server \\*gs_app\\.funcServer returned without calling sig\\.TriggerAndWait\\(\\)")
+			assert.String(t, logBuf.String()).Contains("returned without calling sig.TriggerAndWait()||msg=server serve error")
+		case <-time.After(2 * time.Second):
+			app.ShutDown(nil)
+			t.Fatal("Start hangs when a server returns nil without calling TriggerAndWait")
+		}
+	})
+
 	t.Run("server intercept releases ready waiters", func(t *testing.T) {
 		Reset()
 		t.Cleanup(Reset)

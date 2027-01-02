@@ -33,11 +33,16 @@ exist only where omitting the key is a valid configuration.
 | Key | Default | Description |
 |---|---|---|
 | `address` | (required) | Agent address: a `host:port` such as `127.0.0.1:8500`, or a full `scheme://host:port[/prefix]` — the SDK splits the scheme out and a path becomes a reverse-proxy prefix. |
-| `scheme` | `http` | `http` / `https`; `tls.enabled=true` with an `http` scheme implies `https`. An invalid value fails client construction. |
+| `scheme` | `http` | `http` / `https`; `tls.enabled=true` with an `http` scheme implies `https`. An invalid value fails at **binding time** (`expr:"$ in ['http', 'https']"`). |
 | `token` | (empty) | ACL token; empty for no ACL. |
 | `datacenter` | (empty, the agent's dc) | Datacenter requests target. |
 | `namespace` | (empty) | Consul Enterprise namespace. |
 | `tls.*` | off | Shared TLS block (`enabled` / `ca-file` / `cert-file` / `key-file` / `insecure-skip-verify` / `server-name`); `server-name` overrides the hostname checked against the certificate when dialing by IP. |
+
+The probe and health switches (`ping` / `ping-timeout` / `health`) are not in
+`Settings`: they are capability policy, declared by each capability starter in
+its own `Config` beside the TTL and key prefix; the bound keys are unchanged
+(`spring.<capability>.<instance>.ping`, ...).
 
 A missing or empty `address` fails at **binding time** (`expr:"$ != ''"`,
 fail-loud — never the SDK's own silent `127.0.0.1:8500` default).
@@ -77,7 +82,9 @@ import (
 type consulConfig struct {
 	StarterConsul.Settings                          // connection keys, flat — see the table above
 	TTL  time.Duration `value:"${ttl:=30s}"`        // capability policy stays local
-	Ping bool           `value:"${ping:=false}"`
+	Ping        bool          `value:"${ping:=false}"`
+	PingTimeout time.Duration `value:"${ping-timeout:=1500ms}" expr:"int($) > 0"`
+	Health      bool          `value:"${health:=true}"`
 }
 
 cli, err := StarterConsul.New(c.Settings)
@@ -86,7 +93,9 @@ if err != nil {
 }
 
 if c.Ping {
-	if err := cli.Probe(context.Background()); err != nil {
+	pctx, cancel := context.WithTimeout(context.Background(), c.PingTimeout)
+	defer cancel()
+	if err := cli.Probe(pctx); err != nil {
 		return err
 	}
 }
@@ -95,8 +104,8 @@ if c.Ping {
 ## For maintainers: adding a Consul-backed capability
 
 1. Embed `Settings` anonymously in the capability config; keep session TTLs,
-   health-check intervals, key prefixes and `ping` switches in the capability's
-   own struct.
+   health-check intervals, key prefixes and the `ping` / `ping-timeout` /
+   `health` probe switches in the capability's own struct.
 2. Call `New` from the constructor; the capability starter owns the client (the
    SDK has no connection lifecycle, so there is nothing to close).
 3. When `ping` is on, use `Probe(ctx)` as the startup check — one catalog

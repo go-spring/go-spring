@@ -14,11 +14,12 @@
  * limitations under the License.
  */
 
-// Command examples/tls serves a standard thrift Kitex service over TLS. The
-// TLS side lives entirely in the Server bean: it wraps a listener with
-// tls.NewListener and switches to the gonet transport, and the client supplies
-// a TLS-dialing remote.Dialer with the same transport. No starter key and no
-// new dependency is involved; the certificates are generated at startup.
+// Command examples/tls serves a standard thrift Kitex service over TLS. TLS
+// is a config key on the server: the spring.kitex.tls block turns the
+// listener into a TLS one and switches the transport to gonet, so the Server
+// bean only registers the service. The client supplies a TLS-dialing
+// remote.Dialer with the same transport. The certificates are generated at
+// startup.
 //
 // The app self-asserts a TLS round trip, then asserts that a plaintext client
 // cannot complete the handshake, and exits non-zero on failure.
@@ -37,7 +38,6 @@ import (
 	"github.com/cloudwego/kitex/client"
 	"github.com/cloudwego/kitex/pkg/remote"
 	"github.com/cloudwego/kitex/pkg/remote/trans/gonet"
-	"github.com/cloudwego/kitex/server"
 	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/cloud/smoke"
 	"go-spring.org/cloud/smoke/certs"
@@ -51,30 +51,13 @@ func init() {
 	gs.Provide(func() StarterKitex.Server { return apiServer{} }).Name("kitex")
 }
 
-// apiServer registers this example's services on a server built by NewInstance.
+// apiServer registers this example's service on a server built by NewInstance.
 type apiServer struct{}
 
-// Build owns the TLS listener: it loads the server pair, listens on the
-// configured address, wraps the listener with tls.NewListener and switches to
-// the gonet transport, which accepts from a tls.Listener directly. Then it
-// registers the service.
+// Build adds no option: the tls block already hands NewInstance its TLS
+// listener and the gonet transport.
 func (apiServer) Build(ctx context.Context, name string, config StarterKitex.Config, _ *inbound.Runtime) (*StarterKitex.Instance, error) {
-	// The pair main wrote to certs/ before smoke.Run started the application.
-	cert, err := tls.LoadX509KeyPair("certs/server.crt", "certs/server.key")
-	if err != nil {
-		return nil, fmt.Errorf("load server certificate: %w", err)
-	}
-	ln, err := net.Listen("tcp", config.Addr)
-	if err != nil {
-		return nil, fmt.Errorf("listen on %s: %w", config.Addr, err)
-	}
-	instance, err := StarterKitex.NewInstance(config,
-		server.WithTransServerFactory(gonet.NewTransServerFactory()),
-		server.WithTransHandlerFactory(gonet.NewSvrTransHandlerFactory()),
-		server.WithListener(tls.NewListener(ln, &tls.Config{
-			Certificates: []tls.Certificate{cert},
-		})),
-	)
+	instance, err := StarterKitex.NewInstance(config)
 	if err != nil {
 		return nil, err
 	}

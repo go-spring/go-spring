@@ -52,6 +52,7 @@ type Option func(*callbackConfig)
 
 type callbackConfig struct {
 	noRetryWhen func(context.Context) bool
+	retryWrites bool
 	txExec      chain.Executor
 }
 
@@ -62,6 +63,14 @@ type callbackConfig struct {
 // callbacks also mark in-tx statements [govresilience.NoRetry] regardless.
 func WithTransactionExecutor(exec chain.Executor) Option {
 	return func(c *callbackConfig) { c.txExec = exec }
+}
+
+// RetryWrites lifts the no-retry guard on write statements (create, update,
+// delete, raw). Off by default: a governance retry re-runs the statement, so a
+// write whose reply was lost could execute twice. Turn it on only for writes
+// made idempotent by the caller.
+func RetryWrites(allowed bool) Option {
+	return func(c *callbackConfig) { c.retryWrites = allowed }
 }
 
 // NoRetryWhen is the per-DB retry guard: a predicate asked with each call's
@@ -128,6 +137,11 @@ func ApplyCallbacks(db *gorm.DB, exec chain.Executor, service string, opFor func
 			// The service is this executor's label; the operation states it so a
 			// layer outside the executor (the fault layer) can match on it too.
 			op.Service = service
+			// A write is not idempotent: a governance retry re-runs the statement,
+			// so it runs once unless the instance set retry-writes.
+			if !cfg.retryWrites && (kind == "create" || kind == "update" || kind == "delete" || kind == "raw") {
+				op.NoRetry = true
+			}
 			origCtx := tx.Statement.Context
 			defer func() { tx.Statement.Context = origCtx }()
 			// A transaction is bound to the connection its Begin picked. Its

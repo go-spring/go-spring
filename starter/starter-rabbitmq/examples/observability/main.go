@@ -41,7 +41,7 @@ type Service struct {
 }
 
 func main() {
-	gs.Provide(&Service{}).As[gs.Rooter]()
+	gs.Provide(&Service{})
 
 	smoke.Run(runTest)
 }
@@ -50,7 +50,7 @@ func runTest(ctx context.Context, ts *struct {
 	Service *Service `autowire:""`
 }) {
 	s := ts.Service
-	if ch, err := s.Pub.Conn.Channel(); err == nil {
+	if ch, err := s.Pub.Conn().Channel(); err == nil {
 		_, _ = ch.QueueDeclare(queueName, false, false, false, false, nil)
 		_ = ch.Close()
 	}

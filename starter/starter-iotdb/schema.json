@@ -9,7 +9,7 @@
     },
     "connect-timeout": {
       "default": "0",
-      "description": "ConnectTimeout bounds ESTABLISHING the connection within a round — the pool wait, the dial, and whatever the driver must finish before the connection is usable (TLS handshake, AUTH/SELECT session init) — independently of Timeout. \"Establishing\" is the user's mental model of \"getting a working connection\", so a driver applies this one budget to that whole sequence rather than to the TCP dial alone. It is the fast-fail knob for a blackholed peer (a refused connection answers immediately; only dropped packets eat the whole budget) and the transport counterpart mainstream drivers carry beside their call timeout (connectTimeout vs socketTimeout). It travels to the dial site on the round's context ([chain.RoundFrom]) and applies as min(connect-timeout, the site's own static cap, the remaining round budget) — it can only tighten, never widen. 0 means no bound of its own: the dial runs under the site's static cap and the round's remaining Timeout budget.",
+      "description": "ConnectTimeout bounds ESTABLISHING the connection within a round — the pool wait, the dial, and whatever the driver must finish before the connection is usable (TLS handshake, AUTH/SELECT session init) — independently of Timeout. \"Establishing\" is the user's mental model of \"getting a working connection\", so a driver applies this one budget to that whole sequence rather than to the TCP dial alone. It is the fast-fail knob for a blackholed peer (a refused connection answers immediately; only dropped packets eat the whole budget) and the transport counterpart mainstream drivers carry beside their call timeout (connectTimeout vs socketTimeout). It travels to the dial site on the round's context ([chain.RoundFrom]) and applies as min(connect-timeout, the site's own static cap, the remaining round budget) — it can only tighten, never widen. 0 means no bound of its own: the dial runs under the site's static cap and the round's remaining Timeout budget. Clients that never read the round at a dial site embed [TimeoutRetryBase] instead, so this key does not exist in their configuration.",
       "minimum": 0,
       "type": "string"
     },
@@ -20,7 +20,7 @@
     },
     "discovery": {
       "default": "",
-      "description": "Discovery is the name of the discovery backend that resolves ServiceName (its bean name, \"\u003cbackend\u003e.\u003cname\u003e\", registered by a discovery starter). Empty means unset: no discovery backend is wired, and the entry must not route by service-name alone. There is no family-wide fallback; an entry that routes by service-name names its backend here.",
+      "description": "Discovery is the name of the discovery backend that resolves ServiceName (its bean name, the configured entry's \u003cname\u003e, registered by a discovery starter). Empty means unset: no discovery backend is wired, and the entry must not route by service-name alone. There is no family-wide fallback; an entry that routes by service-name names its backend here.",
       "type": "string"
     },
     "driver": {
@@ -67,12 +67,12 @@
     },
     "ping": {
       "default": false,
-      "description": "Ping enables the startup connectivity probe: when true the constructor probes the backend once and fails startup when it is unreachable. The probe is off by default so a backend that is not up yet does not block startup; connectivity problems surface on first use.",
+      "description": "Ping enables the startup connectivity probe: when true the constructor probes the backend once and fails startup when the probe returns an error. The probe is off by default so a backend that is not up yet does not block startup; connectivity problems surface on first use.",
       "type": "boolean"
     },
     "ping-timeout": {
       "default": "1500ms",
-      "description": "PingTimeout bounds the startup probe run by Ping. The default covers one connect, authentication and a trivial probe.",
+      "description": "PingTimeout bounds the starter's own health probe (the startup ping and the health indicator), enforced on the starter's wall clock: the probe returns within this budget even though the upstream driver does not enforce a client-side cutoff. The driver call behind a timed-out probe keeps running (and holds the borrowed session) until the driver returns.",
       "exclusiveMinimum": 0,
       "type": "string"
     },
@@ -86,25 +86,25 @@
         },
         "connection-timeout": {
           "default": "5s",
-          "description": "ConnectionTimeout is the transport connection timeout the client library applies when it opens a standalone session. The cluster (node-urls) session path does not receive this budget.",
+          "description": "ConnectionTimeout is the transport connection budget (dial and TLS handshake) the client library applies when opening a standalone session. It does not bound the OpenSession step that follows the transport connect, and the cluster (node-urls and discovery-seeded) session path does not receive this budget at all (its connection timeout is 0).",
           "exclusiveMinimum": 0,
           "type": "string"
         },
         "max-active": {
           "default": 10,
-          "description": "MaxActive is the ceiling on connections the pool may hold at once — per endpoint under the family's own pool, pool-wide under a driver whose native pool is endpoint-agnostic.",
+          "description": "MaxActive is the ceiling on connections the pool may hold at once — per endpoint under the family's own pool, pool-wide under a driver whose native pool is endpoint-agnostic. A driver that can cap connections applies it; one without the knob ignores the key.",
           "minimum": 0,
           "type": "integer"
         },
         "max-idle": {
           "default": 5,
-          "description": "MaxIdle is the depth of the idle stack: how many released connections stay parked for reuse. Parked beyond it are closed.",
+          "description": "MaxIdle is the depth of the idle stack: how many released connections stay parked for reuse. Parked beyond it are closed. A driver that has an idle-depth knob applies it; one without the knob ignores the key.",
           "minimum": 0,
           "type": "integer"
         },
         "max-lifetime": {
           "default": "2m",
-          "description": "MaxLifetime is how long a connection may serve before it is retired — its TOTAL age, not how long it has sat idle: a connection under constant load is rotated too, which is what keeps a failover, restart or discovery update from leaving a stale connection serving. The family's pool enforces it on release and on reuse; a driver with a native reuse cap maps it onto that. Shorter values make traffic switching during discovery updates smoother. 0 disables the cap.",
+          "description": "MaxLifetime is how long a connection may serve before it is retired — its TOTAL age, not how long it has sat idle: a connection under constant load is rotated too, which is what keeps a failover, restart or discovery update from leaving a stale connection serving. The family's pool enforces it on release and on reuse; a driver with a native reuse cap maps it onto that, while a driver with no lifetime knob ignores the key. Shorter values make traffic switching during discovery updates smoother. 0 disables the cap.",
           "minimum": 0,
           "type": "string"
         },
@@ -206,7 +206,7 @@
         },
         "enabled": {
           "default": false,
-          "description": "Enabled turns TLS on. It defaults to false so a starter never negotiates TLS unless the operator asks for it.",
+          "description": "Enabled turns TLS on. It defaults to false so a starter never negotiates TLS unless the operator asks for it. A starter that selects TLS another way — e.g. from the broker URL or endpoint URI scheme — may ignore this key or use it only to decide whether the custom TLS fields below load.",
           "type": "boolean"
         },
         "insecure-skip-verify": {

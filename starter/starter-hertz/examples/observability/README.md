@@ -6,9 +6,10 @@ One instance instrumented with OpenTelemetry. Observability is **configured once
 `spring.observability`: `starter-otel` builds the tracer and meter providers and installs them
 as the OpenTelemetry process globals, and `starter-actuator` serves the Prometheus `/metrics`
 scrape endpoint on its management port. The application's own line is the HTTP instrumentation.
-Hertz is not a net/http server, so there is no `otelhttp` to wrap the route with: the
-instrumentation is written against the OTel API, in about forty lines, and reads those globals.
-No collector or docker is needed: traces go to stdout and metrics are scraped in the process.
+Hertz is not a net/http server, but its `adaptor.HertzHandler` bridges an `http.Handler` onto a
+hertz route, so the instrumentation is `otelhttp.NewHandler` wrapped by `adaptor.HertzHandler` —
+the same shape gin and echo use. No collector or docker is needed: traces go to stdout and
+metrics are scraped in the process.
 
 ## Verification
 
@@ -22,31 +23,29 @@ released.
 
 ## Features
 
-- **Trace propagation**: an inbound `traceparent` is read by the propagator the configuration
-  installed; the middleware injects the server span's context onto the response
+- **Trace propagation**: an inbound `traceparent` is read by otelhttp with the propagator the
+  configuration installed; `greet` injects the server span's context onto the response
 - **Spans to stdout**: one JSON span per line, `{"Name":"GET /api/greet",...}`, exported by
   `spring.observability.trace.exporter=stdout`
 - **Prometheus metrics**: `http_server_request_duration_seconds_count{http_route="/api/greet",...}`
   on the actuator port — the same series an `otelhttp`-instrumented server exposes;
   `metrics.port=0` means there is no second metrics server
-- **Route on every signal**: the middleware names the route on the span and the metric
+- **Route on every signal**: the example sets `http.Request.Pattern` and otelhttp puts that route
+  on both the span and the metric
 
-## Instrumenting a non-net/http server
+## Instrumenting through the net/http adaptor
 
-`otelhttp` wraps an `http.Handler`; a hertz handler takes an `app.RequestContext` instead, so
-the four steps of HTTP instrumentation are spelled out by hand. Each reads a process global that
-`starter-otel` installed, which is the whole point of configuring observability once:
+`adaptor.HertzHandler` takes an `http.Handler`, so `otelhttp.NewHandler` wraps the route the same
+way it does on gin and echo. The adaptor does not set `http.Request.Pattern`, which otelhttp
+reads as `http.route`, so the wrapper sets it before tracing starts:
 
 ```go
-ctx = prop.Extract(ctx, requestCarrier{c: c}) // 1. continue the caller's trace
-ctx, span := tracer.Start(ctx, method+" "+route, ...) // 2. server span, with http.route
-prop.Inject(ctx, responseCarrier{c: c})       // 3. return the span on the response
-next(ctx, c)                                  // the handler
-duration.Record(ctx, time.Since(start).Seconds(), ...) // 4. http.server.request.duration
+handler := otelhttp.NewHandler(http.HandlerFunc(greet), "GET "+greetRoute)
+s.Hertz.GET(greetRoute, adaptor.HertzHandler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	r.Pattern = greetRoute
+	handler.ServeHTTP(w, r)
+})))
 ```
-
-The histogram is created with the name and unit `otelhttp` uses (`http.server.request.duration`,
-`s`) and the `http.route` attribute, so the scrape shows the same series on every framework.
 
 ## Configuration
 

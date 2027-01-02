@@ -19,6 +19,7 @@ package StarterKitex
 import (
 	"crypto/tls"
 	"net"
+	"strconv"
 
 	"github.com/cloudwego/kitex/pkg/rpcinfo"
 	"github.com/cloudwego/kitex/server"
@@ -44,6 +45,20 @@ type Config struct {
 	// the Server bean keeps the native way (a tls.Listener through
 	// server.WithListener) open.
 	TLS security.TLSConfig `value:"${tls}"`
+}
+
+// Validate checks Addr as host:port with a numeric port in 1..65535 at bind
+// time; name resolution stays in [ServerOptions] at construction.
+func (c Config) Validate() error {
+	_, port, err := net.SplitHostPort(c.Addr)
+	if err != nil {
+		return errutil.Explain(err, "kitex: parse addr %s", c.Addr)
+	}
+	n, err := strconv.Atoi(port)
+	if err != nil || n <= 0 || n > 65535 {
+		return errutil.Explain(nil, "kitex: invalid port %q in addr %s", port, c.Addr)
+	}
+	return nil
 }
 
 // ServerOptions maps the bound Config onto kitex server.Option values: the

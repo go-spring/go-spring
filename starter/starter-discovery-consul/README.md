@@ -204,3 +204,13 @@ up on their next discovery snapshot — one Watch push cycle. A weight of 0
 drains the instance (no traffic, still registered), which is the standard
 zero-downtime rotation step before shutdown. Operators can also edit the
 registered weight directly at the registry; the effect is identical.
+### Log tag
+
+Runtime logs from this module carry the tag `_app_discovery_consul` (consul discovery). Tune them independently of the
+main log by binding a logger to the tag:
+
+```properties
+logger.discovery_consul.type=Logger
+logger.discovery_consul.level=WARN
+logger.discovery_consul.tag=_app_discovery_consul
+```

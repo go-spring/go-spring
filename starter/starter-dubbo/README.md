@@ -64,8 +64,9 @@ dubbo:
 | `spring.dubbo.server.<name>.addr` | — (required) | listen address `host:port` |
 | `spring.dubbo.server.<name>.protocol` | — (required) | dubbo protocol: `tri`, `dubbo`, `jsonrpc` or `rest` |
 
-The server bean is named `<name>`; the same name is the protocol config ID
-accepted by dubbo-go.
+The server bean is named `<name>`; the map key of the protocol config is the
+protocol kind the entry names (`protocol`), matching the `protocol-ids` value
+dubbogo.yaml writes.
 
 ## Native `dubbogo.yaml`
 
@@ -235,25 +236,39 @@ dubbo:
 | [`examples/discovery-nacos`](examples/discovery-nacos/) | Triple + Nacos discovery: provider and consumer are separate processes; the consumer resolves by interface and group |
 | [`examples/discovery-polaris`](examples/discovery-polaris/) | Triple + Polaris discovery: provider and consumer are separate processes |
 | [`examples/jsonrpc`](examples/jsonrpc/) | the JSON-RPC protocol: plain structs marshalled as JSON, callable by any HTTP/JSON client; etcd discovery and a Go consumer |
-| [`examples/observability-stack`](examples/observability-stack/) | the full observability backend: Triple + etcd with Prometheus, Jaeger and Loki/Promtail in docker, plus three alternative backend stacks under `stacks/` (OTel Collector fan-out, Grafana LGTM, Elasticsearch) driven by the same app; the one example that keeps a real stack |
+| [`examples/observability-stack`](examples/observability-stack/) | Triple + etcd discovery with native `dubbogo.yaml` metrics (Prometheus format) and otel tracing (stdout exporter) plus JSON log files; two processes and batch calls, showing observability configuration alongside discovery (no external backend; real backend stacks live in `starter-otel/examples/observability-stack`) |
 | [`examples/rest`](examples/rest/) | the REST protocol: a `RestServiceConfig` map pins methods to HTTP routes on both sides; etcd discovery and a consumer that never names the address |
 | [`examples/multi-server-different-routes`](examples/multi-server-different-routes/) | ONE instance serving TWO servers on different protocols, each built by the `Server` bean named after its entry, with the tri protocol tuned in the native file; shows why different protocol kinds can coexist |
 | [`examples/router`](examples/router/) | a condition router rule read from the config center: one method keeps working while another is routed to an empty set and fails; shows routing needs a registry, and why `consumer.retries: 0` matters |
 | [`examples/stream`](examples/stream/) | Triple streaming in all three modes: server streaming `Count`, client streaming `Sum` and bidirectional `Talk`; the generated `MethodInfo` table dispatches each stream |
 | [`examples/tls`](examples/tls/) | Triple over mutual TLS configured in a native `dubbogo.yaml` (`tls_config`); certificates are generated at startup, and a client without a certificate is rejected |
-| [`examples/retry`](examples/retry/) | the default failover cluster and `client.WithClientRetries`: the same handler succeeds on the third attempt with retries=2 and fails on the first with retries=0 |
+| [`examples/retry`](examples/retry/) | the default failover cluster and `client.WithRetries`: the same handler succeeds on the third attempt with retries=2 and fails on the first with retries=0 |
 | [`examples/discovery-zookeeper`](examples/discovery-zookeeper/) | service discovery through ZooKeeper configured in a native `conf/dubbogo.yaml`; the consumer is built on the same injected instance (`consumer:` defaults apply) and resolves the interface and group with no address configured |
 | [`examples/provider-filter`](examples/provider-filter/) | a custom provider filter registered by `extension.SetFilter` inside the `Server` bean, built from an injected bean, and selected by `provider.filter` in the native file; shows which plugin kinds can take dependencies and which must register from `init()` |
-| [`examples/observability-config`](examples/observability-config/) | RPC metrics and spans configured in a native `dubbogo.yaml` (`metrics` + `otel.tracing`); `check.sh` asserts the Prometheus counters and the flushed stdout span |
+| [`examples/observability-config`](examples/observability-config/) | RPC metrics and spans configured in a native `dubbogo.yaml` (`metrics` + `otel.tracing`); the example asserts the Prometheus counters in-process, and `check.sh` asserts the flushed stdout span and the released ports |
 
 ## Lifecycle
 
 A bad address, an unparsable config file or an error from the `Server` bean
-fails at construction. `Run` serves after the readiness signal.
+fails at construction. `Run` serves after the readiness signal and cannot listen
+early (dubbo-go has no listener injection point). With the `tri` protocol a bind
+failure only logs from the driver and the server still reports ready (see
+`KNOWN_ISSUES.md`); with `dubbo`/`grpc` a bind failure panics in the `Serve`
+goroutine, which the starter recovers into a `Run` error.
+
 dubbo-go's `*server.Server` has no `Stop`: `Serve` blocks on an unbounded
-select, and graceful shutdown is driven by dubbo-go's own OS signal handler.
-`Stop` therefore only makes `Run` return and lets Go-Spring finish; the listener
-is released when the process exits.
+select, so `Stop` only closes `done` and lets `Run` return; Go-Spring finishes
+shutdown and the listener is released when the process exits.
+
+Go-Spring owns process signals and the shutdown sequence. Both the server and
+the client are constructed with dubbo-go's internal signal handler turned off
+(`ShutdownConfig.InternalSignal=false`, overriding `shutdown.internal-signal`
+in dubbogo.yaml), so dubbo-go installs no signal handler and never calls
+`os.Exit(0)`. The cost is that dubbo-go's drain steps (deregister from centers,
+the default 3s+3s waits, RejectRequest, destroy protocols, trace flush
+callbacks) do not run; a process that needs an exporter flush or cleanup calls
+the dubbo-go callback it needs itself. Only `internal-signal` is changed; the
+rest of the `shutdown:` block keeps the file's values.
 
 ## Limits worth knowing
 
@@ -289,4 +304,5 @@ is released when the process exits.
   ZooKeeper does not have this race.
 - **Two `name`s.** `application.name` in the native file is the dubbo
   application name; the `<name>` in `spring.dubbo.server.<name>` is the
-  Go-Spring server name (`Server` bean `<name>` and the protocol config ID).
+  Go-Spring server name (`Server` bean `<name>`); the protocol config map is keyed
+  by the `protocol` kind the entry names, not by `<name>`.

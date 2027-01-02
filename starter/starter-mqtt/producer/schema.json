@@ -8,23 +8,23 @@
         "type": "string"
       },
       "broker": {
-        "description": "Broker is the MQTT broker address, e.g., \"tcp://127.0.0.1:1883\".",
+        "description": "Broker is the MQTT broker address, e.g., \"tcp://127.0.0.1:1883\". The URL scheme selects the transport: tcp, mqtt, ws (or none) is plaintext; ssl, tls, mqtts, mqtt+ssl, tcps and wss use TLS.",
         "minLength": 1,
         "type": "string"
       },
       "clean-session": {
         "default": true,
-        "description": "CleanSession controls whether the broker discards session state on disconnect, default is true.",
+        "description": "CleanSession sets the MQTT 5 Clean Start flag on the first connection only (autopaho's CleanStartOnInitialConnection): true clears existing session state when the first connection is made; later reconnects by the same manager use Clean Start false. Default is true.",
         "type": "boolean"
       },
       "client-id": {
         "default": "",
-        "description": "ClientID is the client identifier presented to the broker, default is empty (the client library generates one).",
+        "description": "ClientID is the client identifier presented to the broker, default is empty. An empty id asks an MQTT 5 broker to assign one and return it as AssignedClientID in CONNACK.",
         "type": "string"
       },
       "connect-timeout": {
         "default": "10s",
-        "description": "ConnectTimeout bounds how long Connect waits for the broker, 0 disables the timeout, default is \"10s\".",
+        "description": "ConnectTimeout bounds one broker connect attempt, default is \"10s\". 0 falls back to autopaho's 10s default; it does not disable the timeout.",
         "type": "string"
       },
       "driver": {
@@ -34,12 +34,6 @@
       },
       "governance": {
         "properties": {
-          "connect-timeout": {
-            "default": "0",
-            "description": "ConnectTimeout bounds ESTABLISHING the connection within a round — the pool wait, the dial, and whatever the driver must finish before the connection is usable (TLS handshake, AUTH/SELECT session init) — independently of Timeout. \"Establishing\" is the user's mental model of \"getting a working connection\", so a driver applies this one budget to that whole sequence rather than to the TCP dial alone. It is the fast-fail knob for a blackholed peer (a refused connection answers immediately; only dropped packets eat the whole budget) and the transport counterpart mainstream drivers carry beside their call timeout (connectTimeout vs socketTimeout). It travels to the dial site on the round's context ([chain.RoundFrom]) and applies as min(connect-timeout, the site's own static cap, the remaining round budget) — it can only tighten, never widen. 0 means no bound of its own: the dial runs under the site's static cap and the round's remaining Timeout budget.",
-            "minimum": 0,
-            "type": "string"
-          },
           "retry": {
             "description": "Retry is the retry schedule for this label. It is the ONLY source of retry: call-site code cannot declare one, so a call whose repetition is a second side effect (sending a mail, publishing a message) is protected by the document simply declaring no schedule for its service/interface. The zero node means \"no retry\" — the call runs exactly once. RetryBudget is read from HERE only, at the label level (see [Retry.RetryBudget]).",
             "properties": {
@@ -84,7 +78,7 @@
           },
           "timeout": {
             "default": "0",
-            "description": "Timeout bounds the WALL TIME of the whole [chain.Executor.Execute] — retries and backoff included — as one context deadline applied at the entry and covering every stage beneath it. It is deliberately ONE bound rather than a per-attempt one plus a total: a single deadline is what an operator reasons about (\"this call must not exceed N\"), and it is what the governance layers of every mainstream stack express. Its consequence is that rounds share the budget — a first attempt that spends it all leaves nothing for the retries — which is the same contract Istio's route timeout and gRPC's deadline carry. 0 means no bound of its own, beyond whatever the caller's context carries.",
+            "description": "Timeout bounds the WALL TIME of the whole [chain.Executor.Execute] — retries and backoff included. See [TimeoutRetry.Timeout].",
             "minimum": 0,
             "type": "string"
           }
@@ -98,7 +92,8 @@
       },
       "keep-alive": {
         "default": "30s",
-        "description": "KeepAlive is the interval between PING packets, default is \"30s\".",
+        "description": "KeepAlive is the interval between PING packets, default is \"30s\". It travels as a 16-bit count of seconds, so a negative value or one over 65535s is rejected at bind time instead of wrapping to another interval.",
+        "minimum": 0,
         "type": "string"
       },
       "password": {
@@ -117,6 +112,11 @@
         "exclusiveMinimum": 0,
         "type": "string"
       },
+      "retry-writes": {
+        "default": false,
+        "description": "RetryWrites lifts the no-retry guard on publishes. Off by default: a publish is not idempotent, so a governance retry sends a second message. Turn it on only for publishes made idempotent by the caller, and own that guarantee.",
+        "type": "boolean"
+      },
       "tls": {
         "description": "TLS configures transport security for MQTTS. Use a \"ssl://\" or \"tls://\" broker URL together with TLS.Enabled.",
         "properties": {
@@ -132,7 +132,7 @@
           },
           "enabled": {
             "default": false,
-            "description": "Enabled turns TLS on. It defaults to false so a starter never negotiates TLS unless the operator asks for it.",
+            "description": "Enabled turns TLS on. It defaults to false so a starter never negotiates TLS unless the operator asks for it. A starter that selects TLS another way — e.g. from the broker URL or endpoint URI scheme — may ignore this key or use it only to decide whether the custom TLS fields below load.",
             "type": "boolean"
           },
           "insecure-skip-verify": {
@@ -159,8 +159,8 @@
       }
     },
     "required": [
-      "backend",
-      "broker"
+      "broker",
+      "backend"
     ],
     "type": "object"
   },

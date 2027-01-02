@@ -34,14 +34,13 @@ import (
 
 const topic = "hello"
 
-// msgs carries messages the consumer server delivered to the handler.
-var msgs = make(chan *messaging.Message, 1)
+type recvHandler struct {
+	msgs chan<- *messaging.Message
+}
 
-type recvHandler struct{}
-
-func (recvHandler) Handle(_ context.Context, _ string, m *messaging.Message) error {
+func (h *recvHandler) Handle(_ context.Context, _ string, m *messaging.Message) error {
 	select {
-	case msgs <- m:
+	case h.msgs <- m:
 	default:
 	}
 	return nil
@@ -51,14 +50,16 @@ type Service struct {
 	Pub messaging.Publisher `autowire:"b"`
 }
 
-func init() {
-	gs.Provide(&recvHandler{}).As[messaging.Handler]()
-}
-
 func main() {
-	gs.Provide(&Service{}).As[gs.Rooter]()
+	msgs := make(chan *messaging.Message, 1)
+	gs.Provide(&recvHandler{msgs: msgs}).As[messaging.Handler]()
+	gs.Provide(&Service{})
 
-	smoke.Run(runTest)
+	smoke.Run(func(ctx context.Context, ts *struct {
+		Service *Service `autowire:""`
+	}) {
+		runTest(ctx, ts, msgs)
+	})
 }
 
 // runTest publishes a message through the outbound bean and waits for the
@@ -66,7 +67,7 @@ func main() {
 // trip (and trace injection/extraction plus the load-test marker) works.
 func runTest(ctx context.Context, ts *struct {
 	Service *Service `autowire:""`
-}) {
+}, msgs <-chan *messaging.Message) {
 	s := ts.Service
 
 	// Start returns before the first rebalance completes; a new group starts

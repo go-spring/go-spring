@@ -37,7 +37,7 @@ only where omitting the key is a valid configuration.
 | `context-path` | (empty, SDK default `/nacos`) | Server context path; set behind a gateway/reverse proxy. |
 | `grpc-port` | `0` (SDK default: server port + 1000) | Server gRPC port; set when the port map differs. |
 | `log-dir` | (empty, SDK default `./log` under the working directory) | SDK log directory; the container working directory may be read-only. |
-| `cache-dir` | (empty, SDK default `./cache` under the working directory) | SDK snapshot cache directory. |
+| `cache-dir` | (empty, SDK default `./cache` under the working directory) | SDK snapshot cache directory. The SDK's snapshot fallback on a failed config read is disabled, so an unreachable server is an error, never stale local content. |
 | `log-level` | (empty, `info`) | `debug` / `info` / `warn` / `error`; an invalid value fails client construction. |
 | `tls.*` | off | Shared TLS block (`enabled` / `ca-file` / `cert-file` / `key-file` / `insecure-skip-verify` / `server-name`). |
 

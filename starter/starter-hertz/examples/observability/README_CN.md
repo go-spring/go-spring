@@ -5,7 +5,8 @@
 单实例，接入 OpenTelemetry。可观测性**只配置一次**，在 `spring.observability` 里：`starter-otel`
 构造 tracer 与 meter provider，并装进 OpenTelemetry 的进程全局；`starter-actuator` 在它的运维端口上
 提供 Prometheus 的 `/metrics` 抓取端点。应用自己要写的只有 HTTP 埋点。hertz 不是 net/http 的 server，
-没有 `otelhttp` 可以拿来包路由：埋点直接按 OTel 的 API 手写，四十行左右，读取的就是这些全局对象。
+但它自带的 `adaptor.HertzHandler` 能把 `http.Handler` 接到 hertz 路由上，所以埋点是
+`adaptor.HertzHandler` 包住 `otelhttp.NewHandler`，和 gin、echo 同形。
 不需要 collector 或 docker：trace 输出到 stdout，指标在进程内抓取。
 
 ## 验证
@@ -17,31 +18,28 @@ span——四个，且第一个以调用方的 trace 为父——最后确认两
 
 ## 功能
 
-- **链路传播**：入站的 `traceparent` 由配置装好的 propagator 读取；中间件把服务端 span 的上下文
-  注入到响应上
+- **链路传播**：入站的 `traceparent` 由 otelhttp 用配置装好的 propagator 读取；`greet` 把服务端
+  span 的上下文注入到响应上
 - **span 输出到 stdout**：每行一个 JSON span，`{"Name":"GET /api/greet",...}`，由
   `spring.observability.trace.exporter=stdout` 导出
 - **Prometheus 指标**：运维端口上的
   `http_server_request_duration_seconds_count{http_route="/api/greet",...}`，和用 `otelhttp`
   埋点的 server 暴露的是同一个序列；`metrics.port=0` 表示不再另起指标端口
-- **每种信号都带路由**：中间件把路由名写到 span 和指标上
+- **每种信号都带路由**：示例设置 `http.Request.Pattern`，otelhttp 把这个路由同时写到 span 和指标上
 
-## 给一个不是 net/http 的 server 做埋点
+## 经 net/http 适配器做埋点
 
-`otelhttp` 包的是 `http.Handler`；hertz 的 handler 收的是一个 `app.RequestContext`，所以 HTTP 埋点
-的四个步骤要自己写出来。每一步读取的都是 `starter-otel` 装好的进程全局对象，这正是“可观测性只配置
-一次”的含义：
+`adaptor.HertzHandler` 接收的是 `http.Handler`，所以 `otelhttp.NewHandler` 能像在 gin、echo 上那样包住
+路由。适配器不会设置 `http.Request.Pattern`，而 otelhttp 从它取 `http.route`，所以包一层在埋点开始前
+把它设上：
 
 ```go
-ctx = prop.Extract(ctx, requestCarrier{c: c}) // 1. 延续调用方的链路
-ctx, span := tracer.Start(ctx, method+" "+route, ...) // 2. 服务端 span，带 http.route
-prop.Inject(ctx, responseCarrier{c: c})       // 3. 把 span 带回响应
-next(ctx, c)                                  // handler
-duration.Record(ctx, time.Since(start).Seconds(), ...) // 4. http.server.request.duration
+handler := otelhttp.NewHandler(http.HandlerFunc(greet), "GET "+greetRoute)
+s.Hertz.GET(greetRoute, adaptor.HertzHandler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	r.Pattern = greetRoute
+	handler.ServeHTTP(w, r)
+})))
 ```
-
-直方图按 `otelhttp` 用的名字和单位创建（`http.server.request.duration`、`s`），属性用 `http.route`，
-所以抓取到的序列在每个框架上都一样。
 
 ## 配置
 

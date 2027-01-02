@@ -189,12 +189,10 @@ func (c *Consumer) close() {
 	c.stopOnce.Do(func() {
 		c.mu.Lock()
 		cancel := c.cancel
-		if cancel != nil {
-			cancel()
-		}
 		subs := c.subs
 		c.subs = nil
 		c.mu.Unlock()
+		cancel()
 		for _, sub := range subs {
 			_ = sub.Unsubscribe()
 		}
@@ -223,14 +221,10 @@ func (c *Consumer) traceMiddleware(nm *nats.Msg) inbound.Middleware {
 }
 
 // inboundMiddleware runs one delivery through the consumer's inbound handle:
-// observe → admission → next. It is the single layer in the consume chain; a
-// standalone consumer (tests) has no handle and runs the terminal inline.
+// observe → admission → next. It is the single layer in the consume chain.
 func (c *Consumer) inboundMiddleware(topic string) inbound.Middleware {
 	return func(next inbound.Handler) inbound.Handler {
 		return func(ctx context.Context) error {
-			if c.inb == nil {
-				return next(ctx)
-			}
 			// A delivery is the handling of one message: the consumer edge.
 			op := inboundobserve.MessagingServerOp(ctx, c.prop, common.System, "process", topic)
 			op.Observe.Log.Tag = common.AccessTag

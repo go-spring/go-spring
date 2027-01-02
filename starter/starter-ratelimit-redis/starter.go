@@ -19,14 +19,14 @@
 // one budget per scope covers every replica instead of each replica counting its
 // own.
 //
-// Nothing to step aside for: without this starter the process contributes NO
-// counter store, and each executor counts in a budget of its own (one budget per
-// service label, since the manager builds one executor per label).
-// Contributing this one is the whole switch — the bundled driver bean
-// injects whatever store the container holds, so every executor it builds, the
-// bundled "default" as much as any other backend, spends the shared budget.
-// Only the WIDTH of a budget changes, never what it covers: the scope is still
-// the target's label.
+// Nothing to step aside for: without this starter the process contributes only
+// the process-local provider, and each executor counts in a budget of its own
+// (one budget per service label, since the manager builds one executor per
+// label). Contributing this one adds the "redis:token-bucket" algorithm to the
+// ratelimit.Factory; every rule that names it creates its counter here, and
+// every executor resolving that rule spends the shared budget. Only the WIDTH
+// of a budget changes, never what it covers: the scope is still the target's
+// label.
 //
 // The block lives at ${spring.redis-ratelimit}: the name says both the
 // capability (rate limiting) and the implementation (Redis), and fixes the one
@@ -42,7 +42,7 @@
 // document, not starter configuration: this starter only decides WHERE the
 // counters live.
 //
-// The executor/breaker/retry driver is untouched — rejecting or queueing
+// The executor/breaker/retry logic is untouched — rejecting or queueing
 // over-limit calls stays the executor's job, and no route argument or per-route
 // switch is involved.
 package StarterRatelimitRedis

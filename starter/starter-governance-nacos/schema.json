@@ -9,8 +9,7 @@
     },
     "backend": {
       "const": "nacos",
-      "description": "Backend is the arbiter: more than one source starter may be imported, and only the named one binds (and therefore validates) the rest of the block.",
-      "minLength": 1,
+      "description": "Backend names this instance's implementation; only backend=nacos entries are claimed by this starter.",
       "type": "string"
     },
     "cache-dir": {
@@ -122,7 +121,7 @@
         },
         "enabled": {
           "default": false,
-          "description": "Enabled turns TLS on. It defaults to false so a starter never negotiates TLS unless the operator asks for it.",
+          "description": "Enabled turns TLS on. It defaults to false so a starter never negotiates TLS unless the operator asks for it. A starter that selects TLS another way — e.g. from the broker URL or endpoint URI scheme — may ignore this key or use it only to decide whether the custom TLS fields below load.",
           "type": "boolean"
         },
         "insecure-skip-verify": {
@@ -149,8 +148,8 @@
     }
   },
   "required": [
-    "backend",
-    "server"
+    "server",
+    "backend"
   ],
   "title": "spring.governance.source",
   "type": "object"

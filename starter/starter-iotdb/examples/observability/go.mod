@@ -7,7 +7,9 @@ require (
 	go-spring.org/cloud v0.0.0
 	go-spring.org/spring v1.3.4
 	go-spring.org/starter-actuator v0.0.0
+	go-spring.org/starter-iotdb v0.0.0
 	go-spring.org/starter-otel v0.0.0
+	go-spring.org/stdlib v0.1.7
 )
 
 require (
@@ -38,7 +40,6 @@ require (
 	github.com/spf13/cast v1.10.0 // indirect
 	go-spring.org/gs-mock v0.0.9 // indirect
 	go-spring.org/log v0.1.4 // indirect
-	go-spring.org/stdlib v0.1.7 // indirect
 	go.opentelemetry.io/auto/sdk v1.2.1 // indirect
 	go.opentelemetry.io/contrib/instrumentation/runtime v0.68.0 // indirect
 	go.opentelemetry.io/otel v1.45.0 // indirect
@@ -67,3 +68,17 @@ require (
 	google.golang.org/protobuf v1.36.11 // indirect
 	gopkg.in/yaml.v2 v2.4.0 // indirect
 )
+
+replace go-spring.org/cloud => ../../../../cloud
+
+replace go-spring.org/spring => ../../../../spring
+
+replace go-spring.org/starter-actuator => ../../../starter-actuator
+
+replace go-spring.org/starter-iotdb => ../..
+
+replace go-spring.org/starter-otel => ../../../starter-otel
+
+replace go-spring.org/stdlib => ../../../../stdlib
+
+replace go-spring.org/log => ../../../../log

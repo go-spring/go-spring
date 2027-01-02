@@ -89,5 +89,6 @@ The [main.go](examples/basic/main.go) program demonstrates and asserts the core 
   (`ants.pool.cap`, `ants.pool.running`, `ants.pool.free`, `ants.pool.waiting`)
   through `NewOTelObserver()` (`gs.OnMissingBean[Observer]()`), replaceable by
   providing a custom `Observer` bean.
-* **Clean shutdown**: the destroy hook unregisters metrics gauges and calls
-  `Release()`, stopping the purge goroutine and reclaiming workers.
+* **Clean shutdown**: the destroy hook calls `Release()`, stopping the purge goroutine and reclaiming
+  workers; the default OTel observer (bean `ants.observer`, exported as `Observer` and
+  `gs.PreStopper`) unregisters every pool's gauge callback in its `PreStop`.

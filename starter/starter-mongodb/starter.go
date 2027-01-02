@@ -23,7 +23,7 @@
 //
 // [Config] is the per-entry block: "uri" (required), credentials ("username",
 // "password", "auth-source", "auth-mechanism"), the pool and timeouts
-// ("connect-timeout", "server-selection-timeout", "max-pool-size",
+// ("dial-timeout", "server-selection-timeout", "max-pool-size",
 // "min-pool-size", "max-conn-idle-time"), the "tls" block, "service-name" /
 // "discovery" / "scheme" for addressing through service discovery, "ping" /
 // "ping-timeout", "health", "retry-writes" and the embedded timeout/retry
@@ -131,8 +131,8 @@ func newClient(ctx context.Context, c Config, runtime *outbound.Runtime) (*Clien
 	})
 
 	opts := options.Client().ApplyURI(c.URI)
-	if c.ConnectTimeout > 0 {
-		opts.SetConnectTimeout(c.ConnectTimeout)
+	if c.DialTimeout > 0 {
+		opts.SetConnectTimeout(c.DialTimeout)
 	}
 	if c.ServerSelectionTimeout > 0 {
 		opts.SetServerSelectionTimeout(c.ServerSelectionTimeout)
@@ -177,7 +177,7 @@ func newClient(ctx context.Context, c Config, runtime *outbound.Runtime) (*Clien
 		}
 	}
 	if chain != nil {
-		nd := &net.Dialer{Timeout: c.ConnectTimeout}
+		nd := &net.Dialer{Timeout: c.DialTimeout}
 		// The discovery dialer ignores the URI address and picks a live
 		// endpoint from the chain's CURRENT generation on each new connection.
 		baseDial = func(ctx context.Context, network, _ string) (net.Conn, error) {
@@ -194,7 +194,7 @@ func newClient(ctx context.Context, c Config, runtime *outbound.Runtime) (*Clien
 		}
 	}
 	if baseDial == nil {
-		nd := &net.Dialer{Timeout: c.ConnectTimeout}
+		nd := &net.Dialer{Timeout: c.DialTimeout}
 		baseDial = nd.DialContext
 	}
 	opts.SetDialer(&dialerWrapper{dial: baseDial})

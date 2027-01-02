@@ -45,9 +45,9 @@ func (s *Service) publish(ctx context.Context) error {
 }
 ```
 
-topic 即队列名，经默认交换机发送；每个 topic 懒加载一个 channel。每次发布都会
-声明操作，走治理链（可观测 → 限流/熔断 → 放火），并产出 `messaging.*` span、
-指标与访问日志。
+topic 即队列名，经默认交换机发送；每个 topic 懒加载一个 channel，开 channel 这一步
+在受治理的调用内部。每次发布都会声明操作，走治理链（可观测 → 限流/熔断 → 放火），
+并产出 `messaging.*` span、指标与访问日志，channel 打不开也算一次。
 
 ## 高级特性
 
@@ -60,5 +60,6 @@ topic 即队列名，经默认交换机发送；每个 topic 懒加载一个 cha
 * **链定制**：`(*Publisher).SetPublishWrapper` 在构建期给发布链加一层。
 * **健康检查**：除非 `health=false`，每个实例注册一个就绪/启动探针
   （探针 = `(*Publisher).Ping`）。
-* **原始逃生口**：`(*Publisher).Conn` 是原始 `*amqp.Connection`，可用于交换机、
-  自定义路由和 publisher confirm；经它发布将绕过治理链。
+* **断线恢复**：后台监视连接关闭；连接断开后丢弃缓存 channel，并经 Driver 重拨（固定间隔 1s 重试，直到成功或 `Close`），恢复后后续 `Publish` 照常成功。中断期间的发布返回错误（发布仍保持只跑一次，不会静默重发）。
+* **原始逃生口**：`(*Publisher).Conn()` 返回当前的原始 `*amqp.Connection`，可用于交换机、
+  自定义路由和 publisher confirm；经它发布将绕过治理链。重连后会换成新连接，不要跨重连长期持有旧值。

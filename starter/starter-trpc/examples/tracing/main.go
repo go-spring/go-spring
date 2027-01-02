@@ -29,9 +29,12 @@ import (
 
 	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/cloud/smoke"
+	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	StarterTRPC "go-spring.org/starter-trpc"
 	greetpb "go-spring.org/starter-trpc/examples/tracing/idl/proto"
+	"go-spring.org/stdlib/errutil"
+	"go-spring.org/stdlib/goutil"
 	"go.opentelemetry.io/otel"
 	coltracepb "go.opentelemetry.io/proto/otlp/collector/trace/v1"
 	tracepb "go.opentelemetry.io/proto/otlp/trace/v1"
@@ -138,15 +141,11 @@ func main() {
 	}
 	srv := grpc.NewServer()
 	coltracepb.RegisterTraceServiceServer(srv, sink)
-	go func() { _ = srv.Serve(ln) }()
+	goutil.Go(log.RootFields(), func(ctx context.Context) { _ = srv.Serve(ln) }, goutil.InheritCancel)
 	defer srv.Stop()
 
 	smoke.Run(func(ctx context.Context) { runTest(ctx, sink) })
 }
-
-// serviceName is what the tracing plugin names the resource: the app and
-// server keys of trpc_go.yaml, joined with a dot.
-const serviceName = "go-spring.starter-trpc-example-tracing"
 
 // runTest makes two calls — one succeeding, one failing — and asserts the
 // spans collected by the in-process OTLP receiver.
@@ -165,7 +164,7 @@ func runTest(ctx context.Context, sink *otlpSink) {
 		if ok {
 			return nil
 		}
-		return fmt.Errorf("%s", why)
+		return errutil.Explain(nil, "%s", why)
 	}, 20*time.Second, "otlp receiver to collect the trace")
 	fmt.Println("tracing: a trace holds the client, server and handler spans; the failed call is flagged")
 }

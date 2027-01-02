@@ -28,7 +28,7 @@
 //
 // [PublisherConfig] embeds [common.ConnConfig] and adds driver (falling back
 // to spring.rocketmq.producer.default-driver) and the top-level
-// [resilience.TimeoutRetry] keys. The [Driver] bean named by ${driver} returns
+// [resilience.TimeoutRetryBase] keys (timeout, retry.*). The [Driver] bean named by ${driver} returns
 // a started producer; the [Publisher] owns its shutdown and sends
 // synchronously to a topic chosen per call through an [InnerPublisher] chain
 // (identity over governance over the raw producer), reorganizable with

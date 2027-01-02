@@ -92,6 +92,9 @@ spring.registration.metadata.version=v1
 | `ttl` | `15s` | 租约时长;实例存活期间持续保活。向上取整到整秒。 |
 | `key-prefix` | `/services/` | 拼在每个键之前,便于多应用共享一个集群。 |
 | `tls.*` | (关闭) | 可选客户端 TLS(`enabled`、`cert-file`、`key-file`、`ca-file`)。 |
+| `ping` | `false` | 启动探活：能力构造器对首个 endpoint 发一次 `Status`。默认关闭，集群未就绪不阻塞启动。 |
+| `ping-timeout` | `1500ms` | `ping` 启动探测的预算。 |
+| `health` | `true` | 该块是否注册 `health.Indicator`（经 starter-actuator 参与 readiness/startup）。 |
 
 每个启用的条目成为**一个**后端 bean `<name>`——一个客户端、一次启动探测、一个生命周期;
 命名体系的两半共享它们,读写永不分裂。**只有设置了 `spring.registration.service-name`

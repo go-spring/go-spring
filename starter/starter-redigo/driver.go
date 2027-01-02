@@ -183,6 +183,7 @@ func (DefaultDriver) CreateClient(ctx context.Context, name string, config Confi
 		Service:      serviceLabel,
 		Picker:       picker,
 		Pool:         config.Pool,
+		RetryWrites:  config.RetryWrites,
 		TimeoutRetry: config.TimeoutRetry,
 	}, term), nil
 }

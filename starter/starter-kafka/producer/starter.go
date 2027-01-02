@@ -27,7 +27,7 @@
 //
 // [PublisherConfig] embeds [common.ConnConfig] and adds driver (falling back
 // to spring.kafka.producer.default-driver) and the top-level
-// [resilience.TimeoutRetry] keys. A [Publisher] owns its own franz-go client
+// [resilience.TimeoutRetryBase] keys (timeout, retry.*). A [Publisher] owns its own franz-go client
 // and publishes synchronously to a topic chosen per call through an
 // [InnerPublisher] chain (identity over governance over the raw client),
 // reorganizable with [Publisher.SetPublishWrapper]. The [Driver] bean named

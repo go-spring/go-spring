@@ -151,6 +151,13 @@ spring.echo.server.addr=:8002
 # 端口布局惯例：主 HTTP :9090、actuator :9370、pprof 127.0.0.1:9981。
 spring.actuator.addr=:9370
 
+# 可选：管理端口走 HTTPS（共享 tls 块）。enabled=true 时 cert-file/key-file 必填，
+# 配了 ca-file 则要求并校验客户端证书（mTLS）。
+# spring.actuator.tls.enabled=false
+# spring.actuator.tls.cert-file=
+# spring.actuator.tls.key-file=
+# spring.actuator.tls.ca-file=
+
 # 整个端口的可选鉴权：bearer token（优先）或 HTTP Basic。
 # 都不配 + 非 loopback 地址 = 启动打 WARN。
 spring.actuator.token=

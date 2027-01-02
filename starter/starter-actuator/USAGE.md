@@ -155,6 +155,14 @@ spring.echo.server.addr=:8002
 # main HTTP :9090, actuator :9370, pprof 127.0.0.1:9981.
 spring.actuator.addr=:9370
 
+# Optional: serve the management port over HTTPS (shared tls block).
+# cert-file/key-file are required when enabled; setting ca-file also requires
+# and verifies client certificates (mTLS).
+# spring.actuator.tls.enabled=false
+# spring.actuator.tls.cert-file=
+# spring.actuator.tls.key-file=
+# spring.actuator.tls.ca-file=
+
 # Optional auth for the whole port: bearer token (wins) or HTTP Basic.
 # Neither + non-loopback address = startup WARN.
 spring.actuator.token=

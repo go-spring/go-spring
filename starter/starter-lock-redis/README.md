@@ -7,8 +7,8 @@
 distributed locks and leader election over an existing Redis (single, sentinel,
 or cluster) with no extra connection.
 
-It follows the *Contributor* archetype (see
-[starter/DESIGN.md](../DESIGN.md)): the starter exports no port and holds no
+It is a lock capability backend (see
+[starter/DESIGN.md](../DESIGN.md) §2.2): the starter exports no port and holds no
 client of its own. It reuses the `*gredis.Client` bean registered by
 `starter-redigo` and contributes a bean behind the framework-neutral
 `lock.Locker` seam, so switching the lock backend to etcd or consul is a
@@ -86,13 +86,16 @@ Leader election is available on top of any `lock.Locker` via
 [`lock.NewElection`](../../cloud/lock/election.go):
 
 ```go
-el := lock.NewElection(lock.ElectionConfig{
+el, err := lock.NewElection(lock.ElectionConfig{
     Locker: s.Lock,
     Key:    "scheduler-leader",
     OnStartedLeading: func(ctx context.Context) {
         // Run leader-only work; return promptly when ctx is cancelled.
     },
 })
+if err != nil {
+    panic(err)
+}
 go el.Run(ctx)
 ```
 
@@ -159,7 +162,8 @@ the key vanishes, blocking `Acquire`, and the single-winner concurrent
   prefix.
 * **Per-acquire knobs go through `lock.Option`, not config.** TTL, renew/retry
   intervals and the fencing token are per-call options; the config only supplies
-  defaults, so tuning is identical across every backend.
+  defaults, and the option set each backend honours differs — see each backend's
+  docs.
 * **A `Locker` is bound to exactly one Redis instance.** `client=` is explicit and
   required — there is no auto-detect — so two Redis instances mean two client beans
   and two lock instances.

@@ -22,12 +22,13 @@ import (
 )
 
 // PublisherConfig configures one outbound instance. The embedded
-// [resilience.TimeoutRetry] is this connection's STATIC timeout/retry baseline
-// for publishes; its keys stay at the top level (timeout, connect-timeout,
-// retry.*), exactly as before the direction split.
+// [resilience.TimeoutRetryBase] is this connection's STATIC timeout/retry
+// baseline for publishes; its keys stay at the top level (timeout, retry.*).
+// There is no connect-timeout: the publish path has no dial site reading
+// chain.RoundFrom (the AMQP connection dials at construction).
 //
-// Retry stays zero (exactly once) by default ON PURPOSE: publishing is not
-// idempotent, so a retry here is a second message.
+// Publishes are guarded no-retry by default: a publish is not idempotent, so a
+// governance retry.* rule sends a second message unless retry-writes is set.
 type PublisherConfig struct {
 	common.ConnConfig
 
@@ -41,5 +42,11 @@ type PublisherConfig struct {
 	// not exist fails construction.
 	Driver string `value:"${driver:=${spring.rabbitmq.producer.default-driver:=}}"`
 
-	resilience.TimeoutRetry
+	// RetryWrites lifts the no-retry guard on publishes. Off by default: a
+	// publish is not idempotent, so a governance retry sends a second message.
+	// Turn it on only for publishes made idempotent by the caller, and own that
+	// guarantee.
+	RetryWrites bool `value:"${retry-writes:=false}"`
+
+	resilience.TimeoutRetryBase
 }

@@ -59,19 +59,32 @@ func (c *ReadySignalImpl) Close() {
 
 // ServerReadySignal is a per-server readiness signal handle.
 type ServerReadySignal struct {
-	c *ReadySignalImpl
-	o sync.Once
+	c    *ReadySignalImpl
+	o    sync.Once
+	done atomic.Bool
 }
 
 // TriggerAndWait marks the server as ready, then returns the shared readiness
 // channel for waiting until all servers have reported readiness.
 func (s *ServerReadySignal) TriggerAndWait() <-chan struct{} {
-	s.o.Do(s.c.wg.Done)
+	s.o.Do(func() {
+		s.done.Store(true)
+		s.c.wg.Done()
+	})
 	return s.c.ch
 }
 
 // Intercept marks the signal as intercepted and releases this server's ready wait.
 func (s *ServerReadySignal) Intercept() {
 	s.c.intercepted.Store(true)
-	s.o.Do(s.c.wg.Done)
+	s.o.Do(func() {
+		s.done.Store(true)
+		s.c.wg.Done()
+	})
+}
+
+// Done returns true once this server's share of the readiness wait has been
+// released, by TriggerAndWait or by Intercept.
+func (s *ServerReadySignal) Done() bool {
+	return s.done.Load()
 }

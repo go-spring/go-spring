@@ -18,6 +18,7 @@ package resilience
 
 import (
 	"context"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -146,6 +147,69 @@ func TestRoundTripperRetriesOn5xx(t *testing.T) {
 	assert.That(t, resp.StatusCode).Equal(http.StatusOK)
 	_ = resp.Body.Close()
 	assert.That(t, atomic.LoadInt32(&hits)).Equal(int32(3))
+}
+
+// TestRoundTripperDoesNotRetryOneShotBody proves the one-shot body guard: a
+// request whose Body is a stream with GetBody nil consumes its payload on the
+// first attempt, so a 5xx is not retried — the call runs once and the status
+// error reaches the caller, rather than a second attempt sending an empty body.
+func TestRoundTripperDoesNotRetryOneShotBody(t *testing.T) {
+	var hits int32
+	var bodies []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		atomic.AddInt32(&hits, 1)
+		b, _ := io.ReadAll(r.Body)
+		bodies = append(bodies, string(b))
+		w.WriteHeader(http.StatusInternalServerError)
+	}))
+	defer srv.Close()
+
+	e := newBuiltin(t, TimeoutRetry{Retry: Retry{MaxRetries: 3}})
+	client := &http.Client{Transport: NewRoundTripper(http.DefaultTransport, e, "svc", traffic.NewDefaultPropagator(traffic.DefaultBinding()), nil)}
+
+	// http.NewRequest only synthesizes GetBody for the standard in-memory
+	// reader types; an opaque reader is a one-shot stream.
+	req, err := http.NewRequest(http.MethodPost, srv.URL, io.NopCloser(strings.NewReader("payload")))
+	assert.Error(t, err).Nil()
+	assert.That(t, req.GetBody == nil).True()
+
+	_, err = client.Do(req)
+	assert.That(t, err != nil).True()
+	var se *httpStatusError
+	assert.That(t, errors.As(err, &se)).True()
+	assert.That(t, atomic.LoadInt32(&hits)).Equal(int32(1))
+	assert.That(t, len(bodies)).Equal(1)
+	assert.That(t, bodies[0]).Equal("payload")
+}
+
+// TestRoundTripperRetriesReplayableBody proves the other half: a body that
+// Request.GetBody can rewind is resent in full on every attempt.
+func TestRoundTripperRetriesReplayableBody(t *testing.T) {
+	var hits int32
+	var bodies []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		atomic.AddInt32(&hits, 1)
+		b, _ := io.ReadAll(r.Body)
+		bodies = append(bodies, string(b))
+		if atomic.LoadInt32(&hits) < 2 {
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer srv.Close()
+
+	e := newBuiltin(t, TimeoutRetry{Retry: Retry{MaxRetries: 3}})
+	client := &http.Client{Transport: NewRoundTripper(http.DefaultTransport, e, "svc", traffic.NewDefaultPropagator(traffic.DefaultBinding()), nil)}
+
+	resp, err := client.Post(srv.URL, "text/plain", strings.NewReader("payload"))
+	assert.Error(t, err).Nil()
+	assert.That(t, resp.StatusCode).Equal(http.StatusOK)
+	_ = resp.Body.Close()
+	assert.That(t, atomic.LoadInt32(&hits)).Equal(int32(2))
+	assert.That(t, len(bodies)).Equal(2)
+	assert.That(t, bodies[0]).Equal("payload")
+	assert.That(t, bodies[1]).Equal("payload")
 }
 
 // A non-5xx response is an answer, not a fault: 4xx rejects the request and

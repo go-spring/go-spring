@@ -28,14 +28,29 @@ import (
 // other field has a sensible default so a minimal configuration only needs the
 // cluster address.
 type Config struct {
-	// Backend names this instance's implementation; only backend=etcd entries
-	// are claimed by this starter.
-	Backend string `value:"${backend}" expr:"$ == 'etcd'"`
-
-	// Settings carries endpoints / username / password / dial-timeout / tls.*
-	// plus the ping / ping-timeout startup probe and the health switch, bound
-	// flat beside the capability's own keys.
+	// Settings carries endpoints / username / password / dial-timeout / tls.*,
+	// bound flat beside the capability's own keys.
 	StarterEtcd.Settings
+
+	// Ping enables the startup connectivity probe: when true the constructor
+	// performs one Status against the first endpoint — the shared check every
+	// etcd-backed starter runs — and fails startup on error, so an unreachable
+	// cluster or rejected credentials surface early. It deliberately does not
+	// exercise the capability's own path. Default is false: a cluster that is
+	// not up yet must not block the application from starting.
+	Ping bool `value:"${ping:=false}"`
+
+	// PingTimeout bounds the startup probe run by Ping. The 1500ms default
+	// covers one Status call, so raise it only for a genuinely slow cluster; a
+	// cluster that is not up yet is a reason to leave Ping off, not a longer
+	// wait.
+	PingTimeout time.Duration `value:"${ping-timeout:=1500ms}" expr:"int($) > 0"`
+
+	// Health controls whether the capability starter contributes a
+	// health.Indicator bean for this block (readiness/startup probes via
+	// starter-actuator). On by default; set false to keep it out of the
+	// aggregated health report.
+	Health bool `value:"${health:=true}"`
 
 	// TTL is the lease duration attached to each acquired lock. When the
 	// holder crashes the lease expires after roughly TTL and the lock becomes

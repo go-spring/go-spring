@@ -119,7 +119,7 @@ func TestOperationTruncatesStatement(t *testing.T) {
 // TestPipelineOperationDeclaresBatch proves a pipeline declares the batch
 // identity ("pipeline") with no per-command detail.
 func TestPipelineOperationDeclaresBatch(t *testing.T) {
-	op := newTestClient().pipelineOperation(context.Background())
+	op := newTestClient().pipelineOperation(context.Background(), nil)
 	assert.String(t, op.Request.Action).Equal("pipeline")
 	assert.String(t, attrsLine(op.Observe.Metric.Attrs)).Equal("db.system=redis,db.operation=pipeline")
 	assert.Number(t, len(detailAttrs(op))).Equal(0)
@@ -134,7 +134,7 @@ func TestOperationUsesConfiguredSystem(t *testing.T) {
 	op := c.operation(context.Background(), c.NewCommand("get", "user:42"))
 	assert.String(t, op.Request.System).Equal("redigo")
 	assert.String(t, attrsLine(op.Observe.Metric.Attrs)).Equal("db.system=redigo,db.operation=get")
-	pop := c.pipelineOperation(context.Background())
+	pop := c.pipelineOperation(context.Background(), nil)
 	assert.String(t, pop.Request.System).Equal("redigo")
 	assert.String(t, attrsLine(pop.Observe.Metric.Attrs)).Equal("db.system=redigo,db.operation=pipeline")
 }
@@ -241,3 +241,23 @@ func (*probeTerminal) Batch(_ context.Context, _ string, cmds []*CmdBase) error 
 }
 func (*probeTerminal) Close() error              { return nil }
 func (*probeTerminal) Stats() connpool.PoolStats { return connpool.PoolStats{} }
+
+// TestWriteCommandsNotRetriedByDefault pins the unified write-retry guard:
+// reads follow the policy, writes and mixed pipelines never retry unless the
+// instance opted in with RetryWrites.
+func TestWriteCommandsNotRetriedByDefault(t *testing.T) {
+	c := newTestClient()
+	ctx := context.Background()
+	assert.That(t, c.operation(ctx, c.NewCommand("get", "k")).NoRetry).False()
+	assert.That(t, c.operation(ctx, c.NewCommand("mget", "k1", "k2")).NoRetry).False()
+	assert.That(t, c.operation(ctx, c.NewCommand("set", "k", "v")).NoRetry).True()
+	assert.That(t, c.operation(ctx, c.NewCommand("del", "k")).NoRetry).True()
+	assert.That(t, c.operation(ctx, c.NewCommand("customcmd", "k")).NoRetry).True()
+	assert.That(t, c.pipelineOperation(ctx, []*CmdBase{
+		c.NewCommand("get", "k"), c.NewCommand("set", "k", "v"),
+	}).NoRetry).True()
+	assert.That(t, c.pipelineOperation(ctx, []*CmdBase{c.NewCommand("get", "k")}).NoRetry).False()
+
+	opt := NewClient(testRuntime(), ClientConfig{System: "redis", Service: "redis:test", RetryWrites: true}, stubTerminal{})
+	assert.That(t, opt.operation(ctx, opt.NewCommand("set", "k", "v")).NoRetry).False()
+}

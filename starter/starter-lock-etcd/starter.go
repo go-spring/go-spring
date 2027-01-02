@@ -20,9 +20,8 @@
 // acquired lock runs on a fresh concurrency.Session so its lease and Lost()
 // channel are independent from other holds.
 //
-// This starter is the Contributor archetype for the lock abstraction: switching
-// the backend to Redis or Consul is a blank-import swap in the application's
-// main package. Business code depends only on the lock.Locker interface and
+// This starter is a lock capability backend: switching the backend to Redis or
+// Consul is a blank-import swap in the application's main package. Business code depends only on the lock.Locker interface and
 // never on this package.
 package StarterLockEtcd
 

@@ -18,7 +18,6 @@ package StarterConsul
 
 import (
 	"testing"
-	"time"
 
 	"go-spring.org/spring/conf"
 	"go-spring.org/stdlib/flatten"
@@ -103,23 +102,4 @@ func TestSettingsRejectsBadScheme(t *testing.T) {
 	var c struct{ Settings }
 	err := conf.Bind(flatten.MapProperties(map[string]any{"address": "10.0.0.1:8500", "scheme": "htps"}), &c)
 	assert.Error(t, err).Matches("validation failed")
-}
-
-// TestProbeKeysBindFlatWithSettings pins the probe keys' contract: `ping` /
-// `ping-timeout` live on Settings and bind beside the connection keys at the
-// enclosing block's level.
-func TestProbeKeysBindFlatWithSettings(t *testing.T) {
-	type capabilityConfig struct {
-		Settings
-	}
-
-	p := flatten.MapProperties(map[string]any{
-		"address":      "127.0.0.1:8500",
-		"ping":         "true",
-		"ping-timeout": "2s",
-	})
-	var c capabilityConfig
-	assert.That(t, conf.Bind(p, &c)).Nil()
-	assert.That(t, c.Ping).True()
-	assert.That(t, c.PingTimeout).Equal(2 * time.Second)
 }

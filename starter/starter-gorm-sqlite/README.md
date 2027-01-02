@@ -60,15 +60,19 @@ folded into actuator readiness.
 
 | Key | Default | Notes |
 | --- | --- | --- |
+| `driver` | `""` | Driver bean selected by name; empty = the default `DefaultDriver` |
 | `file` | — (required) | database path, or `:memory:` |
-| `journal-mode` | `wal` | wal / delete / truncate / persist / memory / off |
+| `journal-mode` | `wal` | wal / delete / truncate / persist / memory / off (validated at bind) |
 | `busy-timeout` | `5000` | milliseconds (`_busy_timeout` pragma) |
 | `foreign-keys` | `true` | enable the `foreign_keys` pragma |
 
-Plus the shared gormcore pool/observe keys (`max-open-conns`, `slow-threshold`,
-the wrapper `observability` key, ...) — see the starter-gorm README. `:memory:` gives each
+The other shared `gormcore.PoolSettings` keys (pool tuning, `ping`/`ping-timeout`,
+`health`, `slow-threshold`) are in the per-key table of
+[starter-gorm USAGE](../starter-gorm/USAGE.md). `:memory:` gives each
 connection its own store, so pin `max-open-conns=1` for a stable in-memory
-round trip.
+round trip. `tls.*` and the discovery keys do not exist for this dialect (not bound;
+silently ignored if set). `*gormcore.DB` exposes `Close()` for teardown (the gs
+destroy callback).
 
 ## Compatibility
 

@@ -20,11 +20,14 @@
 package StarterElasticsearch
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"time"
 
 	"go-spring.org/cloud/discovery"
 	"go-spring.org/cloud/governance/dataplane/outbound/connpool"
 	"go-spring.org/cloud/governance/dataplane/outbound/resilience"
+	"go-spring.org/cloud/security"
 	"go-spring.org/stdlib/errutil"
 )
 
@@ -62,8 +65,21 @@ type Config struct {
 	CloudID string `value:"${cloud-id:=}"`
 
 	// CertificateFingerprint is the SHA256 hex fingerprint of the CA certificate,
-	// used to verify self-signed HTTPS endpoints. Default is empty.
+	// used to verify self-signed HTTPS endpoints. Default is empty. It pins the
+	// peer certificate in the starter's own connection pool; it conflicts with an
+	// enabled tls block (both decide how the server certificate is verified), so
+	// set at most one of them.
 	CertificateFingerprint string `value:"${certificate-fingerprint:=}"`
+
+	// TLS is the shared security.TLSConfig block (nested keys: tls.enabled,
+	// tls.cert-file, tls.key-file, tls.ca-file, tls.server-name,
+	// tls.insecure-skip-verify). When enabled it is mapped onto the connection
+	// pool's TLSClientConfig (newPool), covering a private CA, a client
+	// certificate pair, a peer-name override and skip-verify. The URL scheme
+	// ("https://" addresses, CloudID or discovery-scheme=https) still decides
+	// whether TLS is negotiated at all. tls.enabled conflicts with
+	// certificate-fingerprint.
+	TLS security.TLSConfig `value:"${tls}"`
 
 	// CompressRequestBody enables gzip compression of request bodies, default is false.
 	CompressRequestBody bool `value:"${compress-request-body:=false}"`
@@ -120,7 +136,7 @@ type Config struct {
 
 	// Pool is the shared connection-pool block (see [connpool.Settings]) mapped
 	// onto the instance's own net/http transport: max-active is MaxConnsPerHost,
-	// the ceiling on connections to one node, and max-idle is
+	// the ceiling on connections to one node (0 is no limit), and max-idle is
 	// MaxIdleConnsPerHost, the keep-alive depth (0 keeps none). max-lifetime
 	// has no counterpart there, since net/http retires a connection by how long
 	// it has sat idle, never by its total age, so that knob is not applied.
@@ -146,6 +162,14 @@ type Config struct {
 func (c Config) Validate() error {
 	if len(c.Addresses) == 0 && c.CloudID == "" && c.ServiceName == "" {
 		return errutil.Explain(nil, "elasticsearch: one of addresses, cloud-id or service-name is required")
+	}
+	if c.CertificateFingerprint != "" {
+		if c.TLS.Enabled {
+			return errutil.Explain(nil, "elasticsearch: tls.enabled=true conflicts with certificate-fingerprint; configure the CA through the tls block or use the fingerprint alone")
+		}
+		if fp, err := hex.DecodeString(c.CertificateFingerprint); err != nil || len(fp) != sha256.Size {
+			return errutil.Explain(nil, "elasticsearch: certificate-fingerprint must be a SHA256 hex digest")
+		}
 	}
 	return nil
 }

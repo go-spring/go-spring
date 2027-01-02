@@ -19,8 +19,8 @@ process-wide registry: two HTTP entries sharing a name are the same server
 more processes registering the same name, not more entries.
 
 **3. ghttp does not register a loopback address.** It registers what it
-listens on and aborts with "no endpoints found" for `127.0.0.1`; `0.0.0.0`
-makes it register the host's intranet IP, which the discovery client dials.
+listens on and aborts with "no endpoints found" for `127.0.0.1`; an empty host
+(`:18201`) makes it register the host's intranet IP, which the discovery client dials.
 
 **4. The client's URL host is a service name.** `g.Client().Discovery(registry)`
 turns `http://<service-name>/hello` into a registry lookup: the URL's host is
@@ -32,7 +32,7 @@ listener is closed after the container stops.
 ## Configuration
 
 ```properties
-spring.goframe-http.api.addr=0.0.0.0:18201
+spring.goframe-http.api.addr=:18201
 spring.goframe-http.api.name=goframe-http-naming
 ```
 

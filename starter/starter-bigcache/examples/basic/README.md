@@ -23,7 +23,7 @@ order and exits non-zero on the first failure.
   `bigcache.Config.OnRemove` — the one thing the starter does not bind, and what makes the
   eviction assertion above possible.
 - **Self-contained entries**: every `spring.bigcache.<name>` entry carries its own values — there is no family-wide default bucket.
-- **The cache surface beyond Get/Set/Delete**: `Len`, `Iterator` and `Reset`.
+- **The cache surface beyond Get/Set/Delete**: `Len` and `Iterator`.
 - **What `life-window` does**: two instances share a 1s window and differ only in `clean-window`.
   After waiting past the window, one has stopped serving the stale entry and the other still
   serves it — because `Get` never checks age and only the cleaner removes an entry.

@@ -14,9 +14,11 @@
  * limitations under the License.
  */
 
-// Command conformance is a long-running config probe: it binds a typed dynamic
-// value and prints it every 500ms, so an external script can publish valid,
-// invalid, or deleted documents and observe the refresh semantics.
+// Command probe is the shared config boundary conformance probe. It imports
+// every config starter and binds a typed dynamic value, printing VALUE=<int>
+// every 500ms so check.sh can drive one backend at a time through its conf
+// directory. The backend is selected by the spring.config.import line in
+// conf/app.properties, not by the binary.
 package main
 
 import (
@@ -25,7 +27,13 @@ import (
 	"time"
 
 	"go-spring.org/spring/gs"
+	_ "go-spring.org/starter-config-apollo"
+	_ "go-spring.org/starter-config-consul"
+	_ "go-spring.org/starter-config-etcd"
+	_ "go-spring.org/starter-config-file"
+	_ "go-spring.org/starter-config-k8s"
 	_ "go-spring.org/starter-config-nacos"
+	_ "go-spring.org/starter-config-vault"
 )
 
 type probe struct {
@@ -34,15 +42,17 @@ type probe struct {
 
 func newProbe() *probe { return &probe{} }
 
-func (p *probe) Run(context.Context) error {
-	go func() {
-		tk := time.NewTicker(500 * time.Millisecond)
-		defer tk.Stop()
-		for range tk.C {
+func (p *probe) Run(ctx context.Context) error {
+	tk := time.NewTicker(500 * time.Millisecond)
+	defer tk.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-tk.C:
 			fmt.Printf("VALUE=%d\n", p.Message.Value())
 		}
-	}()
-	return nil
+	}
 }
 
 func main() {

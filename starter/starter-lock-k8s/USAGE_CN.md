@@ -73,7 +73,7 @@ import (
 
 type Worker struct {
     // 实例名下的 bean 默认已带 observe 包装（trace span + metric + 访问日志）；
-    // 无开关：始终用 observe-lock 包装（见 §6）。
+    // 无开关：始终用 `lock.ObservedLocker` 包装（见 §6）。
     Locker lock.Locker `autowire:"default"`
 }
 
@@ -82,7 +82,7 @@ func init() {
 }
 
 func (w *Worker) Init(ctx context.Context) {
-    e := lock.NewElection(lock.ElectionConfig{
+    e, err := lock.NewElection(lock.ElectionConfig{
         Locker: w.Locker,
         Key:    "demo-leader",
         OnStartedLeading: func(context.Context) {
@@ -90,6 +90,10 @@ func (w *Worker) Init(ctx context.Context) {
         },
         RetryInterval: 500 * time.Millisecond,
     })
+    if err != nil {
+        log.Error(ctx, log.TagAppDef, err, "create election failed")
+        return
+    }
     go func() { _ = e.Run(ctx) }()
 }
 ```
@@ -107,7 +111,7 @@ spring.lock.main.namespace=default
 # （小写字母数字、'-' 和 '.'）：
 # spring.lock.main.key-prefix=demo-
 
-# observe-lock 适配器的访问日志粒度（以下为默认值）。
+# `lock.ObservedLocker` 的访问日志粒度（以下为默认值）。
 ```
 
 **deploy/rbac.yaml** —— ServiceAccount 需要在目标 namespace 拥有
@@ -139,7 +143,7 @@ import starter-lock-k8s
              ├─ 绑定 ${spring.lock.<name>} → Config（value tag）
              ├─ Provide newLocker  → bean "<name>"           （Export lock.Locker，
              │                                                       Destroy → Close）
-             └─ newLocker 始终用 observe-lock 包装
+             └─ newLocker 始终用 `lock.ObservedLocker` 包装
   ├─ newK8sLocker：buildClient——集群内 ServiceAccount 配置，或设置了
   │  kubeconfig 时用文件。急切构建：ServiceAccount 缺失 / kubeconfig 损坏
   │  都在启动期失败。
@@ -154,7 +158,7 @@ goroutine**（`lock.go` tryOnce），各持有互不影响。
 
 ### 2.2 三层时序解析（所有锁后端共享）
 
-TTL / renew / retry 经 `lock.Resolve`（cloud/lock/resolve.go）解析，高层优先：
+TTL / renew / retry 经 `lock.Resolve`（cloud/lock/lock.go）解析，高层优先：
 
 | 层 | 来源 | 本后端 |
 |----|------|--------|
@@ -202,7 +206,7 @@ TTL / renew / retry 经 `lock.Resolve`（cloud/lock/resolve.go）解析，高层
 | `key-prefix` | string | — | 拼在每个锁 key 前构成 Lease 名。结果必须是合法 DNS-1123 subdomain。 | 名字非法（下划线、大写）→ acquire 时 Lease 创建/更新被拒。 |
 
 ⚠ 本 starter **完全没有时序 key**：TTL/renew/retry 只走每次调用的 `lock.Option`（§2.2）。
-实例权重（`Weight=0` 摘流）是注册中心/负载均衡概念，与锁后端无关。
+
 
 ---
 
@@ -270,7 +274,7 @@ starter-otel 时包装器近乎无感的 no-op。
 | 指标 | 数值 |
 |------|------|
 | 配置 key 总数（含 observer） | 7 |
-| 其中必填 | 0 |
+| 其中必填 | 1（`backend`） |
 | quickstart 前置外部依赖 | 1（K8s API server） |
 | "注意/坑"条数 | 4 |
 

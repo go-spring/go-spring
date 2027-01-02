@@ -81,14 +81,10 @@ func init() {
 		starter.Config[Config](),
 	)
 
-	// The actuator and every endpoint it serves hang on the same two keys.
-	// spring.actuator.enabled defaults to on (the switch opts OUT), while
-	// spring.actuator.addr must still be set (the address opts IN). Both must
-	// hold.
-	actuatorOn := gs.And(
-		gs.OnProperty("spring.actuator.enabled").HavingValue("true").MatchIfMissing(),
-		gs.OnProperty("spring.actuator.addr"),
-	)
+	// The actuator and every endpoint it serves hang on spring.actuator.addr:
+	// configuring the key activates the starter, removing it turns the
+	// management port off. There is no enabled switch.
+	actuatorOn := gs.OnProperty("spring.actuator.addr")
 
 	// Serve the component catalog on the management port. It reads the
 	// process-wide starter registry, so every starter that declares a

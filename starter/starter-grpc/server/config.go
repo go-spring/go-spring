@@ -27,25 +27,28 @@ import (
 )
 
 // KeepaliveConfig tunes server-side keepalive enforcement. Zero values leave
-// the corresponding gRPC default in place.
+// the corresponding gRPC default in place; negative values are rejected at
+// bind time.
 type KeepaliveConfig struct {
-	Time              time.Duration `value:"${time:=0}"`
-	Timeout           time.Duration `value:"${timeout:=0}"`
-	MaxConnectionIdle time.Duration `value:"${max-connection-idle:=0}"`
-	MaxConnectionAge  time.Duration `value:"${max-connection-age:=0}"`
+	Time              time.Duration `value:"${time:=0}" expr:"int($) >= 0"`
+	Timeout           time.Duration `value:"${timeout:=0}" expr:"int($) >= 0"`
+	MaxConnectionIdle time.Duration `value:"${max-connection-idle:=0}" expr:"int($) >= 0"`
+	MaxConnectionAge  time.Duration `value:"${max-connection-age:=0}" expr:"int($) >= 0"`
 }
 
 // Config is one gRPC server instance's listen and transport settings, bound
 // from ${spring.grpc.<name>}. Addr must be explicitly configured; the instance
-// does not exist without it. The size, timeout and keepalive knobs are zero by
-// default, which keeps gRPC's own defaults. TLS carries server semantics:
+// does not exist without it. The size, timeout and keepalive knobs default to
+// zero, which keeps gRPC's own defaults; negative values are rejected at bind
+// time instead of being ignored.
+// TLS carries server semantics:
 // cert-file/key-file is the server pair and ca-file requires and verifies
 // client certificates.
 type Config struct {
 	Addr                 string             `value:"${addr}" expr:"$ != ''"`
-	ConnectionTimeout    time.Duration      `value:"${connection-timeout:=0}"`
-	MaxRecvMsgSize       int                `value:"${max-recv-msg-size:=0}"`
-	MaxSendMsgSize       int                `value:"${max-send-msg-size:=0}"`
+	ConnectionTimeout    time.Duration      `value:"${connection-timeout:=0}" expr:"int($) >= 0"`
+	MaxRecvMsgSize       int                `value:"${max-recv-msg-size:=0}" expr:"$ >= 0"`
+	MaxSendMsgSize       int                `value:"${max-send-msg-size:=0}" expr:"$ >= 0"`
 	MaxConcurrentStreams uint32             `value:"${max-concurrent-streams:=0}"`
 	Keepalive            KeepaliveConfig    `value:"${keepalive}"`
 	TLS                  security.TLSConfig `value:"${tls}"`

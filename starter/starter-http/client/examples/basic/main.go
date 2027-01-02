@@ -25,14 +25,16 @@ import (
 	"net/http"
 
 	"go-spring.org/cloud/smoke"
+	"go-spring.org/log"
 	_ "go-spring.org/starter-http/client"
 	"go-spring.org/starter-http/client/examples/basic/proto"
+	"go-spring.org/stdlib/goutil"
 )
 
 const addrBackend = "127.0.0.1:9471"
 
 func main() {
-	go func() {
+	goutil.Go(log.RootFields(), func(ctx context.Context) {
 		mux := http.NewServeMux()
 		mux.HandleFunc("/greet", func(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("Content-Type", "application/json")
@@ -41,7 +43,7 @@ func main() {
 				r.URL.Query().Get("name"))
 		})
 		_ = http.ListenAndServe(addrBackend, mux)
-	}()
+	}, goutil.InheritCancel)
 
 	smoke.Run(runTest)
 }

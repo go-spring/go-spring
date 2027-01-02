@@ -19,7 +19,7 @@ profile starter** does the opposite: it *composes* other starters and supplies a
 whole organization's defaults through their public seams — its identity,
 wire/propagation vocabulary, error catalog and standard drivers — so a service
 re-bases onto company conventions by blank-importing one module and setting one
-config prefix. `starter-luohua` is the reference (see DESIGN §2.6).
+config prefix. `starter-luohua` is the reference (see DESIGN §2.5).
 
 ## Web / HTTP Frameworks
 
@@ -48,7 +48,7 @@ assembled `*http.Client` with discovery, load balancing and resilience wired in.
 
 | Starter | Underlying library | Notes |
 | --- | --- | --- |
-| `starter-grpc/client` | [google.golang.org/grpc](https://pkg.go.dev/google.golang.org/grpc) | The `grpc-client` dialer bean: `Client.Dial` opens a connection whose resolver + picker run discovery and load balancing, governed under `grpc:<service>` |
+| `starter-grpc/client` | [google.golang.org/grpc](https://pkg.go.dev/google.golang.org/grpc) | One `*Client` bean per `spring.grpc-client.<name>` entry: a discovery-routed entry registers its load-balancing chain at construction and is governed under `grpc:<service>` |
 
 ## Config Providers
 
@@ -91,7 +91,7 @@ handle. No middleware, registry wiring or governance — use the framework's own
 | `starter-grpc/server` | [google.golang.org/grpc](https://pkg.go.dev/google.golang.org/grpc) | Multi-instance (`spring.grpc.<name>`): one `gs.Server` bean per entry, assembled by the `Server` bean named after the entry; service registration and options are the Server bean's |
 | `starter-kitex` | [cloudwego/kitex](https://github.com/cloudwego/kitex) | One server per process (`spring.kitex`): assembled by the `Server` bean named `kitex`; registries, TLS, tracers and middleware are native `server.Option`s handed to `NewInstance` by the Server bean |
 | `starter-thrift/server` | [Apache Thrift](https://thrift.apache.org/) | Multi-instance (`spring.thrift.<name>`): one `gs.Server` bean per entry around `TSimpleServer`, assembled by the `Server` bean named after the entry; the processor is the Server bean's |
-| `starter-trpc` | [trpc-group/trpc-go](https://github.com/trpc-group/trpc-go) | One server per process (`spring.trpc`), configured entirely in a native `trpc_go.yaml`; a `Server` bean named `trpc` is what makes the process a server, a process that only calls contributes a `SetupFunc` |
+| `starter-trpc` | [trpc-group/trpc-go](https://github.com/trpc-group/trpc-go) | One server per process (`spring.trpc`), configured entirely in a native `trpc_go.yaml`; a `Server` bean named `trpc` makes the process a server, and a process that only calls contributes nothing extra |
 | `starter-dubbo` | [dubbo-go/v3](https://pkg.go.dev/dubbo.apache.org/dubbo-go/v3) | One process-level instance (`spring.dubbo.global` + a native `dubbogo.yaml`) plus one `gs.Server` bean per `spring.dubbo.server.<name>` entry; also provides the process-level `*client.Client` |
 | `starter-go-zero/zrpc` | [zeromicro/go-zero](https://github.com/zeromicro/go-zero) | One server per process (`spring.go-zero-zrpc`): assembled by the `Server` bean named `go-zero-zrpc`; the native `RpcServerConf` comes from a go-zero config file, and native gRPC options are handed to `NewInstance` by the Server bean |
 | `starter-goframe/grpc` | [gogf/gf](https://github.com/gogf/gf) | Multi-instance (`spring.goframe-grpc.<name>`): one `gs.Server` bean per entry; assembled by the `Server` bean named after the entry; native `grpc.ServerOption`s are handed to `NewInstance` by the Server bean |

@@ -22,14 +22,9 @@ import (
 
 	"github.com/allegro/bigcache/v3"
 	"go-spring.org/log"
-	"go-spring.org/spring/gs"
 	StarterBigCache "go-spring.org/starter-bigcache"
 	"go-spring.org/stdlib/errutil"
 )
-
-// removals counts what bigcache handed to the OnRemove hook; main.go asserts it
-// moved, which is how the eviction feature knows the hook is really wired.
-var removals atomic.Int64
 
 // HookingBigCacheDriver is a custom Driver, registered as a Driver BEAN below and
 // named once for the family by spring.bigcache.default-driver=hook.
@@ -46,6 +41,10 @@ var removals atomic.Int64
 // unregisters its callbacks on shutdown.
 type HookingBigCacheDriver struct {
 	obs StarterBigCache.Observer
+
+	// removals counts what bigcache handed to the OnRemove hook; runTest asserts
+	// it moved, which is how the eviction feature knows the hook is wired.
+	removals *atomic.Int64
 }
 
 // CreateClient builds one instance. It follows the Driver contract's error rule:
@@ -65,7 +64,7 @@ func (d HookingBigCacheDriver) CreateClient(ctx context.Context, name string,
 	conf.StatsEnabled = config.StatsEnabled
 
 	// The field the starter does not bind - the point of this file.
-	conf.OnRemove = func(string, []byte) { removals.Add(1) }
+	conf.OnRemove = func(string, []byte) { d.removals.Add(1) }
 
 	client, err := bigcache.New(ctx, conf)
 	if err != nil {
@@ -81,16 +80,4 @@ func (d HookingBigCacheDriver) CreateClient(ctx context.Context, name string,
 		return nil, err
 	}
 	return cache, nil
-}
-
-func init() {
-	// One Driver BEAN, so no gs.Module / conf.Bind is needed. Every instance under
-	// ${spring.bigcache} names it in its ${driver} key: the starter's bundled
-	// DefaultDriver is registered alongside it and is used only by an entry that
-	// names nothing else — with both present, an empty key is an ambiguity error.
-	// The Observer is injected from the container, the same way DefaultDriver gets
-	// it.
-	gs.Provide(func(obs StarterBigCache.Observer) StarterBigCache.Driver {
-		return HookingBigCacheDriver{obs: obs}
-	}).Name("hook")
 }

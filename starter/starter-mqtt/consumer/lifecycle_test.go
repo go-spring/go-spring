@@ -30,6 +30,13 @@ type readySignal chan struct{}
 
 func (r readySignal) TriggerAndWait() <-chan struct{} { return r }
 
+// connWith builds the connection half over m the way the driver does.
+func connWith(m mqttManager) *ConsumerConn {
+	c := newConsumerConn(context.Background())
+	c.setConn(m)
+	return c
+}
+
 func readyNow() gs.ReadySignal {
 	ch := make(chan struct{})
 	close(ch)
@@ -79,7 +86,7 @@ func TestRunStopsOnContextCancelAndStop(t *testing.T) {
 		t.Run(via, func(t *testing.T) {
 			m := &lifecycleManager{subscribed: make(chan struct{})}
 			c := &Consumer{
-				ConsumerConn: &ConsumerConn{cm: m},
+				ConsumerConn: connWith(m),
 				topics:       []string{"sensors/temp"},
 				group:        "workers",
 			}

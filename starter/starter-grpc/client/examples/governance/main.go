@@ -30,18 +30,16 @@ import (
 	"time"
 
 	"go-spring.org/cloud/discovery"
-	"go-spring.org/cloud/governance/dataplane/outbound"
 	"go-spring.org/cloud/governance/dataplane/outbound/chain"
-	"go-spring.org/cloud/governance/dataplane/outbound/resilience"
 	"go-spring.org/cloud/smoke"
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	StarterGRPCClient "go-spring.org/starter-grpc/client"
 	"go-spring.org/starter-grpc/client/examples/basic/idl/proto"
-	"go.opentelemetry.io/otel/attribute"
+	"go-spring.org/stdlib/errutil"
+	"go-spring.org/stdlib/goutil"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
-	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/grpc/status"
 )
 
@@ -51,11 +49,10 @@ const serviceName = "echo"
 
 const slowDelay = 500 * time.Millisecond
 
-// Service consumes the starter dialer and the container runtime: the runtime
-// supplies the resilience executor the smoke's unary guard runs RPCs under.
+// Service consumes the gRPC client bean the example's spring.grpc-client.echo
+// entry registers and the in-process backend whose modes the smoke flips.
 type Service struct {
-	Client  *StarterGRPCClient.Client `autowire:"grpc-client"`
-	Runtime *outbound.Runtime         `autowire:""`
+	Client  *StarterGRPCClient.Client `autowire:"echo"`
 	Backend *echoBackend              `autowire:""`
 }
 
@@ -83,39 +80,6 @@ func (b *echoBackend) Echo(ctx context.Context, req *proto.EchoRequest) (*proto.
 	return &proto.EchoResponse{Message: "echo: " + req.Message}, nil
 }
 
-// guardUnary installs the outbound governance executor on the gRPC connection:
-// each RPC runs through chain.Run under the connection's service label, so
-// timeout/retry, breaker and rate-limit rules apply and hot-reload like every
-// other governed client starter.
-func guardUnary(exec chain.Executor, service string) grpc.UnaryClientInterceptor {
-	return func(ctx context.Context, method string, req, reply any, cc *grpc.ClientConn, invoker grpc.UnaryInvoker, opts ...grpc.CallOption) error {
-		op := chain.Operation{
-			Service: service,
-			Request: chain.Request{System: "grpc", Action: method},
-			Observe: chain.Observe{
-				Metric: chain.Metric{Name: "rpc.client", Attrs: []attribute.KeyValue{
-					attribute.String("rpc.system", "grpc"),
-					attribute.String("rpc.method", method),
-				}},
-				Span: chain.Span{Attrs: []attribute.KeyValue{
-					attribute.String("rpc.system", "grpc"),
-					attribute.String("rpc.method", method),
-				}},
-				Log: chain.Log{
-					QuietSuccess: true,
-					Fields:       []log.Field{log.String("rpc.method", method)},
-				},
-			},
-		}
-		_, err := chain.Run(ctx, exec, op, func(ctx context.Context, _ chain.Peer) (struct{}, error) {
-			return struct{}{}, invoker(ctx, method, req, reply, cc, opts...)
-		}, chain.RetryOn(func(err error) bool {
-			return status.Code(err) == codes.Unavailable
-		}))
-		return err
-	}
-}
-
 func main() {
 	lis, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -124,13 +88,13 @@ func main() {
 	backend := &echoBackend{}
 	srv := grpc.NewServer()
 	proto.RegisterEchoServiceServer(srv, backend)
-	go func() { _ = srv.Serve(lis) }()
+	goutil.Go(log.RootFields(), func(ctx context.Context) { _ = srv.Serve(lis) }, goutil.InheritCancel)
 
 	gs.Provide(func() *echoBackend { return backend })
 	gs.Provide(func() (discovery.Discovery, error) {
 		return discovery.NewStaticDiscovery(discovery.Endpoint{Addr: lis.Addr().String(), Healthy: true}), nil
 	}).Name("default")
-	gs.Provide(&Service{}).As[gs.Rooter]()
+	gs.Provide(&Service{})
 
 	smoke.Run(runTest)
 }
@@ -138,16 +102,7 @@ func main() {
 func runTest(ctx context.Context, ts *struct {
 	Service *Service `autowire:""`
 }) {
-	service := StarterGRPCClient.GovernLabel(serviceName)
-	exec := ts.Service.Runtime.ExecutorFor("grpc", service, nil, resilience.TimeoutRetry{})
-	conn, err := ts.Service.Client.Dial(serviceName, "",
-		grpc.WithTransportCredentials(insecure.NewCredentials()),
-		grpc.WithChainUnaryInterceptor(guardUnary(exec, service)))
-	if err != nil {
-		smoke.Fail("dial: %v", err)
-	}
-	defer conn.Close()
-	client := proto.NewEchoServiceClient(conn)
+	client := proto.NewEchoServiceClient(ts.Service.Client)
 
 	call := func(msg string) error {
 		callCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
@@ -174,7 +129,7 @@ func runTest(ctx context.Context, ts *struct {
 	// ErrCallTimeout; restoring the budget lets the same slow call through.
 	if err := applyRules(map[string]string{"conf/timeoutretry.properties": tinyTimeoutRule}, func() error {
 		if err := call("slow"); !isTimeout(err) {
-			return fmt.Errorf("want timeout, got %v", err)
+			return errutil.Explain(nil, "want timeout, got %v", err)
 		}
 		return nil
 	}); err != nil {
@@ -190,7 +145,7 @@ func runTest(ctx context.Context, ts *struct {
 	// with one retry the same failure recovers on the second attempt.
 	if err := applyRules(map[string]string{"conf/timeoutretry.properties": noRetryRule}, func() error {
 		if err := failOnce(); err == nil {
-			return fmt.Errorf("call unexpectedly succeeded with retries disabled")
+			return errutil.Explain(nil, "call unexpectedly succeeded with retries disabled")
 		}
 		return nil
 	}); err != nil {
@@ -198,7 +153,7 @@ func runTest(ctx context.Context, ts *struct {
 	}
 	if err := applyRules(map[string]string{"conf/timeoutretry.properties": retryOnceRule}, func() error {
 		if err := failOnce(); err != nil {
-			return fmt.Errorf("retry did not recover: %v", err)
+			return errutil.Explain(nil, "retry did not recover: %v", err)
 		}
 		return nil
 	}); err != nil {
@@ -209,7 +164,7 @@ func runTest(ctx context.Context, ts *struct {
 	// RPC fast-fails with ErrCircuitOpen without reaching the backend.
 	if err := applyRules(map[string]string{"conf/timeoutretry.properties": tinyTimeoutRule}, func() error {
 		if err := call("slow"); !isTimeout(err) {
-			return fmt.Errorf("want timeout, got %v", err)
+			return errutil.Explain(nil, "want timeout, got %v", err)
 		}
 		return nil
 	}); err != nil {
@@ -222,7 +177,7 @@ func runTest(ctx context.Context, ts *struct {
 		if err := call("slow"); errors.Is(err, chain.ErrCircuitOpen) {
 			return nil
 		}
-		return fmt.Errorf("breaker did not open on timeout failure")
+		return errutil.Explain(nil, "breaker did not open on timeout failure")
 	}); err != nil {
 		fail("breaker hot rule opens the circuit: %v", err)
 	}
@@ -247,11 +202,11 @@ func runTest(ctx context.Context, ts *struct {
 			if errors.Is(err, chain.ErrRateLimited) {
 				rejected++
 			} else if err != nil {
-				return fmt.Errorf("unexpected error: %v", err)
+				return errutil.Explain(nil, "unexpected error: %v", err)
 			}
 		}
 		if rejected == 0 {
-			return fmt.Errorf("rate limit did not reject any call")
+			return errutil.Explain(nil, "rate limit did not reject any call")
 		}
 		return nil
 	}); err != nil {
@@ -289,7 +244,7 @@ func applyRules(files map[string]string, cond func() error) error {
 		}
 		time.Sleep(150 * time.Millisecond)
 	}
-	return fmt.Errorf("deadline exceeded: %v", last)
+	return errutil.Explain(nil, "deadline exceeded: %v", last)
 }
 
 func snapshotRules() map[string][]byte {

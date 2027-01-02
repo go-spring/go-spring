@@ -16,8 +16,8 @@
 
 // This file is the CONSUMER half of Nacos service discovery: the
 // cloud/discovery Discovery backend serving snapshots of instances from Nacos
-// naming. It is derived from the ${spring.discovery} center (starter.go)
-// under the fixed label "nacos" — there is no separate discovery config entry;
+// naming. It is derived from the ${spring.discovery.<name>} entry (starter.go),
+// bean named after the entry — there is no separate discovery config entry;
 // read and write share the center's namespace/group/cluster, so they can never
 // diverge. Freshness is internal: the first Resolve of a service subscribes to
 // Nacos pushes that keep the cached snapshot current, so later calls are

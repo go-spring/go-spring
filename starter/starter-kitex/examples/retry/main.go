@@ -49,6 +49,7 @@ import (
 	StarterKitex "go-spring.org/starter-kitex"
 	echo "go-spring.org/starter-kitex/examples/retry/kitex_gen/echo"
 	"go-spring.org/starter-kitex/examples/retry/kitex_gen/echo/echoservice"
+	"go-spring.org/stdlib/errutil"
 )
 
 func init() {
@@ -84,7 +85,7 @@ type EchoServiceImpl struct {
 // counter.
 func (s *EchoServiceImpl) Echo(ctx context.Context, req *echo.EchoRequest) (*echo.EchoResponse, error) {
 	if req.Message == "flaky" && s.flaky.Add(1) <= 2 {
-		return nil, kerrors.ErrInternalException.WithCause(errors.New("flaky failure"))
+		return nil, kerrors.ErrInternalException.WithCause(errutil.Explain(nil, "flaky failure"))
 	}
 	return &echo.EchoResponse{Message: "Hello, " + req.Message}, nil
 }

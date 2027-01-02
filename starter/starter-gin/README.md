@@ -36,7 +36,7 @@ spring.gin.api.addr=127.0.0.1:8000
 
 | Key | Default | Description |
 | --- | --- | --- |
-| `spring.gin.<name>.addr` | — (required) | listen address; the server does not exist without it |
+| `spring.gin.<name>.addr` | — (required) | listen address; an entry with an empty addr fails at bind (`expr:"$ != ''"`) |
 | `spring.gin.<name>.read-timeout` | `5s` | HTTP read timeout (also bounds header reads) |
 | `spring.gin.<name>.write-timeout` | `5s` | HTTP write timeout |
 | `spring.gin.<name>.idle-timeout` | `60s` | idle keep-alive timeout |

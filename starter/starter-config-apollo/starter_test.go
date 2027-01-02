@@ -255,20 +255,112 @@ func TestLoadProperties(t *testing.T) {
 	assert.That(t, m["num"]).Equal("42")
 }
 
-// TestLoadOptionalSkipsOnMissingNamespace pins the optional semantics: an
-// absent (never synced) namespace skips instead of failing startup, while a
-// non-optional import of the same source fails loudly.
-func TestLoadOptionalSkipsOnMissingNamespace(t *testing.T) {
-	src := "127.0.0.1:8080/application?appId=demo"
+// probeServer serves only the configfiles endpoint probeNamespace calls,
+// answering with status and body.
+func probeServer(t *testing.T, status int, body string) string {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(status)
+		_, _ = w.Write([]byte(body))
+	}))
+	t.Cleanup(srv.Close)
+	return strings.TrimPrefix(srv.URL, "http://")
+}
+
+// TestLoadOptionalSkipsOnMissingOrEmptyNamespace pins the optional semantics:
+// a namespace the server reports as missing or empty skips instead of failing
+// startup, while a non-optional import of the same source fails loudly. The
+// listener is installed either way so a namespace created later is picked up.
+func TestLoadOptionalSkipsOnMissingOrEmptyNamespace(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		status int
+		body   string
+	}{
+		{"missing namespace", http.StatusNotFound, ""},
+		{"empty namespace", http.StatusOK, "{}"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			src := probeServer(t, tc.status, tc.body) + "/application?appId=demo"
+			fake := &fakeApolloClient{}
+			c, err := newCtrlWithFake(src, fake)
+			assert.That(t, err).Nil()
+
+			m, err := c.Load(context.Background(), true, src, nil)
+			assert.That(t, err).Nil()
+			assert.That(t, len(m)).Equal(0)
+			assert.Number(t, fake.listens).Equal(1)
+
+			_, err = c.Load(context.Background(), false, src, nil)
+			assert.That(t, err).NotNil()
+		})
+	}
+}
+
+// TestLoadFetchFailureIsNotSkippedByOptional pins that only a missing or empty
+// namespace is optional: a server error, an auth failure, unsynced content, or
+// an unreachable server fails the load even for an optional import.
+func TestLoadFetchFailureIsNotSkippedByOptional(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		status int
+		body   string
+	}{
+		{"server error", http.StatusInternalServerError, ""},
+		{"unauthorized", http.StatusUnauthorized, ""},
+		{"content present but not synced", http.StatusOK, `{"a":"1"}`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			src := probeServer(t, tc.status, tc.body) + "/application?appId=demo"
+			c, err := newCtrlWithFake(src, &fakeApolloClient{})
+			assert.That(t, err).Nil()
+
+			m, err := c.Load(context.Background(), true, src, nil)
+			assert.That(t, err).NotNil()
+			assert.That(t, m == nil).True()
+		})
+	}
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
+	addr := strings.TrimPrefix(srv.URL, "http://")
+	srv.Close()
+	src := addr + "/application?appId=demo"
 	c, err := newCtrlWithFake(src, &fakeApolloClient{})
 	assert.That(t, err).Nil()
+	_, err = c.Load(context.Background(), true, src, nil)
+	assert.That(t, err).NotNil()
+}
+
+// TestOptionalMissingNamespaceStillWatchesWithRealClient drives the real
+// agollo client (MustStart false) against a mock server whose namespace is
+// missing: the optional import succeeds and the change listener is installed,
+// so a later publish would trigger a refresh.
+func TestOptionalMissingNamespaceStillWatchesWithRealClient(t *testing.T) {
+	var srv *httptest.Server
+	srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/services/config":
+			_, _ = w.Write([]byte("[]"))
+		case "/configfiles/json/demo/default/application":
+			w.WriteHeader(http.StatusNotFound)
+		case "/notifications/v2":
+			time.Sleep(200 * time.Millisecond)
+			w.WriteHeader(http.StatusNotModified)
+		default:
+			_, _ = w.Write([]byte(`[{"appName":"demo","instanceId":"mock","homepageUrl":"` + srv.URL + `"}]`))
+		}
+	}))
+	t.Cleanup(srv.Close)
+	src := strings.TrimPrefix(srv.URL, "http://") + "/application?appId=demo"
+	c := newApolloCtrl()
+	defer c.Close()
 
 	m, err := c.Load(context.Background(), true, src, nil)
 	assert.That(t, err).Nil()
 	assert.That(t, len(m)).Equal(0)
-
-	_, err = c.Load(context.Background(), false, src, nil)
-	assert.That(t, err).NotNil()
+	c.mu.Lock()
+	assert.Number(t, len(c.listened)).Equal(1)
+	c.mu.Unlock()
 }
 
 // TestLoadParseErrorPropagates pins that content not matching the declared

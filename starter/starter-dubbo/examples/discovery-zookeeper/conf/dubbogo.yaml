@@ -3,8 +3,10 @@
 # every field here is dubbo-go's own — no Go-Spring key mirrors them.
 #
 # Note: no protocols: block. Server endpoints belong to
-# spring.dubbo.server.<name> in app.properties; protocols from this file would
-# be cloned into every server and collide on the same port.
+# spring.dubbo.server.<name> in app.properties; Assembly.NewServer hands
+# dubbo-go a single protocol entry for this server (replacing the protocols
+# map) whose Ip/Port come from the entry's addr, so a file-level protocols
+# block cannot clone listeners or collide on the same port.
 dubbo:
   application:
     name: greeter-naming

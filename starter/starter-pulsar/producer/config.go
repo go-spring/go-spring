@@ -22,13 +22,13 @@ import (
 )
 
 // PublisherConfig configures one outbound instance. The embedded
-// [resilience.TimeoutRetry] is this client's STATIC timeout/retry baseline for
-// synchronous PRODUCES, seeded into the governance channel at construction. Its
-// keys stay TOP-LEVEL (timeout, connect-timeout, retry.*), as they always have
-// been for this backend.
+// [resilience.TimeoutRetryBase] is this client's STATIC timeout/retry baseline
+// for synchronous PRODUCES, seeded into the governance channel at construction.
+// Its keys stay TOP-LEVEL (timeout, retry.*). There is no connect-timeout: the
+// publish path has no dial site reading chain.RoundFrom.
 //
-// Retry stays zero (exactly once) by default ON PURPOSE: a send is not
-// idempotent, so a retry here is a second message.
+// Sends are guarded no-retry by default: a send is not idempotent, so a
+// governance retry.* rule sends a second message unless retry-writes is set.
 type PublisherConfig struct {
 	common.ConnConfig
 
@@ -42,5 +42,11 @@ type PublisherConfig struct {
 	// not exist fails construction.
 	Driver string `value:"${driver:=${spring.pulsar.producer.default-driver:=}}"`
 
-	resilience.TimeoutRetry
+	// RetryWrites lifts the no-retry guard on publishes. Off by default: a
+	// publish is not idempotent, so a governance retry sends a second message.
+	// Turn it on only for publishes made idempotent by the caller, and own that
+	// guarantee.
+	RetryWrites bool `value:"${retry-writes:=false}"`
+
+	resilience.TimeoutRetryBase
 }

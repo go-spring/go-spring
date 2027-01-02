@@ -78,8 +78,8 @@
 //
 // An error from the [Server] bean fails at construction. [ServerStarter.Run]
 // starts app.Run after the readiness signal; kratos binds the listener there,
-// so a port conflict surfaces at Run. [ServerStarter.Stop] signals Run, which
-// tears the App down with app.Stop.
+// so a port conflict surfaces at Run. [ServerStarter.Stop] tears the App down
+// with app.Stop, which makes Run return.
 //
 // # Limits worth knowing
 //

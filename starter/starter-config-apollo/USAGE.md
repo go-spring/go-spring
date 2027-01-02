@@ -47,9 +47,11 @@ require (
 package main
 
 import (
+    "context"
     "net/http"
 
     "github.com/labstack/echo/v4"
+    "go-spring.org/cloud/governance/dataplane/inbound"
     "go-spring.org/spring/gs"
     StarterEcho "go-spring.org/starter-echo"
     _ "go-spring.org/starter-config-apollo" // registers the "apollo" provider
@@ -62,25 +64,32 @@ type Demo struct {
     Message gs.Dync[string] `value:"${demo.message:=none}"`
 }
 
-func init() {
-    demo := gs.Provide(&Demo{}).As[gs.Rooter]()
-
-    // starter-echo is a plain library: export the gs.Server, gated on the
-    // address; NewServer receives the Demo bean through the container.
-    gs.Provide(NewServer, gs.IndexArg(0, gs.TagArg("${spring.echo.server}"))).
-        As[gs.Server]().Condition(gs.OnProperty("spring.echo.server.addr"))
-
-// NewServer builds the echo server from ${spring.echo.server} and mounts routes.
-func NewServer(cfg StarterEcho.Config, demo *Demo) (*StarterEcho.Server, error) {
-    return StarterEcho.NewServer(cfg, func(e *echo.Echo) {
-            // Reading .Value() always returns the latest refreshed value.
-            e.GET("/message", func(c echo.Context) error {
-                return c.JSON(http.StatusOK, map[string]string{
-                    "message": demo.Interface().(*Demo).Message.Value(),
-                })
-            })
-    })
+// apiServer is the Server bean for the spring.echo.server entry: standard
+// assembly through NewInstance plus the route.
+type apiServer struct {
+    demo *Demo
 }
+
+func newAPIServer(demo *Demo) StarterEcho.Server { return &apiServer{demo: demo} }
+
+func (s *apiServer) Build(ctx context.Context, name string, cfg StarterEcho.Config,
+    runtime *inbound.Runtime) (*StarterEcho.Instance, error) {
+    inst, err := StarterEcho.NewInstance(cfg)
+    if err != nil {
+        return nil, err
+    }
+    // Reading .Value() always returns the latest refreshed value.
+    inst.Echo.GET("/message", func(c echo.Context) error {
+        return c.JSON(http.StatusOK, map[string]string{
+            "message": s.demo.Message.Value(),
+        })
+    })
+    return inst, nil
+}
+
+func init() {
+    gs.Provide(newAPIServer).Name("server")
+    gs.Provide(&Demo{}).As[gs.Rooter]()
 }
 
 func main() { gs.Run() }
@@ -110,7 +119,7 @@ address in the import string, with app `demo`, cluster `default`, namespace
 `application` published. Quickest local stack is Apollo's official
 [Quick Start docker-compose](https://www.apolloconfig.com/#/en/deployment/quick-start-docker);
 for CI or offline work the starter's own examples/basic/ embeds a mock Apollo service
-(`main.go`) that serves the endpoints agollo drives — `/services/config`,
+(`apollo.go`) that serves the endpoints agollo drives — `/services/config`,
 `/configfiles/json/{appId}/{cluster}/{namespace}` (cold load),
 `/notifications/v2` (the long poll) and `/configs/{appId}/{cluster}/{namespace}`
 (the post-notification re-fetch) — so it exercises cold load *and* hot reload
@@ -121,7 +130,7 @@ with no docker.
 ```bash
 go run . &
 curl -s :8002/message            # {"message":"hello-from-apollo"} (or your published value)
-grep 'loaded apollo namespace' <log stream>   # msg="loaded apollo namespace" namespace=.. keys=N
+grep 'load apollo namespace success' <log stream>   # msg="load apollo namespace success" namespace=..
 ```
 
 **Verify (hot reload)**: in the Apollo portal, change `demo.message` in the
@@ -135,7 +144,7 @@ curl -s :8002/message            # new value, process untouched
 The examples/basic/'s own smoke gate (same shape as `examples/basic/check.sh`):
 
 ```bash
-cd examples/basic/ && ./check.sh && echo SMOKE-OK   # asserts "Apollo cold-load OK:" and "hot-reload observed:" in output
+cd examples/basic/ && ./check.sh && echo SMOKE-OK   # example self-test (poolflow.go) prints == OK ==
 ```
 
 ---
@@ -192,7 +201,7 @@ ignores to avoid double-firing a full refresh per publish:
 ```
 Apollo publish → agollo long-poll fires ChangeEvent / FullChangeEvent
   → apolloListener.OnChange (OnNewestChange is a no-op)         starter.go
-    → apolloCtrl.TriggerRefresh                                 starter.go
+    → obsconf.Refresh / gs.RefreshProperties                    starter.go
       → gs.RefreshProperties(ctx)                                  gs_app/app.go
         → App.RefreshProperties: guard "app not started yet", then
           reload ALL sources (files, env, cmd args, every import), merge by
@@ -224,13 +233,17 @@ Two properties of this path worth knowing:
    `properties` (`starter.go`).
 3. `clientFor` builds a cache key `server|appId|cluster|secret|namespace`; on miss,
    `agollo.StartWithConfig` creates a client with `IsBackupConfig: false` (no local
-   cache file) pointed at `http://<server>` (`starter.go`). The scheme is fixed: the
+   cache file), `MustStart: false` (a client is returned even when the first sync
+   fails, so the listener always fits), pointed at `http://<server>` (`starter.go`).
+   The scheme is fixed: the
    import string contributes only the host, and agollo v4.4.0 has no certificate options
    — when its URL scheme is `https` it sets `InsecureSkipVerify` itself
    (`protocol/http/request.go`) — so the starter offers no https and exposes no TLS key.
 4. The change listener is registered, then `GetConfigContent` fetches the namespace
-   content; empty content + optional → warn and skip; empty + required → error
-   (`starter.go`).
+   content; when it is empty the starter probes the server's `configfiles/json`
+   endpoint once: only an explicit "missing/empty" answer (404 or 200 with empty
+   content) counts as empty (optional skips, required errors); a failed probe
+   (unreachable, auth failure, 5xx, ...) always errors (`starter.go`).
 5. `reader.Read(format, content)` parses, `flatten.Flatten` flattens nested formats
    into dotted keys, and the map joins the layered storage as an app-level source
    (`starter.go`, `gs_conf/conf.go`).
@@ -252,13 +265,13 @@ later entries override earlier ones on key collision.
 
 | Part | Type | Default | Behavior / interactions | Misconfiguration consequence |
 |------|------|---------|-------------------------|------------------------------|
-| `optional:` | flag | absent | Empty *or never-synced* namespace logs a warn (`optional apollo namespace %s is empty (skipped)`, `starter.go`) and contributes no keys. | Without it, an empty/missing namespace is a startup error — intended fail-fast, surprising if the namespace is created later. |
+| `optional:` | flag | absent | When the server explicitly reports the namespace missing or empty, logs `skip empty optional apollo namespace` and skips it, contributing no keys; fetch failures (unreachable, auth failure, server error) and client creation failures always error — `optional:` does not waive them. | Without it, missing/empty is a startup error too — intended fail-fast, surprising if the namespace is created later. |
 | `apollo` | name | — | Provider key registered by the starter's `init`. | Typo → `unsupported provider type ...` at startup (`provider.go`). |
-| host[:port] | string | — | Apollo meta/config server; passed to agollo as `http://<host>` — plain HTTP, no TLS key (§2.3). Placeholders (`${APOLLO_ADDR}`) resolve first. | Missing (source starts with `/`) → `missing apollo server address in ...` (`starter.go`). Wrong address → agollo fetch failure at startup (required) or silent skip (optional). |
-| namespace | string | — | Exactly ONE namespace per import entry. Its file extension drives the default format. | Missing → `missing namespace in ...` (`starter.go`). Asking for a non-public namespace without `secret` yields empty content → depends on `optional:`. |
+| host[:port] | string | — | Apollo meta/config server; passed to agollo as `http://<host>` — plain HTTP, no TLS key (§2.3). Placeholders (`${APOLLO_ADDR}`) resolve first. | Missing (source starts with `/`) → `missing apollo server address in ...` (`starter.go`). Wrong address → fetch failure; startup fails whether required or `optional:`. |
+| namespace | string | — | Exactly ONE namespace per import entry. Its file extension drives the default format. | Missing → `missing namespace in ...` (`starter.go`). Auth failure on a non-public namespace → fetch failure, `optional:` does not waive it. |
 | `appId` | string | — | Required, no default. | Missing → `missing appId in ...` (`starter.go`). |
-| `cluster` | string | `default` | Part of the client cache key — same appId+namespace in two clusters are two clients/two imports, no dedup. | Typo silently reads a different (possibly empty) cluster; combined with `optional:` this fails *quietly*. |
-| `secret` | string | empty | Access key for protected namespaces. ⚠ Lands in the import string and thus in config files/logs of the loading layer. | Missing/wrong for a protected namespace → empty content → required-import startup error or optional-import skip. |
+| `cluster` | string | `default` | Part of the client cache key — same appId+namespace in two clusters are two clients/two imports, no dedup. | Typo reads a different (possibly empty) cluster; quiet skip only when it is missing/empty and `optional:` is set, otherwise a startup error. |
+| `secret` | string | empty | Access key for protected namespaces. ⚠ Lands in the import string and thus in config files/logs of the loading layer. | Missing/wrong for a protected namespace → auth failure → startup error, `optional:` does not waive it. |
 | `format` | string | namespace extension, else `properties` | Explicit parser override (`properties`/`yaml`/`yml`/`json`/`toml`, whatever `reader.Read` supports). Pinned by `TestParseSourceFormatOverride`. | Wrong format for the actual content → `parse apollo namespace %s as %s failed` (`starter.go`); startup error even when `optional:` (a parse failure is never optional). |
 
 Supported formats are those of `spring/conf/reader`; unknown values error inside
@@ -273,7 +286,7 @@ module tree is the examples/basic/'s demonstration field:
 | Key | Type | Default | Behavior / interactions | Misconfiguration consequence |
 |-----|------|---------|-------------------------|------------------------------|
 | `spring.config.import` | list | empty | Declared in `app.properties`/profile files; comma-separated; one level deep only; placeholder-resolvable. Drives the entire starter. | Absent → starter fully inactive. Nested import inside an Apollo namespace silently ignored. |
-| `demo.message` (examples/basic/) | string | `none` | Example-only: a top-level absolute key flattened from the namespace content `demo.message`. Illustrates Dync binding. | — |
+| `pool.*` (examples/basic/) | string | — | Example-only: `pool.max-idle` / `pool.max-conn-age` in the namespace document bind as a whole through `Pool`'s `gs.Dync[PoolConfig]` (`value:"${pool}"`). Illustrates Dync binding. | — |
 
 Keys imported from a namespace are **top-level absolute keys** — a namespace entry
 `demo.message=hi` binds `${demo.message}` directly; there is no instance prefixing,
@@ -291,14 +304,15 @@ drills 4.1/4.2).
 ```bash
 go run . &
 curl -s :8002/message                          # published value
-grep -E 'loaded apollo namespace' <log>        # msg= with namespace=.. keys=N (N = flattened key count)
+grep -E 'load apollo namespace success' <log>  # msg= with namespace=..
 cd examples/basic/ && ./check.sh                       # CI gate: cold-load + hot-reload markers
 ```
 
-The examples/basic/ is self-contained: it starts the mock Apollo on `127.0.0.1:18080`, imports
-`optional:apollo:127.0.0.1:18080/application?appId=demo&format=properties`, and exits
-non-zero unless `demo.message` cold-loads as `hello-from-apollo` and then hot-reloads
-to the value the examples/basic/ itself publishes (`main.go`). The mock's `/notifications/v2`
+The examples/basic/ is self-contained: it starts the mock Apollo (`apollo.go`) on
+`127.0.0.1:18080`, imports
+`optional:apollo:127.0.0.1:18080/application?appId=demo&format=properties`, and drives the
+five-step `poolflow.go` scenario over `pool.max-idle` / `pool.max-conn-age` (cold load and
+hot reload), exiting non-zero on any failure (`main.go`). The mock's `/notifications/v2`
 holds each long poll until its notification id advances, so the
 publish → notify → re-fetch → refresh chain is the same one drill 4.2 rides on.
 
@@ -320,29 +334,38 @@ spring.config.import=apollo:127.0.0.1:8080/app.json?appId=demo
 
 Publish non-JSON content in `app.json` → startup fails with
 `parse apollo namespace app.json as json failed` (`TestLoadParseErrorPropagates`,
-`starter_test.go`). Note `optional:` does NOT soften a parse error — only an
-empty/missing namespace is optional (`starter.go`).
+`starter_test.go`). Note `optional:` softens neither a parse error nor a fetch
+failure — only a namespace the server explicitly reports as missing or empty is
+optional (`starter.go`).
 
 ### 4.4 Optional vs required entries
 
 - Required, namespace missing/empty: startup aborts with `apollo namespace %s is empty`.
-- Same source with `optional:`: warn line `optional apollo namespace ... is empty
-  (skipped)` and startup proceeds with the field's `:=` default (`none` in the demo) —
-  pinned by `TestLoadOptionalSkipsOnMissingNamespace` (`starter_test.go`).
+- Same source with `optional:`: warn line `skip empty optional apollo namespace`
+  and startup proceeds with the field's `:=` default (`none` in the demo) — pinned
+  by `TestLoadOptionalSkipsOnMissingOrEmptyNamespace` (`starter_test.go`). The
+  listener is installed before this decision, so a namespace created and published
+  later triggers a refresh (`TestOptionalMissingNamespaceStillWatchesWithRealClient`).
+- Fetch failures (unreachable server, auth failure, server error, content present
+  but not synced by the client) fail startup regardless of `optional:`
+  (`TestLoadFetchFailureIsNotSkippedByOptional`); client creation failures are not
+  waived either.
 - Grammar errors (missing appId / host / namespace) fail regardless of `optional:`
   (`TestParseSourceMissingAppID`).
 
 ### 4.5 Apollo server down
 
-- **At startup, required import**: agollo client creation/fetch fails → startup error
-  (`create apollo client for ... failed` / empty-namespace error). This is the
-  fail-fast contract; there is no retry loop in the starter.
+- **At startup**: agollo client creation or fetch failure → startup error
+  (`create apollo client for ... failed` / probe / empty-namespace error); `optional:`
+  does not waive it. This is the fail-fast contract; there is no retry loop in the
+  starter. The agollo client is created with `MustStart: false`, so it keeps retrying
+  in the background and the next successful poll after recovery fires the listener.
 - **At runtime**: agollo retries on its own schedule (its logs, not gs's); gs-side
   the symptom is simply *stale config* — Dync values stop moving. There is no health
   indicator, no metric, no gs log line for a lost connection (see §6). When the
   server returns, the next successful poll fires the listener and values catch up.
 - `IsBackupConfig: false` (`starter.go`) means no local cache file bridges the
-  outage across restarts: restart during an outage with a required import fails.
+  outage across restarts: restarting during an outage fails.
 
 ---
 
@@ -352,12 +375,14 @@ empty/missing namespace is optional (`starter.go`).
 |---------|--------------|-----|
 | `unsupported provider type apollo` at startup | starter not blank-imported | Add `_ "go-spring.org/starter-config-apollo"`. |
 | `missing appId in ...` / `missing namespace in ...` / `missing apollo server address` | import-string grammar error | Fix the source string; see §3.1 grammar. |
-| Startup fails `apollo namespace X is empty` | namespace absent, not yet published, or protected without `secret` | Publish the namespace / add `secret`, or mark the entry `optional:` if late creation is expected. |
+| Startup fails `apollo namespace X is empty` | namespace missing or not yet published | Publish the namespace, or mark the entry `optional:` if late creation is expected. |
+| Startup fails `probe apollo namespace X ... failed` | server unreachable, auth failure (wrong/missing `secret`), server error | Check the address, `secret`, and Apollo server health; `optional:` does not waive fetch failures. |
+| Startup fails `apollo namespace X did not sync` | the server has content but agollo's first sync did not land | Check agollo logs and the network; restart to retry. |
 | Startup fails `parse apollo namespace X as Y failed` | `format` (or namespace extension) doesn't match content | Fix `format=` or the namespace name; `optional:` does not cover parse errors. |
-| Field stays at `:=` default, log shows `optional ... empty (skipped)` | wrong cluster/appId pointing at an empty namespace (typo) with `optional:` | Verify appId/cluster; a quiet skip is the failure mode of a typo under `optional:`. |
+| Field stays at `:=` default, log shows `optional ... empty (skipped)` | wrong cluster/appId pointing at a missing/empty namespace (typo) with `optional:` | Verify appId/cluster; a quiet skip is the failure mode of a typo under `optional:`. |
 | Hot reload doesn't arrive | (a) field is not `gs.Dync[T]`; (b) agollo long-poll not reaching the server; (c) event fired pre-wiring | Only Dync refreshes; check agollo's own logs for poll errors; pre-wiring events are intentionally dropped (§2.2). |
 | Wrong values win over local file | import-layer precedence: later imports override earlier; app file vs import layering per `gs_conf/conf.go` | Reorder import entries / rename colliding keys. |
-| Restart fails while Apollo is down (required import) | no local backup (`IsBackupConfig: false`) | Restore Apollo, or run `optional:` + local defaults for degraded-boot. |
+| Restart fails while Apollo is down | no local backup (`IsBackupConfig: false`), and `optional:` does not waive fetch failures | Restore Apollo, then restart. |
 | Values from second namespace missing | one namespace per import entry | Add another comma-separated import entry. |
 
 ## 6. Design Health
@@ -381,7 +406,8 @@ Design suspects (kept from the previous edition, extended):
 - One agollo client per (server, appId, cluster, secret, namespace) tuple
   (`starter.go`) — many namespaces means many long-poll connections; agollo
   itself supports multi-namespace clients → candidate consolidation.
-- `optional:` semantics conflate "not synced yet" with "legitimately empty" — a
-  namespace published *empty* is indistinguishable from a wrong appId/cluster typo.
+- `optional:` waives only "the server confirms missing or empty", never a fetch
+  failure; deciding "empty" costs one extra `configfiles/json` probe
+  (`probeNamespace`), and the normal content-present path sends no extra request.
 - Hot-reload refreshes the entire property set on every namespace change (any key,
   any source) — coarse but simple; fine at low change rates, worth watching.

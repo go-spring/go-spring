@@ -39,7 +39,7 @@ spring.thrift.api.addr=:9292
 | `spring.thrift.<name>.addr` | — (required) | listen address; the server does not exist without it |
 | `spring.thrift.<name>.client-timeout` | `0` | per-connection client socket timeout (`0` = none) |
 | `spring.thrift.<name>.protocol` | `binary` | wire protocol: `binary` / `compact` / `json` / `header` |
-| `spring.thrift.<name>.transport` | `none` | transport wrapper: `none` (raw socket) / `buffered` / `framed` |
+| `spring.thrift.<name>.transport` | `none` | transport wrapper: `none` (raw socket) / `buffered` / `framed`; `protocol=header` cannot be paired with `framed` and is rejected at bind time |
 | `spring.thrift.<name>.buffer-size` | `4096` | buffer size for `buffered`, max frame size for `framed` |
 | `spring.thrift.<name>.tls.enabled` | `false` | serve TLS |
 | `spring.thrift.<name>.tls.cert-file` | | server certificate |

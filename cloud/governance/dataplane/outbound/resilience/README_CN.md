@@ -272,8 +272,8 @@ if errors.Is(err, resilience.ErrRateLimited) { /* 429 */ }
   `chain.Executor`。入站的准入引擎不在这里，见 `guard`。
 - **一个 Executor，一个保护域。** Executor 自己持有 per-label 状态；
   `Manager.Wrap(service, next)` 把节点和状态一起构造，`Manager.Wrap`
-  是终点形式。没有注册表、没有后端 bean、没有 `spring.resilience.driver`：
-  starter 只注册 manager。
+  是终点形式。没有注册表、没有后端 bean：starter 只注册 manager；限流算法由
+  `ratelimit.Provider` 提供，按规则里的 `limiter` 名选中。
 - **中立拒绝错误**(`ErrRateLimited` / `ErrCircuitOpen` / `ErrBulkheadFull`)
   让 adapter 做协议特定映射（协议 starter 的 admission 中间件里 429 vs 503），
   不用 import 驱动包。
@@ -416,10 +416,10 @@ if errors.Is(err, resilience.ErrRateLimited) { /* 429 */ }
   `MinRequests` / `BreakerWindow`；全部零值 = 旧行为。Policy 不能 `== Policy{}`
   比较，用 `IsZero()`。拆两份仅在有硬结构理由时允许（当前仅剩 loadbalance 工厂入参
   `Config` 一处内部翻译，消费 `Selection.Params`）。
-- **一个 Executor，一个保护域。** 没有注册表、没有后端 bean、没有
-  `spring.resilience.driver`；`Manager.Wrap(service, next)` 把节点和状态一起构造，
-  `Manager.Wrap(service, nil)` 是终点形式。不同机制（sentinel）在 manager 之外
-  作为 `chain.Executor` 由调用方显式安装。
+- **一个 Executor，一个保护域。** 没有注册表、没有后端 bean；
+  `Manager.Wrap(service, next)` 把节点和状态一起构造，`Manager.Wrap(service, nil)`
+  是终点形式。限流算法（如 sentinel）由 `ratelimit.Provider` 提供，按规则里的
+  `limiter` 名选中。
 - **后端专属能力。** 集群限流、Warm-up 预热、按调用方限流、系统自适应整体保护
   （Sentinel SystemRule 类）属 sentinel executor 的能力，不进内置引擎；需要的
   调用方沿其原生配置面提供。

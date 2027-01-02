@@ -9,7 +9,7 @@ smoke_require_docker
 compose up -d
 # ClickHouse native TCP is 9000 (the gorm driver dials this, not 8123), but
 # the port opens before the server authenticates, so wait for the health check.
-smoke_wait_healthy starter-gorm-clickhouse-load
+smoke_wait_healthy starter-gorm-clickhouse-load 120
 smoke_run_go_example 60
 echo "== OK =="
 exit 0

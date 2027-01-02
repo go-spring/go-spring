@@ -101,15 +101,18 @@ if err == nil {
   观测——驱动自己的内部命令（`hello`、心跳）不会。
 
 * **服务发现**：在实例上设置 `service-name` 后，地址将通过已注册的 discovery 后端解析，
-  而非直接使用 URI 中的 host。框架会注入一个基于 discovery `Loader`（经 `loadbalance.Pool`
-  每次 `Pick`）的 dialer，于是每条新建连接都会连到当前存活的实例，地址变更无需重建客户端
-  即可生效。
-  用 `discovery` 选择后端（必填，无默认后端）；公司通过 `discovery.Register` 注册一次
-  自己的命名服务即可。在 mesh 模式（`mesh.Enabled()`）下由 sidecar 接管服务发现与负载均衡，
+  而非直接使用 URI 中的 host。框架会注入一个基于 discovery `Resolver`（由治理层的
+  `loadbalance.Chain` 在每次新建连接时 `Pick`）的 dialer，于是每条新建连接都会连到当前
+  存活的实例，地址变更无需重建客户端即可生效。
+  用 `discovery` 选择后端（必填，无默认后端），值是已注册的 `discovery.Discovery` bean 的
+  名字；公司用自己的 discovery 适配器注册一次该 bean 即可，例如
+  `gs.Provide(func() (discovery.Discovery, error) { ... }).Name("default")`，实例配置写
+  `discovery=default`。在 mesh 模式（`mesh.Enabled()`）下由 sidecar 接管服务发现与负载均衡，
   此时会跳过 `service-name`，直接拨号到 URI 中的 host。
 
   ```properties
-  spring.mongodb.disc.uri=mongodb://0.0.0.0:0/?directConnection=true
+  spring.mongodb.disc.uri=mongodb://nonexistent.invalid:27017/?directConnection=true
+  spring.mongodb.disc.discovery=default
   spring.mongodb.disc.service-name=mongo-cluster
   ```
 

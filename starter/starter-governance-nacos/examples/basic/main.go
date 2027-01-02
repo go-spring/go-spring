@@ -26,7 +26,6 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/nacos-group/nacos-sdk-go/v2/vo"
 	"go-spring.org/cloud/discovery"
 	"go-spring.org/cloud/governance/dataplane/outbound"
 	govlb "go-spring.org/cloud/governance/dataplane/outbound/loadbalance"
@@ -35,7 +34,6 @@ import (
 	"go-spring.org/log"
 	_ "go-spring.org/starter-governance-nacos"
 	StarterNacos "go-spring.org/starter-nacos"
-	"go-spring.org/stdlib/errutil"
 )
 
 const (
@@ -49,12 +47,6 @@ const rulesV1 = `balancer: round_robin
 
 const rulesV2 = `balancer: least_conn
 `
-
-// demo reads the resolved policy off the field-injected runtime, so
-// a rule push is visible without any client wiring.
-type demo struct {
-	Center *outbound.Runtime `autowire:""`
-}
 
 func main() {
 	// Seed the dataId BEFORE the container starts: the source's construction
@@ -118,16 +110,5 @@ func publish(ctx context.Context, doc string) error {
 		return err
 	}
 	defer func() { _ = cli.Close() }()
-	ok, err := cli.PublishConfig(ctx, vo.ConfigParam{
-		DataId:  dataID,
-		Group:   group,
-		Content: doc,
-	})
-	if err != nil {
-		return err
-	}
-	if !ok {
-		return errutil.Explain(nil, "nacos publish returned false")
-	}
-	return nil
+	return cli.Publish(ctx, dataID, group, doc)
 }

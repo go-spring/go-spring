@@ -21,7 +21,7 @@ import _ "go-spring.org/starter-gorm-mysql"
 
 ### 2. Configure the gorm Instance
 
-Add gorm configuration in your project's [configuration file](examples/load/conf/app.properties):
+Add gorm configuration in your project's [configuration file](examples/basic/conf/app.properties):
 
 ```properties
 spring.gorm.primary.backend=mysql
@@ -64,3 +64,11 @@ The [main.go](examples/basic/main.go) file demonstrates three core GORM features
 ## Advanced Features
 
 * **Supports multiple gorm instances**: you can define multiple gorm instances in the configuration file and reference them by name.
+* **TLS**: the shared `tls.*` block (`enabled`/`ca-file`/`cert-file`/`key-file`/`server-name`/`insecure-skip-verify`).
+* **Startup probe**: with `ping=true`, assembly is followed by one connectivity probe bounded by `ping-timeout` (default 1500ms); either succeeds or startup fails. Off by default.
+* **Service discovery**: set `service-name` + a `discovery` backend for per-round peer selection with one pool per endpoint; an `addr` set alongside is ignored with a warning.
+* **Health**: `health=true` (default) contributes the `gorm:mysql:<name>` health indicator; `health=false` opts out.
+* **Per-instance Driver**: the entry's `driver` key picks a `Driver` bean by name (default `DefaultDriver`).
+* **Teardown**: `*gormcore.DB` `Close()` shuts down the executors, deregisters the TLS config and closes the pools (called by the gs destroy hook).
+
+See [USAGE.md](USAGE.md) for the full key table and behavior.

@@ -165,6 +165,7 @@ type Client struct {
 	system       string             // the system word on the executor and each operation's db.system
 	serviceLabel string             // the service key exec scopes limiter/breaker state by
 	prop         traffic.Propagator // the process traffic convention, read when an operation is built
+	retryWrites  bool               // opt-in: allow governance retries on write commands
 	terminal     Terminal           // the starter's per-round execution seam
 	// picker is the addressing surface [Client.Probe] runs on directly — the
 	// probe's own road, bypassing the governed executor the way Envoy's health
@@ -212,6 +213,12 @@ type ClientConfig struct {
 	// map the block onto a native pool.
 	Pool connpool.Settings
 
+	// RetryWrites lifts the no-retry guard on write commands (and on a pipeline
+	// containing any write). Off by default: a governance retry re-runs the
+	// command, so a write whose reply was lost could execute twice. Turn it on
+	// only for writes made idempotent by the caller, and own that guarantee.
+	RetryWrites bool
+
 	// The embedded [resilience.TimeoutRetry] is the instance's static
 	// timeout/retry baseline, handed to the governance channel at
 	// construction (see [resilience.Manager.Wrap]).
@@ -232,6 +239,7 @@ func NewClient(rt *outbound.Runtime, cfg ClientConfig, terminal Terminal) *Clien
 		system:       cfg.System,
 		serviceLabel: cfg.Service,
 		prop:         rt.Traffic,
+		retryWrites:  cfg.RetryWrites,
 		terminal:     terminal,
 		picker:       cfg.Picker,
 	}
@@ -380,7 +388,7 @@ func (c *Client) handle(ctx context.Context, b *CmdBase) error {
 // command, so no command is left answerless. User layers registered via
 // [Client.UseBatch] wrap AROUND this method.
 func (c *Client) handleBatch(ctx context.Context, cmds []*CmdBase) error {
-	_, err := chain.Run(ctx, c.exec, c.pipelineOperation(ctx),
+	_, err := chain.Run(ctx, c.exec, c.pipelineOperation(ctx, cmds),
 		func(attemptCtx context.Context, peer chain.Peer) (struct{}, error) {
 			return struct{}{}, c.terminal.Batch(attemptCtx, peer.Addr, cmds)
 		},
@@ -429,6 +437,9 @@ func (c *Client) operation(ctx context.Context, b *CmdBase) chain.Operation {
 	op.Service = c.serviceLabel
 	op.Request.Action = cmd
 	op.Observe.Log.Tag = accessTag
+	// A write is not idempotent: a governance retry re-runs the command, so it
+	// runs once unless the instance opted in with retry-writes.
+	op.NoRetry = !c.retryWrites && !readOnlyCommand(cmd)
 	if strings.EqualFold(cmd, "PING") {
 		op.Observe.Log.QuietSuccess = true
 	}
@@ -438,12 +449,46 @@ func (c *Client) operation(ctx context.Context, b *CmdBase) chain.Operation {
 // pipelineOperation is the semantic identity of a pipelined batch: a pipeline
 // is not one command and carries no single argument, so its name is the
 // literal "pipeline" and it declares no detail — which levels its success log
-// at Info.
-func (c *Client) pipelineOperation(ctx context.Context) chain.Operation {
+// at Info. A batch containing any write is non-idempotent as a whole and is
+// guarded like a single write.
+func (c *Client) pipelineOperation(ctx context.Context, cmds []*CmdBase) chain.Operation {
 	op := chain.DBOp(ctx, c.prop, c.system, "pipeline", "")
 	op.Service = c.serviceLabel
 	op.Observe.Log.Tag = accessTag
+	if !c.retryWrites {
+		for _, b := range cmds {
+			if !readOnlyCommand(b.cmd) {
+				op.NoRetry = true
+				break
+			}
+		}
+	}
 	return op
+}
+
+// readOnlyCommand reports whether a Redis command word is a pure read: safe to
+// re-run after a transient failure. Anything not listed here (including a raw
+// command from [Client.NewCommand]) is treated as a write and is not retried
+// unless the instance set retry-writes — the safe default.
+func readOnlyCommand(cmd string) bool {
+	switch strings.ToUpper(cmd) {
+	case "BITCOUNT", "BITFIELD_RO", "BITPOS", "DIGEST", "DUMP", "EXISTS", "EXPIRETIME",
+		"GEODIST", "GEOHASH", "GEOPOS", "GEOSEARCH",
+		"GET", "GETBIT", "GETRANGE",
+		"HEXISTS", "HEXPIRETIME", "HGET", "HGETALL", "HKEYS", "HLEN", "HMGET", "HPTTL",
+		"HRANDFIELD", "HSCAN", "HSTRLEN", "HTTL", "HVALS",
+		"INFO", "KEYS", "LCS", "LINDEX", "LLEN", "LPOS", "LRANGE",
+		"MGET", "OBJECT", "PEXPIRETIME", "PFCOUNT", "PING", "PTTL",
+		"RANDOMKEY", "SCAN", "SCARD", "SDIFF", "SINTER", "SINTERCARD", "SISMEMBER",
+		"SMEMBERS", "SMISMEMBER", "SORT_RO", "SRANDMEMBER", "SSCAN", "STRLEN", "SUBSTR",
+		"SUNION", "TTL", "TYPE",
+		"ZCARD", "ZCOUNT", "ZDIFF", "ZINTER", "ZINTERCARD", "ZLEXCOUNT", "ZMSCORE",
+		"ZRANGE", "ZRANGEBYLEX", "ZRANGEBYSCORE", "ZRANK",
+		"ZREVRANGE", "ZREVRANGEBYLEX", "ZREVRANGEBYSCORE", "ZREVRANK",
+		"ZSCAN", "ZSCORE", "ZUNION":
+		return true
+	}
+	return false
 }
 
 // Pipeline is a one-shot batch builder: its [Commands] queues every typed

@@ -28,15 +28,18 @@ package StarterKafkaProducer
 
 import (
 	"context"
+	"sync"
 	"time"
 
 	"github.com/twmb/franz-go/pkg/kgo"
 	"go-spring.org/cloud/governance/dataplane/outbound"
 	"go-spring.org/cloud/governance/dataplane/outbound/chain"
+	"go-spring.org/cloud/governance/dataplane/outbound/resilience"
 	"go-spring.org/cloud/messaging"
 	"go-spring.org/cloud/traffic"
 	"go-spring.org/log"
 	"go-spring.org/starter-kafka/common"
+	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/trace"
 )
 
@@ -66,6 +69,9 @@ type Publisher struct {
 	// publish is the full publish chain: the shared prepare layers over the
 	// envelope terminal.
 	publish messaging.PublishFunc
+
+	closeOnce sync.Once
+	closeErr  error
 }
 
 // SetPublishWrapper installs wrap over the producer's chain from now on. wrap
@@ -96,7 +102,7 @@ func NewPublisher(ctx context.Context, name string, c PublisherConfig, d Driver,
 	pub := &Publisher{kafka: raw, prop: runtime.Traffic}
 	serviceLabel := common.ServiceLabel(c.Brokers)
 	pub.chain = newGovernedKafka(newRawKafka(raw),
-		runtime.ExecutorFor("kafka", serviceLabel, nil, c.TimeoutRetry), pub.prop, serviceLabel)
+		runtime.ExecutorFor("kafka", serviceLabel, nil, resilience.TimeoutRetry{Retry: c.Retry, Timeout: c.Timeout}), pub.prop, serviceLabel, c.RetryWrites)
 	log.Info(ctx, log.TagAppDef, "create kafka publisher success", log.String("name", name), log.String("brokers", c.Brokers))
 	pub.publish = messaging.PublishChain(pub.produceSync, messaging.EnsureID, messaging.LoadTest(pub.prop))
 	return pub, nil
@@ -128,7 +134,12 @@ func (p *Publisher) Ping(ctx context.Context) error { return p.kafka.Ping(ctx) }
 // Release() reaches the raw layer, which flushes buffered produce records
 // (so in-flight messages are not dropped on shutdown) and closes the client.
 // It is the gs destroy method.
-func (p *Publisher) Close() error { return p.chain.Release() }
+func (p *Publisher) Close() error {
+	p.closeOnce.Do(func() {
+		p.closeErr = p.chain.Release()
+	})
+	return p.closeErr
+}
 
 // InnerPublisher is the seam a client's synchronous produces run through.
 // franz-go delivers a concrete client and its hooks only observe (they do not
@@ -160,8 +171,9 @@ type InnerPublisher interface {
 }
 
 // rawKafka is the adapter layer: it makes the synchronous produce on the raw
-// client. The W3C trace context rides the record headers via the kotel hooks
-// the driver installs, so the adapter adds nothing of its own.
+// client. It injects the current trace context (the attempt context carries
+// the producer span) into each record's headers before producing, so the
+// consumer can continue the trace.
 // [newRawKafka] builds it.
 type rawKafka struct{ cl *kgo.Client }
 
@@ -184,6 +196,10 @@ func (r *rawKafka) Release() error {
 }
 
 func (r *rawKafka) ProduceSync(ctx context.Context, recs ...*kgo.Record) kgo.ProduceResults {
+	prop := otel.GetTextMapPropagator()
+	for _, rec := range recs {
+		prop.Inject(ctx, common.NewRecordCarrier(rec))
+	}
 	return r.cl.ProduceSync(ctx, recs...)
 }
 
@@ -194,15 +210,16 @@ func (r *rawKafka) ProduceSync(ctx context.Context, recs ...*kgo.Record) kgo.Pro
 // emitter: it opens the span, records the durations and writes the access log
 // from the declared operation, retries included. [newGovernedKafka] builds it.
 type governedKafka struct {
-	next    InnerPublisher
-	exec    chain.Executor
-	prop    traffic.Propagator
-	service string
+	next        InnerPublisher
+	exec        chain.Executor
+	prop        traffic.Propagator
+	service     string
+	retryWrites bool
 }
 
 // newGovernedKafka builds the governed head over next.
-func newGovernedKafka(next InnerPublisher, exec chain.Executor, prop traffic.Propagator, service string) *governedKafka {
-	return &governedKafka{next: next, exec: exec, prop: prop, service: service}
+func newGovernedKafka(next InnerPublisher, exec chain.Executor, prop traffic.Propagator, service string, retryWrites bool) *governedKafka {
+	return &governedKafka{next: next, exec: exec, prop: prop, service: service, retryWrites: retryWrites}
 }
 
 // Release tears down the layer under it, then closes the executor this layer
@@ -225,6 +242,8 @@ func (g *governedKafka) ProduceSync(ctx context.Context, recs ...*kgo.Record) kg
 	op.Observe.Log.Tag = common.AccessTag
 	// Service is the identity a governance rule matches on.
 	op.Service = g.service
+	// A produce is not idempotent: a governance retry sends a second message.
+	op.NoRetry = !g.retryWrites
 	results, err := chain.Run(ctx, g.exec, op, func(callCtx context.Context, _ chain.Peer) (kgo.ProduceResults, error) {
 		r := g.next.ProduceSync(callCtx, recs...)
 		return r, r.FirstErr()

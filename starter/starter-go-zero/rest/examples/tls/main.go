@@ -23,15 +23,11 @@ package main
 
 import (
 	"context"
-	"crypto/tls"
-	"crypto/x509"
 	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
-	"os"
 	"strings"
-	"time"
 
 	"github.com/zeromicro/go-zero/rest"
 	"github.com/zeromicro/go-zero/rest/httpx"
@@ -90,20 +86,7 @@ func runTest(ctx context.Context, ts *struct {
 	Addr  string       `value:"${spring.go-zero-rest.addr}"`
 	Files *certs.Files `autowire:"certFiles"`
 }) {
-	pool := x509.NewCertPool()
-	caPEM, err := os.ReadFile(ts.Files.CA)
-	if err != nil {
-		smoke.Fail("read CA: %v", err)
-	}
-	if !pool.AppendCertsFromPEM(caPEM) {
-		smoke.Fail("append CA: no certificate parsed")
-	}
-	client := &http.Client{
-		Transport: &http.Transport{
-			TLSClientConfig: &tls.Config{RootCAs: pool, MinVersion: tls.VersionTLS12},
-		},
-		Timeout: 5 * time.Second,
-	}
+	client := certs.Client(*ts.Files)
 
 	body := getJSON(client, "https://"+ts.Addr+"/greet?name=world", http.StatusOK)
 	fmt.Println("Response over HTTPS:", body)

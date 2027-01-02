@@ -60,6 +60,7 @@ import (
 
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
+	"go-spring.org/stdlib/goutil"
 )
 
 func init() {
@@ -136,7 +137,7 @@ func (s *Server) Run(ctx context.Context, sig gs.ReadySignal) error {
 		params := maps.Clone(jc.Params)
 		launched++
 		s.wg.Add(1)
-		go func() {
+		goutil.Go(ctx, func(ctx context.Context) {
 			defer s.wg.Done()
 			log.Info(ctx, starterTag, "batch: launching job on startup", log.String("job", jobName))
 			je, err := s.Launcher.Launch(ctx, jobName, params)
@@ -147,7 +148,7 @@ func (s *Server) Run(ctx context.Context, sig gs.ReadySignal) error {
 			log.Info(ctx, starterTag, "batch: job finished",
 				log.String("job", jobName),
 				log.String("status", je.Status.String()))
-		}()
+		}, goutil.InheritCancel)
 	}
 	log.Info(ctx, starterTag, "start batch runner success",
 		log.Int("jobs", len(s.Launcher.Names())),
@@ -167,10 +168,10 @@ func (s *Server) Run(ctx context.Context, sig gs.ReadySignal) error {
 func (s *Server) Stop(ctx context.Context) error {
 	timeout := s.Config.DrainTimeout
 	done := make(chan struct{})
-	go func() {
+	goutil.Go(ctx, func(ctx context.Context) {
 		s.wg.Wait()
 		close(done)
-	}()
+	}, goutil.InheritCancel)
 	if timeout <= 0 {
 		<-done
 		return nil

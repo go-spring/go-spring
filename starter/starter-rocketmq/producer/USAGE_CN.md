@@ -19,9 +19,12 @@ import _ "go-spring.org/starter-rocketmq/producer"
               └─ Provide(NewPublisher, IndexArg name/config/driver).Name(name)
                    .Destroy((*Publisher).Close).As[messaging.Publisher]()
 
+配置绑定阶段先执行 ConnConfig.Validate()：access-key/secret-key 只设一边会在
+绑定阶段失败，不进入 NewPublisher。
+
 NewPublisher
   1. 内置 DefaultDriver bean，无条件注册——条目的 `driver` key 按名选它或公司 bean
-  2. d.CreateProducer：凭据成对检查、producer 选项、NewProducer、Start
+  2. d.CreateProducer：producer 选项、NewProducer、Start
   3. ping=true 时执行 common.Probe：在 ping-timeout 内对 name server 做 TCP
      拨号扫描；失败会关掉刚创建的 producer 并让启动失败
   4. 在 producer 上构建治理链，再构建发布链（EnsureID + 压测标记）
@@ -41,8 +44,13 @@ Close（gs destroy）
    context 用 attempt ctx 注入 user properties。
 4. executor 是唯一发射点：span、时延指标、调用计数与 access log。
 
-重试默认为零（恰好一次）：publish 非幂等，重试就是第二条消息。SDK 自带的
-`retry` 是另一个开关，不要两边同时开。
+重试：治理重试 `retry.*` 默认为零，且除非实例设 `retry-writes=true` 否则治理层不会重发；
+RocketMQ SDK 的内部重试在默认 driver 里固定关掉（`WithRetry(0)`），每次治理 attempt
+只产生一次真实 broker 发送。默认配置（没有 `retry.*` 规则或 `retry-writes=false`）下
+发布恰好尝试一次；只有显式声明 `retry.*` 且 `retry-writes=true` 时才会经治理重发，
+重复发送由配置者负责。SDK 同步发送每轮超时写死 3 秒（`InvokeSync` 参数），starter
+不传 `WithSendMsgTimeout`——该选项只影响 async、事务和单向发送，不在本 starter 的
+发布路径上。
 
 ## 3. 配置项
 
@@ -57,9 +65,9 @@ Close（gs destroy）
 | `spring.rocketmq.producer.default-driver` | string | "" | 族级键，放在本实现自己的前缀下，与共享的 `spring.messaging.publisher` 表隔离（不占任何实例名）：所有自身 `driver` 留空的条目都经它指定的 Driver bean 构建。在公司基线里写一次，不用逐条目写；条目自己的 `driver` 可覆盖。 拼错 → 第一个继承它的条目启动失败。 |
 | `name-servers` | list | — | **必填**（至少一个）；RocketMQ NameServer 地址列表。 |
 | `instance-name` | string | "" | 客户端实例名；空 = SDK 默认。 |
-| `access-key` / `secret-key` | string | "" | ACL 凭据；必须成对设置或都留空。 |
+| `access-key` / `secret-key` | string | "" | ACL 凭据；必须成对设置或都留空，成对检查在绑定期 `Validate()`。 |
 | `ping` | bool | false | 启动 TCP 探针：首个可达 name server 即成功，整个扫描共享一个 `ping-timeout` 预算；失败让启动失败。 |
-| `ping-timeout` | duration | `1500ms` | 启动探针预算。 |
+| `ping-timeout` | duration | `1500ms` | 仅 TCP dial 探活的预算（SDK 无 TLS，不做 TLS 握手/认证/请求）。 |
 | `health` | bool | true | 注册 readiness/startup indicator（`rocketmq-producer:<name>`，探针为 `(*Publisher).Ping`）。 |
 
 没有 TLS key。`github.com/apache/rocketmq-client-go/v2` v2.1.2 不支持 TLS：模块里没有引入
@@ -71,11 +79,10 @@ Close（gs destroy）
 | Key | 类型 | 默认 | 行为 |
 |---|---|---|---|
 | `timeout` | duration | 未设置 | 无推送规则时的静态调用超时。 |
-| `connect-timeout` | duration | 未设置 | 静态单轮连接预算。 |
-| `retry.*` | block | 无 | 静态重试计划；缺省 = 恰好一次。 |
+| `retry.*` | block | 无 | 静态治理重试计划；缺省 = 不额外治理重试。只有 `retry-writes=true` 时才对发送生效；SDK 内部重试已关闭，不会与治理重试相乘。 |
+| `retry-writes` | bool | false | 解除发送的不重试保护：只有设为 true，治理重试才会重发；未设时重试规则不会重发；设置后重复发送由配置者负责。 |
 
-基线是顶层的，不放在 `governance` 下：RocketMQ 自己没有顶层的
-`connect-timeout` key。
+基线是顶层的，只含 `timeout` 与 `retry.*`（没有 `connect-timeout`：发布路径没有读 `RoundFrom` 的拨号点）。
 
 ## 4. 治理与可观测
 
@@ -98,8 +105,8 @@ rocketmq-client-go 的公开 `Producer` 接口没有存活探测方法，而发�
 | 现象 | 可能原因 | 处理 |
 |---|---|---|
 | 启动失败 `rocketmq name server probe failed on` | `name-servers` 错误或不可达 | 修正列表；探针只在 `ping=true` 时运行。 |
-| 启动失败 `access-key and secret-key must be set together` | ACL key 只设了一边 | 两个都设或都留空。 |
-| publish 被重试/重复 | 声明了 `retry.*` | publish 非幂等，删除重试计划。 |
+| 启动失败 `access-key and secret-key must be set together` | ACL key 只设了一边（绑定期 `Validate()` 拒绝） | 两个都设或都留空。 |
+| publish 出现重复消息 | 显式声明了 `retry.*` 且 `retry-writes=true`（治理重试重发），或调用方/接收方自行重试 | 默认一次发布只发送一次；删除 `retry.*` 或保持 `retry-writes=false` 即可避免重发；需要重发时由接收方按幂等去重。 |
 | 没有 trace/指标 | 未引入 `starter-otel` | executor 依赖 OTel 全局设施。 |
 | 看不到 SDK 日志 | starter 不桥接 rlog | 查看 stderr，用 `ROCKETMQ_GO_LOG_LEVEL` 调级。 |
 

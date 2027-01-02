@@ -30,15 +30,14 @@ import (
 	oteltrace "go.opentelemetry.io/otel/trace"
 )
 
-// newTestRecorderProvider builds a provider carrying the same processors the
-// real one registers, plus a recorder, so a test can start spans and inspect
-// what they ended up with. The processors come first, matching how
-// NewTracerProvider wires them relative to the exporter's own processor.
+// newTestRecorderProvider builds a provider carrying the attribute and
+// load-test processors plus a recorder, so a test can start spans and inspect
+// what they ended up with.
 func newTestRecorderProvider() (*sdktrace.TracerProvider, *tracetest.SpanRecorder) {
 	rec := tracetest.NewSpanRecorder()
 	tp := sdktrace.NewTracerProvider(
 		sdktrace.WithSpanProcessor(attrs.SpanAttributesProcessor()),
-		sdktrace.WithSpanProcessor(LoadTestProcessor()),
+		sdktrace.WithSpanProcessor(NewLoadTestProcessor(nil)),
 		sdktrace.WithSpanProcessor(rec),
 	)
 	return tp, rec

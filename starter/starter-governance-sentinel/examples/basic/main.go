@@ -40,6 +40,7 @@ import (
 	"go-spring.org/cloud/smoke"
 	"go-spring.org/cloud/traffic"
 	StarterGovernanceSentinel "go-spring.org/starter-governance-sentinel"
+	"go-spring.org/stdlib/goutil"
 )
 
 func main() {
@@ -78,7 +79,7 @@ func runTest(ctx context.Context, ts *struct {
 		_, _ = w.Write([]byte("ok"))
 	})
 	srv.Handler = mux
-	go func() { _ = srv.Serve(ln) }()
+	goutil.Go(ctx, func(ctx context.Context) { _ = srv.Serve(ln) }, goutil.InheritCancel)
 	defer func() { _ = srv.Close() }()
 
 	prop := traffic.NewDefaultPropagator(traffic.DefaultBinding())

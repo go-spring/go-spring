@@ -37,6 +37,7 @@ import (
 	"go-spring.org/cloud/smoke"
 	"go-spring.org/spring/gs"
 	StarterHertz "go-spring.org/starter-hertz"
+	"go-spring.org/stdlib/goutil"
 )
 
 const (
@@ -57,7 +58,7 @@ func (apiServer) Build(ctx context.Context, name string, config StarterHertz.Con
 	if err != nil {
 		return nil, err
 	}
-	s.Hertz.GET("/ticks", func(_ context.Context, c *app.RequestContext) {
+	s.Hertz.GET("/ticks", func(ctx context.Context, c *app.RequestContext) {
 		count, ok := tickCount(c)
 		if !ok {
 			return
@@ -74,7 +75,7 @@ func (apiServer) Build(ctx context.Context, name string, config StarterHertz.Con
 		// wrapper closes the write end with it, so the goroutine's
 		// next write fails instead of blocking forever.
 		c.SetBodyStream(&bodyStream{Reader: pr, writer: pw}, -1)
-		go writeTicks(pw, count)
+		goutil.Go(ctx, func(ctx context.Context) { writeTicks(pw, count) }, goutil.InheritCancel)
 	})
 	return s, nil
 }
@@ -148,7 +149,6 @@ func runTest(ctx context.Context, ts *struct {
 	for i, e := range events {
 		assertEqual(e, fmt.Sprintf(`{"seq":%d,"tick":"tick-%d"}`, i, i), fmt.Sprintf("event %d", i))
 	}
-	fmt.Printf("stream: 5 events in order, first arrived after %s\n", firstAfter.Round(time.Millisecond))
 
 	// Default count.
 	_, events, _ = smoke.Stream(appBase + "/ticks")

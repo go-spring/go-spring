@@ -97,7 +97,9 @@ is needed.
 
 ## Limits worth knowing
 
-- **One served server per process.** Same dubbo-go constraint as the other examples: the service
-  registry is process-global, so this example serves one server entry.
-- **Streams do not change the lifecycle.** dubbo-go's `Serve` still blocks, and its signal handler
-  owns the drain; see the starter README for the shutdown contract.
+- **One served server per protocol kind.** Same dubbo-go constraint as the other examples: the
+  internal health/reflection services live in process-global maps keyed by protocol kind, so this
+  example serves one `tri` server entry; different protocol kinds can coexist.
+- **Streams do not change the lifecycle.** dubbo-go's `Serve` still blocks; Go-Spring owns signals
+  and shutdown (the starter turns dubbo-go's internal signal handler off). See the starter README
+  for the shutdown contract.

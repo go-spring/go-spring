@@ -184,7 +184,7 @@ TTL removes dead keys "self-healing without a reaper" (`starter.go`).
 - `Register` = Grant(TTL seconds) → `Put(key, val, WithLease)` → `KeepAlive` goroutine that must
   drain the renewal channel or the lease dies (`registry.go`). Re-registering the same
   instance retires the old lease first (`registry.go`).
-- `ttlSeconds()` rounds sub-second values up and clamps to ≥1s; `TTL<=0` silently becomes 15s
+- `ttlSeconds()` rounds sub-second values up and clamps to ≥1s; `ttl` must be > 0, rejected at bind time by `expr:"int($) > 0"` (`config.go`)
   (`config.go`).
 
 ### 2.3 DISCOVERY path (consumer side)
@@ -224,8 +224,8 @@ error `discovery: instance not registered yet` → `etcdRegistry.UpdateWeight` p
 - Unlike Register, `UpdateWeight` passes **0 through untouched** (only Register clamps) — 0 reaches
   the stored JSON and thus the consumer pool's `excludeDrained`.
 
-Consumers observe it purely through WATCH: the etcd event → snapshot → `endpointsKey` changes
-(weight is in the key) → push → pool filters the 0-weight endpoint on every strategy. Restore with
+Consumers observe it purely through WATCH: the etcd event produces a new snapshot (weight is
+in the payload) → push → pool filters the 0-weight endpoint on every strategy. Restore with
 `UpdateWeight(ctx, 100)`. The same-lease hot-reload is proven end-to-end against a live etcd in
 `registry_test.go` `TestUpdateWeightHotReloadLive` (watch distribution flips 9:1 → 1:9
 with no Register call).
@@ -264,7 +264,7 @@ naming another backend is never validated against this table.
 | `endpoints` | []string | — | Required per entry. With `ping=true`, probed at boot: `Status` on `endpoints[0]`. | unset: the entry fails to bind (`validation failed at path spring.discovery.<n>.endpoints with expr "len($) > 0"`); unreachable with `ping=true`: startup fails `discovery-etcd: startup probe failed` (`starter.go`) |
 | `username` / `password` | string | "" | etcd auth credentials. | auth-enabled cluster without them → (with `ping=true`) probe fails at startup |
 | `dial-timeout` | duration | 5s | Bounds client dial AND the `ping=true` startup probe timeout. | too low → flaky startup failures on slow networks |
-| `ttl` | duration | 15s | Lease TTL; rounded up to whole seconds, min 1s. ⚠ `<=0` silently becomes 15s, not a bind error. | too long delays crash-eviction to ~TTL; 0 does not disable anything |
+| `ttl` | duration | 15s | Lease TTL; rounded up to whole seconds, min 1s. `<=0` fails at bind time (`expr:"int($) > 0"`). | too long delays crash-eviction to ~TTL; 0 or negative fails startup bind |
 | `key-prefix` | string | `/services/` | Prepended to every key (read AND write share it). ⚠ must equal the entry the consumer cites — the coupling is documented but never validated. | mismatch → provider registers, consumers resolve nothing, both "succeed" |
 | `tls.*` | security | off | Shared `cloud/security` sub-table: `enabled`, `cert-file`, `key-file`, `ca-file`, `server-name`, `insecure-skip-verify`. | wrong CA → (with `ping=true`) startup probe failure |
 | `ping` | bool | false | Probes the cluster once at construction (`Status` on `endpoints[0]`) and fails startup if unreachable. Off by default so a cluster that is not up yet does not block boot; connectivity surfaces on first use. | — |
@@ -387,7 +387,7 @@ Observability: registration and discovery emit OTel metrics through the global p
 
 | metric | value |
 |--------|-------|
-| config keys | 8 per entry (incl. `backend` and shared `tls.*`) + 5 instance (`spring.registration.*`) |
+| config keys | per-entry connection keys as in the README config table + 5 instance (`spring.registration.*`) |
 | required | 2 at bind per entry (`backend`, `endpoints`) + 2 at Run (`service-name`, `addr`) — registration only |
 | quickstart external deps | 1 (etcd; docker-gated in examples/basic/) |
 | "watch out" entries | 6 |
@@ -400,7 +400,7 @@ Suspect ledger (updated for the backend-value model):
 2. ~~Lease keep-alive death = silent disappearance~~ RESOLVED: the keep-alive watcher re-registers
    until it succeeds (`watchKeepAlive`, `registry.go`).
 3. Background refresh errors are logged but a permanently dead etcd keeps serving the stale snapshot.
-4. `ttl<=0` silently becomes 15s instead of a bind-time error.
+4. ~~`ttl<=0` silently becomes 15s~~ RESOLVED: `ttl` is rejected at bind time by `expr:"int($) > 0"`.
 5. README weight row implies config `weight:=0` drains — it never stores 0 (clamped to 1); drain
    is `UpdateWeight`-only.
 6. Manual weight edits at the registry are visible to watchers but a later in-process

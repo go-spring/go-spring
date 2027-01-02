@@ -6,6 +6,11 @@
       "description": "Address is the listen address. It defaults to \":9981\" (all interfaces); use 127.0.0.1:9981 to restrict access to the local host.",
       "type": "string"
     },
+    "enabled": {
+      "default": true,
+      "description": "Enabled is the opt-out switch of a default-on component (spring.pprof.enabled, default true): pprof is served by default because an operator endpoint is wanted on every process, so there is no key to check — setting this false is the only way to turn it off. The bean registration reads this property through its condition (evaluated before binding); the field exists so the key appears in the generated schema.",
+      "type": "boolean"
+    },
     "password": {
       "default": "",
       "type": "string"

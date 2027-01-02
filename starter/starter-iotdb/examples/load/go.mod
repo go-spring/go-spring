@@ -6,6 +6,7 @@ require (
 	github.com/apache/iotdb-client-go/v2 v2.0.10
 	go-spring.org/cloud v0.0.0
 	go-spring.org/spring v1.3.4
+	go-spring.org/starter-iotdb v0.0.0
 )
 
 require (
@@ -37,3 +38,13 @@ require (
 	golang.org/x/sys v0.47.0 // indirect
 	gopkg.in/yaml.v2 v2.4.0 // indirect
 )
+
+replace go-spring.org/cloud => ../../../../cloud
+
+replace go-spring.org/spring => ../../../../spring
+
+replace go-spring.org/starter-iotdb => ../..
+
+replace go-spring.org/log => ../../../../log
+
+replace go-spring.org/stdlib => ../../../../stdlib

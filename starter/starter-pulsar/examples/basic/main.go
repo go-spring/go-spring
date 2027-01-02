@@ -29,13 +29,13 @@ import (
 
 const topic = "hello"
 
-var msgs = make(chan string, 1)
+type recvHandler struct {
+	msgs chan<- string
+}
 
-type recvHandler struct{}
-
-func (recvHandler) Handle(_ context.Context, _ string, m *messaging.Message) error {
+func (h *recvHandler) Handle(_ context.Context, _ string, m *messaging.Message) error {
 	select {
-	case msgs <- string(m.Payload):
+	case h.msgs <- string(m.Payload):
 	default:
 	}
 	return nil
@@ -45,14 +45,16 @@ type Service struct {
 	Pub messaging.Publisher `autowire:"b"`
 }
 
-func init() {
-	gs.Provide(&recvHandler{}).As[messaging.Handler]()
-}
-
 func main() {
-	gs.Provide(&Service{}).As[gs.Rooter]()
+	msgs := make(chan string, 1)
+	gs.Provide(&recvHandler{msgs: msgs}).As[messaging.Handler]()
+	gs.Provide(&Service{})
 
-	smoke.Run(runTest)
+	smoke.Run(func(ctx context.Context, ts *struct {
+		Service *Service `autowire:""`
+	}) {
+		runTest(ctx, ts, msgs)
+	})
 }
 
 // publish sends one message through the outbound messaging bean (governed path).
@@ -62,7 +64,7 @@ func (s *Service) publish(ctx context.Context, value string) error {
 
 func runTest(ctx context.Context, ts *struct {
 	Service *Service `autowire:""`
-}) {
+}, msgs <-chan string) {
 	s := ts.Service
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()

@@ -23,6 +23,7 @@ import (
 	"testing"
 
 	"go-spring.org/cloud/discovery"
+	"go-spring.org/cloud/security"
 	"go-spring.org/stdlib/testing/assert"
 )
 
@@ -118,4 +119,34 @@ func TestValidateErrorRedactsURI(t *testing.T) {
 	}).Validate()
 	assert.Error(t, err).NotNil()
 	assert.That(t, strings.Contains(err.Error(), "secret")).False()
+}
+
+// TestValidateRejectsUnsupportedTLSKeys pins the two TLS keys the driver
+// cannot honor: it rewrites ServerName and InsecureSkipVerify per connection,
+// so a config setting them fails at bind time instead of being ignored.
+func TestValidateRejectsUnsupportedTLSKeys(t *testing.T) {
+	base := Config{URI: "neo4j+s://seed:7687"}
+
+	c := base
+	c.TLS = security.TLSConfig{ServerName: "graph.internal"}
+	assert.Error(t, c.Validate()).Matches("tls.server-name")
+
+	c = base
+	c.TLS = security.TLSConfig{InsecureSkipVerify: true}
+	assert.Error(t, c.Validate()).Matches("tls.insecure-skip-verify")
+
+	// The keys that do apply — and the placeholder enabled — stay valid.
+	c = base
+	c.TLS = security.TLSConfig{Enabled: true, CAFile: "/ca.pem", CertFile: "/c.pem", KeyFile: "/k.pem"}
+	assert.That(t, c.Validate()).Nil()
+}
+
+// TestValidateParsesDirectURI pins that the URI is parsed at bind time for a
+// direct address too: a malformed one fails here instead of inside
+// neo4j.NewDriverWithContext.
+func TestValidateParsesDirectURI(t *testing.T) {
+	err := (Config{URI: "://nope"}).Validate()
+	assert.Error(t, err).Matches("parse uri")
+
+	assert.That(t, (Config{URI: "bolt://10.0.0.1:7687"}).Validate()).Nil()
 }

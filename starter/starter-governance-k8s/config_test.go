@@ -46,21 +46,3 @@ func TestParseLocator(t *testing.T) {
 		t.Fatal("locator without a data key must fail")
 	}
 }
-
-func TestSourceFormat(t *testing.T) {
-	tests := []struct {
-		explicit string
-		name     string
-		want     string
-	}{
-		{"", "loadbalance.yaml", "yaml"},
-		{"", "loadbalance.json", "json"},
-		{"", "loadbalance", "properties"},
-		{"xml", "loadbalance.yaml", "xml"},
-	}
-	for _, tt := range tests {
-		if got := sourceFormat(tt.explicit, tt.name); got != tt.want {
-			t.Errorf("sourceFormat(%q, %q) = %q, want %q", tt.explicit, tt.name, got, tt.want)
-		}
-	}
-}

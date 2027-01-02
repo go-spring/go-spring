@@ -8,9 +8,8 @@
 还能把 Prometheus `/metrics` 挂上来——全在一个端口上，和业务端口分开。引包、配一行，
 就能用。
 
-有个地方和别的 server 不一样，是故意的：这个 server 在应用**还没启动完**的时候就开始
-应答。K8s 需要这样——就绪探针要能看到「没就绪 → 就绪」的翻转，存活探要在漫长启动期间
-一直有人应声，Pod 才不会被白白重启。
+这个 server 和所有 `gs.Server` 一样，在应用就绪之后才开始服务；启动窗口内端口不应答，
+K8s 的 `startupProbe` 用重试预算覆盖它（详见「工作模型」）。
 
 ## 安装
 
@@ -149,6 +148,7 @@ spec:
 | 属性 | 默认值 | 干什么的 |
 | --- | --- | --- |
 | `spring.actuator.addr` | — | 监听地址。必填——配上它 starter 才生效。`:9370` 绑所有网卡，集群内探针够得着；和业务端口（`:9090`）、pprof（`127.0.0.1:9981`）分开。 |
+| `spring.actuator.tls.*` | `enabled=false` | 共享 `tls` 块，开启后管理端口走 HTTPS（`cert-file`/`key-file` 必填）；配了 `ca-file` 则要求并校验客户端证书（mTLS）。 |
 | `spring.actuator.check-timeout` | `3s` | 一次探针扫描（全部 indicator 并发）的总预算，共享。应低于 kubelet 探针的 `timeoutSeconds`。 |
 | `spring.actuator.read-header-timeout` | `5s` | 读请求头的期限（slowloris 防护）。`0` 关闭。 |
 | `spring.actuator.read-timeout` / `write-timeout` / `idle-timeout` | `0` | 对应 `http.Server` 同名字段；`0` = 不限时。管理端口都是短的探针/指标请求，默认全关——端口能被不可信网络触达时再设 `write-timeout`。 |

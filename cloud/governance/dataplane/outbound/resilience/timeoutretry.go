@@ -94,9 +94,27 @@ func (p Retry) IsZero() bool {
 	return p == Retry{}
 }
 
+// TimeoutRetryBase is the timeout and retry baseline for clients whose
+// connection establishment has no governance dial seam — the message producers:
+// no dial site reads [chain.RoundFrom], so a `connect-timeout` key could never
+// take effect and is not part of the bound keys. It supplies the same `timeout`
+// and `retry.*` keys as [TimeoutRetry]; widen it with `resilience.TimeoutRetry{Retry: b.Retry, Timeout: b.Timeout}`
+// when handing it to the executor. Clients that do read the round's connection
+// budget embed [TimeoutRetry] instead.
+type TimeoutRetryBase struct {
+	// Retry is the retry schedule for this label. See [TimeoutRetry.Retry].
+	Retry Retry `value:"${retry:=}"`
+
+	// Timeout bounds the WALL TIME of the whole [chain.Executor.Execute] —
+	// retries and backoff included. See [TimeoutRetry.Timeout].
+	Timeout time.Duration `value:"${timeout:=0}" expr:"int($) >= 0"`
+}
+
 // TimeoutRetry is a policy's timeout and retry half: the wall-time budget of one
 // Execute and the schedule its rounds follow. It carries no runtime state — the
-// executor reads these values per call.
+// executor reads these values per call. Clients whose dial site does not read
+// [chain.RoundFrom] (message producers) embed [TimeoutRetryBase] instead, whose
+// bound keys omit `connect-timeout`.
 type TimeoutRetry struct {
 	// Retry is the retry schedule for this label. It is the ONLY source of
 	// retry: call-site code cannot declare one, so a call whose repetition is a
@@ -137,7 +155,9 @@ type TimeoutRetry struct {
 	// budget) — it can only tighten, never widen.
 	//
 	// 0 means no bound of its own: the dial runs under the site's static cap
-	// and the round's remaining Timeout budget.
+	// and the round's remaining Timeout budget. Clients that never read the
+	// round at a dial site embed [TimeoutRetryBase] instead, so this key does
+	// not exist in their configuration.
 	ConnectTimeout time.Duration `value:"${connect-timeout:=0}" expr:"int($) >= 0"`
 }
 

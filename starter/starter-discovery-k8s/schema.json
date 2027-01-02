@@ -44,7 +44,8 @@
       },
       "refresh-interval": {
         "default": "10s",
-        "description": "RefreshInterval is how often the dns-mode watcher re-resolves the Service to detect endpoint changes (DNS has no push channel). Ignored in endpointslice mode, which is driven by informer events.",
+        "description": "RefreshInterval is how often the dns-mode watcher re-resolves the Service to detect endpoint changes (DNS has no push channel). Ignored in endpointslice mode, which is driven by informer events. Must be positive.",
+        "exclusiveMinimum": 0,
         "type": "string"
       },
       "resync-period": {

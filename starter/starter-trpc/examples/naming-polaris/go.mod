@@ -53,7 +53,6 @@ require (
 	github.com/valyala/fasthttp v1.48.0 // indirect
 	go-spring.org/gs-mock v0.0.9 // indirect
 	go-spring.org/log v0.1.4 // indirect
-	go-spring.org/stdlib v0.1.7 // indirect
 	go.opentelemetry.io/auto/sdk v1.2.1 // indirect
 	go.opentelemetry.io/otel v1.45.0 // indirect
 	go.opentelemetry.io/otel/metric v1.45.0 // indirect
@@ -79,9 +78,10 @@ require (
 )
 
 require (
-	go-spring.org/cloud v0.0.0-00010101000000-000000000000
+	go-spring.org/cloud v0.0.0
 	go-spring.org/spring v1.3.4
 	go-spring.org/starter-trpc v0.0.0-00010101000000-000000000000
+	go-spring.org/stdlib v0.1.7
 	google.golang.org/protobuf v1.36.12
 	trpc.group/trpc-go/trpc-go v1.1.0
 	trpc.group/trpc-go/trpc-naming-polarismesh v1.1.0

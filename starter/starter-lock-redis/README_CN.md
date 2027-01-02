@@ -6,7 +6,7 @@
 [`lock.Locker`](../../cloud/lock) Bean，在已有的 Redis（single / sentinel /
 cluster）上提供分布式锁与 Leader 选举，且不额外维护连接。
 
-它属于 *Contributor* 形态（见 [starter/DESIGN.md](../DESIGN.md)）：
+它属于 lock 能力后端（见 [starter/DESIGN_CN.md](../DESIGN_CN.md) §2.2）：
 Starter 本身不占端口，也不持有自己的客户端；它复用 `starter-redigo` 已注册的
 `*gredis.Client`，仅在 `lock.Locker` 这个与框架无关的接缝上贡献一个 Bean。
 从 Redis 切换到 etcd/consul 只需要换一个 blank import，业务代码不动。
@@ -83,13 +83,16 @@ func (s *Service) RunOnce(ctx context.Context) error {
 [`lock.NewElection`](../../cloud/lock/election.go) 即可获得 Leader 选举能力：
 
 ```go
-el := lock.NewElection(lock.ElectionConfig{
+el, err := lock.NewElection(lock.ElectionConfig{
     Locker: s.Lock,
     Key:    "scheduler-leader",
     OnStartedLeading: func(ctx context.Context) {
         // 只有 Leader 才会执行的工作；ctx 取消时尽快返回。
     },
 })
+if err != nil {
+    panic(err)
+}
 go el.Run(ctx)
 ```
 
@@ -141,5 +144,5 @@ cd examples/basic/ && ./check.sh   # 对真实 Redis 运行自校验 examples/ba
 
 * **`*gredis.Client` 是借用的，从不拥有。** 本 starter 复用 `client=` 指名的 bean，且从不关闭它——其 destroy 钩子只停掉自己启动的后台续期 goroutine。连接的生命周期归 `starter-redigo`。
 * **没有 `driver=` 键：后端由空导入决定。** `cloud/lock` 需要的是一个**活的**后端句柄，而非声明式的 driver 字符串，因此与 `cloud/discovery` / `cloud/governance/dataplane/outbound/resilience` 不同，它没有包级 driver 注册表；切换到 etcd/consul/k8s 只是在同一个 `spring.lock` 前缀下换一行空导入。
-* **逐次获取的旋钮走 `lock.Option`，而非配置。** TTL、续租/重试间隔与 fencing token 都是逐次调用的选项；配置只提供默认值，因此各后端的调参方式完全一致。
+* **逐次获取的旋钮走 `lock.Option`，而非配置。** TTL、续租/重试间隔与 fencing token 都是逐次调用的选项；配置只提供默认值，各后端采纳的 option 集合不完全相同（见各后端文档）。
 * **一个 `Locker` 绑定恰好一个 Redis 实例。** `client=` 显式且必填——不做自动探测——因此两个 Redis 实例就是两个客户端 bean 加两个锁实例。

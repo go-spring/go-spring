@@ -108,8 +108,9 @@ gs.Run() → App.Start()
      spring.config.import → conf.Resolve(${...} in the source string)
      → provider.Load parses [optional:]etcd:<path> → etcdCtrl.Load:
         parseSource → clientFor (cached per endpoint|user|pass)
-        → registerWatcher (dedup per client+key)  ← watch armed BEFORE the get
-        → Get (5s ctx timeout) → reader.Read(format) → flatten
+        → Get (5s ctx timeout) returns the revision
+        → registerWatcher (dedup per client+key, seeded with the revision)
+        → reader.Read(format) → flatten
   3. init logging
   4. IoC container wiring (App as root); bean value tags now bind against
      merged props
@@ -118,7 +119,7 @@ gs.Run() → App.Start()
 
 Properties must exist **before step 4**: every `value:"${...}"` tag resolves during wiring, so an
 imported etcd key can feed any bean's configuration. The etcd Get itself happens inside step 2 —
-a required import that cannot be read fails startup right there (or is skipped with `optional:`).
+an import whose read fails aborts startup right there (even with `optional:`); `optional:` skips only a missing or empty key.
 
 Notes verified in source:
 
@@ -129,10 +130,10 @@ Notes verified in source:
   override earlier ones (same doc).
 - **Placeholder resolution**: the import source string goes through `conf.Resolve` first, so
   `etcd:${etcd.addr:=127.0.0.1:2379}/key` works.
-- **Why the watch precedes the Get**: arming the watcher first closes the race where the key
-  is created between the empty initial fetch and the watch start — an `optional:` import of a
-  not-yet-existing key still hot-loads on its first PUT, because the PUT is observed and
-  triggers the refresh that re-reads it.
+- **Read first, then register the watch — why nothing is missed**: the read returns the store
+  revision and the watcher resumes from it, replaying any change between the read and the
+  registration. The watcher is registered regardless of the read's outcome, so an `optional:`
+  import of a not-yet-existing key still hot-loads on its first PUT.
 
 ### 2.2 Watch → refresh path, step by step
 
@@ -170,16 +171,16 @@ The `[optional:]<provider>:<path>` grammar is core (spring/conf/provider/provide
 everything after the leading `etcd:` is this starter's `<path>`, parsed as a URL
 (`etcd://` + path, starter.go `parseSource`). When the loaded configuration has the fixed
 `spring.config.etcd.*` block, the path is the key alone and the shared `Settings` block (cluster
-`endpoints` list, `tls.*`, `dial-timeout`, `ping`/`ping-timeout`, ...) binds flat from that
+`endpoints` list, `tls.*`, `dial-timeout`, ...) binds flat from that
 prefix; explicit query values still override the bound field.
 
 | Part | Type | Default | Behavior / interactions | Misconfiguration consequence |
 |------|------|---------|-------------------------|------------------------------|
-| `optional:` | flag | absent | Skips the source when the Get fails **or** the key is empty (Warn log). Does NOT suppress: malformed source strings, parse errors of fetched content, or bad `dialTimeout` values. | Omitting it + missing key → startup fails (intended); adding it hides real outages as "empty config". |
+| `optional:` | flag | absent | Skips the source when the key is missing **or** empty (Warn log); a Get failure (unreachable, auth failure, server error) fails startup whether or not optional is set. Does NOT suppress: malformed source strings, parse errors of fetched content, or bad `dialTimeout` values. | Omitting it + missing key → startup fails (intended). |
 | host:port | string | — (**required**) | Single endpoint per source; also the client-cache key component. | Missing (`etcd:/key`) → `missing etcd server address` error. Only one endpoint — no cluster list ⚠ (see §6). |
 | key (path) | string | — (**required**) | Leading `/` trimmed; exact single key, no prefix/range. Drives format inference from its extension. | Missing → `missing etcd key`. Pointing at a directory-like prefix silently watches/reads nothing. |
 | `format` | string | key extension, else `properties` | Any format registered in the reader registry (`properties`/`yaml`/`toml`/`json`...), name or dotted form. | Unknown format → `unsupported config format` at load. Wrong-but-known format → parse error at load. |
-| `username` / `password` | string | empty | etcd [auth](https://etcd.io/docs/v3.5/op-guide/authentication/) credentials on the cached client. Part of the client cache key, so different credentials get different clients. | Missing creds on an auth-enabled cluster → Get fails → startup fails (or is skipped when optional). ⚠ plaintext in the import string, visible in logs/sources. |
+| `username` / `password` | string | empty | etcd [auth](https://etcd.io/docs/v3.5/op-guide/authentication/) credentials on the cached client. Part of the client cache key, so different credentials get different clients. | Missing creds on an auth-enabled cluster → Get fails → startup fails (`optional:` does not waive it). ⚠ plaintext in the import string, visible in logs/sources. |
 | `dialTimeout` | duration | `5s` | `time.ParseDuration` syntax (`2s`, `500ms`). Client dial timeout only — the Get itself always uses a hard-coded 5s context. | Non-duration value → `invalid dialTimeout` error at load. Too low → client creation failures on slow networks. |
 
 Multiple import entries compose: `spring.config.import` accepts a list; later entries override
@@ -195,7 +196,7 @@ Governance rule sourcing from etcd now lives in its own module,
 
 No `enabled` switch (activation is the presence of an import entry), no watch-prefix, no
 refresh interval (refresh is event-driven). The legacy URL form has no TLS keys or endpoints
-list; the full shared `Settings` block (cluster endpoints, `tls.*`, ping, ...) binds from
+list; the full shared `Settings` block (cluster endpoints, `tls.*`, ...) binds from
 `spring.config.etcd.*` when present. See §6.
 
 ---
@@ -240,16 +241,17 @@ edited in a local conf file since startup also flips on the next etcd-triggered 
 | required + key missing | startup error `etcd key ... is empty` |
 | optional + key missing | starts, Warn log, `:=` defaults in effect |
 | required + etcd down | startup error `get etcd key ... failed` |
-| optional + etcd down | starts, Warn `optional config get key ... failed (skipped)` |
+| optional + etcd down | same startup error `get etcd key ... failed` — `optional:` does not waive fetch failures |
 | optional + malformed source string | still a hard startup error — optional never covers typos |
 
 ### 4.5 Connectivity failure after startup
 
-Stop etcd (`docker compose stop`): watchers' channels close silently; no log, no metric, no health
-flip. Restart etcd: clientv3 reconnects transparently and watch delivery resumes (etcd clientv3
-semantics); a PUT made while down is **not** replayed as a refresh trigger unless the key changed
-again after reconnection — verify with a fresh `etcdctl put` and observe the refresh. This drill
-demonstrates the observability gap recorded in §6.
+Stop etcd (`docker compose stop`): the watcher logs a WARN (`etcd watch returned an error` /
+`etcd watch channel closed, resubscribing`; first and then about every 5 minutes) and resubscribes
+automatically; there is no metric and no health flip. Restart etcd: clientv3 reconnects transparently
+and watch delivery resumes (etcd clientv3 semantics); a PUT made while down is **not** replayed as a
+refresh trigger unless the key changed again after reconnection — verify with a fresh `etcdctl put`
+and observe the refresh. This drill demonstrates the observability gap recorded in §6.
 
 ---
 
@@ -279,9 +281,10 @@ demonstrates the observability gap recorded in §6.
 Design suspects (for the audit ledger):
 
 - The legacy URL form supports a single endpoint and no TLS options; set the shared `Settings`
-  block under `spring.config.etcd.*` (endpoints list, `tls.*`, ping) for production clusters.
-- No watcher-error surfacing: a dropped/silent watch means stale config with no metric or health
-  signal (demonstrated in §4.5) → observability increment candidate.
+  block under `spring.config.etcd.*` (endpoints list, `tls.*`) for production clusters.
+- Watcher errors are visible only as throttled WARN logs (first and then about every 5 minutes,
+  with automatic resubscription); there is no metric or health signal (demonstrated in §4.5)
+  → observability increment candidate.
 - Delete on a required imported key keeps the last-good properties (correct), and now surfaces it:
   a WARN names the deleted key and each failed refresh (previously fully silent).
 - Credentials live in plaintext in the import string / properties and inside the client cache key

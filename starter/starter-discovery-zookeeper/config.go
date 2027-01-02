@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"go-spring.org/cloud/security"
+	"go-spring.org/stdlib/errutil"
 )
 
 // ZookeeperConfig binds the ZooKeeper ensemble connection under
@@ -73,4 +74,14 @@ type ZookeeperConfig struct {
 	// escape hatch. Off by default, so the entries keep ZooKeeper's plain TCP
 	// transport.
 	TLS security.TLSConfig `value:"${tls}"`
+}
+
+// Validate enforces the cross-field digest-auth rule: username and password
+// are configured together, so a half-configured pair fails at bind time rather
+// than on the first authenticated call.
+func (c ZookeeperConfig) Validate() error {
+	if (c.Username == "") != (c.Password == "") {
+		return errutil.Explain(nil, "discovery-zookeeper: username and password must be set together")
+	}
+	return nil
 }

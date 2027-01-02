@@ -162,9 +162,9 @@ import 机制要点（`gs_conf/conf.go`）：被导入文件里声明的 import 
 
 ## 3. 逐 key 行为参考
 
-starter **没有属性 key** —— 模块树里仅有的 `value:` tag 属于 examples/basic/ 的 demo bean
-（`${demo.message:=none}`，是对 KV 条目*内部* key 的顶层绝对引用，不是 starter 的 key）。
-全部配置面就是 import 字符串：
+starter 的绑定属性只有可选的 `spring.config.consul.*` 设置块（共享 `Settings`：地址、`tls.*`、
+`namespace` 等连接参数）；其余配置面就是 import 字符串（examples/basic/ 的
+`${demo.message:=none}` 属于示例 bean，是对 KV 条目*内部* key 的顶层绝对引用，不是 starter 的 key）：
 
 语法（核心切分在 `provider.go:84-92`，consul 部分在 `starter.go` 的 `parseSource`）：
 
@@ -173,16 +173,16 @@ starter **没有属性 key** —— 模块树里仅有的 `value:` tag 属于 ex
 ```
 
 加载的配置里存在固定的 `spring.config.consul.*` 块时，path 只写 KV 路径，共享 `Settings`
-（地址、`tls.*`、`namespace`、`ping`/`ping-timeout` 等）从该前缀平铺绑定；显式查询参数仍覆盖
+（地址、`tls.*`、`namespace` 等）从该前缀平铺绑定；显式查询参数仍覆盖
 对应字段。
 
 | 组成 | 类型 | 默认值 | 行为 / 联动 | 配错后果 |
 |------|------|--------|------------|----------|
-| `optional:` 前缀 | 开关 | 无 | 核心层语义（`provider.go:85-88`）：**冷加载**时 Get 失败 / key 缺失 / 值为空均跳过并打 Warn（`Load` 的 optional 跳过分支）。⚠ **不**覆盖解析错误、client 创建错误，也不覆盖 watch 期刷新路径。 | 不加则 key 缺失或 agent 不可达直接中止启动（`consul kv <path> not found`）。 |
+| `optional:` 前缀 | 开关 | 无 | 核心层语义（`provider.go:85-88`）：**冷加载**时 key 缺失 / 值为空跳过并打 Warn；拉取失败（agent 不可达、ACL 失败、服务端报错）无论是否 `optional:` 都启动失败。⚠ **不**覆盖解析错误、client 创建错误，也不覆盖 watch 期刷新路径。 | 不加则 key 缺失直接中止启动（`consul kv <path> not found`）。 |
 | `host:port` | string | — | Consul agent 地址（HTTP API）。**必填** —— host 为空解析失败（`parseSource` 的 host 检查）。 | 启动报错 `missing consul server address in %q`。 |
 | `<kv-path>` | string | — | 每个 import 恰好**一个** KV 条目（`cli.Get`，非前缀列表）。前导 `/` 被去除。必填（`parseSource` 的 kv-path 检查）。 | 启动报错 `missing kv path in %q`。无法读 key 目录。 |
 | `format` | string | kv-path 扩展名，否则 `properties` | 内容解析器选择（`reader.Read`，由 `Load` 调用）：`properties`/`yaml`/`toml`/`json`。按路径扩展名推断 —— 名为 `app` 的 key 里放 YAML，不加 `?format=yaml` 会按 properties 解析。 | 加载期解析错误：`parse consul kv %s as %s failed` —— 即便 `optional:` 也失败（解析错误不在 optional 豁免内，`Load` 的解析错误分支）。 |
-| `scheme` | string | `http` | 传入 `api.Config.Scheme`（在 `parseSource` 中设置）。参与 client 缓存 key。 | 对纯 HTTP 端口用 `https` → 每次 Get 报错；非 optional 启动失败，optional 则静默跳过。 |
+| `scheme` | string | `http` | 传入 `api.Config.Scheme`（在 `parseSource` 中设置）。参与 client 缓存 key。 | 对纯 HTTP 端口用 `https` → 每次 Get 报错 → 启动失败（`optional:` 不豁免）。 |
 | `token` | string | 空（匿名） | Consul ACL token，随每个请求发送。⚠ 内联在 import 字符串里会落进配置文件/日志 —— 没有 env/tokenFile 兜底。 | token 错误/权限不足 → Get 403；表现为 `get consul kv %s failed`。 |
 | `datacenter` | string | agent 默认 | 冷加载与 watch 的 `QueryOptions.Datacenter` 覆盖（冷加载 `Get` 与 watch 的 `QueryOptions`）。参与 client 缓存 key。 | 未知 dc → 走上述错误路径。 |
 
@@ -227,8 +227,8 @@ consul kv put app-json '{not-json'    # import 为 .../app-json?format=json
 go run .                              # 启动失败： parse consul kv app-json as json failed
 ```
 
-注意 `optional:` 救不了这个 —— 只有 拉取失败/缺失/为空 走 optional 跳过
-（`Load` 的 optional 跳过分支对比解析错误分支；`TestLoadParseErrorPropagates`）。
+注意 `optional:` 救不了这个 —— 只有 key 缺失/为空走 optional 跳过；拉取失败和解析错误都不豁免
+（`TestLoadParseErrorPropagates`）。
 
 ### 4.4 optional vs 必填
 
@@ -238,13 +238,13 @@ go run .   # optional: 正常启动，日志 "optional config kv gs-config-demo 
            # 非 optional: 以 "consul kv gs-config-demo not found" 中止
 ```
 
-agent 不可达时同样可对比：停掉 docker（`compose stop`），比较 `optional:consul:...`（Warn 后
-跳过）与 `consul:...`（失败于 `get consul kv ... failed`）。
+agent 不可达时两者一样：停掉 docker（`compose stop`），`optional:consul:...` 与
+`consul:...` 都失败于 `get consul kv ... failed`（`optional:` 只豁免缺失/为空，不豁免拉取失败）。
 
 ### 4.5 稳态时 Consul 宕机
 
 应用运行中且 KV 已发布时执行 `docker compose stop`：watcher 的 blocking query 报错，每 2 秒
-重试（`watchLoop` 的错误路径），应用继续用最后快照服务 —— 配置变陈旧但不崩溃；首次失败打一条 WARN，其后重试仅 Debug。重启 Consul 后下一次 KV 变更自动恢复热刷新（index 回退会重置基线，
+重试（`watchLoop` 的错误路径），应用继续用最后快照服务 —— 配置变陈旧但不崩溃；首次失败打一条 WARN，持续失败每约 5 分钟再打一条 WARN，恢复打一条 Info（没有 Debug）。重启 Consul 后下一次 KV 变更自动恢复热刷新（index 回退会重置基线，
 `watchLoop` 的 index 回退重置）。
 
 ### 4.6 稳态时 key 被删除（非 optional）
@@ -262,7 +262,7 @@ agent 不可达时同样可对比：停掉 docker（`compose stop`），比较 `
 | 启动失败 `consul kv <path> not found` | key 缺失且未加 `optional:` | `consul kv put` 补 key，或加 `optional:` 前缀（先想清楚“缺配置也能跑”是否成立）。 |
 | 启动失败 `get consul kv <path> failed` | agent 不可达、scheme 错、ACL token 错、datacenter 未知 | `curl http://<host>:8500/v1/status/leader`；检查 `scheme=`/`token=`/`datacenter=` 参数。 |
 | 启动失败 `parse consul kv %s as %s failed` | 内容与 format 不符（常见于无扩展名 key 被推断为 `properties`） | 加 `?format=yaml|json|toml`，或让 key 名带正确扩展名。 |
-| 应用起来了但 Consul 配置没生效，只有一条 Warn | `optional:` 跳过了缺失/失败的加载 | 看 Warn 行确认三种跳过原因中的哪种；发布 key / 修连通性。 |
+| 应用起来了但 Consul 配置没生效，只有一条 Warn | `optional:` 跳过了缺失/为空的 key | 看 Warn 行确认是 key 缺失还是值为空；发布 key。 |
 | Consul 里改了值但应用不更新 | 绑定字段不是 `gs.Dync[T]`（普通字段启动即冻结），或 watch goroutine 没起来 | 改用 `gs.Dync`；确认 import 真正执行过（找 `loaded consul config` 的 Info 日志）。 |
 | 热刷新一次后失效 | Consul 重启导致 index 回退，或 KV 被删（刷新静默失败、快照陈旧） | 重新发布 key；对照 §4.5/§4.6 语义。 |
 | Get 403 / permission denied | ACL token 缺失或对该路径无 `key:read` | 传 `?token=...`（策略需含读权限）；见 [Consul ACL 文档](https://developer.hashicorp.com/consul/docs/security/acl)。 |
@@ -285,6 +285,6 @@ agent 不可达时同样可对比：停掉 docker（`compose stop`），比较 `
 
 - ACL token 内联在 import 字符串里会落进配置文件——没有像 vault 那样的 env / tokenFile 兜底 → 候选带外凭证通道。
 - 一个 import 只读一个 KV 条目；不支持前缀/列表读取（key 目录）——按目录建模的应用只能每个 key 一个 import。
-- watch 出错每 2 秒重试：首次失败打一条 WARN、其后仅 Debug、恢复打一条 Info——但没有陈旧度信号（指标/健康检查），“配置已陈旧”在日志之外不可观测。
+- watch 出错每 2 秒重试：首次失败打一条 WARN、持续失败每约 5 分钟再打一条 WARN、恢复打一条 Info（没有 Debug）——但没有陈旧度信号（指标/健康检查），“配置已陈旧”在日志之外不可观测。
 - 非 optional key 被删除时仍退化为陈旧快照（§4.6），但加了 WARN 后该退化在日志中可见；watch goroutine 本身由 `Close` 在停机时停止，`Close` 同时丢弃缓存的 client。
 - 刷新是全有或全无且全局：一个 KV 条目变更会重读所有 import 和所有文件；当前规模无碍，import 变多后需记在案。

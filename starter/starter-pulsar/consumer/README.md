@@ -55,7 +55,8 @@ gs.Provide(&Handler{}).As[messaging.Handler]()
 
 Every configured topic is subscribed under the required `group` as a shared
 subscription (competing consumers). Success acks; a governance refusal or a
-handler error nacks, so Pulsar redelivers.
+handler error nacks, so Pulsar redelivers (after the SDK default of about 1
+minute; the starter exposes no subscription redelivery or dead-letter policy).
 
 ## Advanced Features
 

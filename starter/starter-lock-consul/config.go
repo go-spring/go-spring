@@ -30,16 +30,29 @@ import (
 // need to share a client should not exist — declare one entry and inject it by
 // name.
 type Config struct {
-	// Backend names this instance's implementation. Only entries declaring
-	// `backend=consul` are claimed by this starter; the expression keeps a
-	// mis-routed entry from being bound silently.
-	Backend string `value:"${backend}" expr:"$ == 'consul'"`
-
 	// Settings carries address / scheme / token / datacenter / namespace /
-	// tls.* plus the ping / ping-timeout startup probe, bound flat beside the
-	// capability's own keys. TLS.Enabled implies the https scheme unless a
-	// non-http scheme is named.
+	// tls.*, bound flat beside the capability's own keys. TLS.Enabled implies
+	// the https scheme unless a non-http scheme is named.
 	StarterConsul.Settings
+
+	// Ping enables the startup connectivity probe: when true the constructor
+	// performs one catalog read — the shared check every Consul-backed starter
+	// runs — and fails startup on error, so an unreachable agent or a rejected
+	// token surfaces early. It deliberately does not exercise the capability's
+	// own path. Default is false: a cluster that is not up yet must not block
+	// the application from starting.
+	Ping bool `value:"${ping:=false}"`
+
+	// PingTimeout bounds the startup probe run by Ping. The 1500ms default
+	// covers one read, so raise it only for a genuinely slow agent; a server
+	// that is not up yet is a reason to leave Ping off, not a longer wait.
+	PingTimeout time.Duration `value:"${ping-timeout:=1500ms}" expr:"int($) > 0"`
+
+	// Health controls whether the capability starter contributes a
+	// health.Indicator bean for this block (readiness/startup probes via
+	// starter-actuator). On by default; set false to keep it out of the
+	// aggregated health report.
+	Health bool `value:"${health:=true}"`
 
 	// TTL is the session TTL that Consul auto-renews behind api.Lock. Consul
 	// requires it in the [10s, 86400s] range; values outside that range are

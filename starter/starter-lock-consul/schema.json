@@ -9,7 +9,7 @@
       },
       "backend": {
         "const": "consul",
-        "description": "Backend names this instance's implementation. Only entries declaring `backend=consul` are claimed by this starter; the expression keeps a mis-routed entry from being bound silently.",
+        "description": "Backend names this instance's implementation; only backend=consul entries are claimed by this starter.",
         "type": "string"
       },
       "datacenter": {
@@ -75,7 +75,7 @@
           },
           "enabled": {
             "default": false,
-            "description": "Enabled turns TLS on. It defaults to false so a starter never negotiates TLS unless the operator asks for it.",
+            "description": "Enabled turns TLS on. It defaults to false so a starter never negotiates TLS unless the operator asks for it. A starter that selects TLS another way — e.g. from the broker URL or endpoint URI scheme — may ignore this key or use it only to decide whether the custom TLS fields below load.",
             "type": "boolean"
           },
           "insecure-skip-verify": {
@@ -107,8 +107,8 @@
       }
     },
     "required": [
-      "backend",
-      "address"
+      "address",
+      "backend"
     ],
     "type": "object"
   },

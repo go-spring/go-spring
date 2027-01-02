@@ -23,8 +23,8 @@ import (
 )
 
 // ConsulConfig binds the Consul agent connection under ${spring.discovery}.
-// The connection knobs and their `tls.*` entry come from the shared
-// [StarterConsul.Settings], bound FLAT: the property keys are unchanged.
+// The connection knobs come from the shared [StarterConsul.Settings], bound
+// FLAT: the property keys are unchanged.
 type ConsulConfig struct {
 	// Enabled turns this entry off without deleting it. Default true;
 	// a disabled entry contributes no beans (no client, no registration,
@@ -32,9 +32,27 @@ type ConsulConfig struct {
 	Enabled bool `value:"${enabled:=true}"`
 
 	// Settings carries address / scheme / token / datacenter / namespace /
-	// tls.* plus the ping / ping-timeout startup probe, bound flat beside the
-	// capability's own keys.
+	// tls.*, bound flat beside the capability's own keys.
 	StarterConsul.Settings
+
+	// Ping enables the startup connectivity probe: when true the constructor
+	// performs one catalog read — the shared check every Consul-backed starter
+	// runs — and fails startup on error, so an unreachable agent or a rejected
+	// token surfaces early. It deliberately does not exercise the capability's
+	// own path. Default is false: a cluster that is not up yet must not block
+	// the application from starting.
+	Ping bool `value:"${ping:=false}"`
+
+	// PingTimeout bounds the startup probe run by Ping. The 1500ms default
+	// covers one read, so raise it only for a genuinely slow agent; a server
+	// that is not up yet is a reason to leave Ping off, not a longer wait.
+	PingTimeout time.Duration `value:"${ping-timeout:=1500ms}" expr:"int($) > 0"`
+
+	// Health controls whether the capability starter contributes a
+	// health.Indicator bean for this block (readiness/startup probes via
+	// starter-actuator). On by default; set false to keep it out of the
+	// aggregated health report.
+	Health bool `value:"${health:=true}"`
 
 	// TTL is the Consul TTL health check interval. The registry refreshes the
 	// check on a heartbeat at half this interval so the instance stays passing;

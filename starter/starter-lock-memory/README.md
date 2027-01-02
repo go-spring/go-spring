@@ -27,7 +27,8 @@ and defaults as every other backend, so switching an instance to memory is a
 one-value change.
 
 Lock timing (TTL, renew, retry) is not configured here: it is carried by the
-per-acquire `lock.Option` values, identical across every backend.
+per-acquire `lock.Option` values; the option set a backend honours differs by
+backend — see each backend's docs.
 
 ```properties
 spring.lock.demo.backend=memory

@@ -7,8 +7,10 @@ Kubernetes ConfigMap config loading with starter-config-k8s.
 - **ConfigMap loading**: Read config from K8s ConfigMap
 - **Hot reload**: Watch ConfigMap changes and refresh dynamically
 
-> Note: reading and watching a real ConfigMap needs a Kubernetes cluster. Without
-> one the example still boots and self-terminates (the import is `optional:`).
+> Note: reading and watching a real ConfigMap needs a Kubernetes cluster. By
+> default the example speaks to a built-in mock API (`conf/kubeconfig`, served
+> by `k8smock.go`), so it runs without a cluster; in a cluster deployment set
+> `K8S_KUBECONFIG` to empty to use ServiceAccount auth.
 
 ## How the pool follows dynamic config
 
@@ -21,12 +23,12 @@ cd starter/starter-config-k8s/examples/basic
 go run . -manual
 ```
 
-Must be run inside a K8s cluster (see `deploy/`). Running directly on a local
-machine prints a message and exits normally.
+Run locally against the built-in mock API, or inside a K8s cluster for a real
+ConfigMap and its hot reload (see `deploy/`).
 
 The service keeps running. Press `Ctrl+C` to stop.
 
-In another terminal, edit the ConfigMap and watch the pool config print:
+In a cluster, edit the ConfigMap from another terminal and watch the pool config print:
 
 ```bash
 kubectl edit configmap app-config      # or: kubectl patch configmap app-config ...
@@ -39,6 +41,6 @@ kubectl edit configmap app-config      # or: kubectl patch configmap app-config 
 ./check.sh
 ```
 
-`check.sh` boots the example; outside a cluster the read is skipped, the pool
-runs on its default config, dials and reuses one connection, and the example
-self-terminates, exit code 0 means pass.
+`check.sh` boots the example; it reads the ConfigMap from the built-in mock API,
+dials and reuses one connection under the parsed config, and self-terminates;
+exit code 0 means pass.

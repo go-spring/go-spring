@@ -34,11 +34,11 @@ import (
 
 	"go-spring.org/cloud/smoke"
 	"go-spring.org/spring/gs"
+	StarterEtcd "go-spring.org/starter-etcd"
 
 	// Blank-import registers the "etcd" config provider, consumable via
 	// spring.config.import with live hot-reload.
 	_ "go-spring.org/starter-config-etcd"
-	clientv3 "go.etcd.io/etcd/client/v3"
 )
 
 const (
@@ -68,9 +68,9 @@ func runTest(ctx context.Context, ts *struct {
 	runPoolTest(ts.Pool, func(cfg PoolConfig) error { return publish(ctx, cfg) })
 }
 
-// publish writes the pool.* properties to the etcd key using a direct client.
+// publish writes the pool.* properties to the etcd key.
 func publish(ctx context.Context, cfg PoolConfig) error {
-	cli, err := clientv3.New(clientv3.Config{
+	cli, err := StarterEtcd.New(StarterEtcd.Settings{
 		Endpoints:   []string{etcdAddr},
 		DialTimeout: 5 * time.Second,
 	})
@@ -80,6 +80,6 @@ func publish(ctx context.Context, cfg PoolConfig) error {
 	defer func() { _ = cli.Close() }()
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
-	_, err = cli.Put(ctx, etcdKey, poolProperties(cfg))
+	_, err = cli.Put(ctx, etcdKey, poolProperties(cfg), 0)
 	return err
 }

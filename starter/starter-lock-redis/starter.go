@@ -21,15 +21,15 @@
 // *gredis.Client bean named by its `client` field (provided by a redis starter,
 // starter-redigo, under spring.redis.<client>).
 //
-// This is a Contributor-archetype starter (see starter/DESIGN.md §2.3): it
+// This is a lock capability-backend starter (see starter/DESIGN.md §2.2): it
 // exports no port and holds no connection of its own, it merely contributes
 // a bean type behind the framework-neutral lock.Locker seam. Switching the
 // lock backend from Redis to etcd/consul is therefore a blank-import swap —
 // no business code changes.
 //
 // The Locker bean is registered under its config name and exported as
-// lock.Locker, so callers inject it by interface. The bean is wrapped with the
-// observe-lock adapter by default (trace span + metric + access log); set
+// lock.Locker, so callers inject it by interface. The bean is always wrapped
+// in lock.ObservedLocker (trace span + metric + access log). Inject it as:
 //
 //	type Service struct {
 //	    Lock lock.Locker `autowire:"jobs"`

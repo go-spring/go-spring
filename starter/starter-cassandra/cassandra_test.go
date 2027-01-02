@@ -19,6 +19,7 @@ package StarterCassandra
 import (
 	"context"
 	"errors"
+	"net"
 	"strings"
 	"testing"
 	"time"
@@ -99,13 +100,18 @@ func TestParseConsistency(t *testing.T) {
 // survive the chain's round-context derivation.
 type ctxKey struct{}
 
-// fakeTail is a scripted InnerQuery tail: it counts executions, records the
-// context it ran with and answers from a settable error. It stands in for the
-// raw adapter so chain tests need no live Cassandra cluster.
+// fakeTail is a scripted InnerQuery tail: it counts executions per terminal,
+// records the context it ran with and answers from a settable error. It stands
+// in for the raw adapter so chain tests need no live Cassandra cluster.
 type fakeTail struct {
-	execs int
-	ctx   context.Context
-	err   error
+	execs           int
+	iterExecs       int
+	scanExecs       int
+	scanCASExecs    int
+	mapScanExecs    int
+	mapScanCASExecs int
+	ctx             context.Context
+	err             error
 }
 
 func (f *fakeTail) Exec(ctx context.Context) error {
@@ -114,12 +120,29 @@ func (f *fakeTail) Exec(ctx context.Context) error {
 	return f.err
 }
 
-func (f *fakeTail) Iter(context.Context) (PageIter, error)        { panic("unexpected") }
-func (f *fakeTail) Scan(context.Context, ...any) error            { panic("unexpected") }
-func (f *fakeTail) ScanCAS(context.Context, ...any) (bool, error) { panic("unexpected") }
-func (f *fakeTail) MapScan(context.Context, map[string]any) error { panic("unexpected") }
+func (f *fakeTail) Iter(context.Context) (PageIter, error) {
+	f.iterExecs++
+	return nil, f.err
+}
+
+func (f *fakeTail) Scan(context.Context, ...any) error {
+	f.scanExecs++
+	return f.err
+}
+
+func (f *fakeTail) ScanCAS(context.Context, ...any) (bool, error) {
+	f.scanCASExecs++
+	return false, f.err
+}
+
+func (f *fakeTail) MapScan(context.Context, map[string]any) error {
+	f.mapScanExecs++
+	return f.err
+}
+
 func (f *fakeTail) MapScanCAS(context.Context, map[string]any) (bool, error) {
-	panic("unexpected")
+	f.mapScanCASExecs++
+	return false, f.err
 }
 
 // opName reads the db.operation attribute of an operation the guarded layer
@@ -167,6 +190,29 @@ func newGuardedExec(t *testing.T, p ratelimit.Policy) chain.Executor {
 	}}})).Nil()
 	inner := m.Wrap("svc", nil, resilience.TimeoutRetry{})
 	return observability.WrapClientExecutor(inner, "cassandra", "cassandra:test", nil)
+}
+
+// newRetryExec builds a manager-owned executor with a retry rule allowing
+// maxRetries for the test service, so tests can assert which calls the wrapper
+// keeps out of the retry loop.
+func newRetryExec(t *testing.T, maxRetries int) chain.Executor {
+	t.Helper()
+	fact, err := ratelimit.NewFactory([]ratelimit.Provider{ratelimit.NewLocalProvider()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, err := resilience.NewManager(fact)
+	if err != nil {
+		t.Fatal(err)
+	}
+	assert.Error(t, m.ApplyTimeoutRetry(resilience.TimeoutRetrySettings{Services: []resilience.TimeoutRetryService{{
+		Service: "cassandra:test",
+		Rules: []resilience.TimeoutRetryRule{{
+			ActionMatch:  matcher.ActionMatch{Exact: matcher.ServiceScopeAction},
+			TimeoutRetry: resilience.TimeoutRetry{Retry: resilience.Retry{MaxRetries: maxRetries}},
+		}},
+	}}})).Nil()
+	return m.Wrap("svc", nil, resilience.TimeoutRetry{})
 }
 
 // TestGuardPassThrough proves the pass-through stance: a chain over an unarmed
@@ -260,28 +306,87 @@ func TestRetryableQueryErrorClassification(t *testing.T) {
 }
 
 // TestGuardRetriesTransient proves a transient verdict reaches the retry loop
-// while the caller still receives the original error.
+// while the caller still receives the original error. The guard itself only
+// classifies; whether a call opts into retry is decided by the Query/Batch
+// wrapper above it (TestQueryRetryPolicyByTerminal, TestBatchNeverRetried).
 func TestGuardRetriesTransient(t *testing.T) {
-	fact, err := ratelimit.NewFactory([]ratelimit.Provider{ratelimit.NewLocalProvider()})
-	if err != nil {
-		t.Fatal(err)
-	}
-	m, err := resilience.NewManager(fact)
-	if err != nil {
-		t.Fatal(err)
-	}
-	assert.Error(t, m.ApplyTimeoutRetry(resilience.TimeoutRetrySettings{Services: []resilience.TimeoutRetryService{{
-		Service: "cassandra:test",
-		Rules: []resilience.TimeoutRetryRule{{
-			ActionMatch:  matcher.ActionMatch{Exact: matcher.ServiceScopeAction},
-			TimeoutRetry: resilience.TimeoutRetry{Retry: resilience.Retry{MaxRetries: 2}},
-		}},
-	}}})).Nil()
 	tail := &fakeTail{err: fakeRequestError{gocql.ErrCodeUnavailable}}
-	head := NewGuardQuery(tail, m.Wrap("svc", nil, resilience.TimeoutRetry{}), "cassandra:test", "SELECT 1", testProp)
+	head := NewGuardQuery(tail, newRetryExec(t, 2), "cassandra:test", "SELECT 1", testProp)
 
 	assert.Error(t, head.Exec(context.Background())).Is(fakeRequestError{gocql.ErrCodeUnavailable})
 	assert.That(t, tail.execs).Equal(3)
+}
+
+// newTestQuery wires a Query the way Client.query does: the guarded layer over
+// tail under a retry-enabled executor.
+func newTestQuery(tail InnerQuery, exec chain.Executor, stmt string) *Query {
+	return &Query{
+		state: NewRawQuery(&gocql.Query{}),
+		chain: NewGuardQuery(tail, exec, "cassandra:test", stmt, testProp),
+	}
+}
+
+// TestQueryRetryPolicyByTerminal proves the wrapper decides retry per terminal:
+// writes (Exec) and CAS are never retried unless Exec is explicitly marked
+// Idempotent(true), while read terminals keep the configured retry policy.
+func TestQueryRetryPolicyByTerminal(t *testing.T) {
+	unavailable := fakeRequestError{gocql.ErrCodeUnavailable}
+	writeTimeout := fakeRequestError{gocql.ErrCodeWriteTimeout}
+
+	t.Run("default Exec is not retried", func(t *testing.T) {
+		tail := &fakeTail{err: unavailable}
+		q := newTestQuery(tail, newRetryExec(t, 2), "INSERT INTO t VALUES (1)")
+		assert.Error(t, q.Exec(context.Background())).Is(unavailable)
+		assert.That(t, tail.execs).Equal(1)
+	})
+
+	t.Run("transport error on default Exec is not retried", func(t *testing.T) {
+		netErr := &net.OpError{Op: "read", Net: "tcp", Err: errors.New("reset")}
+		tail := &fakeTail{err: netErr}
+		q := newTestQuery(tail, newRetryExec(t, 2), "INSERT INTO t VALUES (1)")
+		assert.Error(t, q.Exec(context.Background())).Is(netErr)
+		assert.That(t, tail.execs).Equal(1)
+	})
+
+	t.Run("Idempotent(true) Exec is retried", func(t *testing.T) {
+		tail := &fakeTail{err: unavailable}
+		q := newTestQuery(tail, newRetryExec(t, 2), "UPDATE t SET v = ? WHERE id = ?")
+		assert.Error(t, q.Idempotent(true).Exec(context.Background())).Is(unavailable)
+		assert.That(t, tail.execs).Equal(3)
+	})
+
+	t.Run("read terminals are retried without Idempotent", func(t *testing.T) {
+		tail := &fakeTail{err: unavailable}
+		q := newTestQuery(tail, newRetryExec(t, 2), "SELECT v FROM t")
+		assert.Error(t, q.Scan(context.Background())).Is(unavailable)
+		assert.That(t, tail.scanExecs).Equal(3)
+
+		tail = &fakeTail{err: unavailable}
+		q = newTestQuery(tail, newRetryExec(t, 2), "SELECT v FROM t")
+		assert.Error(t, q.MapScan(context.Background(), map[string]any{})).Is(unavailable)
+		assert.That(t, tail.mapScanExecs).Equal(3)
+
+		tail = &fakeTail{err: unavailable}
+		q = newTestQuery(tail, newRetryExec(t, 2), "SELECT v FROM t")
+		it, err := q.Iter(context.Background())
+		assert.That(t, it).Nil()
+		assert.Error(t, err).Is(unavailable)
+		assert.That(t, tail.iterExecs).Equal(3)
+	})
+
+	t.Run("CAS is never retried even when marked Idempotent", func(t *testing.T) {
+		tail := &fakeTail{err: writeTimeout}
+		q := newTestQuery(tail, newRetryExec(t, 2), "UPDATE t SET v = ? WHERE id = ? IF v = ?")
+		_, err := q.Idempotent(true).ScanCAS(context.Background(), new(any))
+		assert.Error(t, err).Is(writeTimeout)
+		assert.That(t, tail.scanCASExecs).Equal(1)
+
+		tail = &fakeTail{err: unavailable}
+		q = newTestQuery(tail, newRetryExec(t, 2), "UPDATE t SET v = ? WHERE id = ? IF v = ?")
+		_, err = q.Idempotent(true).MapScanCAS(context.Background(), map[string]any{})
+		assert.Error(t, err).Is(unavailable)
+		assert.That(t, tail.mapScanCASExecs).Equal(1)
+	})
 }
 
 // TestNormalQueryOutcomeDoesNotTripBreaker proves the declaration reaches the
@@ -386,12 +491,14 @@ func TestQueryChainingStaysGuarded(t *testing.T) {
 	assert.That(t, chained.state.raw.IsIdempotent()).True()
 }
 
-// fakeBatchTail is a scripted InnerBatch tail: it counts executions and answers
-// from a settable error. It stands in for the raw adapter so chain tests need
-// no live Cassandra cluster.
+// fakeBatchTail is a scripted InnerBatch tail: it counts executions per
+// terminal and answers from a settable error. It stands in for the raw adapter
+// so chain tests need no live Cassandra cluster.
 type fakeBatchTail struct {
-	execs int
-	err   error
+	execs           int
+	execCASExecs    int
+	mapExecCASExecs int
+	err             error
 }
 
 func (f *fakeBatchTail) Exec(context.Context) error {
@@ -400,10 +507,13 @@ func (f *fakeBatchTail) Exec(context.Context) error {
 }
 
 func (f *fakeBatchTail) ExecCAS(context.Context, ...any) (bool, *gocql.Iter, error) {
-	panic("unexpected")
+	f.execCASExecs++
+	return false, nil, f.err
 }
+
 func (f *fakeBatchTail) MapExecCAS(context.Context, map[string]any) (bool, *gocql.Iter, error) {
-	panic("unexpected")
+	f.mapExecCASExecs++
+	return false, nil, f.err
 }
 
 // TestBatchGuarded proves a batch is one governed call: the identity "batch"
@@ -418,6 +528,30 @@ func TestBatchGuarded(t *testing.T) {
 	assert.Error(t, head.Exec(context.Background())).Is(chain.ErrRateLimited)
 	assert.That(t, cap.ops).Equal([]string{"batch", "batch"})
 	assert.That(t, tail.execs).Equal(1) // the rejected batch never ran
+}
+
+// TestBatchNeverRetried proves batches stay out of the retry loop even when
+// the policy allows retries: a batch carries writes with no idempotency opt-in.
+func TestBatchNeverRetried(t *testing.T) {
+	unavailable := fakeRequestError{gocql.ErrCodeUnavailable}
+	writeTimeout := fakeRequestError{gocql.ErrCodeWriteTimeout}
+
+	tail := &fakeBatchTail{err: unavailable}
+	b := &Batch{chain: NewGuardBatch(tail, newRetryExec(t, 2), "cassandra:test", testProp)}
+	assert.Error(t, b.Exec(context.Background())).Is(unavailable)
+	assert.That(t, tail.execs).Equal(1)
+
+	tail = &fakeBatchTail{err: writeTimeout}
+	b = &Batch{chain: NewGuardBatch(tail, newRetryExec(t, 2), "cassandra:test", testProp)}
+	_, _, err := b.ExecCAS(context.Background(), new(any))
+	assert.Error(t, err).Is(writeTimeout)
+	assert.That(t, tail.execCASExecs).Equal(1)
+
+	tail = &fakeBatchTail{err: unavailable}
+	b = &Batch{chain: NewGuardBatch(tail, newRetryExec(t, 2), "cassandra:test", testProp)}
+	_, _, err = b.MapExecCAS(context.Background(), map[string]any{})
+	assert.Error(t, err).Is(unavailable)
+	assert.That(t, tail.mapExecCASExecs).Equal(1)
 }
 
 // mustLbManager builds the load-balancing authority the test's runtime needs.

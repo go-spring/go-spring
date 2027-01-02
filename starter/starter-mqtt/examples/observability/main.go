@@ -34,14 +34,13 @@ import (
 
 const topic = "go-spring/hello"
 
-// received carries payloads the consumer server delivered to the handler.
-var received = make(chan string, 1)
+type recvHandler struct {
+	received chan<- string
+}
 
-type recvHandler struct{}
-
-func (recvHandler) Handle(_ context.Context, _ string, m *messaging.Message) error {
+func (h *recvHandler) Handle(_ context.Context, _ string, m *messaging.Message) error {
 	select {
-	case received <- string(m.Payload):
+	case h.received <- string(m.Payload):
 	default:
 	}
 	return nil
@@ -53,14 +52,16 @@ type Service struct {
 	Pub messaging.Publisher `autowire:"a"`
 }
 
-func init() {
-	gs.Provide(&recvHandler{}).As[messaging.Handler]()
-}
-
 func main() {
-	gs.Provide(&Service{}).As[gs.Rooter]()
+	received := make(chan string, 1)
+	gs.Provide(&recvHandler{received: received}).As[messaging.Handler]()
+	gs.Provide(&Service{})
 
-	smoke.Run(runTest)
+	smoke.Run(func(ctx context.Context, ts *struct {
+		Service *Service `autowire:""`
+	}) {
+		runTest(ctx, ts, received)
+	})
 }
 
 // publish sends one message to the topic through the outbound bean.
@@ -70,7 +71,7 @@ func (s *Service) publish(ctx context.Context, payload string) error {
 
 func runTest(ctx context.Context, ts *struct {
 	Service *Service `autowire:""`
-}) {
+}, received <-chan string) {
 	s := ts.Service
 
 	// Let the consumer server establish its subscription before publishing.

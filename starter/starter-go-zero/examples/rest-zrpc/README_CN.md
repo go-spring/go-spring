@@ -23,9 +23,9 @@ spring.go-zero-zrpc.config-file=conf/rpc.yaml
 
 ```go
 gs.Provide(func(g *Greeter, shared *service.ServiceConf) StarterGoZeroREST.Server { return &restServer{g: g, shared: shared} },
-	gs.TagArg("?")).Name("go-zero-rest")
+	gs.IndexArg(1, gs.TagArg("?"))).Name("go-zero-rest")
 gs.Provide(func(g *Greeter, shared *service.ServiceConf) StarterGoZeroZRPC.Server { return &zrpcServer{g: g, shared: shared} },
-	gs.TagArg("?")).Name("go-zero-zrpc")
+	gs.IndexArg(1, gs.TagArg("?"))).Name("go-zero-zrpc")
 ```
 
 ## 运行冒烟测试

@@ -158,11 +158,11 @@ func (p prefixLayer) Delete(ctx context.Context, key string) error {
 	return p.InnerCache.Delete(ctx, p.prefix+key)
 }
 
-// TestDoubleClosePanics pins the hazard the delegate carries: bigcache's Close
-// is not idempotent (it closes a channel), and Close is the one teardown path —
-// the container's destroy registration is the same method — so calling it twice
-// panics.
-func TestDoubleClosePanics(t *testing.T) {
+// TestDoubleCloseIsIdempotent pins the guard around bigcache's non-idempotent
+// Close (it closes a channel): Close is the one teardown path — the container's
+// destroy registration is the same method — so calling it twice must be a no-op
+// that returns the first result instead of panicking.
+func TestDoubleCloseIsIdempotent(t *testing.T) {
 	raw, err := bigcache.New(context.Background(), bigcache.DefaultConfig(time.Minute))
 	if err != nil {
 		t.Fatalf("bigcache.New: %v", err)
@@ -175,11 +175,7 @@ func TestDoubleClosePanics(t *testing.T) {
 	if err := c.Close(); err != nil {
 		t.Fatalf("Close: %v", err)
 	}
-
-	defer func() {
-		if recover() == nil {
-			t.Error("expected the second close to panic — Close is not idempotent")
-		}
-	}()
-	_ = c.Close()
+	if err := c.Close(); err != nil {
+		t.Fatalf("second Close: %v", err)
+	}
 }

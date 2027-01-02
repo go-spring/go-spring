@@ -22,9 +22,10 @@ package router
 
 import (
 	"context"
-	"fmt"
 	"net/http"
 	"strings"
+
+	"go-spring.org/stdlib/errutil"
 
 	"github.com/gin-gonic/gin"
 	"go-spring.org/stdlib/httpsvr"
@@ -57,7 +58,7 @@ func (rc *ginRequestContext) PathValue(name string) string        { return rc.c.
 func Mount(e *gin.Engine, routers []httpsvr.Router) error {
 	for _, r := range routers {
 		if r.Pattern == "" {
-			return fmt.Errorf("convert pattern %q: empty path", r.Pattern)
+			return errutil.Explain(nil, "empty route pattern %q", r.Pattern)
 		}
 		pattern := colonPattern(r.Pattern)
 		e.Handle(r.Method, pattern, func(c *gin.Context) {

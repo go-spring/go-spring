@@ -27,7 +27,6 @@ package main
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"sync"
 
@@ -40,53 +39,54 @@ import (
 	StarterKitex "go-spring.org/starter-kitex"
 	echo "go-spring.org/starter-kitex/examples/middleware/kitex_gen/echo"
 	"go-spring.org/starter-kitex/examples/middleware/kitex_gen/echo/echoservice"
+	"go-spring.org/stdlib/errutil"
 )
 
 // name is the service name the client dials.
 const name = "echo-middleware"
 
 func init() {
-	gs.Provide(func() StarterKitex.Server { return apiServer{} }).Name("kitex")
+	gs.Provide(func() *apiServer { return &apiServer{} }).Name("kitex").As[StarterKitex.Server]()
 }
 
-// apiServer registers this example's service on a server built by NewInstance.
-type apiServer struct{}
+// apiServer registers this example's service on a server built by NewInstance,
+// and records what ran around each call: the middlewares and the handler all
+// note themselves on its trace.
+type apiServer struct {
+	// trace lists, in order, what ran around a call. Each middleware notes
+	// itself on the way in with "name >" and on the way out with "name <".
+	mu    sync.Mutex
+	trace []string
+}
 
 // Build passes the server middlewares to NewInstance, which appends them
 // after the configured options. They wrap the handler in the order given:
 // loggingMW is the outermost, blockMW sits next to the handler.
-func (apiServer) Build(ctx context.Context, name string, config StarterKitex.Config, _ *inbound.Runtime) (*StarterKitex.Instance, error) {
+func (s *apiServer) Build(ctx context.Context, name string, config StarterKitex.Config, _ *inbound.Runtime) (*StarterKitex.Instance, error) {
 	instance, err := StarterKitex.NewInstance(config,
-		server.WithMiddleware(loggingMW),
-		server.WithMiddleware(requestIDMW),
-		server.WithMiddleware(blockMW),
+		server.WithMiddleware(s.loggingMW),
+		server.WithMiddleware(s.requestIDMW),
+		server.WithMiddleware(s.blockMW),
 	)
 	if err != nil {
 		return nil, err
 	}
-	return instance, echoservice.RegisterService(instance.Server, &EchoServiceImpl{})
+	return instance, echoservice.RegisterService(instance.Server, &EchoServiceImpl{api: s})
 }
 
-// trace lists, in order, what ran around a call. Each middleware notes itself
-// on the way in with "name >" and on the way out with "name <".
-var (
-	mu    sync.Mutex
-	trace []string
-)
-
-func mark(step string) {
-	mu.Lock()
-	defer mu.Unlock()
-	trace = append(trace, step)
+func (s *apiServer) mark(step string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.trace = append(s.trace, step)
 }
 
 // loggingMW is the outermost server middleware. It sees every call before and
 // after the handler, which is where access logging and timing go.
-func loggingMW(next endpoint.Endpoint) endpoint.Endpoint {
+func (s *apiServer) loggingMW(next endpoint.Endpoint) endpoint.Endpoint {
 	return func(ctx context.Context, req, resp any) error {
-		mark("logging >")
+		s.mark("logging >")
 		err := next(ctx, req, resp)
-		mark("logging <")
+		s.mark("logging <")
 		return err
 	}
 }
@@ -95,11 +95,11 @@ func loggingMW(next endpoint.Endpoint) endpoint.Endpoint {
 type requestIDKey struct{}
 
 // requestIDMW puts a value into the context, and the handler reads it back.
-func requestIDMW(next endpoint.Endpoint) endpoint.Endpoint {
+func (s *apiServer) requestIDMW(next endpoint.Endpoint) endpoint.Endpoint {
 	return func(ctx context.Context, req, resp any) error {
-		mark("requestID >")
+		s.mark("requestID >")
 		err := next(context.WithValue(ctx, requestIDKey{}, "req-42"), req, resp)
-		mark("requestID <")
+		s.mark("requestID <")
 		return err
 	}
 }
@@ -107,37 +107,40 @@ func requestIDMW(next endpoint.Endpoint) endpoint.Endpoint {
 // blockMW answers one request itself and never calls the handler. A thrift
 // method's request is its generated args struct, and the declared parameter
 // is a field on it.
-func blockMW(next endpoint.Endpoint) endpoint.Endpoint {
+func (s *apiServer) blockMW(next endpoint.Endpoint) endpoint.Endpoint {
 	return func(ctx context.Context, req, resp any) error {
-		mark("block >")
+		s.mark("block >")
 		if args, ok := req.(*echo.EchoServiceEchoArgs); ok && args.Req.Message == "blocked" {
-			mark("block !")
-			return errors.New("blocked by middleware")
+			s.mark("block !")
+			return errutil.Explain(nil, "blocked by middleware")
 		}
 		err := next(ctx, req, resp)
-		mark("block <")
+		s.mark("block <")
 		return err
 	}
 }
 
 // clientMW is a client-side middleware. It wraps the call on the caller's
 // side, so it runs outside everything the server does.
-func clientMW(next endpoint.Endpoint) endpoint.Endpoint {
+func (s *apiServer) clientMW(next endpoint.Endpoint) endpoint.Endpoint {
 	return func(ctx context.Context, req, resp any) error {
-		mark("client >")
+		s.mark("client >")
 		err := next(ctx, req, resp)
-		mark("client <")
+		s.mark("client <")
 		return err
 	}
 }
 
-// EchoServiceImpl implements the thrift-generated EchoService.
-type EchoServiceImpl struct{}
+// EchoServiceImpl implements the thrift-generated EchoService. api is the
+// server it notes its own step on.
+type EchoServiceImpl struct {
+	api *apiServer
+}
 
 // Echo returns the request message prefixed with the request id, which came
 // from requestIDMW through the context.
 func (s *EchoServiceImpl) Echo(ctx context.Context, req *echo.EchoRequest) (*echo.EchoResponse, error) {
-	mark("handler")
+	s.api.mark("handler")
 	id, _ := ctx.Value(requestIDKey{}).(string)
 	return &echo.EchoResponse{Message: id + ": " + req.Message}, nil
 }
@@ -150,13 +153,15 @@ func main() {
 // them hands the handler, and the request one of them blocks, then exits
 // non-zero on the first failed assertion.
 //
-// It is given the address spring.kitex listens on.
+// It is given the address spring.kitex listens on and the server that holds
+// the recorded trace.
 func runTest(ctx context.Context, ts *struct {
-	Addr string `value:"${spring.kitex.addr}"`
+	Addr string     `value:"${spring.kitex.addr}"`
+	API  *apiServer `autowire:"kitex"`
 }) {
 	cli, err := echoservice.NewClient(name,
 		client.WithHostPorts(ts.Addr),
-		client.WithMiddleware(clientMW),
+		client.WithMiddleware(ts.API.clientMW),
 	)
 	if err != nil {
 		smoke.Fail("create client: %v", err)
@@ -169,7 +174,7 @@ func runTest(ctx context.Context, ts *struct {
 	if err != nil {
 		smoke.Fail("call Echo: %v", err)
 	}
-	assertTrace("client >", "logging >", "requestID >", "block >", "handler",
+	ts.API.assertTrace("client >", "logging >", "requestID >", "block >", "handler",
 		"block <", "requestID <", "logging <", "client <")
 
 	// 2. What a middleware puts into the context reaches the handler.
@@ -179,25 +184,25 @@ func runTest(ctx context.Context, ts *struct {
 	fmt.Println("response:", resp.Message)
 
 	// 3. A middleware can answer without the handler.
-	resetTrace()
+	ts.API.resetTrace()
 	if _, err := cli.Echo(ctx, &echo.EchoRequest{Message: "blocked"}); err == nil {
 		smoke.Fail("blocked request: got no error")
 	}
-	assertTrace("client >", "logging >", "requestID >", "block >", "block !",
+	ts.API.assertTrace("client >", "logging >", "requestID >", "block >", "block !",
 		"requestID <", "logging <", "client <")
 }
 
-func resetTrace() {
-	mu.Lock()
-	defer mu.Unlock()
-	trace = nil
+func (s *apiServer) resetTrace() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.trace = nil
 }
 
 // assertTrace fails unless the recorded steps are exactly want, in order.
-func assertTrace(want ...string) {
-	mu.Lock()
-	got := fmt.Sprint(trace)
-	mu.Unlock()
+func (s *apiServer) assertTrace(want ...string) {
+	s.mu.Lock()
+	got := fmt.Sprint(s.trace)
+	s.mu.Unlock()
 	if got != fmt.Sprint(want) {
 		smoke.Fail("order: got %s want %s", got, fmt.Sprint(want))
 	}

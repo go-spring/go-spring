@@ -161,7 +161,7 @@ IoTDB，演练可热更新的超时、熔断与限流规则。
 
 ```
 import starter-iotdb
-  └─ starter.Component("iotdb", Kind("iotdb"), Claims("${spring.iotdb}"), Config[Config]())
+  └─ starter.Component("iotdb", Kind("iotdb"), Claims("${spring.iotdb}", ""), Config[Config]())
   └─ gs.Provide(func() Driver { return DefaultDriver{} }).Name("DefaultDriver")
   └─ gs.Module(OnProperty("spring.iotdb"))
         └─ 从绑定视图隐藏 `spring.iotdb.default-driver`
@@ -172,22 +172,32 @@ import starter-iotdb
 
 gs.Run()
   ├─ newClient：由选中的 Driver 装配客户端
-  │     └─ DefaultDriver：Config.Validate → poolConfig（地址、凭据、TLS、
-  │           fetch size、时区、重连次数、数据库）→
+  │     └─ DefaultDriver：发现模式下先按 service-name 解析一次端点快照并作为
+  │           node-urls 种子（mesh 模式忽略 service-name）→
+  │           poolConfig（地址、凭据、TLS、fetch size、
+  │           时区、重连次数、数据库）→
   │           TableSessionPool（model=table）或 SessionPool（model=tree）→
   │           NewTableClient / NewTreeClient：
   │           ExecutorFor("iotdb", "iotdb:<address>", nil, TimeoutRetry)
   │           外面套 GuardCall，最底层是 RawCall
-  ├─ 仅 ping=true：构造期执行一次 HealthCheck，失败则销毁客户端
-  └─ SIGTERM / 停机：Client.Close 释放调用链并关闭连接池
+  ├─ 仅 ping=true：构造期执行一次 HealthCheck（墙钟 ping-timeout），失败则销毁客户端
+  └─ SIGTERM / 停机：Client.Close 释放调用链并关闭连接池（幂等，重复调用返回首次结果）
 ```
 
-配置在绑定时校验：`Config.Validate` 拒绝未知 `model`、缺少或冲突的地址形式、
-`host` 中带端口、格式错误的 node URL、只设置一侧的凭据，以及非正的限额。默认 Driver
-还会对手工构造的 `Config` 再校验一次。创建会话池不会建立连接，第一次获取会话时才连接。
+绑定校验分两层：字段的 `expr` 标签在绑定期约束单字段规则（`model` 只能是 `table` 或
+`tree`，`fetch-size` 为正且不超过 int32 上限，`connect-retry-max`、`ping-timeout`、
+`pool.connection-timeout`、`pool.wait-timeout` 为正，`port` 在 0..65535 内）；
+`Config.Validate` 是 `conf.Validator` 钩子，检查跨字段规则（至少一种地址形式、`host` 与
+`node-urls` 互斥、`host` 不带端口且配了 `host` 时 `port` 为 1..65535、`node-urls` 条目
+格式与端口范围、凭据成对、`pool.max-active` 为正）。手工构造 `Config` 交给
+`DefaultDriver` 或自定义 `Driver` 不会自动再校验，调用方需自行调用 `Config.Validate()`，
+并自行保证 `expr` 标签里的单字段约束（例如交给 `DefaultDriver` 的未知 `model` 不会报错，
+而是按 `table` 处理）。
+创建会话池不会建立连接，第一次获取会话时才连接。
 
 `newClient` 没有 `Init` 阶段：Driver 返回完整的 `*Client`（身份、执行器和调用链），
-`Client.Close` 是唯一的销毁点。启动探针失败时也会销毁刚创建的客户端，不会遗留连接池。
+`Client.Close` 是唯一的销毁点，且幂等：首次调用释放调用链并关闭连接池，重复调用（含并发）
+返回首次结果，不会再次关闭连接池。启动探针失败时也会销毁刚创建的客户端，不会遗留连接池。
 
 ### 2.2 会话与调用生命周期
 
@@ -217,18 +227,23 @@ raw 逃生口，对它调用 `Next`/`Close` 会绕过治理。starter 在回调�
 的 context；因此 `Rows.Next` 的治理超时只能在访问日志里归类超时，不能中断已经在途的拉取。
 
 健康检查是例外：`HealthCheck` 直接从连接池取会话，不进入治理链。就绪探针必须反映
-后端，而不是限流器或已断开的熔断器，也不能计入操作指标或熔断统计。
+后端，而不是限流器或已断开的熔断器，也不能计入操作指标或熔断统计。探针的
+`ping-timeout` 由 starter 自己按墙钟强制（§3.3），底层原生调用不感知 context。
 
 context 处理有三个来自客户端库的限制：
 
 1. `Insert` 和 `Exec` 不接受 context。starter 在开始前检查 context，然后调用客户端库；
    已经在途的原生调用不会被取消。
-2. `Query` 把 context 截止时间换算成客户端库查询方法接受的毫秒超时。树模型的 `Ping`
-   直接接收 context。
-3. 等待空闲会话受 `pool.wait-timeout` 约束，单机会话的传输连接受
-   `pool.connection-timeout` 约束，而不是调用方的 context。集群 `node-urls` 路径使用
-   客户端库自己的连接行为。共享治理块里的 `connect-timeout` 是给拨号路径读取本轮
-   context 的客户端用的；本 starter 的原生拨号不消费它。
+2. `Query` 把 context 截止时间换算成客户端库查询方法接受的毫秒超时，该值只随请求发给
+   服务端限时，客户端读没有 deadline。树模型的 `Ping` 直接接收 context，但上游 thrift
+   不消费 context deadline、客户端也没有设 socket 超时（SocketTimeout 为 0），因此截止
+   时间不生效；表模型的 `SHOW DATABASES` 同样只有服务端超时。
+3. 等待空闲会话受 `pool.wait-timeout` 约束；单机会话的 `pool.connection-timeout` 只覆盖
+   传输拨号与 TLS 握手，不覆盖其后的 `OpenSession`——`OpenSession` 卡住时获取会话会
+   一直阻塞（`pool.wait-timeout` 只限制等待空闲会话）。集群 `node-urls`（以及 discovery
+   种子）路径使用客户端库自己的连接行为，连接超时为 0，拨号和会话建立都没有客户端超时。
+   共享治理块里的 `connect-timeout` 是给拨号路径读取本轮 context 的客户端用的；本
+   starter 的原生拨号不消费它。
 
 ### 2.3 模型选择与 API 范围
 
@@ -242,8 +257,8 @@ context 处理有三个来自客户端库的限制：
 | `Insert(ctx, tablet)` | `ITableSession.Insert`，Tablet 用 `client.NewRelationalTablet` 构造 | `Session.InsertTablet(tablet, false)`，Tablet 用 `client.NewTablet` 构造；由客户端库排序 |
 | `Exec(ctx, sql)` | 表 SQL，例如 `CREATE TABLE`；查询用 `Query` | 树 SQL，例如 `CREATE TIMESERIES` |
 | `Query(ctx, sql, fn)` | `*Rows` 交给 `fn`；`Rows.Next(ctx)` 受治理，内嵌的 `*client.SessionDataSet` 提升类型读取；starter 负责关闭 | 相同 |
-| `HealthCheck(ctx, client)` | 一条只读 `SHOW DATABASES` 查询 | 会话自身的 `Ping` |
-| `Close()` | 释放执行器并关闭表模型连接池 | 释放执行器并关闭树模型连接池 |
+| `HealthCheck(ctx, client)` | 一条只读 `SHOW DATABASES` 查询（starter 墙钟按 `ping-timeout` 返回） | 会话自身的 `Ping`（starter 墙钟按 `ping-timeout` 返回，context 在上游 thrift 不生效） |
+| `Close()` | 释放执行器并关闭表模型连接池；幂等，重复调用返回首次结果 | 释放执行器并关闭树模型连接池；幂等，重复调用返回首次结果 |
 
 树模型专用的 `InsertRecord`、`InsertRecords`、`InsertAlignedTablet`、`DeleteData`
 和时区设置等方法不在公共 API 内；仍可通过 `Exec`、`Query` 执行 SQL。树模型查询结果
@@ -261,8 +276,9 @@ context 处理有三个来自客户端库的限制：
 自定义 `Driver` 可以自行构建连接池并调用 `NewTableClient` 或 `NewTreeClient`，由条目的
 `driver` 键选中，未设置时继承家族级的 `spring.iotdb.default-driver`。内置的 `DefaultDriver`
 始终注册，因此应用一旦贡献其他 `Driver` bean，空的选中键就是歧义错误——在条目上写
-`driver`（或统一设置 `default-driver`）来指定 bean。`Client.SetCallWrapper` 可以在调用链上
-安装自定义层（仅构建期调用）。
+`driver`（或统一设置 `default-driver`）来指定 bean。手工构造的 `Config` 交给
+`DefaultDriver` 或自定义 `Driver` 时不会自动再校验，需要时由调用方自己调用
+`Config.Validate()`。`Client.SetCallWrapper` 可以在调用链上安装自定义层（仅构建期调用）。
 
 ### 2.4 服务标签与服务发现
 
@@ -271,10 +287,14 @@ context 处理有三个来自客户端库的限制：
 限流和熔断状态按实例标签隔离：指向同一地址的两个条目共享一个桶；多节点条目是一个
 客户端，按第一个节点或服务名命名。
 
-设置 `service-name`（且非 mesh 模式）时，Driver 在构造期解析一次存活的端点，把发现
-结果作为原生会话池 `node-urls` 的种子；配置的 `host`/`node-urls` 会被忽略并打印警告。
-后续端点选择由客户端库负责，所以重新发布地址不会重新刷新已运行的连接池。mesh 模式下
-忽略服务名，直连固定地址。未设置 `service-name` 时，`node-urls` 直接交给客户端库。
+设置 `service-name`（且非 mesh 模式）时，Driver 在构造期解析一次端点快照，按 Endpoint
+资格分层排序后作为原生会话池 `node-urls` 的种子：先取非 disabled、健康且 `Weight != 0`
+的端点，再取其它健康端点；若没有任何健康端点，则降级为先取非 disabled 且 `Weight != 0`
+的端点，再取其余非 disabled 端点（后端不追踪健康时 `Healthy` 恒为 false，自然走降级
+顺序）。配置的 `host`/`node-urls` 会被忽略并打印警告。后续端点选择由客户端库负责，所以
+重新发布地址不会重新刷新已运行的连接池。mesh 模式下忽略服务名，直连固定地址。未设置
+`service-name` 时，`node-urls` 直接交给客户端库。discovery 种子走集群路径，连接超时为 0
+（见 §2.2）。
 
 ---
 
@@ -293,7 +313,7 @@ context 处理有三个来自客户端库的限制：
 | `host` | string | `""` | 单机 RPC host。与 `port` 一起设置，或改设 `node-urls`，不能同时设置；`host` 内不能带端口。设置 `service-name` 时会被忽略并打印警告。 | 所有地址形式都没有、同时设置两种固定形式、或把 `host:port` 写进 `host` → 绑定错误。 |
 | `port` | int | `6667` | 单机 RPC 端口，设置 `host` 时范围 1..65535；设置 `node-urls` 时忽略。 | 非数字/超出范围 → 绑定错误；仅在忽略时允许 `0`。 |
 | `node-urls` | array | `—` | 集群/双活 RPC 端点（`host:port`，支持带方括号的 IPv6）。端口必须是 1..65535 的数字。设置 `service-name` 时会被忽略并打印警告。 | 条目格式错误、缺少 host/port、端口非数字或越界，或与 `host` 同时设置 → 绑定错误。 |
-| `service-name` | string | `""` | 经由服务发现寻址：Driver 在构造期解析一次存活的 RPC 端点并作为原生连接池的种子。空值表示直接寻址。mesh 模式忽略它并直连固定地址。 | 设置后未 cite `discovery` 后端，或服务名无法解析/无端点 → 启动错误。 |
+| `service-name` | string | `""` | 经由服务发现寻址：Driver 在构造期解析一次端点快照，按 Endpoint 资格分层排序（优先非 disabled、健康且 `Weight != 0`，其次其它健康端点；无健康端点时先列未 drain 再列其余非 disabled）后作为原生连接池的种子。空值表示直接寻址。mesh 模式忽略它并直连固定地址。 | 设置后未 cite `discovery` 后端，或服务名无法解析/无端点 → 启动错误。 |
 | `discovery` | string | `""` | 解析 `service-name` 的发现后端 bean 名；没有家族级回退。 | 指向不存在的 bean → 启动错误。 |
 | `scheme` | string | `""` | 把发现结果收窄到指定传输方案的端点（如 `tls`）。空值返回全部方案；仅在设置 `service-name` 时生效。 | 无匹配端点 → 启动错误。 |
 | `username` / `password` | string | `""` | 两者都设置才认证；都空表示匿名访问。 | 只设置一侧 → 绑定错误。 |
@@ -301,12 +321,12 @@ context 处理有三个来自客户端库的限制：
 | `fetch-size` | int | `1024` | 每次往返获取的行数。 | 非正数或超过 int32 → 绑定错误。 |
 | `time-zone` | string | `Asia/Shanghai` | 会话时区；应用不能依赖主机时区时设为 `UTC`。 | 服务端不接受的名字会在获取会话时暴露。 |
 | `connect-retry-max` | int | `3` | 客户端库内部的重连次数。 | 非正数 → 绑定错误。 |
-| `ping` | bool | `false` | 构造期执行一次 `HealthCheck`，后端不可达时让启动失败。默认关闭，使尚未就绪的服务不阻塞启动。 | 服务未启动时 `ping=true` → 启动错误。表模型实例若设置了 `database`，该数据库在探针时也必须已存在。 |
-| `ping-timeout` | duration | `1500ms` | 启动探针预算；调用方 context 没有截止时间时也用作健康检查的截止时间。 | 非正数 → 绑定错误；太小 → 慢握手失败。 |
+| `ping` | bool | `false` | 构造期执行一次 `HealthCheck`，探针返回错误时让启动失败。默认关闭，使尚未就绪的服务不阻塞启动。探活由 starter 按 `ping-timeout` 墙钟限定，到期返回超时（见 `ping-timeout`）。 | 服务未启动时 `ping=true` → 启动错误；服务端不响应 → 启动在 `ping-timeout` 后报超时。表模型实例若设置了 `database`，该数据库在探针时也必须已存在。 |
+| `ping-timeout` | duration | `1500ms` | starter 自己实现探活（`HealthCheck`，启动 ping 与健康指示器共用）的墙钟上限：后台执行取会话与原生 ping/查询，到期即返回超时错误，不依赖驱动是否遵守 context。超时后底层原生调用仍会继续并占着借出的会话，直到驱动返回（树模型 Ping 无 socket 超时，可能一直卡到连接断开）。 | 非正数 → 绑定错误；到期返回 `iotdb: health check timed out after <值>`。 |
 | `health` | bool | `true` | 为 actuator 贡献名为 `iotdb:<name>` 的 `health.Indicator`。 | `health=false` → `/readyz` 中没有 `iotdb:<name>` 组件。 |
 | `retry-writes` | bool | `false` | 取消 `Insert` 和 `Exec` 的不重试保护；默认关闭，因为治理重试会以新请求重跑调用。 | `Insert`/`Exec` 仍受超时/熔断/限流保护，只是不重试。 |
-| `timeout` | duration | `0` | 一次受治理调用的总时间预算（含重试和退避）。查询会把它换算成客户端库的毫秒超时；插入/非查询无法在途取消。 | 0 采用保守下限 3s；太小 → 慢调用按本轮截止时间失败。 |
-| `connect-timeout` | duration | `0` | 给拨号路径读取本轮 context 的客户端使用的连接预算。IoTDB 原生连接池的连接预算由 `pool.connection-timeout` 负责。 | 0 采用保守下限 1s；不影响原生连接池自己的连接预算。 |
+| `timeout` | duration | `0` | 一次受治理调用的总时间预算（含重试和退避）。查询会把它换算成客户端库的毫秒超时放进请求（只有服务端限时）；插入、非查询与树 Ping 等原生调用无法在途取消，治理超时只能归类超时，不能中断在途调用。 | 0 采用保守下限 3s；太小 → 慢调用按本轮截止时间失败。 |
+| `connect-timeout` | duration | `0` | 给拨号路径读取本轮 context 的客户端使用的连接预算。IoTDB 原生连接池不消费它，其连接预算由 `pool.connection-timeout` 负责。 | 0 采用保守下限 1s；不影响原生连接池自己的连接预算。 |
 
 ### 3.2 连接池与 TLS 键
 
@@ -315,8 +335,8 @@ context 处理有三个来自客户端库的限制：
 | `pool.max-active` | int | `10` | 原生连接池的最大会话数（`connpool.Settings.MaxActive`）。 | 非正数 → 绑定错误。 |
 | `pool.max-idle` | int | `5` | 共享连接池块键，为共享基线保留；原生会话池没有空闲栈，忽略该键。 | — |
 | `pool.max-lifetime` | duration | `2m` | 共享连接池块键，为共享基线保留；原生会话池没有生命周期旋钮，忽略该键。 | — |
-| `pool.connection-timeout` | duration | `5s` | 单机会话的传输连接预算；集群 `node-urls` 路径不接收该预算。 | 非正数 → 绑定错误；太小 → 慢网络下获取会话失败。 |
-| `pool.wait-timeout` | duration | `5s` | 连接池耗尽时，操作等待空闲会话的最长时间。 | 非正数 → 绑定错误；太小 → 负载下出现 `get session timeout`。 |
+| `pool.connection-timeout` | duration | `5s` | 单机会话的传输连接预算（拨号 + TLS 握手）；不覆盖连接后的 `OpenSession`（`OpenSession` 卡住时获取会话会一直阻塞）。集群 `node-urls`（含 discovery 种子）路径不接收该预算，连接超时为 0。 | 非正数 → 绑定错误；太小 → 慢网络下获取会话失败。 |
+| `pool.wait-timeout` | duration | `5s` | 连接池耗尽时，操作等待空闲会话的最长时间；不限制建立新会话时的 `OpenSession`。 | 非正数 → 绑定错误；太小 → 负载下出现 `get session timeout`。 |
 | `pool.compression` | bool | `false` | 该连接池会话的 RPC 压缩。 | — |
 | `tls.enabled` | bool | `false` | 通过共享 `security.TLSConfig` 块启用客户端 TLS。 | TLS 文件加载失败 → 启动错误。 |
 | `tls.cert-file` / `tls.key-file` | string | 空 | 双向 TLS 的客户端证书/私钥；两者一起设置。 | 只设置一侧 → 启动时 TLS 构建错误。 |
@@ -326,9 +346,21 @@ context 处理有三个来自客户端库的限制：
 
 ### 3.3 健康检查实现
 
-健康检查的具体实现：
-- **表模型**：通过借用的会话执行 `SHOW DATABASES`，超时来自上下文；
-- **树模型**：调用会话的 `Ping(ctx)`，context 截止时间会传给它。
+健康检查是 `HealthCheck`：直接从原生连接池借一个会话，绕过治理链。starter 自己按
+`ping-timeout`（未配置则用 1500ms 默认值）在墙钟上限定探活：取会话与 ping/查询放到后台
+goroutine，到期即返回超时错误（`iotdb: health check timed out after <值>`），不依赖底层
+驱动是否遵守 context。
+
+- **表模型**：通过借用的会话执行 `SHOW DATABASES`；context 截止只被换算成放进请求的毫秒
+  超时，由服务端限时，客户端读没有 deadline。
+- **树模型**：调用会话的 `Ping(ctx)`；上游 thrift 调用不检查 context deadline，客户端
+  也没有设 socket 超时，因此 context 本身不构成实际截止，靠 starter 的墙钟兜底。
+
+超时返回后，底层原生调用仍会继续并占着借出的会话，直到驱动返回（树模型 Ping 可能一直
+卡到连接断开）。获取会话本身同样不在驱动侧受 context 控制：等待空闲会话受
+`pool.wait-timeout` 约束，单机拨号与 TLS 握手受 `pool.connection-timeout` 约束，但
+`OpenSession` 不受该预算约束；集群 `node-urls`（含 discovery 种子）路径连接超时为 0。
+这些底层调用都不再阻塞探针返回，但会被后台探活保留到驱动返回为止。
 
 ### 3.4 重试键
 
@@ -384,7 +416,8 @@ curl -s :9370/readyz | jq .        # 组件包含 iotdb:table、iotdb:tree
 ```
 
 停止 IoTDB 服务会让表模型的 `SHOW DATABASES` 或树模型的 `Ping` 失败；恢复服务后指示器
-恢复。探针有意位于治理链之外。
+恢复。探针有意位于治理链之外。服务端接受连接后不响应时，探针在 `ping-timeout` 后返回
+超时（starter 墙钟）；底层原生调用仍会在后台运行并占着借出的会话，直到驱动返回。
 
 ### 4.3 观察受治理的调用
 
@@ -402,14 +435,18 @@ curl -s :9370/metrics | grep -E 'db.client.(operation.duration|attempt.duration|
 
 给实例设置 `ping=true` 并停止服务端，然后启动应用。构造期的 `HealthCheck` 失败，启动
 中止并返回 `failed to reach iotdb at <address>`，刚创建的客户端会被销毁。表模型实例若
-同时设置了 `database`，该数据库必须在探针执行前已经存在。
+同时设置了 `database`，该数据库必须在探针执行前已经存在。若服务端不响应而不是拒绝连接，
+`HealthCheck` 在 `ping-timeout` 后返回超时并中止启动（starter 墙钟），底层原生调用在后台
+继续到驱动返回。
 
 ### 4.5 context 与超时演练
 
-给 `Query` 一个很短截止时间的 context。截止时间会换算成毫秒查询超时并随查询请求发送。
-`Insert` 和 `Exec` 只在调用前检查 context；服务端回复很慢时，由于这两个客户端库方法不
-接受 context，请求仍会运行到原生超时。连接池耗尽由 `pool.wait-timeout` 决定，不由调用
-方 context 决定。
+给 `Query` 一个很短截止时间的 context。截止时间会换算成毫秒查询超时并随查询请求发送，
+只有服务端按它限时，客户端读没有 deadline。`Insert` 和 `Exec` 只在调用前检查 context；
+服务端回复很慢时，由于这两个客户端库方法不接受 context，请求仍会运行到原生超时。树模型
+`Ping` 收到的 context 在上游 thrift 不生效（无 socket 超时）；`OpenSession` 不受
+`pool.connection-timeout` 约束，集群路径连接超时为 0。连接池耗尽由 `pool.wait-timeout`
+决定，不由调用方 context 决定。
 
 ---
 
@@ -422,12 +459,13 @@ curl -s :9370/metrics | grep -E 'db.client.(operation.duration|attempt.duration|
 | 启动：`host ... must not include a port` | `host=127.0.0.1:6667` | 把端口放到 `port`。 |
 | 启动：`invalid node-urls entry` | 缺少 host/port，或端口不是 1..65535 的数字 | 修正 `host:port` 条目；IPv6 地址加方括号。 |
 | 启动：发现后端或服务找不到 | 设置了 `service-name` 但没有有效的 `discovery` bean，或服务没有解析出端点 | 引用存在的发现 bean；检查服务名和后端快照。 |
-| 启动：`model must be "table" or "tree"` | `model` 拼写错误 | 使用 `table` 或 `tree`。 |
+| 启动：`model` 绑定校验失败 | `model` 拼写错误；绑定期由字段的 `expr` 标签拒绝 | 使用 `table` 或 `tree`。 |
 | 启动：TLS 构建错误 | CA/证书/私钥缺失或不可读；证书和私钥只设置了一侧 | 修复文件；双向 TLS 同时设置证书和私钥。 |
 | 启动后获取会话失败 | 表模型 `database` 不存在、凭据错误或服务端未启动 | 先创建表数据库（可另配一个不带 `database` 的 admin 条目）；检查凭据和地址。 |
 | `USE is not supported` | 应用通过 `Exec` 或 `Query` 执行了 `USE` 语句 | 在实例上设置 `database`；树模型用完整路径。 |
 | 树模型查询：`unknown column name: temperature` | 树模型结果列名是完整测点路径，客户端还会加 `Time` 列 | 从 `rows.GetColumnNames()` 取名字、匹配路径后缀，或使用按下标读取的方法。 |
-| 查询没有在 context 截止时间停止 | 截止时间被换算为查询超时，但慢原生调用仍可能超过它（`Rows.Next` 是独立的受治理调用） | 约束服务端工作和连接池超时；见 §2.2。 |
+| 查询没有在 context 截止时间停止 | 截止时间被换算为请求里的毫秒查询超时（仅服务端限时，客户端读无 deadline），慢原生调用仍可能超过它；树模型 `Ping` 的 context 在上游 thrift 也不生效 | 约束服务端工作和连接池超时；见 §2.2。 |
+| 启动或就绪探针超时 | 服务端接受连接后不响应；starter 在 `ping-timeout` 墙钟到期后返回超时，底层驱动调用仍会在后台继续（树模型 Ping 无 socket 超时，可能卡到连接断开） | 检查服务端与网络状态；`ping-timeout` 已能保证探针返回，调大只影响等待时间。 |
 | `get session timeout` | `pool.max-active` 个会话被占满 | 调大 `pool.max-active`，调整 `pool.wait-timeout`，并及时归还会话；查询回调返回前一直占用会话。 |
 | 没有 span 或指标 | 未导入 `starter-otel` | 导入 `starter-otel` 并配置 provider。 |
 | 没有 `connpool.*` 指标 | 原生会话池不提供统计数据 | 属预期；使用服务端信号和操作信号。 |
@@ -443,9 +481,11 @@ curl -s :9370/metrics | grep -E 'db.client.(operation.duration|attempt.duration|
 | 必填输入 | 一种地址形式（`host`+`port`、`node-urls` 或 `service-name`）；凭据成对；表模型的 `database` 在首次获取会话时必须存在 |
 | 外部依赖 | `github.com/apache/iotdb-client-go/v2` v2.0.10，Apache-2.0；已用 IoTDB 2.0.10 验证 |
 | 模型接口 | 表模型 `TableSessionPool` / `ITableSession`；树模型 `SessionPool` / `Session` |
-| 有意保留的缺口 | 树模型专用快捷方法、连接池统计、插入/非查询的在途取消、服务发现重新发布后的在线重解析 |
-| 已知陷阱 | 对池化会话使用 `USE`；树模型结果列名；表模型健康检查用元数据查询（表会话没有 `Ping`）；树模型 `Session.Close` 关闭连接而不是归还 |
+| 有意保留的缺口 | 树模型专用快捷方法、连接池统计、插入/非查询与树 Ping 等原生调用的在途取消、集群路径的客户端超时、服务发现重新发布后的在线重解析 |
+| 已知陷阱 | 对池化会话使用 `USE`；树模型结果列名；表模型健康检查用元数据查询（表会话没有 `Ping`）；树模型 `Session.Close` 关闭连接而不是归还；`ping-timeout` 由 starter 墙钟强制、超时后底层调用仍可能带着借出的会话卡着；`OpenSession` 不受 `pool.connection-timeout` 约束 |
 
-原生连接池的等待超时和单机连接预算构成获取会话的边界；集群路径使用客户端库自己的连接
-行为。调用方 context 通过查询超时和树模型 `Ping` 约束查询执行。这些限制来自客户端库
-两套会话接口的本身能力，不是 starter 的选择。
+原生连接池的等待超时只约束等待空闲会话；单机连接预算只覆盖拨号和 TLS 握手，
+`OpenSession` 不受其约束；集群路径连接超时为 0。调用方 context 通过查询请求里的服务端
+超时限制查询，但不会中断在途原生调用；树模型 `Ping` 收到的 context 在上游 thrift 不
+生效，探活的截止由 starter 自己按墙钟实现。这些限制来自客户端库两套会话接口的本身能力，
+不是 starter 的选择。

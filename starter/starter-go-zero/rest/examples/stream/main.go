@@ -15,9 +15,11 @@
  */
 
 // Command examples/stream serves three server-sent events through the standard
-// http.Flusher. Streaming needs no starter feature: the Server bean owns the
-// route, and go-zero's native timeout handler already bypasses requests with
-// Accept: text/event-stream, so the configured Timeout does not cut the stream.
+// http.Flusher, with go-zero's rest.WithSSE() setting the SSE response headers
+// and clearing the write deadline. Streaming needs no starter feature: the
+// Server bean owns the route, and go-zero's native timeout handler bypasses
+// requests with Accept: text/event-stream, so the configured Timeout does not
+// cut the stream.
 //
 // The app reads the events as they arrive, asserts the order and that they were
 // flushed one by one rather than buffered until the handler returned, then
@@ -53,7 +55,7 @@ func (apiServer) Build(_ context.Context, _ string, config StarterGoZeroREST.Con
 	if err != nil {
 		return nil, err
 	}
-	instance.REST.AddRoute(rest.Route{Method: http.MethodGet, Path: "/events", Handler: events})
+	instance.REST.AddRoute(rest.Route{Method: http.MethodGet, Path: "/events", Handler: events}, rest.WithSSE())
 	return instance, nil
 }
 
@@ -64,9 +66,6 @@ func events(w http.ResponseWriter, _ *http.Request) {
 		http.Error(w, "streaming unsupported", http.StatusInternalServerError)
 		return
 	}
-	w.Header().Set("Content-Type", "text/event-stream")
-	w.Header().Set("Cache-Control", "no-cache")
-
 	for i := 1; i <= 3; i++ {
 		if _, err := fmt.Fprintf(w, "data: event-%d\n\n", i); err != nil {
 			return

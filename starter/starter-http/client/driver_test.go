@@ -18,7 +18,6 @@ package StarterHTTPClient
 
 import (
 	"context"
-	"net/http"
 	"strings"
 	"testing"
 
@@ -56,7 +55,7 @@ func TestDefaultDriverAssembles(t *testing.T) {
 	if _, err := loadbalanceplane.NewCenter(context.Background(), runtime.LoadBalance, source.NewPushSource(loadbalance.Settings{})); err != nil {
 		t.Fatal(err)
 	}
-	rt, _, err := assembleTransport(context.Background(), "x", Config{Addr: "10.0.0.1:8080"}, nil, DefaultDriver{}, runtime)
+	rt, err := assembleTransport(context.Background(), "x", Config{Addr: "10.0.0.1:8080"}, DefaultDriver{}, runtime)
 	if err != nil {
 		t.Fatalf("assembleTransport with DefaultDriver failed: %v", err)
 	}
@@ -70,9 +69,9 @@ func TestDefaultDriverAssembles(t *testing.T) {
 type recordingDriver struct {
 	DefaultDriver
 	called bool
-	// backend records the discovery backend handed to CreateTransport, so a test
-	// can prove the starter wiring resolves the ${discovery} label and passes it
-	// to a custom driver (rather than keeping it private to DefaultDriver).
+	// backend records the discovery backend the driver resolved from
+	// runtime.Directory by config.Discovery, so a test can prove the label
+	// reaches a custom driver and resolves to the cited bean.
 	backend discovery.Discovery
 	// center records the runtime handed to CreateTransport, so a
 	// test can prove the container's authority reaches a custom driver as an
@@ -80,11 +79,13 @@ type recordingDriver struct {
 	runtime *outbound.Runtime
 }
 
-func (d *recordingDriver) CreateTransport(ctx context.Context, name string, config Config, backend discovery.Discovery, runtime *outbound.Runtime) (http.RoundTripper, func() error, error) {
+func (d *recordingDriver) CreateTransport(ctx context.Context, name string, config Config, runtime *outbound.Runtime) (*Transport, error) {
 	d.called = true
-	d.backend = backend
 	d.runtime = runtime
-	return d.DefaultDriver.CreateTransport(ctx, name, config, backend, runtime)
+	if config.Discovery != "" {
+		d.backend, _ = runtime.Directory.Get(config.Discovery)
+	}
+	return d.DefaultDriver.CreateTransport(ctx, name, config, runtime)
 }
 
 // TestCustomDriverUsed proves the Driver assembleTransport is handed is the one
@@ -109,7 +110,7 @@ func TestCustomDriverUsed(t *testing.T) {
 	if _, err := loadbalanceplane.NewCenter(context.Background(), runtime.LoadBalance, source.NewPushSource(loadbalance.Settings{})); err != nil {
 		t.Fatal(err)
 	}
-	rt, _, err := assembleTransport(context.Background(), "x", Config{Addr: "10.0.0.1:8080"}, nil, drv, runtime)
+	rt, err := assembleTransport(context.Background(), "x", Config{Addr: "10.0.0.1:8080"}, drv, runtime)
 	if err != nil {
 		t.Fatalf("assembleTransport failed: %v", err)
 	}
@@ -128,10 +129,9 @@ func (stubDiscovery) Resolve(context.Context, string) ([]discovery.Endpoint, err
 	return nil, nil
 }
 
-// TestCustomDriverReceivesResolvedBackend proves the ${discovery} label is
-// resolved by the starter wiring and handed to a custom Driver as an argument:
-// the backend bean is reachable from outside StarterHTTPClient, not hidden in a
-// private field of Config.
+// TestCustomDriverReceivesResolvedBackend proves the entry's ${discovery} label
+// reaches a custom Driver on Config and that the runtime's directory, held by
+// the driver too, resolves it to the cited bean among several.
 func TestCustomDriverReceivesResolvedBackend(t *testing.T) {
 	nacos, consul := &stubDiscovery{}, &stubDiscovery{}
 	var drv recordingDriver
@@ -242,8 +242,8 @@ func TestDriverSelectionIsPerEntry(t *testing.T) {
 // with the duplicate-target error instead of one silently shadowing the other.
 func TestDuplicateTargetsRejected(t *testing.T) {
 	_, err := newDispatchTransport(context.Background(), []*route{
-		{target: "10.0.0.1:8080", rt: recordingRT{tag: "one"}},
-		{target: "10.0.0.1:8080", rt: recordingRT{tag: "two"}},
+		{target: "10.0.0.1:8080", transport: &Transport{RoundTripper: recordingRT{tag: "one"}}},
+		{target: "10.0.0.1:8080", transport: &Transport{RoundTripper: recordingRT{tag: "two"}}},
 	})
 	if err == nil {
 		t.Fatal("expected two entries targeting the same address to fail")

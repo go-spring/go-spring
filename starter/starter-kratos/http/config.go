@@ -26,7 +26,8 @@ import (
 // Config is one kratos HTTP server instance's listen and transport settings, bound
 // from ${spring.kratos-http.<name>}. Addr must be explicitly configured;
 // the server does not start without it. Network empty means kratos' default
-// (tcp); Timeout is the transport's per-request timeout. TLS carries the
+// (tcp); Timeout is the transport's per-request timeout, and zero or a negative
+// value leaves the request without one, as kratos reads it. TLS carries the
 // server pair: cert-file and key-file, and ca-file requires and verifies
 // client certificates.
 type Config struct {
@@ -46,8 +47,6 @@ func (c Config) ServerOptions() []khttp.ServerOption {
 	if c.Network != "" {
 		opts = append(opts, khttp.Network(c.Network))
 	}
-	if c.Timeout != 0 {
-		opts = append(opts, khttp.Timeout(c.Timeout))
-	}
+	opts = append(opts, khttp.Timeout(c.Timeout))
 	return opts
 }

@@ -41,40 +41,37 @@ import (
 	StarterGoZeroREST "go-spring.org/starter-go-zero/rest"
 )
 
-// calls counts invocations of the application's middleware. The self-test uses
-// it to prove the middleware is really in the chain, not just present in the
-// route table.
-var calls atomic.Int64
-
 func init() {
-	gs.Provide(func() StarterGoZeroREST.Server { return apiServer{} }).Name("go-zero-rest")
+	gs.Provide(func() *apiServer { return &apiServer{} }).Name("go-zero-rest").As[StarterGoZeroREST.Server]()
 }
 
 // apiServer mounts this example's routes and middleware on a server built by
-// NewInstance.
-type apiServer struct{}
+// NewInstance. It counts invocations of the application's middleware, so the
+// self-test can prove the middleware is really in the chain, not just present
+// in the route table.
+type apiServer struct {
+	calls atomic.Int64
+}
 
-func (apiServer) Build(_ context.Context, _ string, config StarterGoZeroREST.Config, _ *inbound.Runtime) (*StarterGoZeroREST.Instance, error) {
+func (s *apiServer) Build(_ context.Context, _ string, config StarterGoZeroREST.Config, _ *inbound.Runtime) (*StarterGoZeroREST.Instance, error) {
 	instance, err := StarterGoZeroREST.NewInstance(config, nil)
 	if err != nil {
 		return nil, err
 	}
-	s := instance.REST
 	// Use appends to go-zero's own chain. The built-in recovery wraps
 	// the application's middleware, so a panic below is recovered
 	// natively.
-	s.Use(counting)
-	s.Use(requestID)
-
-	s.AddRoute(rest.Route{Method: http.MethodGet, Path: "/greet", Handler: greet})
-	s.AddRoute(rest.Route{Method: http.MethodGet, Path: "/panic", Handler: boom})
+	instance.REST.Use(s.counting)
+	instance.REST.Use(requestID)
+	instance.REST.AddRoute(rest.Route{Method: http.MethodGet, Path: "/greet", Handler: greet})
+	instance.REST.AddRoute(rest.Route{Method: http.MethodGet, Path: "/panic", Handler: boom})
 	return instance, nil
 }
 
 // counting is the application's middleware: it counts and passes through.
-func counting(next http.HandlerFunc) http.HandlerFunc {
+func (s *apiServer) counting(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		calls.Add(1)
+		s.calls.Add(1)
 		next(w, r)
 	}
 }
@@ -109,7 +106,8 @@ func main() {
 // The parameter is what the self-test is given: the address the
 // spring.go-zero-rest entry listens on.
 func runTest(ctx context.Context, ts *struct {
-	Addr string `value:"${spring.go-zero-rest.addr}"`
+	Addr string     `value:"${spring.go-zero-rest.addr}"`
+	API  *apiServer `autowire:"go-zero-rest"`
 }) {
 	base := "http://" + ts.Addr
 
@@ -125,10 +123,10 @@ func runTest(ctx context.Context, ts *struct {
 
 	// The process is still serving: recovery did not take the server down.
 	do(ctx, base, http.MethodGet, "/greet?name=after").AssertStatus(http.StatusOK)
-	if got := calls.Load(); got < 3 {
+	if got := ts.API.calls.Load(); got < 3 {
 		smoke.Fail("application middleware calls = %d, want at least 3", got)
 	}
-	fmt.Println("server still serving after the panic; middleware calls:", calls.Load())
+	fmt.Println("server still serving after the panic; middleware calls:", ts.API.calls.Load())
 }
 
 // do sends a body-less request to the route at path.

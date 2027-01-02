@@ -29,7 +29,7 @@
       },
       "discovery": {
         "default": "",
-        "description": "Discovery is the name of the discovery backend that resolves ServiceName (its bean name, \"\u003cbackend\u003e.\u003cname\u003e\", registered by a discovery starter). Empty means unset: no discovery backend is wired, and the entry must not route by service-name alone. There is no family-wide fallback; an entry that routes by service-name names its backend here.",
+        "description": "Discovery is the name of the discovery backend that resolves ServiceName (its bean name, the configured entry's \u003cname\u003e, registered by a discovery starter). Empty means unset: no discovery backend is wired, and the entry must not route by service-name alone. There is no family-wide fallback; an entry that routes by service-name names its backend here.",
         "type": "string"
       },
       "driver": {
@@ -75,6 +75,11 @@
         "default": "5432",
         "description": "Database port",
         "type": "string"
+      },
+      "retry-writes": {
+        "default": false,
+        "description": "RetryWrites lifts the no-retry guard on write statements (create, update, delete, raw). Off by default: a governance retry re-runs the statement, so a write whose reply was lost could execute twice. Turn it on only for writes made idempotent by the caller, and own that guarantee.",
+        "type": "boolean"
       },
       "scheme": {
         "default": "",
@@ -131,7 +136,7 @@
           },
           "enabled": {
             "default": false,
-            "description": "Enabled turns TLS on. It defaults to false so a starter never negotiates TLS unless the operator asks for it.",
+            "description": "Enabled turns TLS on. It defaults to false so a starter never negotiates TLS unless the operator asks for it. A starter that selects TLS another way — e.g. from the broker URL or endpoint URI scheme — may ignore this key or use it only to decide whether the custom TLS fields below load.",
             "type": "boolean"
           },
           "insecure-skip-verify": {

@@ -26,6 +26,7 @@ import (
 
 	"go-spring.org/stdlib/ctxcache"
 	"go-spring.org/stdlib/errutil"
+	"go-spring.org/stdlib/goutil"
 	"go-spring.org/stdlib/jsonflow"
 )
 
@@ -289,7 +290,7 @@ func HandleStream[Req RequestObject, Resp *Event[T], T any](w http.ResponseWrite
 	// hook. Left unchanged for now; the intended fix is to serialize each
 	// frame before writing, terminate the stream on error, cancel the producer,
 	// and report through a separate stream-error hook instead of ErrorHandler.
-	go func() {
+	goutil.Go(r.Context(), func(ctx context.Context) {
 		defer close(done)
 		var res *Event[T]
 		for res = range responses {
@@ -338,7 +339,7 @@ func HandleStream[Req RequestObject, Resp *Event[T], T any](w http.ResponseWrite
 			}
 			flusher.Flush()
 		}
-	}()
+	}, goutil.InheritCancel)
 
 	ctx, cancel := ctxcache.Init(r.Context())
 	defer cancel()

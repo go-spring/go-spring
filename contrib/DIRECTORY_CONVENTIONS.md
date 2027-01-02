@@ -15,6 +15,15 @@ and `contrib/` keeps only what is not a framework tour:
 - **conformance/** — two-process e2e probes against Go-Spring's own adapters,
   plus the cross-starter contract tests under `conformance/starters`.
 
+  A contract shared by a family of backends lives in one shared conformance
+  probe that selects the backend (by configuration or a backend argument), and
+  every backend that can run in smoke wires that probe into its example
+  `check.sh`; do not copy a probe into each starter. A probe kept in one
+  starter leaves the other backends' drift untested, and a copy per starter
+  drifts with every backend's own edits. `conformance/config` (config-edge
+  contracts for all config starters) and `conformance/discovery/both`
+  (portability across discovery backends) are the examples.
+
 When a starter example gains a capability a contrib project shows, compare the
 two, fold anything still missing into the starter example, and delete the contrib
 project. 2026-12-17: `kitex/*`, `go-kratos/*`, `go-zero/*` and `goframe/*` were
@@ -35,7 +44,7 @@ moved to that example's README) and was deleted. `trpc-go/` had been extracted w
 
 ```
 contrib/
-└── conformance/            # two-process e2e probes (discovery, e2e-http) + starter contract tests
+└── conformance/            # e2e probes (discovery, e2e-http) + shared contract probes (config, starters)
 ```
 
 ## 2. Project layout (a two-process project)

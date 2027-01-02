@@ -62,7 +62,7 @@ dubbo:
 | `spring.dubbo.server.<name>.addr` | —（必填） | 监听地址 `host:port` |
 | `spring.dubbo.server.<name>.protocol` | —（必填） | dubbo 协议：`tri`、`dubbo`、`jsonrpc` 或 `rest` |
 
-server bean 名为 `<name>`；`<name>` 同时作为 dubbo-go 的 protocol config ID。
+server bean 名为 `<name>`；协议配置的 map key 是条目写的协议种类（`protocol`），与 `dubbogo.yaml` 里 `protocol-ids` 的值一致。
 
 ## 原生 `dubbogo.yaml`
 
@@ -70,7 +70,7 @@ server bean 名为 `<name>`；`<name>` 同时作为 dubbo-go 的 protocol config
 Go-Spring 镜像。
 
 文件里的协议按种类作用于 server：条目写 `protocol=tri`，就使用文件里 `tri` 的协议配置；
-端点（addr）和 protocol id 仍由条目提供。
+端点（addr）仍由条目提供，协议的 map key 用条目写的协议种类。
 
 ```yaml
 dubbo:
@@ -210,23 +210,33 @@ dubbo:
 | [`examples/discovery-nacos`](examples/discovery-nacos/) | Triple + Nacos 发现：provider/consumer 两个进程，消费方按 interface 与 group 解析 |
 | [`examples/discovery-polaris`](examples/discovery-polaris/) | Triple + Polaris 发现：provider/consumer 两个进程 |
 | [`examples/jsonrpc`](examples/jsonrpc/) | JSON-RPC 协议：普通结构体直接 JSON 编解码，任何 HTTP/JSON 客户端都能调；etcd 发现 + Go 消费方 |
-| [`examples/observability-stack`](examples/observability-stack/) | 完整可观测后端：Triple + etcd 配 Prometheus、Jaeger、Loki/Promtail，另有 `stacks/` 下三套备选后端栈（OTel Collector 扇出、Grafana LGTM、Elasticsearch）由同一应用驱动；唯一保留真实栈的示例 |
+| [`examples/observability-stack`](examples/observability-stack/) | Triple + etcd 发现，原生 `dubbogo.yaml` 打开 metrics（Prometheus 格式）与 otel tracing（stdout exporter），日志写 JSON 文件；两个进程、批量调用，把可观测配置与注册发现放在一起演示（不依赖外部后端；真实后端栈见 `starter-otel/examples/observability-stack`） |
 | [`examples/rest`](examples/rest/) | REST 协议：两侧都用 `RestServiceConfig` 把方法映射到 HTTP 路由；etcd 发现，消费方不写地址 |
 | [`examples/multi-server-different-routes`](examples/multi-server-different-routes/) | 一个 instance 服务两个不同协议的 server，各自由与条目同名的 `Server` bean 装配，tri 协议在原生文件里调优；说明为什么不同协议种类可以共存 |
 | [`examples/router`](examples/router/) | 从配置中心读取的条件路由规则：一个方法正常调用，另一个被路由到空集合而失败；说明路由依赖注册中心，以及为什么要注意 `consumer.retries: 0` |
 | [`examples/stream`](examples/stream/) | Triple 三种流式模式：服务端流 `Count`、客户端流 `Sum` 与双向流 `Talk`；生成的 `MethodInfo` 表负责分发 |
 | [`examples/tls`](examples/tls/) | 双向 TLS 的 Triple 服务，TLS 由原生 `dubbogo.yaml` 的 `tls_config` 配置；证书在启动时生成，不出示证书的客户端被拒绝 |
-| [`examples/retry`](examples/retry/) | 默认 failover cluster 与 `client.WithClientRetries`：同一处理器在 retries=2 时第三次成功，retries=0 时第一次即失败 |
+| [`examples/retry`](examples/retry/) | 默认 failover cluster 与 `client.WithRetries`：同一处理器在 retries=2 时第三次成功，retries=0 时第一次即失败 |
 | [`examples/discovery-zookeeper`](examples/discovery-zookeeper/) | 经原生 `conf/dubbogo.yaml` 配置的 ZooKeeper 服务发现；消费方建在同一个注入的 instance 上（`consumer:` 默认值生效），不配地址、按 interface 与 group 解析 |
 | [`examples/provider-filter`](examples/provider-filter/) | 在 `Server` bean 里用 `extension.SetFilter` 注册自定义 provider filter，由注入的 bean 构造，再由原生文件的 `provider.filter` 选中；说明哪些插件能吃依赖注入、哪些必须从 `init()` 注册 |
-| [`examples/observability-config`](examples/observability-config/) | RPC 指标与 span，由原生 `dubbogo.yaml` 的 `metrics` + `otel.tracing` 配置；`check.sh` 断言 Prometheus 计数与刷出的 stdout span |
+| [`examples/observability-config`](examples/observability-config/) | RPC 指标与 span，由原生 `dubbogo.yaml` 的 `metrics` + `otel.tracing` 配置；示例在进程内断言 Prometheus 计数，`check.sh` 断言刷出的 stdout span 与端口释放 |
 
 ## 生命周期
 
 非法地址、无法解析的配置文件，或 `Server` bean 返回错误，都在构造期失败。
-`Run` 在收到就绪信号后开始服务。dubbo-go 的 `*server.Server` 没有 `Stop`：`Serve` 阻塞在一个
-无界 select 上，优雅关闭由 dubbo-go 自己的 OS 信号处理器驱动。因此 `Stop` 只让 `Run` 返回、
-让 Go-Spring 完成关闭；监听端口在进程退出时释放。
+`Run` 在收到就绪信号后开始服务；不能提前监听（dubbo-go 没有 listener 注入口）。`tri` 协议的
+绑定失败只记驱动日志、仍会报就绪（见 `KNOWN_ISSUES.md`）；`dubbo`/`grpc` 协议的绑定失败在
+`Serve` 协程里 panic，starter 把它 recover 成 `Run` 返回错误。
+
+dubbo-go 的 `*server.Server` 没有 `Stop`：`Serve` 阻塞在一个无界 select 上，因此 `Stop` 只
+`close(done)` 让 `Run` 返回，由 Go-Spring 完成关闭；监听端口在进程退出时释放。
+
+Go-Spring 自己处理进程信号与关闭顺序：server 和 client 构造时 starter 都把 shutdown 块的
+`internal-signal` 关掉（`ShutdownConfig.InternalSignal=false`，覆盖 `dubbogo.yaml` 里的
+`shutdown.internal-signal`），所以 dubbo-go 不会安装自己的信号处理器，也不会 `os.Exit(0)`。
+代价是 dubbo-go 的排空步骤（注销注册中心、默认 3s+3s 等待、RejectRequest、销毁协议、trace flush
+回调）不会执行；需要刷 exporter 或做清理的进程自己调用需要的 dubbo-go 回调。只关
+`internal-signal`，shutdown 块其余字段保持文件里的值。
 
 ## 需要知道的边界
 
@@ -251,5 +261,5 @@ dubbo:
   会撞上：要暴露 9848（以及 9849），并让启动等待一次真实的配置读取，而不是只看 HTTP readiness。
   ZooKeeper 没有这个竞态。
 - **两个 `name`。** 原生文件里的 `application.name` 是 dubbo 应用名；
-  `spring.dubbo.server.<name>` 里的 `<name>` 是 Go-Spring 的 server 名（`Server` bean 为 `<name>`，
-  同时是 protocol config ID）。
+  `spring.dubbo.server.<name>` 里的 `<name>` 是 Go-Spring 的 server 名（`Server` bean 为 `<name>`）；
+  协议配置的 map key 是条目写的 `protocol` 种类，不是 `<name>`。

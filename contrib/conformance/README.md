@@ -17,6 +17,7 @@ a single starter's happy-path example cannot show.
 | `e2e-http` | real registry → discovery → `loadbalance.Pick` → real HTTP call (E2E-02) |
 | `discovery/namespace` | a provider in namespace A is invisible to a consumer in namespace B (Nacos only; skipped where the v1 console namespace API is absent) |
 | `starters` | the runtime contract shared by the go-zero/kitex/kratos/goframe server starters: Driver selection and ambiguity, native-config ownership and endpoint ownership (`go test ./starters/...`, no docker) |
+| `config` | config-edge contracts shared by every config starter (invalid content keeps last good, optional delete falls back to default, CLI/env override, required-missing startup failure), switched by a backend argument; Nacos adds server-restart reconnect and namespace isolation |
 
 ## Running
 
@@ -42,9 +43,3 @@ non-zero when its assertion fails.
 The same probes work against Polaris: keep `backend=nacos` and point
 `spring.discovery.<name>.server` at `127.0.0.1:8848`; map both `8848` and
 `9848` (Polaris's Nacos-compatible gRPC port). No Go code changes.
-
-## Not here
-
-Config-edge probes (last-good on invalid content, delete, server restart,
-CLI/env precedence) live with the config starter:
-[`starter/starter-config-nacos/conformance`](../../starter/starter-config-nacos/conformance).

@@ -8,23 +8,23 @@
         "type": "string"
       },
       "broker": {
-        "description": "Broker is the MQTT broker address, e.g., \"tcp://127.0.0.1:1883\".",
+        "description": "Broker is the MQTT broker address, e.g., \"tcp://127.0.0.1:1883\". The URL scheme selects the transport: tcp, mqtt, ws (or none) is plaintext; ssl, tls, mqtts, mqtt+ssl, tcps and wss use TLS.",
         "minLength": 1,
         "type": "string"
       },
       "clean-session": {
         "default": true,
-        "description": "CleanSession controls whether the broker discards session state on disconnect, default is true.",
+        "description": "CleanSession sets the MQTT 5 Clean Start flag on the first connection only (autopaho's CleanStartOnInitialConnection): true clears existing session state when the first connection is made; later reconnects by the same manager use Clean Start false. Default is true.",
         "type": "boolean"
       },
       "client-id": {
         "default": "",
-        "description": "ClientID is the client identifier presented to the broker, default is empty (the client library generates one).",
+        "description": "ClientID is the client identifier presented to the broker, default is empty. An empty id asks an MQTT 5 broker to assign one and return it as AssignedClientID in CONNACK.",
         "type": "string"
       },
       "connect-timeout": {
         "default": "10s",
-        "description": "ConnectTimeout bounds how long Connect waits for the broker, 0 disables the timeout, default is \"10s\".",
+        "description": "ConnectTimeout bounds one broker connect attempt, default is \"10s\". 0 falls back to autopaho's 10s default; it does not disable the timeout.",
         "type": "string"
       },
       "driver": {
@@ -44,7 +44,8 @@
       },
       "keep-alive": {
         "default": "30s",
-        "description": "KeepAlive is the interval between PING packets, default is \"30s\".",
+        "description": "KeepAlive is the interval between PING packets, default is \"30s\". It travels as a 16-bit count of seconds, so a negative value or one over 65535s is rejected at bind time instead of wrapping to another interval.",
+        "minimum": 0,
         "type": "string"
       },
       "password": {
@@ -78,7 +79,7 @@
           },
           "enabled": {
             "default": false,
-            "description": "Enabled turns TLS on. It defaults to false so a starter never negotiates TLS unless the operator asks for it.",
+            "description": "Enabled turns TLS on. It defaults to false so a starter never negotiates TLS unless the operator asks for it. A starter that selects TLS another way — e.g. from the broker URL or endpoint URI scheme — may ignore this key or use it only to decide whether the custom TLS fields below load.",
             "type": "boolean"
           },
           "insecure-skip-verify": {
@@ -113,9 +114,9 @@
       }
     },
     "required": [
-      "backend",
       "broker",
-      "topics"
+      "topics",
+      "backend"
     ],
     "type": "object"
   },

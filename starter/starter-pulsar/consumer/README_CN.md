@@ -50,7 +50,8 @@ gs.Provide(&Handler{}).As[messaging.Handler]()
 ```
 
 每个配置的 topic 都在必填的 `group` 下以 shared subscription（竞争消费）订阅。
-处理成功 ack；治理拒绝或 handler 报错会 nack，Pulsar 会重新投递。
+处理成功 ack；治理拒绝或 handler 报错会 nack，Pulsar 会重新投递（SDK 默认约
+1 分钟后重投；starter 未暴露订阅的重投或死信策略）。
 
 ## 进阶
 

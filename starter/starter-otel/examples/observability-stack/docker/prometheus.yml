@@ -1,9 +1,9 @@
-# Prometheus scrape config for the dubbo-go Triple (gRPC/HTTP2) example.
+# Prometheus scrape config for the starter-otel observability-stack example.
 #
-# The provider is NOT a container: scripts/smoke-test.sh builds and runs it on
-# the host, where starter-dubbo exposes the Prometheus endpoint on :9090. From
-# inside this container the host is reachable as host.docker.internal (mapped
-# via docker-compose.yml's extra_hosts on Linux; native on macOS/Windows).
+# The emitter app is NOT a container: scripts/smoke-test.sh builds and runs it
+# on the host, where it exposes the Prometheus endpoint on :9090. From inside
+# this container the host is reachable as host.docker.internal (mapped via
+# docker-compose.yml's extra_hosts on Linux; native on macOS/Windows).
 #
 # A short scrape_interval keeps the smoke test / manual verification snappy: a
 # single RPC's metrics become queryable within a few seconds.

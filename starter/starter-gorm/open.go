@@ -130,7 +130,10 @@ func open(spec Spec, runtime *outbound.Runtime) (*DB, error) {
 	// manager resolves the backing executor lazily, on each Execute, so this call
 	// order relative to the runtime's wiring is irrelevant, and the fault
 	// injector is nil-safe (a transparent pass-through with no injector).
-	cbOpts := []resilience.Option{resilience.NoRetryWhen(spec.NoRetryWhen)}
+	cbOpts := []resilience.Option{
+		resilience.NoRetryWhen(spec.NoRetryWhen),
+		resilience.RetryWrites(spec.RetryWrites),
+	}
 	o.exec = runtime.ExecutorFor(o.engine, o.serviceLabel, picker, spec.TimeoutRetry)
 	if spec.Discovery != nil {
 		// A statement inside a transaction runs on the tx's bound connection, so

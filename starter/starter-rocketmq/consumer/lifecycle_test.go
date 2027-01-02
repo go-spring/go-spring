@@ -25,8 +25,33 @@ import (
 	"github.com/apache/rocketmq-client-go/v2"
 	"github.com/apache/rocketmq-client-go/v2/consumer"
 	"github.com/apache/rocketmq-client-go/v2/primitive"
+	"go-spring.org/cloud/governance/capability/ratelimit"
+	"go-spring.org/cloud/governance/dataplane/inbound"
+	"go-spring.org/cloud/governance/dataplane/inbound/admission"
+	serverfault "go-spring.org/cloud/governance/dataplane/inbound/fault"
+	"go-spring.org/cloud/messaging"
+	"go-spring.org/cloud/traffic"
 	"go-spring.org/spring/gs"
 )
+
+// passthroughInbound is an inbound handle that admits everything.
+func passthroughInbound(t *testing.T) *inbound.Inbound {
+	t.Helper()
+	factories, err := ratelimit.NewFactory([]ratelimit.Provider{ratelimit.NewLocalProvider()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, err := admission.NewManager(factories)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = m.Close() })
+	inb, err := inbound.Over("rocketmq", "rocketmq:svc", m, nil, serverfault.NewManager())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return inb
+}
 
 type readySignal chan struct{}
 
@@ -120,5 +145,77 @@ func TestRunStopsOnContextCancelAndStop(t *testing.T) {
 				t.Fatalf("push consumer shut down %d times after second Stop, want 1", pc.shutdownCount())
 			}
 		})
+	}
+}
+
+// TestStopWaitsForInFlightHandler pins that Stop returns only after a batch
+// the SDK callback is still handling has finished: the push consumer is shut
+// down first, so no further batch arrives, then the handler in flight is
+// waited for.
+func TestStopWaitsForInFlightHandler(t *testing.T) {
+	pc := &capturePushConsumer{started: make(chan struct{})}
+	entered := make(chan struct{})
+	release := make(chan struct{})
+	c := &Consumer{
+		pc:     pc,
+		topics: []string{"t-test"},
+		prop:   traffic.NewDefaultPropagator(traffic.DefaultBinding()),
+		inb:    passthroughInbound(t),
+		handler: messaging.HandlerFunc(func(context.Context, string, *messaging.Message) error {
+			select {
+			case <-entered:
+			default:
+				close(entered)
+			}
+			<-release
+			return nil
+		}),
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	runDone := make(chan error, 1)
+	go func() { runDone <- c.Run(ctx, readyNow()) }()
+	select {
+	case <-pc.started:
+	case <-time.After(2 * time.Second):
+		t.Fatal("consumer did not start")
+	}
+
+	// The SDK hands a batch to the callback on one of its own goroutines.
+	batchDone := make(chan consumer.ConsumeResult, 1)
+	go func() { res, _ := pc.cb(context.Background(), &primitive.MessageExt{}); batchDone <- res }()
+	select {
+	case <-entered:
+	case <-time.After(2 * time.Second):
+		t.Fatal("handler not called")
+	}
+
+	stopDone := make(chan error, 1)
+	go func() { stopDone <- c.Stop(context.Background()) }()
+	select {
+	case err := <-stopDone:
+		t.Fatalf("Stop returned (%v) while a handler was still running", err)
+	case <-time.After(100 * time.Millisecond):
+	}
+	if got := pc.shutdownCount(); got != 1 {
+		t.Fatalf("push consumer shut down %d times before the wait, want 1", got)
+	}
+
+	close(release)
+	select {
+	case err := <-stopDone:
+		if err != nil {
+			t.Fatalf("Stop: %v", err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("Stop did not return after the handler finished")
+	}
+	if res := <-batchDone; res != consumer.ConsumeSuccess {
+		t.Fatalf("in-flight batch result %v, want ConsumeSuccess", res)
+	}
+
+	// A batch the SDK still delivers after Stop is handed back unhandled.
+	if res, _ := pc.cb(context.Background(), &primitive.MessageExt{}); res != consumer.ConsumeRetryLater {
+		t.Fatalf("late batch result %v, want ConsumeRetryLater", res)
 	}
 }

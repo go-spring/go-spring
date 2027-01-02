@@ -34,8 +34,10 @@ import (
 	"context"
 	"maps"
 	"net/url"
+	"sort"
 	"strings"
 	"sync"
+	"time"
 
 	"go-spring.org/cloud/actuator/refresh"
 	obsconf "go-spring.org/cloud/observability/conf"
@@ -76,7 +78,7 @@ func init() {
 
 	ctrl := newK8sCtrl()
 	conf.RegisterProvider("k8s", ctrl)
-	gs.Provide(func() refresh.Reporter { return ctrl }).Name("configK8sRefreshReporter")
+	gs.Provide(func() refresh.Reporter { return ctrl }).Name("config.k8s.refresh-reporter")
 }
 
 type k8sClient = kubernetes.Interface
@@ -101,6 +103,10 @@ type k8sCtrl struct {
 	// object changes. newK8sCtrl wires conf.Refresh; a test hands in its own so
 	// it can observe the trigger without an application to refresh.
 	refreshFn func(ctx context.Context) error
+
+	// watchSync bounds how long Load waits for a new informer's initial cache
+	// sync. newK8sCtrl sets the production bound; a test may lower it.
+	watchSync time.Duration
 }
 
 func newK8sCtrl() *k8sCtrl {
@@ -109,6 +115,7 @@ func newK8sCtrl() *k8sCtrl {
 		clients:   map[string]k8sClient{},
 		tracker:   refresh.NewTracker("config"),
 		refreshFn: func(ctx context.Context) error { return obsconf.Refresh(ctx, gs.RefreshProperties) },
+		watchSync: 30 * time.Second,
 	}
 }
 
@@ -121,9 +128,7 @@ func (c *k8sCtrl) Reports() []refresh.Report { return c.tracker.Reports() }
 // follows re-arms: the watch manager forgets its watcher ids and the client
 // cache is empty, so the next Load builds a fresh client and informers.
 func (c *k8sCtrl) Close() {
-	if c.manager != nil {
-		c.manager.stopAll()
-	}
+	c.manager.stopAll()
 	c.clientMu.Lock()
 	clients := c.clients
 	c.clients = map[string]k8sClient{}
@@ -227,30 +232,17 @@ func (c *k8sCtrl) Load(ctx context.Context, optional bool, source string, _ flat
 			log.String("kind", cs.kind),
 			log.String("namespace", cs.namespace),
 			log.String("key", cs.dataKey),
-			log.String("format", cs.format),
 			log.String("name", cs.objectName),
 		}
 	})
 
 	client, err := c.clientFor(ctx, cs.kubeconfig)
 	if err != nil {
-		if optional {
-			c.tracker.Record(source, "", nil)
-			log.Warn(ctx, starterTag, "skip optional config build client failed",
-				log.String("kind", cs.kind),
-				log.String("namespace", cs.namespace),
-				log.String("key", cs.dataKey),
-				log.String("format", cs.format),
-				log.String("name", cs.objectName),
-				log.Err(err))
-			return nil, nil
-		}
 		c.tracker.Record(source, "", err)
 		log.Error(ctx, starterTag, err, "build k8s client failed",
 			log.String("kind", cs.kind),
 			log.String("namespace", cs.namespace),
 			log.String("key", cs.dataKey),
-			log.String("format", cs.format),
 			log.String("name", cs.objectName))
 		return nil, err
 	}
@@ -263,6 +255,12 @@ func (c *k8sCtrl) Load(ctx context.Context, optional bool, source string, _ flat
 // change watcher. It is the seam tests use to inject a client-go fake clientset
 // instead of a live cluster.
 func (c *k8sCtrl) loadFromClient(ctx context.Context, client k8sClient, cs configSource, optional bool) (map[string]string, error) {
+	// Install the informer before reading so a change that lands right after
+	// the initial read is not missed, and so an optional object that appears
+	// later still triggers a refresh. Watching is best-effort: a failure only
+	// loses hot-reload for this object, the static snapshot still loads.
+	c.ensureWatch(ctx, client, cs)
+
 	data, err := fetch(ctx, client, cs)
 	if err != nil {
 		if apierrors.IsNotFound(err) && optional {
@@ -270,7 +268,6 @@ func (c *k8sCtrl) loadFromClient(ctx context.Context, client k8sClient, cs confi
 				log.String("kind", cs.kind),
 				log.String("namespace", cs.namespace),
 				log.String("key", cs.dataKey),
-				log.String("format", cs.format),
 				log.String("name", cs.objectName))
 			return nil, nil
 		}
@@ -278,15 +275,9 @@ func (c *k8sCtrl) loadFromClient(ctx context.Context, client k8sClient, cs confi
 			log.String("kind", cs.kind),
 			log.String("namespace", cs.namespace),
 			log.String("key", cs.dataKey),
-			log.String("format", cs.format),
 			log.String("name", cs.objectName))
 		return nil, err
 	}
-
-	// Install the informer before returning so a change that lands right after
-	// the initial read is not missed. Watching is best-effort: a failure only
-	// loses hot-reload for this object, the static snapshot still loads.
-	c.ensureWatch(ctx, client, cs)
 
 	m := map[string]string{}
 	if err := parseEntries(cs, data, m); err != nil {
@@ -297,7 +288,6 @@ func (c *k8sCtrl) loadFromClient(ctx context.Context, client k8sClient, cs confi
 		log.String("kind", cs.kind),
 		log.String("namespace", cs.namespace),
 		log.String("key", cs.dataKey),
-		log.String("format", cs.format),
 		log.String("name", cs.objectName))
 	return m, nil
 }
@@ -338,7 +328,13 @@ func fetch(ctx context.Context, client k8sClient, cs configSource) (map[string][
 // that entry is read; entries with an unknown extension and no forced format are
 // skipped, mirroring the file starter's directory semantics.
 func parseEntries(cs configSource, data map[string][]byte, m map[string]string) error {
-	for name, content := range data {
+	names := make([]string, 0, len(data))
+	for name := range data {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	for _, name := range names {
+		content := data[name]
 		if cs.dataKey != "" && name != cs.dataKey {
 			continue
 		}

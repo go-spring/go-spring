@@ -11,9 +11,9 @@
 - `conf/ratelimit.properties` —— 限流：运行中推送收紧的规则后，突发调用会部分返回
   `chain.ErrRateLimited`。
 
-慢上传通过延迟 reader 实现，不需要额外容器。示例设置 `minio.MaxRetry = 1`，
-因为 minio-go 默认会在内部重试请求错误，从而掩盖治理层的拒绝；重试策略归治理层所有。
-规则的服务标签是客户端配置的 `s3:127.0.0.1:19000`。
+慢上传通过延迟 reader 实现，不需要额外容器。starter 在装配时设
+`minio.MaxRetry = 1`（进程级），关掉 minio-go 默认的内部请求重试，否则会掩盖治理层的
+拒绝；重试策略归治理层所有。规则的服务标签是客户端配置的 `s3:127.0.0.1:19000`。
 
 > 需要 MinIO 服务运行。`check.sh` 通过 docker compose 在独立的
 > `gs-s3-governance` 项目下启动 MinIO。

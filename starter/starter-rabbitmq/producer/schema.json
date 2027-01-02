@@ -7,12 +7,6 @@
         "description": "Backend names this instance's implementation; only backend=rabbitmq entries are claimed by this starter.",
         "type": "string"
       },
-      "connect-timeout": {
-        "default": "0",
-        "description": "ConnectTimeout bounds ESTABLISHING the connection within a round — the pool wait, the dial, and whatever the driver must finish before the connection is usable (TLS handshake, AUTH/SELECT session init) — independently of Timeout. \"Establishing\" is the user's mental model of \"getting a working connection\", so a driver applies this one budget to that whole sequence rather than to the TCP dial alone. It is the fast-fail knob for a blackholed peer (a refused connection answers immediately; only dropped packets eat the whole budget) and the transport counterpart mainstream drivers carry beside their call timeout (connectTimeout vs socketTimeout). It travels to the dial site on the round's context ([chain.RoundFrom]) and applies as min(connect-timeout, the site's own static cap, the remaining round budget) — it can only tighten, never widen. 0 means no bound of its own: the dial runs under the site's static cap and the round's remaining Timeout budget.",
-        "minimum": 0,
-        "type": "string"
-      },
       "driver": {
         "default": "${spring.rabbitmq.producer.default-driver:=}",
         "description": "Driver names this direction's [Driver] bean that assembles the instance, selected by bean name. An entry that does not set it inherits the implementation's family-level key `spring.rabbitmq.producer.default-driver` (set once for every entry — the form an organization's baseline uses for \"all our rabbitmq instances share a driver\"); an empty value means the single Driver bean in the container — fine while the bundled [DefaultDriver] is the only one, an error once a company contributes its own. Naming a bean that does not exist fails construction.",
@@ -25,7 +19,8 @@
       },
       "heartbeat": {
         "default": "10s",
-        "description": "Heartbeat is the interval for connection heartbeats, 0 uses the URL/server default, e.g., \"10s\".",
+        "description": "Heartbeat is the interval for connection heartbeats. Default is 10s; 0 falls back to the SDK's 10s DialConfig default (not the server's interval). A negative value is rejected at bind time.",
+        "minimum": 0,
         "type": "string"
       },
       "ping": {
@@ -75,9 +70,14 @@
         },
         "type": "object"
       },
+      "retry-writes": {
+        "default": false,
+        "description": "RetryWrites lifts the no-retry guard on publishes. Off by default: a publish is not idempotent, so a governance retry sends a second message. Turn it on only for publishes made idempotent by the caller, and own that guarantee.",
+        "type": "boolean"
+      },
       "timeout": {
         "default": "0",
-        "description": "Timeout bounds the WALL TIME of the whole [chain.Executor.Execute] — retries and backoff included — as one context deadline applied at the entry and covering every stage beneath it. It is deliberately ONE bound rather than a per-attempt one plus a total: a single deadline is what an operator reasons about (\"this call must not exceed N\"), and it is what the governance layers of every mainstream stack express. Its consequence is that rounds share the budget — a first attempt that spends it all leaves nothing for the retries — which is the same contract Istio's route timeout and gRPC's deadline carry. 0 means no bound of its own, beyond whatever the caller's context carries.",
+        "description": "Timeout bounds the WALL TIME of the whole [chain.Executor.Execute] — retries and backoff included. See [TimeoutRetry.Timeout].",
         "minimum": 0,
         "type": "string"
       },
@@ -96,7 +96,7 @@
           },
           "enabled": {
             "default": false,
-            "description": "Enabled turns TLS on. It defaults to false so a starter never negotiates TLS unless the operator asks for it.",
+            "description": "Enabled turns TLS on. It defaults to false so a starter never negotiates TLS unless the operator asks for it. A starter that selects TLS another way — e.g. from the broker URL or endpoint URI scheme — may ignore this key or use it only to decide whether the custom TLS fields below load.",
             "type": "boolean"
           },
           "insecure-skip-verify": {
@@ -117,7 +117,7 @@
         "type": "object"
       },
       "url": {
-        "description": "URL is the AMQP connection URL, e.g., \"amqp://guest:guest@127.0.0.1:5672/\". Use the \"amqps://\" scheme (or set TLS.Enabled) to negotiate TLS.",
+        "description": "URL is the AMQP connection URL, e.g., \"amqp://guest:guest@127.0.0.1:5672/\". The URL scheme selects the transport: \"amqps://\" negotiates TLS, \"amqp://\" is plaintext.",
         "minLength": 1,
         "type": "string"
       },
@@ -128,8 +128,8 @@
       }
     },
     "required": [
-      "backend",
-      "url"
+      "url",
+      "backend"
     ],
     "type": "object"
   },

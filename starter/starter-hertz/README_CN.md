@@ -35,7 +35,7 @@ spring.hertz.api.addr=127.0.0.1:8000
 
 | Key | 默认值 | 说明 |
 | --- | --- | --- |
-| `spring.hertz.<name>.addr` | — (必填) | 监听地址；不配置就没有这个 server |
+| `spring.hertz.<name>.addr` | — (必填) | 监听地址；写了条目但 addr 为空在绑定期报错（`expr:"$ != ''"`） |
 | `spring.hertz.<name>.read-timeout` | `5s` | HTTP 读超时（同时约束读 header） |
 | `spring.hertz.<name>.write-timeout` | `5s` | HTTP 写超时 |
 | `spring.hertz.<name>.idle-timeout` | `60s` | keep-alive 空闲超时 |
@@ -83,21 +83,23 @@ server 之间的差异放 `Config`；路由不同的 server 就是另一个 `Ser
 | [`examples/tls`](examples/tls/) | 纯配置实现双向 TLS：条目的 `tls` 块，`ca-file` 要求客户端证书；证书启动时生成，不带证书的客户端被拒绝 |
 | [`examples/multi-server-shared-routes`](examples/multi-server-shared-routes/) | 两个路由相同的 server：同一个 server 类型注册到两个条目名下，因为 bean 必须与条目同名；`api` 与 `admin` 只有 `addr` 不同 |
 | [`examples/multi-server-different-routes`](examples/multi-server-different-routes/) | 两个路由不同的 server，各自由与自己同名的 server bean 装配；一个 bean 只服务于与它同名的条目 |
-| [`examples/validation`](examples/validation/) | 绑定与校验交给框架：`BindAndValidate` 配 `vd` tag，400 响应体指名字段；starter 自己不校验任何东西 |
-| [`examples/observability`](examples/observability/) | 在 `spring.observability` 里配置一次 OpenTelemetry：trace 透传、span 输出到 stdout、Prometheus `/metrics` 挂在 actuator 端口；hertz 不是 net/http 的 server，所以应用要写的是一段直接对着 OTel 全局变量的中间件，产出的 span 和 `http.server.request.duration` 序列与 `otelhttp` 一致 |
+| [`examples/validation`](examples/validation/) | 绑定与校验交给框架：分开调 `Bind` 与 `Validate`（配 `vd` tag），400 响应体指名字段；starter 自己不校验任何东西 |
+| [`examples/observability`](examples/observability/) | 在 `spring.observability` 里配置一次 OpenTelemetry：trace 透传、span 输出到 stdout、Prometheus `/metrics` 挂在 actuator 端口；应用的 HTTP 插桩是 `adaptor.HertzHandler` 包住 `otelhttp.NewHandler`，和 gin、echo 同形 |
 | [`examples/stream`](examples/stream/) | 经 `SetBodyStream` 的 server-sent events：事件产生即转发，随后响应结束；说明流式实例为什么要调大 `write-timeout`，它约束的是整个响应 |
 | [`examples/idl`](examples/idl/) | 用 `idl/greet.idl` 定义接口、经 `gs-http-gen` 提供服务：生成的绑定、校验与 OpenAPI 文档，通过一个桥接 hertz 请求世界与 handler 的 net/http 世界的适配器挂载，SSE 也能流过；`check.sh` 证明已提交的生成代码是最新的 |
 
 ## 生命周期
 
 TLS 配置错误、`Server` 返回错误，都在构造期失败。`Run` 在就绪信号之后开始服务，端口也在那时
-绑定，不在构造期。`Stop` 通过引擎的 `Shutdown` 排空在途请求，随后 `Run` 返回 nil。
+绑定，不在构造期（所以端口冲突在就绪之后才暴露）。`Stop` 通过引擎的 `Shutdown` 排空在途请求，
+随后 `Run` 返回 nil。
 
 ## 需要知道的边界
 
 - **不内建任何策略。** 恢复、追踪、请求 ID、CORS、压缩、安全头、健康路由与治理都属于应用的
   `Server`，由它来决定。
 - **同一进程里的多个 server starter 不能共用端口。** 地址由应用分配，互不冲突。
-- **端口冲突发现得晚，而且是以 panic 的形式。** 构造期不探测地址；引擎监听失败的地址会从 `Run`
-  里 panic 出来，Go-Spring 运行时把它恢复成一次启动失败。
+- **端口冲突发现得晚（就绪信号已发出之后）。** 构造期不探测地址；默认 netpoll 传输下引擎从
+  `Run` 里 panic，Go-Spring 运行时把它恢复成一次启动失败（但就绪信号已经发出）；standard 传输下
+  `Run` 返回错误。
 - **超时是引擎级的。** 它们是标准装配构建引擎时的构造选项；自己构建引擎的 server 自己拥有它们。

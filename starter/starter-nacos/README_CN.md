@@ -32,7 +32,7 @@
 | `context-path` | （空，SDK 默认 `/nacos`） | 服务端上下文路径；反代/网关改写路径时设置。 |
 | `grpc-port` | `0`（SDK 默认服务端端口 + 1000） | 服务端 gRPC 端口；端口映射不一致时设置。 |
 | `log-dir` | （空，SDK 默认进程工作目录下 `./log`） | SDK 自身日志目录；容器里工作目录可能只读。 |
-| `cache-dir` | （空，SDK 默认进程工作目录下 `./cache`） | SDK 快照缓存目录。 |
+| `cache-dir` | （空，SDK 默认进程工作目录下 `./cache`） | SDK 快照缓存目录。已关闭 SDK 读配置失败时的快照回退，服务端不可达直接报错，不会用本地旧内容。 |
 | `log-level` | （空，即 `info`） | `debug` / `info` / `warn` / `error`；非法值在构造客户端时报错。 |
 | `tls.*` | 关闭 | 共享 TLS 块（`enabled` / `ca-file` / `cert-file` / `key-file` / `insecure-skip-verify` / `server-name`）。 |
 

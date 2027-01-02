@@ -50,16 +50,15 @@ var (
 	duration    = flag.Duration("duration", 5*time.Second, "load duration")
 )
 
-var seq atomic.Int64
-
 func main() {
-	gs.Provide(&Service{}).As[gs.Rooter]()
+	gs.Provide(&Service{})
 	smoke.Run(runTest)
 }
 
 func runTest(ctx context.Context, ts *struct {
 	Svc *Service `autowire:""`
 }) {
+	var seq atomic.Int64
 	c := ts.Svc.Iotdb
 	if err := c.Exec(ctx, "CREATE DATABASE "+database); err != nil {
 		smoke.Fail("CREATE DATABASE: %v", err)

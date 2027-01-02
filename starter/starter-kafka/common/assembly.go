@@ -15,8 +15,8 @@
  */
 
 // assembly.go holds the direction-neutral construction helpers each
-// direction's Driver composes: the shared options (seeds, tracing hooks, SASL,
-// TLS), the client dial, and the optional startup probe. The Driver interface
+// direction's Driver composes: the shared options (seeds, broker metric hooks,
+// SASL, TLS), the client dial, and the optional startup probe. The Driver interface
 // and its default implementation belong to producer and consumer — a company
 // may replace either side independently — but neither side re-implements how a
 // franz-go client is assembled.
@@ -25,7 +25,9 @@ package common
 
 import (
 	"context"
+	"net"
 	"strings"
+	"time"
 
 	"github.com/twmb/franz-go/pkg/kgo"
 	"github.com/twmb/franz-go/pkg/sasl"
@@ -36,17 +38,36 @@ import (
 	"go-spring.org/stdlib/errutil"
 )
 
+// brokerMetrics exposes only the broker-level hooks of kotel's meter
+// (connections and bytes on the wire). kotel's tracer and its per-record
+// produce/fetch counters are left out: the framework's messaging operations
+// already emit one span and one set of metrics per call.
+type brokerMetrics struct{ m *kotel.Meter }
+
+func (b brokerMetrics) OnBrokerConnect(meta kgo.BrokerMetadata, d time.Duration, conn net.Conn, err error) {
+	b.m.OnBrokerConnect(meta, d, conn, err)
+}
+
+func (b brokerMetrics) OnBrokerDisconnect(meta kgo.BrokerMetadata, conn net.Conn) {
+	b.m.OnBrokerDisconnect(meta, conn)
+}
+
+func (b brokerMetrics) OnBrokerWrite(meta kgo.BrokerMetadata, key int16, n int, writeWait, timeToWrite time.Duration, err error) {
+	b.m.OnBrokerWrite(meta, key, n, writeWait, timeToWrite, err)
+}
+
+func (b brokerMetrics) OnBrokerRead(meta kgo.BrokerMetadata, key int16, n int, readWait, timeToRead time.Duration, err error) {
+	b.m.OnBrokerRead(meta, key, n, readWait, timeToRead, err)
+}
+
 // BaseOptions assembles the options both directions share: seed brokers, the
-// kotel trace/metric hooks, SASL and TLS. A direction's Driver appends its own
-// options (the produce acks or the consumer group/topics) and calls [Dial].
+// kotel broker-level metric hooks, SASL and TLS. A direction's Driver appends
+// its own options (the produce acks or the consumer group/topics) and calls
+// [Dial].
 func BaseOptions(ctx context.Context, c ConnConfig) ([]kgo.Opt, error) {
-	kt := kotel.NewKotel(
-		kotel.WithTracer(kotel.NewTracer()),
-		kotel.WithMeter(kotel.NewMeter()),
-	)
 	opts := []kgo.Opt{
 		kgo.SeedBrokers(strings.Split(c.Brokers, ",")...),
-		kgo.WithHooks(kt.Hooks()...),
+		kgo.WithHooks(brokerMetrics{m: kotel.NewMeter()}),
 	}
 	if c.SASL.Enabled {
 		mech, err := saslMechanism(c.SASL)

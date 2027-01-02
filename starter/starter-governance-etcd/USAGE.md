@@ -215,7 +215,8 @@ No restart; the chain's next `Selection().Balancer` is `least_conn`.
 etcdctl put /demo/governance/loadbalance.yaml 'balancer: no_such_strategy'
 ```
 
-Expected: an Error log under `_app_governance_etcd`; the selection stays on the
+Expected: the root logs a `loadbalance: config apply failed` Error under
+`log.TagAppDef` (not the `_app_governance_etcd` tag); the selection stays on the
 last good document; nothing is pushed. `/governance` reports
 `state: failed`, `seen` = the bad version's ModRevision, `applied` = the last good
 one.

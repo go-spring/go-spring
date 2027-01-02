@@ -68,10 +68,14 @@ func waitListening(t *testing.T, addr string) {
 	}
 }
 
-// testAssembly is the standard assembly on a fresh process-level instance.
+// testAssembly is the standard assembly on a fresh process-level instance from
+// a minimal native config, the same bundle construction production uses.
 func testAssembly(t *testing.T) *Assembly {
 	t.Helper()
-	return &Assembly{b: &instanceBundle{ins: testInstance(t)}}
+	path := writeNativeConfig(t, "dubbo:\n  application:\n    name: test-bundle\n")
+	b, err := newInstanceBundle(GlobalConfig{ConfigFile: path})
+	assert.That(t, err).Nil()
+	return &Assembly{b: b}
 }
 
 // TestAssemblyNewServer checks the instance the standard assembly returns: the entry

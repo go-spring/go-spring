@@ -112,9 +112,8 @@ vault kv put secret/gs-config-demo application.properties="demo.message=rotated"
 The examples/basic/poolflow.go also demonstrates property-level decryption: a document value of
 `ENC(aes:<base64>)` is decrypted by the conf binding pipeline before binding, with the AES
 key supplied out of band via `GS_CONFIG_DECRYPT_AES_KEY` (or `..._KEY_FILE`). See
-`spring/conf/decrypt/aes`. ⚠ The shipped `examples/basic/poolflow.go/check.sh` exports `VAULT_TOKEN` but **not**
-the AES key — run the encrypted-password drill with
-`GS_CONFIG_DECRYPT_AES_KEY=<base64 key> go run .` (see §6).
+`spring/conf/decrypt/aes`; `examples/basic/check.sh` exports both `VAULT_TOKEN` and
+`GS_CONFIG_DECRYPT_AES_KEY`.
 
 ---
 
@@ -143,25 +142,25 @@ reason the starter can offer nothing else: it runs before the IoC container exis
 
 ```
 blank-import starter-config-vault
-  └─ init(): conf.RegisterProvider("vault", newVaultCtrl())   [starter.go:52]
+  └─ init(): conf.RegisterProvider("vault", newVaultCtrl())   [starter.go:50]
 
 gs.Run()
   ├─ config load: conf/app.properties read
   │    └─ loadFileImports sees spring.config.import=vault:...
-  │         └─ conf.Load → vaultController.Load(optional, source)   [starter.go:283]
-  │              ├─ parseSource: "vault://"+source → URL → host, mount/path, query  [starter.go:150]
-  │              ├─ resolveToken: ?token → VAULT_TOKEN → ?tokenFile / VAULT_TOKEN_FILE  [starter.go:207]
-  │              ├─ clientFor: cached vaultAPI per address|namespace|token           [starter.go:235]
-  │              ├─ registerWatch: spawn watchLoop goroutine (poll every pollMs)    [starter.go:429]
-  │              ├─ readSecret: KVv2(mount).Get / KVv1(mount).Get, 5s timeout       [starter.go:362]
+  │         └─ conf.Load → vaultController.Load(optional, source)   [starter.go:323]
+  │              ├─ parseSource: "vault://"+source → URL → host, mount/path, query  [starter.go:161]
+  │              ├─ resolveToken: ?token → VAULT_TOKEN → ?tokenFile / VAULT_TOKEN_FILE  [starter.go:234]
+  │              ├─ clientFor: cached vaultAPI per address|namespace|token           [starter.go:283]
+  │              ├─ registerWatch: spawn watchLoop goroutine (poll every pollMs)    [starter.go:358]
+  │              ├─ readSecret: KVv2(mount).Get / KVv1(mount).Get, 5s timeout       [starter.go:425]
   │              │    └─ 404 → nil data → optional? warn+skip : error "secret not found"
-  │              ├─ toProperties: flatten whole map, or key-mode parse one field     [starter.go:397]
+  │              ├─ toProperties: flatten whole map, or key-mode parse one field     [starter.go:460]
   │              └─ return props → added as StorageAppFile layer
   ├─ bean wiring: controller stays outside the IoC container (no bean at all)
   ├─ field binding: ${demo.message} resolves from the Vault layer; gs.Dync fields register for refresh
   ├─ Run / readiness
   └─ steady state: each watchLoop ticks
-       ├─ readSecret; on error → warn once (then debug), keep polling
+       ├─ readSecret; on error → warn once, then about every 5 minutes, keep polling
        ├─ fingerprint(json.Marshal(data)) vs last loaded fingerprint
        └─ changed → conf.Refresh → gs.RefreshProperties(ctx)
             └─ re-runs the whole property load: imports re-resolve, Load re-reads the
@@ -171,12 +170,12 @@ gs.Run()
 Key timings verified from source:
 
 - **Not cold-load only.** A per-secret polling watcher runs forever (`watchLoop`,
-  starter.go:464), default every 5000 ms (examples/basic/poolflow.go uses 1000 ms). Secret rotation is
+  starter.go:198), default every 5000 ms (examples/basic/poolflow.go uses 1000 ms). Secret rotation is
   picked up without restart — *but only into `gs.Dync[T]` fields*; plain `value` tags are
   bound once and never re-read (gs refresh is Dync-only).
 - **Refresh is guarded by start state**: before the app has started,
   `gs.RefreshProperties(ctx)` returns an error and the refresh is a harmless
-  no-op — the startup load already captured the config (starter.go:128).
+  no-op — the startup load already captured the config (watch.go:112).
 - **Fingerprint is content-based** (`json.Marshal` of the KV data map): a KV v2 write that
   produces identical data does NOT trigger a refresh; KV v2 version numbers are ignored.
 - **The watcher never re-reads the token**: an expired token keeps the client cached
@@ -212,7 +211,7 @@ examples/basic/poolflow.go are example data keys, not starter surface).
 [optional:]vault:<host>:<port>/<mount>/<path>?<query params>
 ```
 
-Parsed by prefixing `vault://` and using `url.Parse` (starter.go:150), so `host:port`
+Parsed by prefixing `vault://` and using `url.Parse` (starter.go:161), so `host:port`
 must be a valid URL host, and the path must contain exactly `<mount>/<path>` split on the
 first `/` (both parts non-empty).
 
@@ -240,11 +239,12 @@ first `/` (both parts non-empty).
 
 ### 3.3 Token resolution and `optional:` semantics
 
-Resolution order (starter.go:207): `?token=` → `VAULT_TOKEN` env → `?tokenFile=` →
+Resolution order (starter.go:234): `?token=` → `VAULT_TOKEN` env → `?tokenFile=` →
 `VAULT_TOKEN_FILE` env (file content trimmed). ⚠ **A missing token fails at startup even for
 `optional:` sources** — token resolution runs inside `parseSource`, before the optional
-check. `optional:` only softens *secret read* failures (404 / transport): with it the app
-starts with zero keys from that source; without it the first bad read aborts startup.
+check. `optional:` only skips a secret that really does not exist (404 / `ErrSecretNotFound`):
+with it the app starts with zero keys from that source; any other read failure (connection
+failure, timeout, auth failure, 5xx) aborts startup whether or not `optional:` is set.
 
 Env: `VAULT_TOKEN`, `VAULT_TOKEN_FILE`, plus decryption `GS_CONFIG_DECRYPT_AES_KEY` /
 `GS_CONFIG_DECRYPT_AES_KEY_FILE` when the document contains `ENC(aes:...)` values.
@@ -264,7 +264,7 @@ creation runs before the optional check). The block is part of the client cache 
 |-----|------|---------|--------------------------|------------------------------|
 | `tls.enabled` | bool | `false` | Turns TLS on for the Vault connection and implies the `https` scheme unless `scheme=` already names one. | `https` Vault with the block off and no `scheme=https` → cleartext-to-TLS-port errors. |
 | `tls.cert-file` / `tls.key-file` | string | empty | PEM key pair presented when Vault requires a client certificate. Both or neither. | Only one set → startup error `both client cert and client key must be provided` under `vault: configure tls ...`. |
-| `tls.ca-file` | string | empty | PEM bundle of root CAs used to verify the Vault certificate; empty uses the host's default root set. | Private CA without it → `certificate signed by unknown authority` on every read: required → startup error, optional → warn + skip. |
+| `tls.ca-file` | string | empty | PEM bundle of root CAs used to verify the Vault certificate; empty uses the host's default root set. | Private CA without it → `certificate signed by unknown authority` on every read → startup error (`optional:` does not waive it). |
 | `tls.server-name` | string | empty | Name checked against the Vault certificate when the import dials by IP. | Wrong name → handshake failure on every read. |
 | `tls.insecure-skip-verify` | bool | `false` | Skips Vault certificate verification. Local testing only. | ⚠ Silent MITM exposure in production. |
 
@@ -308,7 +308,7 @@ go run .   # WARN "optional config secret secret/nope not found (skipped)" → s
 Start correctly, then revoke the token: `vault token revoke <id>`. The app keeps running —
 startup is unaffected — but every subsequent poll fails and `watchLoop` `continue`s:
 the first failure logs a WARN ("vault poll failing, changes are missed until it
-recovers"), later ones debug, and recovery logs once at info. Between WARN and
+recovers"), a sustained failure re-warns about every 5 minutes (no debug), and recovery logs once at info. Between WARN and
 recovery, **new writes to Vault never arrive**; full recovery requires restarting the
 process (the watcher never re-reads the token). This is the drill to run before
 trusting rotation in production.
@@ -317,10 +317,10 @@ trusting rotation in production.
 
 `vault operator seal` (or stop the container), then `go run .`:
 - required source: `read vault secret ... failed` error, startup aborts (fail-fast);
-- optional source: WARN `optional config read secret ... failed (skipped)`, app starts
-  with defaults — verify the fields show their `:=` fallback values.
+- optional source: the same `read vault secret ... failed` aborts startup — `optional:`
+  waives only a missing secret, never a read failure.
 
-Note the 5-second read timeout (starter.go:363): a hung Vault delays startup by up to 5s
+Note the 5-second read timeout (starter.go:426): a hung Vault delays startup by up to 5s
 per import.
 
 ### 4.6 Missing token
@@ -340,7 +340,7 @@ Fails even with `optional:` (§3.3).
 | `no vault token found (set VAULT_TOKEN, ...)` at startup | No token in any of the 4 slots | Export `VAULT_TOKEN` or use `?tokenFile=`; error fires even for `optional:` sources. |
 | `vault secret <mount>/<path> not found` | Wrong mount/path, or KV v1 secret read with default `kvVersion=2` | Fix path; add `&kvVersion=1`; KV v2 paths must NOT include `data/`. |
 | `vault path must be <mount>/<path>` | Path with fewer than two segments (e.g. `vault:...:8200/secret`) | Ensure `<host>:<port>/<mount>/<path>`. |
-| App starts, but Vault-sourced values stay at defaults | `optional:` swallowed a read failure, or wrong `prefix` | Grep startup logs for `optional config ... (skipped)`; check prefix vs your `${...}` keys. |
+| App starts, but Vault-sourced values stay at defaults | `optional:` skipped a missing secret, or wrong `prefix` | Grep startup logs for `optional config ... (skipped)`; check prefix vs your `${...}` keys. |
 | Secret rotated in Vault, app never updates | Field is a plain value (not `gs.Dync`), or poll failing (revoked token — WARN on first failure) | Bind via `gs.Dync[T]`; run the §4.4 drill; restart to recover a dead token. |
 | Connection reset / TLS errors | HTTPS Vault without `&scheme=https` and without the tls block | Add `scheme=https`, or turn on `spring.config.vault.tls.enabled=true` — the default is plain `http`. |
 | `certificate signed by unknown authority` on every read | Vault certificate issued by a private CA, no `tls.ca-file` | Point `spring.config.vault.tls.ca-file` at the CA bundle. |
@@ -371,16 +371,12 @@ Design suspects (for the audit ledger; first three carried over from the previou
 2. Poll-only change detection: no sys/leases notify, KV v2 version numbers ignored —
    same-content rewrite does not refresh; undocumented behavior confirmed by
    `fingerprint()` (content hash only).
-3. Poll errors are skipped (`continue`) after a WARN on the first failure (debug after,
-   info on recovery) — no failure counter, and a dead token or sealed Vault still degrades
-   into stale config until restart (drill §4.4).
+3. Poll errors are skipped (`continue`) after a WARN on the first failure, re-warn about every
+   5 minutes, and log info on recovery (no debug) — no failure counter, and a dead token or
+   sealed Vault still degrades into stale config until restart (drill §4.4).
 4. `resolveToken` runs inside `parseSource`, so a missing token fails even `optional:`
    sources — defensible fail-fast, but asymmetric with `optional:`'s stated meaning.
 5. `scheme` rides in the query string (`?scheme=https`) instead of accepting a real
    `vault://host/...` / `https://host/...` URL form — easy to miss, no inline hint.
-6. Example drift: `examples/basic/poolflow.go/check.sh` exports `VAULT_TOKEN` but not
-   `GS_CONFIG_DECRYPT_AES_KEY`, and `main.go` declares an unused `aesKey` const plus an
-   init comment claiming it sets env vars it does not set — the ENC-decryption leg of the
-   smoke test cannot pass as scripted; fix the script or the init.
-7. No health indicator, no metrics, dedicated log tag `_app_config_vault`: staleness is
+6. No health indicator, no metrics, dedicated log tag `_app_config_vault`: staleness is
    unobservable without external probing.

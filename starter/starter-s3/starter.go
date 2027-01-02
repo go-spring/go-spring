@@ -23,12 +23,13 @@
 //
 // [Config] is the per-entry block: "endpoint" (host:port, no scheme), the
 // static credentials ("access-key-id", "secret-access-key", optional
-// "session-token"), "region", "use-ssl", "bucket-lookup", the "pool" block
-// ([connpool.Settings]), "ping" / "ping-timeout", "health" and the embedded
-// timeout/retry baseline. An entry's "driver" key names the [Driver] bean that
-// assembles the client; the bundled [DefaultDriver] is registered
-// unconditionally, and "spring.s3.default-driver" is the family-level default
-// for that key.
+// "session-token"), "region", "use-ssl", the shared "tls" block,
+// "bucket-lookup", the "pool" block ([connpool.Settings]), "ping" /
+// "ping-timeout", "health", "retry-writes" and the embedded timeout/retry
+// baseline. An entry's
+// "driver" key names the [Driver] bean that assembles the client; the bundled
+// [DefaultDriver] is registered unconditionally, and
+// "spring.s3.default-driver" is the family-level default for that key.
 //
 // *Client embeds the raw *minio.Client, so its whole S3 surface promotes
 // unchanged. Governance and request naming ride the client's HTTP transport,
@@ -41,6 +42,7 @@ package StarterS3
 import (
 	"context"
 
+	"github.com/minio/minio-go/v7"
 	"go-spring.org/cloud/actuator/health"
 	"go-spring.org/cloud/governance/dataplane/outbound"
 	"go-spring.org/log"
@@ -52,6 +54,16 @@ import (
 )
 
 func init() {
+	// minio-go has no per-client retry switch: MaxRetry is a package-level var
+	// (10 by default) read on every request, and minio's retry loop wraps this
+	// client's transport, so a governance rejection (rate limit, open circuit,
+	// call timeout) would be retried inside minio up to 10 times, each attempt
+	// re-entering the resilience stack. Retries belong to governance, so
+	// assembly leaves one attempt. This is process-wide: it also applies to any
+	// other minio client in the process; code needing another value can set
+	// minio.MaxRetry after this package's init (a later init or main).
+	minio.MaxRetry = 1
+
 	// Component declares what this starter contributes.
 	starter.Component("s3",
 		starter.Kind("s3"),

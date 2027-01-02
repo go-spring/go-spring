@@ -21,13 +21,13 @@ import _ "go-spring.org/starter-kafka/producer"
 
 NewPublisher
   1. 内置 DefaultDriver bean，无条件注册——条目的 `driver` key 按名选它或公司 bean
-  2. d.CreatePublisherClient：seeds + kotel hooks + SASL/TLS + RequiredAcks(AllISR)
+  2. d.CreatePublisherClient：seeds + kotel 连接级指标 hooks + SASL/TLS + RequiredAcks(AllISR)
   3. ping=true 时执行 common.Probe；失败会关闭 client 并让启动失败
   4. 在原始 client 上构建治理链，再在其上构建 publish 链（EnsureID + 压测标记）
 
 Close（gs destroy）
   Flush（10s 预算）→ Close。Flush 失败会记 ERROR（缓冲消息可能丢失）并向
-  destroy hook 返回错误。
+  destroy hook 返回错误。Close 幂等：重复调用直接返回首次结果，不再操作 client。
 ```
 
 ## 2. 发布路径
@@ -36,8 +36,9 @@ Close（gs destroy）
 
 1. 信封转换为 `kgo.Record`：topic 每次调用指定，`Value` = payload，headers
    映射，`Key` 仅在非空时设置。消息时间戳不映射——由 broker 打戳。
-2. OTel propagator 把 W3C trace context 注入 record headers；traffic
-   propagator 写入压测标记（未接相应组件时为 no-op）。
+2. produce 链用配置的 OTel propagator 把本次尝试的 trace context 注入 record
+   headers（因此每次重试带自己的 producer span）；traffic propagator 写入压测
+   标记（未接相应组件时为 no-op）。
 3. record 依次经过 publish 链、治理链（observe → 限流/熔断 → fault）和原始
    client 的同步 `ProduceSync`；broker 的 ack 或错误返回给调用方。
 
@@ -49,8 +50,8 @@ Close（gs destroy）
 
 - `RequiredAcks=AllISRAcks`，保留 franz-go 的幂等 producer；batch/压缩用
   franz-go 默认值。
-- 重试默认为零（恰好一次）：produce 非幂等，重试就是第二条消息。声明
-  `retry.*` 即接受重复。
+- 重试默认为零（恰好一次）：produce 非幂等，重试就是第二条消息。治理 `retry.*` 同样不会重发，
+  除非实例设 `retry-writes=true`（只对调用方保证幂等的发布开启），并自己承担重复的后果。
 
 ## 3. 配置项
 
@@ -91,22 +92,22 @@ Close（gs destroy）
 | Key | 类型 | 默认 | 行为 |
 |---|---|---|---|
 | `timeout` | duration | 未设置 | 无推送规则时，同步 produce 的静态调用超时。 |
-| `connect-timeout` | duration | 未设置 | 静态单轮连接预算。 |
-| `retry.*` | block | 无 | 静态重试计划；缺省 = 恰好一次。 |
+| `retry.*` | block | 无 | 静态重试计划；缺省 = 恰好一次。只有 `retry-writes=true` 时才对发布生效。 |
+| `retry-writes` | bool | false | 解除发布的不重试保护：只有设为 true，治理 `retry.*` 才会重发；未设时重试规则不会重发；设置后重复发送由配置者负责。 |
 
 推送的治理文档可按服务标签覆盖该基线。
 
 ## 4. 治理与可观测
 
-- 服务标签为 `kafka:<brokers>`——就是 `brokers` 字符串。同一 broker 列表上的
-  所有 publisher 实例共享限流/熔断状态。
+- 服务标签为 `kafka:<brokers>`——就是 `brokers` 字符串，是出站治理规则匹配用的
+  label；每个 publisher 实例拥有自己的治理链与熔断状态。
 - 每次 produce 声明 operation（`messaging.system=kafka`、
   `messaging.operation=send`，topic 作为 detail），由 executor 发出 span、
   时延指标、调用计数与 access log。
 - access log tag 为 `kafka.access`；级别随结果变化（失败 Warn、带 topic 成功
   Debug、无 topic 成功 Info）。
-- kotel 还会在 client 内部发出 broker/client 级 span 与 `messaging.kafka.*`
-  指标。
+- kotel meter 只发连接级指标（broker 连接/断开与线上读写字节）；其 tracer 与
+  每 record 计数器已关闭，trace 与每调用指标只来自框架的 produce operation。
 
 ## 5. 排障
 
@@ -114,9 +115,9 @@ Close（gs destroy）
 |---|---|---|
 | 启动失败 `failed to ping kafka` | broker 不可达、SASL/TLS 不匹配 | 修正连通性或凭据；探针只在 `ping=true` 时运行。 |
 | 启动失败 `unsupported kafka sasl mechanism` | 枚举拼错 | 使用 `plain`、`scram-sha-256` 或 `scram-sha-512`。 |
-| produce 被重试/重复 | 声明了 `retry.*` | produce 非幂等，删除重试计划。 |
+| produce 被重试/重复 | 声明了 `retry.*` 且 `retry-writes=true` | produce 非幂等，保持 `retry-writes=false` 或删除重试计划。 |
 | 有治理规则但没限流 | 直接调用原始 client | 原始 `*kgo.Client` 是包私有的；只有 Publisher 的 `Publish`/`ProduceSync` 受治理。 |
-| 没有 trace/指标 | 未引入 `starter-otel` | kotel 与 executor 依赖 OTel 全局设施。 |
+| 没有 trace/指标 | 未引入 `starter-otel` | executor 与 kotel 连接级指标依赖 OTel 全局设施。 |
 
 ## 6. 设计说明
 

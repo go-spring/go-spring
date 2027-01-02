@@ -27,6 +27,7 @@ import (
 	gredis "go-spring.org/cloud/redis"
 	"go-spring.org/cloud/smoke"
 	"go-spring.org/spring/gs"
+	"go-spring.org/stdlib/goutil"
 
 	// Blank-import both starters: starter-redigo publishes the *gredis.Client
 	// under spring.redis.<name>, and starter-lock-redis contributes a
@@ -53,7 +54,7 @@ type Service struct {
 }
 
 func main() {
-	gs.Provide(&Service{}).As[gs.Rooter]()
+	gs.Provide(&Service{})
 
 	smoke.Run(runTest)
 }
@@ -290,7 +291,7 @@ func runTest(ctx context.Context, ts *struct {
 	track(stored(blockHeld.Key()))
 
 	acquired := make(chan lock.Lock, 1)
-	go func() {
+	goutil.Go(ctx, func(ctx context.Context) {
 		lk, err := s.Lock.Acquire(ctx, blockKey,
 			lock.WithRetryInterval(10*time.Millisecond), lock.WithRenewInterval(-1))
 		if err != nil {
@@ -298,7 +299,7 @@ func runTest(ctx context.Context, ts *struct {
 			return
 		}
 		acquired <- lk
-	}()
+	}, goutil.InheritCancel)
 
 	select {
 	case <-acquired:
@@ -331,7 +332,7 @@ func runTest(ctx context.Context, ts *struct {
 	var winner lock.Lock
 	for i := range n {
 		wg.Add(1)
-		go func(i int) {
+		goutil.Go(ctx, func(ctx context.Context) {
 			defer wg.Done()
 			lk, ok, err := s.Lock.TryAcquire(ctx, raceKey,
 				lock.WithToken(fmt.Sprintf("t%d", i)), lock.WithRenewInterval(-1))
@@ -341,7 +342,7 @@ func runTest(ctx context.Context, ts *struct {
 				winners++
 				winner = lk
 			}
-		}(i)
+		}, goutil.InheritCancel)
 	}
 	wg.Wait()
 	if winners != 1 {

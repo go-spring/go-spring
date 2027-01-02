@@ -5,6 +5,7 @@
     "clean-window": {
       "default": "1m",
       "description": "CleanWindow is the interval between background evictions of stale entries. 0 disables the background cleaner.",
+      "minimum": 0,
       "type": "string"
     },
     "driver": {
@@ -15,21 +16,25 @@
     "hard-max-cache-size": {
       "default": 0,
       "description": "HardMaxCacheSize is the hard memory limit in MB, 0 means unlimited.",
+      "minimum": 0,
       "type": "integer"
     },
     "life-window": {
       "default": "10m",
       "description": "LifeWindow is how long an entry may live before it is considered stale.",
+      "minimum": 0,
       "type": "string"
     },
     "max-entries-in-window": {
       "default": 600000,
       "description": "MaxEntriesInWindow is the expected number of entries within LifeWindow, used only to pre-allocate memory at startup.",
+      "minimum": 0,
       "type": "integer"
     },
     "max-entry-size": {
       "default": 500,
       "description": "MaxEntrySize is the expected maximum size of a single entry in bytes, used only to pre-allocate memory at startup.",
+      "minimum": 0,
       "type": "integer"
     },
     "shards": {

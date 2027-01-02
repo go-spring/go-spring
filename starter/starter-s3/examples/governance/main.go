@@ -22,7 +22,6 @@ package main
 import (
 	"context"
 	"errors"
-	"fmt"
 	"io"
 	"os"
 	"time"
@@ -32,6 +31,7 @@ import (
 	"go-spring.org/cloud/smoke"
 	"go-spring.org/spring/gs"
 	StarterS3 "go-spring.org/starter-s3"
+	"go-spring.org/stdlib/errutil"
 )
 
 const bucket = "go-spring-example"
@@ -41,12 +41,9 @@ type Service struct {
 }
 
 func main() {
-	// minio-go retries non-context request errors internally (up to MaxRetry).
-	// Governance owns retries here, so leave one attempt; otherwise a rate-limit
-	// rejection would be retried away inside minio and never reach the caller.
-	minio.MaxRetry = 1
-
-	gs.Provide(&Service{}).As[gs.Rooter]()
+	// The starter's init already sets minio.MaxRetry = 1 (minio-go retries
+	// internally otherwise), so governance rejections reach the caller.
+	gs.Provide(&Service{})
 
 	smoke.Run(runTest)
 }
@@ -70,8 +67,8 @@ func runTest(ctx context.Context, ts *struct {
 		_, err := client.BucketExists(ctx, bucket)
 		return err
 	}
-	// putCall streams a small object; the smoke disables minio's own retry loop
-	// (minio.MaxRetry = 1) so governance rejections reach the caller.
+	// putCall streams a small object; the starter leaves minio one attempt
+	// (minio.MaxRetry = 1), so governance rejections reach the caller.
 	putCall := func() error {
 		r := &slowReader{data: []byte("rate limited")}
 		_, err := client.PutObject(ctx, bucket, "rate.txt", r, int64(len(r.data)),
@@ -110,7 +107,7 @@ func runTest(ctx context.Context, ts *struct {
 	if err := applyAndWait("conf/timeoutretry.properties", tinyTimeoutRule, func() error {
 		err := slowCall()
 		if !errors.Is(err, chain.ErrCallTimeout) && !errors.Is(err, context.DeadlineExceeded) {
-			return fmt.Errorf("want timeout, got %v", err)
+			return errutil.Explain(nil, "want timeout, got %v", err)
 		}
 		return nil
 	}); err != nil {
@@ -128,7 +125,7 @@ func runTest(ctx context.Context, ts *struct {
 	if err := applyAndWait("conf/timeoutretry.properties", tinyTimeoutRule, func() error {
 		err := slowCall()
 		if !errors.Is(err, chain.ErrCallTimeout) && !errors.Is(err, context.DeadlineExceeded) {
-			return fmt.Errorf("want timeout, got %v", err)
+			return errutil.Explain(nil, "want timeout, got %v", err)
 		}
 		return nil
 	}); err != nil {
@@ -141,7 +138,7 @@ func runTest(ctx context.Context, ts *struct {
 		if err := slowCall(); errors.Is(err, chain.ErrCircuitOpen) {
 			return nil
 		}
-		return fmt.Errorf("breaker did not open on timeout failure")
+		return errutil.Explain(nil, "breaker did not open on timeout failure")
 	}); err != nil {
 		fail("breaker hot rule opens the circuit: %v", err)
 	}
@@ -169,11 +166,11 @@ func runTest(ctx context.Context, ts *struct {
 			if errors.Is(err, chain.ErrRateLimited) {
 				rejected++
 			} else if err != nil {
-				return fmt.Errorf("unexpected error: %v", err)
+				return errutil.Explain(nil, "unexpected error: %v", err)
 			}
 		}
 		if rejected == 0 {
-			return fmt.Errorf("rate limit did not reject any call")
+			return errutil.Explain(nil, "rate limit did not reject any call")
 		}
 		return nil
 	}); err != nil {
@@ -223,7 +220,7 @@ func applyAndWait(path, body string, cond func() error) error {
 		}
 		time.Sleep(150 * time.Millisecond)
 	}
-	return fmt.Errorf("deadline exceeded: %v", last)
+	return errutil.Explain(nil, "deadline exceeded: %v", last)
 }
 
 func snapshotRules() map[string][]byte {

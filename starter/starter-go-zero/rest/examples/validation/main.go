@@ -36,6 +36,7 @@ import (
 	"go-spring.org/cloud/smoke"
 	"go-spring.org/spring/gs"
 	StarterGoZeroREST "go-spring.org/starter-go-zero/rest"
+	"go-spring.org/stdlib/errutil"
 )
 
 func init() {
@@ -57,24 +58,24 @@ func init() {
 	})
 
 	// The Server bean mounts the example's routes.
-	gs.Provide(func() StarterGoZeroREST.Server { return apiServer{} }).Name("go-zero-rest")
+	gs.Provide(func() *apiServer { return &apiServer{} }).Name("go-zero-rest").As[StarterGoZeroREST.Server]()
 }
 
-// apiServer mounts this example's routes on a server built by NewInstance.
-type apiServer struct{}
+// apiServer mounts this example's routes on a server built by NewInstance. It
+// counts business-handler invocations, so the self-test can prove that a
+// rejected request never got past Parse.
+type apiServer struct {
+	handlerCalls atomic.Int64
+}
 
-func (apiServer) Build(_ context.Context, _ string, config StarterGoZeroREST.Config, _ *inbound.Runtime) (*StarterGoZeroREST.Instance, error) {
+func (s *apiServer) Build(_ context.Context, _ string, config StarterGoZeroREST.Config, _ *inbound.Runtime) (*StarterGoZeroREST.Instance, error) {
 	instance, err := StarterGoZeroREST.NewInstance(config, nil)
 	if err != nil {
 		return nil, err
 	}
-	routes(instance.REST)
+	s.routes(instance.REST)
 	return instance, nil
 }
-
-// handlerCalls counts business-handler invocations. The self-test uses it to
-// prove that a rejected request never got past Parse.
-var handlerCalls atomic.Int64
 
 // requestError marks an error as caused by the request rather than by the
 // server. Both Parse failures and Validate failures are wrapped in it so the
@@ -99,14 +100,14 @@ type greetReq struct {
 // convertible, so it owns the semantic rules, not the type checks.
 func (r greetReq) Validate() error {
 	if r.Age < 0 || r.Age > 150 {
-		return fmt.Errorf("age must be between 0 and 150, got %d", r.Age)
+		return errutil.Explain(nil, "age must be between 0 and 150, got %d", r.Age)
 	}
 	return nil
 }
 
 // routes owns the route table. /health is a plain 200 that deliberately
 // bypasses Parse, so a probe never counts as a business call.
-func routes(server *rest.Server) {
+func (s *apiServer) routes(server *rest.Server) {
 	server.AddRoute(rest.Route{
 		Method: http.MethodGet,
 		Path:   "/health",
@@ -117,27 +118,26 @@ func routes(server *rest.Server) {
 	server.AddRoute(rest.Route{
 		Method:  http.MethodGet,
 		Path:    "/greet",
-		Handler: greet,
+		Handler: s.greet,
 	})
 }
 
 // greet runs only for a request that passed Parse and Validate.
-func greet(w http.ResponseWriter, r *http.Request) {
+func (s *apiServer) greet(w http.ResponseWriter, r *http.Request) {
 	var req greetReq
 	if err := httpx.Parse(r, &req); err != nil {
 		httpx.ErrorCtx(r.Context(), w, &requestError{err: err})
 		return
 	}
 
-	handlerCalls.Add(1)
+	s.handlerCalls.Add(1)
 	httpx.OkJson(w, map[string]string{
 		"message": fmt.Sprintf("Hello, %s (age %d)!", req.Name, req.Age),
 	})
 }
 
 // addr is the address the self-test dials and, after smoke.Run returns,
-// checks is closed; conf/app.properties binds the entry on 0.0.0.0, which is
-// not an address a client can dial.
+// checks is closed; conf/app.properties binds the entry on the same address.
 const addr = "127.0.0.1:8888"
 
 func main() {
@@ -149,12 +149,14 @@ func main() {
 // runTest covers both stages of validation: a missing required field and a
 // non-integer value fail during Parse, an out-of-range value fails in
 // Validate, and the handler-call counter proves none of them reached greet.
-func runTest(ctx context.Context) {
+func runTest(ctx context.Context, ts *struct {
+	API *apiServer `autowire:"go-zero-rest"`
+}) {
 	body := getJSON("?name=Go-Spring&age=10", http.StatusOK)
 	if body["message"] != "Hello, Go-Spring (age 10)!" {
 		smoke.Fail("valid request: got message %v", body["message"])
 	}
-	if got := handlerCalls.Load(); got != 1 {
+	if got := ts.API.handlerCalls.Load(); got != 1 {
 		smoke.Fail("valid request: handler calls = %d, want 1", got)
 	}
 	fmt.Println("valid request:", body["message"])
@@ -162,7 +164,7 @@ func runTest(ctx context.Context) {
 	// name is required by the form tag; Parse fails before Validate runs.
 	body = getJSON("?age=10", http.StatusBadRequest)
 	assertMessageContains(body, "name")
-	if got := handlerCalls.Load(); got != 1 {
+	if got := ts.API.handlerCalls.Load(); got != 1 {
 		smoke.Fail("missing name reached the handler: calls = %d, want 1", got)
 	}
 	fmt.Println("missing required field rejected:", body["message"])
@@ -170,7 +172,7 @@ func runTest(ctx context.Context) {
 	// age is an int field, so a non-numeric value fails during Parse.
 	body = getJSON("?name=Go-Spring&age=abc", http.StatusBadRequest)
 	assertMessageContains(body, "abc")
-	if got := handlerCalls.Load(); got != 1 {
+	if got := ts.API.handlerCalls.Load(); got != 1 {
 		smoke.Fail("bad type reached the handler: calls = %d, want 1", got)
 	}
 	fmt.Println("non-integer value rejected:", body["message"])
@@ -178,7 +180,7 @@ func runTest(ctx context.Context) {
 	// 151 passes Parse but fails Validate.
 	body = getJSON("?name=Go-Spring&age=151", http.StatusBadRequest)
 	assertMessageContains(body, "150")
-	if got := handlerCalls.Load(); got != 1 {
+	if got := ts.API.handlerCalls.Load(); got != 1 {
 		smoke.Fail("out-of-range age reached the handler: calls = %d, want 1", got)
 	}
 	fmt.Println("out-of-range value rejected:", body["message"])
@@ -192,7 +194,7 @@ func runTest(ctx context.Context) {
 	if body["message"] != "Hello, Boundary (age 150)!" {
 		smoke.Fail("upper boundary: got message %v", body["message"])
 	}
-	if got := handlerCalls.Load(); got != 3 {
+	if got := ts.API.handlerCalls.Load(); got != 3 {
 		smoke.Fail("boundary requests: handler calls = %d, want 3", got)
 	}
 	fmt.Println("boundary requests accepted:", body["message"])

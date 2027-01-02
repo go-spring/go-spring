@@ -35,6 +35,7 @@ import (
 	"go-spring.org/cloud/discovery"
 	"go-spring.org/cloud/smoke"
 	"go-spring.org/spring/gs"
+	"go-spring.org/stdlib/errutil"
 
 	// Blank-import registers the Consul registry, the register-on-ready
 	// server, and the discovery backend derived from the center config.
@@ -60,20 +61,23 @@ type verifyRunner struct {
 // the example shuts down gracefully (and deregisters).
 func runTest(ctx context.Context, ts *struct {
 	Runner *verifyRunner `autowire:""`
+
+	// The service to look up is the one this instance registers as.
+	ServiceName string `value:"${spring.registration.service-name:=orders}"`
 }) {
 	v := ts.Runner
 	d := v.backend
 	var eps []discovery.Endpoint
 	smoke.Retry(func() error {
 		var err error
-		if eps, err = d.Resolve(ctx, "orders"); err != nil {
+		if eps, err = d.Resolve(ctx, ts.ServiceName); err != nil {
 			return err
 		}
 		if len(eps) == 0 {
-			return fmt.Errorf("service orders has no instances yet")
+			return errutil.Explain(nil, "service %s has no instances yet", ts.ServiceName)
 		}
 		return nil
-	}, 30*time.Second, "resolve orders")
+	}, 30*time.Second, fmt.Sprintf("resolve %s", ts.ServiceName))
 	for _, e := range eps {
 		fmt.Printf("discovered endpoint=%s weight=%d metadata=%v\n", e.Addr, e.Weight, e.Metadata)
 	}

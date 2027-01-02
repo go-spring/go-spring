@@ -55,7 +55,8 @@ func TestRunStopsOnContextCancelAndStop(t *testing.T) {
 	for _, via := range []string{"ctx", "stop"} {
 		t.Run(via, func(t *testing.T) {
 			conn := dialTestPeer(t)
-			c := &Consumer{Conn: conn}
+			c := &Consumer{}
+			c.conn.Store(conn)
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
 			done := make(chan error, 1)

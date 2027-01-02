@@ -100,14 +100,6 @@ func TestKvsToEndpointsScheme(t *testing.T) {
 	assert.That(t, schemes["10.0.0.2:80"]).Equal("")
 }
 
-func TestEndpointsKey(t *testing.T) {
-	a := []discovery.Endpoint{{Addr: "10.0.0.1:80", Weight: 1}, {Addr: "10.0.0.2:80", Weight: 2}}
-	b := []discovery.Endpoint{{Addr: "10.0.0.1:80", Weight: 1}, {Addr: "10.0.0.2:80", Weight: 3}}
-	// Same set renders the same key; a weight change does not.
-	assert.That(t, endpointsKey(a)).Equal(endpointsKey(a))
-	assert.That(t, endpointsKey(a) != endpointsKey(b)).True()
-}
-
 // compile-time contract: the adapter satisfies the discovery interface.
 var _ discovery.Discovery = (*etcdDiscovery)(nil)
 

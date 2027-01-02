@@ -2,7 +2,7 @@
 #
 # Smoke test for the nacos service registration & discovery example. Brings up a
 # local nacos via docker compose, starts the provider (registers greet.GreetService
-# into nacos), runs the consumer (discovers the provider through etcd, calls it and
+# into nacos), runs the consumer (discovers the provider through nacos, calls it and
 # asserts the echoed value), then tears everything down. Skipped gracefully when
 # docker is unavailable.
 #

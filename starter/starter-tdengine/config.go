@@ -21,7 +21,13 @@ import (
 
 	"go-spring.org/cloud/governance/dataplane/outbound/connpool"
 	"go-spring.org/cloud/governance/dataplane/outbound/resilience"
+	"go-spring.org/cloud/security"
+	"go-spring.org/stdlib/errutil"
 )
+
+// defaultPingTimeout matches the PingTimeout key's default, used when a
+// hand-built Client carries a zero timeout.
+const defaultPingTimeout = 1500 * time.Millisecond
 
 // Config defines the TDengine client configuration.
 //
@@ -43,6 +49,22 @@ type Config struct {
 	// e.g., "root:taosdata@ws(127.0.0.1:6041)/power".
 	DSN string `value:"${dsn}" expr:"$ != ''"`
 
+	// TLS is the shared security.TLSConfig block. The taosWS driver negotiates
+	// TLS by endpoint scheme and exposes only one verification knob
+	// (SkipVerify), with no hook for certificates or the peer name:
+	//
+	//   - tls.enabled forces every endpoint to wss (it turns encryption on
+	//     without rewriting the DSN);
+	//   - tls.insecure-skip-verify maps to the driver's skipVerify;
+	//   - tls.ca-file, tls.cert-file, tls.key-file and tls.server-name cannot
+	//     be honoured (driver-go's ws/unified.Config has only Net and
+	//     SkipVerify), so Validate rejects them instead of accepting keys that
+	//     would silently never take effect.
+	//
+	// With tls.enabled false the DSN scheme still decides: "wss(...)" (or the
+	// DSN parameter skipVerify=true) keeps working as before.
+	TLS security.TLSConfig `value:"${tls}"`
+
 	// Pool is the shared connection-pool block (see [connpool.Settings]), the
 	// one every pooled starter binds the same way. This driver runs a native
 	// database/sql pool, so the block is translated onto it: MaxActive is
@@ -59,10 +81,12 @@ type Config struct {
 	// surface on first use instead. Set true to restore fail-fast behaviour.
 	Ping bool `value:"${ping:=false}"`
 
-	// PingTimeout bounds the startup probe run by Ping. The 1500ms default
-	// covers what ONE probe pays - dial, TLS handshake, auth and a trivial
-	// request - so raise it only for a genuinely slow handshake; a server that
-	// is not up yet is a reason to leave Ping off, not a longer wait.
+	// PingTimeout bounds the starter's own health probe (the startup ping and
+	// the health indicator), enforced on the starter's wall clock: the probe
+	// returns within this budget even though the taosWS driver ignores request
+	// contexts. The driver call behind a timed-out probe keeps running until
+	// its own socket timeout. A server that is not up yet is a reason to leave
+	// Ping off.
 	PingTimeout time.Duration `value:"${ping-timeout:=1500ms}" expr:"int($) > 0"`
 
 	// Health controls whether the starter contributes a health.Indicator bean
@@ -79,7 +103,18 @@ type Config struct {
 	// the "set a sensible default in config, adjust urgently through
 	// governance" split. A leg left unset adopts the family's conservative
 	// floor for it, field-wise (see [resilience.Conservative]) — no budget
-	// leg ever stays open. Keys: timeout, connect-timeout, retry.* — the
-	// same shape [discovery.Addressing] uses for its shared block.
+	// leg ever stays open. Keys: timeout, connect-timeout, retry.*.
 	resilience.TimeoutRetry
+}
+
+// Validate rejects the tls keys the taosWS driver cannot express. The driver
+// (github.com/taosdata/driver-go/v3 ws/unified) builds its websocket dialer
+// from Net (ws/wss) and a single SkipVerify boolean — there is no TLSConfig or
+// dialer hook — so a custom CA, a client certificate pair and a server-name
+// override would be dead keys. Failing at bind time keeps the config honest.
+func (c Config) Validate() error {
+	if c.TLS.CAFile != "" || c.TLS.CertFile != "" || c.TLS.KeyFile != "" || c.TLS.ServerName != "" {
+		return errutil.Explain(nil, "tdengine: tls.ca-file, tls.cert-file, tls.key-file and tls.server-name are not supported: the taosWS driver exposes only wss and skipVerify (no certificate hook)")
+	}
+	return nil
 }

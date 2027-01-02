@@ -15,7 +15,7 @@
 下面大多 starter 各接一个第三方能力。**聚合 / profile starter** 相反:它**组合**其它
 starter,并通过它们的公开缝提供一整家组织的默认 —— 身份、wire/传播词表、错误词表、
 标准 driver —— 让一个服务**空白导入一个模块 + 配一个前缀**即可再基线到公司约定。
-`starter-luohua` 是参考实现(见 DESIGN §2.6)。
+`starter-luohua` 是参考实现(见 DESIGN §2.5)。
 
 ## Web / HTTP 框架
 
@@ -44,7 +44,7 @@ starter,并通过它们的公开缝提供一整家组织的默认 —— 身份�
 
 | Starter | 底层库 | 说明 |
 | --- | --- | --- |
-| `starter-grpc/client` | [google.golang.org/grpc](https://pkg.go.dev/google.golang.org/grpc) | `grpc-client` dialer bean：`Client.Dial` 建立的连接由 discovery + 负载均衡链选端点，按 `grpc:<service>` 接受治理 |
+| `starter-grpc/client` | [google.golang.org/grpc](https://pkg.go.dev/google.golang.org/grpc) | 每个 `spring.grpc-client.<name>` 条目一个 `*Client` bean：发现路由的条目在构造期注册负载均衡链，按 `grpc:<service>` 受治理 |
 
 ## 配置中心
 
@@ -82,7 +82,7 @@ starter 只贡献各自的 `Registry`。
 | `starter-grpc/server` | [google.golang.org/grpc](https://pkg.go.dev/google.golang.org/grpc) | 多实例（`spring.grpc.<name>`）：每个条目一个 `gs.Server` bean，由与条目同名的 `Server` bean 装配；注册服务和 option 归 Server bean |
 | `starter-kitex` | [cloudwego/kitex](https://github.com/cloudwego/kitex) | 每进程一个 server（`spring.kitex`）：由名为 `kitex` 的 `Server` bean 装配；注册中心、TLS、tracer 和中间件都是 Server bean 交给 `NewInstance` 的原生 `server.Option` |
 | `starter-thrift/server` | [Apache Thrift](https://thrift.apache.org/) | 多实例（`spring.thrift.<name>`）：每个条目一个基于 `TSimpleServer` 的 `gs.Server` bean，由与条目同名的 `Server` bean 装配；processor 归 Server bean |
-| `starter-trpc` | [trpc-group/trpc-go](https://github.com/trpc-group/trpc-go) | 每进程一个 server（`spring.trpc`），配置全在原生 `trpc_go.yaml` 里；名为 `trpc` 的 `Server` bean 就是在"服务"，只调不服务的进程交付 `SetupFunc` |
+| `starter-trpc` | [trpc-group/trpc-go](https://github.com/trpc-group/trpc-go) | 每进程一个 server（`spring.trpc`），配置全在原生 `trpc_go.yaml` 里；名为 `trpc` 的 `Server` bean 决定这个进程是否服务；只调不服务的进程什么都不用交付 |
 | `starter-dubbo` | [dubbo-go/v3](https://pkg.go.dev/dubbo.apache.org/dubbo-go/v3) | 单实例（`spring.dubbo.global` + 原生 `dubbogo.yaml`），每个 `spring.dubbo.server.<name>` 条目一个 `gs.Server` bean；同时提供进程级 `*client.Client` |
 | `starter-go-zero/zrpc` | [zeromicro/go-zero](https://github.com/zeromicro/go-zero) | 每进程一个 server（`spring.go-zero-zrpc`）：由名为 `go-zero-zrpc` 的 `Server` bean 装配；原生 `RpcServerConf` 来自 go-zero 配置文件，原生 gRPC option 由 Server bean 交给 `NewInstance` |
 | `starter-goframe/grpc` | [gogf/gf](https://github.com/gogf/gf) | 多实例（`spring.goframe-grpc.<name>`）：每个条目一个 `gs.Server` bean；由与条目同名的 `Server` bean 装配；原生 `grpc.ServerOption` 由 Server bean 交给 `NewInstance` |

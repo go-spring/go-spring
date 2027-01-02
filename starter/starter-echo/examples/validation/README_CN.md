@@ -33,11 +33,12 @@ if !errors.As(err, &verrs) {
 	return err // 不是校验结论
 }
 for _, fe := range verrs {
-	fields = append(fields, fieldError{Field: names[fe.Field()], Rule: fe.Tag()})
+	fields = append(fields, fieldError{Field: fe.Field(), Rule: fe.Tag()})
 }
 ```
 
-`fe.Field()` 是 Go 字段名（`Item`）；`wireNames` 按 struct tag 把它映射回调用方写的键（`item`）。
+`fe.Field()` 给出的就是调用方写的键（`item`）：构造校验器时注册了 tag 名函数，依次读 `json` tag、
+`query` tag，都没有再用 Go 字段名。
 无法绑定的 body 由 `c.Bind` 以 `*echo.HTTPError` 报出，应答为 `{"error":"malformed request"}`，
 与校验失败区分开。
 

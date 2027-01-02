@@ -24,6 +24,7 @@ import (
 	"github.com/fsnotify/fsnotify"
 	"go-spring.org/log"
 	"go-spring.org/stdlib/errutil"
+	"go-spring.org/stdlib/goutil"
 	"go-spring.org/stdlib/randutil"
 )
 
@@ -121,7 +122,10 @@ func (s *FileSource[T]) Run(ctx context.Context) error {
 	// The source's own identity rides on its loop context: the lines below name
 	// the file without repeating it.
 	s.done = make(chan struct{})
-	go s.watchLoop(log.RootFields(log.String("path", s.path)), w, s.done)
+	loopCtx := log.RootFields(log.String("path", s.path))
+	goutil.Go(loopCtx, func(ctx context.Context) {
+		s.watchLoop(ctx, w, s.done)
+	}, goutil.InheritCancel)
 	return nil
 }
 

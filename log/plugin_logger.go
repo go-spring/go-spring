@@ -17,10 +17,12 @@
 package log
 
 import (
+	"context"
 	"sync/atomic"
 	"time"
 
 	"go-spring.org/stdlib/errutil"
+	"go-spring.org/stdlib/goutil"
 )
 
 func init() {
@@ -191,7 +193,7 @@ func (c *AsyncLogger) Start() error {
 
 	// Worker goroutine that processes events from the buffer
 	// and forwards them to appenders.
-	go func() {
+	goutil.Go(RootFields(), func(ctx context.Context) {
 		for e := range c.buf {
 			// Make a best effort to flush all logs before exiting.
 			if e == c.stop {
@@ -203,7 +205,7 @@ func (c *AsyncLogger) Start() error {
 			e.Reset()
 		}
 		close(c.wait)
-	}()
+	}, goutil.InheritCancel)
 	return nil
 }
 

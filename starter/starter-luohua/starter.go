@@ -52,9 +52,9 @@ import (
 )
 
 func init() {
-	// Armed by any spring.luohua.* key (OnProperty is a prefix check) and
-	// gated by the master switch, like every registration below.
-	gs.Module(gs.And(gs.OnProperty("spring.luohua"), enabled), func(ctx context.Context, r gs.BeanProvider, p flatten.Storage) error {
+	// Armed by any spring.luohua.* key (OnProperty is a prefix check), like
+	// every registration below; there is no master switch.
+	gs.Module(gs.OnProperty("spring.luohua"), func(ctx context.Context, r gs.BeanProvider, p flatten.Storage) error {
 		var c Config
 		if err := conf.Bind(p, &c, "${spring.luohua:=}"); err != nil {
 			return err
@@ -72,7 +72,7 @@ func init() {
 	// Armed by any spring.luohua.identity.* key; the secret is required, so a
 	// half-configured identity fails startup loudly instead of silently issuing
 	// nothing.
-	gs.Module(gs.And(gs.OnProperty("spring.luohua.identity"), enabled), func(ctx context.Context, r gs.BeanProvider, p flatten.Storage) error {
+	gs.Module(gs.OnProperty("spring.luohua.identity"), func(ctx context.Context, r gs.BeanProvider, p flatten.Storage) error {
 		var c IdentityConfig
 		if err := conf.Bind(p, &c, "${spring.luohua.identity:=}"); err != nil {
 			return err
@@ -94,7 +94,7 @@ func init() {
 	// Armed by any spring.luohua.i18n.* key. The catalog is a default: if the
 	// application registers its own i18n.MessageSource, OnMissingBean steps
 	// luohua's aside rather than competing.
-	gs.Module(gs.And(gs.OnProperty("spring.luohua.i18n"), enabled), func(ctx context.Context, r gs.BeanProvider, p flatten.Storage) error {
+	gs.Module(gs.OnProperty("spring.luohua.i18n"), func(ctx context.Context, r gs.BeanProvider, p flatten.Storage) error {
 		var c I18nConfig
 		if err := conf.Bind(p, &c, "${spring.luohua.i18n:=}"); err != nil {
 			return err
@@ -115,15 +115,16 @@ func init() {
 	}).Name(luohuaStrategy)
 
 	// lock registers the locker default (step-aside via OnMissingBean).
-	// Armed by spring.luohua.lock=true (OnProperty is a prefix check), gated by
-	// the master switch. The default rides the same OnMissingBean step-aside as
-	// identity/i18n: consumers autowire lock.Locker and get luohua's baseline
-	// only while no backend starter provides its own bean.
-	gs.Module(gs.And(gs.OnProperty("spring.luohua.lock"), enabled), func(ctx context.Context, r gs.BeanProvider, p flatten.Storage) error {
+	// Armed by spring.luohua.lock=true (OnProperty is a prefix check). The
+	// default rides the same OnMissingBean step-aside as identity/i18n:
+	// consumers autowire lock.Locker and get luohua's baseline only while no
+	// backend starter provides its own bean.
+	gs.Module(gs.OnProperty("spring.luohua.lock"), func(ctx context.Context, r gs.BeanProvider, p flatten.Storage) error {
 		r.Provide(lockDefault).
 			Name("luohua.lock").
 			Condition(gs.OnMissingBean[lock.Locker]()).
-			As[lock.Locker]()
+			As[lock.Locker]().
+			Destroy((*lock.ObservedLocker).Close)
 		return nil
 	})
 
@@ -136,28 +137,17 @@ func init() {
 	}).Name("luohua")
 
 	// propagate registers luohua's wire vocabulary into the otel trace propagator.
-	trace.RegisterPropagator(propagatorName, luohuaPropagator{})
+	trace.RegisterPropagator(propagatorName, newLuohuaPropagator)
 
 	// redigo registers the luohua pool-assembly driver for the redis starter.
 	gs.Provide(func(c RedisConfig) StarterRedigo.Driver {
 		return RedisDriver{tag: c.Tag}
 	}, gs.TagArg("${spring.luohua.redis}")).
 		Name(redigoDriverName).
-		Condition(gs.OnProperty("spring.luohua.redis"), enabled)
+		Condition(gs.OnProperty("spring.luohua.redis"))
 }
 
-// enabled is the master switch, and the one place it is read: the baseline is
-// on unless spring.luohua.enabled is present and is not "true". The keyed bean
-// capabilities (identity/i18n/redis) each arm on their own
-// spring.luohua.<cap> prefix, so each of them is gated on it here as well —
-// otherwise spring.luohua.enabled=false would silence only the apply()
-// re-basing while the capability beans still assembled, contradicting the
-// master switch's documented "apply none of the luohua baseline" contract.
-var enabled = gs.OnProperty("spring.luohua.enabled").HavingValue("true").MatchIfMissing()
-
-// apply runs each enabled capability through its public seam. Order matters
-// only where one capability feeds another (propagation before observability,
-// which reads the same context fields).
+// apply runs each enabled capability through its public seam.
 func apply(r gs.BeanProvider, c Config) error {
 	// The load-test marker is luohua's convention when the config re-bases it:
 	// it is contributed as the process's traffic.Propagator bean, which the
@@ -172,10 +162,7 @@ func apply(r gs.BeanProvider, c Config) error {
 	if p != nil {
 		r.Provide(func() traffic.Propagator { return p }).Name("luohua.propagate")
 	}
-	if err := applyPropagate(c.Propagate); err != nil {
-		return err
-	}
-	return applyObservability(c.Observability)
+	return nil
 }
 
 // redigoDriverName is the bean name of luohua's redigo Driver. starter-redigo

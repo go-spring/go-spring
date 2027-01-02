@@ -171,13 +171,12 @@ func TestHotReloadTriggersRefresh(t *testing.T) {
 	}
 }
 
-func TestLoadBadKubeconfigOptionalSkips(t *testing.T) {
+func TestLoadBadKubeconfigFailsEvenOptional(t *testing.T) {
 	c := newK8sCtrl()
 
-	// optional: a client that cannot be built is skipped with no error.
-	m, err := c.Load(context.Background(), true, "configmap/x?kubeconfig=/nonexistent/kubeconfig", nil)
-	assert.Error(t, err).Nil()
-	assert.That(t, m == nil).True()
+	// A client that cannot be built is fatal regardless of optional.
+	_, err := c.Load(context.Background(), true, "configmap/x?kubeconfig=/nonexistent/kubeconfig", nil)
+	assert.Error(t, err).Matches("load kubeconfig")
 
 	// required: the same failure is fatal.
 	_, err = c.Load(context.Background(), false, "configmap/x?kubeconfig=/nonexistent/kubeconfig", nil)
@@ -260,11 +259,8 @@ func TestEnsureWatchDedupAndRearmAfterClose(t *testing.T) {
 }
 
 func TestWatchSyncTimeoutForgetsAndStillLoads(t *testing.T) {
-	old := watchSyncTimeout
-	watchSyncTimeout = 100 * time.Millisecond
-	defer func() { watchSyncTimeout = old }()
-
 	c := newK8sCtrl()
+	c.watchSync = 100 * time.Millisecond
 	client := fake.NewSimpleClientset(configMap("stuck", map[string]string{"a.properties": "a=1\n"}))
 	// Make the informer's initial LIST fail forever, so the cache never syncs.
 	client.PrependReactor("list", "configmaps", func(action k8stesting.Action) (bool, runtime.Object, error) {
@@ -306,16 +302,15 @@ func TestFetchUnsupportedKind(t *testing.T) {
 }
 
 // TestLoadRecordsRefreshReport pins the refresh-report wiring on the paths a
-// live cluster is not needed for: an optional skip is a ready empty document,
-// while a failure (a bad kubeconfig, an unsupported kind) is recorded as failed.
+// live cluster is not needed for: a failure (a bad kubeconfig, an unsupported
+// kind) is recorded as failed regardless of optional.
 func TestLoadRecordsRefreshReport(t *testing.T) {
 	c := newK8sCtrl()
 	defer c.manager.stopAll()
 
 	src := "configmap/x?kubeconfig=/nonexistent/kubeconfig"
-	m, err := c.Load(context.Background(), true, src, nil)
-	assert.Error(t, err).Nil()
-	assert.That(t, m == nil).True()
+	_, err := c.Load(context.Background(), true, src, nil)
+	assert.Error(t, err).Matches("load kubeconfig")
 
 	_, err = c.Load(context.Background(), false, src, nil)
 	assert.Error(t, err).NotNil()

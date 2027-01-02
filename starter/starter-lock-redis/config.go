@@ -23,7 +23,7 @@ import (
 	"go-spring.org/stdlib/errutil"
 )
 
-// Config configures one Redis-backed [go-spring.org/spring/lock.Locker] instance
+// Config configures one Redis-backed [go-spring.org/cloud/lock.Locker] instance
 // bound under spring.lock.<name> (with `backend=redis`). It
 // intentionally does not carry Redis
 // connection details: locking reuses an existing family *gredis.Client bean
@@ -31,10 +31,6 @@ import (
 // share-a-cluster / dedicated-cluster topologies is a config-only change on the
 // redis side.
 type Config struct {
-	// Backend names this instance's implementation; only backend=redis entries
-	// are claimed by this starter.
-	Backend string `value:"${backend}" expr:"$ == 'redis'"`
-
 	// Client is the name of the *gredis.Client bean that backs this locker.
 	// The bean must be provided by a redis starter (starter-redigo) under
 	// spring.redis.<Client>.

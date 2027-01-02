@@ -19,10 +19,12 @@ package StarterGoFrameWS
 // Config is one goframe WebSocket server instance's listen settings, bound
 // from ${spring.goframe-ws.<name>}. Addr must be explicitly configured; the
 // server does not start without it.
-// Name must be unique among the goframe HTTP servers in the process: goframe
-// keeps its *ghttp.Server instances in a named registry, so two instances
-// sharing a name are the same server.
+// Name is the goframe server name. Empty derives "goframe-ws.<entry>" at
+// binding so entries are distinct by default; an explicit name is used as
+// written and must be unique among the process's goframe HTTP servers, since
+// goframe keeps its *ghttp.Server instances in one named registry shared with
+// the http sub-package.
 type Config struct {
 	Addr string `value:"${addr}" expr:"$ != ''"`
-	Name string `value:"${name:=goframe-ws}"`
+	Name string `value:"${name:=}"`
 }

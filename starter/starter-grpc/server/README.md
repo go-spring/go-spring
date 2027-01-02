@@ -37,14 +37,14 @@ spring.grpc.api.addr=:9494
 | Key | Default | Description |
 | --- | --- | --- |
 | `spring.grpc.<name>.addr` | — (required) | listen address; the server does not exist without it |
-| `spring.grpc.<name>.connection-timeout` | `0` | connection timeout (`0` keeps the gRPC default) |
-| `spring.grpc.<name>.max-recv-msg-size` | `0` | maximum inbound message size in bytes (`0` keeps the gRPC default) |
-| `spring.grpc.<name>.max-send-msg-size` | `0` | maximum outbound message size in bytes (`0` keeps the gRPC default) |
+| `spring.grpc.<name>.connection-timeout` | `0` | connection timeout (`0` keeps the gRPC default) A negative value is rejected at bind time. |
+| `spring.grpc.<name>.max-recv-msg-size` | `0` | maximum inbound message size in bytes (`0` keeps the gRPC default) A negative value is rejected at bind time. |
+| `spring.grpc.<name>.max-send-msg-size` | `0` | maximum outbound message size in bytes (`0` keeps the gRPC default) A negative value is rejected at bind time. |
 | `spring.grpc.<name>.max-concurrent-streams` | `0` | maximum concurrent streams per connection (`0` keeps the gRPC default) |
-| `spring.grpc.<name>.keepalive.time` | `0` | keepalive ping interval |
-| `spring.grpc.<name>.keepalive.timeout` | `0` | keepalive ping timeout |
-| `spring.grpc.<name>.keepalive.max-connection-idle` | `0` | idle connection age before close |
-| `spring.grpc.<name>.keepalive.max-connection-age` | `0` | maximum connection age before close |
+| `spring.grpc.<name>.keepalive.time` | `0` | keepalive ping interval A negative value is rejected at bind time. |
+| `spring.grpc.<name>.keepalive.timeout` | `0` | keepalive ping timeout A negative value is rejected at bind time. |
+| `spring.grpc.<name>.keepalive.max-connection-idle` | `0` | idle connection age before close A negative value is rejected at bind time. |
+| `spring.grpc.<name>.keepalive.max-connection-age` | `0` | maximum connection age before close A negative value is rejected at bind time. |
 | `spring.grpc.<name>.tls.enabled` | `false` | serve TLS |
 | `spring.grpc.<name>.tls.cert-file` | | server certificate |
 | `spring.grpc.<name>.tls.key-file` | | server private key |

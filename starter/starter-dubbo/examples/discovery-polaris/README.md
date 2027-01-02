@@ -16,8 +16,8 @@ role; the richer governance features layer on the same registered instances.
 
 This example lives under [`starter-dubbo`](../../README.md) next to the other
 runnable examples. The discovery examples (etcd / nacos / polaris / zookeeper)
-share the same application shape; only the registry in `provider/conf/dubbogo.yaml`
-and `consumer/main.go` and the application name in `conf/app.properties` differ.
+share the same application shape; only the registry configuration and application
+name in `provider/conf/dubbogo.yaml` and `consumer/conf/dubbogo.yaml` differ.
 
 ## Verification
 
@@ -29,10 +29,9 @@ not a hard-coded endpoint.
 
 Polaris has no metadata-report backend, so the service-discovery registry
 protocol cannot register the interface -> application mapping. Both sides
-therefore use the **interface registry mode**: the provider sets
-`registry-type: interface` in `provider/conf/dubbogo.yaml`, and the consumer
-adds `registry.WithRegisterInterface()`. Without both, startup fails with
-`can not registering mapping to remote cause no metadata report instance found`.
+therefore use the **interface registry mode**: the provider and the consumer
+each set `registry-type: interface` in their `conf/dubbogo.yaml`. Without either,
+startup fails with `can not registering mapping to remote cause no metadata report instance found`.
 
 ## Layout
 
@@ -44,12 +43,12 @@ examples/discovery-polaris/
 │   └── proto/
 │       ├── greet.pb.go             # protoc-generated messages (DO NOT EDIT)
 │       └── greet.triple.go         # Triple-generated stubs (DO NOT EDIT)
-├── provider/handler.go      # GreetProvider + Server bean (service registration; registry comes from conf/dubbogo.yaml)
-├── provider/main.go         # gs.Run(); long-lived, registers into Polaris
-├── provider/conf/app.properties  # provider config (listen address + native config file)
+├── provider/handler.go      # GreetProvider
+├── provider/main.go         # Server bean (service registration) + smoke.Run(); long-lived, registers into Polaris
+├── provider/conf/app.properties  # provider config (server entry + native config file pointer)
 ├── provider/conf/dubbogo.yaml    # application name + Polaris registry
 ├── consumer/main.go         # gs-wired consumer: starter's client + one reference bean; asserts, exits
-├── consumer/conf/app.properties  # consumer config (HTTP server off + native config file)
+├── consumer/conf/app.properties  # consumer config (native config file pointer)
 ├── consumer/conf/dubbogo.yaml    # application name + Polaris registry + consumer defaults
 ├── docker-compose.yml       # local Polaris (standalone)
 └── scripts/smoke-test.sh    # smoke test: up polaris+provider, run consumer, tear down

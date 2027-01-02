@@ -41,58 +41,64 @@ require (
 )
 ```
 
-**main.go**:
+**main.go** (trimmed from `examples/basic/main.go`):
 
 ```go
 package main
 
 import (
     "context"
-    "flag"
     "fmt"
-    "os"
-    "syscall"
-    "time"
 
+    "go-spring.org/cloud/smoke"
     "go-spring.org/spring/gs"
-    "go-spring.org/starter-gorm"
+    gormcore "go-spring.org/starter-gorm"
     _ "go-spring.org/starter-gorm-sqlite"
+    "gorm.io/gorm"
 )
+
+type Service struct {
+    DB *gormcore.DB `autowire:"primary"` // instance "primary" from conf
+}
+
+func main() {
+    gs.Provide(&Service{}).As[gs.Rooter]()
+    smoke.Run(runTest)
+}
 
 type greeting struct {
     ID      uint   `gorm:"primaryKey"`
     Message string `gorm:"size:255"`
 }
 
-type Service struct {
-    DB *gormcore.DB `autowire:"primary"` // instance "primary" from conf
-}
-
-var manual = flag.Bool("manual", false, "keep the process up")
-
-func main() {
-    flag.Parse()
-    bean := gs.Provide(&Service{}).As[gs.Rooter]()
-    if !*manual {
-        go func() {
-            time.Sleep(500 * time.Millisecond)
-            runTest(bean.Interface().(*Service))
-        }()
-    }
-    gs.Run()
-}
-
-func runTest(s *Service) {
-    ctx := context.Background()
+func runTest(ctx context.Context, ts *struct {
+    Service *Service `autowire:""`
+}) {
+    s := ts.Service
     var version string
     if err := s.DB.WithContext(ctx).Raw("SELECT sqlite_version()").Scan(&version).Error; err != nil {
-        fmt.Println("VERSION failed:", err)
-        os.Exit(1)
+        smoke.Fail("VERSION failed: %v", err)
     }
-    if err := s.DB.WithContext(ctx).AutoMigrate(&greeting{}); err != nil { /* ... */ }
-    if err := s.DB.WithContext(ctx).Create(&greeting{Message: "hello"}).Error; err != nil { /* ... */ }
-    fmt.Println("SQLite round trip OK:", version)
-    syscall.Kill(syscall.Getpid(), syscall.SIGTERM)
+    if err := s.DB.WithContext(ctx).AutoMigrate(&greeting{}); err != nil {
+        smoke.Fail("MIGRATE failed: %v", err)
+    }
+    g := greeting{Message: "hello"}
+    if err := s.DB.WithContext(ctx).Create(&g).Error; err != nil {
+        smoke.Fail("CREATE failed: %v", err)
+    }
+    var loaded greeting
+    if err := s.DB.WithContext(ctx).First(&loaded, 1).Error; err != nil {
+        smoke.Fail("READ failed: %v", err)
+    }
+    if err := s.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+        return tx.Model(&greeting{}).Where("id = 1").Update("message", "world").Error
+    }); err != nil {
+        smoke.Fail("TX failed: %v", err)
+    }
+    if err := s.DB.WithContext(ctx).First(&loaded, 1).Error; err != nil {
+        smoke.Fail("TX-READ failed: %v", err)
+    }
+    fmt.Println("SQLite round trip OK: sqlite_version=", version, "final=", loaded.Message)
 }
 ```
 
@@ -110,6 +116,7 @@ spring.gorm.primary.foreign-keys=true
 spring.gorm.primary.max-open-conns=1
 
 # A file-backed database shows the more typical multi-connection setup.
+# spring.gorm.file.backend=sqlite
 # spring.gorm.file.file=/tmp/go-spring-example.db
 # spring.gorm.file.max-open-conns=8
 ```
@@ -117,8 +124,8 @@ spring.gorm.primary.max-open-conns=1
 **Verify** (identical in shape to `examples/basic/check.sh`):
 
 ```bash
-go run . > smoke.out 2>&1 &
-# ... wait, then:
+./check.sh          # runs the smoke; prints "SQLite round trip OK: ..." and "SMOKE OK" on success
+# or go run . inside examples/basic/ — smoke.Run chdirs to the example source dir and self-asserts
 grep "SQLite round trip OK:" smoke.out    # must print; exit code alone is not proof
 ```
 
@@ -138,17 +145,16 @@ import starter-gorm-sqlite
         │
 gs.Run()
   ├─ OnProperty("spring.gorm") fires only if ≥1 entry exists
-  ├─ conf.BindByBackend binds the entries whose backend is this dialect, each → Config (value tags; file passes expr "$ != ''")
+  ├─ conf.BindByBackend binds the entries whose backend is this dialect, each → Config (value tags; file/journal-mode pass expr validation)
   ├─ build(): Config → Spec{Dialector: glebarez/sqlite.Open(DSN), Pool,
-  │          Service: "gorm:sqlite"+file}
-  ├─ DefaultDriver.CreateClient (selected by ${driver}): gormcore.Open: gorm.Open → applyPoolSQL (pool knobs)
-  │                 → observe plugin →
-  │                 governance: resilience callbacks
-  │                 replace the six gorm processors → *DB wrapper
-  ├─ if ping: startup probe: gormcore.HealthCheck (delegates to Ping, bounded
-  │                 by ping-timeout) — after assembly
-  ├─ run; readiness folds in the gorm:sqlite:<name> PING indicator
-  └─ SIGTERM → DB.Close(): executor close → closers (none for sqlite) → pool close
+  │          Service: label.ServiceLabel("gorm:sqlite", c.File)}
+  ├─ newClient (injects *outbound.Runtime; picks the Driver by ${driver}): DefaultDriver.CreateClient → gormcore.Open:
+  │    gorm.Open → applyPoolSQL (pool knobs) → observe plugin
+  │    → governance: ApplyCallbacks replaces the six gorm processors → *DB
+  ├─ if ping: startup probe: gormcore.StartupPing (HealthCheck → Ping, bounded by ping-timeout) — after assembly
+  ├─ Provide *DB .Name(<entry>).Destroy((*DB).Close); when health=true
+  │    Provide health.Indicator "gorm:sqlite:<name>"
+  └─ SIGTERM → DB.Close(): exec.Close → closers (none for sqlite) → pool close
 ```
 
 No TLS registration (no transport) and no discovery dialer (the "server" is a file path) —
@@ -158,38 +164,43 @@ No TLS registration (no transport) and no discovery dialer (the "server" is a fi
 
 `db.WithContext(ctx).First(&g, 1)`:
 
-1. the observe plugin's `before_query` runs on the statement's context and DECLARES the
-   operation (name, `db.system=sqlite`, `db.operation`, SQL; `starter-gorm/observe/plugin.go`).
-2. gormcore's `ApplyCallbacks` has *replaced* gorm's `gorm:query` processor with a wrapper
-   that runs the op under the instance's resilience executor (timeout / retry / breaker via
-   the governance center, fault injector when armed). `gorm.ErrRecordNotFound` is treated as
-   success so "no rows" never trips the breaker (`starter-gorm/resilience/callbacks.go:runGuard`).
+1. gormcore's `ApplyCallbacks` has *replaced* gorm's `gorm:query` processor with a
+   resilience callback. The callback calls the observe plugin's
+   `Plugin.Operation(tx, "query")` to build the `chain.Operation` (name,
+   `db.system=sqlite`, `db.operation`, SQL and access tag; the plugin dry-runs the
+   dialect processor on a session sharing the statement to obtain the SQL,
+   `starter-gorm/observe/plugin.go`) and passes it explicitly to `chain.Run`
+   (not carried on ctx).
+2. the executor is built by `runtime.ExecutorFor` and runs the op under the instance's
+   governance policy (timeout / retry / breaker, fault injector when armed).
+   `gorm.ErrRecordNotFound` is treated as success so "no rows" never trips the breaker
+   (`starter-gorm/resilience/callbacks.go:runGuard`).
 3. the original processor executes: pool checkout (SQLite: the single `:memory:` conn, or
    one of N file-backed conns — each conn re-applies the `_pragma` settings from the DSN),
    statement build, rows scan.
-4. the resilience layer EMITS the signals from the declared operation: the call span (SQL
-   included), the call-level `db.client.operation.duration`, the attempt-level
-   `db.client.attempt.duration`, `db.client.active_requests`, and one access log record
-   (level from the wrapper `observability` key).
+4. the outbound observe layer at the outermost position of the executor chain EMITS the
+   signals: the call span (SQL included), the call-level `db.client.operation.duration`,
+   the attempt-level `db.client.attempt.duration`, `db.client.active_requests`, and one
+   access log record (error → Warn; plain success → Info; success with SQL → Debug).
 5. the executor wrapper propagates rejections (`ErrCircuitOpen` etc.) onto `tx.Error`.
 
 ---
 
 ## 3. Per-key behavior reference
 
-Keys under `spring.gorm.<name>.*`. Pool keys (6, `gormcore.PoolSettings`),
-the wrapper
-`observability` key is shared — see
-[gormcore](../starter-gorm/USAGE.md#2-configuration-reference).
+Keys under `spring.gorm.<name>.*`. The shared `gormcore.PoolSettings` keys (8: pool
+tuning, `ping`/`ping-timeout`, `health`, `slow-threshold`) are in the per-key table of
+[gormcore USAGE §3](../starter-gorm/USAGE.md).
 
-### 3.1 SQLite-specific keys (config.go:29-49)
+### 3.1 SQLite-specific keys (`config.go`)
 
 | Key | Type | Default | Behavior / coupling | Misconfiguration consequence |
 |-----|------|---------|---------------------|------------------------------|
+| `driver` | string | `""` | Driver bean selected by name; empty = the default `DefaultDriver`. | Naming a missing bean → construction fails. |
 | `file` | string | — **required** (expr `$ != ''`) | SQLite path or `:memory:`; sole input to DSN(). | Empty → bind-time expr failure, instance (and app) fails to start. |
-| `journal-mode` | string | `wal` | Appended as `_pragma=journal_mode(wal)`. Values: wal/delete/truncate/persist/memory/off (SQLite semantics — [pragma docs](https://sqlite.org/pragma.html#pragma_journal_mode)). Empty string omits the pragma entirely (config.go:56). | `memory`/`off` weaken durability; invalid mode → SQLite falls back with a warning, data still works. |
-| `busy-timeout` | int (ms) | 5000 | `_pragma=busy_timeout(5000)`; concurrent writers wait instead of failing `SQLITE_BUSY`. `0` omits the pragma. | Too low + concurrent writers → `database is locked` errors at query time, not at boot. |
-| `foreign-keys` | bool | true | `_pragma=foreign_keys(1)` when true; **false omits the pragma**, it does not emit `foreign_keys(0)` (config.go:62-64). ⚠ per-connection: applies to every pool conn via DSN. | Expecting FK enforcement with `foreign-keys=false` → constraints silently not enforced (SQLite default is off). |
+| `journal-mode` | string | `wal` | Appended as `_pragma=journal_mode(wal)`. Values: wal/delete/truncate/persist/memory/off (enum validated at bind; SQLite semantics — [pragma docs](https://sqlite.org/pragma.html#pragma_journal_mode)). Empty string omits the pragma entirely (config.go:64). | `memory`/`off` weaken durability; invalid mode → bind-time expr failure. |
+| `busy-timeout` | int (ms) | 5000 | `_pragma=busy_timeout(5000)`; concurrent writers wait instead of failing `SQLITE_BUSY`. `0` omits the pragma; a negative value is rejected at bind time. | Too low + concurrent writers → `database is locked` errors at query time, not at boot. |
+| `foreign-keys` | bool | true | `_pragma=foreign_keys(1)` when true; **false omits the pragma**, it does not emit `foreign_keys(0)` (config.go:70). ⚠ per-connection: applies to every pool conn via DSN. | Expecting FK enforcement with `foreign-keys=false` → constraints silently not enforced (SQLite default is off). |
 | `max-open-conns` (shared pool key) | int | 0 | ⚠ With `file=:memory:` this MUST be `1` — see §4.1. | Missing → intermittent "table not found" / lost writes. |
 
 ### 3.2 Removed keys
@@ -197,13 +208,14 @@ the wrapper
 `service-name`, `scheme`, `discovery` were previously bound via the embedded
 `gormcore.Common` but never read by the sqlite `build` — there is no server to discover.
 They were **removed** (2026-08): the sqlite Config now embeds only `gormcore.PoolSettings`
-(pool + ping + slow-threshold). Setting them now fails with an
-unknown-key error instead of being silently ignored.
+(8 keys: pool + `ping`/`ping-timeout` + `health` + `slow-threshold`). Setting them now
+binds nothing (conf binds only struct fields; the rest is silently ignored), so they neither
+fail nor take effect.
 
 ### 3.3 Keys that do not exist for this dialect
 
-`tls.*` — there is no TLS block on the sqlite Config at all (unlike sqlserver/clickhouse);
-transport encryption is a filesystem-permissions concern.
+`tls.*` — there is no TLS block on the sqlite Config at all (unlike
+mysql/postgresql/sqlserver/clickhouse); transport encryption is a filesystem-permissions concern.
 
 ---
 
@@ -241,10 +253,12 @@ grep "SQLite round trip OK:" smoke.out     # CRUD + transaction round trip
 curl -s :9370/readyz                        # with starter-actuator: gorm:sqlite:<name> folded in
 ```
 
-Per-query observables (always): the plugin DECLARES each
-Create/Query/Update/Delete; the resilience layer EMITS the span (`db.system=sqlite`, SQL
-included), the call-level `db.client.operation.duration`, the attempt-level
-`db.client.attempt.duration`, `db.client.active_requests`, and one access log.
+Per-query observables (always): the plugin builds each Create/Query/Update/Delete
+operation identity; the outbound observe layer at the outermost position of the executor
+chain EMITS the span (`db.system=sqlite`, SQL included), the call-level
+`db.client.operation.duration`, the attempt-level `db.client.attempt.duration`,
+`db.client.active_requests`, and one access log. There is no per-instance switch to turn
+observation off.
 
 ### 4.3 Drill: busy-timeout under writer contention
 
@@ -262,7 +276,7 @@ transaction in one — the other waits ~1 ms then fails `SQLITE_BUSY`. Raise to 
 | `database is locked` under concurrent writers | `busy-timeout` too low / journal-mode not wal | keep defaults (`busy-timeout=5000`, `journal-mode=wal`). |
 | Instance fails to start: expr `$ != ''` | `file` empty/missing | set `file` — it is the only required key. |
 | FK constraint not enforced | `foreign-keys=false` (pragma omitted, SQLite default off) | set `true`. |
-| Second instance sees none of the first's data | file-backed paths differ / relative path depends on cwd | use absolute paths; the examples/basic/ `init()` chdirs to the source dir. |
+| Second instance sees none of the first's data | file-backed paths differ / relative path depends on cwd | use absolute paths; the example runs through `smoke.Run`, which chdirs to the example source dir. |
 | No db.* spans/metrics/access log | starter-otel not imported | import starter-otel; the observe plugin is always installed, so with providers present every operation declares its identity. |
 | Slow-query log entries look odd | `slow-threshold>0` routes GORM's warn-level output through `go-spring.org/log` (TagAppDef) since 2026-08 | output is GORM's one-line text; filter by message if noisy. |
 
@@ -270,7 +284,7 @@ transaction in one — the other waits ~1 ms then fails `SQLITE_BUSY`. Raise to 
 
 | Metric | Value |
 |--------|-------|
-| Dialect-specific keys | 4 (+6 shared pool keys, +1 wrapper `observability`) |
+| Dialect-specific keys | 5 value tags (`driver`, `file`, `journal-mode`, `busy-timeout`, `foreign-keys`; shared `PoolSettings` in gormcore USAGE) |
 | Required | 1 (`file`) |
 | Quickstart external deps | 0 (only gorm dialect starter with none) |
 | Dead bound keys | 0 (discovery keys removed 2026-08) |
@@ -278,5 +292,5 @@ transaction in one — the other waits ~1 ms then fails `SQLITE_BUSY`. Raise to 
 
 Design suspects: `foreign-keys=false` *omits* rather than negates the pragma (asymmetric knob); DSN builder
 cannot express key-only pragmas or `file::memory:?cache=shared` (documented in
-config.go:50-53); the `:memory:`-vs-pool trap is config-invisible — no startup guard
+config.go:58-61); the `:memory:`-vs-pool trap is config-invisible — no startup guard
 refuses `:memory:` with `max-open-conns != 1`.

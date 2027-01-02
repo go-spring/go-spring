@@ -38,7 +38,7 @@ func init() {
 	starter.Component("governance-sentinel",
 		starter.Kind("governance"),
 		starter.ConfigSchema(&starter.Schema{
-			Title:       "spring.governance.ratelimit.sentinel",
+			Title:       "spring.governance.rate-limit",
 			Type:        "object",
 			Description: "Blank-import only: initializes sentinel and contributes the sentinel:flow rate-limit algorithm; declares no configuration keys of its own.",
 		}),

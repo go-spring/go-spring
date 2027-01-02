@@ -33,13 +33,13 @@ package StarterMongoDB
 
 import (
 	"context"
-	"fmt"
 	"reflect"
 
 	"go-spring.org/cloud/governance/capability/label"
 	"go-spring.org/cloud/governance/dataplane/outbound"
 	"go-spring.org/cloud/governance/dataplane/outbound/resilience"
 	"go-spring.org/log"
+	"go-spring.org/stdlib/errutil"
 	"go-spring.org/stdlib/netutil"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
@@ -456,6 +456,9 @@ type Cursor struct {
 	raw *mongo.Cursor
 	c   *Client
 	ns  string
+	// err is the first error seen by Next/TryNext, which cannot return one
+	// directly; Err reports it before falling back to the driver cursor.
+	err error
 }
 
 // Next fetches the next document, running a getMore when the current batch
@@ -466,10 +469,13 @@ type Cursor struct {
 // the timeout, the breaker and the limiter.
 func (cur *Cursor) Next(ctx context.Context) bool {
 	ctx = resilience.NoRetry(ctx)
-	ok, _ := run(ctx, cur.c, ReadOp, "getMore", cur.ns, func(ctx context.Context) (bool, error) {
+	ok, err := run(ctx, cur.c, ReadOp, "getMore", cur.ns, func(ctx context.Context) (bool, error) {
 		ok := cur.raw.Next(ctx)
 		return ok, cur.raw.Err()
 	})
+	if err != nil && cur.err == nil {
+		cur.err = err
+	}
 	return ok
 }
 
@@ -478,10 +484,13 @@ func (cur *Cursor) Next(ctx context.Context) bool {
 // re-run, for the reason [Cursor.Next] gives.
 func (cur *Cursor) TryNext(ctx context.Context) bool {
 	ctx = resilience.NoRetry(ctx)
-	ok, _ := run(ctx, cur.c, ReadOp, "getMore", cur.ns, func(ctx context.Context) (bool, error) {
+	ok, err := run(ctx, cur.c, ReadOp, "getMore", cur.ns, func(ctx context.Context) (bool, error) {
 		ok := cur.raw.TryNext(ctx)
 		return ok, cur.raw.Err()
 	})
+	if err != nil && cur.err == nil {
+		cur.err = err
+	}
 	return ok
 }
 
@@ -493,7 +502,7 @@ func (cur *Cursor) All(ctx context.Context, results any) error {
 	defer func() { _ = cur.Close(ctx) }()
 	rv := reflect.ValueOf(results)
 	if rv.Kind() != reflect.Pointer || rv.Elem().Kind() != reflect.Slice {
-		return fmt.Errorf("results must be a pointer to a slice, got %T", results)
+		return errutil.Explain(nil, "results must be a pointer to a slice, got %T", results)
 	}
 	// The slice starts over from zero, as the driver's own All does: whatever
 	// the caller passed in is replaced, and spare capacity is reused.
@@ -507,7 +516,7 @@ func (cur *Cursor) All(ctx context.Context, results any) error {
 		sv = reflect.Append(sv, ev.Elem())
 	}
 	rv.Elem().Set(sv)
-	return cur.raw.Err()
+	return cur.Err()
 }
 
 // Decode decodes the current document into val.
@@ -516,8 +525,15 @@ func (cur *Cursor) Decode(val any) error { return cur.raw.Decode(val) }
 // Current returns the current document as raw BSON.
 func (cur *Cursor) Current() bson.Raw { return cur.raw.Current }
 
-// Err returns the first error seen, if any.
-func (cur *Cursor) Err() error { return cur.raw.Err() }
+// Err returns the first error seen, if any: a governance refusal (circuit
+// open, rate limited) that stopped Next/TryNext before reaching the driver, or
+// else the driver cursor's own error.
+func (cur *Cursor) Err() error {
+	if cur.err != nil {
+		return cur.err
+	}
+	return cur.raw.Err()
+}
 
 // Close closes the cursor. Idempotent; it sends killCursors when documents
 // remain, ungoverned on purpose (see the type note).

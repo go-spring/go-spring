@@ -51,22 +51,52 @@ import (
 
 const reqCount = "obs_server_requests_total"
 
-var (
+// otelHandles is what the example installs for the kratos middleware: the
+// handles of the OTel globals, shared by the Server bean and the self-test.
+type otelHandles struct {
 	spanExporter *tracetest.InMemoryExporter
 	metricReader *sdkmetric.ManualReader
 	requests     metric.Int64Counter
 	seconds      metric.Float64Histogram
-)
+}
+
+// newOtelHandles installs the OTel globals the kratos middleware reads, which
+// are a tracer provider writing spans to memory and a meter provider with a
+// manual reader, and returns their handles.
+func newOtelHandles() *otelHandles {
+	h := &otelHandles{spanExporter: tracetest.NewInMemoryExporter(), metricReader: sdkmetric.NewManualReader()}
+	otel.SetTracerProvider(sdktrace.NewTracerProvider(sdktrace.WithSyncer(h.spanExporter)))
+	otel.SetTextMapPropagator(propagation.NewCompositeTextMapPropagator(
+		propagation.TraceContext{}, propagation.Baggage{}))
+	mp := sdkmetric.NewMeterProvider(sdkmetric.WithReader(h.metricReader))
+	otel.SetMeterProvider(mp)
+
+	meter := mp.Meter("go-spring.org/starter-kratos/grpc/examples/observability")
+	var err error
+	h.requests, err = meter.Int64Counter(reqCount, metric.WithUnit("{call}"))
+	if err != nil {
+		smoke.Fail("create counter: %v", err)
+	}
+	h.seconds, err = meter.Float64Histogram("obs_server_requests_seconds", metric.WithUnit("s"))
+	if err != nil {
+		smoke.Fail("create histogram: %v", err)
+	}
+	return h
+}
 
 func init() {
+	gs.Provide(newOtelHandles)
 	// Middleware is installed on the native transport server inside the
 	// Server bean; kratos applies it to every method matching "/*".
-	gs.Provide(func() StarterKratosGRPC.Server { return &apiServer{} }).Name("api")
+	gs.Provide(func(o *otelHandles) StarterKratosGRPC.Server { return &apiServer{o: o} }).Name("api")
 }
 
 // apiServer registers this example's services and middleware on a server built
 // by NewInstance.
-type apiServer struct{}
+type apiServer struct {
+	// o carries the handles of the OTel globals the middleware records into.
+	o *otelHandles
+}
 
 func (d *apiServer) Build(ctx context.Context, name string, config StarterKratosGRPC.Config, _ *inbound.Runtime) (*StarterKratosGRPC.Instance, error) {
 	s, err := StarterKratosGRPC.NewInstance(config)
@@ -75,7 +105,7 @@ func (d *apiServer) Build(ctx context.Context, name string, config StarterKratos
 	}
 	s.GRPC.Use("/*",
 		tracing.Server(),
-		metrics.Server(metrics.WithRequests(requests), metrics.WithSeconds(seconds)),
+		metrics.Server(metrics.WithRequests(d.o.requests), metrics.WithSeconds(d.o.seconds)),
 	)
 	helloworld.Register(s.GRPC, echoImpl{})
 	return s, nil
@@ -88,38 +118,14 @@ func (echoImpl) Greet(context.Context, *wrapperspb.StringValue) (*wrapperspb.Str
 }
 
 func main() {
-	setup()
 	smoke.Run(runTest)
-}
-
-// setup installs the OTel globals the kratos middleware reads: a tracer
-// provider writing spans to memory and a meter provider with a manual reader.
-func setup() {
-	spanExporter = tracetest.NewInMemoryExporter()
-	otel.SetTracerProvider(sdktrace.NewTracerProvider(sdktrace.WithSyncer(spanExporter)))
-	otel.SetTextMapPropagator(propagation.NewCompositeTextMapPropagator(
-		propagation.TraceContext{}, propagation.Baggage{}))
-
-	metricReader = sdkmetric.NewManualReader()
-	mp := sdkmetric.NewMeterProvider(sdkmetric.WithReader(metricReader))
-	otel.SetMeterProvider(mp)
-
-	meter := mp.Meter("go-spring.org/starter-kratos/grpc/examples/observability")
-	var err error
-	requests, err = meter.Int64Counter(reqCount, metric.WithUnit("{call}"))
-	if err != nil {
-		smoke.Fail("create counter: %v", err)
-	}
-	seconds, err = meter.Float64Histogram("obs_server_requests_seconds", metric.WithUnit("s"))
-	if err != nil {
-		smoke.Fail("create histogram: %v", err)
-	}
 }
 
 // The parameter is what the self-test is given: the address the
 // spring.kratos-grpc.api entry listens on.
 func runTest(ctx context.Context, ts *struct {
-	Addr string `value:"${spring.kratos-grpc.api.addr}"`
+	Addr string       `value:"${spring.kratos-grpc.api.addr}"`
+	Otel *otelHandles `autowire:""`
 }) {
 	const traceHex = "4bf92f3577b34da6a3ce929d0e0e4736"
 	const spanHex = "00f067aa0ba902b7"
@@ -152,15 +158,15 @@ func runTest(ctx context.Context, ts *struct {
 	var found tracetest.SpanStub
 	smoke.Until(func() bool {
 		var ok bool
-		found, ok = telemetry.FindSpan(spanExporter.GetSpans(), helloworld.Method, wantTrace, trace.SpanKindUnspecified)
+		found, ok = telemetry.FindSpan(ts.Otel.spanExporter.GetSpans(), helloworld.Method, wantTrace, trace.SpanKindUnspecified)
 		return ok
-	}, 5*time.Second, fmt.Sprintf("a server span named %s under trace %s; spans so far: %v", helloworld.Method, traceHex, telemetry.SpanNames(spanExporter.GetSpans())))
+	}, 5*time.Second, fmt.Sprintf("a server span named %s under trace %s; spans so far: %v", helloworld.Method, traceHex, telemetry.SpanNames(ts.Otel.spanExporter.GetSpans())))
 	fmt.Printf("trace: server span %s under caller trace %s\n", found.SpanContext.SpanID(), wantTrace)
 
 	// The metrics middleware recorded the call into the counter the example
 	// registered on the manual reader.
 	var rm metricdata.ResourceMetrics
-	if err := metricReader.Collect(ctx, &rm); err != nil {
+	if err := ts.Otel.metricReader.Collect(ctx, &rm); err != nil {
 		smoke.Fail("collect metrics: %v", err)
 	}
 	n := telemetry.SumCounter(rm, reqCount)

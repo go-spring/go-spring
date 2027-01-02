@@ -25,11 +25,11 @@ func TestDefaultDriver(t *testing.T) {
 
 	m := bind(map[string]string{
 		"spring.s3.default-driver":          "corp",
-		"spring.s3.main.endpoint":           "http://localhost:9000",
+		"spring.s3.main.endpoint":           "localhost:9000",
 		"spring.s3.main.access-key-id":      "ak",
 		"spring.s3.main.secret-access-key":  "sk",
 		"spring.s3.other.driver":            "own",
-		"spring.s3.other.endpoint":          "http://localhost:9000",
+		"spring.s3.other.endpoint":          "localhost:9000",
 		"spring.s3.other.access-key-id":     "ak",
 		"spring.s3.other.secret-access-key": "sk",
 	})

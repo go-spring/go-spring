@@ -102,3 +102,31 @@ func TestServerOptionsTLSMisconfigured(t *testing.T) {
 	_, err := Config{Addr: "127.0.0.1:0", TLS: security.TLSConfig{Enabled: true}}.ServerOptions()
 	assert.Error(t, err).Matches("grpc: build TLS")
 }
+
+// TestConfigRejectsNegativeKnobs: a negative size, timeout or keepalive value
+// used to be dropped by the >0 guards without a word. Binding refuses it now,
+// naming the field; zero still means "keep gRPC's default".
+func TestConfigRejectsNegativeKnobs(t *testing.T) {
+	cases := []struct {
+		key, field string
+		bad        any
+	}{
+		{"connection-timeout", "ConnectionTimeout", "-1s"},
+		{"max-recv-msg-size", "MaxRecvMsgSize", -1},
+		{"max-send-msg-size", "MaxSendMsgSize", -1},
+		{"keepalive.time", "Keepalive.Time", "-1s"},
+		{"keepalive.timeout", "Keepalive.Timeout", "-1s"},
+		{"keepalive.max-connection-idle", "Keepalive.MaxConnectionIdle", "-1s"},
+		{"keepalive.max-connection-age", "Keepalive.MaxConnectionAge", "-1s"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.key, func(t *testing.T) {
+			var c Config
+			p := flatten.MapProperties(map[string]any{"addr": "127.0.0.1:8000", tc.key: tc.bad})
+			assert.Error(t, conf.Bind(p, &c)).Matches("Config." + tc.field)
+		})
+	}
+	var c Config
+	p := flatten.MapProperties(map[string]any{"addr": "127.0.0.1:8000", "connection-timeout": "0", "max-recv-msg-size": 0})
+	assert.That(t, conf.Bind(p, &c)).Nil()
+}

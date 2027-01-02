@@ -119,9 +119,7 @@ func walkConfigTree(root string, watch func(dir string)) (map[string]string, err
 			return nil
 		}
 		if d.IsDir() {
-			if watch != nil {
-				watch(full)
-			}
+			watch(full)
 			return nil
 		}
 		// Leaf file (a real file or a symlink to one, e.g. a K8s key symlink).

@@ -127,6 +127,13 @@ spring.s3.assets.pool.max-idle=10     # 每主机 keep-alive 深度；0 不驻�
 * **不接服务发现。** 一个 S3 实例是一个端点，而不是可发现的服务：与数据库／
   消息队列客户端不同，这里没有 `service-name`／discovery 四件套，`lb://` 也不适用。
 * **停机排空连接池。** minio-go 的 client 没有 `Close`，因此实例停机由 starter
-  自己负责：注销池指标、关闭空闲连接、释放 resilience 执行器。
+  自己负责：关闭空闲连接、释放 resilience 执行器；池指标由 connpool observer 的 PreStop
+  在停机开始时统一注销。
 * **`bucket-lookup` 的两种写法。** minio-go v7.0.74 里 `virtual-host` 是 `dns` 的
   别名；两种写法都可用，且在 7.x 上保持有效。
+* **关掉 minio-go 的内部重试（进程级）。** minio-go 没有 per-client 重试开关：
+  `minio.MaxRetry` 是包级变量（默认 10），每次请求读取，且 minio 的重试循环包在客户端的
+  transport 外面——不关的话治理拒绝（限流、熔断、调用超时）会被 minio 再重试最多 10 次，
+  每次重新进入 resilience 层。重试策略归治理配置所有，所以 starter 在 `init()` 里设
+  `minio.MaxRetry = 1`。这是进程级设置，同进程里的其他 minio 客户端也受影响；需要别的值
+  可在晚于本包执行的自有 `init` 或 `main` 里覆盖。

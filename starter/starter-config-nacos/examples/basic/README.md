@@ -63,6 +63,6 @@ go run .
 ```
 
 `check.sh` starts Nacos via docker compose, runs the example and verifies config
-refresh, then runs `../conformance/check.sh` for last-good, delete fallback,
-restart reconnect, CLI/env precedence, and required-missing startup failure.
-Exit code 0 means pass.
+refresh, then runs the shared `contrib/conformance/config/check.sh nacos` for
+last-good, delete fallback, restart reconnect, CLI/env precedence, and
+required-missing startup failure. Exit code 0 means pass.

@@ -16,7 +16,7 @@
 
 // Command example is the consolidated observability smoke: it imports
 // starter-otel (Prometheus metrics exporter) alongside starter-actuator and
-// proves the two Task-4 outcomes end to end, with no per-component wiring:
+// proves the two observability outcomes end to end, with no per-component wiring:
 //
 //  1. /metrics is served on the actuator's single management port (:9370),
 //     not a separate metrics port - starter-otel contributes its Prometheus
@@ -58,7 +58,7 @@ func main() {
 	smoke.Run(runTest)
 }
 
-// runTest exercises the two consolidated outcomes and exits non-zero on any
+// runTest exercises both observability outcomes and exits non-zero on any
 // failure, then triggers a graceful shutdown.
 //
 // The parameter is what the self-test is given: the actuator's address, where

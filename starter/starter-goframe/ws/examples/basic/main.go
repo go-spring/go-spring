@@ -72,13 +72,17 @@ func register(s *ghttp.Server) {
 func main() {
 	smoke.Run(runTest)
 
-	smoke.AssertPortClosed("127.0.0.1:18002")
+	smoke.AssertPortClosed(addr)
 	fmt.Println("listener is closed after shutdown")
 }
 
-// appURL is where the self-test reaches the /echo route; the spring.goframe-ws.api
-// entry itself binds :18002, so the client dials the loopback address.
-const appURL = "ws://127.0.0.1:18002/echo"
+// addr is the spring.goframe-ws.api entry's address. It stays a constant
+// because it is also used after smoke.Run returns, where the test parameter is
+// no longer available.
+const (
+	addr   = "127.0.0.1:18002"
+	appURL = "ws://" + addr + "/echo"
+)
 
 // runTest echoes frames through the example's route; fail exits non-zero.
 func runTest(ctx context.Context) {

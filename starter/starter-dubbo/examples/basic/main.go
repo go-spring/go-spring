@@ -25,7 +25,6 @@ package main
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -39,6 +38,7 @@ import (
 	"go-spring.org/spring/gs"
 	StarterDubbo "go-spring.org/starter-dubbo"
 	greet "go-spring.org/starter-dubbo/examples/basic/idl/proto"
+	"go-spring.org/stdlib/errutil"
 )
 
 func init() {
@@ -98,7 +98,7 @@ func (p *GreetProvider) Greet(ctx context.Context, req *greet.GreetRequest) (*gr
 	case "refuse":
 		// A plain error is what the framework turns into a business error
 		// (triple code 17) for the caller.
-		return nil, errors.New("greeting refused by " + p.instance)
+		return nil, errutil.Explain(nil, "greeting refused by %s", p.instance)
 	}
 	greeting := p.word + " from " + p.instance + ", " + req.Name + "!"
 	// triple metadata: the client puts x-from on the outgoing context, the

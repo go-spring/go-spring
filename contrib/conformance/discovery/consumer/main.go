@@ -21,6 +21,7 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"syscall"
@@ -30,6 +31,7 @@ import (
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	_ "go-spring.org/starter-discovery-nacos"
+	"go-spring.org/stdlib/goutil"
 )
 
 const serviceName = "orders"
@@ -45,10 +47,10 @@ func main() {
 	// conf/app.properties they generated, so — unlike the examples — it keeps
 	// the working directory gs.Run() loads from.
 	r := gs.Provide(newResolver).As[gs.Rooter]()
-	go func() {
+	goutil.Go(log.RootFields(), func(ctx context.Context) {
 		time.Sleep(500 * time.Millisecond)
 		runTest(r.Interface().(*resolver))
-	}()
+	}, goutil.InheritCancel)
 	gs.Run()
 }
 

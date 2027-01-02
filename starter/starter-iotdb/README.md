@@ -132,14 +132,18 @@ retain the result set beyond the callback.
 - **Multi-instance clients** — every `spring.iotdb.<name>` entry is its own bean
   with independent address, credentials, database and pool settings.
 - **Native session pools** — one `TableSessionPool` or `SessionPool` per
-  instance, with size, connection timeout, wait timeout and RPC compression.
+  instance, with size, standalone dial connection timeout (the cluster path
+  does not receive that budget), wait timeout and RPC compression.
 - **Driver seam** — the bundled `DefaultDriver` builds the pool selected by
   `model`; an application can contribute its own `Driver` bean and select it per
   entry with `driver`, or once for every entry with
   `spring.iotdb.default-driver`.
-- **Fail-fast startup probe + health indicator** — an opt-in `HealthCheck` at
-  boot (`ping=true`; off by default) and an `iotdb:<name>` indicator for
-  `starter-actuator` (`health=false` to skip it).
+- **Startup probe + health indicator** — an opt-in `HealthCheck` at boot
+  (`ping=true`; off by default) and an `iotdb:<name>` indicator for
+  `starter-actuator` (`health=false` to skip it). The starter bounds the probe
+  on its own wall clock by `ping-timeout` and returns a timeout when it expires,
+  regardless of whether the driver honours the context; the native call
+  underneath keeps running (see `USAGE.md` §3.3).
 - **Governed operations** — `Insert`, `Exec`, `Query` and its `Rows.Next` page
   fetches run through the resilience executor: rate limiting, circuit breaking,
   fault injection and retries are configured by the shared governance rules.
@@ -149,9 +153,12 @@ retain the result set beyond the callback.
 - **TLS** — the shared `tls` block enables client TLS and optional mutual TLS.
 - **Cluster endpoints** — `node-urls` passes a list of RPC endpoints to the
   client's cluster/double-live mode.
-- **Discovery seed** — `service-name` + `discovery` resolve the live RPC
-  endpoints once at construction and seed the native session pool; mesh mode
-  ignores the service name and dials the fixed address.
+- **Discovery seed** — `service-name` + `discovery` resolve the endpoint
+  snapshot once at construction and seed the native session pool in Endpoint
+  eligibility order (non-disabled, healthy and non-drained first, then the
+  other healthy endpoints; with no healthy endpoint, non-drained endpoints
+  first and then the remaining non-disabled ones); mesh mode ignores the
+  service name and dials the fixed address.
 
 ## Observability
 
@@ -183,12 +190,16 @@ metrics or breaker statistics.
   session and returns it when the attempt finishes. A retry acquires a fresh
   session.
 * **Context limits.** The client library's insert and non-query methods take no
-  context; the starter checks the context before starting one. Queries and the
-  tree-model Ping receive the deadline-derived timeout. Waiting for a free
-  session is bounded by the pool's wait timeout, and the standalone connect by
-  its connection timeout; the cluster `node-urls` path uses the library's own
-  connect behaviour. The context does not cancel a native call already in
-  flight.
+  context; the starter checks the context before starting one. `Query` turns
+  the context deadline into a millisecond timeout in the query request — it
+  bounds only server-side work, and the client read has no deadline. The tree
+  `Ping` accepts a context, but upstream thrift does not consume it and the
+  client sets no socket timeout, so the deadline has no effect. Waiting for a
+  free session is bounded by the pool's wait timeout; `pool.connection-timeout`
+  covers only dial and TLS handshake and does not bound `OpenSession`, and the
+  cluster `node-urls` (and discovery-seeded) path has a connection timeout of
+  0. Neither the context nor the governance `timeout` cancels a native call
+  already in flight.
 * **`USE` is refused.** `Exec` and `Query` reject a session-scoped `USE` at any
   statement boundary, including after SQL comments or a semicolon; words inside
   comments and quoted text are not statements. A session is borrowed for one
@@ -205,10 +216,13 @@ metrics or breaker statistics.
   `rows.GetColumnNames()` and the returned name, or a positional getter, for the
   tree model.
 * **Discovery is a construction-time seed, no pool metrics.** With
-  `service-name` set, the driver resolves the live endpoint snapshot once at
-  construction and hands the RPC endpoints to the native pool as its node list;
-  the client library owns endpoint selection from there, so republishing
-  addresses does not re-seed a running pool. Without `service-name` the
+  `service-name` set, the driver resolves the endpoint snapshot once at
+  construction and hands the RPC endpoints to the native pool in Endpoint
+  eligibility order (non-disabled, healthy and Weight != 0 first, then the
+  other healthy endpoints; with no healthy endpoint, non-disabled and
+  Weight != 0 first and then the remaining non-disabled ones); the client
+  library owns endpoint selection from there, so republishing addresses does
+  not re-seed a running pool. Without `service-name` the
   configured `host`/`port` or `node-urls` is used. The native pools expose no
   statistics, so the starter registers no `connpool` metrics.
 * **Supported operations.** Tablet inserts and result reading are shaped by the

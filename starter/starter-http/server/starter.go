@@ -130,7 +130,7 @@ func newServer(ctx context.Context, name string, config Config, server Server,
 	runtime *inbound.Runtime) (gs.Server, error) {
 	instance, err := server.Build(ctx, name, config, runtime)
 	if err != nil {
-		log.Error(ctx, log.TagAppDef, err, "http create server failed")
+		log.Error(ctx, serverTag, err, "http create server failed")
 		return nil, errutil.Explain(err, "http: create server")
 	}
 	if instance == nil {

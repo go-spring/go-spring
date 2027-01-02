@@ -32,9 +32,11 @@ import (
 	"time"
 
 	"go-spring.org/cloud/smoke"
+	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	StarterXXLJob "go-spring.org/starter-xxljob"
 	"go-spring.org/stdlib/errutil"
+	"go-spring.org/stdlib/goutil"
 )
 
 const adminAddr = "127.0.0.1:18081"
@@ -82,7 +84,7 @@ func (s *Service) Init() error {
 func main() {
 	// Mock admin: /api/registry (accept register/heartbeat), /api/registry/remove,
 	// and /api/trigger which calls back into the executor's /run.
-	go mockAdmin()
+	goutil.Go(log.RootFields(), func(ctx context.Context) { mockAdmin() }, goutil.InheritCancel)
 
 	gs.Provide(&Service{}).As[gs.Rooter]().Init((*Service).Init)
 

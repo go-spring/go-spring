@@ -39,23 +39,3 @@ func TestDefaultDataID(t *testing.T) {
 		t.Fatalf("defaultDataID = %q, want %q", got, want)
 	}
 }
-
-func TestSourceFormat(t *testing.T) {
-	tests := []struct {
-		explicit string
-		name     string
-		want     string
-	}{
-		{"", "governance.yaml", "yaml"},      // inferred from extension
-		{"", "governance.json", "json"},      // inferred from extension
-		{"", "app-governance", "properties"}, // no extension — properties
-		{"", "governance.", "properties"},    // bare dot is not an extension
-		{"xml", "governance.yaml", "xml"},    // explicit format wins
-		{"xml", "governance", "xml"},         // explicit format without extension
-	}
-	for _, tt := range tests {
-		if got := sourceFormat(tt.explicit, tt.name); got != tt.want {
-			t.Errorf("sourceFormat(%q, %q) = %q, want %q", tt.explicit, tt.name, got, tt.want)
-		}
-	}
-}

@@ -27,6 +27,7 @@ import (
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	"go-spring.org/stdlib/errutil"
+	"go-spring.org/stdlib/goutil"
 	"go-spring.org/stdlib/randutil"
 )
 
@@ -63,6 +64,7 @@ func newWatchCore() watchCore {
 func (c *watchCore) Close() {
 	c.mu.Lock()
 	watchers := c.watchers
+	c.sources = map[string]map[string]struct{}{}
 	c.watchers = map[string]*fsnotify.Watcher{}
 	c.mu.Unlock()
 
@@ -113,13 +115,15 @@ func (c *watchCore) ensureWatch(ctx context.Context, dir, source string) {
 	// The loop needs to tell "Close closed me" (expected, stay quiet) from "the
 	// watcher died on its own" (report): after Close the directory is gone from
 	// the map, so its entry no longer being this watcher means Close did it.
-	go watchLoop(ctx, w, func() bool {
-		c.mu.Lock()
-		defer c.mu.Unlock()
-		return c.watchers[dir] == w
-	}, c.tracker, func(eventPath string) []string {
-		return c.eventSources(dir, eventPath)
-	})
+	goutil.Go(ctx, func(ctx context.Context) {
+		watchLoop(ctx, w, func() bool {
+			c.mu.Lock()
+			defer c.mu.Unlock()
+			return c.watchers[dir] == w
+		}, c.tracker, func(eventPath string) []string {
+			return c.eventSources(dir, eventPath)
+		})
+	}, goutil.InheritCancel)
 }
 
 // eventSources names the sources a change event in dir belongs to: the source

@@ -59,6 +59,6 @@ go run .
 ./check.sh
 ```
 
-`check.sh` 通过 docker compose 启动 Nacos，运行示例并验证配置刷新，随后执行
-`../conformance/check.sh`，覆盖 last-good、删除回落、重启重连、CLI/env 优先级和必需缺失
-启动失败。退出码 0 表示通过。
+`check.sh` 通过 docker compose 启动 Nacos，运行示例并验证配置刷新，随后执行共享的
+`contrib/conformance/config/check.sh nacos`，覆盖 last-good、删除回落、重启重连、CLI/env
+优先级和必需缺失启动失败。退出码 0 表示通过。

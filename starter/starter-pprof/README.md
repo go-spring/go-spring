@@ -80,6 +80,9 @@ address binds to all interfaces for operational convenience; when that is used
 without any authentication configured, the starter logs a warning at startup —
 set a token or username/password, or restrict the bind to loopback.
 
+The starter offers no `tls` block (the listen-side exception to the shared `tls`
+block rule, decided 2027-01-01); it serves plain HTTP only.
+
 ## Available Endpoints
 
 The starter registers the standard pprof handlers:

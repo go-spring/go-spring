@@ -122,7 +122,7 @@ return handler(ctx)
 
 ## 与 resilience 的关系
 
-`admission` 是 server 侧，`resilience` 是 client 侧。今天共享整条限流契约：`Policy`、`Limiter`（本地与共享两种实现）和计数算法都在 `cloud/governance/capability/ratelimit`，两个方向各自把自己的策略映射进去。熔断器是出站专属的器官（`cloud/governance/capability/circuitbreaker`），入站没有消费者。`driver=sentinel` 只影响出站，入站统一走 admission 的默认引擎。
+`admission` 是 server 侧，`resilience` 是 client 侧。今天共享整条限流契约：`Policy`、`Limiter`（本地与共享两种实现）和计数算法都在 `cloud/governance/capability/ratelimit`，两个方向各自把自己的策略映射进去。熔断器是出站专属的器官（`cloud/governance/capability/circuitbreaker`），入站没有消费者。`starter-governance-sentinel` 贡献的是限流算法 `ratelimit.Provider`，不分方向。
 
 ## 接线
 

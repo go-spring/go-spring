@@ -27,8 +27,9 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.." || exit 1
 # bash 3.2 (the macOS default) has no mapfile, and under `set -u` an empty array
 # must not be expanded as "${arr[@]}" — hence the `+` guards. Every smoke script
 # under cloud/starter/contrib is discovered, including contrib/conformance/*;
-# starter-config-nacos/conformance is not standalone (it expects its parent
-# basic example's backend to be running) and is excluded.
+# contrib/conformance/config/check.sh is the shared config conformance driver:
+# it takes a backend argument and expects that backend running (each config
+# starter's examples/basic/check.sh calls it), so it is excluded.
 dirs=()
 while IFS= read -r d; do
   case "$d" in
@@ -36,7 +37,7 @@ while IFS= read -r d; do
     */scripts/smoke-test.sh) dirs+=("${d%/scripts/smoke-test.sh}") ;;
   esac
 done < <(find cloud starter contrib -type f \( -name check.sh -o -name smoke-test.sh \) \
-  ! -path 'starter/starter-config-nacos/conformance/*' | sort)
+  ! -path 'contrib/conformance/config/*' | sort)
 
 if [ "${1:-}" = "--list" ]; then
   for d in ${dirs[@]+"${dirs[@]}"}; do

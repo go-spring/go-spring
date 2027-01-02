@@ -22,6 +22,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/nacos-group/nacos-sdk-go/v2/clients/config_client"
 	"github.com/nacos-group/nacos-sdk-go/v2/clients/naming_client"
 	"github.com/nacos-group/nacos-sdk-go/v2/model"
 	"github.com/nacos-group/nacos-sdk-go/v2/vo"
@@ -30,8 +31,8 @@ import (
 )
 
 // TestClientParamMapsSettings pins the translation into the SDK's parameter
-// block: host:port split, namespace/credentials/timeout copied, cache load
-// disabled, and TLS mapped only when enabled.
+// block: host:port split, namespace/credentials/timeout copied, cache load and
+// snapshot fallback disabled, and TLS mapped only when enabled.
 func TestClientParamMapsSettings(t *testing.T) {
 	p, err := ClientParam(Settings{
 		Servers:   []string{"10.0.0.1:8848"},
@@ -49,6 +50,7 @@ func TestClientParamMapsSettings(t *testing.T) {
 	assert.String(t, p.ClientConfig.Password).Equal("p")
 	assert.Number(t, int64(p.ClientConfig.TimeoutMs)).Equal(3000)
 	assert.That(t, p.ClientConfig.NotLoadCacheAtStart).True()
+	assert.That(t, p.ClientConfig.DisableUseSnapShot).True()
 	assert.That(t, p.ClientConfig.TLSCfg.Enable).False()
 
 	p, err = ClientParam(Settings{
@@ -168,5 +170,45 @@ func TestProbeWrapsFailure(t *testing.T) {
 func TestUnsubscribePropagatesError(t *testing.T) {
 	cause := errors.New("gone")
 	err := (&NamingClient{raw: &fakeNaming{unsubErr: cause}}).Unsubscribe(context.Background(), &vo.SubscribeParam{})
+	assert.That(t, errors.Is(err, cause)).True()
+}
+
+// fakeConfig is the narrow stand-in for the SDK config client, shaped like
+// fakeNaming: only PublishConfig is reached.
+type fakeConfig struct {
+	config_client.IConfigClient
+
+	ok    bool
+	err   error
+	param vo.ConfigParam
+}
+
+func (f *fakeConfig) PublishConfig(p vo.ConfigParam) (bool, error) {
+	f.param = p
+	return f.ok, f.err
+}
+
+// TestPublishPassesPlainStrings pins that the three plain strings reach the
+// SDK as the data id, group and content of one publish.
+func TestPublishPassesPlainStrings(t *testing.T) {
+	f := &fakeConfig{ok: true}
+	err := (&ConfigClient{raw: f}).Publish(context.Background(), "d", "g", "c")
+	assert.That(t, err).Nil()
+	assert.String(t, f.param.DataId).Equal("d")
+	assert.String(t, f.param.Group).Equal("g")
+	assert.String(t, f.param.Content).Equal("c")
+}
+
+// TestPublishFailsOnFalse pins the one result this layer turns into an error:
+// the SDK's "not applied" answer, which a caller would otherwise miss.
+func TestPublishFailsOnFalse(t *testing.T) {
+	err := (&ConfigClient{raw: &fakeConfig{}}).Publish(context.Background(), "d", "g", "c")
+	assert.Error(t, err).Matches("publish d returned false")
+}
+
+// TestPublishKeepsSDKError pins that the SDK's own error comes back as is.
+func TestPublishKeepsSDKError(t *testing.T) {
+	cause := errors.New("refused")
+	err := (&ConfigClient{raw: &fakeConfig{err: cause}}).Publish(context.Background(), "d", "g", "c")
 	assert.That(t, errors.Is(err, cause)).True()
 }

@@ -28,9 +28,11 @@ import (
 
 	"go-spring.org/cloud/discovery"
 	"go-spring.org/cloud/smoke"
+	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	gormcore "go-spring.org/starter-gorm"
 	_ "go-spring.org/starter-gorm-clickhouse"
+	"go-spring.org/stdlib/goutil"
 )
 
 type Service struct {
@@ -38,16 +40,17 @@ type Service struct {
 }
 
 func main() {
-	gs.Provide(&Service{}).As[gs.Rooter]()
+	gs.Provide(&Service{})
 
 	smoke.Run(runTest)
 }
 
 func runTest(ctx context.Context, ts *struct {
-	Service *Service `autowire:""`
+	Service *Service             `autowire:""`
+	Disco   *switchableDiscovery `autowire:"default"`
 }) {
 	discoveryRoundTrip(ts.Service.DB)
-	discoverySwitch(ts.Service.DB)
+	discoverySwitch(ts.Disco, ts.Service.DB)
 }
 
 // discoveryRoundTrip proves the discovery backend resolved clickhouse-cluster.
@@ -69,7 +72,7 @@ func discoveryRoundTrip(db *gormcore.DB) {
 // that forwards to the real ClickHouse and counts connections, so the assertion
 // is about WHERE the statement went — a failed switch would keep hitting the
 // real pool and the proxy count would stay zero.
-func discoverySwitch(db *gormcore.DB) {
+func discoverySwitch(disco *switchableDiscovery, db *gormcore.DB) {
 	const realEndpoint = "127.0.0.1:9000"
 
 	proxyAddr, proxied, stop := startProxy(realEndpoint)
@@ -83,7 +86,7 @@ func discoverySwitch(db *gormcore.DB) {
 		smoke.Fail("proxy hit before the switch: %d", n)
 	}
 
-	discoveryBackend.set(discovery.Endpoint{Addr: proxyAddr, Healthy: true, Weight: 1})
+	disco.set(discovery.Endpoint{Addr: proxyAddr, Healthy: true, Weight: 1})
 	if err := db.Raw("SELECT 42").Scan(&one).Error; err != nil {
 		smoke.Fail("discovery switch to proxy endpoint: %v", err)
 	}
@@ -103,7 +106,7 @@ func discoverySwitch(db *gormcore.DB) {
 		smoke.Fail("query on switched endpoint returned %d", one)
 	}
 
-	discoveryBackend.set(discovery.Endpoint{Addr: realEndpoint, Healthy: true, Weight: 1})
+	disco.set(discovery.Endpoint{Addr: realEndpoint, Healthy: true, Weight: 1})
 	before := proxied.Load()
 	if err := db.Raw("SELECT 1").Scan(&one).Error; err != nil {
 		smoke.Fail("discovery switch back: %v", err)
@@ -117,13 +120,14 @@ func discoverySwitch(db *gormcore.DB) {
 
 // startProxy runs a TCP forwarder to target and counts accepted connections.
 func startProxy(target string) (addr string, conns *atomic.Int64, stop func()) {
+	ctx := log.RootFields()
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		smoke.Fail("start proxy: %v", err)
 	}
 	conns = &atomic.Int64{}
 	done := make(chan struct{})
-	go func() {
+	goutil.Go(ctx, func(ctx context.Context) {
 		for {
 			src, err := ln.Accept()
 			if err != nil {
@@ -131,18 +135,18 @@ func startProxy(target string) (addr string, conns *atomic.Int64, stop func()) {
 				return
 			}
 			conns.Add(1)
-			go func() {
+			goutil.Go(ctx, func(ctx context.Context) {
 				defer src.Close()
 				dst, err := net.Dial("tcp", target)
 				if err != nil {
 					return
 				}
 				defer dst.Close()
-				go io.Copy(dst, src)
+				goutil.Go(ctx, func(ctx context.Context) { _, _ = io.Copy(dst, src) }, goutil.InheritCancel)
 				_, _ = io.Copy(src, dst)
-			}()
+			}, goutil.InheritCancel)
 		}
-	}()
+	}, goutil.InheritCancel)
 	return ln.Addr().String(), conns, func() {
 		_ = ln.Close()
 		<-done

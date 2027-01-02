@@ -26,6 +26,7 @@ import (
 	"time"
 
 	"github.com/apache/iotdb-client-go/v2/client"
+	"go-spring.org/cloud/discovery"
 	"go-spring.org/cloud/governance/dataplane/outbound"
 	"go-spring.org/stdlib/errutil"
 )
@@ -81,6 +82,11 @@ func (DefaultDriver) CreateClient(ctx context.Context, _ string, c Config, runti
 	if err != nil {
 		return nil, err
 	}
+	// connectionTimeout only reaches the standalone Session.Open path (TCP dial
+	// and TLS handshake in the upstream library). The cluster path ignores it:
+	// the upstream cluster session calls newTransport with a hardcoded 0, and
+	// neither pool constructor accepts a budget for it. The OpenSession RPC
+	// that follows the transport connect has no deadline on either path.
 	connectionTimeout := durationToMillis(c.Pool.ConnectionTimeout)
 	waitTimeout := durationToMillis(c.Pool.WaitTimeout)
 	if c.Model == ModelTree {
@@ -104,11 +110,25 @@ func resolveAddresses(ctx context.Context, c Config, runtime *outbound.Runtime) 
 	if err != nil {
 		return nil, errutil.Explain(err, "iotdb: resolve service %s", c.ServiceName)
 	}
+	// Seeds follow the Endpoint eligibility order: healthy non-drained first,
+	// then the other healthy ones; only when no endpoint reports healthy do the
+	// non-drained and then the remaining non-disabled endpoints fill the list.
 	addrs := make([]string, 0, len(eps))
-	for _, ep := range eps {
-		if !ep.Disabled {
-			addrs = append(addrs, ep.Addr)
+	appendWhere := func(accept func(discovery.Endpoint) bool) int {
+		n := 0
+		for _, ep := range eps {
+			if !ep.Disabled && accept(ep) {
+				addrs = append(addrs, ep.Addr)
+				n++
+			}
 		}
+		return n
+	}
+	healthy := appendWhere(func(ep discovery.Endpoint) bool { return ep.Healthy && ep.Weight != 0 })
+	healthy += appendWhere(func(ep discovery.Endpoint) bool { return ep.Healthy && ep.Weight == 0 })
+	if healthy == 0 {
+		appendWhere(func(ep discovery.Endpoint) bool { return ep.Weight != 0 })
+		appendWhere(func(ep discovery.Endpoint) bool { return ep.Weight == 0 })
 	}
 	if len(addrs) == 0 {
 		return nil, errutil.Explain(nil, "iotdb: service %s resolved no eligible endpoint", c.ServiceName)

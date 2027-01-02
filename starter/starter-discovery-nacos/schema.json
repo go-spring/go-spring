@@ -59,7 +59,7 @@
       },
       "ping": {
         "default": false,
-        "description": "Ping enables the startup connectivity probe: when true the constructor probes the cluster once and fails startup if it is unreachable, surfacing misconfiguration early. Default is false: a cluster that is not up yet must not entry the application from starting; connectivity problems surface on first use instead. Set true to restore fail-fast behaviour. The SDK takes no ctx, so the probe's budget is the SDK's own call timeout (`timeout`); that is why there is no `ping-timeout` key here.",
+        "description": "Ping enables the startup connectivity probe: when true the constructor probes the cluster once and fails startup if it is unreachable, surfacing misconfiguration early. Default is false: a cluster that is not up yet must not block the application from starting; connectivity problems surface on first use instead. Set true to restore fail-fast behaviour. The SDK takes no ctx, so the probe's budget is the SDK's own call timeout (`timeout`); that is why there is no `ping-timeout` key here.",
         "type": "boolean"
       },
       "scheme": {
@@ -95,7 +95,7 @@
           },
           "enabled": {
             "default": false,
-            "description": "Enabled turns TLS on. It defaults to false so a starter never negotiates TLS unless the operator asks for it.",
+            "description": "Enabled turns TLS on. It defaults to false so a starter never negotiates TLS unless the operator asks for it. A starter that selects TLS another way — e.g. from the broker URL or endpoint URI scheme — may ignore this key or use it only to decide whether the custom TLS fields below load.",
             "type": "boolean"
           },
           "insecure-skip-verify": {

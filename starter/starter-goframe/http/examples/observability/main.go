@@ -51,6 +51,7 @@ import (
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	StarterGoFrameHTTP "go-spring.org/starter-goframe/http"
+	"go-spring.org/stdlib/errutil"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/exporters/prometheus"
 	"go.opentelemetry.io/otel/exporters/stdout/stdouttrace"
@@ -119,11 +120,11 @@ func setupTelemetry() (*telemetry, error) {
 		prometheus.WithoutUnits(),
 	)
 	if err != nil {
-		return nil, fmt.Errorf("create prometheus exporter: %w", err)
+		return nil, errutil.Explain(err, "create prometheus exporter")
 	}
 	metricsProvider, err := otelmetric.NewProvider(otelmetric.WithReader(exporter))
 	if err != nil {
-		return nil, fmt.Errorf("create metrics provider: %w", err)
+		return nil, errutil.Explain(err, "create metrics provider")
 	}
 	// SetAsGlobal both sets gmetric's provider (enabling ghttp metrics) and
 	// otel's meter provider.
@@ -138,7 +139,7 @@ func setupTelemetry() (*telemetry, error) {
 		stdouttrace.WithoutTimestamps(),
 	)
 	if err != nil {
-		return nil, fmt.Errorf("create stdout span exporter: %w", err)
+		return nil, errutil.Explain(err, "create stdout span exporter")
 	}
 	// WithSyncer exports each span when it ends, so the assertion below does
 	// not depend on a batching interval.

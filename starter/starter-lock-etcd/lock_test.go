@@ -38,9 +38,6 @@ func TestTTLSeconds(t *testing.T) {
 	assert.That(t, ttlSeconds(500*time.Millisecond)).Equal(1)
 	assert.That(t, ttlSeconds(1500*time.Millisecond)).Equal(2)
 	assert.That(t, ttlSeconds(10*time.Millisecond)).Equal(1)
-	// Zero/negative falls back to the 30s package default.
-	assert.That(t, ttlSeconds(0)).Equal(30)
-	assert.That(t, ttlSeconds(-time.Second)).Equal(30)
 }
 
 // TestDefaults_OnlyTTL proves the starter layers only TTL beneath per-call

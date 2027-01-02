@@ -78,7 +78,7 @@ spring.app.name=config-k8s-demo
 
 # Import config straight from a Kubernetes ConfigMap via the "k8s" provider.
 # Grammar: [optional:]k8s:<kind>/<name>[?namespace=..&key=..&format=..&kubeconfig=..]
-#   optional:  boots with defaults when no cluster is reachable (local dev)
+#   optional:  boots with defaults when the object does not exist
 #   kind/name: configmap/app-config
 #   namespace: default (query param; any namespace the ServiceAccount may read)
 #   key:       read only the "application.yaml" data entry of the ConfigMap
@@ -106,8 +106,8 @@ secrets) in the namespace.
 **Verify**:
 
 ```bash
-# 0) no cluster at all — boots, prints default, exits cleanly (optional: semantics)
-go run .                                    # demo.message = none
+# 0) direct run: the built-in mock API (conf/kubeconfig) serves this ConfigMap, then clean exit
+go run .                                    # reads the ConfigMap, pool self-test passes
 
 # 1) against a real cluster, out-of-cluster: add &kubeconfig=$HOME/.kube/config
 #    (and drop optional: to make a missing object fatal)
@@ -168,7 +168,7 @@ starters. Before the app has started, the refresh is a harmless no-op
 
 ### 2.2 The watch/refresh path, walked once
 
-1. `ensureWatch` deduplicates by `kind/namespace/name` (`watch.go`) — repeated imports
+1. `ensureWatch` deduplicates by `kubeconfig/kind/namespace/name` (`watch.go`) — repeated imports
    of the same object never stack informers.
 2. A namespaced, `metadata.name=`-field-selected SharedInformerFactory is created with resync
    period 0 (event-driven only; `watch.go`), on ConfigMaps or Secrets per kind.
@@ -205,13 +205,13 @@ For this starter the `<path>` part is parsed by `parseSource` (`starter.go`) as:
 
 | Param | Type | Default | Behavior / interactions | Misconfiguration consequence |
 |-------|------|---------|-------------------------|------------------------------|
-| `optional:` prefix | flag | off | With it, client-build failure AND NotFound of the object are logged (Warn) and skipped → app boots with defaults (starter.go, 150-153). | — (that's its purpose); hides typos in the object name until you drop the prefix. |
+| `optional:` prefix | flag | off | With it, only NotFound of the object is logged (Warn) and skipped → app boots with defaults (starter.go); client-build failure, RBAC Forbidden, unreachable API server and other fetch failures still fail startup. | — (that's its purpose); hides typos in the object name until you drop the prefix. |
 | `kind` | string | — **required** | Path segment before the first `/`, lowercased. Only `configmap` and `secret` (starter.go, 106-110). Secrets' Data is already base64-decoded by the API (starter.go). | `deployment/x` → boot error "unsupported k8s config kind"; missing `/` or empty name → "must be `<kind>/<name>`". |
 | `name` | string | — **required** | Object name; also the informer's field selector (`starter.go`). | Not-found without `optional:` → boot error "get configmap/secret … not found". |
-| `namespace` | query | `default` | Both the Get and the informer's namespace scope (starter.go, starter.go). Cross-namespace reads need RBAC there. | Forbidden → boot error (or silent skip under `optional:`). |
+| `namespace` | query | `default` | Both the Get and the informer's namespace scope (starter.go, starter.go). Cross-namespace reads need RBAC there. | Forbidden → boot error (`optional:` does not waive it). |
 | `key` | query | all entries | Selects ONE data entry of the object (starter.go). ⚠ In `key=` mode an entry with an unknown extension is a hard error demanding `format=` (starter.go), while the same entry is silently *skipped* in all-entries mode — see §6. | `?key=README` on a ConfigMap containing a bare `README` → boot error "entry … has no known format; set format=". |
 | `format` | query | by extension | Forces the parser for every read entry (starter.go, 111-115). Value must be known to `reader.Has` — validated at parse time. | Unknown value → boot error "unsupported k8s config format" even before any cluster call. |
-| `kubeconfig` | query | in-cluster | Path to a kubeconfig file for out-of-cluster runs (starter.go). Empty → `rest.InClusterConfig()` (starter.go). | Outside a cluster with no param → boot error "load in-cluster config failed (set kubeconfig when running outside a cluster)" — or Warn+skip under `optional:`. |
+| `kubeconfig` | query | in-cluster | Path to a kubeconfig file for out-of-cluster runs (starter.go). Empty → `rest.InClusterConfig()` (starter.go). | Outside a cluster with no param → boot error "load in-cluster config failed (set kubeconfig when running outside a cluster)"; `optional:` does not waive it. |
 
 For ConfigMaps, `data` and `binaryData` are merged into a single
 `name -> bytes` map before parsing (`starter.go`) — an entry counts the
@@ -230,8 +230,8 @@ to both.
 ## 4. Verification & fault drills
 
 The automated smoke (`examples/basic/check.sh`) is two-part: unit tests with the fake clientset, and a
-clean-exit boot outside a cluster (`optional:` path). The drills below are the in-cluster
-counterparts, same shape as the examples/basic/ deployment.
+boot plus pool self-test against the example's built-in mock API (`conf/kubeconfig`). The drills
+below are the in-cluster counterparts, same shape as the examples/basic/ deployment.
 
 ### 4.1 Cold load
 
@@ -277,14 +277,13 @@ spring.config.import=k8s:configmap/app-config?...        # required: missing obj
 spring.config.import=optional:k8s:configmap/app-config?... # missing object = Warn + defaults
 ```
 
-`optional:` covers two distinct failures (starter.go and 150-153): no cluster/client
-buildable, and object NotFound. Everything else — RBAC Forbidden, malformed content, bad
-`format=` — is still fatal.
+`optional:` waives only object NotFound. Everything else — unbuildable client/cluster,
+RBAC Forbidden, unreachable API server, malformed content, bad `format=` — is fatal.
 
 ### 4.5 API server unreachable at boot
 
-Required mode: `go run .` fails with the client-build or Get error chain. Optional mode: Warn
-`optional config build client failed (skipped)` and defaults load. Post-boot API-server loss:
+Required and optional modes both fail: `go run .` aborts with the client-build or Get error
+chain (`optional:` does not waive fetch failures). Post-boot API-server loss:
 the informer retries internally (client-go reflector backoff); refreshes stall until it
 returns; the loaded snapshot keeps serving.
 
@@ -309,7 +308,7 @@ cd starter/starter-config-k8s && go test -gcflags="all=-N -l" ./...
 
 | Symptom | Likely cause | Fix |
 |---------|--------------|-----|
-| Boot error `load in-cluster config failed (set kubeconfig when running outside a cluster)` | running locally, no `kubeconfig=` param | add `?kubeconfig=$HOME/.kube/config`, or `optional:` to skip |
+| Boot error `load in-cluster config failed (set kubeconfig when running outside a cluster)` | running locally, no `kubeconfig=` param | add `?kubeconfig=$HOME/.kube/config` (a direct local run of the example defaults to the built-in mock's `conf/kubeconfig`) |
 | Boot error `get configmap … not found` | wrong `name`/`namespace`, or object not applied | fix the source string or apply the ConfigMap; `optional:` to tolerate |
 | Boot error `forbidden: User … cannot get/list/watch configmaps` | RBAC missing/too narrow | apply examples/basic/deploy/rbac.yaml; needs get+list+watch (informer), in the target namespace |
 | Config loads but never hot-reloads | informer failed best-effort (cache sync) or watch verbs missing while get works | check RBAC `watch`; restart to retry watch setup; look for Warn/Error under tag `_app_config_k8s` |

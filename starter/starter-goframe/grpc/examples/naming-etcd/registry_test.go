@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-package registry
+package main
 
 import (
 	"context"
@@ -101,25 +101,25 @@ func withRegistry(t *testing.T) *memoryRegistry {
 	return r
 }
 
-func TestEndpointCount(t *testing.T) {
+func TestRegistryEndpointCount(t *testing.T) {
 	r := withRegistry(t)
 	_, err := r.Register(context.Background(), gsvc.NewServiceWithName("a"))
 	assert.That(t, err).Nil()
 	_, _ = r.Register(context.Background(), fakeService{name: "b", eps: gsvc.NewEndpoints("127.0.0.1:1,127.0.0.1:2")})
-	assert.That(t, EndpointCount("a")).Equal(0)
-	assert.That(t, EndpointCount("b")).Equal(2)
-	assert.That(t, EndpointCount("missing")).Equal(0)
+	assert.That(t, endpointCount("a")).Equal(0)
+	assert.That(t, endpointCount("b")).Equal(2)
+	assert.That(t, endpointCount("missing")).Equal(0)
 }
 
-func TestWaitRegisteredAndDeregistered(t *testing.T) {
+func TestRegistryWaitAndDeregister(t *testing.T) {
 	r := withRegistry(t)
 	go func() {
 		time.Sleep(80 * time.Millisecond)
 		_, _ = r.Register(context.Background(), fakeService{name: "orders", eps: gsvc.NewEndpoints("127.0.0.1:1")})
 	}()
-	WaitRegistered("orders", 1, 2*time.Second)
+	waitRegistered("orders", 1, 2*time.Second)
 
 	r.deregisterSoon("orders", 80*time.Millisecond)
-	AssertDeregistered("orders")
-	assert.That(t, EndpointCount("orders")).Equal(0)
+	assertDeregistered("orders")
+	assert.That(t, endpointCount("orders")).Equal(0)
 }

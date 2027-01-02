@@ -21,5 +21,7 @@ export VAULT_TOKEN=root
 # Agent sink) — it is inlined here only to keep the smoke test self-contained.
 export GS_CONFIG_DECRYPT_AES_KEY="MTIzNDU2Nzg5MDEyMzQ1Ng=="
 smoke_run_go_example 60
+echo "== config conformance =="
+bash "$(git rev-parse --show-toplevel)/contrib/conformance/config/check.sh" vault
 echo "== OK =="
 exit 0

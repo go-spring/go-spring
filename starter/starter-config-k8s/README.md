@@ -57,8 +57,9 @@ Query parameters:
 | `kubeconfig` | (empty) | Path to a kubeconfig; empty uses in-cluster auth. |
 
 - `secret/<name>` reads a Secret instead (its `data` is already base64-decoded).
-- Add `optional:` (`optional:k8s:configmap/...`) to boot even when the object or
-  cluster is absent — the read is skipped and bound fields fall back to defaults.
+- Add `optional:` (`optional:k8s:configmap/...`) to boot even when the object is
+  absent — the read is skipped and bound fields fall back to defaults; a failed
+  read (API server unreachable, RBAC forbidden) still fails startup.
 - To run out-of-cluster, add `&kubeconfig=/home/me/.kube/config`.
 
 Each `data` entry is parsed as a config document by its key's extension

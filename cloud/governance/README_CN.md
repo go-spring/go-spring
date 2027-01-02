@@ -5,7 +5,7 @@
 | 角色 | 包 | 职责 |
 | --- | --- | --- |
 | 组合根 | [dataplane/outbound](dataplane/outbound/runtime.go)（`outbound.Runtime`）、[dataplane/inbound](dataplane/inbound/runtime.go)（`inbound.Runtime`） | 按方向各一个，只持有本方向的数据面职权，是对应 starter 的注入点；它们属于数据面。 |
-| 控制面 | [controlplane/](controlplane/)：`policy` 各根（[timeoutretry](controlplane/timeoutretry/)、[circuitbreaker](controlplane/circuitbreaker/)、[ratelimit](controlplane/ratelimit/)、[loadbalance](controlplane/loadbalance/)、[admission](controlplane/admission/)）、[fault](controlplane/fault/) 与 [registration](controlplane/registration/) | 期望态的两端:**获取**各策略/实验文档（共用 [source](controlplane/source/) 传输）与**发布**本进程的端点态（`Registry` + `Server`）。不包含任何请求路径上的策略实现，也不暴露数据面职权。 |
+| 控制面 | [controlplane/](controlplane/)：`policy` 各根（[timeoutretry](controlplane/timeoutretry/)、[circuitbreaker](controlplane/circuitbreaker/)、[ratelimit](controlplane/ratelimit/)、[loadbalance](controlplane/loadbalance/)、[admission](controlplane/admission/)）、[fault](controlplane/fault/) 与 [registration](controlplane/registration/) | 期望态的两端:**获取**各策略/实验文档（共用 [source](capability/source/) 传输）与**发布**本进程的端点态（`Registry` + `Server`）。不包含任何请求路径上的策略实现，也不暴露数据面职权。 |
 | 数据面 | [dataplane/](dataplane/) | 在请求路径上执行策略，并持有进程内状态：`chain`、`loadbalance`、`observe`、`resilience`、`admission`、`fault`、`breaker`、`ratelimit`、`label`。流量分类（[traffic](../traffic/)）与服务发现的读侧（[discovery](../discovery/)）位于 `cloud/` 顶层，因为治理运行时之外的消费者需要它们。|
 
 ## 平面的判定标准

@@ -22,6 +22,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net"
@@ -31,6 +32,8 @@ import (
 	"time"
 
 	"go-spring.org/cloud/smoke"
+	"go-spring.org/log"
+	"go-spring.org/stdlib/goutil"
 )
 
 const mockAddr = "127.0.0.1:18080"
@@ -121,11 +124,11 @@ func mockConfigService() {
 	if err != nil {
 		smoke.Fail("[mock-apollo] listen on %s failed: %v", mockAddr, err)
 	}
-	go func() {
+	goutil.Go(log.RootFields(), func(ctx context.Context) {
 		if err := http.Serve(ln, mux); err != nil {
 			smoke.Fail("[mock-apollo] serve failed: %v", err)
 		}
-	}()
+	}, goutil.InheritCancel)
 }
 
 // notifyLongPoll implements Apollo's notifications/v2 contract: it holds the

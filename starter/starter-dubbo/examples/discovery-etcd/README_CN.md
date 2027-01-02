@@ -10,8 +10,7 @@ provider 启动时把 `greet.GreetService` 注册进 etcd;consumer 不去拨打�
 
 本示例位于 [`starter-dubbo`](../../README_CN.md) 下,与其他可运行示例并列。
 注册中心示例(etcd / nacos / polaris / zookeeper)的应用代码形状 **完全一致**,
-只有 `provider/conf/dubbogo.yaml` 与 `consumer/main.go` 里的注册中心配置和
-`conf/app.properties` 里的应用名不同。
+只有 `provider/conf/dubbogo.yaml` 与 `consumer/conf/dubbogo.yaml` 里的注册中心配置和应用名不同。
 
 ## 验证
 
@@ -28,12 +27,12 @@ examples/discovery-etcd/
 │   └── proto/
 │       ├── greet.pb.go             # protoc 生成的消息(请勿编辑)
 │       └── greet.triple.go         # Triple 生成的桩代码(请勿编辑)
-├── provider/handler.go      # GreetProvider + Server bean(服务注册;注册中心来自 conf/dubbogo.yaml)
-├── provider/main.go         # gs.Run();长期运行,注册进 etcd
-├── provider/conf/app.properties  # provider 配置(监听地址 + 原生配置文件)
+├── provider/handler.go      # GreetProvider
+├── provider/main.go         # Server bean(服务注册)+ smoke.Run();长期运行,注册进 etcd
+├── provider/conf/app.properties  # provider 配置(server 条目 + 原生文件指针)
 ├── provider/conf/dubbogo.yaml    # 应用名 + etcd 注册中心
 ├── consumer/main.go         # gs 装配的消费方:starter 的 client + 一个 reference bean;断言后退出
-├── consumer/conf/app.properties  # consumer 配置(关闭 HTTP server + 原生配置文件)
+├── consumer/conf/app.properties  # consumer 配置(原生文件指针)
 ├── consumer/conf/dubbogo.yaml    # 应用名 + etcd 注册中心
 ├── docker-compose.yml       # 本地 etcd
 └── scripts/smoke-test.sh    # 冒烟:拉起 etcd+provider,跑 consumer,拆除

@@ -22,10 +22,13 @@
 // franz-go reality — and every topic in the instance shares that one group.
 //
 // Delivery happens on the poll loop synchronously: a successful handling marks
-// the record for commit; a governance refusal holds and retries the same record
-// in place; a handler failure leaves the record unmarked so it is redelivered.
-// Bounding a poison record (retry / dead-letter) is the handler's job — see
-// [messaging.Retry] / [messaging.DeadLetter].
+// the record for commit, but only while no earlier record of its partition has
+// failed — a later mark would move the commit point straight past the failure.
+// A governance refusal holds and retries the same record in place; a handler
+// failure leaves the record and every later record of its partition unmarked,
+// so they are redelivered on the next rebalance/restart. Bounding a poison
+// record (retry / dead-letter) is the handler's job — see [messaging.Retry] /
+// [messaging.DeadLetter].
 
 package StarterKafkaConsumer
 
@@ -47,6 +50,12 @@ import (
 	"go.opentelemetry.io/otel"
 )
 
+// topicPartition identifies one partition in the commit tracker.
+type topicPartition struct {
+	topic     string
+	partition int32
+}
+
 // Consumer is the inbound server bean: it polls its franz-go client and
 // delivers each record through the inbound handle.
 type Consumer struct {
@@ -67,6 +76,14 @@ type Consumer struct {
 	topics  []string
 	group   string
 	handler messaging.Handler
+
+	// blocked holds, per topic-partition, the offset of the first record whose
+	// handling failed. The poll loop marks only the contiguous-success prefix,
+	// so records above this offset are handled but not marked: MarkCommitRecords
+	// moves the commit point straight to offset+1 without checking for gaps,
+	// which would silently skip the failed record. Touched only by the poll
+	// loop goroutine.
+	blocked map[topicPartition]int64
 
 	mu   sync.Mutex
 	stop sync.Once
@@ -143,13 +160,14 @@ func (c *Consumer) Run(ctx context.Context, sig gs.ReadySignal) error {
 	return nil
 }
 
-// deliver runs one record and decides its commit outcome. Only a successful
-// handling marks the record for commit; a governance refusal and a handler
-// failure both leave it unmarked, so the offset never advances past a record
-// that was not processed. The refusal path waits and RETRIES the same record in
-// place; a handler failure returns and the record is redelivered on the next
-// rebalance/restart. The client is configured with AutoCommitMarks, so an
-// unmarked record is redelivered rather than lost.
+// deliver runs one record and decides its commit outcome. A successful
+// handling marks the record for commit only when its partition has no earlier
+// unhandled record (see [Consumer.shouldMark]); a governance refusal holds and
+// retries the same record in place; a handler failure blocks the partition at
+// this offset, so neither it nor any later record of the partition is marked.
+// The client is configured with AutoCommitMarks, so the commit point only moves
+// past marked records: the failed record and the records handled after it on
+// the same partition are all redelivered on the next rebalance/restart.
 func (c *Consumer) deliver(loopCtx context.Context, msgCtx context.Context, rec *kgo.Record) error {
 	for {
 		err := inbound.Chain(
@@ -159,7 +177,9 @@ func (c *Consumer) deliver(loopCtx context.Context, msgCtx context.Context, rec 
 			c.inboundMiddleware(rec),
 		)(msgCtx)
 		if err == nil {
-			c.kafka.MarkCommitRecords(rec)
+			if c.shouldMark(rec) {
+				c.kafka.MarkCommitRecords(rec)
+			}
 			return nil
 		}
 		var ref *inbound.Refusal
@@ -177,8 +197,57 @@ func (c *Consumer) deliver(loopCtx context.Context, msgCtx context.Context, rec 
 		// handler's job (messaging.Retry / messaging.DeadLetter), not the
 		// driver's — silently dropping it would make the same handler behave
 		// differently here than on every other broker.
+		c.noteFailure(rec)
 		return err
 	}
+}
+
+// shouldMark reports whether rec may be marked for commit. A partition with a
+// failed record is blocked at that offset: records below it still belong to the
+// contiguous prefix and are marked; the record at it is the failed one on
+// redelivery, so marking resumes with it; records above it are handled but not
+// marked, because MarkCommitRecords moves the commit point straight to
+// offset+1 and would commit past the failure. A block is stale when the
+// committed offset has already moved past it — only possible after the
+// partition was reassigned and another member handled the gap — and is dropped
+// too.
+func (c *Consumer) shouldMark(rec *kgo.Record) bool {
+	key := topicPartition{topic: rec.Topic, partition: rec.Partition}
+	at, blocked := c.blocked[key]
+	if !blocked {
+		return true
+	}
+	if rec.Offset > at && !c.committedPast(rec.Topic, rec.Partition, at) {
+		return false
+	}
+	if rec.Offset >= at {
+		delete(c.blocked, key)
+	}
+	return true
+}
+
+// noteFailure remembers the earliest failed offset of the record's partition.
+func (c *Consumer) noteFailure(rec *kgo.Record) {
+	key := topicPartition{topic: rec.Topic, partition: rec.Partition}
+	if at, ok := c.blocked[key]; ok && at <= rec.Offset {
+		return
+	}
+	if c.blocked == nil {
+		c.blocked = make(map[topicPartition]int64)
+	}
+	c.blocked[key] = rec.Offset
+}
+
+// committedPast reports whether the committed offset of the partition is
+// already past at. This consumer never marks past its block, so it is only true
+// after the partition moved to another member and came back.
+func (c *Consumer) committedPast(topic string, partition int32, at int64) bool {
+	partitions, ok := c.kafka.CommittedOffsets()[topic]
+	if !ok {
+		return false
+	}
+	eo, ok := partitions[partition]
+	return ok && eo.Offset > at
 }
 
 // Ping reports whether the broker is reachable, through the underlying client.
@@ -201,10 +270,8 @@ func (c *Consumer) close() {
 	c.stop.Do(func() {
 		c.mu.Lock()
 		cancel := c.cancel
-		if cancel != nil {
-			cancel()
-		}
 		c.mu.Unlock()
+		cancel()
 		c.kafka.Close()
 	})
 }

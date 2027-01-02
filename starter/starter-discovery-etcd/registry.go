@@ -26,6 +26,8 @@ import (
 	"go-spring.org/cloud/governance/controlplane/registration"
 	"go-spring.org/log"
 	"go-spring.org/stdlib/errutil"
+	"go-spring.org/stdlib/goutil"
+	"go-spring.org/stdlib/timeutil"
 	clientv3 "go.etcd.io/etcd/client/v3"
 )
 
@@ -128,9 +130,10 @@ func (r *etcdRegistry) stopHold(h *hold) {
 }
 
 // newEtcdRegistry returns a registry writing through cli (the shared center
-// client; the cluster was already probed when cli was built) with c's prefix
-// and TTL. It does NOT close cli — the owner (etcdBackend) does.
-func newEtcdRegistry(ctx context.Context, c EtcdConfig, cli registryKV, obs registration.Observer) (*etcdRegistry, error) {
+// client; any startup probe is the caller's opt-in ping, not part of
+// StarterEtcd.New) with c's prefix and TTL. It does NOT close cli — the owner
+// (etcdBackend) does.
+func newEtcdRegistry(ctx context.Context, c EtcdConfig, cli registryKV, obs registration.Observer) *etcdRegistry {
 	return &etcdRegistry{
 		ctx:           ctx,
 		client:        cli,
@@ -139,7 +142,7 @@ func newEtcdRegistry(ctx context.Context, c EtcdConfig, cli registryKV, obs regi
 		retryInterval: time.Second,
 		obs:           obs,
 		holds:         map[string]*hold{},
-	}, nil
+	}
 }
 
 // instanceID returns the instance id within the service: the caller-supplied ID,
@@ -224,7 +227,7 @@ func (r *etcdRegistry) Register(ctx context.Context, reg discovery.Instance) err
 	r.holds[key] = h
 	r.mu.Unlock()
 
-	go r.watchKeepAlive(key, h, ka)
+	goutil.Go(ctx, func(ctx context.Context) { r.watchKeepAlive(ctx, key, h, ka) }, goutil.InheritCancel)
 	return nil
 }
 
@@ -296,16 +299,10 @@ func (r *etcdRegistry) etcdPublish(ctx context.Context, h *hold) (<-chan *client
 // re-Register), that means the registered key will vanish once the TTL
 // elapses, so it re-runs the publish step, retrying every retryInterval until
 // the instance is registered again.
-func (r *etcdRegistry) watchKeepAlive(key string, h *hold, ka <-chan *clientv3.LeaseKeepAliveResponse) {
-	// This instance's identity rides on the context for the life of the
-	// keep-alive drain: every line below carries it without repeating it. The
-	// goroutine outlives any request, so the context is minted here, and each
-	// re-registration attempt derives from it (see the attempt below), so the
-	// attempt's span and the drain's lines carry one identity.
-	ctx := log.RootFields(
+func (r *etcdRegistry) watchKeepAlive(ctx context.Context, key string, h *hold, ka <-chan *clientv3.LeaseKeepAliveResponse) {
+	ctx = log.WithFields(ctx,
 		log.String("system", r.obs.System()),
 		log.String("center", r.obs.Center()),
-		log.String("service", h.reg.ServiceName),
 		log.String("operation", "register"),
 		log.String("reason", registration.ReasonSelfHeal),
 	)
@@ -346,10 +343,8 @@ func (r *etcdRegistry) watchKeepAlive(key string, h *hold, ka <-chan *clientv3.L
 				ka = nka
 				break
 			}
-			select {
-			case <-h.done:
+			if !timeutil.Sleep(ctx, r.retryInterval) {
 				return
-			case <-time.After(r.retryInterval):
 			}
 		}
 	}

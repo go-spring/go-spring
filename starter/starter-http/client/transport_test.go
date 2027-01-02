@@ -22,6 +22,7 @@ import (
 	"net/http"
 	"sync"
 	"testing"
+	"time"
 
 	"go-spring.org/cloud/discovery"
 	"go-spring.org/cloud/governance/capability/matcher"
@@ -32,10 +33,14 @@ import (
 	"go-spring.org/cloud/governance/dataplane/outbound/chain"
 	clientfault "go-spring.org/cloud/governance/dataplane/outbound/fault"
 	"go-spring.org/cloud/governance/dataplane/outbound/loadbalance"
+	"go-spring.org/cloud/governance/dataplane/outbound/observe"
 	"go-spring.org/cloud/governance/dataplane/outbound/resilience"
 	balancer "go-spring.org/cloud/loadbalance"
 	"go-spring.org/cloud/traffic"
 	"go-spring.org/stdlib/testing/assert"
+	"go.opentelemetry.io/otel"
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
+	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 )
 
 // Direct (non-gs) construction must now supply the governance authorities: they
@@ -85,9 +90,9 @@ func (r *recordRT) RoundTrip(req *http.Request) (*http.Response, error) {
 
 func TestNewTransport_DirectMode(t *testing.T) {
 	rec := &recordRT{}
-	rt, closeFn, err := NewTransport(context.Background(), TransportConfig{Base: rec}, testCenter(testMgr, testInj, testLbMgr))
+	rt, err := NewTransport(context.Background(), TransportConfig{Base: rec}, testCenter(testMgr, testInj, testLbMgr))
 	assert.That(t, err).Nil()
-	defer func() { _ = closeFn() }()
+	defer func() { _ = rt.Close() }()
 
 	req, _ := http.NewRequest(http.MethodGet, "http://127.0.0.1:8080/ping", nil)
 	_, err = rt.RoundTrip(req)
@@ -98,9 +103,9 @@ func TestNewTransport_DirectMode(t *testing.T) {
 
 func TestNewTransport_AddrPinsHost(t *testing.T) {
 	rec := &recordRT{}
-	rt, closeFn, err := NewTransport(context.Background(), TransportConfig{Addr: "10.9.8.7:80", Base: rec}, testCenter(testMgr, testInj, testLbMgr))
+	rt, err := NewTransport(context.Background(), TransportConfig{Addr: "10.9.8.7:80", Base: rec}, testCenter(testMgr, testInj, testLbMgr))
 	assert.That(t, err).Nil()
-	defer func() { _ = closeFn() }()
+	defer func() { _ = rt.Close() }()
 
 	// Even when the generated client sets a different (or empty) Target, direct
 	// Addr mode pins every request to the configured address.
@@ -116,14 +121,14 @@ func TestNewTransport_AddrPinsHost(t *testing.T) {
 // suite's shared LB manager takes one chain per service.)
 func TestNewTransport_ServiceNameWinsOverAddr(t *testing.T) {
 	rec := &recordRT{}
-	rt, closeFn, err := NewTransport(context.Background(), TransportConfig{
+	rt, err := NewTransport(context.Background(), TransportConfig{
 		ServiceName: "both-set",
 		Addr:        "10.9.8.7:80",
 		Discovery:   fixedDiscovery{eps: []discovery.Endpoint{{Addr: "10.0.0.1:9000", Healthy: true}}},
 		Base:        rec,
 	}, testCenter(testMgr, testInj, testLbMgr))
 	assert.That(t, err).Nil()
-	defer func() { _ = closeFn() }()
+	defer func() { _ = rt.Close() }()
 
 	req, _ := http.NewRequest(http.MethodGet, "http://both-set/ping", nil)
 	_, err = rt.RoundTrip(req)
@@ -138,13 +143,13 @@ func TestNewTransport_DiscoveryRewritesHost(t *testing.T) {
 	}}
 
 	rec := &recordRT{}
-	rt, closeFn, err := NewTransport(context.Background(), TransportConfig{
+	rt, err := NewTransport(context.Background(), TransportConfig{
 		ServiceName: "user-svc",
 		Discovery:   backend,
 		Base:        rec,
 	}, testCenter(testMgr, testInj, testLbMgr))
 	assert.That(t, err).Nil()
-	defer func() { _ = closeFn() }()
+	defer func() { _ = rt.Close() }()
 
 	for range 4 {
 		req, _ := http.NewRequest(http.MethodGet, "http://user-svc/ping", nil)
@@ -169,7 +174,7 @@ func TestNewTransport_DiscoveryRewritesHost(t *testing.T) {
 
 func TestNewTransport_FailFast(t *testing.T) {
 	// A discovery backend whose seed Resolve fails -> fail fast.
-	_, _, err := NewTransport(context.Background(), TransportConfig{ServiceName: "x", Discovery: errorDiscovery{}}, testCenter(testMgr, testInj, testLbMgr))
+	_, err := NewTransport(context.Background(), TransportConfig{ServiceName: "x", Discovery: errorDiscovery{}}, testCenter(testMgr, testInj, testLbMgr))
 	assert.Error(t, err).Matches("resolve")
 }
 
@@ -182,13 +187,13 @@ func TestNewTransport_FailFast(t *testing.T) {
 func TestGovernSelection_RebuildsThroughTheChain(t *testing.T) {
 	mgr := newLbManager()
 	rec := &recordRT{}
-	rt, closeFn, err := NewTransport(context.Background(), TransportConfig{
+	rt, err := NewTransport(context.Background(), TransportConfig{
 		ServiceName: "orders",
 		Discovery:   fixedDiscovery{eps: []discovery.Endpoint{{Addr: "10.0.0.1:9000", Healthy: true}}},
 		Base:        rec,
 	}, testCenter(testMgr, testInj, mgr))
 	assert.That(t, err).Nil()
-	defer func() { _ = closeFn() }()
+	defer func() { _ = rt.Close() }()
 
 	// The base chain routes to the discovered endpoint.
 	req, _ := http.NewRequest(http.MethodGet, "http://orders/ping", nil)
@@ -234,12 +239,12 @@ func TestNewTransport_ResilienceBreakerFastFails(t *testing.T) {
 	}}})).Nil()
 	t.Cleanup(func() { _ = mgr.Close() })
 
-	rt, closeFn, err := NewTransport(context.Background(), TransportConfig{
+	rt, err := NewTransport(context.Background(), TransportConfig{
 		Executor: mgr.Wrap("svc", nil, resilience.TimeoutRetry{}),
 		Base:     rec,
 	}, testCenter(testMgr, testInj, testLbMgr))
 	assert.That(t, err).Nil()
-	defer func() { _ = closeFn() }()
+	defer func() { _ = rt.Close() }()
 
 	// Drive consecutive 5xx failures to trip the breaker.
 	for range 2 {
@@ -271,9 +276,9 @@ func (h *headerRT) RoundTrip(req *http.Request) (*http.Response, error) {
 func TestNewTransport_InjectsLoadTestMarker(t *testing.T) {
 	prop := traffic.NewDefaultPropagator(traffic.DefaultBinding())
 	rec := &headerRT{headerKey: "X-Traffic"}
-	rt, closeFn, err := NewTransport(context.Background(), TransportConfig{Base: rec}, testCenter(testMgr, testInj, testLbMgr))
+	rt, err := NewTransport(context.Background(), TransportConfig{Base: rec}, testCenter(testMgr, testInj, testLbMgr))
 	assert.That(t, err).Nil()
-	defer func() { _ = closeFn() }()
+	defer func() { _ = rt.Close() }()
 
 	// Plain ctx: no marker header on the wire.
 	req, _ := http.NewRequest(http.MethodGet, "http://svc/ping", nil)
@@ -296,7 +301,7 @@ func TestNewTransport_WrapTransportIsOutermost(t *testing.T) {
 	var wrapperRan, wrapperSawHeaderBeforeTraffic, wrapperSawLoadTestCtx bool
 	prop := traffic.NewDefaultPropagator(traffic.DefaultBinding())
 	base := &headerRT{headerKey: "X-Traffic"}
-	rt, closeFn, err := NewTransport(context.Background(), TransportConfig{
+	rt, err := NewTransport(context.Background(), TransportConfig{
 		Base: base,
 		WrapTransport: func(inner http.RoundTripper) http.RoundTripper {
 			return roundTripFunc(func(req *http.Request) (*http.Response, error) {
@@ -310,7 +315,7 @@ func TestNewTransport_WrapTransportIsOutermost(t *testing.T) {
 		},
 	}, testCenter(testMgr, testInj, testLbMgr))
 	assert.That(t, err).Nil()
-	defer func() { _ = closeFn() }()
+	defer func() { _ = rt.Close() }()
 
 	req, _ := http.NewRequest(http.MethodGet, "http://svc/ping", nil)
 	req = req.WithContext(prop.WithKind(context.Background(), traffic.KindLoadTest))
@@ -338,7 +343,7 @@ func TestNewTransport_WrapExecReplacesDefault(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	rt, closeFn, err := NewTransport(context.Background(), TransportConfig{
+	rt, err := NewTransport(context.Background(), TransportConfig{
 		Base:     rec,
 		Executor: mgr.Wrap("test-service", nil, resilience.TimeoutRetry{}),
 		WrapExec: func(e chain.Executor) chain.Executor {
@@ -347,7 +352,7 @@ func TestNewTransport_WrapExecReplacesDefault(t *testing.T) {
 		},
 	}, testCenter(testMgr, testInj, testLbMgr))
 	assert.That(t, err).Nil()
-	defer func() { _ = closeFn() }()
+	defer func() { _ = rt.Close() }()
 
 	req, _ := http.NewRequest(http.MethodGet, "http://example.com", nil)
 	resp, err := rt.RoundTrip(req)
@@ -370,9 +375,9 @@ func TestNewTransport_ResilienceFollowsManager(t *testing.T) {
 		t.Fatal(err)
 	}
 	rec := &recordRT{status: http.StatusInternalServerError}
-	rt, closeFn, err := NewTransport(context.Background(), TransportConfig{Addr: "svc:80", Base: rec}, testCenter(mgr, testInj, testLbMgr))
+	rt, err := NewTransport(context.Background(), TransportConfig{Addr: "svc:80", Base: rec}, testCenter(mgr, testInj, testLbMgr))
 	assert.That(t, err).Nil()
-	defer func() { _ = closeFn() }()
+	defer func() { _ = rt.Close() }()
 
 	// Unarmed: the manager's executor is a transparent pass-through, so every
 	// call reaches the base transport (a 5xx surfaces as an adapter error).
@@ -433,4 +438,47 @@ func testCenter(mgr *resilience.Manager, inj *clientfault.Manager, lb *loadbalan
 // testProp returns the default load-test convention for transport assembly.
 func testProp() traffic.Propagator {
 	return traffic.NewDefaultPropagator(traffic.DefaultBinding())
+}
+
+// transportMetrics counts the calls reported through the runtime's metric seam.
+type transportMetrics struct {
+	calls int
+}
+
+func (m *transportMetrics) Inflight(context.Context, observe.Call, int64) {}
+
+func (m *transportMetrics) Call(context.Context, observe.Call, string, chain.ErrorType, time.Duration) {
+	m.calls++
+}
+
+func (m *transportMetrics) Attempt(context.Context, observe.Call, string, chain.ErrorType, time.Duration) {
+}
+
+func (m *transportMetrics) Fault(context.Context, observe.Call, observe.Fault) {}
+
+// TestNewTransport_DefaultPathEmitsMetricsWithSingleSpan pins the observe split
+// on the default transport: the metrics seam receives the call (observe's
+// signals layer runs without its own span) while otelhttp remains the one span
+// the caller sees.
+func TestNewTransport_DefaultPathEmitsMetricsWithSingleSpan(t *testing.T) {
+	exp := tracetest.NewInMemoryExporter()
+	prev := otel.GetTracerProvider()
+	otel.SetTracerProvider(sdktrace.NewTracerProvider(sdktrace.WithSyncer(exp)))
+	t.Cleanup(func() { otel.SetTracerProvider(prev) })
+
+	ctr := testCenter(testMgr, testInj, testLbMgr)
+	m := &transportMetrics{}
+	ctr.ClientMetrics = m
+	rt, err := NewTransport(context.Background(), TransportConfig{Base: &recordRT{}}, ctr)
+	assert.That(t, err).Nil()
+	defer func() { _ = rt.Close() }()
+
+	req, err := http.NewRequest(http.MethodGet, "http://example.invalid/ping", nil)
+	assert.That(t, err).Nil()
+	resp, err := rt.RoundTrip(req)
+	assert.That(t, err).Nil()
+	_ = resp.Body.Close()
+
+	assert.Number(t, m.calls).Equal(1)
+	assert.Number(t, len(exp.GetSpans())).Equal(1)
 }

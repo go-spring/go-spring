@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"go-spring.org/stdlib/errutil"
+	"go-spring.org/stdlib/goutil"
 	"go-spring.org/stdlib/timeutil"
 )
 
@@ -71,7 +72,7 @@ func NewMemoryLocker() *MemoryLocker {
 }
 
 // TryAcquire implements [Locker].
-func (m *MemoryLocker) TryAcquire(_ context.Context, key string, opts ...Option) (Lock, bool, error) {
+func (m *MemoryLocker) TryAcquire(ctx context.Context, key string, opts ...Option) (Lock, bool, error) {
 	o := Resolve(DefaultOptions{}, opts...)
 	if m.locks == nil {
 		return nil, false, errutil.Explain(nil, "lock: MemoryLocker must be built with NewMemoryLocker")
@@ -97,7 +98,9 @@ func (m *MemoryLocker) TryAcquire(_ context.Context, key string, opts ...Option)
 	}
 	m.locks[key] = h
 	if h.renewEvery > 0 {
-		go m.renewLoop(key, h)
+		goutil.Go(ctx, func(ctx context.Context) { m.renewLoop(key, h) }, goutil.InheritCancel)
+	} else {
+		goutil.Go(ctx, func(ctx context.Context) { m.expireLoop(key, h) }, goutil.InheritCancel)
 	}
 	return &memoryLock{locker: m, key: key, hold: h}, true, nil
 }
@@ -156,6 +159,28 @@ func (m *MemoryLocker) renewLoop(key string, h *memoryHold) {
 			cur.expireAt = time.Now().Add(h.ttl)
 			m.mu.Unlock()
 		}
+	}
+}
+
+// expireLoop fires Lost when auto-renew is disabled: the lease expires after
+// ttl and nothing else watches it. If the hold was already released or
+// reclaimed, markLost is a no-op on the closed channel.
+func (m *MemoryLocker) expireLoop(key string, h *memoryHold) {
+	timer := time.NewTimer(h.ttl)
+	defer timer.Stop()
+	select {
+	case <-h.renew:
+		return
+	case <-m.stop:
+		return
+	case <-timer.C:
+		m.mu.Lock()
+		if cur, ok := m.locks[key]; ok && cur == h {
+			delete(m.locks, key)
+		}
+		m.mu.Unlock()
+		h.stopRenewLoop()
+		h.markLost()
 	}
 }
 

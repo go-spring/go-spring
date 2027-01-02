@@ -43,9 +43,10 @@
 //	spring.dubbo.server.tri.addr=127.0.0.1:20000
 //	spring.dubbo.server.tri.protocol=tri
 //
-// The entry name is the protocol config ID dubbo-go accepts, and the file's
-// protocols:<kind> entry supplies the protocol configuration, so triple
-// keep-alive and message-size limits are configuration too.
+// The entry's protocol kind keys the server's protocol config, matching what
+// dubbogo.yaml writes in protocol-ids; the file's protocols:<kind> entry
+// supplies the protocol configuration, so triple keep-alive and message-size
+// limits are configuration too.
 //
 // # Building the server
 //
@@ -121,10 +122,17 @@
 // or an error from the [Server] bean fails at construction. [ServerStarter.Run]
 // serves after the readiness signal and returns when Serve fails or
 // [ServerStarter.Stop] is called. dubbo-go's *server.Server has no Stop: Serve
-// blocks on an unbounded select, and graceful shutdown is driven by dubbo-go's
-// own OS signal handler, configured through the file's shutdown: block. Stop
-// therefore only makes Run return and lets Go-Spring finish; the listener is
-// released when the process exits.
+// blocks on an unbounded select, so Stop only makes Run return and lets
+// Go-Spring finish; the listener is released when the process exits.
+//
+// Go-Spring owns process signals and shutdown. Both the server and the client
+// are built with dubbo-go's internal signal handler turned off
+// (ShutdownConfig.InternalSignal=false, overriding the file's
+// shutdown.internal-signal), so dubbo-go never installs its own handler and
+// never calls os.Exit. The cost is that dubbo-go's drain steps (deregister,
+// the default 3s+3s waits, RejectRequest, destroy protocols, trace flush
+// callbacks) do not run; a process that needs a flush or cleanup callback
+// calls the dubbo-go callback it needs itself.
 //
 // # Limits worth knowing
 //
@@ -138,11 +146,9 @@
 //     server.Options a Server bean hands to [Assembly.NewServer]. The same
 //     holds for the client: one client, one consumer default protocol; a
 //     reference needing another protocol passes client.WithProtocol itself.
-//   - *client.Client has no Close. Its lifecycle follows the file's shutdown
-//     block and dubbo-go's graceful shutdown, not a starter Destroy hook.
-//   - Graceful shutdown is dubbo-go's. Its server constructor installs the
-//     signal handler, which runs its own drain steps before exiting; configure
-//     it through the file's shutdown: block.
+//   - *client.Client has no Close and *server.Server has no Stop, so dubbo-go
+//     connections and protocols are released when the process exits; the
+//     starter adds no Destroy hook.
 package StarterDubbo
 
 import (
@@ -150,6 +156,7 @@ import (
 
 	dubbo "dubbo.apache.org/dubbo-go/v3"
 	"dubbo.apache.org/dubbo-go/v3/client"
+	"dubbo.apache.org/dubbo-go/v3/global"
 	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/log"
 	"go-spring.org/spring/conf"
@@ -236,7 +243,8 @@ func newServer(ctx context.Context, name string, c ServerConfig, server Server,
 // InstanceOptions it was built from. The live pointer matters twice: it already
 // includes whatever the file's config-center block overrode, and it is the only
 // place the effective provider and protocol configs are visible, because
-// dubbo-go's Instance.NewServer does not forward them to the server it builds.
+// dubbo-go's Instance.NewServer forwards protocols (twice) but not provider to
+// the server it builds.
 //
 // It stays unexported on purpose. opts is a compensation for that dubbo-go
 // limitation, not a contract: exposing it would freeze the workaround into the
@@ -279,15 +287,36 @@ func newInstanceBundle(c GlobalConfig) (*instanceBundle, error) {
 	return &instanceBundle{ins: ins, opts: effectiveOpts}, nil
 }
 
+// shutdownConfig returns the effective shutdown block with InternalSignal
+// forced off. Go-Spring owns the process signal path and shutdown sequence, so
+// dubbo-go must not install its own signal handler or call os.Exit; the other
+// shutdown fields keep the file's values.
+func (b *instanceBundle) shutdownConfig() *global.ShutdownConfig {
+	var sd *global.ShutdownConfig
+	if b != nil && b.opts != nil {
+		sd = b.opts.Shutdown.Clone()
+	}
+	if sd == nil {
+		sd = global.DefaultShutdownConfig()
+	}
+	off := false
+	sd.InternalSignal = &off
+	return sd
+}
+
 // newClient builds the process-level client from the instance. Instance.NewClient
 // copies the file's application, registries, consumer, metrics, otel, TLS and
 // shutdown blocks into it, so the consumer side is configured exactly as
 // dubbo-go documents it — consumer.protocol defaults to tri and
 // consumer.request-timeout to 3s. The starter adds no keys of its own and does
 // not connect here: the application dials its typed stub on this client, once
-// per reference, and a client nothing injects is never built.
-func newClient(ins *dubbo.Instance) (*client.Client, error) {
-	cli, err := ins.NewClient()
+// per reference, and a client nothing injects is never built. The shutdown
+// block is overridden only to turn dubbo-go's internal signal handler off.
+func newClient(b *instanceBundle) (*client.Client, error) {
+	if b == nil || b.ins == nil {
+		return nil, errutil.Explain(nil, "dubbo: create client: instance has not been initialized")
+	}
+	cli, err := b.ins.NewClient(client.SetClientShutdown(b.shutdownConfig()))
 	if err != nil {
 		return nil, errutil.Explain(err, "dubbo: create client")
 	}

@@ -68,17 +68,18 @@ res, err := StarterNeo4j.ExecuteQuery(ctx, s.Neo4j,
 
 驱动没有逐命令的 hook，所以 wrapper 类型就是那条缝：
 `Client` → `NewSession` → `Session` / `Transaction` / `ExplicitTransaction` / `Result`，
-每个方法都把自己的驱动调用放进治理链（超时、限流、熔断、重试、放火），并由链发射 span、
+每个方法都把自己的驱动调用放进治理链（超时、限流、熔断、重试、故障注入），并由链发射 span、
 `db.client.*` 指标与访问日志。一律不内嵌——裸驱动、裸 session、裸 result 只能经 `Raw()`
 拿到，经它们发出的调用不受治理。重试只看一条规则：事务内的调用（managed transaction、
-explicit transaction 的一条消息）和结果取数，治理层绝不重跑；auto-commit 语句按配置策略。
+explicit transaction 的一条消息）和结果取数，治理层绝不重跑；auto-commit 语句（可能写库）只有实例设
+`retry-writes=true` 时才按配置策略重试。
 
 ## 高级功能
 
 * **支持多 Neo4j 实例**：`spring.neo4j` 前缀即实现名，因此
   `spring.neo4j.<name>` 下每个条目都是一个实例，在项目中使用 name 引用即可；
   没有 `backend` 判别字段。
-* **支持 Neo4j 扩展**：可以通过实现 `Driver` 接口来扩展 Neo4j 功能，参见示例中的 `AnotherNeo4jDriver` 实现。
+* **支持 Neo4j 扩展**：可以通过实现 `Driver` 接口来扩展 Neo4j 功能，参见 `examples/driver/main.go` 中的 `AnotherNeo4jDriver` 实现。
 * **服务发现**：在实例上设置 `service-name` 后，将通过已注册的 discovery 后端解析**路由种子地址**，
   而非直接使用 URI 中的 host。种子在构造期拼接进 URI 的 host；随后驱动从它读取 routing table
   并自行选择服务器，同一个 resolver 继续作为驱动的 `AddressResolver` 兜底，用于路由表重建。
@@ -88,6 +89,7 @@ explicit transaction 的一条消息）和结果取数，治理层绝不重跑�
   spring.neo4j.disc.uri=neo4j://0.0.0.0:0
   spring.neo4j.disc.username=neo4j
   spring.neo4j.disc.password=password
+  spring.neo4j.disc.discovery=default
   spring.neo4j.disc.service-name=neo4j-cluster
   ```
 
@@ -95,6 +97,10 @@ explicit transaction 的一条消息）和结果取数，治理层绝不重跑�
   （`bolt`、`bolt+s`、`bolt+ssc`）组合会在绑定期被拒绝，因为直连驱动会把种子固化成唯一地址。
   这不是客户端负载均衡：集群（或 Neo4j 4.0+ 单机，同样提供 routing table）的均衡由驱动完成；
   同一名字下互相独立的实例**不会**被驱动均衡——应在其前面放 VIP/L4，或将它们组成集群。
+* **TLS**：加密与对端名校验由 URI scheme（`neo4j+s`/`bolt+s` 加密并校验拨号主机；`+ssc`
+  是唯一跳过校验的 scheme）与拨号主机决定。`tls` 块里实际生效的只有 `ca-file` 与
+  `cert-file`/`key-file`（信任库与客户端证书）；`tls.enabled` 是占位，`tls.server-name` /
+  `tls.insecure-skip-verify` 在绑定期被拒绝——驱动每次连接都会覆写这两个字段。
 
 ## 可观测
 

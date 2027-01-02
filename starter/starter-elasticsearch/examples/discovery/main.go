@@ -39,16 +39,17 @@ type Service struct {
 }
 
 func main() {
-	gs.Provide(&Service{}).As[gs.Rooter]()
+	gs.Provide(&Service{})
 
 	smoke.Run(runTest)
 }
 
 func runTest(ctx context.Context, ts *struct {
-	Service *Service `autowire:""`
+	Service *Service             `autowire:""`
+	Disco   *switchableDiscovery `autowire:"default"`
 }) {
 	discoveryRoundTrip(ctx, ts.Service.ES)
-	discoverySwitch(ctx, ts.Service.ES)
+	discoverySwitch(ctx, ts.Disco, ts.Service.ES)
 }
 
 // discoveryRoundTrip proves the discovery backend resolved es-cluster.
@@ -66,7 +67,7 @@ func discoveryRoundTrip(ctx context.Context, es *StarterElasticsearch.Client) {
 // fake that answers like Elasticsearch and counts hits, so the assertion is
 // about WHERE the request went, not just that it succeeded — a failed switch
 // would be caught as "still hitting the old endpoint".
-func discoverySwitch(ctx context.Context, es *StarterElasticsearch.Client) {
+func discoverySwitch(ctx context.Context, disco *switchableDiscovery, es *StarterElasticsearch.Client) {
 	const realEndpoint = "127.0.0.1:9200"
 
 	var hits atomic.Int64
@@ -87,7 +88,7 @@ func discoverySwitch(ctx context.Context, es *StarterElasticsearch.Client) {
 		smoke.Fail("fake endpoint hit before the switch: %d", n)
 	}
 
-	discoveryBackend.set(discovery.Endpoint{Addr: fakeAddr, Healthy: true, Weight: 1})
+	disco.set(discovery.Endpoint{Addr: fakeAddr, Healthy: true, Weight: 1})
 	if err := StarterElasticsearch.HealthCheck(ctx, es); err != nil {
 		smoke.Fail("discovery switch to fake endpoint: %v", err)
 	}
@@ -95,7 +96,7 @@ func discoverySwitch(ctx context.Context, es *StarterElasticsearch.Client) {
 		smoke.Fail("address republish not followed: request still went to the old endpoint")
 	}
 
-	discoveryBackend.set(discovery.Endpoint{Addr: realEndpoint, Healthy: true, Weight: 1})
+	disco.set(discovery.Endpoint{Addr: realEndpoint, Healthy: true, Weight: 1})
 	before := hits.Load()
 	if err := StarterElasticsearch.HealthCheck(ctx, es); err != nil {
 		smoke.Fail("discovery switch back to real cluster: %v", err)

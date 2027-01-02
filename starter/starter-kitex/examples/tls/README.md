@@ -1,35 +1,26 @@
 # starter-kitex TLS Example
 
-A standard thrift Kitex service served over TLS. The TLS side lives entirely in the `Server` bean:
-it wraps a listener with `tls.NewListener`, switches to the gonet transport and hands the options to
-`NewInstance`; the client supplies a TLS-dialing `remote.Dialer` with the same transport. No starter
-key changes, no registry, no docker. The certificates are generated at startup, so nothing secret is
-committed.
+A standard thrift Kitex service served over TLS. On the server TLS is a config key: the `spring.kitex.tls` block
+gives `NewInstance` a `tls.Listener` and switches the transport to gonet, so the `Server` bean only registers the
+service. The client supplies a TLS-dialing `remote.Dialer` with the same transport. No registry, no docker. The
+certificates are generated at startup, so nothing secret is committed.
 
 [English](README.md) | [中文](README_CN.md)
 
 ## What it teaches
 
-**1. TLS is a `Server` bean concern, not a starter key.** The Server bean owns the
-listener, so it owns TLS:
+**1. TLS on the server is three keys.** `conf/app.properties` turns the block on and points it at the generated
+pair. The `Server` bean is the basic example's and adds no option:
 
-```go
-gs.Provide(func() StarterKitex.Server { return apiServer{} }).Name("kitex")
-
-func (apiServer) Build(ctx context.Context, name string, config StarterKitex.Config, runtime *inbound.Runtime) (*StarterKitex.Instance, error) {
-    ln, _ := net.Listen("tcp", config.Addr)
-    instance, _ := StarterKitex.NewInstance(config,
-        server.WithTransServerFactory(gonet.NewTransServerFactory()),
-        server.WithTransHandlerFactory(gonet.NewSvrTransHandlerFactory()),
-        server.WithListener(tls.NewListener(ln, &tls.Config{Certificates: []tls.Certificate{cert}})),
-    )
-    return instance, echoservice.RegisterService(instance.Server, &EchoServiceImpl{})
-}
+```properties
+spring.kitex.tls.enabled=true
+spring.kitex.tls.cert-file=certs/server.crt
+spring.kitex.tls.key-file=certs/server.key
 ```
 
-**2. The transport has to be gonet.** Kitex's default netpoll server converts the listener it is
-given with `netpoll.ConvertListener`, which does not carry a TLS listener's handshake. Switching the
-server to the gonet transport makes Kitex accept from the `tls.Listener` directly.
+**2. The transport is gonet on both sides.** Kitex's default netpoll server reads the socket's fd directly and
+cannot see the TLS layer. With the block on, `NewInstance` switches the server to the gonet transport, which
+accepts from a `tls.Listener` directly. The client has to pick gonet itself.
 
 **3. The client needs a TLS dialer *and* the gonet transport.** `client.WithDialer` receives a
 `remote.Dialer`; its `DialTimeout` opens a `tls.Conn` with the generated CA and `ServerName`
@@ -68,7 +59,7 @@ bytes as a ClientHello, so it closes the connection; the client call fails inste
 - `kitex_gen/`: the generated stubs
 - `smoke/certs` (a shared package): the certificate authority and the server pair
 - `main.go`: the Server bean, the handler and the self-test
-- `conf/app.properties`: the server's addr and name
+- `conf/app.properties`: the server's addr, name and `tls` block
 
 ## Manual Testing
 

@@ -8,7 +8,7 @@ starter source (`starter.go`, `config.go`, `dns.go`, `endpointslice.go`) and the
 go-spring's increment.
 
 **Activation**: one `spring.discovery.<name>` entry with `backend=k8s` becomes one backend bean named
-`<name>`, the bare instance name (`starter.go:46-65`). This starter is **discovery-only**: inside a cluster the platform already registers every
+`<name>`, the bare instance name (`starter.go:50-83`). This starter is **discovery-only**: inside a cluster the platform already registers every
 Pod behind a Service, so it contributes no write side and does not read the family-wide
 `${spring.registration.service-name}` / `.addr` keys.
 
@@ -119,18 +119,18 @@ Lifecycle (all in `starter.go`):
 1. **Bean-registration phase**: `gs.Module(gs.OnProperty("spring.discovery"), ...)` runs
    `conf.BindByBackend` over `${spring.discovery}`, keeps only the entries whose `backend` is
    `k8s`, and provides one named bean per entry — `<name>` — with `Destroy(destroyBackendBean)`
-   (`starter.go:46-65`). Declaring happens before any client starter's bean
+   (`starter.go:50-83`). Declaring happens before any client starter's bean
    constructor runs, so a client may cite `<name>` in its own config without racing the declaration.
-2. **Construction is deferred to injection time** (`newBackendBean`, `starter.go:82-91`): a backend is built
+2. **Construction is deferred to injection time** (`newBackendBean`, `starter.go:125-135`): a backend is built
    only when something cites its bean name. An unreachable API server therefore fails the
    first injection, not startup ordering. The config rules (`Config.Validate`: dns mode needs
    `port-name` or `port`) fail earlier, when the entry binds.
 3. One name under `spring.discovery` is one entry, whatever its `backend`, so two entries can never yield the same bean name; a duplicate bean name is still rejected by the container, never silently shadowed.
 4. Shutdown calls the bean destructor, which invokes `Close` only on backends implementing `io.Closer`
-   (`starter.go:96-101`): dns backends hold nothing, informer-backed ones stop their watches.
-5. Logs: `declared k8s discovery backend bean name=%s mode=%s namespace=%s` and
-   `creating k8s discovery backend mode=%s namespace=%s` (`starter.go:59, 83`); informer warnings
-   (`endpointslice.go:204, 216`). Every line carries this starter's own tag `_app_discovery_k8s`, so it is tuned
+   (`starter.go:107-121`): dns backends hold nothing, informer-backed ones stop their watches.
+5. Logs: `creating k8s discovery backend` (Debug, fields `name`/`namespace`, `starter.go:126`);
+   informer warnings `informer handler registration failed...` (`endpointslice.go:197`) and
+   `refresh from the informer cache failed...` (`endpointslice.go:229`). Every line carries this starter's own tag `_app_discovery_k8s`, so it is tuned
    independently of the main log via `logger.<name>.tag=_app_discovery_k8s`.
 
 ### 2.1 Freshness — endpointslice mode (the interesting one)
@@ -189,17 +189,17 @@ Kubernetes has no `UpdateWeight`; draining a Pod is the platform's job and flows
 ## 3. Configuration reference
 
 All keys live under `${spring.discovery.<name>}`; the entry belongs to this starter only when
-`backend=k8s`, and the bare instance name is the bean name `<name>`. Verified against `config.go:64-104`.
+`backend=k8s`, and the bare instance name is the bean name `<name>`. Verified against `config.go:45-85`.
 
 | key | type | default | behavior | misconfiguration consequence |
 |-----|------|---------|----------|------------------------------|
 | `backend` | string | — (required) | implementation of the entry; `k8s` hands it to this starter, any other value to its own starter (never validated against this Config) | missing or empty: startup fails with `backend is required`, naming the entry |
-| `mode` | string | `dns` | `dns` or `endpointslice` | anything else: startup error `invalid mode` (`config.go:118-119`) |
+| `mode` | string | `dns` | `dns` or `endpointslice` | anything else: fails at bind time (`expr` rejects it, `config.go:52`) |
 | `namespace` | string | `default` | namespace of the target Service | resolve finds nothing (empty endpoint set, not an error) |
 | `port-name` | string | `` | dns: SRV query `_<port-name>._tcp.<fqdn>`; endpointslice: match slice port by name | wrong name: dns mode returns lookup error / slice skipped (`endpointslice.go:313-320`) |
-| `port` | int | `0` | numeric port when `port-name` empty | ⚠ dns mode with **both** `port-name` and `port` empty fails startup (`config.go:111-112`); `0` in endpointslice mode falls back to the slice's sole port (`endpointslice.go:323`) |
+| `port` | int | `0` | numeric port when `port-name` empty | ⚠ dns mode with **both** `port-name` and `port` empty fails startup (`config.go:98-100`); `0` in endpointslice mode falls back to the slice's sole port (`endpointslice.go:323`) |
 | `cluster-domain` | string | `cluster.local` | FQDN suffix in dns mode | wrong domain → NXDOMAIN on every resolve; **ignored** in endpointslice mode |
-| `refresh-interval` | duration | `10s` | dns snapshot TTL | `0` behaves as `10s` (`dns.go:98-112`); ignored in endpointslice mode |
+| `refresh-interval` | duration | `10s` | dns snapshot TTL | `0` behaves as `10s` (`dns.go:98-101`); ignored in endpointslice mode |
 | `kubeconfig` | string | `` | endpointslice auth; empty = in-cluster ServiceAccount | out-of-cluster with empty value → error `load in-cluster config failed (set kubeconfig ...)` (`endpointslice.go:101-106`); ignored in dns mode |
 | `resync-period` | duration | `0` | informer periodic resync | `0` = event-driven only; ignored in dns mode |
 
@@ -229,14 +229,14 @@ Prereq: `kubectl` with a dev cluster; provider applied per §1.
    → rolling Pods turn not-ready → endpointslice mode shows `healthy=false` (excluded by Allows);
    dns mode drops the record entirely.
 5. **Watch channel hygiene**: stop the consumer — the bean destructor calls `Close`, stopping every informer
-   even if a consumer leaked its snapshot (`starter.go:96-101`, `endpointslice.go:263-276`).
+   even if a consumer leaked its snapshot (`starter.go:107-121`, `endpointslice.go:263-276`).
 6. **Boot fail-fast (endpointslice)**: run out-of-cluster without `kubeconfig` → error naming the fix at
    first injection. Unit-test coverage: `dns_test.go`, `endpointslice_test.go` (fake resolver + fake
    clientset exercise resolve, port selection, ready/zone metadata, cache refresh — this is what `check.sh`
    actually asserts).
 
 Runtime logs all carry the tag `_app_discovery_k8s` (`log.RegisterAppTag("discovery", "k8s")`,
-`starter.go:71`); tune verbosity via `logger.<name>.tag=_app_discovery_k8s`. This starter emits a trace-free
+`starter.go:89`); tune verbosity via `logger.<name>.tag=_app_discovery_k8s`. This starter emits a trace-free
 metric-only read side (`discovery.sync_total` / `discovery.cache.age_seconds`, `cloud/discovery/observe.go`);
 clients observe through their own pools.
 
@@ -249,9 +249,9 @@ clients observe through their own pools.
 | `resolve "demo" failed ... lookup demo...: no such host` | not in a cluster / wrong `cluster-domain` / Service not headless | run in-cluster, fix domain, set `clusterIP: None` |
 | `resolve` returns empty, no error | wrong `namespace`, or no ready endpoints | check `kubectl get endpointslices -l kubernetes.io/service-name=demo` |
 | startup fails `backend is required` | a `spring.discovery.<name>` entry has no `backend` | set `spring.discovery.<name>.backend` (`k8s` for this starter) |
-| startup error `dns mode requires port-name (SRV) or port` | neither `port-name` nor `port` set | set one (`config.go:111-112`) |
+| startup error `dns mode requires port-name (SRV) or port` | neither `port-name` nor `port` set | set one (`config.go:98-100`) |
 | error `in-cluster config` | endpointslice mode outside a cluster | set `kubeconfig` (`endpointslice.go:101-106`) |
-| `informer handler ... failed` / `cache sync ... failed` in logs | RBAC denied, or API server unreachable at watch start | apply `deploy/rbac.yaml`, check connectivity; the backend keeps serving the seed snapshot meanwhile (`endpointslice.go:204-220`) |
+| `informer handler ... failed` / `cache sync ... failed` in logs | RBAC denied, or API server unreachable at watch start | apply `deploy/rbac.yaml`, check connectivity; the backend keeps serving the seed snapshot meanwhile (`endpointslice.go:197, 229`) |
 | endpoint stuck after scale change (dns mode) | snapshot TTL lag | lower `refresh-interval`, or switch to `endpointslice` |
 | slice with multiple unnamed ports yields nothing | `pickPort` cannot choose (`endpointslice.go:323`) | set `port-name` or `port` |
 | `:0` addresses never appear | a portless slice is skipped, not emitted with 0 | set `port-name` matching the Service port name |

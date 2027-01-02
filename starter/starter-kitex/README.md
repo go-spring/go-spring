@@ -85,9 +85,8 @@ Two customization shapes:
   `tls.Listener` through `server.WithListener` and switches to the gonet
   transport, because the default netpoll transport reads the socket's fd
   directly and cannot see the TLS layer. A `Server` bean that sets its own
-  transport factories after these options must make that switch itself. A
-  bean may still wrap its own listener the native way
-  ([examples/tls](examples/tls/)); with the block off, nothing changes.
+  transport factories after these options must make that switch itself. With
+  the block off, nothing changes.
 
 Per-process differences live in `Config`. Never branch on `name` inside a
 `Server` bean — `scripts/check-driver-name.sh` rejects it.
@@ -104,9 +103,9 @@ Every example is its own module and self-asserts with a real Kitex client.
 | [`examples/middleware`](examples/middleware/) | native middleware on both sides of the call: three server middlewares in the `Server` bean show the nesting order, a value passed to the handler through the context, and a request answered without the handler; one client middleware |
 | [`examples/retry`](examples/retry/) | client-side failure retry with a per-call `callopt.WithRetryPolicy`: three attempts for a failing call and exactly one when no policy is given |
 | [`examples/stream`](examples/stream/) | server, client and bidirectional Thrift streams over TTHeaderStreaming, with stream middleware on both sides |
-| [`examples/tls`](examples/tls/) | TLS as native options: a `tls.NewListener` plus the gonet transport on the server, a TLS dialer plus gonet on the client; a plaintext client is rejected |
+| [`examples/tls`](examples/tls/) | TLS from the `spring.kitex.tls` block on the server, and a TLS dialer plus gonet on the client; a plaintext client is rejected |
 | [`examples/naming-consul`](examples/naming-consul/) | Consul discovery: `server.WithRegistry` registers the instance, `client.WithResolver` reaches it by name, and stopping the native server deregisters it (needs docker) |
-| [`examples/observability`](examples/observability/) | `monitor-prometheus` counts calls and serves them on its own endpoint; the `obs-opentelemetry` suites export spans to Jaeger, where the self-test reads them back (needs docker) |
+| [`examples/observability`](examples/observability/) | `monitor-prometheus` counts calls and serves them on its own endpoint; the `obs-opentelemetry` suites export spans to stdout, which `check.sh` asserts (self-contained) |
 
 ## Lifecycle
 

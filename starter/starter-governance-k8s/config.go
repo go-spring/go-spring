@@ -26,21 +26,21 @@ import (
 // locators is the fixed root→"configmap/dataKey" table. It is a struct, not a
 // map, so the allowed root names are statically readable by gs-schema.
 type locators struct {
-	Loadbalance    string `value:"${loadbalance:=}"`
-	TimeoutRetry   string `value:"${timeoutretry:=}"`
-	RateLimit      string `value:"${ratelimit:=}"`
-	CircuitBreaker string `value:"${circuitbreaker:=}"`
-	Admission      string `value:"${admission:=}"`
-	Fault          string `value:"${fault:=}"`
+	// Each field is "<configmap>/<dataKey>" for that root; empty derives
+	// "<app-name>-governance/<root>.yaml".
+	Loadbalance    string `value:"${loadbalance:=}"`    // loadbalance rule document
+	TimeoutRetry   string `value:"${timeoutretry:=}"`   // timeout/retry rule document
+	RateLimit      string `value:"${ratelimit:=}"`      // rate-limit rule document
+	CircuitBreaker string `value:"${circuitbreaker:=}"` // circuit-breaker rule document
+	Admission      string `value:"${admission:=}"`      // admission rule document
+	Fault          string `value:"${fault:=}"`          // fault-injection rule document
 }
 
 // transportConfig binds ${spring.governance.source}: Kubernetes connection
 // settings, the namespace shared by every document, and one
-// "<configmap>/<dataKey>" locator per root.
+// "<configmap>/<dataKey>" locator per root. The backend key is arbitrated by
+// the module before binding.
 type transportConfig struct {
-	// Backend is the arbiter; only "k8s" binds this block.
-	Backend string `value:"${backend}" expr:"$ != ''"`
-
 	// AppName derives a root's locator when no explicit key is set:
 	// <app-name>-governance/<root>.yaml.
 	AppName string `value:"${app-name:=}"`
@@ -70,17 +70,4 @@ func parseLocator(s string) (name, dataKey string, err error) {
 		return "", "", errutil.Explain(nil, "k8s governance locator %q must be <configmap>/<dataKey>", s)
 	}
 	return name, dataKey, nil
-}
-
-// sourceFormat resolves one rule document's format.
-func sourceFormat(explicit, name string) string {
-	if explicit != "" {
-		return explicit
-	}
-	if i := strings.LastIndexByte(name, '.'); i >= 0 {
-		if ext := name[i+1:]; ext != "" {
-			return ext
-		}
-	}
-	return "properties"
 }

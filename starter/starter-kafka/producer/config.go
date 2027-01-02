@@ -23,13 +23,15 @@ import (
 
 // PublisherConfig configures one outbound instance (${spring.messaging.publisher.<name>}).
 //
-// The embedded [resilience.TimeoutRetry] is this client's STATIC timeout/retry
-// baseline for synchronous PRODUCES, seeded into the governance channel at
-// construction: the policy a produce runs under when the pushed document names
-// no rule for this label. Keys: timeout, connect-timeout, retry.*
+// The embedded [resilience.TimeoutRetryBase] is this client's STATIC
+// timeout/retry baseline for synchronous PRODUCES, seeded into the governance
+// channel at construction: the policy a produce runs under when the pushed
+// document names no rule for this label. Keys: timeout, retry.*. There is no
+// connect-timeout: the produce path has no dial site reading chain.RoundFrom
+// (franz-go owns the connection).
 //
-// Retry stays zero (exactly once) by default ON PURPOSE: a produce is not
-// idempotent, so a retry here is a second message.
+// Produces are guarded no-retry by default: a produce is not idempotent, so a
+// governance retry.* rule sends a second message unless retry-writes is set.
 type PublisherConfig struct {
 	common.ConnConfig
 
@@ -43,5 +45,11 @@ type PublisherConfig struct {
 	// not exist fails construction.
 	Driver string `value:"${driver:=${spring.kafka.producer.default-driver:=}}"`
 
-	resilience.TimeoutRetry
+	// RetryWrites lifts the no-retry guard on publishes. Off by default: a
+	// publish is not idempotent, so a governance retry sends a second message.
+	// Turn it on only for publishes made idempotent by the caller, and own that
+	// guarantee.
+	RetryWrites bool `value:"${retry-writes:=false}"`
+
+	resilience.TimeoutRetryBase
 }

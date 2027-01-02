@@ -42,6 +42,7 @@ import (
 	runtimemetrics "go.opentelemetry.io/contrib/instrumentation/runtime"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/sdk/resource"
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	oteltrace "go.opentelemetry.io/otel/trace"
 )
 
@@ -68,8 +69,8 @@ func init() {
 	tracestdout.Register()
 
 	// The W3C propagator pair the trace registry resolves "w3c" to. A caller
-	// that uses starter-otel/trace without linking this package (the luohua
-	// umbrella, that package's own tests) calls it directly.
+	// that uses starter-otel/trace without linking this package (that
+	// package's own tests) calls it directly.
 	trace.RegisterDefaults()
 
 	// A nil condition means the module always runs when the starter is imported;
@@ -81,24 +82,17 @@ func init() {
 	// (e.g. a gorm client calling db.Use) are constructed. Building the providers
 	// lazily inside a bean constructor would break that ordering.
 	gs.Module(nil, setup)
-
-	// The span processor that tags load-test spans is built together with the
-	// tracer provider during the prepare phase, before any bean exists, so it
-	// installs go-spring's default convention there; this hook swaps in the
-	// container's bean before serving. Exported as a gs.Rooter so gs
-	// instantiates it even though nothing autowires it.
-	gs.Provide(newLoadTestHook, gs.TagArg("?")).
-		Name("otel.load-test-hook").
-		As[gs.Rooter]()
 }
 
-// loadTestHook is the marker bean whose construction installs the container's
-// load-test convention into the span processor. A nil bean (no propagator
-// provided) restores go-spring's default.
+// loadTestHook is the marker bean whose construction adds the load-test span
+// processor to tp, with the container's [traffic.Propagator] bean injected. A
+// nil propagator (no bean provided) leaves the processor on go-spring's
+// default convention. Exported as a gs.Rooter so gs instantiates it even
+// though nothing autowires it.
 type loadTestHook struct{}
 
-func newLoadTestHook(p traffic.Propagator) (*loadTestHook, error) {
-	trace.SetLoadTestPropagator(p)
+func newLoadTestHook(tp *sdktrace.TracerProvider, p traffic.Propagator) (*loadTestHook, error) {
+	tp.RegisterSpanProcessor(trace.NewLoadTestProcessor(p))
 	return &loadTestHook{}, nil
 }
 
@@ -141,7 +135,7 @@ func setup(ctx context.Context, r gs.BeanProvider, p flatten.Storage) error {
 		return err
 	}
 
-	if err := setupTrace(ctx, cfg.Trace, res); err != nil {
+	if err := setupTrace(ctx, r, p, cfg.Trace, res); err != nil {
 		return err
 	}
 	if err := setupMetrics(ctx, r, cfg.Metrics, res); err != nil {
@@ -158,9 +152,9 @@ func setup(ctx context.Context, r gs.BeanProvider, p flatten.Storage) error {
 // longer ignored when trace.enable=false or exporter=none. The provider is a
 // no-op when tracing is disabled or exporter is "none"; in that case the
 // global TracerProvider stays the SDK no-op.
-func setupTrace(ctx context.Context, cfg trace.TraceConfig, res *resource.Resource) error {
+func setupTrace(ctx context.Context, r gs.BeanProvider, p flatten.Storage, cfg trace.TraceConfig, res *resource.Resource) error {
 	// Propagator: always applied (independent of trace export).
-	prop, err := trace.NewPropagator(cfg.Propagator)
+	prop, err := trace.NewPropagator(cfg.Propagator, p)
 	if err != nil {
 		return err
 	}
@@ -181,6 +175,12 @@ func setupTrace(ctx context.Context, cfg trace.TraceConfig, res *resource.Resour
 		return err
 	}
 	otel.SetTracerProvider(tp)
+	// The provider is built here, before any bean exists; once the container can
+	// inject its [traffic.Propagator] bean, this hook adds the load-test span
+	// processor to the provider.
+	r.Provide(newLoadTestHook, gs.ValueArg(tp), gs.TagArg("?")).
+		Name("otel.load-test-hook").
+		As[gs.Rooter]()
 	// The provider is a process-global resource, so register it as a global
 	// stopper (not a bean destroyer) to flush buffered spans at shutdown.
 	gs.RegisterStopper("otel-trace", tp.Shutdown)
@@ -228,7 +228,9 @@ func setupMetrics(ctx context.Context, r gs.BeanProvider, cfg metric.MetricsConf
 	// scrape server is optional and only registered when metrics.port>0; it is
 	// a gs.Server so its listener follows Run/Stop like every other server.
 	if ps != nil && ps.Handler != nil {
-		r.Provide(&endpoint.Endpoint{Pattern: cfg.Path, Handler: ps.Handler}).Name("otel.metrics-endpoint")
+		r.Provide(func() *endpoint.Endpoint {
+			return &endpoint.Endpoint{Pattern: cfg.Path, Handler: ps.Handler}
+		}).Name("otel.metrics-endpoint")
 		if cfg.Port > 0 {
 			r.Provide(newScrapeServer,
 				gs.ValueArg(cfg.Port),

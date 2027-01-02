@@ -178,7 +178,7 @@ gs.Run()
 - `Register` = Grant(整秒 TTL) → `Put(key, val, WithLease)` → `KeepAlive` goroutine
   必须排干续约通道,否则 lease 死亡(registry.go)。同实例重注册会先注销旧
   lease(registry.go)。
-- `ttlSeconds()` 向上取整到整秒、最小 1s;`TTL<=0` 静默变 15s(config.go)。
+- `ttlSeconds()` 向上取整到整秒、最小 1s;`ttl` 必须 > 0，否则绑定期报错（`config.go` 的 `expr:"int($) > 0"`）。
 
 ### 2.3 DISCOVERY 链路(消费侧)
 
@@ -251,7 +251,7 @@ gs.Run()
 | `endpoints` | []string | — | 每条目必填。`ping=true` 时启动对 `endpoints[0]` 做 `Status` 探活。 | 未设:条目绑定失败(`validation failed at path spring.discovery.<n>.endpoints with expr "len($) > 0"`);`ping=true` 且不可达:启动失败 `discovery-etcd: startup probe failed`(starter.go) |
 | `username` / `password` | string | "" | etcd 认证凭据。 | 开 auth 的集群未配 →(`ping=true` 时)启动探活失败 |
 | `dial-timeout` | duration | 5s | 约束 client dial 与 `ping=true` 时的启动探活超时。 | 过小 → 慢网络下启动偶发失败 |
-| `ttl` | duration | 15s | lease TTL;向上取整到整秒、最小 1s。⚠ `<=0` 静默变 15s,不是绑定期报错。 | 过长 → 崩溃驱逐延迟到 ~TTL;0 不会禁用任何东西 |
+| `ttl` | duration | 15s | lease TTL;向上取整到整秒、最小 1s。`<=0` 在绑定期报错（`expr:"int($) > 0"`）。 | 过长 → 崩溃驱逐延迟到 ~TTL；0 或负数 → 启动绑定失败 |
 | `key-prefix` | string | `/services/` | 所有 key 的前缀(读写共享)。⚠ 必须与消费方引用的条目一致——耦合只有文档约束、从不校验。 | 不一致 → provider 正常注册、consumer 什么都发现不了,双方都"成功" |
 | `tls.*` | security | 关 | 共享 `cloud/security` 子表:`enabled`、`cert-file`、`key-file`、`ca-file`、`server-name`、`insecure-skip-verify`。 | CA 错 →(`ping=true` 时)启动探活失败 |
 | `ping` | bool | false | 构造期对集群探活一次(`Status` 打 `endpoints[0]`),不可达即启动失败。默认关,故尚未就绪的集群不会阻塞启动,连通性问题在首次使用时暴露。 | — |
@@ -370,7 +370,7 @@ discovery backend name=...`。经 `logger.<name>.tag=_app_discovery_etcd` 单独
 
 | 指标 | 数值 |
 |------|------|
-| 配置 key | 每条目 8 个(含 `backend` 与共享 `tls.*`)+ 实例 5 个(`spring.registration.*`) |
+| 配置 key | 每条目连接键同 README 配置表 + 实例 5 个(`spring.registration.*`) |
 | 必填 | 每条目绑定期 2(`backend`、`endpoints`)+ Run 期 2(`service-name`、`addr`,仅注册需要) |
 | quickstart 前置外部依赖 | 1(etcd;examples/basic/ docker 门控) |
 | "注意/坑"条数 | 6 |
@@ -382,7 +382,7 @@ discovery backend name=...`。经 `logger.<name>.tag=_app_discovery_etcd` 单独
 2. ~~lease keep-alive 死亡 = TTL 后静默消失~~ 已解决:keep-alive watcher 重注册直到成功
    (`watchKeepAlive`,registry.go)。
 3. 后台刷新失败有日志,但 etcd 长期不可达时会一直服务陈旧快照。
-4. `ttl<=0` 静默变 15s,而不是绑定期报错。
+4. ~~`ttl<=0` 静默变 15s~~ 已解决：`ttl` 在绑定期由 `expr:"int($) > 0"` 拒绝。
 5. README 的 weight 行暗示配置 `weight:=0` 可摘流——实际永远存 1(被钳位);摘流只有
    `UpdateWeight` 一条路。
 6. 在注册中心手改权重对 watcher 可见,但进程内后续 `UpdateWeight` 会覆盖手改(无调和)。

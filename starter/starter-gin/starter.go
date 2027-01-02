@@ -15,8 +15,8 @@
  */
 
 // Package StarterGin registers Gin servers as Go-Spring starter beans. Each
-// "${spring.gin.<name>}" entry becomes one [ServerStarter] bean, named after
-// the entry and exported as a gs.Server.
+// "${spring.gin.<name>}" entry becomes one [ServerStarter] bean named
+// "gin.<name>" and exported as a gs.Server.
 //
 // # Configuration
 //

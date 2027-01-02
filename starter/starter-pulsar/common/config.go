@@ -20,10 +20,10 @@
 
 // Package common holds what the pulsar producer and consumer packages share.
 // [ConnConfig] is the connection block both direction configs embed by
-// property name (backend, url, operation-timeout, connection-timeout, the
-// token and TLS keys, ping, health-check-topic, health; there is no
-// ping-timeout because the SDK lookup takes no context), so an entry keeps its
-// keys when it switches to backend=pulsar; the two sides never share a bean.
+// property name (url, operation-timeout, connection-timeout, the token and
+// TLS keys, ping, health-check-topic, health; there is no ping-timeout because
+// the SDK lookup takes no context); [ConnConfig.Validate] enforces the
+// cross-field rules at config binding time; the two sides never share a bean.
 // [Options] and [Dial] build a pulsar.Client from it; [Probe] and [Ping] are
 // the opt-in startup lookup and the runtime health round trip, both against
 // HealthCheckTopic. [FromPulsarMsg] builds a [messaging.Message] from a
@@ -34,7 +34,11 @@
 // producer and consumer.
 package common
 
-import "time"
+import (
+	"time"
+
+	"go-spring.org/stdlib/errutil"
+)
 
 // ConnConfig is the connection-level half shared, by property name, by the
 // outbound (publisher) and inbound (consumer) sides. The two sides never share
@@ -43,10 +47,6 @@ import "time"
 // Fields are intentionally flat because pulsar-client-go's ClientOptions is
 // itself flat; grouping them into nested structs would only add ceremony.
 type ConnConfig struct {
-	// Backend names this instance's implementation; only backend=pulsar entries
-	// are claimed by this starter.
-	Backend string `value:"${backend}" expr:"$ == 'pulsar'"`
-
 	// URL is the Pulsar service URL,
 	// e.g., "pulsar://127.0.0.1:6650".
 	URL string `value:"${url}" expr:"$ != ''"`
@@ -59,22 +59,27 @@ type ConnConfig struct {
 	ConnectionTimeout time.Duration `value:"${connection-timeout:=5s}"`
 
 	// Token is a JWT authentication token, or a path to a file containing the
-	// token when TokenFromFile is true. Leave empty to disable token auth.
+	// token when TokenFromFile is true. Leave empty to disable token auth; with
+	// TokenFromFile=true, Token must be non-empty (the token file path).
 	Token string `value:"${token:=}"`
 
-	// TokenFromFile switches Token to be interpreted as a file path.
+	// TokenFromFile switches Token to be interpreted as a file path. Validation
+	// rejects TokenFromFile=true when Token is empty.
 	TokenFromFile bool `value:"${token-from-file:=false}"`
 
 	// TLSTrustCertsFilePath points to a PEM bundle of trusted CA certificates
 	// used to verify the broker.
 	TLSTrustCertsFilePath string `value:"${tls-trust-certs-file:=}"`
 
-	// TLSCertFile is the client certificate for mTLS. When both TLSCertFile and
-	// TLSKeyFile are set, they are wired both as ClientOptions fields and as an
-	// Authentication provider via NewAuthenticationTLS.
+	// TLSCertFile is the client certificate for mTLS. It must be set together
+	// with TLSKeyFile; validation rejects a one-sided pair (the SDK would
+	// silently ignore it). When both are set, they are wired both as
+	// ClientOptions fields and as an Authentication provider via
+	// NewAuthenticationTLS.
 	TLSCertFile string `value:"${tls-cert-file:=}"`
 
-	// TLSKeyFile is the client private key that pairs with TLSCertFile.
+	// TLSKeyFile is the client private key that pairs with TLSCertFile. It must
+	// be set together with TLSCertFile; validation rejects a one-sided pair.
 	TLSKeyFile string `value:"${tls-key-file:=}"`
 
 	// TLSAllowInsecure disables server certificate verification. Do not enable
@@ -110,4 +115,18 @@ type ConnConfig struct {
 	// report, e.g. when the broker's downtime must not pull the pod out of
 	// rotation.
 	Health bool `value:"${health:=true}"`
+}
+
+// Validate enforces the cross-field rules the tag expressions cannot express
+// at config binding time (conf.Bind calls it): the TLS client certificate and
+// key must be set together (the SDK silently ignores a one-sided pair), and
+// TokenFromFile requires a non-empty Token naming the token file.
+func (c ConnConfig) Validate() error {
+	if (c.TLSCertFile == "") != (c.TLSKeyFile == "") {
+		return errutil.Explain(nil, "pulsar: tls-cert-file and tls-key-file must be set together")
+	}
+	if c.TokenFromFile && c.Token == "" {
+		return errutil.Explain(nil, "pulsar: token-from-file requires token to name the token file")
+	}
+	return nil
 }

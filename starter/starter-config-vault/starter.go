@@ -61,12 +61,12 @@ func init() {
 
 	ctrl := newVaultCtrl()
 	conf.RegisterProvider("vault", ctrl)
-	gs.Provide(func() refresh.Reporter { return ctrl }).Name("configVaultRefreshReporter")
+	gs.Provide(func() refresh.Reporter { return ctrl }).Name("config.vault.refresh-reporter")
 }
 
 // vaultKV is one KV read on a mount, and vaultClient is the slice of the Vault
 // client this starter consumes. They exist so tests can fake the Vault backend
-// without a live server, mirroring consul's kvAPI.
+// without a live server, mirroring consul's consulClient.
 //
 // The adapter is needed because *api.Client's KVv1/KVv2 return concrete types
 // and Go has no covariant returns, so it cannot satisfy these interfaces as
@@ -308,8 +308,6 @@ func (c *vaultCtrl) clientFor(ctx context.Context, cs configSource) (vaultClient
 	log.Info(ctx, starterTag, "create vault client success",
 		log.String("address", cs.address),
 		log.String("mount", cs.mount),
-		log.String("format", cs.format),
-		log.Int("kv_version", cs.kvVersion),
 		log.String("key", cs.key),
 		log.String("path", cs.path))
 	v := realVault{cli}
@@ -335,8 +333,6 @@ func (c *vaultCtrl) Load(ctx context.Context, optional bool, source string, stor
 		return []log.Field{
 			log.String("address", cs.address),
 			log.String("mount", cs.mount),
-			log.String("format", cs.format),
-			log.Int("kv_version", cs.kvVersion),
 			log.String("key", cs.key),
 			log.String("path", cs.path),
 		}
@@ -348,8 +344,6 @@ func (c *vaultCtrl) Load(ctx context.Context, optional bool, source string, stor
 		log.Error(ctx, starterTag, err, "create vault client failed",
 			log.String("address", cs.address),
 			log.String("mount", cs.mount),
-			log.String("format", cs.format),
-			log.Int("kv_version", cs.kvVersion),
 			log.String("key", cs.key),
 			log.String("path", cs.path))
 		return nil, err
@@ -367,17 +361,11 @@ func (c *vaultCtrl) Load(ctx context.Context, optional bool, source string, stor
 func (c *vaultCtrl) loadFromClient(ctx context.Context, cli vaultClient, cs configSource, optional bool) (map[string]string, error) {
 	data, err := c.readSecret(ctx, cli, cs)
 	if err != nil {
-		if optional {
-			log.Warn(ctx, starterTag, "skip optional config read secret failed",
-				log.String("address", cs.address),
-				log.String("mount", cs.mount),
-				log.String("format", cs.format),
-				log.Int("kv_version", cs.kvVersion),
-				log.String("key", cs.key),
-				log.String("path", cs.path),
-				log.Err(err))
-			return nil, nil
-		}
+		log.Error(ctx, starterTag, err, "read vault secret failed",
+			log.String("address", cs.address),
+			log.String("mount", cs.mount),
+			log.String("key", cs.key),
+			log.String("path", cs.path))
 		return nil, err
 	}
 
@@ -388,8 +376,6 @@ func (c *vaultCtrl) loadFromClient(ctx context.Context, cli vaultClient, cs conf
 			log.Warn(ctx, starterTag, "skip optional config secret not found",
 				log.String("address", cs.address),
 				log.String("mount", cs.mount),
-				log.String("format", cs.format),
-				log.Int("kv_version", cs.kvVersion),
 				log.String("key", cs.key),
 				log.String("path", cs.path))
 			return nil, nil
@@ -398,8 +384,6 @@ func (c *vaultCtrl) loadFromClient(ctx context.Context, cli vaultClient, cs conf
 		log.Error(ctx, starterTag, err, "vault secret not found",
 			log.String("address", cs.address),
 			log.String("mount", cs.mount),
-			log.String("format", cs.format),
-			log.Int("kv_version", cs.kvVersion),
 			log.String("key", cs.key),
 			log.String("path", cs.path))
 		return nil, err
@@ -412,8 +396,6 @@ func (c *vaultCtrl) loadFromClient(ctx context.Context, cli vaultClient, cs conf
 	log.Info(ctx, starterTag, "load vault config success",
 		log.String("address", cs.address),
 		log.String("mount", cs.mount),
-		log.String("format", cs.format),
-		log.Int("kv_version", cs.kvVersion),
 		log.String("key", cs.key),
 		log.String("path", cs.path))
 	return props, nil
@@ -449,11 +431,14 @@ func (c *vaultCtrl) readSecret(ctx context.Context, cli vaultClient, cs configSo
 
 // isNotFound reports whether the error indicates a missing secret.
 func isNotFound(err error) bool {
+	if errors.Is(err, api.ErrSecretNotFound) {
+		return true
+	}
 	var respErr *api.ResponseError
 	if errors.As(err, &respErr) {
 		return respErr.StatusCode == 404
 	}
-	return strings.Contains(err.Error(), "404")
+	return false
 }
 
 // toProperties turns the raw KV data map into a flattened property map.

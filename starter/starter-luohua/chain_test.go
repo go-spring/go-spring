@@ -21,6 +21,7 @@ import (
 	"testing"
 
 	"go-spring.org/starter-otel/trace"
+	"go-spring.org/stdlib/flatten"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/propagation"
 )
@@ -34,27 +35,21 @@ import (
 func TestPropagationRidesOtelGlobal(t *testing.T) {
 	// Preserve process globals and restore them so this test is hermetic.
 	prevProp := otel.GetTextMapPropagator()
-	defer func() {
-		otel.SetTextMapPropagator(prevProp)
-		setCarriedHeaders(nil)
-		setObservabilityFields(nil)
-	}()
+	defer otel.SetTextMapPropagator(prevProp)
 
 	// Arm luohua: the wire vocabulary (X-Tenant carried) + observability (it is
-	// also surfaced on logs and spans). No traffic-header override here.
-	if err := applyPropagate(PropagateConfig{Headers: []string{"X-Tenant"}}); err != nil {
-		t.Fatalf("applyPropagate: %v", err)
-	}
-	if err := applyObservability(ObservabilityConfig{Fields: []string{"X-Tenant"}}); err != nil {
-		t.Fatalf("applyObservability: %v", err)
-	}
+	// also surfaced on spans). No traffic-header override here.
+	p := flatten.MapProperties(map[string]any{
+		"spring.luohua.propagate.headers":    []string{"X-Tenant"},
+		"spring.luohua.observability.fields": []string{"X-Tenant"},
+	})
 
 	// Compose luohua into the global exactly as starter-otel would for
 	// propagator=w3c,luohua. luohua links starter-otel/trace but not the starter
 	// root, and the W3C pair is registered by the starter's starter.go, so the
 	// test installs it itself.
 	trace.RegisterDefaults()
-	prop, err := trace.NewPropagator("w3c," + propagatorName)
+	prop, err := trace.NewPropagator("w3c,"+propagatorName, p)
 	if err != nil {
 		t.Fatalf("NewPropagator: %v", err)
 	}

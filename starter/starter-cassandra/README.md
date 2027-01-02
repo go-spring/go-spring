@@ -137,12 +137,18 @@ contact point — one `hosts` entry, or exactly one endpoint resolved from
 of the two sources supplies that entry is orthogonal: the user states whether
 it is a proxy, and it is never inferred from the source.
 
-Note: through a plain L4 proxy the proxy forwards each connection to a node of
-its choosing, so the token-aware node's data locality is lost; correctness is
-not affected.
+The bundled `DefaultDriver` sets `HostSelectionPolicy` to
+`TokenAwareHostPolicy(RoundRobinHostPolicy())`: a statement carrying routing
+information (partition key/token) goes straight to a replica that owns it,
+while statements without it and failover fall back to RoundRobin. A custom
+`Driver` may replace `HostSelectionPolicy` (see "Custom driver"
+below). Through a plain L4 proxy the proxy forwards each connection to a node
+of its choosing, so even a node chosen by token-aware routing loses its data
+locality; correctness is not affected.
 
-**Custom driver** — replace session assembly (e.g. to pin a
-HostSelectionPolicy or shard-aware Scylla driver) by providing your own
+**Custom driver** — replace session assembly (e.g. to set a
+different HostSelectionPolicy, such as a shard-aware Scylla driver) by
+providing your own
 `Driver` as a named container bean and point the entries at it. The starter
 always registers its bundled `DefaultDriver`; an empty `${driver}` key means the
 single `Driver` bean in the container, so once your own bean coexists with it,

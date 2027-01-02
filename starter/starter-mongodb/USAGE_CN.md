@@ -2,8 +2,9 @@
 
 详细使用参考。概述见 [README_CN.md](README_CN.md)。所有行为声明均已对照 starter 源码
 （`starter.go`、`config.go`、`client.go`、`run.go`、`driver.go`）与
-可运行示例（[examples/load/](examples/load/)、[example-otel/](example-otel/)、
-[example-cloudnative/](example-cloudnative/)、[examples/governance/source.go](examples/governance/source.go)）核实——文中方括号
+可运行示例（[examples/basic/](examples/basic/)、[examples/discovery/](examples/discovery/)、
+[examples/governance/](examples/governance/)、[examples/load/](examples/load/)、
+[examples/observability/](examples/observability/)）核实——文中方括号
 为 file:line 抽查点。**MongoDB 语义与 mongo-driver v2 API 属于
 [驱动官方文档](https://www.mongodb.com/docs/languages/go/go-driver/current/)**——本文只写
 go-spring 的增量。
@@ -64,7 +65,10 @@ func main() { gs.Run() }
 ```go
 package main
 
-import "go-spring.org/cloud/discovery"
+import (
+    "go-spring.org/cloud/discovery"
+    "go-spring.org/spring/gs"
+)
 
 func init() {
     gs.Provide(func() (discovery.Discovery, error) {
@@ -122,6 +126,7 @@ spring.mongodb.a.server-selection-timeout=10s
 # 连接成功即证明 discovery 已生效。directConnection=true 让驱动停在拨到的
 # seed 上，不做自己的副本集拓扑发现（见 §3.1 ⚠ 说明）。
 spring.mongodb.disc.uri=mongodb://nonexistent.invalid:27017/?directConnection=true
+spring.mongodb.disc.discovery=default
 spring.mongodb.disc.service-name=mongo-cluster
 spring.mongodb.disc.server-selection-timeout=10s
 
@@ -160,9 +165,12 @@ grep _app_mongodb_access app.log | tail -3   # 每条命令一条访问记录
 # Jaeger UI（http://localhost:16686）：span 以 find/insert/... 命名，属性 db.system=mongodb
 ```
 
-[example-cloudnative](example-cloudnative/) 旗舰示例自校验同一能力集（健康、直连+发现往返、
-逐命令限流的 insert 爆发——40 个并发 InsertOne，5 个放行、35 个拒绝——以及热更新配置），
-失败即非零退出；其 `check.sh` 就是本节的可执行版本。
+可运行示例分别在各自 `check.sh` 里自校验上述能力集：[examples/basic/](examples/basic/)
+（HealthCheck + InsertOne/FindOne/UpdateOne）、[examples/discovery/](examples/discovery/)
+（服务发现往返）、[examples/observability/](examples/observability/)（actuator 健康探针 +
+OTel 指标/追踪 + 访问日志）、[examples/governance/](examples/governance/)（超时/重试、
+熔断、限流规则热更新）与 [examples/load/](examples/load/)（共享 `loadtest` 压测）；失败即
+非零退出。
 
 ---
 
@@ -176,19 +184,19 @@ import starter-mongodb
         └─ conf.BindEach("${spring.mongodb}") → 每个 <name> 条目一个 Config
               （前缀即实现名；每个条目都是一个实例）
               ├─ Provide(newClient).Name(<name>).Destroy((*Client).Close)
-              └─ 提供 health.Indicator，名为 "mongodb:<name>"，导出为 As[health.Indicator]
+              └─ 提供 *health.Indicator，名为 "mongodb:<name>"（actuator 聚合 []*health.Indicator）
 
 gs.Run()
-  ├─ 构造 newClient [starter.go]：ApplyURI → 超时/池/鉴权 → tls.Build
+  ├─ 构造 newClient [starter.go]：ApplyURI → 超时/池/鉴权 → TLS.BuildClient
   │   → newPickChain（设了 service-name 且非 mesh 时，建带发现的 pick chain）
   │   → SetDialer(dialerWrapper)：普通 net.Dialer，或每条新连接先经 chain Pick
   │   → mongo.Connect
   │   → NewClient(raw, cfg, runtime) [client.go]：serviceLabel = "mongodb:<service-name|uri>"；
   │     exec = runtime.ExecutorFor("mongodb", label, nil, cfg.TimeoutRetry)——四个 authority
-  │     合成一个 executor（放火 → 寻址[此处为 nil] → resilience → observe）
+  │     合成一个 executor（observe → resilience → 放火；寻址此处为 nil）
   │   → 仅 ping=true：fail-fast 探测 HealthCheck——raw.Ping，绕过 executor
   ├─ readiness：mongodb:<name> 指示器对活 server 跑 HealthCheck（raw.Ping）
-  └─ SIGTERM → Close [client.go]：exec.Close → raw.Disconnect
+  └─ SIGTERM → Close [client.go]：chain.Release（GuardCall 关闭 executor）→ raw.Disconnect
       （发现 chain 不持有资源，发现侧无需释放）
 ```
 
@@ -202,9 +210,12 @@ mongo driver v2 **没有逐命令 hook**：options 上只有 `CommandMonitor`（
 共用的唯一 seam：
 
 ```go
-o := chain.DBOp(ctx, prop, "mongodb", op, ns)  // op = 服务端命令，ns = "db.coll"
-o.Service = c.serviceLabel
-return chain.Run(ctx, c.exec, o, func(ctx, _ chain.Peer) (T, error) { return fn(ctx) })
+o := chain.DBOp(ctx, g.prop, "mongodb", op, ns)  // op = 服务端命令，ns = "db.coll"
+o.Service = g.service
+o.Observe.Log.Tag = accessTag
+_, err := chain.Run(ctx, g.exec, o, func(ctx context.Context, _ chain.Peer) (struct{}, error) {
+    return struct{}{}, g.next.Run(ctx, kind, op, ns, fn)
+})
 ```
 
 什么都不内嵌——内嵌 `*mongo.Client` 会把 raw 方法提升到 chain 之外。raw 类型通过每个
@@ -266,20 +277,20 @@ change stream、`Watch`、带 session 参数的变体）；凡走 `Raw()` 的调
 
 | Key | 类型 | 默认值 | 行为 / 联动 | 配错后果 |
 |-----|------|--------|-------------|----------|
-| `uri` | string | — | **必填**（expr `$ != ''`）。经 `ApplyURI` 解析；URI 内驱动选项优先，除非下方字段覆盖。 | 缺失/为空 → 绑定期启动报错。 |
-| `username` | string | — | 非空时由 username/password/auth-source/auth-mechanism 组成 `options.Credential` [starter.go:121-128]。为空 → 凭据完全取自 URI。 | 设了 username 漏了 password/auth-source → 首次使用时认证失败（`ping=true` 时则为启动 ping）。 |
+| `uri` | string | — | **必填**（expr `$ != ''`）。经 `ApplyURI` 解析；下方字段在非零（或启用）时覆盖 URI 里的同名驱动选项——包括带默认值的项：`dial-timeout` 默认 10s、`max-pool-size` 默认 100、`min-pool-size` 恒下发 0；`tls` 启用时用共享 TLS 块整份替换 URI 的 TLS 选项。 | 缺失/为空 → 绑定期启动报错。 |
+| `username` | string | — | 非空时由 username/password/auth-source/auth-mechanism 组成 `options.Credential` [starter.go:147-154]。为空 → 凭据完全取自 URI。 | 设了 username 漏了 password/auth-source → 首次使用时认证失败（`ping=true` 时则为启动 ping）。 |
 | `password` | string | — | 上述凭据一部分。⚠ 仅与 `username` 一起生效。 | — |
 | `auth-source` | string | — | 凭据校验库，如 `admin`。⚠ 仅随 `username`。 | 库错 → 首次使用时（`ping=true` 时为启动 ping）报 "Authentication failed"。 |
 | `auth-mechanism` | string | — | 如 `SCRAM-SHA-256`；空 = 驱动自动协商。⚠ 仅随 `username`。 | 不支持的机制 → 首次使用时（`ping=true` 时为启动 ping）报错。 |
-| `connect-timeout` | duration | `10s` | 传给驱动，且限定启动 ping（`ping=true` 时；0 → 兜底 10s，[starter.go:224-229]）。 | 过小 → 慢网络下启动 ping 假超时。 |
-| `server-selection-timeout` | duration | `0` | 0 = 驱动默认（30s）。驱动等待合适 server 的时长。 | 过小 + 发现延迟 → "server selection timeout"。 |
+| `dial-timeout` | duration | `10s` | 驱动建连超时（`SetConnectTimeout`，同时用作拨号器 `net.Dialer` 的 Timeout [starter.go:134-136,180,197]）；0 不传给驱动，用驱动默认。启动探活的预算由 `ping-timeout` 控制。治理基线的 `connect-timeout` 是内嵌 `resilience.TimeoutRetry` 的同名键（见末行），与此键互不影响。 负值在绑定期报错。 | 过小 → 慢网络下建连超时。 |
+| `server-selection-timeout` | duration | `0` | 0 = 驱动默认（30s）。驱动等待合适 server 的时长。 负值在绑定期报错。 | 过小 + 发现延迟 → "server selection timeout"。 |
 | `max-pool-size` | uint64 | `100` | 每 server 最大连接数。0 本意为用默认——但 starter 未设时显式传 100。 | 过小 → 操作排队等池位。 |
 | `min-pool-size` | uint64 | `0` | 最小池内连接（恒应用，含 0）。 | — |
-| `max-conn-idle-time` | duration | `0` | 0 = 不限；如 `5m` 清理空闲连接。⚠ 配 `service-name` 时有限值可在不重启的情况下把连接逐步迁到新端点。 | `0` + 发现 → 连接在被踢掉的端点上滞留到断开。 |
-| `service-name` | string | — | 经已注册的发现后端解析地址；每次建连由 loader-backed（`Pool.Pick`）拨号替代 URI host [starter.go:150-167]。⚠ **绕过 MongoDB 自身拓扑发现**（副本集/mongos）——驱动拨命名服务给出的地址；需在 URI 配合 `directConnection=true`（[config.go:80-84]）。mesh 模式下忽略（sidecar 负责发现+LB）。 | 副本集 URI 不加 `directConnection=true` → "no such host"/拓扑报错；占位 URI 只有在 loader/pool 真被咨询时才能证明发现生效。 |
+| `max-conn-idle-time` | duration | `0` | 0 = 不限；如 `5m` 清理空闲连接。⚠ 配 `service-name` 时有限值可在不重启的情况下把连接逐步迁到新端点。 负值在绑定期报错。 | `0` + 发现 → 连接在被踢掉的端点上滞留到断开。 |
+| `service-name` | string | — | 经已注册的发现后端解析地址；每次建连由 resolver-backed（`Chain.Pick`）拨号替代 URI host [starter.go:168-200]。⚠ **绕过 MongoDB 自身拓扑发现**（副本集/mongos）——驱动拨命名服务给出的地址；需在 URI 配合 `directConnection=true`（[config.go:75-82]）。mesh 模式下忽略（sidecar 负责发现+LB）。 | 副本集 URI 不加 `directConnection=true` → "no such host"/拓扑报错；占位 URI 只有在 resolver/chain 真被咨询时才能证明发现生效。 |
 | `scheme` | string | — | 把发现端点收窄到一种传输 scheme（如 `tls`）。仅 service-name 生效时被咨询。 | — |
 | `discovery` | string | — | 用哪个已注册发现后端解析 service-name。由条目自己声明，没有家族级兜底。 | service-name 已设但未配置或名字无对应 bean → 启动报错。 |
-| `tls.*` | group | off | 共享 `security` 块（enabled/ca-file/cert-file/key-file/server-name/insecure-skip-verify）；`tls.Build` 报错直接失败启动 [starter.go:129-137]。enabled=false → 不启 TLS，除非 URI 自己要求（`mongodbs://` / `tls=true`）。 | 配一半 → 启动报 "mongodb: build TLS"。 |
+| `tls.*` | group | off | 共享 `security` 块（enabled/ca-file/cert-file/key-file/server-name/insecure-skip-verify）；`TLS.BuildClient` 报错直接失败启动 [starter.go:155-164]。enabled=false → 不启 TLS，除非 URI 自己要求（`mongodb+srv://` / `tls=true`）。 | 配一半 → 启动报 "mongodb: build TLS"。 |
 | `ping` | bool | `false` | 启动连通探活：true 时构造期 ping 一次 server（`HealthCheck`），不可达则启动失败，恢复 fail-fast。默认关闭，使尚未就绪的 server 不阻塞启动——连通问题推迟到首次使用暴露。 | `ping=true` 且 server 已挂 → 启动报 `mongodb: ping <uri>: ...`。 |
 | `ping-timeout` | duration | `1500ms` | `ping` 启动探测的预算：一次拨号 + TLS 握手 + 鉴权 + 一个最简请求。只在握手确实慢时调大；服务端没起来应该关 `ping`，而不是拉长等待。 | 太小 → 握手慢的后端启动失败；太大 → 后端宕机时启动缓慢。 |
 | `health` | bool | `true` | 本实例是否贡献 `health.Indicator`（名 `mongodb:<name>`）供 actuator 就绪/启动探测。置 false 可把该实例排除在聚合健康报告之外。 | `health=false` → `/readyz` 无 `mongodb:<name>` 组件。 |
@@ -289,7 +300,7 @@ change stream、`Watch`、带 session 参数的变体）；凡走 `Raw()` 的调
 ### 3.2 resilience / fault（治理规则文件，不在实例前缀下）
 
 策略 key 放在治理规则文档里——每个控制面根一个文件，由 file source 读取并热更新（接线见
-[examples/governance/source.go] 与 [examples/governance/source.go]）。**根必须由应用 import**——
+[examples/governance/source.go](examples/governance/source.go)）。**根必须由应用 import**——
 没有任何包聚合它们；Go 的 import 图就是组件扫描：
 
 ```go
@@ -350,7 +361,7 @@ curl -s :9370/readyz             # 503 OUT_OF_SERVICE
 docker start <mongo>
 ```
 
-指示器默认每实例注册（[starter.go:73]）；置该实例 `health=false` 可跳过。
+指示器默认每实例注册（[starter.go:92-98]）；置该实例 `health=false` 可跳过。
 
 ### 4.2 观测到底产出什么
 
@@ -367,30 +378,26 @@ grep _app_mongodb_access app.log | tail -1
   指标标签是 `db.system` + `db.operation` + `status`；`db.statement` 永不进标签。
 - 启动 ping **不**观测——它刻意绕过 executor（就绪检查要反映后端，而不是熔断器）。
 
-### 4.3 逐命令限流演练（example-cloudnative）
+### 4.3 逐命令限流演练（examples/governance）
 
-`conf/ratelimit.properties` 把直连实例的 `insert` 封顶 5/s；`main.go` 先让令牌桶预热一秒
-（桶从空开始——移植时的刻意决定，没有免费的首发突发），再并发打 40 个 `InsertOne`：
+`conf/ratelimit.properties` 初始把 `find` 的 `rate-limit` 设为 0（该阶段关闭）；示例在运行中
+把规则改成 `find` 封顶 2/s，等 1.1 秒让令牌桶预热，再连续发起 15 次 `FindOne`，断言至少有
+一次以 `chain.ErrRateLimited` 返回——拒绝发生在命令发出前，与池状态无关。随后恢复初始规则
+文件。规则文件热更新，无需重启。
 
-```
-resilience: 5 inserts admitted, 35 rejected with ErrRateLimited (other=0)
-```
+### 4.4 熔断 + 超时演练（examples/governance）
 
-拒绝直接从 `InsertOne` 以 `chain.ErrRateLimited` 返回，命令根本没发——与池状态无关。
-应用运行中改规则文件——策略不重启即热更新。
-
-### 4.4 熔断 + 超时演练（examples/governance/source.go）
-
-`conf/timeoutretry.properties`（500ms 预算、重试一次）与 `conf/breaker.properties`
-（20% 错误阈值、打开 5s）作用于压测循环的每个 `update`/`find`；循环运行中改任一文件，
-错误分类里 `timeout` / `circuit` 计数上升。`update` 是写操作：chain 永不重跑它
-（其访问记录 `retry_count=0`）——只有 `find` 会被重试。
+`conf/timeoutretry.properties` 初始给所有命令 2s 超时、最多重试 1 次；`conf/breaker.properties`
+初始错误阈值 100、打开 1s。示例在运行中先推入 `timeout=100ms`、重试 0 次的规则，用带
+`$where` sleep 500ms 的慢 `FindOne` 断言得到 `chain.ErrCallTimeout`；再推入阈值为 1 的熔断
+规则，同一慢查询直接以 `chain.ErrCircuitOpen` 返回（不落到 MongoDB）；推入不触发的熔断规则
+并恢复超时预算后调用重新成功。规则文件热更新，无需重启。
 
 ### 4.5 发现地址回收
 
-扩缩/迁移后端实例；每条**新**连接都向 loader-backed `Pool` 要活端点。配 `max-conn-idle-time=5m`，
-池在该窗口内无重启完成迁移。用 `_app_mongodb_access` 记录验证，或停掉旧端点看
-`mongodb:<name>` 健康保持 UP。
+扩缩/迁移后端实例；每条**新**连接都向 resolver-backed 的 `loadbalance.Chain` 要活端点。配
+`max-conn-idle-time=5m`，池在该窗口内无重启完成迁移。用 `_app_mongodb_access` 记录验证，或
+停掉旧端点看 `mongodb:<name>` 健康保持 UP。
 
 ---
 
@@ -398,7 +405,7 @@ resilience: 5 inserts admitted, 35 rejected with ErrRateLimited (other=0)
 
 | 症状 | 可能原因 | 处置 |
 |------|----------|------|
-| 启动报 `mongodb: ping <uri>: ...` | server 不可达 / 凭据错 / TLS 不匹配——fail-fast ping 仅在 `ping=true` 时执行（默认关闭） | 修连通性/凭据；`connect-timeout` 约束探测时长；或去掉 `ping` 把失败推迟到首次使用。 |
+| 启动报 `mongodb: ping <uri>: ...` | server 不可达 / 凭据错 / TLS 不匹配——fail-fast ping 仅在 `ping=true` 时执行（默认关闭） | 修连通性/凭据；`ping-timeout` 约束探测时长；或去掉 `ping` 把失败推迟到首次使用。 |
 | 绑定期对 `uri` 启动失败 | `uri` 为空——expr 校验非空 | 设置 `spring.mongodb.<name>.uri`。 |
 | 启动报 "build TLS" / "build discovery resolver" | `tls.*` 配了一半；`discovery` 指向未注册后端 | 补全 security 块；init 里注册命名后端 bean。 |
 | 发现客户端报 "no such host" / 拓扑错误 | `service-name` 绕过驱动拓扑发现 | URI 加 `directConnection=true`；副本集/mongos URI 则放弃 service-name。 |
@@ -417,7 +424,7 @@ resilience: 5 inserts admitted, 35 rejected with ErrRateLimited (other=0)
 
 | 指标 | 数值 |
 |------|------|
-| 配置 key 总数 | 18 个实例 key + tls 组 |
+| 配置 key 总数 | 19 个实例 key + tls 组 |
 | 其中必填 | 1（`uri`） |
 | quickstart 前置外部依赖 | 1（MongoDB） |
 | "注意/坑" 条数 | 4（directConnection、写重试护栏、事务护栏、Raw() 不治理） |

@@ -41,23 +41,21 @@ func carriedAttr(ctx context.Context, key string) (string, bool) {
 // configured business header (X-Tenant) across a text-map carrier and back
 // into the context.
 func TestPropagateRoundTrip(t *testing.T) {
-	if err := applyPropagate(PropagateConfig{Headers: []string{"X-Tenant"}}); err != nil {
-		t.Fatalf("applyPropagate: %v", err)
-	}
+	prop := luohuaPropagator{headers: []string{"X-Tenant"}}
 
 	ctx := putCarriedHeader(context.Background(), "X-Tenant", "acme")
 	carrier := propagation.HeaderCarrier(map[string][]string{})
-	luohuaPropagator{}.Inject(ctx, carrier)
+	prop.Inject(ctx, carrier)
 	if got := carrier.Get("X-Tenant"); got != "acme" {
 		t.Fatalf("Inject: header = %q, want acme", got)
 	}
 
-	got := luohuaPropagator{}.Extract(context.Background(), carrier)
+	got := prop.Extract(context.Background(), carrier)
 	if v := carryHeader(got, "X-Tenant"); v != "acme" {
 		t.Fatalf("Extract: ctx tenant = %q, want acme", v)
 	}
 
-	fields := luohuaPropagator{}.Fields()
+	fields := prop.Fields()
 	if len(fields) != 1 || fields[0] != "X-Tenant" {
 		t.Fatalf("Fields() = %v, want [X-Tenant]", fields)
 	}
@@ -96,15 +94,10 @@ func TestLoadTestPropagatorRebasesTheMarker(t *testing.T) {
 	}
 }
 
-// TestApplyObservabilitySurfacesCarriedFields verifies luohua's configured
-// business fields reach span attributes.
-func TestApplyObservabilitySurfacesCarriedFields(t *testing.T) {
-	defer setObservabilityFields(nil)
-	if err := applyObservability(ObservabilityConfig{Fields: []string{"X-Tenant"}}); err != nil {
-		t.Fatalf("applyObservability: %v", err)
-	}
-
-	ctx := annotate(putCarriedHeader(context.Background(), "X-Tenant", "acme"))
+// TestAnnotateSurfacesCarriedFields verifies luohua's configured business
+// fields reach span attributes.
+func TestAnnotateSurfacesCarriedFields(t *testing.T) {
+	ctx := annotate(putCarriedHeader(context.Background(), "X-Tenant", "acme"), []string{"X-Tenant"})
 
 	if v, ok := carriedAttr(ctx, "X-Tenant"); !ok || v != "acme" {
 		t.Fatalf("span attribute X-Tenant = %q (present=%v), want acme", v, ok)
@@ -115,32 +108,22 @@ func TestApplyObservabilitySurfacesCarriedFields(t *testing.T) {
 // nothing configured or nothing carried -- it must not wrap the context, and
 // must not invent fields.
 func TestAnnotateLeavesUntouchedContextsAlone(t *testing.T) {
-	setObservabilityFields(nil)
-	defer setObservabilityFields(nil)
-
 	plain := context.Background()
-	if got := annotate(plain); got != plain {
+	if got := annotate(plain, nil); got != plain {
 		t.Fatal("annotate with nothing configured should return the context unchanged")
 	}
 
-	if err := applyObservability(ObservabilityConfig{Fields: []string{"X-Tenant"}}); err != nil {
-		t.Fatalf("applyObservability: %v", err)
-	}
 	// Configured, but the value never arrived: nothing to attach.
-	if got := annotate(plain); got != plain {
+	if got := annotate(plain, []string{"X-Tenant"}); got != plain {
 		t.Fatal("annotate with nothing carried should return the context unchanged")
 	}
 }
 
 // TestApplyObservabilityNoFields proves an empty field list leaves both signals
 // untouched, so a deployment that configures nothing gets no extra telemetry.
-func TestApplyObservabilityNoFields(t *testing.T) {
-	defer setObservabilityFields(nil)
-	if err := applyObservability(ObservabilityConfig{}); err != nil {
-		t.Fatalf("applyObservability: %v", err)
-	}
+func TestAnnotateNoFields(t *testing.T) {
 	ctx := putCarriedHeader(context.Background(), "X-Tenant", "acme")
-	if got := annotate(ctx); got != ctx {
+	if got := annotate(ctx, nil); got != ctx {
 		t.Fatal("annotate with no fields configured should return the context unchanged")
 	}
 }

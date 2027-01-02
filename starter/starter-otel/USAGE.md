@@ -192,7 +192,7 @@ gs.Run()
   │     ├─ setupTrace: TracerProvider + propagator → otel.Set*Globals
   │     │     └─ gs.RegisterStopper("otel-trace", tp.Shutdown)      [starter.go:172]
   │     └─ setupMetrics: MeterProvider → otel.SetMeterProvider
-  │        ├─ runtime metrics on the new provider                   [starter.go:198-207]
+  │        ├─ runtime metrics on the new provider                   [starter.go:215-224]
   │        ├─ prometheus: Provide(newScrapeServer).As[gs.Server]()  (port>0)
   │        └─ Provide(metric.NewEndpoint).As[endpoint.Endpoint]()
   ├─ bean construction (gorm client, echo engine, http transports, ...)
@@ -268,7 +268,7 @@ servers before stoppers run.
 1. the application's echo tracing middleware (added in its routes, since starter-echo ships none) extracts the inbound `traceparent` (or starts a fresh trace) using the
    global propagator installed by setupTrace — `propagation.TraceContext{}` + `Baggage{}` for
    `w3c` (trace/provider.go:80-84).
-2. The sampler decides: `sampler-ratio` maps to `ParentBased(Always|Ratio|Never)` (§3), so with an
+2. The sampler decides: `sampler-ratio` maps to `ParentBased(Always|Ratio)` (§3), so with an
    inbound sampled trace the decision follows the parent; otherwise the ratio applies.
 3. Server span `{method} {route}` runs; the request-scoped context carries the SpanContext.
 4. Your handler logs — the `log.FieldsFromContext` hook lifts `trace_id`/`span_id` onto the record.
@@ -343,8 +343,8 @@ All under `spring.observability.*`. 17 keys total (verified against `grep -rhoE 
 | `metrics.port` | int | **9464** | prometheus only: >0 registers a **dedicated scrape server bean** (`scrape.go` `scrapeServer`, a `gs.Server`): the listener binds in `Run` and drains in `Stop`; 0 = scrape handler served solely via the actuator mount. | ⚠ Default 9464 + actuator → `/metrics` on BOTH ports (the endpoint bean is contributed regardless). 0 + no actuator in the process → `/metrics` is silently nowhere (an uncollected endpoint bean is unwired, per gs semantics); port in use → `Run` fails and boot fails loudly. |
 | `metrics.path` | string | /metrics | prometheus only; used by BOTH the standalone server and the actuator mount (starter.go:220). | Custom path changes both surfaces — point your Prometheus scrape config at it. |
 | `metrics.interval` | duration | 10s | Push cadence for otlp/stdout PeriodicReader (metric/provider.go:101-107). Dead for prometheus/none. | 0/negative keeps the reader's own default (not "as fast as possible"). |
-| `metrics.runtime.enable` | bool | true | Feeds Go runtime metrics (GC, heap, goroutines, GOMAXPROCS) via OTel contrib, registered on each setup's new MeterProvider (starter.go:198-207). | Disable loses `go_goroutine_count` etc. — the examples/basic/ smoke asserts on those. |
-| `metrics.runtime.min-read-mem-stats-interval` | duration | 15s | Caps `runtime.ReadMemStats` (stop-the-world) frequency; 0 = instrumentation default (metric/provider.go:57-62). | Too low → measurable STW overhead at high cardinality of collection. |
+| `metrics.runtime.enable` | bool | true | Feeds Go runtime metrics (GC, heap, goroutines, GOMAXPROCS) via OTel contrib, registered on each setup's new MeterProvider (starter.go:215-224). | Disable loses `go_goroutine_count` etc. — the examples/basic/ smoke asserts on those. |
+| `metrics.runtime.min-read-mem-stats-interval` | duration | 0 | Caps `runtime.ReadMemStats` (stop-the-world) frequency; 0 = instrumentation default (metric/provider.go:62-67). | Too low → measurable STW overhead at high cardinality of collection. |
 
 ⚠ **Per-exporter dead keys** (no warning at any phase): `endpoint`/`insecure` are dead for
 stdout/prometheus/none; `port`/`path`/`interval` are dead for otlp/stdout/none.

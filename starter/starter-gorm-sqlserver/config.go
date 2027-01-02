@@ -22,6 +22,7 @@ import (
 	"strings"
 	"time"
 
+	"go-spring.org/cloud/security"
 	gormcore "go-spring.org/starter-gorm"
 	"go-spring.org/stdlib/errutil"
 )
@@ -48,40 +49,17 @@ type Config struct {
 	// per-operation deadlines are driven through context. A zero value leaves
 	// the driver default in place. The DSN parameters take whole seconds, so
 	// sub-second durations round up to 1s rather than truncating to 0 (= no
-	// timeout).
-	DialTimeout    time.Duration `value:"${dial-timeout:=}"`    // TCP dial timeout
-	ConnectTimeout time.Duration `value:"${connect-timeout:=}"` // Login/connection timeout
+	// timeout). A negative value is rejected at bind time.
+	DialTimeout    time.Duration `value:"${dial-timeout:=}" expr:"int($) >= 0"`    // TCP dial timeout
+	ConnectTimeout time.Duration `value:"${connect-timeout:=}" expr:"int($) >= 0"` // Login/connection timeout
 
-	// TLS binds the tls.* keys the SQL Server DSN can actually express:
-	// tls.enabled → "encrypt=true", tls.insecure-skip-verify →
-	// "TrustServerCertificate=true", tls.ca-file → "certificate",
-	// tls.server-name → "hostNameInCertificate". The wider security.TLSConfig
-	// block is deliberately not used: its client-cert (cert-file/key-file) keys
-	// have no DSN slot here, so binding them would advertise dead
-	// configuration. mTLS therefore needs a custom connector.
-	TLS TLSConfig `value:"${tls}"`
-}
-
-// TLSConfig is the SQL Server subset of the shared cloud/security block: only
-// the keys that map onto DSN parameters. mTLS (client certificates) is not
-// expressible through the sqlserver DSN; use a custom connector if you need it.
-type TLSConfig struct {
-	// Enabled turns on encryption ("encrypt=true").
-	Enabled bool `value:"${enabled:=false}"`
-
-	// InsecureSkipVerify maps to "TrustServerCertificate=true": trust the
-	// server's certificate without validating it against a CA. Dev/testing only.
-	InsecureSkipVerify bool `value:"${insecure-skip-verify:=false}"`
-
-	// CAFile is a PEM server certificate / CA path mapped to the DSN
-	// "certificate" parameter.
-	CAFile string `value:"${ca-file:=}"`
-
-	// ServerName overrides the name checked against the server certificate,
-	// mapped to the DSN "hostNameInCertificate" parameter. Set it when dialing
-	// by IP or through a discovery label, where the address no longer matches
-	// the name in the certificate.
-	ServerName string `value:"${server-name:=}"`
+	// TLS is the shared security.TLSConfig block. The keys the SQL Server DSN
+	// can express map onto DSN parameters: tls.enabled → "encrypt=true",
+	// tls.insecure-skip-verify → "TrustServerCertificate=true", tls.ca-file →
+	// "certificate", tls.server-name → "hostNameInCertificate". mTLS
+	// (cert-file/key-file) has no DSN slot here, so Validate rejects it at bind
+	// time instead of silently ignoring it; use a custom connector for mTLS.
+	TLS security.TLSConfig `value:"${tls}"`
 }
 
 // DSN constructs the SQL Server Data Source Name based on the configuration.
@@ -89,9 +67,7 @@ type TLSConfig struct {
 func (c Config) DSN() string {
 	var sb strings.Builder
 	sb.WriteString("sqlserver://")
-	sb.WriteString(url.QueryEscape(c.User))
-	sb.WriteString(":")
-	sb.WriteString(url.QueryEscape(c.Password))
+	sb.WriteString(url.UserPassword(c.User, c.Password).String())
 	sb.WriteString("@")
 	sb.WriteString(c.Host)
 	sb.WriteString(":")
@@ -99,11 +75,11 @@ func (c Config) DSN() string {
 	sb.WriteString("?database=")
 	sb.WriteString(url.QueryEscape(c.DB))
 
-	if c.DialTimeout != 0 {
+	if c.DialTimeout > 0 {
 		sb.WriteString("&dial+timeout=")
 		sb.WriteString(strconv.Itoa(ceilSeconds(c.DialTimeout)))
 	}
-	if c.ConnectTimeout != 0 {
+	if c.ConnectTimeout > 0 {
 		sb.WriteString("&connection+timeout=")
 		sb.WriteString(strconv.Itoa(ceilSeconds(c.ConnectTimeout)))
 	}
@@ -139,6 +115,9 @@ func ceilSeconds(d time.Duration) int {
 func (c Config) Validate() error {
 	if c.Host == "" && c.ServiceName == "" {
 		return errutil.Explain(nil, "gorm sqlserver: one of host or service-name must be set")
+	}
+	if c.TLS.CertFile != "" || c.TLS.KeyFile != "" {
+		return errutil.Explain(nil, "gorm sqlserver: tls.cert-file/tls.key-file cannot be expressed in the sqlserver DSN; use a custom connector for mTLS")
 	}
 	return nil
 }

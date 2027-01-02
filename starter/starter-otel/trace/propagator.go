@@ -20,8 +20,15 @@ import (
 	"sort"
 	"sync"
 
+	"go-spring.org/stdlib/flatten"
 	"go.opentelemetry.io/otel/propagation"
 )
+
+// PropagatorFactory builds a propagator from the configuration storage. It is
+// called when the process propagator is assembled, so a propagator derived from
+// configuration is built with the configuration in hand instead of reading it
+// from package-level state.
+type PropagatorFactory func(p flatten.Storage) (propagation.TextMapPropagator, error)
 
 // Text-map propagators are pluggable by name, mirroring the driver-registry
 // idiom used for span/meter exporters (RegisterSpanExporter / RegisterMeterExporter):
@@ -34,19 +41,19 @@ import (
 // once it is composed into that global by setupTrace.
 var (
 	propMu  sync.RWMutex
-	propReg = make(map[string]propagation.TextMapPropagator)
+	propReg = make(map[string]PropagatorFactory)
 )
 
-// RegisterPropagator makes a text-map propagator available under name. It
-// panics on an empty name, a nil propagator, or a duplicate — mirroring the
+// RegisterPropagator makes a text-map propagator factory available under name.
+// It panics on an empty name, a nil factory, or a duplicate — mirroring the
 // driver-registry idiom elsewhere, so a mis-wired or duplicate registration
 // fails loudly at init. The built-in names "tracecontext" and "baggage" are
 // registered by [RegisterDefaults] and must not be re-registered.
-func RegisterPropagator(name string, p propagation.TextMapPropagator) {
+func RegisterPropagator(name string, f PropagatorFactory) {
 	if name == "" {
 		panic("trace: register propagator with empty name")
 	}
-	if p == nil {
+	if f == nil {
 		panic("trace: register nil propagator: " + name)
 	}
 	propMu.Lock()
@@ -54,20 +61,24 @@ func RegisterPropagator(name string, p propagation.TextMapPropagator) {
 	if _, ok := propReg[name]; ok {
 		panic("trace: propagator already registered: " + name)
 	}
-	propReg[name] = p
+	propReg[name] = f
 }
 
 // RegisterDefaults registers the W3C built-ins under their canonical names. The
 // starter calls it from its starter.go, so this package declares no init of its
 // own and every registration the starter performs stays readable in one place;
-// a caller that uses this package without linking the starter (the luohua
-// umbrella, this package's own tests) calls it explicitly.
+// a caller that uses this package without linking the starter (this package's
+// own tests) calls it explicitly.
 func RegisterDefaults() {
-	RegisterPropagator("tracecontext", propagation.TraceContext{})
-	RegisterPropagator("baggage", propagation.Baggage{})
+	RegisterPropagator("tracecontext", func(flatten.Storage) (propagation.TextMapPropagator, error) {
+		return propagation.TraceContext{}, nil
+	})
+	RegisterPropagator("baggage", func(flatten.Storage) (propagation.TextMapPropagator, error) {
+		return propagation.Baggage{}, nil
+	})
 }
 
-func lookupPropagator(name string) (propagation.TextMapPropagator, bool) {
+func lookupPropagator(name string) (PropagatorFactory, bool) {
 	propMu.RLock()
 	defer propMu.RUnlock()
 	p, ok := propReg[name]

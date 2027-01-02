@@ -22,7 +22,6 @@ package main
 import (
 	"context"
 	"errors"
-	"fmt"
 	"os"
 	"time"
 
@@ -30,6 +29,7 @@ import (
 	"go-spring.org/cloud/smoke"
 	"go-spring.org/spring/gs"
 	StarterIoTDB "go-spring.org/starter-iotdb"
+	"go-spring.org/stdlib/errutil"
 )
 
 const (
@@ -44,19 +44,21 @@ type Service struct {
 	Client *StarterIoTDB.Client `autowire:"a"`
 }
 
-var proxy *slowProxy
-
 func main() {
-	proxy = startSlowProxy(listenAddr, targetAddr, "SHOW DATABASES")
+	proxy := startSlowProxy(listenAddr, targetAddr, "SHOW DATABASES")
 
-	gs.Provide(&Service{}).As[gs.Rooter]()
+	gs.Provide(&Service{})
 
-	smoke.Run(runTest)
+	smoke.Run(func(ctx context.Context, ts *struct {
+		Service *Service `autowire:""`
+	}) {
+		runTest(ctx, ts, proxy)
+	})
 }
 
 func runTest(ctx context.Context, ts *struct {
 	Service *Service `autowire:""`
-}) {
+}, proxy *slowProxy) {
 	c := ts.Service.Client
 	quickCall := func() error {
 		return c.Query(ctx, "SHOW DATABASES", func(rows *StarterIoTDB.Rows) error {
@@ -130,7 +132,7 @@ func runTest(ctx context.Context, ts *struct {
 		if err := slowCall(); errors.Is(err, chain.ErrCircuitOpen) {
 			return nil
 		}
-		return fmt.Errorf("breaker did not open on timeout failure")
+		return errutil.Explain(nil, "breaker did not open on timeout failure")
 	}); err != nil {
 		fail("breaker hot rule opens the circuit: %v", err)
 	}
@@ -138,7 +140,7 @@ func runTest(ctx context.Context, ts *struct {
 	if err := applyAndWait("conf/breaker.properties", noTripBreakerRule, func() error {
 		if err := quickCall(); err != nil {
 			if errors.Is(err, chain.ErrCircuitOpen) {
-				return fmt.Errorf("breaker still open: %v", err)
+				return errutil.Explain(nil, "breaker still open: %v", err)
 			}
 			return err
 		}
@@ -166,11 +168,11 @@ func runTest(ctx context.Context, ts *struct {
 			if errors.Is(err, chain.ErrRateLimited) {
 				rejected++
 			} else if err != nil {
-				return fmt.Errorf("unexpected error: %v", err)
+				return errutil.Explain(nil, "unexpected error: %v", err)
 			}
 		}
 		if rejected == 0 {
-			return fmt.Errorf("rate limit did not reject any call")
+			return errutil.Explain(nil, "rate limit did not reject any call")
 		}
 		return nil
 	}); err != nil {
@@ -209,7 +211,7 @@ func applyAndWait(path, body string, cond func() error) error {
 		}
 		time.Sleep(150 * time.Millisecond)
 	}
-	return fmt.Errorf("deadline exceeded: %v", last)
+	return errutil.Explain(nil, "deadline exceeded: %v", last)
 }
 
 func snapshotRules() map[string][]byte {

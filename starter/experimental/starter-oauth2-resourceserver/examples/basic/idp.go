@@ -17,6 +17,7 @@
 package main
 
 import (
+	"context"
 	"crypto/rand"
 	"crypto/rsa"
 	"crypto/x509"
@@ -31,6 +32,8 @@ import (
 
 	"github.com/golang-jwt/jwt/v5"
 	"go-spring.org/cloud/smoke"
+	"go-spring.org/log"
+	"go-spring.org/stdlib/goutil"
 )
 
 // idpAddr is the address of the stand-in authorization server this example
@@ -88,7 +91,7 @@ func newFakeIdP() (*fakeIdP, error) {
 	if err != nil {
 		return nil, err
 	}
-	go func() { _ = http.Serve(ln, mux) }()
+	goutil.Go(log.RootFields(), func(ctx context.Context) { _ = http.Serve(ln, mux) }, goutil.InheritCancel)
 	return idp, nil
 }
 

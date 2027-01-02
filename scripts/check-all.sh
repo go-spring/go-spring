@@ -41,6 +41,7 @@ run config-namespace "配置命名空间规约"   bash scripts/check-config-name
 run schemas        "schema.json 与 Config 一致" bash scripts/check-schemas.sh
 run driver-name    "Driver 的 name 保持不透明"   bash scripts/check-driver-name.sh
 run ctx-root       "非测试代码的孤儿 ctx 根走 log.RootFields()"   bash scripts/check-ctx-root.sh
+run bare-go        "非测试代码的后台协程统一用 goutil.Go"   bash scripts/check-bare-go.sh
 # versions 这一项已年久失修(到处报漂移),2026-12-30 定先搁置:这一行恒红,略过即可,见 KNOWN_ISSUES_CN.md「存量失败」。
 run versions       "BOM 依赖版本无漂移（versions.yaml）" bash scripts/versions.sh check
 run starter-conformance "十类 server starter 的 Driver 契约" bash -c 'cd contrib/conformance && go test -count=1 ./starters/...'

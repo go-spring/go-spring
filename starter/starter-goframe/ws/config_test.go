@@ -30,7 +30,7 @@ func newTestConfig(addr string) Config {
 }
 
 // TestConfigDefaults pins the "only addr is required" contract: a minimal
-// block binds and the omitted key lands on its documented default.
+// block binds and leaves name empty for the module to derive per entry.
 func TestConfigDefaults(t *testing.T) {
 	p := flatten.MapProperties(map[string]any{
 		"addr": ":8002",
@@ -38,7 +38,14 @@ func TestConfigDefaults(t *testing.T) {
 	var c Config
 	assert.That(t, conf.Bind(p, &c)).Nil()
 	assert.String(t, c.Addr).Equal(":8002")
-	assert.String(t, c.Name).Equal("goframe-ws")
+	assert.String(t, c.Name).Equal("")
+}
+
+// TestServerName: an unset name derives "<family>.<entry>" so entries never
+// collide by default; an explicit name is kept as written.
+func TestServerName(t *testing.T) {
+	assert.String(t, serverName("api", "")).Equal("goframe-ws.api")
+	assert.String(t, serverName("api", "custom")).Equal("custom")
 }
 
 // TestConfigOverrides binds every key to a non-default value.

@@ -118,7 +118,7 @@ Trace, under `${spring.observability.trace}`:
 | `exporter` | `otlp-grpc` | `otlp-grpc` \| `otlp-http` \| `stdout` \| `none`. |
 | `endpoint` | (empty) | Collector address; empty falls back to the SDK default (localhost:4317/:4318). |
 | `insecure` | `true` | Disable TLS for the otlp exporters. |
-| `sampler-ratio` | `1.0` | ParentBased ratio sampler (`>=1` always, `<=0` never). |
+| `sampler-ratio` | `1.0` | ParentBased ratio sampler (`>=1` always, `(0,1)` by ratio; `<=0` fails at startup, disable tracing with `exporter=none` or `enable=false`). |
 | `propagator` | `w3c` | Comma list of registered propagators composed in order. Built-ins: `tracecontext`, `baggage`; `w3c` = both (the default). `none` leaves the global untouched. A company adds its own (e.g. a named-header propagator) via `RegisterPropagator` and names it here: `w3c,<name>`. |
 
 Metrics, under `${spring.observability.metrics}`:
@@ -132,6 +132,8 @@ Metrics, under `${spring.observability.metrics}`:
 | `port` | `9464` | Port of the standalone `/metrics` server (prometheus exporter). Set to `0` to skip the standalone server and serve `/metrics` **only** through the actuator management port (see [Metrics via the Actuator](#metrics-via-the-actuator)). |
 | `path` | `/metrics` | Path of the prometheus scrape endpoint (used by both the standalone server and the actuator mount). |
 | `interval` | `10s` | Push interval for the otlp/stdout readers. |
+| `runtime.enable` | `true` | Feed Go runtime metrics (GC, heap, goroutines, GOMAXPROCS) into the same MeterProvider via OTel contrib. |
+| `runtime.min-read-mem-stats-interval` | `0` | Cap the `runtime.ReadMemStats` call frequency; `0` keeps the instrumentation default (15s). |
 
 ## Metrics via the Actuator
 

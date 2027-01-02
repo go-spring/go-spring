@@ -49,12 +49,12 @@
       },
       "tls-cert-file": {
         "default": "",
-        "description": "TLSCertFile is the client certificate for mTLS. When both TLSCertFile and TLSKeyFile are set, they are wired both as ClientOptions fields and as an Authentication provider via NewAuthenticationTLS.",
+        "description": "TLSCertFile is the client certificate for mTLS. It must be set together with TLSKeyFile; validation rejects a one-sided pair (the SDK would silently ignore it). When both are set, they are wired both as ClientOptions fields and as an Authentication provider via NewAuthenticationTLS.",
         "type": "string"
       },
       "tls-key-file": {
         "default": "",
-        "description": "TLSKeyFile is the client private key that pairs with TLSCertFile.",
+        "description": "TLSKeyFile is the client private key that pairs with TLSCertFile. It must be set together with TLSCertFile; validation rejects a one-sided pair.",
         "type": "string"
       },
       "tls-trust-certs-file": {
@@ -69,12 +69,12 @@
       },
       "token": {
         "default": "",
-        "description": "Token is a JWT authentication token, or a path to a file containing the token when TokenFromFile is true. Leave empty to disable token auth.",
+        "description": "Token is a JWT authentication token, or a path to a file containing the token when TokenFromFile is true. Leave empty to disable token auth; with TokenFromFile=true, Token must be non-empty (the token file path).",
         "type": "string"
       },
       "token-from-file": {
         "default": false,
-        "description": "TokenFromFile switches Token to be interpreted as a file path.",
+        "description": "TokenFromFile switches Token to be interpreted as a file path. Validation rejects TokenFromFile=true when Token is empty.",
         "type": "boolean"
       },
       "topics": {
@@ -92,10 +92,10 @@
       }
     },
     "required": [
-      "backend",
       "url",
       "group",
-      "topics"
+      "topics",
+      "backend"
     ],
     "type": "object"
   },

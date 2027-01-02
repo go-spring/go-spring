@@ -17,7 +17,7 @@
 // This file is the CONSUMER half of Consul service discovery: the
 // cloud/discovery Discovery backend serving snapshots of the instances the
 // registry (registry.go) publishes. It is derived from the
-// ${spring.discovery} center (starter.go) under the fixed label "consul"
+// ${spring.discovery.<name>} entry (starter.go), bean named after the entry
 // — there is no separate discovery config block. Freshness is internal: each
 // resolved service gets a background Consul blocking query (index-based long
 // poll) that keeps the cached snapshot current, so Resolve is a cheap read
@@ -40,6 +40,7 @@ import (
 	"go-spring.org/log"
 	StarterConsul "go-spring.org/starter-consul"
 	"go-spring.org/stdlib/errutil"
+	"go-spring.org/stdlib/goutil"
 	"go-spring.org/stdlib/timeutil"
 )
 
@@ -90,18 +91,13 @@ type serviceEntry struct {
 // Close stops the background blocking queries. The backend's bean destructor
 // calls it; after Close, Resolve still serves the last cached snapshot.
 func (d *consulDiscovery) Close() {
-	if d != nil && d.bgCancel != nil {
-		d.bgCancel()
-	}
+	d.bgCancel()
 }
 
 // entry returns (creating if needed) the cache entry for name.
 func (d *consulDiscovery) entry(name string) *serviceEntry {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	if d.entries == nil {
-		d.entries = map[string]*serviceEntry{}
-	}
 	e, ok := d.entries[name]
 	if !ok {
 		e = &serviceEntry{}
@@ -126,7 +122,8 @@ func (d *consulDiscovery) fetch(ctx context.Context, name, tag string) ([]discov
 // pays the seed query (bounded by ctx) and starts the background blocking
 // query; later calls read the cache. The block's tag narrows the registry
 // query server-side; any further narrowing (scheme, metadata) is the
-// consumer's, applied via [discovery.Narrow].
+// consumer's — scheme via [discovery.NewResolver], metadata via
+// [discovery.FilterByMetadata].
 func (d *consulDiscovery) Resolve(ctx context.Context, name string) ([]discovery.Endpoint, error) {
 	e := d.entry(name)
 	e.mu.Lock()
@@ -141,7 +138,7 @@ func (d *consulDiscovery) Resolve(ctx context.Context, name string) ([]discovery
 		// The seed is this service's first confirmed snapshot; reporting it
 		// starts the freshness clock before any watch event arrives.
 		d.obs.Synced(ctx, name, nil)
-		go d.watchLoop(name, e)
+		goutil.Go(d.bgCtx, func(ctx context.Context) { d.watchLoop(name, e) }, goutil.InheritCancel)
 	}
 	return e.eps, nil
 }
@@ -219,6 +216,7 @@ func serviceEntriesToEndpoints(entries []*api.ServiceEntry) []discovery.Endpoint
 		eps = append(eps, discovery.Endpoint{
 			Addr:     fmt.Sprintf("%s:%d", host, svc.Port),
 			Scheme:   svc.Meta[metaKeyScheme],
+			Zone:     svc.Meta[metaKeyZone],
 			Weight:   svc.Weights.Passing,
 			Healthy:  true,
 			Metadata: svc.Meta,

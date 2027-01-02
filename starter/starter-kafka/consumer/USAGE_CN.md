@@ -19,11 +19,11 @@ import _ "go-spring.org/starter-kafka/consumer"
   └─ gs.Module(OnProperty("spring.messaging.consumer")) 触发
         └─ conf.BindByBackend("${spring.messaging.consumer}", "kafka")
               └─ Provide(NewConsumer, IndexArg name/config/driver/middleware)
-                   .Name(name).As[gs.Server]()
+                   .Name("messaging.consumer." + name).As[gs.Server]()
 
 NewConsumer
   1. 内置 DefaultDriver bean，无条件注册——条目的 `driver` key 按名选它或公司 bean
-  2. d.CreateConsumerClient：seeds + kotel hooks + SASL/TLS + consumer group、
+  2. d.CreateConsumerClient：seeds + kotel 连接级指标 hooks + SASL/TLS + consumer group、
      topics 与 AutoCommitMarks——group/topics 在构造时固定
   3. ping=true 时执行 common.Probe；失败会关闭 client 并让启动失败
   4. 构建 inbound handle（observe → admission → handler）；用 recover 与可选
@@ -37,19 +37,21 @@ Run —— 等待就绪信号后开始 poll，直到 ctx 取消或 Stop 被调�
 
 每条 poll 到的 record 在 poll 循环上同步处理：
 
-1. OTel propagator 从 record headers 提取 trace context；traffic propagator
-   恢复压测标记。
+1. 配置的 OTel propagator 从 record headers 提取 trace context；traffic
+   propagator 恢复压测标记。
 2. 投递经过 inbound handle：observe → admission（限流/隔离/放火）→ handler。
 3. 成功后 record 被**标记**提交（`AutoCommitMarks`）。只有被标记的 record
-   才推进 offset。
+   才推进 offset，且只沿连续成功前缀前进：同一分区一旦有 record 失败，它之后
+   的 record 即使处理成功也不再标记，提交位点停在第一个失败处。
 4. 治理拒绝会原地重试同一条 record，等待时间限制在 500ms 到 5s 之间；
    不会提交。
-5. handler 报错则 record 保持未标记，在下次 rebalance/重启时重投。毒消息的
-   兜底（重试/死信）是 handler 的职责——静默丢弃会让同一个 handler 在此处
+5. handler 报错时该 record 不被标记，同分区之后已处理的 record 也不再标记，
+   两者会在下次 rebalance/重启时一并重投（at-least-once，可能重复）。毒消息
+   的兜底（重试/死信）是 handler 的职责——静默丢弃会让同一个 handler 在此处
    与其他 broker 上行为不一致。
 
-record 映射保留 Key、Payload、Headers 与 broker 打戳的时间戳。与 W3C trace
-key 或压测标记冲突的 header 会在提取时被覆盖。
+record 映射保留 Key、Payload、Headers 与 broker 打戳的时间戳。与配置的
+propagator 的 trace key 或压测标记冲突的 header 会在提取时被覆盖。
 
 group 与 topics 在 client 构造时固定，因此一个 consumer bean 就是一个 group：
 一个逻辑消费者用一个条目。
@@ -97,14 +99,14 @@ group 与 topics 在 client 构造时固定，因此一个 consumer bean 就是�
 
 ## 4. 治理与可观测
 
-- 服务标签为 `kafka:<brokers>`——就是 `brokers` 字符串。同一 broker 列表上的
-  所有 consumer 实例共享限流/熔断状态。
+- 服务标签为 `kafka:<brokers>`——就是 `brokers` 字符串，是入站治理规则匹配用的
+  label。入站准入包含限流、bulkhead 与故障注入；熔断只在出站侧。
 - 每条投递声明 operation（`messaging.system=kafka`、
   `messaging.operation=process`，topic 作为 detail），由 inbound handle 发出
   span、时延指标、活跃请求 gauge 与 access log。
 - access log tag 为 `kafka.access`。
-- kotel 还会在 client 内部发出 broker/client 级 span 与 `messaging.kafka.*`
-  指标。
+- kotel meter 只发连接级指标（broker 连接/断开与线上读写字节）；其 tracer 与
+  每 record 计数器已关闭，每条 record 只发一条框架 span。
 
 ## 5. 排障
 
@@ -114,7 +116,7 @@ group 与 topics 在 client 构造时固定，因此一个 consumer bean 就是�
 | 启动失败 `unsupported kafka sasl mechanism` | 枚举拼错 | 使用 `plain`、`scram-sha-256` 或 `scram-sha-512`。 |
 | 同一条 record 无限重投 | handler 一直失败 | 在 handler 里限定重试（`messaging.Retry` / `messaging.DeadLetter`）。 |
 | offset 一直不推进 | handler 返回了错误 | 只有成功处理才会标记提交。 |
-| 没有 trace/指标 | 未引入 `starter-otel` | kotel 与 inbound handle 依赖 OTel 全局设施。 |
+| 没有 trace/指标 | 未引入 `starter-otel` | inbound handle 与 kotel 连接级指标依赖 OTel 全局设施。 |
 
 ## 6. 设计说明
 

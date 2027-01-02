@@ -106,9 +106,8 @@ vault kv put secret/gs-config-demo application.properties="demo.message=rotated"
 
 examples/basic/poolflow.go 还演示了属性级解密：文档值为 `ENC(aes:<base64>)` 时，conf 绑定管线在绑定前
 解密，AES key 经 `GS_CONFIG_DECRYPT_AES_KEY`（或 `..._KEY_FILE`）带外注入，见
-`spring/conf/decrypt/aes`。⚠ 仓库自带的 `examples/basic/poolflow.go/check.sh` 只 export 了 `VAULT_TOKEN`
-而**没有** AES key——跑加密口令演练时需 `GS_CONFIG_DECRYPT_AES_KEY=<base64 key> go run .`
-（见 §6）。
+`spring/conf/decrypt/aes`；`examples/basic/check.sh` 已同时导出 `VAULT_TOKEN` 与
+`GS_CONFIG_DECRYPT_AES_KEY`。
 
 ---
 
@@ -134,25 +133,25 @@ examples/basic/poolflow.go 还演示了属性级解密：文档值为 `ENC(aes:<
 
 ```
 blank-import starter-config-vault
-  └─ init(): conf.RegisterProvider("vault", newVaultCtrl())   [starter.go:52]
+  └─ init(): conf.RegisterProvider("vault", newVaultCtrl())   [starter.go:50]
 
 gs.Run()
   ├─ 配置加载：读 conf/app.properties
   │    └─ loadFileImports 看到 spring.config.import=vault:...
-  │         └─ conf.Load → vaultController.Load(optional, source)   [starter.go:283]
-  │              ├─ parseSource："vault://"+source → URL → host、mount/path、query  [starter.go:150]
-  │              ├─ resolveToken：?token → VAULT_TOKEN → ?tokenFile / VAULT_TOKEN_FILE  [starter.go:207]
-  │              ├─ clientFor：按 address|namespace|token 缓存 vaultAPI           [starter.go:235]
-  │              ├─ registerWatch：启动 watchLoop goroutine（每 pollMs 轮询）    [starter.go:429]
-  │              ├─ readSecret：KVv2(mount).Get / KVv1(mount).Get，5s 超时        [starter.go:362]
+  │         └─ conf.Load → vaultController.Load(optional, source)   [starter.go:323]
+  │              ├─ parseSource："vault://"+source → URL → host、mount/path、query  [starter.go:161]
+  │              ├─ resolveToken：?token → VAULT_TOKEN → ?tokenFile / VAULT_TOKEN_FILE  [starter.go:234]
+  │              ├─ clientFor：按 address|namespace|token 缓存 vaultAPI           [starter.go:283]
+  │              ├─ registerWatch：启动 watchLoop goroutine（每 pollMs 轮询）    [starter.go:358]
+  │              ├─ readSecret：KVv2(mount).Get / KVv1(mount).Get，5s 超时        [starter.go:425]
   │              │    └─ 404 → nil data → optional? 警告+跳过 : 报错 "secret not found"
-  │              ├─ toProperties：整表 flatten，或 key 模式解析单字段             [starter.go:397]
+  │              ├─ toProperties：整表 flatten，或 key 模式解析单字段             [starter.go:460]
   │              └─ 返回 props → 加入 StorageAppFile 层
   ├─ bean 装配：controller 不进 IoC 容器（完全无 bean）
   ├─ 字段绑定：${demo.message} 从 Vault 层解析；gs.Dync 字段注册进刷新
   ├─ Run / 就绪
   └─ 稳态：每个 watchLoop 周期执行
-       ├─ readSecret；出错 → continue（首次 WARN，之后 debug，恢复 info）
+       ├─ readSecret；出错 → continue（首次 WARN，之后每约 5 分钟 WARN，恢复 info）
        ├─ fingerprint(json.Marshal(data)) 对比上次加载指纹
        └─ 有变化 → conf.Refresh → gs.RefreshProperties(ctx)
             └─ 重跑整个属性加载：import 重新解析、Load 重读 secret、
@@ -162,11 +161,11 @@ gs.Run()
 从源码核实的关键时序：
 
 - **不是 cold-load only。** 每个 secret 有一个永久轮询 watcher（`watchLoop`，
-  starter.go:464），默认 5000 ms（examples/basic/poolflow.go 用 1000 ms）。secret 轮换无需重启即可被
+  starter.go:198），默认 5000 ms（examples/basic/poolflow.go 用 1000 ms）。secret 轮换无需重启即可被
   感知——*但只刷新 `gs.Dync[T]` 字段*；普通 `value` tag 只在启动时绑定一次（gs 的
   refresh 仅 Dync 生效）。
 - **刷新受启动状态保护**：app 启动前 `gs.RefreshProperties(ctx)` 返回错误，刷新
-  是无害 no-op——启动加载已经捕获了状态（starter.go:128）。
+  是无害 no-op——启动加载已经捕获了状态（watch.go:112）。
 - **指纹基于内容**（KV data map 的 `json.Marshal`）：内容完全相同的 KV v2 重写**不会**
   触发刷新；KV v2 version 号被忽略。
 - **watcher 从不重读 token**：过期 token 的 client 仍按
@@ -200,7 +199,7 @@ import 字符串承载了除一处以外的全部配置：唯一绑定的前缀�
 [optional:]vault:<host>:<port>/<mount>/<path>?<query params>
 ```
 
-解析方式是前面拼 `vault://` 后走 `url.Parse`（starter.go:150），因此 `host:port`
+解析方式是前面拼 `vault://` 后走 `url.Parse`（starter.go:161），因此 `host:port`
 必须是合法 URL host，path 必须是按第一个 `/` 切分的 `<mount>/<path>`（两段都非空）。
 
 ### 3.1 路径部分
@@ -227,11 +226,11 @@ import 字符串承载了除一处以外的全部配置：唯一绑定的前缀�
 
 ### 3.3 token 解析与 `optional:` 语义
 
-解析顺序（starter.go:207）：`?token=` → `VAULT_TOKEN` 环境变量 → `?tokenFile=` →
+解析顺序（starter.go:234）：`?token=` → `VAULT_TOKEN` 环境变量 → `?tokenFile=` →
 `VAULT_TOKEN_FILE` 环境变量（文件内容 trim）。⚠ **缺 token 时即使 `optional:` 源也会启动
-失败**——token 解析发生在 `parseSource` 内部，早于 optional 判断。`optional:` 只软化
-*secret 读取*失败（404 / 网络错）：有它，应用带着零个 key 启动；没它，第一次读失败即中止
-启动。
+失败**——token 解析发生在 `parseSource` 内部，早于 optional 判断。`optional:` 只跳过
+*secret 确实不存在*（404 / `ErrSecretNotFound`）：有它，应用带着零个 key 启动；其他读取
+失败（连接失败、超时、鉴权失败、5xx）无论是否 `optional:` 都中止启动。
 
 环境变量：`VAULT_TOKEN`、`VAULT_TOKEN_FILE`；文档含 `ENC(aes:...)` 值时另有解密用的
 `GS_CONFIG_DECRYPT_AES_KEY` / `GS_CONFIG_DECRYPT_AES_KEY_FILE`。
@@ -249,7 +248,7 @@ import 字符串承载了除一处以外的全部配置：唯一绑定的前缀�
 |-----|------|--------|-------------|----------|
 | `tls.enabled` | bool | `false` | 为 Vault 连接打开 TLS，并在 `scheme=` 没有另行指定时蕴含 `https`。 | `https` Vault 没开该块也没配 `scheme=https` → 明文打 TLS 端口报错。 |
 | `tls.cert-file` / `tls.key-file` | string | 空 | Vault 要求客户端证书时出示的 PEM 密钥对。要么都配，要么都不配。 | 只配其一 → 启动报 `both client cert and client key must be provided`（包在 `vault: configure tls ...` 里）。 |
-| `tls.ca-file` | string | 空 | 校验 Vault 证书的根 CA PEM 包；为空用主机默认根证书集。 | 私有 CA 又没配 → 每次读都报 `certificate signed by unknown authority`：required → 启动报错，optional → 警告跳过。 |
+| `tls.ca-file` | string | 空 | 校验 Vault 证书的根 CA PEM 包；为空用主机默认根证书集。 | 私有 CA 又没配 → 每次读都报 `certificate signed by unknown authority` → 启动报错（`optional:` 不豁免）。 |
 | `tls.server-name` | string | 空 | import 以 IP 拨号时，用来核对 Vault 证书的名字。 | 名字不对 → 每次读都握手失败。 |
 | `tls.insecure-skip-verify` | bool | `false` | 跳过 Vault 证书校验。仅限本地测试。 | ⚠ 生产环境等于敞开中间人攻击。 |
 
@@ -291,7 +290,7 @@ go run .   # WARN "optional config secret secret/nope not found (skipped)" → �
 
 正常启动后撤销 token：`vault token revoke <id>`。应用继续运行——启动不受影响——但此后
 每次轮询都失败，`watchLoop` 直接 `continue`：首次失败打一条 WARN（"vault poll failing,
-changes are missed until it recovers"），之后降为 debug，恢复时打一条 info。从 WARN 到恢复
+changes are missed until it recovers"），持续失败每约 5 分钟再打一条 WARN（没有 debug），恢复时打一条 info。从 WARN 到恢复
 之间，**Vault 的新写入到不了应用**；彻底恢复需要重启进程（watcher 从不重读 token）。
 生产上信任轮换机制之前先跑这个演练。
 
@@ -299,10 +298,10 @@ changes are missed until it recovers"），之后降为 debug，恢复时打一�
 
 `vault operator seal`（或停容器）后 `go run .`：
 - required 源：`read vault secret ... failed` 报错，启动中止（fail-fast）；
-- optional 源：WARN `optional config read secret ... failed (skipped)`，应用带默认值
-  启动——验证字段显示 `:=` 回退值。
+- optional 源：同样 `read vault secret ... failed` 启动中止——`optional:` 只跳过不存在
+  的 secret，不豁免读取失败。
 
-注意 5 秒读超时（starter.go:363）：挂起的 Vault 会让每个 import 最多拖慢启动 5 秒。
+注意 5 秒读超时（starter.go:426）：挂起的 Vault 会让每个 import 最多拖慢启动 5 秒。
 
 ### 4.6 缺 token
 
@@ -321,7 +320,7 @@ env -u VAULT_TOKEN go run .   # ERROR "no vault token found (set VAULT_TOKEN, VA
 | 启动报 `no vault token found` | 四个槽位都没 token | export `VAULT_TOKEN` 或用 `?tokenFile=`；`optional:` 源同样会报。 |
 | `vault secret <mount>/<path> not found` | mount/path 错，或 KV v1 secret 被默认 `kvVersion=2` 读 | 修路径；加 `&kvVersion=1`；KV v2 路径不得含 `data/`。 |
 | `vault path must be <mount>/<path>` | path 少于两段（如 `vault:...:8200/secret`） | 补全 `<host>:<port>/<mount>/<path>`。 |
-| 应用起来了，Vault 值一直是默认值 | `optional:` 吞掉了读失败，或 `prefix` 错 | grep 启动日志 `optional config ... (skipped)`；核对 prefix 与 `${...}` key。 |
+| 应用起来了，Vault 值一直是默认值 | `optional:` 跳过了不存在的 secret，或 `prefix` 错 | grep 启动日志 `optional config ... (skipped)`；核对 prefix 与 `${...}` key。 |
 | Vault 改了，应用不更新 | 字段非 `gs.Dync`，或轮询已失败（token 被撤销——首次失败有 WARN） | 用 `gs.Dync[T]` 绑定；跑 §4.4 演练；死 token 靠重启恢复。 |
 | connection reset / TLS 报错 | HTTPS Vault 没加 `&scheme=https`，也没开 tls 块 | 加 `scheme=https`，或打开 `spring.config.vault.tls.enabled=true`——默认是明文 `http`。 |
 | 每次读都报 `certificate signed by unknown authority` | Vault 证书由私有 CA 签发，没配 `tls.ca-file` | 把 `spring.config.vault.tls.ca-file` 指向 CA 包。 |
@@ -351,13 +350,10 @@ env -u VAULT_TOKEN go run .   # ERROR "no vault token found (set VAULT_TOKEN, VA
    和 token 仍在 import 字符串里。
 2. 仅轮询的变更感知：无 sys/leases 通知，KV v2 version 号被忽略——同内容重写不刷新；
    `fingerprint()` 只做内容哈希，行为已核实但未文档化。
-3. 轮询出错 `continue`：首次失败打 WARN（之后 debug、恢复 info），但无失败计数——死
+3. 轮询出错 `continue`：首次失败打 WARN，持续失败每约 5 分钟 WARN，恢复 info（没有 debug），且无失败计数——死
    token 或 sealed Vault 仍会退化为陈旧配置，直到重启（演练 §4.4）。
 4. `resolveToken` 在 `parseSource` 内执行，缺 token 连 `optional:` 源也失败——fail-fast
    可辩护，但与 `optional:` 的字面语义不对称。
 5. `scheme` 藏在 query（`?scheme=https`）而非接受真正的 `vault://host/...` /
    `https://host/...` URL 形态——容易漏配，且无内联提示。
-6. examples/basic/poolflow.go 漂移：`examples/basic/poolflow.go/check.sh` 只 export `VAULT_TOKEN` 没有
-   `GS_CONFIG_DECRYPT_AES_KEY`，`main.go` 声明了未使用的 `aesKey` 常量、init 注释声称
-   设置了实际没设的环境变量——按现脚本 ENC 解密一腿的冒烟无法通过；需修脚本或 init。
-7. 无健康检查、无指标；有专属 log tag `_app_config_vault`：变更与失败均记日志，但配置陈旧与否离开外部探测不可观测。
+6. 无健康检查、无指标；有专属 log tag `_app_config_vault`：变更与失败均记日志，但配置陈旧与否离开外部探测不可观测。

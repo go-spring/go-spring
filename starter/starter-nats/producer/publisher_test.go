@@ -43,9 +43,12 @@ var testProp = traffic.NewDefaultPropagator(traffic.DefaultBinding())
 // must happen before any executor emits a span.
 func TestMain(m *testing.M) {
 	prev := otel.GetTracerProvider()
+	prevProp := otel.GetTextMapPropagator()
 	tp := sdktrace.NewTracerProvider()
 	otel.SetTracerProvider(tp)
+	otel.SetTextMapPropagator(propagation.TraceContext{})
 	code := m.Run()
+	otel.SetTextMapPropagator(prevProp)
 	otel.SetTracerProvider(prev)
 	_ = tp.Shutdown(context.Background())
 	os.Exit(code)
@@ -77,7 +80,7 @@ func (e *recordingExec) Close() error { e.closed = true; return nil }
 // the tail publishes exactly once.
 func TestGovernedConnReleaseClosesExecutor(t *testing.T) {
 	exec := &recordingExec{}
-	g := newGovernedConn(&fakeTail{}, exec, testProp, "nats:svc")
+	g := newGovernedConn(&fakeTail{}, exec, testProp, "nats:svc", false)
 
 	assert.Error(t, g.Release()).Nil()
 	assert.That(t, exec.closed).True()
@@ -86,7 +89,7 @@ func TestGovernedConnReleaseClosesExecutor(t *testing.T) {
 func TestGovernedConnRunsThroughExecutor(t *testing.T) {
 	exec := &recordingExec{}
 	tail := &fakeTail{}
-	c := &Publisher{chain: newGovernedConn(tail, exec, testProp, "nats:svc")}
+	c := &Publisher{chain: newGovernedConn(tail, exec, testProp, "nats:svc", false)}
 
 	assert.Error(t, c.chain.Publish(context.Background(), "t.subject", &messaging.Message{})).Nil()
 	assert.That(t, exec.ran).True()
@@ -101,7 +104,7 @@ func TestGovernedConnRunsThroughExecutor(t *testing.T) {
 func TestGovernedConnRejectionSkipsPublish(t *testing.T) {
 	exec := &recordingExec{reject: chain.ErrRateLimited}
 	tail := &fakeTail{}
-	c := &Publisher{chain: newGovernedConn(tail, exec, testProp, "nats:svc")}
+	c := &Publisher{chain: newGovernedConn(tail, exec, testProp, "nats:svc", false)}
 
 	err := c.chain.Publish(context.Background(), "t.subject", &messaging.Message{})
 
@@ -133,7 +136,7 @@ func (f *fakeTail) Release() error { return nil }
 // attached runs the call inline and returns its result unchanged.
 func TestChainPassThrough(t *testing.T) {
 	tail := &fakeTail{}
-	c := &Publisher{chain: newGovernedConn(tail, nil, testProp, "")}
+	c := &Publisher{chain: newGovernedConn(tail, nil, testProp, "", false)}
 
 	boom := errors.New("boom")
 	tail.err = boom
@@ -157,7 +160,7 @@ func (s subjectLayer) Publish(ctx context.Context, topic string, msg *messaging.
 // sees the rewritten subject.
 func TestPublishWrapperReorganize(t *testing.T) {
 	tail := &fakeTail{}
-	c := &Publisher{chain: newGovernedConn(tail, nil, testProp, "")}
+	c := &Publisher{chain: newGovernedConn(tail, nil, testProp, "", false)}
 	c.SetPublishWrapper(func(head InnerPublisher) InnerPublisher {
 		return subjectLayer{InnerPublisher: head, prefix: "tenant."}
 	})
@@ -207,7 +210,7 @@ func newInstrumentedPublisherErr(err error) (*Publisher, *injectTail) {
 	// injection carries its attempt ctx — the seam these tests pin.
 	exec := observability.WrapClientExecutor(nil, "nats", "nats:test", nil)
 	tail := &injectTail{err: err}
-	pub := &Publisher{chain: newGovernedConn(tail, exec, testProp, "nats:test")}
+	pub := &Publisher{chain: newGovernedConn(tail, exec, testProp, "nats:test", false)}
 	return pub, tail
 }
 
@@ -264,7 +267,7 @@ func TestPublishCtxPropagatesSendError(t *testing.T) {
 // valid span).
 func TestPublishDelegatesWithoutExecutor(t *testing.T) {
 	tail := &fakeTail{}
-	pub := &Publisher{chain: newGovernedConn(tail, nil, testProp, "")}
+	pub := &Publisher{chain: newGovernedConn(tail, nil, testProp, "", false)}
 
 	assert.Error(t, pub.chain.Publish(context.Background(), "t.subject", &messaging.Message{})).Nil()
 	if tail.ran != 1 {

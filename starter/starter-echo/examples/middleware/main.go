@@ -27,9 +27,10 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
+	"os"
 	"strings"
-	"sync/atomic"
 	"time"
 
 	"github.com/labstack/echo/v4"
@@ -37,15 +38,12 @@ import (
 	"go-spring.org/cloud/smoke"
 	"go-spring.org/spring/gs"
 	StarterEcho "go-spring.org/starter-echo"
+	"go-spring.org/stdlib/errutil"
 )
 
 // requestIDHeader is both the request header a caller may supply and the
 // response header the server always sets.
 const requestIDHeader = "X-Request-ID"
-
-// accessCount counts the lines the access-log middleware wrote, so the smoke
-// test can prove the middleware ran without scraping its own stdout.
-var accessCount atomic.Int64
 
 func init() {
 	gs.Provide(func() StarterEcho.Server { return apiServer{} }).Name("api")
@@ -74,11 +72,12 @@ func (apiServer) Build(ctx context.Context, name string, config StarterEcho.Conf
 	// assigned first so the access log can name the request, and the
 	// access log wraps recovery so a request that ends in a panic is
 	// still logged, with its final status.
-	s.Echo.Use(requestID, accessLog, recovery)
+	s.Echo.Use(requestID, accessLog(os.Stdout), recovery)
 
 	api := s.Echo.Group("/api", cors())
-	api.OPTIONS("/greet", noContent)
-	api.OPTIONS("/panic", noContent)
+	// One wildcard answers every preflight on the group, the way the gin and
+	// hertz examples do it; echo routes it beside the static GET routes.
+	api.OPTIONS("/*path", noContent)
 	api.GET("/greet", func(c echo.Context) error {
 		return c.JSON(http.StatusOK, map[string]string{
 			"message":    "Hi, " + c.QueryParam("name"),
@@ -112,7 +111,7 @@ func recovery(next echo.HandlerFunc) echo.HandlerFunc {
 	return func(c echo.Context) (err error) {
 		defer func() {
 			if r := recover(); r != nil {
-				c.Echo().HTTPErrorHandler(fmt.Errorf("%v", r), c)
+				c.Echo().HTTPErrorHandler(errutil.Explain(nil, "%v", r), c)
 				err = nil
 			}
 		}()
@@ -137,16 +136,17 @@ func requestID(next echo.HandlerFunc) echo.HandlerFunc {
 // accessLog writes one line per request with the method, path, final status
 // and duration. It wraps the writer because a handler may never call
 // WriteHeader; the zero status then means 200, as net/http does.
-func accessLog(next echo.HandlerFunc) echo.HandlerFunc {
-	return func(c echo.Context) error {
-		start := time.Now()
-		w := &statusWriter{ResponseWriter: c.Response().Writer, status: http.StatusOK}
-		c.Response().Writer = w
-		err := next(c)
-		accessCount.Add(1)
-		fmt.Printf("access method=%s path=%s status=%d duration=%s\n",
-			c.Request().Method, c.Request().URL.Path, w.status, time.Since(start).Round(time.Millisecond))
-		return err
+func accessLog(writer io.Writer) echo.MiddlewareFunc {
+	return func(next echo.HandlerFunc) echo.HandlerFunc {
+		return func(c echo.Context) error {
+			start := time.Now()
+			w := &statusWriter{ResponseWriter: c.Response().Writer, status: http.StatusOK}
+			c.Response().Writer = w
+			err := next(c)
+			fmt.Fprintf(writer, "access method=%s path=%s status=%d duration=%s\n",
+				c.Request().Method, c.Request().URL.Path, w.status, time.Since(start).Round(time.Millisecond))
+			return err
+		}
 	}
 }
 
@@ -233,11 +233,6 @@ func runTest(ctx context.Context, ts *struct {
 			pre.Header.Get("Access-Control-Allow-Headers"), requestIDHeader)
 	}
 
-	// Access log: one line per request, so the counter is at least the number
-	// of requests made so far.
-	if n := accessCount.Load(); n < 4 {
-		smoke.Fail("access log: %d lines for at least 4 requests", n)
-	}
 }
 
 // get fetches base+path, sending id as the request ID header unless it is

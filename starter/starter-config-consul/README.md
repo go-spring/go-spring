@@ -38,8 +38,8 @@ Declare the import in your configuration file using the provider syntax
 spring.config.import=optional:consul:127.0.0.1:8500/gs-config-demo?format=properties
 ```
 
-The full shared `Settings` block (address, `tls.*`, `namespace`,
-`ping`/`ping-timeout`, ...) binds flat from the fixed `spring.config.consul.*`
+The full shared `Settings` block (address, `tls.*`, `namespace`, ...) binds flat
+from the fixed `spring.config.consul.*`
 properties; when that block is present the import URL carries only the KV path:
 
 ```properties

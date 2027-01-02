@@ -35,7 +35,7 @@ import (
 
 	"go-spring.org/cloud/discovery"
 	"go-spring.org/cloud/smoke"
-	"go-spring.org/spring/gs"
+	"go-spring.org/stdlib/errutil"
 
 	// Blank-import registers the center module: the shared client, the
 	// register-on-ready server, and the derived discovery backend.
@@ -43,16 +43,7 @@ import (
 )
 
 func main() {
-	gs.Provide(&verifyRunner{}).As[gs.Rooter]()
 	smoke.Run(runTest)
-}
-
-// verifyRunner resolves this process's own registration back through the
-// etcd discovery backend "main", proving the register→discover loop end to end.
-type verifyRunner struct {
-	// backend is the backend bean named "main" — the entry it was
-	// configured from.
-	backend discovery.Discovery `autowire:"main"`
 }
 
 // runTest polls the discovery backend until this instance (which registers
@@ -61,19 +52,22 @@ type verifyRunner struct {
 // self-terminates.
 func runTest(ctx context.Context, ts *struct {
 	Backend discovery.Discovery `autowire:"main"`
+
+	// The service to look up is the one this instance registers as.
+	ServiceName string `value:"${spring.registration.service-name:=orders}"`
 }) {
 	d := ts.Backend
 	var eps []discovery.Endpoint
 	smoke.Retry(func() error {
 		var err error
-		if eps, err = d.Resolve(ctx, "orders"); err != nil {
+		if eps, err = d.Resolve(ctx, ts.ServiceName); err != nil {
 			return err
 		}
 		if len(eps) == 0 {
-			return fmt.Errorf("service orders has no instances yet")
+			return errutil.Explain(nil, "service %s has no instances yet", ts.ServiceName)
 		}
 		return nil
-	}, 30*time.Second, "resolve orders")
+	}, 30*time.Second, fmt.Sprintf("resolve %s", ts.ServiceName))
 	for _, e := range eps {
 		fmt.Printf("discovered endpoint=%s weight=%d metadata=%v\n", e.Addr, e.Weight, e.Metadata)
 	}

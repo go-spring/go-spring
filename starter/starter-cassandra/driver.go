@@ -23,12 +23,32 @@ package StarterCassandra
 import (
 	"context"
 	"crypto/tls"
+	"time"
 
 	"github.com/gocql/gocql"
 	"go-spring.org/cloud/discovery"
 	"go-spring.org/cloud/governance/dataplane/outbound"
 	"go-spring.org/stdlib/errutil"
 )
+
+// applyConnectTimeout maps the shared connect-timeout key onto gocql's static
+// dial/connection-setup timeout. gocql's dial does not read the governance
+// round context, so this is the only place the key can bound establishing a
+// connection; zero leaves gocql's own default (11s).
+func applyConnectTimeout(cfg *gocql.ClusterConfig, timeout time.Duration) {
+	if timeout > 0 {
+		cfg.ConnectTimeout = timeout
+	}
+}
+
+// applyHostSelectionPolicy installs gocql's token-aware policy with RoundRobin
+// as the fallback: a statement that carries routing information (partition key
+// / token) goes straight to a replica that owns it, while statements without
+// it and failover fall back to RoundRobin. A custom Driver can set its own
+// HostSelectionPolicy (e.g. a shard-aware Scylla driver).
+func applyHostSelectionPolicy(cfg *gocql.ClusterConfig) {
+	cfg.PoolConfig.HostSelectionPolicy = gocql.TokenAwareHostPolicy(gocql.RoundRobinHostPolicy())
+}
 
 // Driver interface defines how to create a Cassandra client. It is a CONTAINER
 // BEAN: the starter registers the bundled [DefaultDriver] unconditionally, and a
@@ -96,10 +116,15 @@ func (DefaultDriver) CreateClient(ctx context.Context, name string, config Confi
 	cfg.Port = config.Port
 	cfg.Keyspace = config.Keyspace
 	cfg.Consistency = consistency
-	// Query (Timeout) and ConnectTimeout are NOT set here: the gocql driver's
-	// own defaults (11s each, gocql cluster.go NewCluster) are the floors the
-	// instance runs on — a governed call's ctx deadline overrides them, so
-	// they only bound a call every policy layer stayed silent on.
+	applyHostSelectionPolicy(cfg)
+	// Query (Timeout) is NOT set here: gocql's own default (11s) is the floor
+	// the instance runs on — a governed call's ctx deadline overrides it, so it
+	// only bounds a call every policy layer stayed silent on.
+	// ConnectTimeout is mapped from the shared connect-timeout key when set:
+	// gocql's dial does not read the governance round context, so the static
+	// dial/setup bound is the only way that key can take effect. Zero leaves
+	// gocql's default (11s).
+	applyConnectTimeout(cfg, config.ConnectTimeout)
 	cfg.CQLVersion = config.CQLVersion
 	if config.Username != "" {
 		cfg.Authenticator = gocql.PasswordAuthenticator{Username: config.Username, Password: config.Password}

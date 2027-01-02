@@ -181,12 +181,15 @@ func TestFingerprint(t *testing.T) {
 }
 
 func TestIsNotFound(t *testing.T) {
-	// A 404 ResponseError and an error whose text carries 404 both count;
-	// other status codes do not.
+	// The SDK's not-found sentinel and a 404 ResponseError count. Nothing
+	// else does: a failed read is a failure even when its text carries 404,
+	// so an optional source is not skipped on it.
+	assert.That(t, isNotFound(api.ErrSecretNotFound)).True()
+
 	assert.That(t, isNotFound(&api.ResponseError{StatusCode: 404})).True()
-	assert.That(t, isNotFound(errText("context deadline exceeded: 404 not found"))).True()
 	assert.That(t, isNotFound(&api.ResponseError{StatusCode: 403})).False()
 	assert.That(t, isNotFound(errText("connection refused"))).False()
+	assert.That(t, isNotFound(errText("context deadline exceeded: 404 not found"))).False()
 }
 
 type errText string
@@ -341,13 +344,12 @@ func TestLoadNotFoundAndOptional(t *testing.T) {
 	assert.That(t, err).Nil()
 	assert.That(t, m).Nil()
 
-	// Optional transport failure: skipped as well.
+	// Optional transport failure: error propagates, only not-found is skipped.
 	f.mu.Lock()
 	f.failAll = true
 	f.mu.Unlock()
-	m, err = c.Load(context.Background(), true, f.source("secret", "other"), nil)
-	assert.That(t, err).Nil()
-	assert.That(t, m).Nil()
+	_, err = c.Load(context.Background(), true, f.source("secret", "other"), nil)
+	assert.That(t, err).NotNil()
 	f.mu.Lock()
 	f.failAll = false
 	f.mu.Unlock()

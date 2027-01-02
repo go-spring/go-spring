@@ -39,6 +39,7 @@ import (
 	"go-spring.org/spring/gs"
 	StarterGoZeroZRPC "go-spring.org/starter-go-zero/zrpc"
 	"go-spring.org/starter-go-zero/zrpc/helloworld"
+	"go-spring.org/stdlib/errutil"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -218,7 +219,7 @@ func checkTraces() {
 			return err
 		}
 		if ok, why := checkSpans(string(body)); !ok {
-			return fmt.Errorf("%s", why)
+			return errutil.Explain(nil, "%s", why)
 		}
 		fmt.Println("tracing: one trace holds a client and a server span; the refused call is an error")
 		return nil

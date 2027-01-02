@@ -85,4 +85,4 @@ v, err := f.Wait()
   上报 `ants.submit.total{instance,status}` 以及各池的实时 gauge
   （`ants.pool.cap`、`ants.pool.running`、`ants.pool.free`、`ants.pool.waiting`），
   提供自定义 `Observer` bean 即可替换。
-* **干净关闭**：destroy 回调会注销该池的指标回调并调用 `Release()`，停止 purge goroutine，回收所有 worker。
+* **干净关闭**：停机时 destroy 回调调用 `Release()`，停止 purge goroutine、回收所有 worker；默认的 OTel observer（bean `ants.observer`，导出为 `Observer` 与 `gs.PreStopper`）在 `PreStop` 中统一注销各池的 gauge 回调。

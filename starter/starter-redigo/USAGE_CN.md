@@ -1,22 +1,24 @@
 # starter-redigo 使用说明 — 参考手册
 
-详细使用文档。概览见 [README.md](README_CN.md)。所有行为声明均已对照源码
-（`starter.go`、`config.go`、`pool.go`、`conn.go`、`driver.go`、`health.go`、`bytecache.go`）
-与可运行的 [examples/load/](examples/load/) 核实——下文括号内为 file:line 抽查点。
-**redigo 语义（Do/借连接模型、reply 辅助函数）见 [redigo 官方仓库](https://github.com/gomodule/redigo)**
-——本文只写 go-spring 的增量。字段布局刻意与 starter-redigo single 模式对齐，两者切换只需
-改 import + 前缀。
+详细使用文档。概览见 [README_CN.md](README_CN.md)。所有行为声明均已对照当前源码
+（`starter.go`、`config.go`、`driver.go`、`client.go`、`conn.go`）与家族客户端
+`go-spring.org/cloud/redis`、可运行的
+[examples/basic/](examples/basic/)（及同级示例 `examples/discovery/`、`examples/driver/`）。
+**redigo 语义（协议命令、连接模型、上游行为）见 [redigo 官方仓库](https://github.com/gomodule/redigo)**
+——本文只写 go-spring 的增量：配置绑定、治理链、可观测、发现与扩展点。
 
 **激活条件**：任一声明了 `backend=redigo` 的 `spring.redis.<name>` 条目。每个被认领的
-条目创建一个名为 `<name>` 的 `*StarterRedigo.Pool` bean，并附带名为 `redigo:<name>`
-的健康指示器（`health` 默认 true）。前缀是**能力**——调用方注入的是中性的
-cloud/redis Client——因此实现是条目的值，另一个 redis 后端可以共享这张表。
+条目创建一个名为 `<name>` 的 `*gredis.Client` bean，并附带一个 `cache.Cache` bean
+`redigo:<name>`；`health` 默认 `true` 时再创建一个名为 `redigo:<name>` 的
+`health.Indicator`。前缀是**能力**——调用方注入的是中性的 `cloud/redis` 客户端——因此实现是
+条目的值，另一个 redis 后端可以共享这张表。
 
 ---
 
 ## 1. 完整工程示例
 
-一个包含静态池、发现池、用户命令拦截器与 cache 门面的服务。文件树：
+一个包含静态池、发现池、用户命令拦截器与 cache 门面的服务（可运行的等价实现见
+[examples/basic/](examples/basic/) 与 [examples/driver/](examples/driver/)）。文件树：
 
 ```
 demo/
@@ -31,11 +33,11 @@ demo/
 
 ```
 require (
-    github.com/gomodule/redigo     latest
-    go-spring.org/spring           v1.3.x
-    go-spring.org/starter-redigo   latest
-    go-spring.org/starter-actuator latest   // 可选
-    go-spring.org/starter-otel     latest   // 可选
+    go-spring.org/cloud           latest   // cloud/redis 家族客户端与治理运行时
+    go-spring.org/spring          v1.3.x
+    go-spring.org/starter-redigo  latest
+    go-spring.org/starter-actuator latest  // 可选
+    go-spring.org/starter-otel     latest  // 可选
 )
 ```
 
@@ -55,82 +57,83 @@ import (
 func main() { gs.Run() }
 ```
 
-**service.go** —— borrow/Do 模式 + 拦截器：
+**service.go** —— 注入客户端、注册拦截器并执行命令：
 
 ```go
 package service
 
 import (
     "context"
-    "time"
+    "fmt"
 
-    "github.com/gomodule/redigo/redis"
     "go-spring.org/cloud/cache"
+    gredis "go-spring.org/cloud/redis"
     "go-spring.org/spring/gs"
-    "go-spring.org/starter-redigo"
 )
 
 type Service struct {
-    // 始终注入治理客户端 *StarterRedigo.Client；Do 执行单命令，
-    // Get/GetContext/Stats/... 都按原样提升。
-    // 它交出的连接都是插桩过的 Conn。
-    Main      *StarterRedigo.Pool `autowire:"main"`
-    Discovery *StarterRedigo.Pool `autowire:"discovery"`
+    // 始终注入家族客户端 *gredis.Client：Get/Set/... 等类型化命令都在它上面，
+    // NewCommand 覆盖原始命令。名为 "redigo:main" 的 cache.Cache bean 暴露同一个实例的缓存门面。
+    Main      *gredis.Client `autowire:"main"`
+    Discovery *gredis.Client `autowire:"discovery"`
+    Cache     *cache.Cache   `autowire:"redigo:main"`
+}
 
-    // "main" 池上的带类型门面——名为 "redigo:main" 的 *cache.Cache bean。
-    Cache *cache.Cache `autowire:"redigo:main"`
+// Setup 在全部 bean 装配完成后、正式流量开始前运行（gs.Runner）。
+type Setup struct {
+    Main  *gredis.Client `autowire:"main"`
+    Cache *cache.Cache   `autowire:"redigo:main"`
+}
+
+func (s *Setup) Run(ctx context.Context) error {
+    // 在流量前注册拦截器；后注册的在外层。
+    s.Main.Use(func(next gredis.CommandHandler) gredis.CommandHandler {
+        return func(ctx context.Context, b *gredis.CmdBase) error {
+            if b.Cmd() == "GET" && len(b.Args()) == 1 && b.Args()[0] == "local:skip" {
+                b.SetResult("served-locally", nil) // 短路：不开 span、不占熔断配额
+                return nil
+            }
+            return next(ctx, b)
+        }
+    })
+
+    if _, err := s.Main.Set(ctx, "key", "value").Result(); err != nil {
+        return err
+    }
+    v, err := s.Main.Get(ctx, "key").Result()
+    if err != nil {
+        return err
+    }
+    fmt.Println("get:", v)
+
+    // 经缓存门面写入（JSON 编码，TTL 以整数秒计）。
+    return s.Cache.Set(ctx, "user:1", "demo", 60)
 }
 
 func init() {
-    gs.Provide(func(s *Service) gs.Init {
-        return func(ctx context.Context) {
-            // 在 Init 里注册拦截器（趁池还没大流量发放连接）；
-            // 先注册的 = 最外层。
-            s.Main.Use(func(next StarterRedigo.CommandHandler) StarterRedigo.CommandHandler {
-                return func(ctx context.Context, cmd string, args []interface{}) (interface{}, error) {
-                    if cmd == "GET" && args[0] == "local:skip" {
-                        return "served-locally", nil // 短路：不开 span、不占熔断配额
-                    }
-                    return next(ctx, cmd, args)
-                }
-            })
-        }
-    })
-
-    gs.Provide(func(s *Service) gs.Runner {
-        return func(ctx context.Context) {
-            // 标准的 borrow/Do 模式。
-            c := s.Main
-            defer func() { _ = c.Close() }()
-            if _, err := redis.String(c.(*StarterRedigo.Conn).DoContext(ctx, "SET", "key", "value")); err != nil {
-                panic(err)
-            }
-            _ = s.Cache.Set(ctx, "user:1", "demo", time.Minute)
-        }
-    })
+    gs.Provide(&Service{}).As[gs.Rooter]()
+    gs.Provide(&Setup{}).As[gs.Runner]()
 }
 ```
 
 **conf/app.properties**：
 
 ```properties
-# --- main 池：静态地址 + fail-fast 拨号检查 -----------------------------------
+# --- main 实例：静态地址 + 启动探测 ------------------------------------------
 spring.redis.main.backend=redigo
 spring.redis.main.addr=127.0.0.1:6379
 spring.redis.main.ping=true
-spring.redis.main.pool-size=20
-spring.redis.main.conn-max-lifetime=2m
+spring.redis.main.pool.max-active=20
+spring.redis.main.pool.max-lifetime=2m
 
-# --- 发现池：addr 被忽略，每次拨号动态选端点 ----------------------------------
+# --- 发现实例：addr 被忽略，每轮寻址时从发现后端选端点 -----------------------
+# 需先注册一个名为 default 的 discovery 后端（示例见 examples/discovery/discovery.go）。
 spring.redis.discovery.backend=redigo
 spring.redis.discovery.service-name=redis-cluster
-spring.redis.discovery.conn-max-lifetime=30s
-
-# --- 观测 -----------------------------------------------------------------
-# span + 时延指标 + 访问日志为内置且无条件；未导入 starter-otel 时均为 no-op。
+spring.redis.discovery.discovery=default
+spring.redis.discovery.pool.max-lifetime=30s
 
 # --- 健康 -------------------------------------------------------------------
-# 默认 true；设 false 可让非关键缓存不卷入聚合健康
 spring.redis.main.health=true
 
 # --- actuator + otel ----------------------------------------------------------
@@ -139,15 +142,15 @@ spring.observability.service-name=demo
 spring.observability.metrics.exporter=prometheus
 ```
 
-**验证**：
+**验证**（与 [examples/basic/check.sh](examples/basic/check.sh) 同构）：
 
 ```bash
 docker run -d -p 6379:6379 redis:7
 go run .                          # 地址错误时 ping 让启动失败
 curl -s :9370/readyz              # components 含 redigo:main、redigo:discovery
-redis-cli GET key                 # "value"——经洋葱模型写入
-redis-cli GET user:1              # 经 cache 门面写入的 JSON
-grep _app_redigo_access app.log   # 每次 Do 一条访问记录
+redis-cli GET key                 # "value"——经治理链读写
+curl -s :9370/metrics | grep db.client
+grep _app_redis_access app.log    # 每次调用一条访问记录
 ```
 
 ---
@@ -158,126 +161,165 @@ grep _app_redigo_access app.log   # 每次 Do 一条访问记录
 
 ```
 import starter-redigo
+  └─ init():
+       starter.Component("redigo", Kind("redis"), Claims("${spring.redis}", "redigo"))
+       gs.Provide(func() Driver { return DefaultDriver{} }).Name("DefaultDriver")
   └─ 任一 spring.redis.* key 存在时 gs.Module(OnProperty("spring.redis")) 触发
-        └─ conf.BindByBackend("${spring.redis}", "redigo") → 每个 backend=redigo 的 <name> 一份 Config
-              ├─ Provide(newClient).Name(<name>).Destroy((*gredis.Client).Close)
-              │    ctor 参数：ContextArg()、Config（IndexArg 1）
-              └─ health 时 → Provide 名为 "redigo:<name>" 的 health.Indicator
+        └─ conf.BindByBackend[Config](p, "${spring.redis}", "redigo")
+             每个 backend=redigo 的 <name> 一份 Config
+              ├─ r.Provide(newClient, ContextArg, ValueArg(name), ValueArg(c), TagArg(c.Driver))
+              │      .Name(name).Destroy((*gredis.Client).Close)
+              ├─ health 为 true 时
+              │    r.Provide(func(w *gredis.Client) *health.Indicator { ... }, TagArg(name))
+              │      .Name("redigo:" + name)
+              └─ r.Provide(*cache.Cache "redigo:<name>", TagArg(name))  // 惰性，无人注入不实例化
 
 gs.Run()
-  ├─ 构造 newClient [starter.go]：RequireAny(addr|service-name) → 查 driver
-  │   → d.CreateClient(ctx, name, c, center)（= NewClient）：TLS 构建 → discovery resolver →
-  │     loadbalance 链（其 Picker 注入 executor 的寻址层）→ connpool.Pool
-  │     → 构造期即应用治理：resilience executor + 每轮寻址
-  │   → HealthCheck 启动探测（仅 ping=true 时），在装配完成之后 [starter.go]
-  │   注意：没有独立 InitMethod，且此后不再对池做任何补挂 [pool.go]
-  ├─ 你的 bean Init 可调用 Use（自此之后发出的命令生效）
-  └─ SIGTERM → （*gredis.Client）.Close：connpool.Close → exec.Close [pool.go]
+  ├─ newClient：RequireAny(addr, service-name) → d.CreateClient(ctx, name, c, runtime)
+  │    DefaultDriver.CreateClient：
+  │      label.ServiceLabel("redigo", service-name, addr) → TLS.BuildClient()
+  │      → UsesDiscovery(service-name) ?
+  │          runtime.DiscoveryChain(ctx, "redigo", discovery, service-name, scheme)
+  │        : loadbalance.NewStaticPool(label, addr)
+  │      → connpool.NewPool(Dial=dialRaw, MaxActive/MaxIdle/MaxLifetime, Validate=借出前 PING)
+  │      → gredis.NewClient(runtime, ClientConfig{System:"redigo", Service, Picker, Pool, TimeoutRetry}, terminal)
+  │      → 客户端装配完成：identity、governance、观测与每轮寻址都已生效
+  │    ping=true 时 w.Probe(ctx)（1 秒预算、旁路 executor）；失败则 w.Close() 并中止启动
+  └─ SIGTERM → (*gredis.Client).Close：picker.Release（若实现）→ terminal.Close（关池）→ exec.Close；
+        Close 幂等
 ```
 
-一次 `Pool.Close` 同时拆掉连接池与 executor；新鲜度存在 discovery 后端内部，
-没有每池的 watch 可泄漏 [pool.go]。
+一次 `Client.Close` 同时拆掉寻址链、连接池与 executor；新鲜度在发现后端内部，没有每池的
+watch 需要停。
 
 ### 2.2 命令洋葱 —— 每条命令折叠一次
 
-`Client.Do` 每条命令走治理链。链在构造期组合、`Use` 追加后重织
-（`Client.Get` 从最内层折起，因此第一层最终在最外）：
+`Client` 内嵌类型化命令面（`Get`/`Set`/...）；每条命令在 `Cmd.Result()` 时执行当前
+`CommandHandler` 链。`Use` 每次注册把已有链包一层（**最后注册的在最外层**）：
 
 ```
-用户拦截器（先注册的在外）
-  → 声明层（把命令的语义身份挂到 ctx 上）
-    → resilience executor（熔断/限流/重试/超时）
-      → 每轮寻址（选端点、排除已失败端点）［在重试循环内］
-        → 为选中的端点取池化连接 → 内层 Do → Redis
+用户拦截器（CommandInterceptor；pipeline 走 UseBatch 的批拦截器）
+  → handle / handleBatch：构建操作身份（chain.DBOp）
+    → chain.Run(exec, op, …, chain.AsSuccess(gredis.ErrNil))
+      → observe（最外层：span、调用级/尝试级时延直方图、访问日志）
+      → resilience（限流/熔断/超时/重试循环；重试重新驱动内层）
+      → loadbalance（每轮选端点、排除本调用已失败端点、回写轮次结果）
+      → fault（最内层；注入的错误不作为端点证据）
+      → terminal.Do / terminal.Batch（按本轮地址取池化连接执行）
 ```
 
-理由（源码注释 [pool.go:205-211]、[conn.go:44-53]）：
+- **用户拦截器最外**：一层可以不开 span、不写访问日志、不占熔断/限流配额地短路，可以改写
+  ctx 或通过 `CmdBase.SetArg` 改写参数，也可以只观察结果。想让命令计入统计的观察型层必须调
+  `next`。命令词不可改写。
+- **操作身份在 executor 之前构建**：`handle` 用 `cloud/redis` 的 `operation` 构造 `chain.Operation`
+  （`db.system`、`db.operation`、`db.statement` 等，见 §2.3），一次 `Execute`——含策略驱动的
+  全部重试——共用同一个操作身份，因此共用一个 span 和一条访问日志。
+- **executor 在最外层负责发射与保护**：`observe` 包在 `resilience` 之外；`resilience` 的
+  重试循环驱动内层，`loadbalance` 为**每一轮**选端点——重试即重选，排除本次调用已失败的
+  端点——并恰一次回写轮次结果。`gredis.ErrNil`（miss）经 `AsSuccess` 判为成功，**miss 永不
+  触发熔断**。
+- 单命令拦截器（`Use`）与批拦截器（`UseBatch`）是两条独立的链：`Use` 的层看不到 pipeline。
+  `Use`/`UseBatch` 直接替换客户端上的链字段，应在流量开始前注册（例如 bean 构造期间或
+  `gs.Runner` 中）。
 
-- **用户拦截器最外**：一层可以**不开 span、不占熔断配额**地短路，可以改写 ctx/cmd/args，
-  也可以只观察结果。想让命令计入统计的观察型层必须调 `next`。
-- **span 在 executor 之外**：一次 Execute——含策略驱动的全部重试——共用一个 span 和
-  一条访问日志。
-- **executor 最内**：由它派生每次尝试的 context，守在真实网络调用前。其寻址层为
-  **每一轮**选端点——重试即重选，排除本次调用已失败的端点——并把该轮结果恰一次地
-  回写给负载均衡的 tracker。
+### 2.3 一条命令逐层走读：`c.Get(ctx, "key").Result()`
 
-链按命令从池的实时状态读取，`Use` 注册后发出的命令即刻生效——
-不存在"旧连接带旧链"的窗口。
+1. 调用 `c.Get(ctx, "key")` 构造 `*Cmd[string]`（命令 `GET`、参数 `key`、key 位置）；`Result()` 在构造时
+   的 ctx 上执行当前命令链。
+2. 用户拦截器（若有）先跑；可改写参数或设置结果短路。
+3. `handle` 构建操作身份：span 名为 `GET`（`Request.Action`），标签 `db.system=redigo`、
+   `db.operation=get`（命令小写），`db.statement=GET key`（命令 + 首个参数，值永不入日志，
+   截断到 512 字节）。带 statement 的调用成功日志降为 Debug，`PING` 同样把成功日志降为 Debug；
+   key 只走 span/日志、永不进指标标签。
+4. `chain.Run` 中 `observe` 开 span；`resilience` 申请限流/熔断许可、按策略驱动超时与重试；
+   每轮 `loadbalance` 选端点，`terminal` 取该端点的池化连接并调用 `DoContext(ctx, "GET", "key")`。
+5. 命中返回 bulk string，由 `Cmd.Result()` 扫描为 `string`；miss 映射为 `gredis.ErrNil`
+   （`redis: nil`），服务端回复错误包装为 `chain.AnswerError`（不是端点故障证据）后原样返回。
+6. `observe` 发射：span 结束，记录 `db.client.operation.duration`（整次调用）与
+   `db.client.attempt.duration`（每次尝试），并通过 tag `_app_redis_access` 写访问日志
+   （字段含 `system`、`service`、`status`、`duration_ms` 等）。
 
-### 2.3 一条命令逐层走读：命中场景的 `Do(ctx, "GET", "key")`
+补充：
 
-1. 你的拦截器（若有）先跑；可改写或短路。
-2. 声明层把命令的语义身份挂到 ctx：span 名为 `GET`，标签 `db.system`/`db.operation`，参数摘要
-   `GET key` 作为 `db.statement`（只记命令+首个参数——值永不入日志；截断到 512 字节 [observe.go]）。
-   key 只走 span/日志、永不进指标标签，因为它无界。ctx 是**调用方**的 context，span 因此挂到请求
-   trace 上，timeout 也能打断调用。
-3. resilience 层向 executor（service 标签 `redigo:<地址或服务名>`，按池
-   [pool.go:190]）申请许可；可重试失败会重新驱动内层调用。
-4. 内层 `Do` 读写 Redis；命中返回 bulk string。
-5. `redis.ErrNil`（miss）经 nil-as-success 谓词判为成功 [conn.go:201-204]——
-   **miss 永不触发熔断**。
-6. resilience 层发射：span 结束，`db.client.operation.duration`（整次调用）与 `db.client.attempt.duration`
-   （每次尝试）记录，访问日志（tag `_app_redigo_access`）带时延/状态输出。
-
-`Do` / `DoContext-with-timeout` 不带 context：它们的 span 是根 span，timeout 打不断——
-两者任一要紧就用带 ctx 的入口。pipeline：`Send` 入队、`Flush` 将整队作为一次治理调用执行（一轮、一个 peer、一个 span）、`Receive` 按序弹出回复；整批是非幂等命令时勿声明重试。
+- 未在类型化命令面覆盖的命令用 `gredis.NewCmd[T](ctx, c.NewCommand("CMD", args...)).Result()`；
+  `CmdBase.Result(ctx)` 返回原始 pair，`gredis.Scan[T]` 做类型转换。
+- `PING` 作为普通命令执行时仍发 span/指标（成功日志降 Debug）；`Client.Probe` 是另一条路，
+  旁路整个治理链，不产生任何 span/指标/访问日志（见 §2.4）。
+- pipeline：`pl := c.Pipeline(); g := pl.Get(ctx, "k1"); pl.Flush(ctx)`。整批作为**一次治理调用**
+  执行（一个 `pipeline` 操作、一个 span、一轮、一个 peer）；`max-batch-size` 把一次写切成连续
+  分块。某块传输失败时整批中止：失败块中未答命令携带该错误（可能已执行），后续块中的命令为
+  `gredis.ErrNotSent`。批内的 miss 是槽位里的 nil，扫描为类型零值而不是 `ErrNil`。含非幂等命令
+  的批不要通过策略声明重试。`Flush` 的 ctx 约束整批。
+- 类型化命令与 pipeline 的对比：单命令 miss 可区分为 `ErrNil`；pipeline 中缺失 GET 读成 `""`，
+  与真实空值不可区分。
 
 ### 2.4 一条池化连接的生命周期
 
 ```
-client.Do（你的代码）—— 不持连接
-  └→ 每条命令：链 → 寻址为本轮选端点
-       └→ connpool.Acquire(peer.Addr)：该端点有空闲连接？复用
-            └─ 否则拨号（凭据/TLS/SELECT db）；失败带 ConnectError 标记
-       └→ 执行命令 → 归还（park）或丢弃（失败）
-  └→ conn.Close()：no-op —— 命令之间不持连接
-停机：Pool.Close() —— 连接池，然后是 executor
+c.Get(ctx, "key").Result()——不持连接
+  └→ 每条命令：链 → 每轮寻址选端点
+       └→ connpool.Acquire(peer.Addr)：该端点有空闲连接？复用（空闲 ≥1s 时先 PING 校验）
+            └─ 否则拨号：TCP（受 ctx/connect-timeout 约束）→ TLS 握手 → AUTH → SELECT db
+       └→ 执行命令 → 成功/服务端回复错误：归还（park）；传输失败：丢弃
+  └→ Client.Stats() 读取实时池计数
+停机：Client.Close()（容器销毁调用，幂等）——寻址链、连接池、executor
 ```
 
-`pool-size` 是每**端点**的 MaxActive（N 个端点最多 N×pool-size 连接）；某端点预算耗尽时
-借连接方按其 context 的时限等待——请相应设置。pipeline 整批的执行点是 `Flush`（无 ctx，span 为根）。原
-pipeline 整批一次执行，队列缓存在 Conn 上（见 [client.go] 的 `Send`/`Flush`/`Receive`）。
+`pool.max-active` 是每**端点**的连接上限（N 个端点最多 N×pool.max-active 连接）；某端点预算
+耗尽时借连接方按其 context 的时限等待。`Client.Probe` 走同一条 `picker → terminal.Do` 的物理
+道路（`PING`），但使用 1 秒独立预算并旁路 executor。
 
 ---
 
 ## 3. 逐 key 行为参考
 
-所有 key 位于 `spring.redis.<name>.` 下。
+所有实例 key 位于 `spring.redis.<name>.` 下。
 
 | Key | 类型 | 默认值 | 行为 / 联动 | 配错后果 |
 |-----|------|--------|------------|----------|
 | `backend` | string | — | **必填。** 只有 `redigo` 会被本 starter 认领。 | 缺失或填其它 backend → 条目不被认领。 |
-| `driver` | string | — | 指定装配本实例池的 `Driver` bean 名。留空则取 `spring.redigo.default-driver`；它也留空则取容器中唯一的 `Driver` bean——仅当只有内置 `DefaultDriver` 时成立；应用自己注册了 `Driver` 后留空即歧义报错，须写明用哪个 bean。 | 指定 bean 不存在 → 启动失败。 |
+| `driver` | string | — | 指定装配本实例的 `Driver` bean 名。留空则继承 `spring.redigo.default-driver`；它也留空则取容器中唯一的 `Driver` bean——仅当只有内置 `DefaultDriver` 时成立；应用自己注册了 `Driver` 后留空即歧义报错，须写明用哪个 bean。 | 指定 bean 不存在 → 启动失败。 |
 | `spring.redigo.default-driver` | string | — | 族级键，放在本实现自己的前缀下，与共享的 `spring.redis` 表隔离（不占任何实例名）：所有自身 `driver` 留空的条目都经它指定的 Driver bean 构建。在公司基线里写一次，不用逐条目写；条目自己的 `driver` 可覆盖。 | 拼错 → 第一个继承它的条目启动失败。 |
-| `addr` | string | — | 静态目标。⚠ `addr` / `service-name` 至少其一（RequireAny [starter.go:111]）。 | 都缺 → 启动报错；都配 → service-name 生效，addr 被忽略。 |
-| `service-name` | string | — | 经发现解析地址；`addr` 只作标签。每次拨号选端点 + conn-max-lifetime 回收。 | 后端未注册 → 启动报错。 |
+| `addr` | string | — | 静态目标。⚠ `addr` / `service-name` 至少其一（`RequireAny`）。 | 都缺 → 启动报错；都配且走发现 → `service-name` 生效，`addr` 被忽略并打 Warn；mesh 模式下 `addr` 生效，`service-name` 被忽略。 |
+| `service-name` | string | — | 经发现解析地址；每轮寻址选端点，重试重选并排除已失败端点；配合 `pool.max-lifetime` 回收连接。 | 后端未注册或未配 `discovery` → 启动报错。 |
 | `scheme` | string | — | 把发现端点收窄到单一 scheme。仅 service-name 时生效。 | — |
-| `discovery` | string | — | 用哪个发现后端。driver 自行解析：`center.Discovery().Get(c.Discovery)`。没有家族级回退：条目自己命名后端。 | service-name 已设但未配置或名字无对应 bean → 启动报错。 |
-| `password` / `username` | string | — | 拨号认证；username 非空才附加 [pool.go:94-96]。 | 配错 → 首次拨号（或 ping）失败。 |
-| `db` | int | 0 | 每条新连接执行 `SELECT`（仅非 0 时）[pool.go:125-131]。 | 越界 → 拨号失败。 |
-| `pool-size` | int | 10 | 每**端点**的 MaxActive（N 个端点最多 N×pool-size 连接）。 | 过小 → 时延而非报错。 |
-| `max-idle` | int | 5 | MaxIdle。 | 大于 pool-size 无意义。 |
-| `conn-max-lifetime` | duration | 2m | MaxConnLifetime；较短值利于发现流量切换。 | 很大 + discovery → 老端点滞留。 |
-| `tls.*` | group | off | 客户端 TLS；key 与 starter-redigo 对齐。 | 配一半 → tls.Build 启动报错。 |
-| `ping` | bool | false | 可选启动探测：[HealthCheck] 拨一条裸连接并 PING [health.go:35-48]。⚠ 默认关——池是惰性的，坏地址要到首条命令才暴露。 | 期待 fail-fast 却没开 → 启动"成功"，首个请求失败。 |
-| `health` | bool | true | 注册 `redigo:<name>` 指示器；false 让池不卷入聚合健康。 | false → readiness 静默漏掉该池。 |
+| `discovery` | string | — | 用哪个发现后端（bean 名）。由 `outbound.Runtime.DiscoveryChain` 解析；没有家族级回退：条目自己命名后端。 | service-name 已设但未配置或名字无对应 bean → 启动报错。 |
+| `password` | string | — | 拨号认证密码。 | 配错 → 首次拨号（或 ping）失败。 |
+| `username` | string | — | Redis ACL 用户名；非空时才附加到 `DialOption`。 | 配错 → 首次拨号失败。 |
+| `db` | int | 0 | 每条新连接在 `DialContext` 内执行 `SELECT`（`DialDatabase`），受建连预算覆盖。 | 越界 → 拨号失败。 |
+| `pool.max-active` | int | 10 | 每**端点**的 MaxActive（N 个端点最多 N×该值连接）；`<= 0` 归一为默认 10。 | 过小 → 等待时延，不报错。 |
+| `pool.max-idle` | int | 5 | 每端点空闲栈深度（MaxIdle）；`<= 0` 归一为默认 5。 | 大于 max-active 无意义。 |
+| `pool.max-lifetime` | duration | 2m | 连接总年龄上限（不是空闲时长）；在归还与复用时退役，不会在使用中途关闭；0 关闭限制。较短值利于发现流量切换。 | 很大 + discovery → 老端点滞留。 |
+| `max-batch-size` | int | 0 | 一次 pipeline 写在一条连接上携带的最大命令数；超出则分成连续多块发送，调用方仍看到一次调用；0 表示一次写完。 | 负数 → 绑定报错。 |
+| `timeout` | duration | 0 | 整次 `Execute` 的墙钟预算（含重试与退避），入口一个 context deadline 覆盖所有阶段。留 0 时静态基线按 `Conservative` 取 3s；推送文档中的规则优先。 | 太小 → 调用被 `chain.ErrCallTimeout` 截断。 |
+| `connect-timeout` | duration | 0 | 每轮**建连**预算（池等待、TCP 拨号、TLS 握手、AUTH/SELECT），经 `chain.RoundFrom` 落到拨号点与 connpool；留 0 时按 `Conservative` 取 1s；只收紧不放宽。 | 太小 → 正常慢建连失败；黑洞地址可按预期快速失败。 |
+| `retry-writes` | bool | false | 解除写命令（以及含写命令的 pipeline）的不重试保护：只有设为 true，治理 `retry.*` 才会重发写命令。 | 默认写了重试规则也不会重发写命令；设为 true 后重复执行由配置者负责。 |
+| `retry.*` | group | 全 0 | 静态重试基线：`max-retries`（额外尝试次数，0 = 不重试）、`initial-interval`、`multiplier`、`max-interval`、`randomization-factor`、`retry-budget`（仅标签级规则，限制在执行器中同时在途的重试数）。推送规则优先。 | `retry-writes=false` 时写命令不重试；设为 true 后非幂等命令配重试 → 重复执行。 |
+| `tls.*` | group | off | 共享 `security.TLSConfig` 块：`enabled`、`ca-file`、`cert-file`、`key-file`、`server-name`、`insecure-skip-verify`。 | 配一半 / 证书读取失败 → `TLS.BuildClient()` 启动报错。 |
+| `ping` | bool | false | 可选启动探测：`Client.Probe` 拨一条连接执行一次 `PING`（1 秒预算，旁路 executor）。⚠ 默认关——池是惰性的，坏地址要到首条命令才暴露。 | 期待 fail-fast 却没开 → 启动"成功"，首个请求失败。 |
+| `health` | bool | true | 注册 `redigo:<name>` 指示器（`Probe` 即 `Client.Probe`）；false 让池不卷入聚合健康。 | false → readiness 静默漏掉该池。 |
 
-> 连接、读、写的上界由治理层给（实例上的 `timeout` / `connect-timeout`），不是池的旋钮。`connect-timeout` 覆盖**整个建连过程**——取池槽位、TCP 拨号、TLS 握手、AUTH/SELECT 初始化——因为用户理解的"建连"就是"拿到一个能用的连接"；驱动只保留传输地板（3s 读/写），受治理 deadline 覆盖。
+> 连接、读、写的上界由治理层给（实例上的 `timeout` / `connect-timeout`），不是池的旋钮。
+> `connect-timeout` 覆盖**整个建连过程**——取池槽位、TCP 拨号、TLS 握手、AUTH/SELECT 初始化——因为
+> 用户理解的"建连"就是"拿到一个能用的连接"；驱动只保留传输地板（3s 读/写），受治理 deadline 覆盖。
 
 **扩展点**：
 
-- `Pool.Use(...CommandInterceptor)` —— 上述每命令洋葱；先注册在外；
-  传 nil 拦截器直接 panic。
-- `Driver` **bean** —— 池装配扩展点。redigo 把 ${spring.redis} 下每个条目按名选中的 Driver 注入到该池。
+- `Client.Use(...gredis.CommandInterceptor)` / `Client.UseBatch(...gredis.BatchInterceptor)` —— 命令与批的
+  两条洋葱；`CommandHandler` 签名 `func(ctx context.Context, b *gredis.CmdBase) error`，后注册在最外层。
+- `Client.NewCommand(cmd, args...)` + `gredis.NewCmd[T]`/`gredis.Scan[T]` —— 类型化命令面之外的逃生口。
+- `Driver` **bean** —— 装配扩展点。接口签名
+  `CreateClient(ctx context.Context, name string, config Config, runtime *outbound.Runtime) (*gredis.Client, error)`。
   启动器无条件注册内置 `DefaultDriver`——用户 Driver bean 不覆盖任何东西，两者并存。提供构造函数返回
   `StarterRedigo.Driver` 的 bean 并给它命名即可（`gs.Provide(func() StarterRedigo.Driver {...}).Name("corp")`；
-  examples/load/ 的 `AnotherRedisDriver` 演示"委托+定制"形态）。两种定制形态见
-  [driver.go](driver.go)：ADD（调 `NewClient` 后经其公开 API 定制 Pool）或 REPLACE（仍经 `NewClient`
-  返回、完全自管装配）。因 driver 是 bean，公司 driver 可在装配期注入自己配置文件绑定的输入。每个条目按名
-  选择自己的 Driver：`spring.redis.<name>.driver = <bean 名>`。留空则继承 `spring.redigo.default-driver`
-（族级键，写一次作用于全部条目——公司基线里"我们的 redigo 全走同一个 driver"的写法）；它也留空则取容器中
-唯一的 `Driver` bean，仅当只有内置 `DefaultDriver` 时成立；应用自己注册了 `Driver` 之后两处皆空即启动报错
-（两个候选）——给 bean 命名，写一次 `default-driver`，或只在要经它构建的实例上写 `driver`。指定的 bean 不存在则启动失败。模块注册自己的实现，配置决定用哪一个。
+  `examples/driver/` 的 `AnotherRedisDriver` 演示委托 `DefaultDriver.CreateClient` 的写法）。两种定制形态：
+  ADD（调 `DefaultDriver.CreateClient` 或内嵌 `DefaultDriver`，再用公开 API 定制返回的 `*gredis.Client`）或
+  REPLACE（自行构造后经 `gredis.NewClient` 返回，并负责标准装配会做的事，包括 `Client.Probe` 所需的
+  `Picker` 与资源释放）。因 driver 是 bean，公司 driver 可在装配期注入自己配置文件绑定的输入。
+  每个条目按名选择自己的 Driver：`spring.redis.<name>.driver = <bean 名>`；留空则继承
+  `spring.redigo.default-driver`（族级键，写一次作用于全部条目）；它也留空则取容器中唯一的
+  `Driver` bean，仅当只有内置 `DefaultDriver` 时成立；应用自己注册了 `Driver` 之后两处皆空即启动报错。
+  指定的 bean 不存在则启动失败。
 
 ---
 
@@ -286,7 +328,7 @@ pipeline 整批一次执行，队列缓存在 Conn 上（见 [client.go] 的 `Se
 ### 4.1 经 actuator 验证健康
 
 ```bash
-curl -s :9370/readyz            # redigo:main 执行 HealthCheck（拨一条裸连接并 PING）[`health.go`]
+curl -s :9370/readyz            # redigo:main 执行 Client.Probe（一次 PING，1 秒预算，旁路 executor）
 docker stop <redis>; curl -s :9370/readyz   # 503
 ```
 
@@ -294,40 +336,40 @@ docker stop <redis>; curl -s :9370/readyz   # 503
 
 ```bash
 redis-cli SET probe 1
-grep _app_redigo_access app.log | tail -1
-# op=set status ok duration=...；detailed 级别可见 "GET probe"
-curl -s :9370/metrics | grep -E 'redigo|db.client'   # 时延直方图 + 在途 gauge
+grep _app_redis_access app.log | tail -1
+# 调用结束/失败各一条；带命令摘要的字段为 db.statement（命令 + 首个参数，不含值）
+curl -s :9370/metrics | grep -E 'db_client|connpool'  # 时延直方图、连接池水位
 ```
 
 ### 4.3 验证发现地址回收
 
-用 `discovery` 实例（`service-name` + `conn-max-lifetime=30s`），迁移/扩缩后端 Redis；
-`Stats()`（ActiveCount/IdleCount）显示 30s 内连接回收到新端点——无需重启、无需重建客户端。
+用 `discovery` 实例（`service-name` + `discovery=<后端名>` + `pool.max-lifetime=30s`），迁移/扩缩后端 Redis；
+`Stats()`（Active/Idle/Endpoints）显示 30s 内连接回收到新端点——无需重启、无需重建客户端。
 
-池的策略归治理管，不是写死的：它挂着 suspension tracker，并在
-`lbMgr.Chain(resolver, label)` 调用时注册到 `redigo:<service-name|addr>`
-（注入的 `*loadbalance.Manager` bean），所以该
-label 命中的 `spring.governance.client.loadbalance.services[N].balancer` /
-`request-failures` / `suspend-for` 会**整条重建**——下一次拨号在全新的 balancer 与
-suspension tracker 上走新策略。dialer 把拨号
-结果喂给 `Complete`，所以 `request-failures` 摘的是**反复连不上**的实例；单条命令的失败归
-resilience executor 管。直连（只配 `addr`）的池没有候选集，这些 key 对它无效。详见
-`cloud/governance/README.md` §3.1。
+发现池的策略归治理管，不是写死的：`outbound.Runtime.DiscoveryChain` 在构造期把解析器绑定到
+受治理的 `loadbalance.Chain`（经 `runtime.LoadBalance.Chain(resolver, serviceLabel)`），注册在实例标签
+`redigo:<service-name>` 下，所以该标签命中的
+`spring.governance.client.loadbalance.services[N].balancer` / `request-failures` / `suspend-for` 会生效
+（规则变更重建链，下一次选点即走新策略）。轮次结果恰一次回写给 balancer 的 tracker。
+直连（只配 `addr`）的池使用 `loadbalance.NewStaticPool`，没有候选集，这些 key 对它无效。
+详见 `cloud/governance/README.md`。
 
 ### 4.4 验证缓存抽象接线
 
 ```go
-_ = s.Cache.Set(ctx, "k", "v", time.Minute)
-v, _ := redis.String(client.(*StarterRedigo.Conn).Do("GET", "k"))  // 读到 JSON 形态
+_ = s.Cache.Set(ctx, "k", "v", 60)       // 经 *cache.Cache 门面；60 = ttl 秒
+var v string
+err := s.Cache.Get(ctx, "k", &v)         // JSON 解码进指针
 ```
 
-门面 miss 返回 `cache.ErrMiss`；裸 Do 返回 `redis.ErrNil`——边界做了映射
-（this package's bytecache.go）。
+门面 miss 返回 `cache.ErrMiss`；裸命令 miss 返回 `gredis.ErrNil`——边界映射在
+`cloud/redis/bytecache.go`。门面写入的值经裸 `GET` 读到时是 JSON 字节。
+`cache.ByteCache.SetBytes` 的非正 TTL 表示不过期，正 TTL 追加 `EX ttlSeconds`。
 
 ### 4.5 拦截器短路演练
 
 命中拦截器的 key（§1 的 `GET local:skip`）：直接返回应答，且**没有**新增
-`_app_redigo_access` 行、不占熔断配额——证明用户层在两者之外。改调 `next` 则恢复完整插桩。
+`_app_redis_access` 行、不占熔断配额——证明用户层在两者之外。改调 `next` 则恢复完整插桩。
 
 ### 4.6 ping 演练
 
@@ -341,23 +383,27 @@ v, _ := redis.String(client.(*StarterRedigo.Conn).Do("GET", "k"))  // 读到 JSO
 | 症状 | 可能原因 | 处置 |
 |------|---------|------|
 | 启动正常，首条命令 "connection refused" | 池惰性；`ping` 关着 | 开 `ping=true` 获得 fail-fast。 |
-| 启动报 "redis: startup ping failed" | 地址/认证/TLS/发现不通 | 它拨一条裸连接；修连通性。 |
+| 启动报 "redis: startup ping failed" | 地址/认证/TLS/发现不通 | 它拨一条裸连接执行 PING；修连通性。 |
 | 启动报 "one of addr/service-name required" | 两个 key 都没配 | 恰好配一个。 |
-| 拦截器不生效 | 注册晚于连接拨出 | 流量前来 bean Init 里注册 [pool.go:151-157]。 |
-| span 没挂到请求 trace | 用了 `Do`/`DoContext-with-timeout`（根 span） | 改 `DoContext` [conn.go:74-79]。 |
+| 启动报 "instance routes by service-name but sets no discovery backend" | 配了 `service-name` 却没写 `discovery`，或名字指向不存在的 bean | 写 `discovery=<后端 bean 名>`。 |
+| 拦截器不生效 | 注册晚于命令执行（`Use` 无锁改写链，应在流量前注册） | 在 bean 构造期或 `gs.Runner` 中注册。 |
+| span 没挂到请求 trace | 调用方 ctx 没有父 span | 从带 trace 的请求 ctx 构造命令。 |
 | 完全没有 span/指标/日志 | 未导入 starter-otel | 导入 starter-otel 安装 provider。 |
-| 时延尖刺但无报错 | 池耗尽 + `Wait:true` | 调大 `pool-size`；盯 Stats()。 |
-| 自定义 driver 的池没有插桩 | driver 返回了裸池 | 用 NewClient 装配返回包装 Client；newClient 只回填 cfg [starter.go:95-99]。 |
-| 怀疑 miss 触发熔断 | 不会——ErrNil 判为成功 | 找真实失败。 |
+| 时延尖刺但无报错 | 池耗尽或端点等待 | 调大 `pool.max-active`；盯 `Stats()`。 |
+| 自定义 driver 的客户端没有治理/插桩 | driver 自行构造却没有经 `gredis.NewClient` 装配 | 返回由 `gredis.NewClient`（或 `DefaultDriver.CreateClient`）构建的客户端。 |
+| 怀疑 miss 触发熔断 | 不会——`ErrNil` 经 `AsSuccess` 判为成功 | 找真实失败。 |
 
 ## 6. 设计体检表
 
 | 指标 | 数值 |
 |------|------|
-| 配置 key 总数 | 实例 17 个 + tls 组 |
+| 配置 key 总数 | 17 个顶层 key（含 pool / timeout-retry / addressing / tls 嵌块） |
 | 其中必填 | 1（`addr` 或 `service-name`） |
 | quickstart 前置外部依赖 | 1（Redis） |
 | "注意/坑" 条数 | 6 |
 
-设计嫌疑清单：~~`startup-ping` 此处可选而 starter-redigo 无条件执行~~（已修：启动探测由 `ping` 键控制，默认 false）；
-客户端直接暴露 `Do`，无需类型断言。
+当前设计要点：
+
+- 未设置 `timeout`/`connect-timeout` 时，executor 按 `Conservative` 采用 3s/1s 下限，调用不会无预算运行。
+- 建连预算经 `chain.RoundFrom` 到达 connpool 与拨号点；静态读/写超时（3s）只是传输地板。
+- 静态地址池没有候选集，`spring.governance.client.loadbalance` 对它是无效配置。

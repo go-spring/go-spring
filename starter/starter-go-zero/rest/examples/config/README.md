@@ -24,11 +24,18 @@ bytes and expects `413`.
 gs.Provide(func() StarterGoZeroREST.Server { return apiServer{} }).Name("go-zero-rest")
 
 func (apiServer) Build(_ context.Context, _ string, config StarterGoZeroREST.Config, _ *inbound.Runtime) (*StarterGoZeroREST.Instance, error) {
-	instance, err := StarterGoZeroREST.NewInstance(config, nil, rest.WithNotFoundHandler(myNotFound))
+	instance, err := StarterGoZeroREST.NewInstance(config, nil,
+		rest.WithNotFoundHandler(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Content-Type", "text/plain")
+			w.WriteHeader(http.StatusNotFound)
+			_, _ = io.WriteString(w, "custom not found")
+		})))
 	if err != nil {
 		return nil, err
 	}
-	instance.REST.AddRoute(rest.Route{Method: http.MethodGet, Path: "/ok", Handler: ok})
+	s := instance.REST
+	s.AddRoute(rest.Route{Method: http.MethodGet, Path: "/ok", Handler: ok})
+	s.AddRoute(rest.Route{Method: http.MethodPost, Path: "/echo", Handler: echo})
 	return instance, nil
 }
 ```

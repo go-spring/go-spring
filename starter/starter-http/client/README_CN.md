@@ -121,17 +121,16 @@ cloud/governance/controlplane/source 的 USAGE_CN.md)。治理服务标签只要
 
 可观测能力内置在 `NewTransport` 装配出的 transport 里:底层传输自动包
 [`otelhttp`](https://pkg.go.dev/go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp),
-启用韧性的执行器还会包 fault + observe(outcome 分维指标 + 按
-每次出站请求都会产生一个客户端 span,并通过
+调用的执行器经共享 observe 层发出指标和访问日志（调用 span 仍是 otelhttp 的,不再另开）,其内是
+fault 与 resilience。每次出站请求都会产生一个客户端 span,并通过
 [`starter-otel`](../../starter-otel) 安装的 OpenTelemetry 全局对象注入 W3C
 `traceparent` 头。没有 `starter-otel` 时这些全局对象是空实现——不产生 span,也不
 改动请求字节。这与其他客户端类 starter 采用的零配置开箱一致。
 
-## 切换韧性后端
+## 选用限流算法
 
-`resilience.driver=default` 使用内置的零依赖实现。切换到 Sentinel 只需
-`driver=sentinel` 外加空导入 [`starter-governance-sentinel`](../../starter-governance-sentinel),
-无需改动任何代码。
+限流算法按规则里的 `limiter` 名选用，例如 `limiter: sentinel:flow` 需要空导入
+[`starter-governance-sentinel`](../../starter-governance-sentinel)；没有全局 driver 键，无需改动任何代码。
 
 ## 设计说明
 

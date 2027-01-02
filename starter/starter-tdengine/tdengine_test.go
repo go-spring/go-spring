@@ -22,6 +22,7 @@ import (
 	"database/sql/driver"
 	"errors"
 	"testing"
+	"time"
 
 	taoserrors "github.com/taosdata/driver-go/v3/errors"
 	"go-spring.org/cloud/governance/capability/matcher"
@@ -44,6 +45,11 @@ type stubConn struct {
 	stmt     *stubStmt
 	pinged   bool
 	pingErr  error
+	// pingBlock, when set, holds Ping until closed (to model a driver call
+	// that ignores its context); pingReturned, when set, is closed as Ping
+	// returns so a test can wait for the driver call to drain.
+	pingBlock    chan struct{}
+	pingReturned chan struct{}
 }
 
 func (c *stubConn) PrepareContext(_ context.Context, query string) (driver.Stmt, error) {
@@ -58,7 +64,16 @@ func (c *stubConn) Close() error              { return nil }
 func (c *stubConn) Begin() (driver.Tx, error) { return nil, errors.New("no transactions") }
 
 // Ping marks that the wrapped connection was asked whether the server is alive.
-func (c *stubConn) Ping(context.Context) error { c.pinged = true; return c.pingErr }
+func (c *stubConn) Ping(context.Context) error {
+	c.pinged = true
+	if c.pingBlock != nil {
+		<-c.pingBlock
+	}
+	if c.pingReturned != nil {
+		close(c.pingReturned)
+	}
+	return c.pingErr
+}
 
 func (c *stubConn) ExecContext(_ context.Context, query string, _ []driver.NamedValue) (driver.Result, error) {
 	c.lastStmt = query
@@ -316,6 +331,39 @@ func TestGuardedConnPingIsExempt(t *testing.T) {
 	assert.That(t, err.Error()).Equal("server down")
 	assert.That(t, sc.pinged).True()
 	assert.That(t, tail.op.Request.Action).Equal("") // the chain never saw it
+}
+
+// TestHealthCheckBoundsPingByTimeout proves the starter's own probe returns at
+// ping-timeout even though the driver's Ping ignores request contexts.
+func TestHealthCheckBoundsPingByTimeout(t *testing.T) {
+	release := make(chan struct{})
+	returned := make(chan struct{})
+	sc := &stubConn{pingBlock: release, pingReturned: returned}
+	slot := &clientSlot{prop: testProp, chain: NewGuardCall(NewRawCall(), passExec{}, "svc")}
+	db := sql.OpenDB(guardedConnector{base: stubConnector{conn: sc}, slot: slot})
+	t.Cleanup(func() { _ = db.Close() })
+	cl := &Client{DB: db, slot: slot, pingTimeout: 50 * time.Millisecond}
+
+	start := time.Now()
+	err := HealthCheck(context.Background(), cl)
+	assert.Error(t, err).Matches("ping timed out after 50ms")
+	assert.That(t, time.Since(start) < time.Second).True()
+	// The driver call is not cancelled by the context (taosWS ignores it); it
+	// ends when the underlying call does, and the probe goroutine drains.
+	close(release)
+	<-returned
+}
+
+// TestHealthCheckReturnsDriverError proves a driver answer is returned as-is.
+func TestHealthCheckReturnsDriverError(t *testing.T) {
+	sc := &stubConn{pingErr: errors.New("server down")}
+	slot := &clientSlot{prop: testProp, chain: NewGuardCall(NewRawCall(), passExec{}, "svc")}
+	db := sql.OpenDB(guardedConnector{base: stubConnector{conn: sc}, slot: slot})
+	t.Cleanup(func() { _ = db.Close() })
+	cl := &Client{DB: db, slot: slot}
+
+	assert.Error(t, HealthCheck(context.Background(), cl)).Matches("server down")
+	assert.That(t, sc.pinged).True()
 }
 
 // stubConnector hands out a fixed connection.

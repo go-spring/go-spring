@@ -9,9 +9,6 @@ cd "$(dirname "${BASH_SOURCE[0]}")"
 source "$(git rev-parse --show-toplevel)/scripts/smoke/lib.sh"
 smoke_run_go_example 30
 
-# A zero exit only means the process shut down gracefully; the example prints
-# the marker after every assertion, so check.sh also proves they all ran.
-
 # smoke.Run turns the SIGTERM the example sends itself into a graceful shutdown
 # and a zero exit; the process is gone by now, so the listening ports may no
 # longer accept connections.

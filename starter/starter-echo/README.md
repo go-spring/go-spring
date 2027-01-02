@@ -36,7 +36,7 @@ spring.echo.api.addr=127.0.0.1:8000
 
 | Key | Default | Description |
 | --- | --- | --- |
-| `spring.echo.<name>.addr` | — (required) | listen address; the server does not exist without it |
+| `spring.echo.<name>.addr` | — (required) | listen address; an entry with an empty addr fails at bind (`expr:"$ != ''"`) |
 | `spring.echo.<name>.read-timeout` | `5s` | HTTP read timeout (also bounds header reads) |
 | `spring.echo.<name>.write-timeout` | `5s` | HTTP write timeout |
 | `spring.echo.<name>.idle-timeout` | `60s` | idle keep-alive timeout |
@@ -92,9 +92,9 @@ Per-server differences live in `Config`; a server with different routes is a dif
 | [`examples/multi-server-shared-routes`](examples/multi-server-shared-routes/) | two servers with the same routes: one server type registered under both entry names, since the bean must carry the entry's name; `api` and `admin` differ only in `addr` |
 | [`examples/multi-server-different-routes`](examples/multi-server-different-routes/) | two servers with different routes, each built by the server bean that carries its own name; a bean only ever serves the entry it is named after |
 | [`examples/validation`](examples/validation/) | binding and validation are the framework's: `c.Bind` with `json` / `query` tags and a validator the application installs on the engine, with a 400 JSON body naming the failed field; the starter validates nothing |
-| [`examples/observability`](examples/observability/) | OpenTelemetry configured once in `spring.observability`: trace propagation, spans on stdout and Prometheus `/metrics` on the actuator port; the application's line is one `otelhttp` middleware on the engine |
+| [`examples/observability`](examples/observability/) | OpenTelemetry configured once in `spring.observability`: trace propagation, spans on stdout and Prometheus `/metrics` on the actuator port; the application's HTTP instrumentation is a middleware chain on the engine: custom span naming, the `otelhttp` middleware and the `traceparent` response header (see the example's main.go) |
 | [`examples/stream`](examples/stream/) | server-sent events written and flushed per event, then the response ends; shows why a streaming instance raises `write-timeout`, which bounds the whole response |
-| [`examples/idl`](examples/idl/) | an API defined in `idl/greet.idl` and served through `gs-http-gen`: generated binding, validation and OpenAPI document, with a ~40-line echo adapter as the only framework-specific code; `check.sh` proves the committed generated code is current |
+| [`examples/idl`](examples/idl/) | an API defined in `idl/greet.idl` and served through `gs-http-gen`: generated binding, validation and OpenAPI document, with one `router.Mount` call from `starter-echo/router` as the only framework-specific code; `check.sh` proves the committed generated code is current |
 
 ## Lifecycle
 

@@ -23,9 +23,10 @@ package router
 
 import (
 	"context"
-	"fmt"
 	"net/http"
 	"strings"
+
+	"go-spring.org/stdlib/errutil"
 
 	"github.com/labstack/echo/v4"
 	"go-spring.org/stdlib/httpsvr"
@@ -60,7 +61,7 @@ func (rc *echoRequestContext) PathValue(name string) string        { return rc.c
 func Mount(e *echo.Echo, routers []httpsvr.Router) error {
 	for _, r := range routers {
 		if r.Pattern == "" {
-			return fmt.Errorf("convert pattern %q: empty path", r.Pattern)
+			return errutil.Explain(nil, "empty route pattern %q", r.Pattern)
 		}
 		pattern := colonPattern(r.Pattern)
 		e.Add(r.Method, pattern, func(c echo.Context) error {

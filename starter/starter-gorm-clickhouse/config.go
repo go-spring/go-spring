@@ -38,12 +38,12 @@ type Config struct {
 	// its own); naming a bean that does not exist fails construction.
 	Driver string `value:"${driver:=}"`
 
-	User        string        `value:"${user:=default}"`  // Database username, default "default"
-	Password    string        `value:"${password:=}"`     // Database password
-	Addr        string        `value:"${addr:=}"`         // Database host:port (native protocol, typically 9000; required unless ServiceName is set)
-	DB          string        `value:"${db:=default}"`    // Database name, default "default"
-	DialTimeout time.Duration `value:"${dial-timeout:=}"` // Connection dial timeout, optional
-	ReadTimeout time.Duration `value:"${read-timeout:=}"` // Read timeout, optional
+	User        string        `value:"${user:=default}"`                     // Database username, default "default"
+	Password    string        `value:"${password:=}"`                        // Database password
+	Addr        string        `value:"${addr:=}"`                            // Database host:port (native protocol, typically 9000; required unless ServiceName is set)
+	DB          string        `value:"${db:=default}"`                       // Database name, default "default"
+	DialTimeout time.Duration `value:"${dial-timeout:=}" expr:"int($) >= 0"` // Connection dial timeout, optional; negative is rejected at bind time
+	ReadTimeout time.Duration `value:"${read-timeout:=}" expr:"int($) >= 0"` // Read timeout, optional; negative is rejected at bind time
 
 	// TLS configuration. When TLS.Enabled is set, the native ClickHouse driver
 	// negotiates a secure connection using the *tls.Config produced by the
@@ -57,9 +57,7 @@ type Config struct {
 func (c Config) DSN() string {
 	var sb strings.Builder
 	sb.WriteString("clickhouse://")
-	sb.WriteString(url.QueryEscape(c.User))
-	sb.WriteString(":")
-	sb.WriteString(url.QueryEscape(c.Password))
+	sb.WriteString(url.UserPassword(c.User, c.Password).String())
 	sb.WriteString("@")
 	sb.WriteString(c.Addr)
 	sb.WriteString("/")

@@ -22,7 +22,6 @@ package main
 import (
 	"context"
 	"errors"
-	"fmt"
 	"os"
 	"time"
 
@@ -31,6 +30,7 @@ import (
 	"go-spring.org/cloud/smoke"
 	"go-spring.org/spring/gs"
 	_ "go-spring.org/starter-nats/producer"
+	"go-spring.org/stdlib/errutil"
 )
 
 const topic = "hello"
@@ -40,7 +40,7 @@ type Service struct {
 }
 
 func main() {
-	gs.Provide(&Service{}).As[gs.Rooter]()
+	gs.Provide(&Service{})
 
 	smoke.Run(runTest)
 }
@@ -74,11 +74,11 @@ func runTest(ctx context.Context, ts *struct {
 			if errors.Is(err, chain.ErrRateLimited) {
 				rejected++
 			} else if err != nil {
-				return fmt.Errorf("unexpected error: %v", err)
+				return errutil.Explain(nil, "unexpected error: %v", err)
 			}
 		}
 		if rejected == 0 {
-			return fmt.Errorf("rate limit did not reject any call")
+			return errutil.Explain(nil, "rate limit did not reject any call")
 		}
 		return nil
 	}); err != nil {
@@ -100,9 +100,9 @@ func runTest(ctx context.Context, ts *struct {
 			return nil
 		}
 		if err == nil {
-			return fmt.Errorf("publish on closed connection unexpectedly succeeded")
+			return errutil.Explain(nil, "publish on closed connection unexpectedly succeeded")
 		}
-		return fmt.Errorf("want ErrCircuitOpen, got %v", err)
+		return errutil.Explain(nil, "want ErrCircuitOpen, got %v", err)
 	}); err != nil {
 		fail("breaker hot rule opens the circuit: %v", err)
 	}
@@ -129,7 +129,7 @@ func applyRules(files map[string]string, cond func() error) error {
 		}
 		time.Sleep(200 * time.Millisecond)
 	}
-	return fmt.Errorf("deadline exceeded: %v", last)
+	return errutil.Explain(nil, "deadline exceeded: %v", last)
 }
 
 func snapshotRules() map[string][]byte {

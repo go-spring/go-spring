@@ -21,7 +21,7 @@ import _ "go-spring.org/starter-gorm-sqlserver"
 
 ### 2. Configure the gorm Instance
 
-Add gorm configuration in your project's [configuration file](examples/load/conf/app.properties):
+Add gorm configuration in your project's [configuration file](examples/basic/conf/app.properties):
 
 ```properties
 spring.gorm.primary.backend=sqlserver
@@ -65,3 +65,11 @@ The [main.go](examples/basic/main.go) file demonstrates three core GORM features
 ## Advanced Features
 
 * **Supports multiple gorm instances**: you can define multiple gorm instances in the configuration file and reference them by name.
+* **TLS**: the shared `tls.*` block mapped onto DSN parameters (`enabled`→`encrypt=true`, `insecure-skip-verify`→`TrustServerCertificate=true`, `ca-file`→`certificate`, `server-name`→`hostNameInCertificate`); `cert-file`/`key-file` have no DSN slot and are rejected at bind time.
+* **Startup probe**: with `ping=true`, assembly is followed by one connectivity probe bounded by `ping-timeout` (default 1500ms); either succeeds or startup fails. Off by default.
+* **Service discovery**: set `service-name` + a `discovery` backend for per-round peer selection with one pool per endpoint; a `host` set alongside is ignored with a warning.
+* **Health**: `health=true` (default) contributes the `gorm:sqlserver:<name>` health indicator; `health=false` opts out.
+* **Per-instance Driver**: the entry's `driver` key picks a `Driver` bean by name (default `DefaultDriver`).
+* **Teardown**: `*gormcore.DB` `Close()` shuts down the executors and closes the pools (called by the gs destroy hook).
+
+See [USAGE.md](USAGE.md) for the full key table and behavior.

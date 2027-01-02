@@ -99,7 +99,7 @@ func (f *fakePublisher) Release() error { return nil }
 func TestPublishWrapperApplies(t *testing.T) {
 	tail := &fakePublisher{}
 	called := false
-	p := &Publisher{chain: newGovernedPublisher(tail, nil, "svc", testProp)}
+	p := &Publisher{chain: newGovernedPublisher(tail, nil, "svc", testProp, false)}
 	p.SetPublishWrapper(func(head InnerPublisher) InnerPublisher {
 		return publishLayer{InnerPublisher: head, called: &called}
 	})

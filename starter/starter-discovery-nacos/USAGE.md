@@ -6,7 +6,7 @@ against the starter source (`starter.go`, `config.go`, `registry.go`, `discovery
 (`../starter-discovery/starter.go`, `../starter-discovery/config.go`) and the runnable
 [examples/basic/](examples/basic/) (docker-compose +
 `check.sh`). **Nacos's own semantics (services, groups, namespaces, clusters, ephemeral
-instances, heartbeat) are
+instances) are
 [Nacos's documentation](https://nacos.io/en-us/docs/what-is-nacos.html)** — everything below is
 go-spring's increment: registration lifecycle, discovery adapters, and weight/drain wiring.
 
@@ -187,10 +187,10 @@ gs.Run()
   │    slice injection (across ALL backends — nacos, zookeeper, ...)
   ├─ Run: validate service-name/addr non-empty AND ≥1 registry BEFORE readiness
   ├─ <-sig.TriggerAndWait()   ← readiness gate: register only when the whole app is up
-  ├─ for each registry: RegisterInstance(ephemeral=true, negative weight normalized to 1)
-  │    SDK background heartbeat keeps the entry alive; Nacos drops it ~15s after the
-  │    process dies without Deregister — correctness never depends on Deregister;
-  │    ANY center's failure aborts startup (consumers' views must not split)
+  ├─ for each registry: RegisterInstance(ephemeral=true, negative weight rejected at bind)
+  │    the SDK keeps the entry registered over its gRPC connection; when a process dies
+  │    without Deregister the connection drops and Nacos removes it — correctness never
+  │    depends on Deregister; ANY center's failure aborts startup (views must not split)
   ├─ <-ctx.Done()            ← blocks until shutdown
   └─ SIGTERM: PreStop → Deregister from EVERY center FIRST (before pre-stop delay,
        before any server stops serving) → in-flight requests drain losslessly
@@ -228,9 +228,8 @@ push afterwards.
    happened (errors "instance not registered yet" otherwise).
 2. The core broadcasts to EVERY registry; the nacos side (`registry.go`) issues one
    `UpdateInstance` per center — **0 passes through** (Nacos natively treats 0 as
-   receive-no-traffic); only negatives normalize to 1. The instance stays ephemeral, so its
-   heartbeat keeps running and subscribers get the new weight on the next push — no
-   re-register.
+   receive-no-traffic); negative weights are rejected at bind time. The instance stays
+   ephemeral and subscribers get the new weight on the next push — no re-register.
 3. Watchers see 0: the push re-renders endpoints with `Weight: 0`; the snapshot is replaced;
    a `loadbalance.Pool.Pick` runs `excludeDrained` after eligibility/ejection filtering:
    every `Weight == 0` endpoint is dropped; **fallback**: if ALL endpoints are zero-weighted
@@ -243,10 +242,11 @@ push afterwards.
 
 ## 3. Per-key behavior reference
 
-### 3.1 `spring.discovery.<name>.*` (nacos connection — 8 keys per entry, `config.go`)
+### 3.1 `spring.discovery.<name>.*` (nacos connection — key set matches the README config table, `config.go`)
 
 | Key | Type | Default | Behavior / interactions | Misconfiguration consequence |
 |-----|------|---------|-------------------------|------------------------------|
+| `enabled` | bool | true | Turn the entry off without deleting it; a disabled entry contributes no beans. | — |
 | `backend` | string | — | **Required discriminator.** Must be `nacos` for this starter to claim the entry; `conf.BindByBackend` binds only those entries. | Missing → startup fails naming the entry: "backend is required". Another value → the entry belongs to another starter and is never validated against this table. |
 | `server` | string | — | **Required.** `host:port`; split/parsed at ctor. | Missing in an entry → binding fails for that entry. Malformed → startup error "must be host:port". |
 | `namespace` | string | "" (public) | Namespace id shared by registration and discovery (the entry owns it). | Mismatch with the providers you consume → they are in a different namespace. |
@@ -255,6 +255,13 @@ push afterwards.
 | `username` / `password` | string | "" | Nacos auth; validated by the startup probe when `ping=true`. | Bad credentials → (with `ping=true`) startup fails at the probe, not at first Register. |
 | `timeout` | duration | `5s` | Bounds each nacos API call incl. the `ping=true` probe. | Too low → flaky probe/register on slow links. |
 | `ping` | bool | false | Probes the server once at construction (a one-service listing) and fails startup if unreachable. Off by default so a server that is not up yet does not block boot; connectivity surfaces on first use. | — |
+| `scheme` | string | (empty, SDK default `http`) | Server protocol; set for HTTPS or a uniform scheme. | — |
+| `context-path` | string | (empty, SDK default `/nacos`) | Server context path; set behind a reverse proxy/gateway. | — |
+| `grpc-port` | uint64 | `0` (SDK default server port + 1000) | Server gRPC port; set when the port mapping differs. | — |
+| `log-dir` | string | (empty, SDK default `./log` under the working dir) | SDK's own log directory. | — |
+| `cache-dir` | string | (empty, SDK default `./cache` under the working dir) | SDK snapshot cache directory. | — |
+| `log-level` | string | (empty, i.e. `info`) | `debug` / `info` / `warn` / `error`. | — |
+| `tls.*` | security | off | Shared TLS block: `enabled` / `ca-file` / `cert-file` / `key-file` / `server-name` / `insecure-skip-verify` (see the README config table). | TLS on with bad material → startup probe / first call fails. |
 | `health` | bool | true | Contributes a `health.Indicator` bean named `discovery-nacos:<name>` probing the server with a one-service listing in the entry's namespace/group (same check as the startup probe). Only instantiated when a collector (e.g. starter-actuator) autowires it. | `false` → the server's health is invisible to readiness probes |
 
 The bean name is the bare `<name>`, shared across backends: since one name is one entry,
@@ -318,14 +325,14 @@ If every replica is drained, the pool falls back to an even split rather than er
 fully-drained service must be caught by monitoring (ErrNoEndpoints only when the set is empty
 or all Disabled).
 
-### 4.3 Kill provider / heartbeat expiry
+### 4.3 Kill provider / connection drop
 
-1. `kill -9 <provider-pid>` (no graceful TERM): Deregister never runs; the SDK heartbeat stops
-   and Nacos drops the ephemeral instance after its heartbeat timeout (~15s default).
+1. `kill -9 <provider-pid>` (no graceful TERM): Deregister never runs; the SDK's gRPC
+   connection drops and Nacos then removes the ephemeral instance.
 2. Consumer side: the Nacos push fires, the backend's snapshot loses the endpoint, a
    discovery `Loader` re-reads it, and `Pool.Pick` stops choosing it. No code change — this
    is why Register being ephemeral makes correctness independent of Deregister.
-3. Contrast with graceful TERM (4.1): removal is immediate, not ~15s.
+3. Contrast with graceful TERM (4.1): removal is immediate, not after the connection drops.
 
 ### 4.4 Freshness degradation drills
 
@@ -362,8 +369,8 @@ go run ./provider   # startup aborts: "discovery-nacos: startup probe failed for
 | Consumer sees the service but not the instance | entry `cluster` (default DEFAULT) pinned to a cluster the provider is not in | Align the entry's `cluster` with the provider's cluster. |
 | Consumer keeps stale addresses forever | nacos down / push errors — the backend intentionally keeps the last snapshot | Restore nacos; check Warn `push ... failed` lines. |
 | `UpdateWeight` errors "instance not registered yet" | called before Run registered | Call only after readiness (log line `registered ...`). |
-| Negative `weight` silently registers at 1 | write-side normalization clamps only `<0` | Intended guard against misconfiguration; set `0` (or a positive value) instead. |
-| Instance not removed ~15s after crash | instance registered as persistent — not possible via this starter | All registrations are `Ephemeral: true`; check for a foreign writer to the same ip:port. |
+| Negative `weight` fails startup | the field's expr rejects `$ < 0` at bind time | Set `0` (drain) or a positive value. |
+| Instance not removed after crash | instance registered as persistent — not possible via this starter | All registrations are `Ephemeral: true`; check for a foreign writer to the same ip:port. |
 
 Runtime logs carry the tag `_app_discovery_nacos` (`log.RegisterAppTag("discovery", "nacos")`);
 tune verbosity via `logger.<name>.tag=_app_discovery_nacos`.
@@ -372,7 +379,7 @@ tune verbosity via `logger.<name>.tag=_app_discovery_nacos`.
 
 | Metric | Value |
 |--------|-------|
-| Config keys | 13 (8 per-entry connection incl. `backend` + 5 instance) |
+| Config keys | per-entry connection keys as in the README config table + 5 instance (`spring.registration.*`) |
 | Required | 2 per entry (`backend`, `server`) + 2 when registering (`service-name`, `addr`); a pure consumer needs only one entry's `backend` + `server` |
 | Quickstart external deps | 1 (nacos server; docker-gated in examples/basic/) |
 | "Watch out" entries | 6 |
@@ -386,4 +393,4 @@ the shared cloud/governance/controlplane/registration core (one publication fann
 now cites the bean name instead of a fixed label. Resolved 2026-12 (capability table): the
 implementation prefix moved into a `backend=nacos` value (`conf.BindByBackend`), the instance
 identity moved to its own `spring.registration` table, and the bean name became the bare
-entry name. Observability: registration and discovery emit OTel metrics through the global providers — a no-op unless `starter-otel` is imported. `register`, `deregister` and `update_weight` each produce a client span plus a `discovery.operation.duration` record labelled `system`/`operation`/`service`/`status`; `discovery.registration.attempts_total` counts attempts by `reason` and `status`; the `discovery.instance.registered` gauge reads 1 while this instance is published and 0 while it is not, so a failed self-heal lands there instead of only in a log line. The discovery half reports every background cache sync to `discovery.sync_total` and keeps `discovery.cache.age_seconds` (seconds since the snapshot was last confirmed fresh), so a dead watch shows a climbing age rather than a silently stale address list. Nacos has no self-healing re-register — the SDK's ephemeral heartbeat keeps the instance alive — so `reason` is always `initial`.
+entry name. Observability: registration and discovery emit OTel metrics through the global providers — a no-op unless `starter-otel` is imported. `register`, `deregister` and `update_weight` each produce a client span plus a `discovery.operation.duration` record labelled `system`/`operation`/`service`/`status`; `discovery.registration.attempts_total` counts attempts by `reason` and `status`; the `discovery.instance.registered` gauge reads 1 while this instance is published and 0 while it is not (driven by the register/deregister results reported above). The discovery half reports every background cache sync to `discovery.sync_total` and keeps `discovery.cache.age_seconds` (seconds since the snapshot was last confirmed fresh), so a dead watch shows a climbing age rather than a silently stale address list. Nacos self-heals inside the SDK (it re-registers on its own after reconnecting, without calling back into the starter), so the funnel does not see it, `reason` is always `initial`, and the gauge does not reflect the SDK's internal self-heal outcome.

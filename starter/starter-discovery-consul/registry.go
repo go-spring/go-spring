@@ -32,6 +32,7 @@ import (
 	"go-spring.org/log"
 	StarterConsul "go-spring.org/starter-consul"
 	"go-spring.org/stdlib/errutil"
+	"go-spring.org/stdlib/goutil"
 )
 
 // consulRegistry publishes instances to a Consul agent and keeps each one live
@@ -51,9 +52,9 @@ type consulRegistry struct {
 }
 
 // newConsulRegistry returns a registry writing through client (the shared
-// center client; the agent was already probed when client was built) with c's
-// TTL and auto-deregistration window. It does NOT close client — the Consul
-// api client needs no closing.
+// center client; any startup probe is the caller's opt-in ping, not part of
+// StarterConsul.New) with c's TTL and auto-deregistration window. It does NOT
+// close client — the Consul api client needs no closing.
 func newConsulRegistry(c ConsulConfig, client *StarterConsul.Client, obs registration.Observer) (*consulRegistry, error) {
 	return &consulRegistry{
 		client:                  client,
@@ -161,7 +162,7 @@ func (r *consulRegistry) Register(ctx context.Context, reg discovery.Instance) e
 	r.regs[id] = reg
 	r.mu.Unlock()
 
-	go r.heartbeat(ctx, id, stop)
+	goutil.Go(ctx, func(ctx context.Context) { r.heartbeat(ctx, id, stop) }, goutil.InheritCancel)
 	return nil
 }
 
@@ -295,6 +296,7 @@ func (r *consulRegistry) heartbeat(ctx context.Context, id string, stop <-chan s
 					log.String("center", r.obs.Center()),
 					log.String("operation", "register"),
 					log.String("reason", registration.ReasonSelfHeal),
+					log.String("status", registration.StatusOf(err)),
 					log.String("check_id", checkID),
 					log.Int("failures", failures))
 				// Re-register (upsert) instead of only logging: recreates the
@@ -330,8 +332,8 @@ func (r *consulRegistry) Deregister(ctx context.Context, reg discovery.Instance)
 	}
 	delete(r.regs, id)
 	r.mu.Unlock()
-	if err := registration.DeregisterAttempt(ctx, r.obs, reg.ServiceName, func(context.Context) error {
-		err := r.client.ServiceDeregister(ctx, id)
+	if err := registration.DeregisterAttempt(ctx, r.obs, reg.ServiceName, func(attemptCtx context.Context) error {
+		err := r.client.ServiceDeregister(attemptCtx, id)
 		var statusErr api.StatusError
 		if errors.As(err, &statusErr) && statusErr.Code == http.StatusNotFound {
 			err = nil // already gone: the desired end state holds

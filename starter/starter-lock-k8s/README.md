@@ -47,11 +47,14 @@ type Worker struct {
 }
 
 func (w *Worker) Elect(ctx context.Context) {
-    e := lock.NewElection(lock.ElectionConfig{
+    e, err := lock.NewElection(lock.ElectionConfig{
         Locker:    w.Locker,
         Key:       "example-leader",
         OnStartedLeading: func(ctx context.Context) { /* leader-only work */ },
     })
+    if err != nil {
+        panic(err)
+    }
     _ = e.Run(ctx) // blocks; typically a background runner
 }
 ```
@@ -78,8 +81,8 @@ Bound under `spring.lock.<name>`:
 | `key-prefix` | (empty) | Prepended to each lock key to form the Lease name. The result must be a valid DNS-1123 name. |
 
 Lock timing (`TTL`, renew, retry) is not configured here: per-acquire
-`lock.Option` values and their defaults carry it, so the same knobs work
-identically across every backend.
+`lock.Option` values and their defaults carry it; the option set a backend
+actually honours differs by backend — see each backend's docs.
 
 ## How It Works
 

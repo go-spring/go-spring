@@ -44,8 +44,8 @@ type Service struct {
 注入的 bean 是 starter 的 `*Cache` 封装。Get/Set/Delete 走私有的 `InnerCache` 链——
 观测层套在原生适配器之上——因此每个业务操作自己发射指标；其余原生方法（Stats、Len、
 Close 等）以纯委托形式重新导出，原生 `*bigcache.BigCache` 保持私有；自定义层通过
-`SetCacheWrapper` 安装。这些调用不会被限流或熔断，也不写访问日志：进程内缓存没有需要保护的外部依赖，
-也没有进程外的调用需要记录。见[设计说明](README_CN.md#设计说明)。
+`SetCacheWrapper` 安装。这些调用不会被限流或熔断——进程内缓存没有需要保护的外部依赖——但每次调用
+仍会发出自己的 span、指标和一行访问日志。见[设计说明](README_CN.md#设计说明)。
 
 ### 4. 使用 BigCache 实例
 
@@ -71,7 +71,7 @@ value, err := s.Cache.Get(ctx, "key")
 * **HTTP handler** —— 被实际驱动并断言，不只是写在文档里。
 
 列表见 [examples/basic/README_CN.md](examples/basic/README_CN.md)；可观测那一侧（gauge、逐操作指标与 span）见
-[example-otel/](example-otel/)。
+[examples/basic/observability.go](examples/basic/observability.go)。
 
 ## 高级特性
 
@@ -79,9 +79,10 @@ value, err := s.Cache.Get(ctx, "key")
 * **支持 BigCache 扩展**：你可以通过实现 `Driver` 接口来扩展 BigCache 的创建逻辑。给自己的 Driver bean
   命名（`gs.Provide(...).Name("corp")`），并按实例选中它：`spring.bigcache.<name>.driver = <bean 名>`
   （留空 = 容器中唯一的 `Driver` bean，仅当只有内置 `DefaultDriver` 时成立；指定的 bean 不存在则启动失败）。
-* **可观测**：Get/Set/Delete 自己发射 `get`/`set`/`delete` span，以及 `bigcache.operation.total` 计数器与
-  `bigcache.operation.duration` 直方图，标签为 `operation` × `status` × `instance`。
-  key 作为 `bigcache.key` 只进 span，永不作为指标标签。
+* **可观测**：Get/Set/Delete 自己发射 `get`/`set`/`delete` span（属性 `bigcache.instance`、
+  `bigcache.operation`、`status`）、`bigcache.operation.total` 计数器（标签
+  `operation` × `status` × `instance`）以及一行访问日志（tag `_app_bigcache_access`，
+  字段 `instance`、`operation`、`status`、`duration_ms`、`error`）。缓存 key 永不作为指标标签。
 * **命中率统计**：默认开启（`stats-enabled`）——读取 `cache.Stats()` 获取命中/未命中/冲突计数，
   或抓取 starter 导出的 OTel 可观测 gauge。设 `stats-enabled=false` 可省掉 bigcache 开启期间维护的每 key 记账。
 * **淘汰/过期回调**：通过自定义 `Driver`（实现 `CreateClient`，在构建的
@@ -110,5 +111,5 @@ value, err := s.Cache.Get(ctx, "key")
 * **自己观测，不受治理。** 本 starter 自己发 span 与指标，完全不参与框架的执行器链：不注入治理 bean、
   不接收 `*outbound.Runtime`、没有任何规则能给它设防。限流或熔断在这里都是错的——依赖就在本进程内，
   "下游挂了"不可能发生；而一次瞬时的 `ErrEntryTooLarge` 把熔断打开后，反而会拒掉本来能命中的 `Get`。
-  它也不写访问日志：缓存调用频率高，而且它到不了进程外的任何东西。它与框架唯一共享的是 span 属性载体
+  它仍然自己发标准的逐调用信号——span、操作计数器和一行访问日志——并且与框架共享 span 属性载体
   ——它开的 span 会自动接住上层贡献的属性，两边都不用配合。

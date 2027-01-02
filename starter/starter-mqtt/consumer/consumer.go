@@ -26,7 +26,7 @@ package StarterMQTTConsumer
 import (
 	"context"
 	"errors"
-	"strings"
+	"slices"
 	"sync"
 	"time"
 
@@ -40,8 +40,14 @@ import (
 	"go-spring.org/spring/gs"
 	"go-spring.org/starter-mqtt/common"
 	"go-spring.org/stdlib/errutil"
+	"go-spring.org/stdlib/goutil"
 	"go.opentelemetry.io/otel"
 )
+
+// subscribeTimeout bounds one SUBSCRIBE or UNSUBSCRIBE round trip. paho gives
+// up on a missing ack at its own packet timeout; this cancels the waiting
+// caller on the same bound.
+const subscribeTimeout = 10 * time.Second
 
 // mqttManager is the slice of *autopaho.ConnectionManager the consumer uses:
 // subscriptions, reconnect waiting and disconnect.
@@ -66,6 +72,19 @@ type ConsumerConn struct {
 
 	// onReconnect restores the consumer's subscriptions after a (re)connect.
 	onReconnect func(ctx context.Context)
+
+	// restoreCtx is the lifetime of the restores that reconnects trigger: it
+	// outlives the constructor ctx, and Close cancels it.
+	restoreCtx    context.Context
+	restoreCancel context.CancelFunc
+}
+
+// newConsumerConn builds the connection half. Reconnects happen long after
+// construction, so the restore gets a ctx of its own here.
+func newConsumerConn(ctx context.Context) *ConsumerConn {
+	c := &ConsumerConn{}
+	c.restoreCtx, c.restoreCancel = context.WithCancel(context.WithoutCancel(ctx))
+	return c
 }
 
 func (c *ConsumerConn) setConn(cm mqttManager) {
@@ -92,12 +111,12 @@ func (c *ConsumerConn) setHandlers(route func(topic string, p *paho.Publish) boo
 }
 
 // Close disconnects the connection, bounding the disconnect with the caller's
-// ctx plus the fixed one-second teardown timeout.
+// ctx plus the fixed one-second teardown timeout. A restore still waiting for
+// its SUBACK is released first, so nothing subscribes on a connection that is
+// going away.
 func (c *ConsumerConn) Close(ctx context.Context) error {
+	c.restoreCancel()
 	m := c.manager()
-	if m == nil {
-		return nil
-	}
 	dctx, cancel := context.WithTimeout(ctx, time.Second)
 	defer cancel()
 	return m.Disconnect(dctx)
@@ -120,14 +139,24 @@ func (c *ConsumerConn) onDelivery(pr paho.PublishReceived) (bool, error) {
 	return route(p.Topic, p), nil
 }
 
-// reconnected runs the consumer's restore hook; called on every (re)connect.
-func (c *ConsumerConn) reconnected(ctx context.Context) {
+// reconnected runs the consumer's restore hook. autopaho calls it from
+// OnConnectionUp on every (re)connect, on its connection loop, which that
+// callback must not block: autopaho's Disconnect waits for the loop to exit,
+// so a SUBSCRIBE waited for in here would hold the disconnect until the broker
+// answers. The hook only hands the restore to a goroutine of its own, bounded
+// by subscribeTimeout and cancelled by [ConsumerConn.Close].
+func (c *ConsumerConn) reconnected() {
 	c.mu.Lock()
 	fn := c.onReconnect
 	c.mu.Unlock()
-	if fn != nil {
-		fn(ctx)
+	if fn == nil {
+		return
 	}
+	goutil.Go(c.restoreCtx, func(ctx context.Context) {
+		ctx, cancel := context.WithTimeout(ctx, subscribeTimeout)
+		defer cancel()
+		fn(ctx)
+	}, goutil.InheritCancel)
 }
 
 // Consumer is the inbound server bean. The connection carries the current
@@ -206,10 +235,7 @@ func (c *Consumer) Run(ctx context.Context, sig gs.ReadySignal) error {
 		if loopCtx.Err() != nil {
 			return nil
 		}
-		sharedTopic, err := sharedTopicOf(topic, c.group)
-		if err != nil {
-			return err
-		}
+		sharedTopic := sharedTopicOf(topic, c.group)
 		if err := c.addSubscription(loopCtx, topic, sharedTopic); err != nil {
 			// With ping off, construction does not wait for the broker, so the
 			// first subscription may find the asynchronous connection still
@@ -237,9 +263,6 @@ func (c *Consumer) Run(ctx context.Context, sig gs.ReadySignal) error {
 // connection. It is the capability the instance's health indicator probes.
 func (c *Consumer) Ping(ctx context.Context) error {
 	m := c.manager()
-	if m == nil {
-		return common.ErrNotConnected
-	}
 	timeout := time.Second
 	if deadline, ok := ctx.Deadline(); ok {
 		timeout = time.Until(deadline)
@@ -259,9 +282,6 @@ func (c *Consumer) Ping(ctx context.Context) error {
 func (c *Consumer) subscribeWhenConnected(ctx context.Context, topic, sharedTopic string) error {
 	for {
 		m := c.manager()
-		if m == nil {
-			return common.ErrNotConnected
-		}
 		if err := m.AwaitConnection(ctx); err != nil {
 			return err
 		}
@@ -284,18 +304,14 @@ func (c *Consumer) subscribeWhenConnected(ctx context.Context, topic, sharedTopi
 
 // sharedTopicOf returns the string SUBSCRIBE uses for topic: an MQTT 5 shared
 // subscription ("$share/<group>/<topic>") when group is set, the topic itself
-// otherwise. The registry is keyed by the delivered topic, so only the SUBSCRIBE
-// string carries the prefix.
-func sharedTopicOf(topic, group string) (string, error) {
+// otherwise. The group is bound without '/' by the Config's expr tag. The
+// registry is keyed by the delivered topic, so only the SUBSCRIBE string
+// carries the prefix.
+func sharedTopicOf(topic, group string) string {
 	if group == "" {
-		return topic, nil
+		return topic
 	}
-	// '/' separates the shared-subscription prefix, so it cannot be part of the
-	// group name (MQTT 5 §4.8.2).
-	if strings.Contains(group, "/") {
-		return "", errutil.Explain(nil, "mqtt: consumer group %q must not contain '/'", group)
-	}
-	return "$share/" + group + "/" + topic, nil
+	return "$share/" + group + "/" + topic
 }
 
 // addSubscription subscribes to sharedTopic and records it, so a reconnect can
@@ -314,10 +330,8 @@ func (c *Consumer) addSubscription(ctx context.Context, topic, sharedTopic strin
 	c.mu.Unlock()
 
 	m := c.manager()
-	if m == nil {
-		c.forgetSubscription(topic)
-		return common.ErrNotConnected
-	}
+	ctx, cancel := context.WithTimeout(ctx, subscribeTimeout)
+	defer cancel()
 	if _, err := m.Subscribe(ctx, &paho.Subscribe{
 		Subscriptions: []paho.SubscribeOptions{{Topic: sharedTopic, QoS: common.DefaultQoS}},
 	}); err != nil {
@@ -339,9 +353,8 @@ func (c *Consumer) removeSubscription(ctx context.Context, topic string) error {
 		return nil
 	}
 	m := c.manager()
-	if m == nil {
-		return nil
-	}
+	ctx, cancel := context.WithTimeout(ctx, subscribeTimeout)
+	defer cancel()
 	_, err := m.Unsubscribe(ctx, &paho.Unsubscribe{Topics: []string{sharedTopic}})
 	return err
 }
@@ -376,14 +389,12 @@ func (c *Consumer) resubscribe(ctx context.Context) {
 		return
 	}
 	m := c.manager()
-	if m == nil {
-		return
-	}
 	subs := make([]paho.SubscribeOptions, 0, len(topics))
 	for _, t := range topics {
 		subs = append(subs, paho.SubscribeOptions{Topic: t, QoS: common.DefaultQoS})
 	}
-	if _, err := m.Subscribe(ctx, &paho.Subscribe{Subscriptions: subs}); err != nil {
+	if _, err := m.Subscribe(ctx, &paho.Subscribe{Subscriptions: subs}); err != nil && ctx.Err() == nil {
+		// A cancelled restore is Close ending it, not a failure to report.
 		log.Warn(ctx, log.TagAppDef, "mqtt: resubscribe after reconnect failed", log.Err(err))
 	}
 }
@@ -402,11 +413,9 @@ func (c *Consumer) close(ctx context.Context) {
 	c.once.Do(func() {
 		c.mu.Lock()
 		cancel := c.cancel
-		if cancel != nil {
-			cancel()
-		}
-		topics := c.subscribed
+		topics := slices.Clone(c.subscribed)
 		c.mu.Unlock()
+		cancel()
 		for _, topic := range topics {
 			if err := c.removeSubscription(ctx, topic); err != nil {
 				log.Warn(ctx, log.TagAppDef, "mqtt: unsubscribe failed", log.String("topic", topic), log.Err(err))
@@ -440,9 +449,7 @@ func (c *Consumer) deliver(topic string, p *paho.Publish) {
 	rootCtx := c.loopCtx
 	c.mu.Unlock()
 	msgCtx := otel.GetTextMapPropagator().Extract(rootCtx, common.NewUserCarrier(p.Properties))
-	if c.prop != nil {
-		msgCtx = c.prop.Extract(msgCtx, common.NewUserCarrier(p.Properties))
-	}
+	msgCtx = c.prop.Extract(msgCtx, common.NewUserCarrier(p.Properties))
 	err := inbound.Chain(
 		func(attemptCtx context.Context) error {
 			return c.handler.Handle(attemptCtx, topic, msg)
@@ -464,14 +471,10 @@ func (c *Consumer) deliver(topic string, p *paho.Publish) {
 }
 
 // inboundMiddleware runs one delivery through the consumer's inbound handle:
-// observe → admission → next. It is the single layer in the consume chain; a
-// bare consumer in tests has no handle and runs the terminal inline.
+// observe → admission → next. It is the single layer in the consume chain.
 func (c *Consumer) inboundMiddleware(topic string) inbound.Middleware {
 	return func(next inbound.Handler) inbound.Handler {
 		return func(ctx context.Context) error {
-			if c.inb == nil {
-				return next(ctx)
-			}
 			// A delivery is the handling of one message: the consumer edge.
 			op := inboundobserve.MessagingServerOp(ctx, c.prop, common.System, "process", topic)
 			op.Observe.Log.Tag = common.AccessTag

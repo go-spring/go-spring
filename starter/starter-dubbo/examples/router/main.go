@@ -44,6 +44,7 @@ import (
 	"go-spring.org/cloud/smoke"
 	"go-spring.org/spring/gs"
 	StarterDubbo "go-spring.org/starter-dubbo"
+	"go-spring.org/stdlib/errutil"
 )
 
 const (
@@ -133,7 +134,7 @@ func runTest(ctx context.Context, ts *struct {
 		reply = ""
 		blockedErr = conn.CallUnary(ctx, []any{"router"}, &reply, "Blocked")
 		if blockedErr == nil {
-			return fmt.Errorf("Blocked still succeeded (%q): the condition router did not filter the provider", reply)
+			return errutil.Explain(nil, "Blocked still succeeded (%q): the condition router did not filter the provider", reply)
 		}
 		return nil
 	}, 10*time.Second, "Blocked call to be filtered")

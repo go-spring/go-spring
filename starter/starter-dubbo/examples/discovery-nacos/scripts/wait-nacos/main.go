@@ -29,16 +29,14 @@
 package main
 
 import (
+	"context"
 	"fmt"
-	"net"
 	"os"
 	"path/filepath"
-	"strconv"
 	"time"
 
-	"github.com/nacos-group/nacos-sdk-go/v2/clients"
-	"github.com/nacos-group/nacos-sdk-go/v2/common/constant"
 	"github.com/nacos-group/nacos-sdk-go/v2/vo"
+	StarterNacos "go-spring.org/starter-nacos"
 )
 
 const (
@@ -52,37 +50,28 @@ func main() {
 	if len(os.Args) > 1 {
 		addr = os.Args[1]
 	}
-	host, portStr, err := net.SplitHostPort(addr)
-	if err != nil {
-		fail("parse " + addr + ": " + err.Error())
-	}
-	port, err := strconv.ParseUint(portStr, 10, 16)
-	if err != nil {
-		fail("parse port " + portStr + ": " + err.Error())
-	}
-
 	tmp := filepath.Join(os.TempDir(), "nacos-wait-nacos")
-	cli, err := clients.NewConfigClient(vo.NacosClientParam{
-		ClientConfig: &constant.ClientConfig{
-			TimeoutMs: 2000,
-			CacheDir:  filepath.Join(tmp, "cache"),
-			LogDir:    filepath.Join(tmp, "log"),
-			LogLevel:  "error",
-		},
-		ServerConfigs: []constant.ServerConfig{{IpAddr: host, Port: port}},
+	cli, err := StarterNacos.NewConfigClient(StarterNacos.Settings{
+		Servers:  []string{addr},
+		Timeout:  2 * time.Second,
+		CacheDir: filepath.Join(tmp, "cache"),
+		LogDir:   filepath.Join(tmp, "log"),
+		LogLevel: "error",
 	})
 	if err != nil {
 		fail("create nacos client: " + err.Error())
 	}
+	defer func() { _ = cli.Close() }()
 
+	ctx := context.Background()
 	deadline := time.Now().Add(120 * time.Second)
 	var lastErr error
 	for {
-		ok, err := cli.PublishConfig(vo.ConfigParam{
+		ok, err := cli.PublishConfig(ctx, vo.ConfigParam{
 			DataId: canaryDataID, Group: canaryGroup, Content: canaryValue,
 		})
 		if err == nil && ok {
-			content, err := cli.GetConfig(vo.ConfigParam{DataId: canaryDataID, Group: canaryGroup})
+			content, err := cli.GetConfig(ctx, vo.ConfigParam{DataId: canaryDataID, Group: canaryGroup})
 			if err == nil && content == canaryValue {
 				fmt.Println("nacos config channel ready")
 				return

@@ -39,6 +39,7 @@ import (
 	"go-spring.org/cloud/smoke"
 	_ "go-spring.org/starter-trpc"
 	greetpb "go-spring.org/starter-trpc/examples/naming-consul/idl/proto"
+	"go-spring.org/stdlib/errutil"
 	_ "trpc.group/trpc-go/trpc-naming-consul"
 )
 
@@ -67,7 +68,7 @@ func runTest(ctx context.Context) {
 		if matches(seen, want) {
 			return nil
 		}
-		return fmt.Errorf("want exactly %v to answer, got %v (last error: %v)", want, keys(seen), lastErr)
+		return errutil.Explain(nil, "want exactly %v to answer, got %v (last error: %v)", want, keys(seen), lastErr)
 	}, 30*time.Second, "instances to answer")
 	fmt.Println("instances that answered:", counts(seen))
 }

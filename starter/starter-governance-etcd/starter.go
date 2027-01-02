@@ -63,6 +63,8 @@ import (
 	StarterEtcd "go-spring.org/starter-etcd"
 	"go-spring.org/stdlib/errutil"
 	"go-spring.org/stdlib/flatten"
+	"go-spring.org/stdlib/goutil"
+	"go-spring.org/stdlib/timeutil"
 	clientv3 "go.etcd.io/etcd/client/v3"
 )
 
@@ -190,9 +192,9 @@ func provideEtcdSource[T any](r gs.BeanProvider, root, key string, optional bool
 		return newEtcdSource[T](cp, hub, key, optional)
 	}, gs.ContextArg()).
 		Name("governance-etcd." + root).
-		Init((*EtcdSource[T]).Init).
 		Destroy((*EtcdSource[T]).Close).
 		As[source.Source[T]]().
+		As[gs.Runner]().
 		Caller(1)
 }
 
@@ -210,6 +212,7 @@ type etcdKV interface {
 type etcdHub struct {
 	cli    etcdKV
 	format string
+	probe  func(context.Context) error
 }
 
 // newEtcdHub builds the client from the bound transport config and, when Ping
@@ -230,7 +233,7 @@ func newEtcdHub(cp context.Context, c transportConfig) (*etcdHub, error) {
 			return nil, errutil.Explain(err, "governance etcd source: startup probe failed")
 		}
 	}
-	return &etcdHub{cli: cli, format: c.Format}, nil
+	return &etcdHub{cli: cli, format: c.Format, probe: cli.Probe}, nil
 }
 
 // Close closes the shared client. It runs after the sources' Destroy hooks
@@ -258,7 +261,7 @@ type EtcdSource[T any] struct {
 	// parse and change-dedup guards — so callers must never call Push directly.
 	*source.PushSource[T]
 
-	// cancel stops the watch stream. It is set by Init and called by Close with
+	// cancel stops the watch stream. It is set by Run and called by Close with
 	// no lock: gs runs Init synchronously while wiring the bean and Destroy
 	// exactly once at shutdown, so Close runs at most once and only in that
 	// order — the nil check tolerates a source dropped without ever being
@@ -272,7 +275,7 @@ type EtcdSource[T any] struct {
 // an empty snapshot and keeps watching, so the root stays unconfigured without
 // failing startup; an explicitly configured key still fails fast.
 func newEtcdSource[T any](seedCtx context.Context, hub *etcdHub, key string, optional bool) (*EtcdSource[T], error) {
-	format := sourceFormat(hub.format, key)
+	format := hub.format
 	ctx, cancel := context.WithTimeout(seedCtx, 5*time.Second)
 	defer cancel()
 	resp, err := hub.cli.Get(ctx, key)
@@ -300,15 +303,16 @@ func newEtcdSource[T any](seedCtx context.Context, hub *etcdHub, key string, opt
 	return &EtcdSource[T]{hub: hub, key: key, format: format, doc: doc, rev: resp.Header.Revision, PushSource: ps}, nil
 }
 
-// Init starts the watch (the gs bean lifecycle hook). The stream ctx carries
-// the key field once, so every delivery apply handles logs with it.
-func (s *EtcdSource[T]) Init() error {
-	ctx, cancel := context.WithCancel(log.RootFields(
+// Run starts the watch (the gs Runner hook, after wiring so the control plane
+// has subscribed). The stream ctx carries the key field once, on the app ctx;
+// Close cancels it.
+func (s *EtcdSource[T]) Run(ctx context.Context) error {
+	ctx, cancel := context.WithCancel(log.WithFields(ctx,
 		log.String("source", "etcd"),
 		log.String("key", s.key),
 	))
 	s.cancel = cancel
-	go s.watch(ctx)
+	goutil.Go(ctx, s.watch, goutil.InheritCancel)
 	return nil
 }
 
@@ -323,6 +327,9 @@ func (s *EtcdSource[T]) watch(ctx context.Context) {
 			opts = append(opts, clientv3.WithRev(s.rev+1))
 		}
 		for wr := range s.hub.cli.Watch(ctx, s.key, opts...) {
+			if err := wr.Err(); err != nil && ctx.Err() == nil {
+				log.Warn(ctx, starterTag, "governance etcd source: watch failed; changes are missed until it recovers", log.Err(err))
+			}
 			if wr.CompactRevision != 0 {
 				// The revisions since rev were compacted away, so the events in
 				// between cannot be replayed: re-read the key once, then
@@ -331,17 +338,20 @@ func (s *EtcdSource[T]) watch(ctx context.Context) {
 				break
 			}
 			for _, ev := range wr.Events {
-				if ev.Type == clientv3.EventTypePut {
+				switch ev.Type {
+				case clientv3.EventTypePut:
 					if data := string(ev.Kv.Value); data != s.doc {
 						s.apply(ctx, data, strconv.FormatInt(ev.Kv.ModRevision, 10))
 					}
+				case clientv3.EventTypeDelete:
+					log.Warn(ctx, starterTag, "governance etcd key deleted; keeping last good config")
 				}
 			}
 		}
 		// A stream that ends while ctx is still live ended on its own (an
-		// unrecoverable error): subscribe again from the revision the last read
-		// observed, replaying whatever was missed.
-		if ctx.Err() != nil {
+		// unrecoverable error): wait a fixed interval, then subscribe again from
+		// the revision the last read observed, replaying whatever was missed.
+		if !timeutil.Sleep(ctx, time.Second) {
 			return
 		}
 	}
@@ -368,9 +378,7 @@ func (s *EtcdSource[T]) reseed(ctx context.Context) {
 // Close stops the watch stream. The client belongs to the hub and is closed
 // there, after every source has been destroyed.
 func (s *EtcdSource[T]) Close() error {
-	if s.cancel != nil { // never initialized
-		s.cancel()
-	}
+	s.cancel()
 	return nil
 }
 

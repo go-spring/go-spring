@@ -28,7 +28,6 @@ package StarterGovernanceSentinel
 
 import (
 	"context"
-	"fmt"
 	"math"
 	"sync"
 	"time"
@@ -67,7 +66,7 @@ func (Provider) Algorithms() []string { return []string{LimiterAlgorithm} }
 // every call.
 func (Provider) Validate(_ string, p ratelimit.Policy) error {
 	if p.WarmUp > 0 && p.RateLimit < 1 {
-		return fmt.Errorf(
+		return errutil.Explain(nil,
 			"sentinel: flow: warm-up requires rate-limit >= 1 per second, got %v",
 			p.RateLimit)
 	}

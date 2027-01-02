@@ -14,10 +14,10 @@ Shows outbound governance rules read from `conf/*.properties` through
   turns part of a burst away with `chain.ErrRateLimited`.
 
 The slow upload uses a delayed reader so it needs no extra container. The
-example sets `minio.MaxRetry = 1` because minio-go otherwise retries request
-errors internally, which would mask governance rejections; governance owns the
-retry policy. Rules are keyed on `s3:127.0.0.1:19000`, the client's configured
-service label.
+starter sets `minio.MaxRetry = 1` (process-wide) at assembly, turning off
+minio-go's internal request retry, which would otherwise mask governance
+rejections; governance owns the retry policy. Rules are keyed on
+`s3:127.0.0.1:19000`, the client's configured service label.
 
 > Requires a running MinIO service. `check.sh` starts MinIO via docker compose
 > under the unique `gs-s3-governance` project.

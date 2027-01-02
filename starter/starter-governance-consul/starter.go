@@ -34,6 +34,7 @@ import (
 	"time"
 
 	"github.com/hashicorp/consul/api"
+	"go-spring.org/cloud/actuator/health"
 	"go-spring.org/cloud/governance/capability/source"
 	_ "go-spring.org/cloud/governance/controlplane/admission"
 	_ "go-spring.org/cloud/governance/controlplane/circuitbreaker"
@@ -51,6 +52,7 @@ import (
 	StarterConsul "go-spring.org/starter-consul"
 	"go-spring.org/stdlib/errutil"
 	"go-spring.org/stdlib/flatten"
+	"go-spring.org/stdlib/goutil"
 )
 
 var starterTag = log.RegisterAppTag("governance", "consul")
@@ -97,6 +99,11 @@ func init() {
 			governanceRoots[pl.root](r, pl.root, pl.key, pl.optional)
 		}
 		r.Provide(newConsulHub, gs.ContextArg(), gs.ValueArg(c)).Name("governance-consul.hub")
+		if c.Health {
+			r.Provide(func(hub *consulHub) *health.Indicator {
+				return &health.Indicator{Name: "governance-consul", Probe: hub.cli.Probe}
+			}).Name("governance-consul")
+		}
 		return nil
 	})
 }
@@ -154,9 +161,9 @@ func provideConsulSource[T any](r gs.BeanProvider, root, key string, optional bo
 		return newConsulSource[T](cp, hub, key, optional)
 	}, gs.ContextArg()).
 		Name("governance-consul." + root).
-		Init((*ConsulSource[T]).Init).
 		Destroy((*ConsulSource[T]).Close).
 		As[source.Source[T]]().
+		As[gs.Runner]().
 		Caller(1)
 }
 
@@ -204,7 +211,7 @@ type ConsulSource[T any] struct {
 }
 
 func newConsulSource[T any](seedCtx context.Context, hub *consulHub, key string, optional bool) (*ConsulSource[T], error) {
-	format := sourceFormat(hub.format, key)
+	format := hub.format
 	ctx, cancel := context.WithTimeout(seedCtx, 5*time.Second)
 	defer cancel()
 	pair, meta, err := hub.cli.Get(ctx, key, &api.QueryOptions{Datacenter: hub.datacenter})
@@ -222,8 +229,7 @@ func newConsulSource[T any](seedCtx context.Context, hub *consulHub, key string,
 		ps := source.NewPushSource(*new(T), "consul:"+key)
 		return &ConsulSource[T]{hub: hub, key: key, format: format, PushSource: ps, lastIndex: idx}, nil
 	}
-	doc := string(pair.Value)
-	cfg, err := source.Parse[T](key, []byte(doc), format)
+	cfg, err := source.Parse[T](key, pair.Value, format)
 	if err != nil {
 		return nil, err
 	}
@@ -239,24 +245,24 @@ func newConsulSource[T any](seedCtx context.Context, hub *consulHub, key string,
 	return &ConsulSource[T]{hub: hub, key: key, format: format, lastIndex: idx, PushSource: ps}, nil
 }
 
-// Init starts the blocking-query watch (the gs bean lifecycle hook).
-func (s *ConsulSource[T]) Init() error {
-	ctx, cancel := context.WithCancel(log.RootFields(
+// Run starts the blocking-query watch (the gs Runner hook, after wiring so the
+// control plane has subscribed). The stream ctx carries the source identity on
+// the app ctx; Close cancels it.
+func (s *ConsulSource[T]) Run(ctx context.Context) error {
+	ctx, cancel := context.WithCancel(log.WithFields(ctx,
 		log.String("source", "consul"),
 		log.String("key", s.key),
 		log.String("address", s.hub.address),
 		log.String("datacenter", s.hub.datacenter),
 	))
 	s.cancel = cancel
-	go s.watch(ctx)
+	goutil.Go(ctx, s.watch, goutil.InheritCancel)
 	return nil
 }
 
 // Close stops the watch. The client belongs to the hub and needs no close.
 func (s *ConsulSource[T]) Close() error {
-	if s.cancel != nil {
-		s.cancel()
-	}
+	s.cancel()
 	return nil
 }
 
@@ -286,10 +292,6 @@ func (s *ConsulSource[T]) watch(ctx context.Context) {
 			}
 			continue
 		}
-		if meta == nil {
-			log.Warn(ctx, starterTag, "consul governance watch returned no query meta")
-			continue
-		}
 		if meta.LastIndex < lastIndex {
 			lastIndex = 0
 			continue
@@ -302,12 +304,12 @@ func (s *ConsulSource[T]) watch(ctx context.Context) {
 			log.Warn(ctx, starterTag, "consul governance key deleted; keeping last good config")
 			continue
 		}
-		s.apply(ctx, string(pair.Value), strconv.FormatUint(meta.LastIndex, 10))
+		s.apply(ctx, pair.Value, strconv.FormatUint(meta.LastIndex, 10))
 	}
 }
 
-func (s *ConsulSource[T]) apply(ctx context.Context, data, version string) {
-	cfg, err := source.Parse[T](s.key, []byte(data), s.format)
+func (s *ConsulSource[T]) apply(ctx context.Context, data []byte, version string) {
+	cfg, err := source.Parse[T](s.key, data, s.format)
 	if err != nil {
 		log.Error(ctx, starterTag, err, "governance consul source got an invalid value (keeping last good config)")
 		return

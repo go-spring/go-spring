@@ -93,12 +93,10 @@ func (d *dnsDiscovery) fqdn(service string) string {
 // default, so returned endpoints are marked Healthy. A result older than
 // RefreshInterval triggers a re-fetch (bounded by ctx); younger ones read the
 // cache. The full set is returned; narrowing (scheme, metadata) is the
-// consumer's, applied via [discovery.Narrow].
+// consumer's — scheme via [discovery.NewResolver], metadata via
+// [discovery.FilterByMetadata].
 func (d *dnsDiscovery) Resolve(ctx context.Context, name string) ([]discovery.Endpoint, error) {
 	interval := d.cfg.RefreshInterval
-	if interval <= 0 {
-		interval = 10 * time.Second
-	}
 
 	d.mu.Lock()
 	e, ok := d.entries[name]

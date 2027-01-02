@@ -37,7 +37,7 @@ type ConsumerConfig struct {
 
 	// Group is the shared-subscription group. Empty is a plain subscription.
 	// It must not contain '/' (the shared-subscription separator).
-	Group string `value:"${group:=}"`
+	Group string `value:"${group:=}" expr:"$ not contains '/'"`
 
 	// Topics are the topics to consume, at least one required.
 	Topics []string `value:"${topics}" expr:"len($) > 0"`

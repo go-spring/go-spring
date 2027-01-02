@@ -5,7 +5,7 @@
 `discovery_test.go`）、注册核心
 （`../starter-discovery/starter.go`、`../starter-discovery/config.go`）与可运行的
 [examples/basic/](examples/basic/)（docker-compose + `check.sh`）核实。**Nacos 自身语义
-（服务/分组/命名空间/集群、ephemeral 实例、心跳）见
+（服务/分组/命名空间/集群、ephemeral 实例）见
 [Nacos 官方文档](https://nacos.io/en-us/docs/what-is-nacos.html)** —— 本文只写 go-spring 的
 增量：注册生命周期、discovery 适配器、权重/摘流接线。
 
@@ -183,8 +183,8 @@ gs.Run()
   │    （跨所有后端 —— nacos、zookeeper……）
   ├─ Run：就绪前校验 service-name/addr 非空且 registry ≥ 1 个
   ├─ <-sig.TriggerAndWait()   ← 就绪门：整个应用起来后才注册
-  ├─ 逐个 registry：RegisterInstance(ephemeral=true, 仅负权重归一为 1)
-  │    SDK 后台心跳保活；进程无 Deregister 死亡后 Nacos 约 15s 自动摘除 ——
+  ├─ 逐个 registry：RegisterInstance(ephemeral=true, 负权重已在绑定期拒绝)
+  │    SDK 经 gRPC 连接维持注册；进程无 Deregister 死亡后连接断开，Nacos 摘除 ——
   │    正确性从不依赖 Deregister；任一中心失败即终止启动（各中心消费侧视图不得分裂）
   ├─ <-ctx.Done()            ← 阻塞到停机
   └─ SIGTERM：PreStop → 向每一个中心 Deregister（早于 pre-stop 延迟、早于任何
@@ -217,22 +217,23 @@ gs.Run()
 1. 运维/`preStop` 钩子在 `discoveryServer` bean 上调用 `Server.UpdateWeight(ctx, 0)`（按名
    注入，或构造期留存引用）。前置条件：注册已发生（否则报 "instance not registered yet"）。
 2. 核心向每一个 registry 广播；nacos 侧（`registry.go`）对每个中心发一次
-   `UpdateInstance` —— **0 原样透传**（Nacos 原生把 0 当作不接流量）；只有负数归一为 1。
-   实例仍是 ephemeral，心跳继续，订阅者在下一次推送拿到新权重 —— 无需重新注册。
+   `UpdateInstance` —— **0 原样透传**（Nacos 原生把 0 当作不接流量）；负数在绑定期被拒。
+   实例仍是 ephemeral，订阅者在下一次推送拿到新权重 —— 无需重新注册。
 3. 观察侧看到 0：推送重新渲染 endpoint `Weight: 0`；快照被替换；
    `loadbalance.Pool.Pick` 在 eligibility/ejection 过滤之后跑 `excludeDrained`：剔除所有
    `Weight == 0` 的 endpoint；**回退**：全部 endpoint 都是 0 权重时过滤器让位输入（退化为
-   均分），未归一化的快照不会把 pool 打成黑洞。负权重保留（配错不该静默摘除实例）。
+   均分），未归一化的快照不会把 pool 打成黑洞（负权重已在绑定期被拒）。
 4. 停机时的 Deregister 再把条目彻底移除。
 
 ---
 
 ## 3. 逐 key 行为参考
 
-### 3.1 `spring.discovery.<name>.*`（nacos 连接 —— 每条目 8 个 key，`config.go`）
+### 3.1 `spring.discovery.<name>.*`（nacos 连接 —— 每条目键集合同 README 配置表，`config.go`）
 
 | Key | 类型 | 默认值 | 行为 / 联动 | 配错后果 |
 |-----|------|--------|------------|----------|
+| `enabled` | bool | true | 不删配置即可关闭该条目；关闭的条目不贡献任何 bean。 | — |
 | `backend` | string | — | **必填的区分值**。本 starter 只认领 `backend=nacos` 的条目；`conf.BindByBackend` 只绑定这些条目。 | 缺失 → 启动失败并点名该条目："backend is required"。写成别的值 → 该条目归别的 starter，不会按本表校验。 |
 | `server` | string | — | **必填**。`host:port`，构造期解析。 | 条目内缺失 → 该条目绑定失败。格式错 → 启动报 "must be host:port"。 |
 | `namespace` | string | ""（public） | 注册与发现共享的 namespace id（条目持有）。 | 与被消费的 provider 不一致 → 对方在另一个 namespace。 |
@@ -241,6 +242,13 @@ gs.Run()
 | `username` / `password` | string | "" | Nacos 鉴权；`ping=true` 时由启动探活验证。 | 凭证错误 →（`ping=true` 时）启动在探活处失败，而非首次 Register。 |
 | `timeout` | duration | `5s` | 界定每次 nacos API 调用（含 `ping=true` 的探活）。 | 过小 → 慢链路上探活/注册抖动。 |
 | `ping` | bool | false | 构造期对服务端探活一次（一次单服务列举），不可达即启动失败。默认关，故尚未就绪的服务端不会阻塞启动，连通性问题在首次使用时暴露。 | — |
+| `scheme` | string | （空，SDK 默认 `http`） | 服务端协议；走 HTTPS 或统一 scheme 时设置。 | — |
+| `context-path` | string | （空，SDK 默认 `/nacos`） | 服务端上下文路径；反代/网关改写路径时设置。 | — |
+| `grpc-port` | uint64 | `0`（SDK 默认服务端端口 + 1000） | 服务端 gRPC 端口；端口映射不一致时设置。 | — |
+| `log-dir` | string | （空，SDK 默认工作目录下 `./log`） | SDK 自身日志目录。 | — |
+| `cache-dir` | string | （空，SDK 默认工作目录下 `./cache`） | SDK 快照缓存目录。 | — |
+| `log-level` | string | （空，即 `info`） | `debug` / `info` / `warn` / `error`。 | — |
+| `tls.*` | security | 关闭 | 共享 TLS 块：`enabled` / `ca-file` / `cert-file` / `key-file` / `server-name` / `insecure-skip-verify`（见 README 配置表）。 | 开 TLS 但材料错 → 启动探活/首次调用失败。 |
 | `health` | bool | true | 贡献名为 `discovery-nacos:<name>` 的 `health.Indicator` bean,探针在条目的 namespace/group 内做一次单服务列举(与启动探活同一检查)。仅当有采集方(如 starter-actuator)注入时才实例化。 | `false` → 服务端健康对 readiness 探针不可见 |
 
 bean 名就是裸 `<name>`，各后端共用：一个名字即一个条目，因此名字跨后端不可能冲突；
@@ -253,7 +261,7 @@ bean 名就是裸 `<name>`，各后端共用：一个名字即一个条目，因
 | `service-name` | string | "" | 客户端解析的逻辑名。**注册意图信号**：设置即本进程向每个已配置中心发布自己（它也是 `discoveryServer` bean 的激活条件）；不设即纯消费方。 | 配了连接条目但不设 → 什么都不注册（合法的纯消费方应用）。 |
 | `addr` | string | "" | 对外通告的 `host:port`。注册时必填；从不猜测。 | 设了 service-name 而为空 → 启动报错并列出两个必填 key。 |
 | `id` | string | "" | 由注册核心绑定；nacos 后端忽略它（Nacos 按 ip:port 识别实例）。 | — |
-| `weight` | int | 100 | 写侧归一：只有**负权重**存为 1。0 即摘流信号，两条写路径均原样透传。 | 负权重静默变 1，不报错。 |
+| `weight` | int | 100 | 0 即摘流信号，两条写路径均原样透传；负值在绑定期被 expr 拒绝。 | 负值 → 启动报错。 |
 | `metadata` | map | 空 | 随实例存储；`scheme` key 是传输约定（`tls`/`https`/...），其余自由（zone、version）。 | 消费方启用 scheme 过滤而无 `scheme` key 时，实例按裸 TCP 对待。 |
 
 ### 3.3 发现（零 key —— 引用 bean 名）
@@ -300,14 +308,14 @@ curl -s -X PUT '127.0.0.1:8848/nacos/v1/ns/instance?serviceName=orders&ip=127.0.
 全部副本都摘流时 pool 回退为均分而不是报错 —— 全量摘流要靠监控发现（只有集合为空或全部
 Disabled 才 ErrNoEndpoints）。
 
-### 4.3 杀掉 provider / 模拟心跳过期
+### 4.3 杀掉 provider / 模拟连接断开
 
-1. `kill -9 <provider-pid>`（非优雅 TERM）：Deregister 没跑；SDK 心跳停止，Nacos 在心跳
-   超时（默认约 15s）后摘除该 ephemeral 实例。
+1. `kill -9 <provider-pid>`（非优雅 TERM）：Deregister 没跑；SDK 的 gRPC 连接断开，
+   Nacos 随后摘除该 ephemeral 实例。
 2. 消费侧：Nacos 推送触发，后端快照失去该 endpoint，discovery `Loader` 重读快照，
    `Pool.Pick` 不再选它。零代码改动 —— 这正是 Register 走 ephemeral、正确性不依赖
    Deregister 的原因。
-3. 与优雅 TERM（4.1）对比：那是立即摘除，不是 ~15s。
+3. 与优雅 TERM（4.1）对比：那是立即摘除，不是等连接断开。
 
 ### 4.4 新鲜度降级演练
 
@@ -343,8 +351,8 @@ go run ./provider   # 启动中止："discovery-nacos: startup probe failed for 
 | consumer 看得到服务、看不到实例 | 条目的 `cluster`（默认 DEFAULT）钉在 provider 不在的集群 | 把该条目的 `cluster` 对齐到 provider 的集群。 |
 | consumer 长期持有过期地址 | nacos 挂了 / 推送报错 —— 后端有意保留上一份快照 | 恢复 nacos；查 Warn `push ... failed` 日志。 |
 | `UpdateWeight` 报 "instance not registered yet" | Run 注册之前就调了 | 只在就绪后调用（看 `registered ...` 日志行）。 |
-| 负 `weight` 静默按 1 注册 | 写侧归一仅钳 `<0` | 属配错防护；应设 `0`（或正值）。 |
-| 进程崩溃 ~15s 后实例没被摘 | 实例被注册成 persistent —— 本 starter 不可能 | 本 starter 全部 `Ephemeral: true`；检查是否有外部写入者写同一 ip:port。 |
+| 负 `weight` 启动失败 | 字段 expr 拒绝 `$ < 0` | 设 `0`（摘流）或正值。 |
+| 进程崩溃后实例没被摘 | 实例被注册成 persistent —— 本 starter 不可能 | 本 starter 全部 `Ephemeral: true`；检查是否有外部写入者写同一 ip:port。 |
 
 运行日志携带 tag `_app_discovery_nacos`（`log.RegisterAppTag("discovery", "nacos")`）；
 经 `logger.<name>.tag=_app_discovery_nacos` 调整级别。
@@ -353,7 +361,7 @@ go run ./provider   # 启动中止："discovery-nacos: startup probe failed for 
 
 | 指标 | 数值 |
 |------|------|
-| 配置 key 总数 | 13（每条目连接 8 含 `backend` + 实例 5） |
+| 配置 key | 每条目连接键同 README 配置表 + 实例 5 个（`spring.registration.*`） |
 | 其中必填 | 每条目 2 个（`backend`、`server`）+ 注册时 2 个（`service-name`、`addr`）；纯消费方只需一个条目的 `backend` + `server` |
 | quickstart 前置外部依赖数 | 1（nacos server；examples/basic/ 中 docker 门控） |
 | "注意/坑"条数 | 6 |
@@ -364,4 +372,4 @@ go run ./provider   # 启动中止："discovery-nacos: startup probe failed for 
 的后端 bean 同时承载 registry 与发现后端，注册收进共享的 cloud/governance/controlplane/registration 核心（一次发布
 扇出到每个中心），发现改为引用 bean 名而非固定标签。2026-12 能力表改造已解决：实现前缀改为
 `backend=nacos` 值（`conf.BindByBackend`），实例身份搬到独立的 `spring.registration` 表，bean 名改为
-裸条目名。可观测性：注册与发现经 OTel 全局产出指标——未引入 `starter-otel` 时全部 no-op。`register`、`deregister`、`update_weight` 各有一个 client span 与一条 `discovery.operation.duration`（标签 `system`/`operation`/`service`/`status`）；`discovery.registration.attempts_total` 按 `reason` 与 `status` 计数；`discovery.instance.registered` gauge 在发布中为 1、否则为 0——自愈失败会落在这里，而不只是出现在日志里。发现半边把每次后台缓存同步上报到 `discovery.sync_total`，并维持 `discovery.cache.age_seconds`（距上次确认新鲜的秒数），watch 死掉时表现为持续爬升，而不是静默返回陈旧地址。 nacos 无自愈重注册（存活由 SDK 的 ephemeral 心跳维持），`reason` 恒为 `initial`。
+裸条目名。可观测性：注册与发现经 OTel 全局产出指标——未引入 `starter-otel` 时全部 no-op。`register`、`deregister`、`update_weight` 各有一个 client span 与一条 `discovery.operation.duration`（标签 `system`/`operation`/`service`/`status`）；`discovery.registration.attempts_total` 按 `reason` 与 `status` 计数；`discovery.instance.registered` gauge 在发布中为 1、否则为 0（由上面发布的注册/注销结果驱动）。发现半边把每次后台缓存同步上报到 `discovery.sync_total`，并维持 `discovery.cache.age_seconds`（距上次确认新鲜的秒数），watch 死掉时表现为持续爬升，而不是静默返回陈旧地址。nacos 的自愈重注册在 SDK 里（连接恢复后 SDK 自己重注册，不回调 starter），漏斗看不到，`reason` 恒为 `initial`，gauge 也不反映 SDK 内部的自愈结果。

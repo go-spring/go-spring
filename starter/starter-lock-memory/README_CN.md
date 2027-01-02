@@ -22,8 +22,8 @@ observe 包装全部一致，但零外部依赖即可运行。适用于本地开
 `ping` / `ping-timeout` / `health` 与其他后端同名、同义、同默认值，
 把一个实例切到 memory 只需改 `backend` 一个值。
 
-锁时序（TTL、续约、重试）不在此配置：它们由每次获取的 `lock.Option` 值承载，
-所有后端完全一致。
+锁时序（TTL、续约、重试）不在此配置：它们由每次获取的 `lock.Option` 值承载；
+各后端实际采纳的 option 集合不完全相同，见各后端文档。
 
 ```properties
 spring.lock.demo.backend=memory

@@ -17,6 +17,7 @@ Go-Spring 配置/注册适配器的跨平台一致性探针。
 | `e2e-http` | 真实注册中心 → 发现 → `loadbalance.Pick` → 真实 HTTP 调用（E2E-02） |
 | `discovery/namespace` | namespace A 的 provider 对 namespace B 的 consumer 不可见（仅 Nacos；无 v1 console namespace API 时跳过） |
 | `starters` | go-zero/kitex/kratos/goframe server starter 共享的运行时契约：Driver 选择与歧义、原生配置与 endpoint 归属（`go test ./starters/...`，无需 docker） |
+| `config` | 所有配置 starter 共享的配置边界契约（非法内容保 last-good、删 optional 退默认、CLI/env 覆盖、必需缺失启动失败），按后端参数切换；Nacos 另有服务端重启重连与 namespace 隔离 |
 
 ## 运行
 
@@ -40,8 +41,3 @@ cd e2e-http && bash check.sh
 同一套探针可直接跑 Polaris：保持 `backend=nacos`，把
 `spring.discovery.<name>.server` 指向 `127.0.0.1:8848`，并同时映射 `8848` 和
 `9848`（Polaris 的 Nacos 兼容 gRPC 端口）。不需要改 Go 代码。
-
-## 不在这里的内容
-
-配置边界探针（非法内容 last-good、删除、服务端重启、CLI/env 优先级）属于配置组件自身，放在：
-[`starter/starter-config-nacos/conformance`](../../starter/starter-config-nacos/conformance)。

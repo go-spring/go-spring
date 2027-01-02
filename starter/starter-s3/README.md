@@ -149,7 +149,17 @@ reported through the shared `connpool.*` metrics tagged `pool="s3:<endpoint>"`.
   service: unlike the database / message-queue clients there is no
   `service-name` / discovery quartet, and `lb://` does not apply.
 * **Teardown drains the pool.** minio-go's client has no `Close`, so the
-  instance's teardown is the starter's own: unregister the pool metrics, close the
-  idle connections, release the resilience executor.
+  instance's teardown is the starter's own: close the idle connections and release the
+  resilience executor; the pool metrics are unregistered by the connpool observer's PreStop
+  when shutdown begins.
+* **minio-go's internal retry is turned off (process-wide).** minio-go has no
+  per-client retry switch: `minio.MaxRetry` is a package-level var (10 by
+  default) read on every request, and its retry loop wraps the client's
+  transport — left on, a governance rejection (rate limit, open circuit, call
+  timeout) is retried inside minio up to 10 times, each attempt re-entering the
+  resilience stack. Retries belong to the governance configuration, so the
+  starter sets `minio.MaxRetry = 1` in `init()`. This is process-wide and also
+  applies to other minio clients in the process; code needing another value can
+  set `minio.MaxRetry` in a later init or in `main`.
 * **`bucket-lookup` spellings.** `virtual-host` is an alias of `dns` in minio-go
   v7.0.74; either value works and stays valid across 7.x.

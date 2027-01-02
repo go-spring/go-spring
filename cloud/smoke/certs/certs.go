@@ -25,17 +25,55 @@ import (
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
+	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/pem"
 	"fmt"
 	"math/big"
 	"net"
+	"net/http"
 	"os"
 	"path/filepath"
 	"runtime"
 	"time"
+
+	"go-spring.org/cloud/smoke"
 )
+
+// Client returns the HTTP client a TLS example's self-test calls the server
+// with: it trusts files.CA, ignores proxy environment variables so a proxy in
+// the developer's shell cannot intercept the request, and requires TLS 1.2 or
+// newer. When files carries both ClientCert and ClientKey it presents that
+// pair, so the same call serves a mutual-TLS server; pass Files{CA: files.CA}
+// for a client that trusts the CA without a client certificate, or
+// Files{CA: files.RogueCA} to verify against the wrong CA. It fails the test
+// when a file cannot be read or parsed.
+func Client(files Files) *http.Client {
+	caPEM, err := os.ReadFile(files.CA)
+	if err != nil {
+		smoke.Fail("read CA: %v", err)
+	}
+	pool := x509.NewCertPool()
+	if !pool.AppendCertsFromPEM(caPEM) {
+		smoke.Fail("no certificate in %s", files.CA)
+	}
+	tlsCfg := &tls.Config{RootCAs: pool, MinVersion: tls.VersionTLS12}
+	if files.ClientCert != "" && files.ClientKey != "" {
+		pair, err := tls.LoadX509KeyPair(files.ClientCert, files.ClientKey)
+		if err != nil {
+			smoke.Fail("load client pair: %v", err)
+		}
+		tlsCfg.Certificates = []tls.Certificate{pair}
+	}
+	return &http.Client{
+		Timeout: 5 * time.Second,
+		Transport: &http.Transport{
+			Proxy:           nil,
+			TLSClientConfig: tlsCfg,
+		},
+	}
+}
 
 // Options names what differs between examples; the zero value is a
 // mutual-TLS setup for 127.0.0.1.

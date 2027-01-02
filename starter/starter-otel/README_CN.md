@@ -111,7 +111,7 @@ Trace，位于 `${spring.observability.trace}`：
 | `exporter` | `otlp-grpc` | `otlp-grpc` \| `otlp-http` \| `stdout` \| `none`。 |
 | `endpoint` | （空） | Collector 地址；为空时回落 SDK 默认（localhost:4317/:4318）。 |
 | `insecure` | `true` | 对 otlp exporter 关闭 TLS。 |
-| `sampler-ratio` | `1.0` | ParentBased 比例采样（`>=1` 全采，`<=0` 不采）。 |
+| `sampler-ratio` | `1.0` | ParentBased 比例采样（`>=1` 全采，`(0,1)` 按比例；`<=0` 启动报错，关 tracing 用 `exporter=none` 或 `enable=false`）。 |
 | `propagator` | `w3c` | 逗号分隔的已注册 propagator 名字列表按序复合。内建：`tracecontext`、`baggage`；`w3c`=两者（默认）。`none` 不动全局。公司用 `RegisterPropagator` 注册自己的（如具名 header propagator）再在此命名：`w3c,<name>`。 |
 
 Metrics，位于 `${spring.observability.metrics}`：
@@ -125,6 +125,8 @@ Metrics，位于 `${spring.observability.metrics}`：
 | `port` | `9464` | 独立 `/metrics` server 的端口（prometheus exporter）。设为 `0` 则不启动独立 server，仅通过 actuator 管理端口暴露 `/metrics`（见[通过 Actuator 暴露指标](#通过-actuator-暴露指标)）。 |
 | `path` | `/metrics` | prometheus 抓取端点的路径（独立 server 与 actuator 挂载共用）。 |
 | `interval` | `10s` | otlp/stdout reader 的推送间隔。 |
+| `runtime.enable` | `true` | 把 Go 运行时指标（GC、heap、goroutine、GOMAXPROCS）通过 OTel contrib 喂进同一个 MeterProvider。 |
+| `runtime.min-read-mem-stats-interval` | `0` | 限制 `runtime.ReadMemStats` 的调用频率；`0` 用仪表自身默认（15s）。 |
 
 ## 通过 Actuator 暴露指标
 

@@ -45,6 +45,10 @@ const componentName = "go-spring.org/starter-rabbitmq/consumer"
 // opt-in startup probe (config Ping) runs in the consumer constructor, after
 // CreateConn returns. [DefaultDriver] is the base: a company driver embeds it
 // and calls [common.Dial].
+// CreateConn is called again to replace a connection the broker dropped: the
+// starter redials through this Driver with the same name, config and runtime,
+// so an implementation must return a fresh *amqp.Connection per call and keep
+// no one-shot state across calls.
 //
 // runtime supplies the container's facilities (see [inbound.Runtime]); it is
 // one object rather than a parameter per capability so this interface stays

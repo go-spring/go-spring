@@ -18,6 +18,7 @@ package StarterGovernanceConsul
 
 import (
 	"strings"
+	"time"
 
 	StarterConsul "go-spring.org/starter-consul"
 )
@@ -49,21 +50,36 @@ type locators struct {
 	Fault string `value:"${fault:=}"`
 }
 
-// transportConfig binds ${spring.governance.source}: which backend serves the
-// governance documents, Consul's connection block, and one document address per
-// root.
+// transportConfig binds ${spring.governance.source}: Consul's connection block
+// and one document address per root. The backend key is arbitrated by the
+// module before binding.
 type transportConfig struct {
-	// Backend is the arbiter: more than one source starter may be imported, and
-	// only the named one binds (and therefore validates) the rest of the block.
-	Backend string `value:"${backend}" expr:"$ != ''"`
-
 	// AppName derives a root's KV key when that root has no explicit entry:
 	// <app-name>/governance/<root>.yaml.
 	AppName string `value:"${app-name:=}"`
 
 	// Settings carries address / scheme / token / datacenter / namespace /
-	// tls.* plus the ping / ping-timeout startup probe, bound flat.
+	// tls.*, bound flat.
 	StarterConsul.Settings
+
+	// Ping enables the startup connectivity probe: when true the constructor
+	// performs one catalog read — the shared check every Consul-backed starter
+	// runs — and fails startup on error, so an unreachable agent or a rejected
+	// token surfaces early. It deliberately does not exercise the capability's
+	// own path. Default is false: a cluster that is not up yet must not block
+	// the application from starting.
+	Ping bool `value:"${ping:=false}"`
+
+	// PingTimeout bounds the startup probe run by Ping. The 1500ms default
+	// covers one read, so raise it only for a genuinely slow agent; a server
+	// that is not up yet is a reason to leave Ping off, not a longer wait.
+	PingTimeout time.Duration `value:"${ping-timeout:=1500ms}" expr:"int($) > 0"`
+
+	// Health controls whether the capability starter contributes a
+	// health.Indicator bean for this block (readiness/startup probes via
+	// starter-actuator). On by default; set false to keep it out of the
+	// aggregated health report.
+	Health bool `value:"${health:=true}"`
 
 	// Format overrides document-format detection for every root; by default it
 	// is inferred from each key's extension, else properties.
@@ -77,18 +93,4 @@ type transportConfig struct {
 // defaultKey derives a root's document key from the application identity.
 func defaultKey(app, root string) string {
 	return strings.TrimPrefix(app+"/governance/"+root+".yaml", "/")
-}
-
-// sourceFormat resolves one rule document's format: an explicit format wins,
-// else the key's extension, else properties.
-func sourceFormat(explicit, key string) string {
-	if explicit != "" {
-		return explicit
-	}
-	if i := strings.LastIndexByte(key, '.'); i >= 0 {
-		if ext := key[i+1:]; ext != "" {
-			return ext
-		}
-	}
-	return "properties"
 }

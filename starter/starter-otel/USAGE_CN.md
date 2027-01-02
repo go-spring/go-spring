@@ -184,7 +184,7 @@ gs.Run()
   │     ├─ setupTrace:TracerProvider + 传播器 → otel.Set*Globals
   │     │     └─ gs.RegisterStopper("otel-trace", tp.Shutdown)        [starter.go:172]
   │     └─ setupMetrics:MeterProvider → otel.SetMeterProvider
-  │        ├─ runtime 指标注册到新建的 provider                      [starter.go:198-207]
+  │        ├─ runtime 指标注册到新建的 provider                      [starter.go:215-224]
   │        ├─ prometheus:Provide(newScrapeServer).As[gs.Server]()   (port>0)
   │        └─ Provide(metric.NewEndpoint).As[endpoint.Endpoint]()
   ├─ bean 构造(gorm client、echo engine、http transport……)
@@ -255,7 +255,7 @@ SIGTERM 后,待所有 server 停止、IoC 容器关闭,`runStoppers` 逐个调�
 
 1. 应用自己的 echo tracing 中间件（starter-echo 不带中间件，在 routes 里自行添加）用 setupTrace 安装的全局传播器解析入站 `traceparent`(无则起新
    trace)——`w3c` 对应 `propagation.TraceContext{}` + `Baggage{}`(trace/provider.go:80-84)。
-2. 采样决策:`sampler-ratio` 映射为 `ParentBased(Always|Ratio|Never)`(见 §3),入站已采样的
+2. 采样决策:`sampler-ratio` 映射为 `ParentBased(Always|Ratio)`(见 §3),入站已采样的
    trace 跟随父决策,否则按比例。
 3. 服务端 span `{method} {route}` 运行;请求级 context 携带 SpanContext。
 4. handler 打日志——`log.FieldsFromContext` 钩子把 `trace_id`/`span_id` 抬到日志记录上。
@@ -324,8 +324,8 @@ go-spring 自己也用这套机制加了一个属性:被标记为压测流量的
 | `metrics.port` | int | **9464** | 仅 prometheus:>0 注册一个**独立抓取 server bean**(`scrape.go` 的 `scrapeServer`,是 `gs.Server`):listener 在 `Run` 里绑定、在 `Stop` 里排空;0 = 抓取 handler 只经 actuator 挂载服务。 | ⚠ 默认 9464 + actuator → `/metrics` 两个端口都有(endpoint bean 无条件贡献)。0 + 未引 actuator → handler 导出了却没人服务,静默。端口占用 → `Run` 失败,启动响亮失败。 |
 | `metrics.path` | string | /metrics | 仅 prometheus;独立 server 与 actuator 挂载**共用**(starter.go:220)。 | 自定义 path 同时改两处——Prometheus 抓取配置要跟着改。 |
 | `metrics.interval` | duration | 10s | otlp/stdout PeriodicReader 的推送节奏(metric/provider.go:101-107)。prometheus/none 死 key。 | 0/负数回落 reader 自身默认(不是"越快越好")。 |
-| `metrics.runtime.enable` | bool | true | 经 OTel contrib 喂 Go 运行时指标(GC、heap、goroutine、GOMAXPROCS),每次 setup 注册到新建的 MeterProvider 上(starter.go:198-207)。 | 关掉丢 `go_goroutine_count` 等——examples/basic/ 冒烟就断言这些。 |
-| `metrics.runtime.min-read-mem-stats-interval` | duration | 15s | 限制 `runtime.ReadMemStats`(stop-the-world)频率;0 = 仪表自身默认(metric/provider.go:57-62)。 | 过低 → 采集频繁带来可测的 STW 开销。 |
+| `metrics.runtime.enable` | bool | true | 经 OTel contrib 喂 Go 运行时指标(GC、heap、goroutine、GOMAXPROCS),每次 setup 注册到新建的 MeterProvider 上(starter.go:215-224)。 | 关掉丢 `go_goroutine_count` 等——examples/basic/ 冒烟就断言这些。 |
+| `metrics.runtime.min-read-mem-stats-interval` | duration | 0 | 限制 `runtime.ReadMemStats`(stop-the-world)频率;0 = 仪表自身默认(metric/provider.go:62-67)。 | 过低 → 采集频繁带来可测的 STW 开销。 |
 
 ⚠ **按 exporter 的死 key**(任何阶段都无告警):`endpoint`/`insecure` 对
 stdout/prometheus/none 无效;`port`/`path`/`interval` 对 otlp/stdout/none 无效。

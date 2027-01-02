@@ -155,7 +155,9 @@ pool 的第三次 Submit 返回 `gopool.ErrPoolOverload`、panic handler 触发�
 import starter-ants
   └─ init():
        starter.Component("ants", ...)
-       gs.Provide(gopool.NewOTelObserver).Condition(gs.OnMissingBean[gopool.Observer]())
+       gs.Provide(gopool.NewOTelObserver).Name("ants.observer").
+          As[gopool.Observer]().As[gs.PreStopper]().
+          Condition(gs.OnMissingBean[gopool.Observer]())
        // 可选自定义指标观察者：gs.Provide(NewMyObserver)（覆盖默认 OTel）
 gs.Run()
   ├─ gs.Module(gs.OnProperty("spring.ants")) 触发（前缀匹配：任意 spring.ants.* key）
@@ -172,7 +174,8 @@ gs.Run()
   │     （ants.NewPool 挂 WithLogger(antsLogger)，包在 ants Terminal 外；NewPool 注册池状态
   │       gauge）；createPool 不包装 pool
   ├─ 就绪：Init/Run 钩子里即可使用 pool
-  └─ 停机：Destroy 回调调用 Release() → 注销 OTel gauge 回调、停止 purge goroutine；
+  └─ 停机：observer 的 PreStop 在停机开始时统一注销各池的 OTel gauge 回调；
+        Destroy 回调调用 Release() → 停止 purge goroutine、回收 worker；
         仍在队列里的任务被丢弃
 ```
 
@@ -192,9 +195,10 @@ Terminal（[`driver.go`](driver.go)）只负责入队和翻译 ants 原生错误
    `Terminal` 入队。ants 的 Terminal（`driver.go`）把原生的过载 / 关闭错误翻译成
    `gopool.ErrPoolOverload` / `gopool.ErrPoolClosed`，调用方无需 import ants。
    任务被拒绝时句柄为 nil，错误原样返回。
-2. `gopool.Pool.Submit` 将提交结果上报给 `Observer.Submit(instance, status)`
-   （`ok` / `overload` / `closed` / `error`），热路径无锁。池状态 gauge 由 `gopool.NewPool`
-   在构造时经 `Observer.ObserveStats` 注册，注册被拒则构造失败；`Observer` 为 nil 则无指标。
+2. `gopool.Pool.Submit` 将提交结果上报给 `Observer.Submit(ctx, instance, status)`
+   （`ok` / `overload` / `closed` / `error`，`ctx` 为提交调用的 context），热路径无锁。池状态 gauge 由
+   `gopool.NewPool` 在构造时经 `Observer.ObserveStats` 注册（返回 error，注册被拒则构造失败）；
+   `Observer` 为 nil 则无指标。各池的 gauge 回调由 observer 在停机开始时统一注销（`PreStop`）。
 3. worker goroutine 上执行 `task(ctx)`；panic 由 `goutil.Task` recover 并经 `goutil.OnPanic`
    上报，先于句柄完成（见 §2.4）。
 
@@ -205,7 +209,7 @@ Terminal（[`driver.go`](driver.go)）只负责入队和翻译 ants 原生错误
 
 | 扩展缝 | 签名 | 注册方式 | 用途 |
 |--------|------|----------|------|
-| `Observer` | `Submit(instance, status string)` / `ObserveStats(instance string, read func() Stats) (off func(), err error)` | 内置 `NewOTelObserver`（`OnMissingBean[Observer]()`，0..1） | 上报池指标；提供自定义 `Observer` bean 即可替换默认 OTel。 |
+| `Observer` | `Submit(ctx context.Context, instance, status string)` / `ObserveStats(instance string, read func() Stats) error` | 内置 `NewOTelObserver`（bean `ants.observer`，`OnMissingBean[Observer]()`，导出为 `Observer` 与 `gs.PreStopper`） | 上报池指标；提供自定义 `Observer` bean 即可替换默认 OTel。 |
 
 内置 OTel 指标（meter scope：`go-spring.org/starter-ants`）：
 
@@ -218,8 +222,9 @@ Terminal（[`driver.go`](driver.go)）只负责入队和翻译 ants 原生错误
 | `ants.pool.waiting` | `Int64ObservableGauge` | `{worker}` | `instance` | 阻塞等待 worker 的任务数。 |
 
 ants 是纯进程内组件（无外部依赖），因此不接入 resilience 执行器链，也不开逐提交 span
-或访问日志。每个池通过 `meter.RegisterCallback` 独立注册 gauge 回调，并在 `Release()` 时注销，
-不会上报已销毁的池或滞留内存引用。
+或访问日志。每个池通过 `meter.RegisterCallback` 独立注册 gauge 回调；池本身不注销注册，默认
+`otelObserver` 在其 `PreStop`（停机开始、任何服务停止之前）一次性注销全部回调，不会上报正在拆除
+的池或滞留内存引用。同一 instance 的再次注册会替换旧回调。
 
 ### 2.4 panic 与日志桥接
 
@@ -234,9 +239,10 @@ ants 是纯进程内组件（无外部依赖），因此不接入 resilience 执
 
 ### 2.5 停机
 
-Destroy 回调调用 `pool.Release()`：注销该池的指标回调、停止后台 purge goroutine 并立即关闭池。
-仍在队列里的任务会被 ants 丢弃，业务侧在自己的 Stop 钩子里排空。池层不提供停机等待：有界等待
-（`release-timeout`）已删除，因为超时错误在 destroy 阶段无人可处理。
+停机开始时 observer 的 `PreStop` 先一次性注销各池的 gauge 回调；随后 Destroy 回调调用
+`pool.Release()`：停止后台 purge goroutine 并立即关闭池（`gopool.Pool.Release` 只调
+`terminal.Release`，不注销 gauge）。仍在队列里的任务会被 ants 丢弃，业务侧在自己的 Stop 钩子里排空。
+池层不提供停机等待：有界等待（`release-timeout`）在 destroy 阶段没有可处理的超时错误，因此不存在。
 
 ---
 
@@ -313,16 +319,13 @@ cd starter/starter-ants/examples/basic && ./check.sh
 | 配置 key 总数 | 7 |
 | 其中必填 | 0 |
 | quickstart 前置外部依赖 | 0 |
-| 单元测试 | `config_test.go`、`driver_test.go`、`observer_test.go`、`starter_test.go` |
+| 单元测试 | `config_test.go`、`driver_default_test.go`、`driver_test.go`、`starter_test.go` |
 
-已解决的历史设计嫌疑：
+设计要点：
 
-1. ~~（已修）~~ `MetricsObserver.Snapshot()` 返回半空统计需手工 `Enrich`，且每次 `Submit`
-   热路径都拿 `RLock` —— 已替换为对齐 `starter-bigcache` 的标准 `Observer` 缝（默认
-   `NewOTelObserver`，`OnMissingBean[Observer]()`）：热路径无锁计数器 + 池销毁时注销的
-   OTel observable gauges。
-2. ~~（已修）~~ 按池选 Driver —— 已由 `Config.Driver`（`${driver:=}`）支持。
-3. ~~（已修）~~ 包级全局 `SetPanicHandler` —— 已移除，panic 直连 `goutil.ReportPanic`，
-   自定义走 `Driver` bean。
-4. ~~（已移除）~~ 包级全局 `RegisterObserver`，以及后来的容器收集式 `PoolObserver` 任务包装 ——
-   无真实消费者，且任务包装不属于可观测，已删除。
+1. 指标走标准 `Observer` 缝（默认 `NewOTelObserver`，`OnMissingBean[Observer]()`，bean
+   `ants.observer` 导出为 `Observer` 与 `gs.PreStopper`）：热路径无锁计数器 + 每池一个
+   OTel observable gauge 回调，由 observer 的 `PreStop` 在停机开始时统一注销。
+2. 按池选 Driver 由 `Config.Driver`（`${driver:=}`）支持；包级选择键为 `spring.ants.default-driver`。
+3. panic 直连共享 `goutil.OnPanic` 链，自定义处理包装 `goutil.OnPanic` 即可。
+4. provider 注入带 `gs.TagArg("?")`：显式提供 nil 可关闭该池的指标观察。

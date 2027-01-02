@@ -35,7 +35,7 @@ spring.echo.api.addr=127.0.0.1:8000
 
 | Key | 默认值 | 说明 |
 | --- | --- | --- |
-| `spring.echo.<name>.addr` | — (必填) | 监听地址；不配置就没有这个 server |
+| `spring.echo.<name>.addr` | — (必填) | 监听地址；写了条目但 addr 为空在绑定期报错（`expr:"$ != ''"`） |
 | `spring.echo.<name>.read-timeout` | `5s` | HTTP 读超时（同时约束读 header） |
 | `spring.echo.<name>.write-timeout` | `5s` | HTTP 写超时 |
 | `spring.echo.<name>.idle-timeout` | `60s` | keep-alive 空闲超时 |
@@ -85,9 +85,9 @@ server 之间的差异放 `Config`；路由不同的 server 就是另一个 `Ser
 | [`examples/multi-server-shared-routes`](examples/multi-server-shared-routes/) | 两个路由相同的 server：同一个 server 类型注册到两个条目名下，因为 bean 必须与条目同名；`api` 与 `admin` 只有 `addr` 不同 |
 | [`examples/multi-server-different-routes`](examples/multi-server-different-routes/) | 两个路由不同的 server，各自由与自己同名的 server bean 装配；一个 bean 只服务于与它同名的条目 |
 | [`examples/validation`](examples/validation/) | 绑定与校验都交给框架：带 `json` / `query` tag 的 `c.Bind`，加上应用装到引擎上的校验器，失败时返回指名字段的 400 JSON；starter 自己不做任何校验 |
-| [`examples/observability`](examples/observability/) | 在 `spring.observability` 里配置一次 OpenTelemetry：链路传播、span 输出到 stdout、运维端口上的 Prometheus `/metrics`；应用要写的只有引擎上的一个 `otelhttp` 中间件 |
+| [`examples/observability`](examples/observability/) | 在 `spring.observability` 里配置一次 OpenTelemetry：链路传播、span 输出到 stdout、运维端口上的 Prometheus `/metrics`；应用的 HTTP 插桩挂在引擎上：自定义 span 名、`otelhttp` 中间件与 `traceparent` 响应头（见示例 main.go） |
 | [`examples/stream`](examples/stream/) | server-sent events 逐事件写入并刷新，发完即结束；说明提供流式服务的实例为什么要调大 `write-timeout`——它约束的是整个响应 |
-| [`examples/idl`](examples/idl/) | 用 `idl/greet.idl` 定义 API、经 `gs-http-gen` 提供：生成的绑定、校验与 OpenAPI 文档，框架相关代码只有一个约 40 行的 echo 适配器；`check.sh` 会确认已提交的生成代码是最新的 |
+| [`examples/idl`](examples/idl/) | 用 `idl/greet.idl` 定义 API、经 `gs-http-gen` 提供：生成的绑定、校验与 OpenAPI 文档，框架相关代码只有 `starter-echo/router` 的一次 `router.Mount` 调用；`check.sh` 会确认已提交的生成代码是最新的 |
 
 ## 生命周期
 

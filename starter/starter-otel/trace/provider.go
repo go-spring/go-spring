@@ -26,10 +26,9 @@
 // otlp-http, stdout, tracecontext, baggage) are registered by the StarterOTel
 // starter and its subpackages, so this package declares no init of its own;
 // [RegisterDefaults] registers the W3C propagator pair for a caller that uses
-// the package without linking the starter. [LoadTestProcessor] tags every span
-// of a load-test request, reading the convention installed by
-// [SetLoadTestPropagator]. The metrics pillar lives in
-// go-spring.org/starter-otel/metric.
+// the package without linking the starter. [NewLoadTestProcessor] tags every
+// span of a load-test request, asking the `traffic.Propagator` it is built
+// with. The metrics pillar lives in go-spring.org/starter-otel/metric.
 package trace
 
 import (
@@ -40,6 +39,7 @@ import (
 
 	"go-spring.org/cloud/observability/attrs"
 	"go-spring.org/stdlib/errutil"
+	"go-spring.org/stdlib/flatten"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/propagation"
 	"go.opentelemetry.io/otel/sdk/resource"
@@ -81,10 +81,6 @@ func NewResource(serviceName string) (*resource.Resource, error) {
 // RegisterSpanExporter. Endpoint is optional; an empty endpoint falls back to
 // the exporter's own default (localhost:4317 / :4318).
 func NewTracerProvider(ctx context.Context, cfg TraceConfig, res *resource.Resource) (*sdktrace.TracerProvider, error) {
-	if cfg.SamplerRatio <= 0 {
-		return nil, errutil.Explain(nil,
-			"observability: trace.sampler-ratio=%v is invalid: a non-positive ratio drops every trace (config default is 1.0); to disable tracing set spring.observability.trace.exporter=none or spring.observability.trace.enable=false", cfg.SamplerRatio)
-	}
 	f, ok := lookupSpanExporter(cfg.Exporter)
 	if !ok {
 		return nil, errutil.Explain(nil, "observability: unknown trace exporter %q (registered: %s)", cfg.Exporter, strings.Join(exporterNames(), ", "))
@@ -102,10 +98,6 @@ func NewTracerProvider(ctx context.Context, cfg TraceConfig, res *resource.Resou
 		// Registered alongside the batcher: the SDK keeps a list of processors,
 		// and this one holds no resources.
 		sdktrace.WithSpanProcessor(attrs.SpanAttributesProcessor()),
-		// Tags every span of a load-test request, so synthetic traffic is
-		// separable from production traffic in traces and metrics. Reads the
-		// traffic contract; the marker package itself stays passive.
-		sdktrace.WithSpanProcessor(LoadTestProcessor()),
 		sdktrace.WithResource(res),
 		sdktrace.WithSampler(NewSampler(cfg.SamplerRatio)),
 	), nil
@@ -114,8 +106,9 @@ func NewTracerProvider(ctx context.Context, cfg TraceConfig, res *resource.Resou
 // NewSampler maps a ratio to a ParentBased sampler: >=1 always sample, a
 // value in (0,1) a TraceID ratio sampler. ParentBased keeps a trace's
 // sampling decision consistent once an upstream service has decided.
-// Non-positive ratios are rejected by NewTracerProvider instead of being
-// silently turned into "never sample" (which would drop everything).
+// Non-positive ratios are rejected at bind time by the expr tag on
+// TraceConfig.SamplerRatio instead of being silently turned into "never
+// sample" (which would drop everything).
 func NewSampler(ratio float64) sdktrace.Sampler {
 	switch {
 	case ratio >= 1:
@@ -132,9 +125,9 @@ func NewSampler(ratio float64) sdktrace.Sampler {
 // its starter.go); "w3c" is an alias for that pair.
 // "none" returns nil, leaving the process global untouched. An empty spec
 // defaults to "w3c". A company composes its own propagators into the fleet by
-// RegisterPropagator(name, p) and naming them here, e.g.
+// RegisterPropagator(name, factory) and naming them here, e.g.
 // "w3c,luohua" — so its named business headers ride every transport.
-func NewPropagator(spec string) (propagation.TextMapPropagator, error) {
+func NewPropagator(spec string, p flatten.Storage) (propagation.TextMapPropagator, error) {
 	if strings.TrimSpace(spec) == "" {
 		spec = "w3c"
 	}
@@ -158,12 +151,16 @@ func NewPropagator(spec string) (propagation.TextMapPropagator, error) {
 
 	var parts []propagation.TextMapPropagator
 	for _, n := range names {
-		p, ok := lookupPropagator(n)
+		f, ok := lookupPropagator(n)
 		if !ok {
 			return nil, errutil.Explain(nil, "observability: unknown propagator %q (registered: %s)",
 				n, strings.Join(propagatorNames(), ", "))
 		}
-		parts = append(parts, p)
+		prop, err := f(p)
+		if err != nil {
+			return nil, errutil.Explain(err, "observability: build propagator %q", n)
+		}
+		parts = append(parts, prop)
 	}
 	if len(parts) == 0 {
 		return nil, errutil.Explain(nil, "observability: empty propagator spec %q", spec)
@@ -178,13 +175,13 @@ func NewPropagator(spec string) (propagation.TextMapPropagator, error) {
 // ${spring.observability.trace}. Exporter selects the span backend; Endpoint is
 // optional, and an empty endpoint falls back to the exporter's own default.
 // SamplerRatio drives a ParentBased ratio sampler (>=1 always samples, (0,1)
-// samples by ratio; non-positive is rejected by NewTracerProvider).
+// samples by ratio; non-positive fails at bind time).
 type TraceConfig struct {
 	Enable       bool    `value:"${enable:=true}"`
 	Exporter     string  `value:"${exporter:=otlp-grpc}"` // otlp-grpc|otlp-http|stdout|none
 	Endpoint     string  `value:"${endpoint:=}"`
 	Insecure     bool    `value:"${insecure:=true}"`
-	SamplerRatio float64 `value:"${sampler-ratio:=1.0}"`
+	SamplerRatio float64 `value:"${sampler-ratio:=1.0}" expr:"$ > 0"`
 	Propagator   string  `value:"${propagator:=w3c}"` // w3c[,<extra>...] | <name>[,<name>...] | none; see NewPropagator
 }
 

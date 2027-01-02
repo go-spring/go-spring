@@ -23,18 +23,37 @@ import (
 )
 
 // EtcdConfig binds the etcd cluster connection under ${spring.discovery}.
-// The connection knobs and their `tls.*` entry come from the shared
-// [StarterEtcd.Settings], bound FLAT: the property keys are unchanged.
+// The connection knobs come from the shared [StarterEtcd.Settings], bound
+// FLAT: the property keys are unchanged.
 type EtcdConfig struct {
 	// Enabled turns this entry off without deleting it. Default true;
 	// a disabled entry contributes no beans (no client, no registration,
 	// no discovery, no health indicator).
 	Enabled bool `value:"${enabled:=true}"`
 
-	// Settings carries endpoints / username / password / dial-timeout / tls.*
-	// plus the ping / ping-timeout startup probe and the health switch, bound
-	// flat beside the capability's own keys.
+	// Settings carries endpoints / username / password / dial-timeout / tls.*,
+	// bound flat beside the capability's own keys.
 	StarterEtcd.Settings
+
+	// Ping enables the startup connectivity probe: when true the constructor
+	// performs one Status against the first endpoint — the shared check every
+	// etcd-backed starter runs — and fails startup on error, so an unreachable
+	// cluster or rejected credentials surface early. It deliberately does not
+	// exercise the capability's own path. Default is false: a cluster that is
+	// not up yet must not block the application from starting.
+	Ping bool `value:"${ping:=false}"`
+
+	// PingTimeout bounds the startup probe run by Ping. The 1500ms default
+	// covers one Status call, so raise it only for a genuinely slow cluster; a
+	// cluster that is not up yet is a reason to leave Ping off, not a longer
+	// wait.
+	PingTimeout time.Duration `value:"${ping-timeout:=1500ms}" expr:"int($) > 0"`
+
+	// Health controls whether the capability starter contributes a
+	// health.Indicator bean for this block (readiness/startup probes via
+	// starter-actuator). On by default; set false to keep it out of the
+	// aggregated health report.
+	Health bool `value:"${health:=true}"`
 
 	// TTL is the lease duration attached to a registered instance. The registry
 	// keeps the lease alive on a background keep-alive while the instance is up;

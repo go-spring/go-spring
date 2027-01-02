@@ -22,8 +22,7 @@
 // `backend` is "consul", each backed by its own *api.Client. Because the bean
 // type is the neutral [lock.Locker] interface and the name carries no backend,
 // switching between Redis, etcd and Consul backends is a blank-import swap plus
-// one config value change, with no application-code change — the Contributor
-// archetype.
+// one config value change, with no application-code change.
 // Leader election on top of any Locker is available via [lock.NewElection].
 package StarterLockConsul
 

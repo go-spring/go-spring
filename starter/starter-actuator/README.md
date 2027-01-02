@@ -8,10 +8,9 @@ Give your service an ops port: Kubernetes liveness/readiness/startup probes, bui
 info, and (if you use starter-otel) Prometheus `/metrics` — all on one port that is
 separate from your business port. Import the package, set one config key, done.
 
-One thing is unusual on purpose: this server starts answering requests **before**
-your app finishes starting. K8s needs that — a readiness probe must see the
-"not ready → ready" flip, and a liveness probe must keep answering during a slow
-boot so the pod is not restarted for no reason.
+This server, like every `gs.Server`, starts serving only after the app is ready;
+during the boot window the port answers nothing and the K8s `startupProbe`
+covers it with its retry budget (see "Working model").
 
 ## Installation
 
@@ -162,6 +161,7 @@ spec:
 | Property | Default | What it does |
 | --- | --- | --- |
 | `spring.actuator.addr` | — | Listen address. Required — setting it is what turns the starter on. `:9370` binds all interfaces so in-cluster probes can reach it; keep it separate from your business port (`:9090`) and pprof (`127.0.0.1:9981`). |
+| `spring.actuator.tls.*` | `enabled=false` | Shared `tls` block; when enabled the management port serves HTTPS (`cert-file`/`key-file` required). Setting `ca-file` turns on mutual TLS (client certificates verified against that bundle). |
 | `spring.actuator.check-timeout` | `3s` | Budget for one probe sweep across all indicators (shared by the sweep, indicators run concurrently). Keep it below the kubelet probe `timeoutSeconds`. |
 | `spring.actuator.read-header-timeout` | `5s` | Deadline for reading request headers (slowloris guard). `0` disables it. |
 | `spring.actuator.read-timeout` / `write-timeout` / `idle-timeout` | `0` | Mirror `http.Server`'s fields; `0` = no limit. The management port serves short probe/metrics requests, so the defaults leave them off — set `write-timeout` if the port is reachable from untrusted networks. |

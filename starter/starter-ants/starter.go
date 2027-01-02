@@ -88,8 +88,9 @@ func init() {
 				gs.TagArg(c.Driver),
 				gs.TagArg("?"),
 			).Name(name).Destroy(func(pool *gopool.Pool) error {
-				// Release stops the purge goroutine and unregisters the
-				// pool's stats observer; queued tasks are dropped.
+				// Release stops the purge goroutine and reclaims workers; queued
+				// tasks are dropped. The observer unregisters its stats from
+				// PreStop, before beans are destroyed.
 				pool.Release()
 				return nil
 			})

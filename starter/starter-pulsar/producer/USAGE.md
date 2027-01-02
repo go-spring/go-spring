@@ -29,7 +29,9 @@ NewPublisher
   4. build the governed publish chain over the client
 
 Close (gs destroy)
-  close every cached per-topic producer, then the client.
+  close every cached per-topic producer, then the client, then the governance
+  executor; the whole Close is guarded by sync.Once, so repeated calls return
+  nil without doing anything again.
 ```
 
 ## 2. Published path
@@ -47,8 +49,10 @@ Close (gs destroy)
    observe → rate limit/breaker → fault → `Producer.Send`.
 
 Retry stays zero (exactly once) by default ON PURPOSE: a send is not
-idempotent, so a retry is a second message. The static baseline keys are
-top-level (`timeout`, `connect-timeout`, `retry.*`), preserving this backend's
+idempotent, so a retry is a second message. A governance `retry.*` rule does not re-send either;
+set `retry-writes=true` on the instance to opt in (for sends made idempotent by the caller), and
+own that guarantee. The static baseline keys are
+top-level (`timeout`, `retry.*`), preserving this backend's
 existing configuration shape.
 
 ## 3. Configuration keys
@@ -65,18 +69,22 @@ All keys live under `spring.messaging.publisher.<name>.`.
 | `url` | string | — | **Required**; Pulsar service URL, e.g. `pulsar://127.0.0.1:6650`. |
 | `operation-timeout` | duration | `30s` | Timeout for creating producers, subscribing and looking up topics. |
 | `connection-timeout` | duration | `5s` | TCP connection budget. |
-| `token` | string | "" | JWT token, or a token file path when `token-from-file=true`. |
-| `token-from-file` | bool | false | Interpret `token` as a file path. |
+| `token` | string | "" | JWT token, or a token file path when `token-from-file=true`; must be non-empty when `token-from-file=true`. |
+| `token-from-file` | bool | false | Interpret `token` as a file path; binding fails when `token` is empty. |
 | `ping` | bool | false | Startup connectivity check: look up `health-check-topic` after the driver returns; failure closes the client and fails boot. |
 | `health-check-topic` | string | `persistent://public/default/__health_check` | Topic used by both the startup probe and the runtime health probe. |
 | `health` | bool | true | Contribute a readiness/startup indicator (`pulsar-producer:<name>`, probe = `(*Publisher).Ping`). |
+
+Config binding calls `ConnConfig.Validate()`: `token-from-file=true` with an
+empty `token`, or only one of `tls-cert-file`/`tls-key-file` set, fails at
+binding time.
 
 ### 3.2 TLS
 
 | Key | Type | Default | Behavior |
 |---|---|---|---|
 | `tls-trust-certs-file` | string | "" | PEM bundle of trusted CA certificates. |
-| `tls-cert-file` / `tls-key-file` | string | "" | mTLS client certificate pair; when both are set they are also wired as a TLS authentication provider. |
+| `tls-cert-file` / `tls-key-file` | string | "" | mTLS client certificate pair, must be set together (a one-sided pair fails at binding); when both are set they are also wired as a TLS authentication provider. |
 | `tls-allow-insecure` | bool | false | Disable server certificate verification (never in production). |
 | `tls-validate-hostname` | bool | false | Verify the broker hostname against the certificate. |
 
@@ -85,12 +93,12 @@ All keys live under `spring.messaging.publisher.<name>.`.
 | Key | Type | Default | Behavior |
 |---|---|---|---|
 | `timeout` | duration | 0 | Static call timeout when no pushed rule names one. |
-| `connect-timeout` | duration | 0 | Static per-attempt connection budget. |
-| `retry.*` | block | none | Static retry schedule; absent = exactly once. |
+| `retry.*` | block | none | Static retry schedule; absent = exactly once. Takes effect on sends only with `retry-writes=true`. |
+| `retry-writes` | bool | false | Lifts the no-retry guard on sends: only when true does a governance retry re-send; A retry rule without it never re-sends; with it, duplicates are the configurer's responsibility. |
 
 ## 4. Governance and observability
 
-- The service label is `pulsar:<url>` — exactly the `url` string. All publisher
+- The service label is `pulsar:<url redacted by RedactURL>`. All publisher
   instances over the same URL share limiter/breaker state.
 - Each publish declares the operation (`messaging.system=pulsar`,
   `messaging.operation=send`, topic as detail) and runs under the executor,
@@ -105,7 +113,7 @@ All keys live under `spring.messaging.publisher.<name>.`.
 | Symptom | Likely cause | Fix |
 |---|---|---|
 | Boot fails `pulsar broker probe failed` | Unreachable broker or bad auth/TLS | Fix connectivity or credentials; the probe runs only with `ping=true`. |
-| Publish retried/duplicated | `retry.*` declared | A send is not idempotent; remove the retry schedule. |
+| Publish retried/duplicated | `retry.*` declared with `retry-writes=true` | A send is not idempotent; leave `retry-writes=false` or remove the retry schedule. |
 | Producer creation fails per topic | Topic does not exist and the broker disallows auto-creation | Create the topic, or enable auto-topic-creation on the broker. |
 | No traces/metrics | `starter-otel` not imported | The executor rides the OTel globals. |
 

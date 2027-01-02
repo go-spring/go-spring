@@ -81,3 +81,20 @@ func TestConfigAddrRequired(t *testing.T) {
 	var c Config
 	assert.Error(t, conf.Bind(p, &c)).Matches("addr")
 }
+
+// TestConfigHeaderProtocolRejectsFramedTransport: the header protocol frames
+// its messages itself, so binding refuses it on the framed transport instead
+// of letting the two framings corrupt the wire. Every other pairing binds.
+func TestConfigHeaderProtocolRejectsFramedTransport(t *testing.T) {
+	var c Config
+	p := flatten.MapProperties(map[string]any{"addr": "127.0.0.1:9000", "protocol": "header", "transport": "framed"})
+	assert.Error(t, conf.Bind(p, &c)).Matches("transport")
+
+	for _, tc := range []struct{ protocol, transport string }{
+		{"header", "none"}, {"header", "buffered"}, {"binary", "framed"}, {"compact", "framed"},
+	} {
+		var ok Config
+		p := flatten.MapProperties(map[string]any{"addr": "127.0.0.1:9000", "protocol": tc.protocol, "transport": tc.transport})
+		assert.That(t, conf.Bind(p, &ok)).Nil()
+	}
+}

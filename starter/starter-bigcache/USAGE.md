@@ -8,7 +8,7 @@ cap, byte-only values — are [the official README](https://github.com/allegro/b
 everything below is go-spring's increment: the wiring, the config binding, the signal
 vocabulary.
 
-**Activation**: any `spring.bigcache.<name>` entry ([starter.go:34](starter.go#L34)). Each
+**Activation**: any `spring.bigcache.<name>` entry (`starter.go`). Each
 entry creates one `*StarterBigCache.Cache` bean named
 `<name>`. This is a purely in-process cache: no external dependency, no address, no pool, no
 health indicator — there is no reachability to probe.
@@ -30,50 +30,58 @@ runs it and exits non-zero if any assertion fails.
 
 ### 1.2 Configuration
 
-Copy [examples/basic/conf/app.properties](examples/basic/conf/app.properties) — three instances, each
-showing a different shape:
+Copy [examples/basic/conf/app.properties](examples/basic/conf/app.properties) — five instances, sharing one family-level driver selection:
 
 ```properties
-# The HTTP handlers are served by starter-http/server's entry named "api"; its
-# address is declared here rather than left to the framework default.
+# driver.go registers one Driver bean, named "hook": it owns the assembly so it
+# can reach bigcache.Config.OnRemove, which the starter does not bind. Every
+# entry uses it, so the family names it once and no entry repeats driver=.
+spring.bigcache.default-driver=hook
+
+# The HTTP handlers in main.go are served by the http entry "api", whose Server
+# bean (httpsvr.go) is named after it.
 spring.http.api.addr=127.0.0.1:9090
 
-# Each entry is configured in full; there is no family-wide default bucket.
-# driver.go registers one Driver bean, named "hook"; every entry selects it by
-# name (once it exists, an empty driver key is an ambiguity error).
-# hot: the default 1024 shards, a short retention.
-spring.bigcache.hot.driver=hook
+# hot: the workhorse. Short retention; the other knobs keep their defaults
+# (1024 shards, 10m life-window, stats on).
 spring.bigcache.hot.life-window=1m
 
-# cold: a different life-window is the whole reason for a second instance.
-spring.bigcache.cold.driver=hook
+# cold: long-lived. A different life-window is the whole reason for a second
+# instance - BigCache has no per-entry TTL.
 spring.bigcache.cold.life-window=30m
 
-# cleaned / uncleaned: the same 1s life-window, differing only in clean-window -
-# they pin down that a stale entry is still served unless a cleaner removes it.
-spring.bigcache.cleaned.driver=hook
+# cleaned / uncleaned: the same 1s life-window, differing only in clean-window.
+# They exist to pin down what life-window does and does not do: it marks an entry
+# stale, but a Get never checks age - the cleaner is what removes the entry. So
+# `cleaned` (cleaner on) stops serving it, and `uncleaned` (cleaner off) keeps
+# serving it. Both are asserted in main.go.
 spring.bigcache.cleaned.life-window=1s
 spring.bigcache.cleaned.clean-window=100ms
-spring.bigcache.uncleaned.driver=hook
 spring.bigcache.uncleaned.life-window=1s
 spring.bigcache.uncleaned.clean-window=0
 
-# evict: tiny and hard-capped - filling it past 1MB forces evictions, which
-# is when the hooking driver's OnRemove fires.
-spring.bigcache.evict.driver=hook
+# evict: tiny and hard-capped. Filling it past 1MB forces evictions, which is when
+# the OnRemove hook the Driver installed fires.
 spring.bigcache.evict.shards=2
 spring.bigcache.evict.life-window=1m
 spring.bigcache.evict.clean-window=0
 spring.bigcache.evict.max-entries-in-window=4096
 spring.bigcache.evict.max-entry-size=1024
 spring.bigcache.evict.hard-max-cache-size=1
+
+# --- Health / observability ------------------------------------------------
+spring.actuator.addr=127.0.0.1:9370
+spring.observability.service-name=bigcache-example
+spring.observability.trace.exporter=stdout
+spring.observability.metrics.exporter=prometheus
+spring.observability.metrics.port=0
+spring.observability.metrics.path=/metrics
 ```
 
-Every entry is complete and carries every value it wants. There is no family-wide
-default bucket — a value shared by several instances is written on
-each (or imported through a config-center document). The one exception is the
-family-level selection key `spring.bigcache.default-driver` (§1.2), which is not a
-shared value but the answer to "which Driver do entries without one use".
+Each entry writes only the values it wants; the rest take defaults, and there is no family-wide
+default bucket for shared values. `spring.bigcache.default-driver` is the family-level selection key
+(an instance cannot be named `default-driver`), not a shared-value bucket: every entry with an empty
+`driver` is built through the Driver bean it names, and an entry's own `driver` overrides.
 
 ### 1.3 Code
 
@@ -81,102 +89,126 @@ shared value but the answer to "which Driver do entries without one use".
 package main
 
 import (
-	"context"
-	"errors"
-	"fmt"
-	"net/http"
-	"time"
+    "context"
+    "errors"
+    "fmt"
+    "net/http"
+    "time"
 
-	"github.com/allegro/bigcache/v3"
-	"go-spring.org/cloud/cache"
-	"go-spring.org/log"
-	"go-spring.org/spring/gs"
-	"go-spring.org/starter-bigcache"
-	_ "go-spring.org/starter-bigcache"
+    "github.com/allegro/bigcache/v3"
+    "go-spring.org/cloud/cache"
+    "go-spring.org/cloud/smoke"
+    "go-spring.org/spring/gs"
+    StarterBigCache "go-spring.org/starter-bigcache"
+    StarterHTTPServer "go-spring.org/starter-http/server"
 )
 
 // Inject the wrapper, one field per configured instance, keyed by bean name.
-// The raw *bigcache.BigCache is not injectable and stays private to the
-// starter: inject the wrapper (see README "Design Notes").
+// The raw *bigcache.BigCache is not a bean and stays private to the starter.
 type Service struct {
-	Hot   *StarterBigCache.Cache `autowire:"hot"`
-	Cold  *StarterBigCache.Cache `autowire:"cold"`
-	Evict *StarterBigCache.Cache `autowire:"evict"`
+    Hot       *StarterBigCache.Cache `autowire:"hot"`
+    Cold      *StarterBigCache.Cache `autowire:"cold"`
+    Evict     *StarterBigCache.Cache `autowire:"evict"`
+    Cleaned   *StarterBigCache.Cache `autowire:"cleaned"`
+    Uncleaned *StarterBigCache.Cache `autowire:"uncleaned"`
 
-	// The same `hot` instance through the cache abstraction, as the bean
-	// "bigcache:hot" (§3.1) — a second face on one cache, not a second cache.
-	Cache *cache.Cache `autowire:"bigcache:hot"`
+    // The same `hot` instance through the cache abstraction, as bean "bigcache:hot".
+    Cache *cache.Cache `autowire:"bigcache:hot"`
+}
+
+// webMux is mounted on the net/http server by apiServer (the Server bean "api") in httpsvr.go.
+var webMux *http.ServeMux
+
+func init() {
+    gs.Provide(func() StarterHTTPServer.Server { return apiServer{} }).Name("api")
 }
 
 func main() {
-	// Service is not referenced by any other bean, so it must be exported as a
-	// root object or the container would not instantiate it.
-	svrBean := gs.Provide(&Service{}).As[gs.Rooter]()
+    svrBean := gs.Provide(&Service{}).As[gs.Rooter]()
 
-	http.HandleFunc("/get", func(w http.ResponseWriter, r *http.Request) {
-		s := svrBean.Interface().(*Service)
-		v, err := s.Hot.Get(context.Background(), "key")
-		if err != nil {
-			_, _ = w.Write([]byte(err.Error()))
-			return
-		}
-		_, _ = w.Write(v)
-	})
-	http.HandleFunc("/set", func(w http.ResponseWriter, r *http.Request) {
-		s := svrBean.Interface().(*Service)
-		if err := s.Hot.Set(context.Background(), "key", []byte("value")); err != nil {
-			_, _ = w.Write([]byte(err.Error()))
-			return
-		}
-		_, _ = w.Write([]byte("OK"))
-	})
+    mux := http.NewServeMux()
+    webMux = mux
+    mux.HandleFunc("/get", func(w http.ResponseWriter, r *http.Request) {
+        s := svrBean.Interface().(*Service)
+        v, err := s.Hot.Get(r.Context(), "key")
+        if err != nil {
+            _, _ = w.Write([]byte(err.Error()))
+            return
+        }
+        _, _ = w.Write(v)
+    })
+    mux.HandleFunc("/set", func(w http.ResponseWriter, r *http.Request) {
+        s := svrBean.Interface().(*Service)
+        if err := s.Hot.Set(r.Context(), "key", []byte("value")); err != nil {
+            _, _ = w.Write([]byte(err.Error()))
+            return
+        }
+        _, _ = w.Write([]byte("OK"))
+    })
 
-	go func() { runTest(svrBean.Interface().(*Service)) }()
-	gs.Run()
+    smoke.Run(runTest) // self-assert then exit; -manual keeps the server running
 }
 
-func runTest(s *Service) {
-	ctx := context.Background()
+func runTest(ctx context.Context, ts *struct {
+    Svc          *Service `autowire:""`
+    Addr         string   `value:"${spring.http.api.addr}"`
+    ActuatorAddr string   `value:"${spring.actuator.addr}"`
+}) {
+    s := ts.Svc
 
-	// SET/GET round-trip.
-	_ = s.Hot.Set(context.Background(), "key", []byte("value"))
-	v, _ := s.Hot.Get(context.Background(), "key")
-	fmt.Println("get:", string(v))
+    // SET/GET and DELETE + miss.
+    if _, err := s.Hot.Set(ctx, "key", []byte("value")); err != nil {
+        smoke.Fail("SET failed: %v", err)
+    }
+    if v, err := s.Hot.Get(ctx, "key"); err != nil || string(v) != "value" {
+        smoke.Fail("GET failed: err=%v, v=%q", err, v)
+    }
+    _ = s.Hot.Delete(ctx, "key")
+    if _, err := s.Hot.Get(ctx, "key"); !errors.Is(err, bigcache.ErrEntryNotFound) {
+        smoke.Fail("expected entry-not-found after delete, got err: %v", err)
+    }
 
-	// DELETE, then a miss: bigcache reports absence as ErrEntryNotFound.
-	_ = s.Hot.Delete(context.Background(), "key")
-	_, err := s.Hot.Get(context.Background(), "key")
-	fmt.Println("miss is ErrEntryNotFound:", errors.Is(err, bigcache.ErrEntryNotFound))
+    // Instances are independent: a key in `cold` is invisible through `hot`.
+    if err := s.Cold.Set(ctx, "only-cold", []byte("cold-value")); err != nil {
+        smoke.Fail("cold SET failed: %v", err)
+    }
+    if _, err := s.Hot.Get(ctx, "only-cold"); !errors.Is(err, bigcache.ErrEntryNotFound) {
+        smoke.Fail("hot must not see cold's key, got err: %v", err)
+    }
 
-	// Instances are independent: a key in `cold` is invisible through `hot`.
-	_ = s.Cold.Set(context.Background(), "only-cold", []byte("cold-value"))
-	_, err = s.Hot.Get(context.Background(), "only-cold")
-	fmt.Println("hot does not see cold:", errors.Is(err, bigcache.ErrEntryNotFound))
+    // Through the cache abstraction: JSON-encoded, misses as cache.ErrMiss; the
+    // per-call TTL is ignored (§3), so the value outlives the 1s it was given.
+    if err := s.Cache.Set(ctx, "abstraction", "value", 1); err != nil {
+        smoke.Fail("façade SET failed: %v", err)
+    }
+    time.Sleep(1100 * time.Millisecond)
+    var av string
+    if err := s.Cache.Get(ctx, "abstraction", &av); err != nil || av != "value" {
+        smoke.Fail("per-call TTL must be ignored: err=%v, av=%v", err, av)
+    }
 
-	// stats-enabled (on by default) makes the hit/miss counters readable here —
-	// and exported as OTel gauges (§4.1).
-	st := s.Hot.Stats()
-	fmt.Println("hot stats:", st.Hits, st.Misses)
+    // Overflow the hard-capped `evict` cache (§4.2).
+    big := make([]byte, 900)
+    for i := range 4000 {
+        if err := s.Evict.Set(ctx, fmt.Sprintf("k-%d", i), big); err != nil {
+            smoke.Fail("evict SET failed: %v", err)
+        }
+    }
 
-	// Through the cache abstraction: JSON-encoded, misses as cache.ErrMiss. The
-	// per-call TTL is ignored (§3), so the value outlives the 1s it was given.
-	_ = s.Cache.Set(ctx, "abstraction", "value", 1)
-	time.Sleep(1100 * time.Millisecond)
-	var av string
-	fmt.Println("still there:", s.Cache.Get(ctx, "abstraction", &av) == nil, av)
+    // HTTP round-trip through the Server bean's mux.
+    base := "http://" + ts.Addr
+    smoke.Get(base + "/set").AssertBody("OK")
+    smoke.Get(base + "/get").AssertBody("value")
 
-	// Overflow the hard-capped `evict` cache (§4.2).
-	big := make([]byte, 900)
-	for i := range 4000 {
-		_ = s.Evict.Set(fmt.Sprintf("k-%d", i), big)
-	}
-	log.Info(ctx, log.TagAppDef, "done")
+    verifyObservability(ts.ActuatorAddr)
 }
 ```
 
-The full file, including the manual-verification flag, the HTTP round-trip assertion and the
-graceful shutdown, is [examples/basic/main.go](examples/basic/main.go); the custom `Driver` it registers lives
-in [examples/basic/driver.go](examples/basic/driver.go) (§3.2).
+The full file (with Len/Iterator, life-window, statistics and observability assertions) is
+[examples/basic/main.go](examples/basic/main.go); the custom `Driver` it registers lives in
+[examples/basic/driver.go](examples/basic/driver.go) (§3.2), the `apiServer` Server bean in
+[examples/basic/httpsvr.go](examples/basic/httpsvr.go), and the observability assertions in
+[examples/basic/observability.go](examples/basic/observability.go).
 
 ### 1.4 Run and verify
 
@@ -200,53 +232,49 @@ curl http://127.0.0.1:9090/get    # value
 
 ```
 import _ "go-spring.org/starter-bigcache"
-  └─ gs.Module(OnProperty("spring.bigcache"))                  [starter.go:34]
-     fires when any spring.bigcache.* key exists
-        └─ conf.BindByBackend("${spring.bigcache}", "bigcache") [starter.go:35]
-           one Config per entry
-           ├─ one Config bound per claimed <name>
-                    └─ r.Provide(newClient, name@1, c@2, driver@3).Name(name)
-                       .Destroy((*Cache).Close)              [starter.go:48]
-                       index 0 (startup context) is bound by gs.ContextArg(); the Driver
-                       param is selected by ${...<name>.driver}
+  └─ init() (observer.go):
+       gs.Provide(NewOTelObserver).Name("bigcache.observer")
+         .As[Observer]().As[gs.PreStopper]().Condition(gs.OnMissingBean[Observer]())
+  └─ init() (starter.go):
+       starter.Component("bigcache", Kind("bigcache"), Claims("${spring.bigcache}", ""), Config[Config]())
+       gs.Provide(func(obs Observer) Driver { return DefaultDriver{Observe: obs} }).Name("DefaultDriver")
+  └─ gs.Module(OnProperty("spring.bigcache")) fires when any spring.bigcache.* key exists
+       └─ flatten.WithoutMapKeys(p, "spring.bigcache", []string{"default-driver"})
+       └─ conf.BindEach(p, "${spring.bigcache}", func(name, c))
+            ├─ r.Provide(newClient, ContextArg, ValueArg(name), ValueArg(c), TagArg(c.Driver))
+            │     .Name(name).Destroy((*Cache).Close)
+            └─ r.Provide(func(c *Cache, obs cache.Observer) *cache.Cache {
+                   return cache.New(NewByteCache(c), cache.WithObserver(obs))
+               }, TagArg(name)).Name("bigcache:" + name)   // lazy
 
 gs.Run()
-  ├─ ctor newClient                                            [starter.go:72]
-  │    d = the Driver bean named by ${...<name>.driver} — empty = the single
-  │      Driver bean (the bundled DefaultDriver, registered unconditionally)
-  │    → d.CreateClient(ctx, name, c) (DefaultDriver:       [driver.go:81])
-  │        bigcache.DefaultConfig(LifeWindow) + the six other knobs
-  │        → bigcache.New(ctx, conf)          ← the only step that can fail on
-  │          the raw cache (e.g. shards not a power of two)
-  │        → NewCache(client, name)                          [client.go:78]
-  │             → NewRawCache(client)                        [client.go:116]
-  │             → NewObsCache(tail, client, name)            [client.go:161]
-  │                  → newStatObserverWith(client, name, obs) [observe.go:62]
-  │                      obs == nil → observation off for this cache
-  │                      registers THIS cache's statistics with the Observer
-  │                      via ObserveStats, labelled instance=<name>
-  │             the chain head becomes the Cache's private chain; the raw
-  │             instance stays private to the Cache
-  │    The bean is complete when the ctor returns: no Init step; the only thing
-  │    that may touch the cache afterwards is wrapping the chain head in a
-  │    custom layer, before traffic.
-  ├─ (optional) *cache.Cache bean "bigcache:<name>"           [starter.go:61]
-  │    lazy — un-injected, it never instantiates
-  ├─ readiness: the app is up once every root-reachable bean is built
-  └─ shutdown: (*Cache).Close = chain.Release()   [client.go:263]
-       ObsCache.Release → RawCache.Release() → client.Close()
-       (stops the background eviction goroutine; the observer's PreStop has
-        already ended the gauge registration)
+  ├─ ctor newClient → d.CreateClient(ctx, name, c)
+  │    DefaultDriver.CreateClient:
+  │      bigcache.DefaultConfig(LifeWindow) + the other six knobs → bigcache.New(ctx, conf)
+  │      → NewCache(client, name, d.Observe)              // 3 args: raw + instance name + Observer
+  │           → NewRawCache(client)                       // chain-tail adapter
+  │           → NewObsCacheWith(tail, client, name, obs)  // observability layer
+  │                → newStatObserverWith(client, name, obs)
+  │                     obs == nil → metrics observation off for this cache
+  │                     obs.ObserveStats(name, read) registers the stats callback (label instance=<name>)
+  │      if wrapping fails, client.Close() runs before returning the error
+  │    The bean is complete when the ctor returns: no Init step; the only thing that may
+  │    touch the cache afterwards is SetCacheWrapper wrapping the chain head before traffic.
+  ├─ *cache.Cache bean "bigcache:<name>" lazy — un-injected, it never instantiates
+  └─ shutdown: the observer's PreStop unregisters every gauge callback at once;
+       then the Destroy hook calls (*Cache).Close: ObsCache.Release → RawCache.Release → client.Close()
+       (stops the background cleaner goroutine; Close is idempotent and returns the first result)
 ```
 
 Two ordering facts worth knowing:
 
-- **The gauge registration ends at shutdown, not inside `Close()`.** The observer
+- **The gauge registration ends when shutdown begins, not inside `Close()`.** The observer
   replaces a registration for the same instance and ends every registration in its PreStop;
   `Close()` tears the chain down and closes the raw cache.
-- **⚠ `Close()` is not idempotent.** bigcache closes a channel internally, so calling `Close()`
-  twice panics. There is one close path — `Close()` — and the container's destroy registration
-  is that same method.
+- **`Close()` is idempotent.** `Cache` uses `sync.Once` to run the teardown once and returns the
+  first result on repeated calls; raw bigcache's close itself is not idempotent and this layer
+  guards it. There is one close path — `Close()` — and the container's destroy registration is that
+  same method.
 
 ### 2.2 The command surface — chained, because bigcache has no hook point
 
@@ -262,46 +290,49 @@ private chain (`SetCacheWrapper`). That decides the shape of the public type:
   the head in a custom layer, not a bypass of it.
 
 No executor sits under these calls: nothing here reaches out of the process, so there is no
-protection to apply and no access log worth writing. The starter consequently takes no
-governance bean and no `*outbound.Runtime` — a seam with nothing behind it.
+protection to apply. The signals still come from these calls themselves — each opens its span,
+records `bigcache.operation.total` and writes one access-log line. The starter consequently takes
+no governance bean and no `*outbound.Runtime` — a seam with nothing behind it.
 
 ### 2.3 One `Get("key")` on a miss, layer by layer
 
 ```
-c.Get(ctx, "key")                                                     [client.go:115]
-      → chain head ObsCache.Get → obs.observe(ctx, "get", fn)  [observe.go:267]
+c.Get(ctx, "key")                                                     [client.go:235]
+      → chain head ObsCache.Get → obs.observe(ctx, "get", fn)  [observe.go:103]
+          span "get" starts {bigcache.instance, bigcache.operation}
           run fn → RawCache.Get under it → client.Get("key") → bigcache.ErrEntryNotFound
-          statusOf(err) → "ok"                 [observe.go:259]
+          statusOf(err) → "ok"                 [observe.go:91]
               a miss is NOT a failure: the cache answered, the key was absent
+          span attribute status="ok", span ends
           counter  bigcache.operation.total   {operation="get",status="ok",instance="hot"} += 1
+          log line tag _app_bigcache_access   {instance, operation, status, duration_ms}
   returns bigcache.ErrEntryNotFound verbatim to the caller
 ```
 
-There is no span: trace topology is made of edges, and a microsecond in-process call adds none.
-The key never enters the metric either — cache keys come from an open set, and one as a label
-would multiply the series without bound
-([observe.go:267-282](observe.go#L267-L282)).
+The span carries only the instance, the operation and the status. The key never enters a metric
+label — cache keys come from an open set, and one as a label would multiply the series without
+bound ([observe.go:103-131](observe.go#L103-L131)).
 
 ---
 
 ## 3. Per-key behavior reference
 
-All keys live under `spring.bigcache.<name>.` ([config.go:26](config.go#L26)).
+All keys live under `spring.bigcache.<name>.` (`config.go`).
 
 | Key | Type | Default | Behavior / interactions | Misconfiguration consequence |
 |-----|------|---------|-------------------------|------------------------------|
 | `driver` | string | — | Driver bean name. Empty inherits `spring.bigcache.default-driver`; when that is empty too, the single `Driver` bean in the container — fine while the bundled `DefaultDriver` is the only one; once the application registers its own `Driver`, an empty key is an ambiguity error, so name the bean to use. | Named bean missing → boot error; empty key with two `Driver` beans → boot ambiguity error. |
 | `spring.bigcache.default-driver` | string | — | Family-level key beside the entries (an instance cannot be named `default-driver`): the Driver bean every entry with an empty `driver` is built through. Set it once in the organization's baseline instead of on every entry; an entry's own `driver` overrides. | Typo → the first entry that inherits it fails at boot. A map under this key → boot error. |
 | `shards` | int | 1024 | Shard count; bigcache requires a power of two. | Non-power-of-two → `bigcache.New` fails at startup, naming the instance. |
-| `life-window` | duration | 10m | How long an entry may live before it is **stale**. One value for the whole instance — not per entry. Truncated to whole seconds internally, and staleness is a strict `>`: an entry goes stale after more than `life-window` whole seconds. **A stale entry is still served** — see the ⚠ below. | Short → churn; long → stale reads. |
-| `clean-window` | duration | 1m | How often the background cleaner removes stale entries. This — not `life-window` — decides when a value stops being readable. 0 disables the cleaner goroutine. | 0 → stale entries are served until capacity eviction removes them. |
-| `max-entries-in-window` | int | 600000 | Pre-allocation hint only — no runtime cap. | Under-guessed → realloc churn at startup. |
-| `max-entry-size` | int | 500 | Pre-allocation hint for one entry, in bytes. | Under-guessed → realloc churn. |
-| `hard-max-cache-size` | int | 0 | Hard memory cap in MB; 0 = unlimited. | Set without need → early eviction (oldest entries dropped). |
-| `stats-enabled` | bool | **true** | Records per-key hit/miss/collision counters, readable via `Stats()`/`KeyMetadata()` and exported as the five `bigcache.hits`… gauges. **On by default, unlike bigcache's own `DefaultConfig`** — the starter's headline gauges read exactly this ([config.go:48-54](config.go#L48-L54)). | Off → those gauges are exported as a constant **zero**, not absent: a dashboard showing no hits would then mean the counter is off, not that the cache is cold. Off also drops the per-key bookkeeping bigcache keeps while it is on, which is the only reason to turn it off. |
+| `life-window` | duration | 10m | How long an entry may live before it is **stale**. One value for the whole instance — not per entry. Truncated to whole seconds internally, and staleness is a strict `>`: an entry goes stale after more than `life-window` whole seconds. **A stale entry is still served** — see the ⚠ below. A negative value is rejected at bind time. | Short → churn; long → stale reads. |
+| `clean-window` | duration | 1m | How often the background cleaner removes stale entries. This — not `life-window` — decides when a value stops being readable. 0 disables the cleaner goroutine. A negative value is rejected at bind time. | 0 → stale entries are served until capacity eviction removes them. |
+| `max-entries-in-window` | int | 600000 | Pre-allocation hint only — no runtime cap. A negative value is rejected at bind time. | Under-guessed → realloc churn at startup. |
+| `max-entry-size` | int | 500 | Pre-allocation hint for one entry, in bytes. A negative value is rejected at bind time. | Under-guessed → realloc churn. |
+| `hard-max-cache-size` | int | 0 | Hard memory cap in MB; 0 = unlimited. A negative value is rejected at bind time. | Set without need → early eviction (oldest entries dropped). |
+| `stats-enabled` | bool | **true** | Records per-key hit/miss/collision counters, readable via `Stats()`/`KeyMetadata()` and exported as the five `bigcache.hits`… gauges. **On by default, unlike bigcache's own `DefaultConfig`** — the starter's headline gauges read exactly this (`config.go`). | Off → those gauges are exported as a constant **zero**, not absent: a dashboard showing no hits would then mean the counter is off, not that the cache is cold. Off also drops the per-key bookkeeping bigcache keeps while it is on, which is the only reason to turn it off. |
 
 **Driver selection** — `spring.bigcache.<name>.driver`
-([starter.go:51](starter.go#L51)): the starter registers its bundled `DefaultDriver` bean
+(`starter.go`): the starter registers its bundled `DefaultDriver` bean
 unconditionally — the module registers the implementation, the config selects which one is
 used. Empty = inherited from `spring.bigcache.default-driver` (the family-level key, set once in
 an organization's baseline for "all our caches share a driver"); when that is empty too, the
@@ -318,7 +349,7 @@ cleaner settings, one entry gone and one still served.
 
 **⚠ One TTL for the whole instance.** BigCache expires by the single global `life-window`;
 there is no per-entry TTL. Reached through the cache façade, `SetBytes`' `ttlSeconds` argument
-is **ignored** on purpose ([bytecache.go:55-60](bytecache.go#L55-L60)) — the signature is the
+is **ignored** on purpose (`bytecache.go`) — the signature is the
 shared `cache.ByteCache` contract, and BigCache has nothing to honour it with. Need several TTL
 classes → define several named instances.
 
@@ -330,14 +361,14 @@ classes → define several named instances.
 | cache abstraction | `*cache.Cache` | `bigcache:<name>` | `autowire:"bigcache:<name>"` |
 
 The `*cache.Cache` bean is lazy: un-injected it never instantiates, so there is no config
-switch for it ([starter.go:61-65](starter.go#L61-L65)). At that boundary
+switch for it (`starter.go`). At that boundary
 `bigcache.ErrEntryNotFound` maps to `cache.ErrMiss`, and `Delete` of an absent key is not an
-error ([bytecache.go:44-69](bytecache.go#L44-L69)).
+error (`bytecache.go`).
 
 ### 3.2 Extension point
 
 Cache assembly is owned by the `Driver` interface
-([driver.go:68](driver.go#L68)):
+(`driver.go`):
 
 ```go
 type Driver interface {
@@ -358,13 +389,13 @@ spring.bigcache.<name>.driver=hook
 
 This is the only way to reach `bigcache.Config` fields the starter does not bind, such as
 `OnRemove`. [examples/basic/driver.go](examples/basic/driver.go) registers one such Driver bean, named `hook`
-and selected by `spring.bigcache.evict.driver=hook`; it owns the whole assembly and wires
-`OnRemove`, which is what lets `examples/basic/` assert the hook actually fires.
+and selected once for the family by `spring.bigcache.default-driver=hook`; it owns the whole
+assembly and wires `OnRemove`, which is what lets `examples/basic/` assert the hook actually fires.
 
 A driver **attributes its own construction failures**: the error it returns reaches the
 container unwrapped, so it should name the stage and the instance, e.g.
 `errutil.Explain(err, "bigcache: create instance %q", name)` — see
-[DefaultDriver](driver.go#L81) for the pattern.
+[DefaultDriver](driver.go) for the pattern.
 
 ---
 
@@ -372,20 +403,22 @@ container unwrapped, so it should name the stage and the instance, e.g.
 
 ### 4.1 Observe the per-operation signals and the statistics gauges
 
-[example-otel/](example-otel/) wires starter-otel with the in-process Prometheus exporter:
+[examples/basic/](examples/basic/)'s `observability.go` imports `starter-actuator` and
+`starter-otel`, configured in `examples/basic/conf/app.properties`:
 
 ```properties
-spring.observability.enable=true
+spring.actuator.addr=127.0.0.1:9370
+spring.observability.service-name=bigcache-example
+spring.observability.trace.exporter=stdout
 spring.observability.metrics.exporter=prometheus
-spring.observability.metrics.port=9464
+spring.observability.metrics.port=0
 spring.observability.metrics.path=/metrics
-spring.observability.trace.exporter=none
 ```
 
 ```bash
-cd example-otel && go run . -manual
+cd starter/starter-bigcache/examples/basic && go run .    # or ./check.sh
 # generate traffic, then:
-curl -s :9464/metrics | grep 'bigcache_'
+curl -s :9370/metrics | grep 'bigcache_'
 # bigcache_operation_total{operation="get",status="ok",instance="hot"} counts the calls;
 # bigcache_hits{instance="hot"} grows only with stats-enabled=true
 ```
@@ -393,14 +426,13 @@ curl -s :9464/metrics | grep 'bigcache_'
 Reading the signals: the counter carries `operation=<get|set|delete>`,
 `status=<ok|error>` and `instance=<name>`. A miss counts as `status="ok"` — hit rate is the
 gauges' job, not the status axis'. Gauges are pulled on scrape (no per-call cost) and are
-**per process**, not per call. The meter scope is `go-spring.org/starter-bigcache`
-([observe.go:49](observe.go#L49)).
+**per process**, not per call. The meter scope is `go-spring.org/starter-bigcache` (`observer.go`).
 
 Note that `bigcache_operation_total` appears only **after** the first
 operation of that kind: the gauges are observable (always reported), the counter
 is an event (reported once something happened). An empty `grep` right after boot is not a
-wiring fault — drive one `Get` first. `example-otel` asserts these series too, including that a
-miss counts as `status="ok"` and that no cache key ever becomes a label.
+wiring fault — drive one `Get` first. `examples/basic/observability.go` asserts that
+`bigcache_operation_total` is exposed on `/metrics`; the other series can be checked the same way.
 
 ### 4.2 Eviction drill (the examples/basic/'s `evict` instance)
 
@@ -423,8 +455,8 @@ The façade serializes with JSON and reports a miss as `cache.ErrMiss`; the wrap
 (`ttlSeconds int`), not a `time.Duration`.
 
 To see the ignored TTL: set with `ttlSeconds=1`, sleep past a second, read again — the value is
-still there, because expiry follows the instance's `life-window` and nothing else
-([bytecache.go:58](bytecache.go#L58)). This is asserted by `examples/basic/main.go` Feature 5, and
+still there, because expiry follows the instance's `life-window` and nothing else (`bytecache.go`).
+This is asserted by `examples/basic/main.go` Feature 5, and
 by `bytecache_test.go` at the adapter level.
 
 ### 4.4 Startup-failure drill: a refusing meter
@@ -438,15 +470,18 @@ cannot wire bean hot(<registration file:line>): constructor returned error: bigc
 ```
 
 The raw cache built a moment earlier is closed on the way out, so a failed construction never
-leaves the eviction goroutine behind ([driver.go:96-102](driver.go#L96-L102)). Note this is
+leaves the eviction goroutine behind (`driver.go`). Note this is
 the *only* way `NewCache` fails — the raw cache is already open and healthy when it is called.
 
-### 4.5 Spans: none, deliberately
+### 4.5 Per-call signals: span, counter, access log
 
-The wrapper opens no span. A trace is worth what its edges say, and an in-process microsecond
-call has no edge — the counter (§2.3) and the gauges (§4.2) are the whole story. If a cache call
-ever needs to appear in a trace, the call site — which knows the business context — is the place
-to record it.
+Every `Get`/`Set`/`Delete` emits three signals from its observe step (§2.3):
+a span named after the operation (`get`/`set`/`delete`, attributes `bigcache.instance`,
+`bigcache.operation`, `status`), the `bigcache.operation.total` counter and one access-log line
+under tag `_app_bigcache_access` (Warn on failure, Info on success; fields `instance`,
+`operation`, `status`, `duration_ms`, and `error` on failure). A miss records `status="ok"` — the
+cache answered. The key is not recorded on any of them. Spans ride the span-attribute carrier, so
+attributes a layer above attaches still land on them.
 
 ---
 
@@ -458,12 +493,12 @@ to record it.
 | Startup fails: `bigcache: create gauge "<metric>": ...` | A custom `MeterProvider` refused an instrument (process-wide) | Check the OTel setup; the named instrument is the one refused. |
 | Gauges all zero while `Len()` works | `stats-enabled` was set to `false` | Turn it back on for instances you watch. |
 | Gauges vanished after a shutdown/restart cycle | The observer's `PreStop` unregistered every cache's gauges when shutdown began | Expected — a registration lives until shutdown begins, not until the cache closes. |
-| Panic: "close of closed channel" | `Close()` called twice | Call `Close()` once; it is the container's path too. |
+| `Close()` called twice | `Close()` is idempotent: teardown runs once and repeated calls return the first result | Nothing to do; it is the container's destroy path too. |
 | Values truncated / realloc churn | `max-entry-size` under-guessed | It is a pre-allocation hint — size it to real entries. |
 | Entries disappear early | `hard-max-cache-size` cap evicting the oldest | Raise or remove the cap. |
 | A value past its `life-window` is still returned | `life-window` does not hide entries, and nothing removed it — with `clean-window=0` nothing ever does | Set a non-zero `clean-window`, or treat the instance as having no read-side TTL. |
 | Stale values served past the TTL you passed to `Set` | `life-window` is per instance; a per-call TTL is ignored | Size by `life-window`, or use separate instances. |
-| No per-call line in the log | There is none — bigcache writes no access log and the starter emits none | Read the metrics instead. |
+| No per-call line in the log | The line is under tag `_app_bigcache_access` (successes at Info, failures at Warn); a log level above Info hides successful calls | Look for that tag or lower the level. |
 | Two replicas disagree | Entries are process-local heap; nothing is invalidated across replicas | Expected — use a networked backend for coherence. |
 
 ---
@@ -485,7 +520,7 @@ that spends a per-key map. Turn it off where that bookkeeping outweighs the coun
 Design suspects (audit ledger):
 
 - The cache façade's `ttlSeconds` parameter is accepted and discarded
-  ([bytecache.go:58](bytecache.go#L58)); the shared interface cannot express BigCache's
+  (`bytecache.go`); the shared interface cannot express BigCache's
   instance-wide TTL. It is now stated in three places (the adapter, the README, §3/§5 here) —
   the risk is not that a reader misses it, but that the three drift apart.
 

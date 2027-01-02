@@ -16,7 +16,8 @@
 
 // Package observe is the OUTBOUND data plane's outermost layer: it instruments
 // the governed call. [WrapClientExecutor] wraps a [chain.Executor] so every
-// attempt, rejection and fault is traced, measured and logged.
+// attempt, rejection and fault is traced, measured and logged; [WrapClientSignals]
+// is the same layer without its own span, for a transport that already emits one.
 //
 // It is a subpackage of outbound/, beside the resilience authority it wraps:
 // the direction owns the whole stack, while the authority itself stays free of

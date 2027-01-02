@@ -6,8 +6,8 @@
 > 定时轮询一组应用实例的 `starter-actuator` 端点,聚合渲染集群健康状态。
 
 `starter-admin-ui` 自持一个独立的 HTTP 端口(配置 `spring.admin-ui.addr` 才激活,
-`spring.admin-ui.enabled` 默认为 `true` 用于显式关闭),后台协程按周期并发拉取每个
-配置实例的 `/health`、`/readiness`、`/startup`、`/info`、`/components`,以顶部汇总
+删掉它即关闭,没有 `enabled` 开关),后台协程按周期并发拉取每个
+配置实例的 `/healthz`、`/readyz`、`/startupz`、`/info`、`/components`,以顶部汇总
 + 一行一个实例的表格展示状态色标(含 `DEGRADED`)、组件级就绪明细、可折叠的声明组件
 目录与构建信息。
 
@@ -46,7 +46,7 @@ import _ "go-spring.org/starter-admin-ui"
 在项目的[配置文件](examples/basic/conf/app.properties)里加入:
 
 ```properties
-# 配置 addr 即激活 starter(enabled 默认 true,可设为 false 关闭)。
+# 配置 addr 即激活 starter;删掉 addr 即关闭,没有 enabled 开关。
 spring.admin-ui.addr=:9280
 spring.admin-ui.instances[0]=http://10.0.0.1:9370
 spring.admin-ui.instances[1]=http://10.0.0.2:9370
@@ -69,7 +69,7 @@ spring.admin-ui.title=Go-Spring Admin
 
 每个 `instances[i]` 必须是合法的 `http`/`https` base URL(不允许在 URL 中内嵌用户名
 密码,请改用 `poll-token` 或 `poll-username`/`poll-password`)——轮询时会自动拼上
-`/health`、`/readiness`、`/startup`、`/info`、`/components`。`instances` 为空时看板
+`/healthz`、`/readyz`、`/startupz`、`/info`、`/components`。`instances` 为空时看板
 仍然可访问,只是显示"未配置实例"。
 
 ### 3. 打开看板
@@ -120,7 +120,7 @@ JSON 载荷示例:
   在实时轮询上,页面加载时长与实例健康无关。
 - 不可达或鉴权不匹配的实例显示为 `DOWN` 并附带错误信息(如 `HTTP 401` 或
   `connection refused`),不会把看板本身搞挂。
-- `/readiness` 关键依赖异常或 drain 时返回 `503`,非关键依赖异常时返回 `200` +
+- `/readyz` 关键依赖异常或 drain 时返回 `503`,非关键依赖异常时返回 `200` +
   `DEGRADED`——轮询保留响应体,正确渲染对应色标。
 
 ## 优雅关停
@@ -133,8 +133,8 @@ HTTP 请求),等待轮询协程退出,再调用 `http.Server.Shutdown`。没有 
 
 | 属性 | 默认值 | 说明 |
 | --- | --- | --- |
-| `spring.admin-ui.enabled` | `true` | 总开关。设为 `false` 时即使配置了 `addr` 也不启动 server。 |
 | `spring.admin-ui.addr` | *(无——必填)* | 监听地址;配置它即激活 admin-ui server。与主 HTTP server(`:9090`)、actuator(`:9370`)、pprof(`:9981`)刻意错开。 |
+| `spring.admin-ui.tls.*` | `enabled=false` | 共享 `tls` 块,两侧共用:开启后看板监听走 HTTPS(`cert-file`/`key-file` 必填);轮询用 `ca-file`/`server-name`/`insecure-skip-verify` 校验 https 实例。 |
 | `spring.admin-ui.token` | *(空)* | 设置后每个访问看板的请求需带 `Authorization: Bearer <token>`;优先于 `username`/`password`。 |
 | `spring.admin-ui.username` / `spring.admin-ui.password` | *(空)* | 两者都设置时启用看板 HTTP Basic 鉴权(只设其一启动报错)。非 loopback 绑定且无任何凭证时,启动打告警。 |
 | `spring.admin-ui.poll-token` | *(空)* | 可选,轮询目标 actuator 时携带的 Bearer token;优先于 `poll-username`/`poll-password`。 |

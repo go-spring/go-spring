@@ -38,12 +38,14 @@ package StarterGRPCClient
 //
 // The resolver is registered PER CONNECTION ([grpc.WithResolvers]), not through
 // the process-wide [resolver.Register], so the discovery directory a connection
-// resolves against travels with the connection that asked for it — see
-// [Client.Dial].
+// resolves against travels with the connection that asked for it — see the
+// driver that assembles a configured entry.
 
 import (
 	"context"
-	"fmt"
+	"errors"
+	"sort"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -54,17 +56,17 @@ import (
 	lb "go-spring.org/cloud/loadbalance"
 	"go-spring.org/log"
 	"go-spring.org/stdlib/errutil"
+	"go-spring.org/stdlib/goutil"
 	"google.golang.org/grpc/attributes"
 	"google.golang.org/grpc/balancer"
 	"google.golang.org/grpc/balancer/base"
 	"google.golang.org/grpc/resolver"
 )
 
-// Scheme is the target scheme handled by the discovery-backed resolver: a
-// connection to "gsdiscovery:///<service>" resolves <service> through the
-// discovery backend bean named "default", or "gsdiscovery://<backend>/<service>"
-// through another named backend bean. [Client.Dial] builds such a target, so an
-// application normally never writes one by hand.
+// Scheme is the target scheme handled by the discovery-backed resolver:
+// "gsdiscovery://<backend>/<service>" resolves <service> through the named
+// discovery backend bean. The driver builds such a target for a discovery-routed
+// entry, so an application normally never writes one by hand.
 const Scheme = "gsdiscovery"
 
 // balancerName is the one gRPC balancer name this package registers — and it is
@@ -97,18 +99,18 @@ func init() {
 // propagation of a change into gRPC's address list.
 const defaultPollInterval = 10 * time.Second
 
-// connState is ONE connection's endpoint-selection state: a [loadbalance.Chain]
-// the connection picks through, plus the live READY endpoint snapshot its picker
-// feeds the chain with. It is created by [Client.Dial] per connection — never
-// shared, so two connections to different services never see each other's
-// policy — and reaches its picker through the resolver's address attributes.
+// connState is ONE entry's endpoint-selection state: a [loadbalance.Chain] the
+// connection picks through, plus the live READY endpoint snapshot its picker
+// feeds the chain with. It is created by the driver at construction — never
+// shared, so two entries to different services never see each other's policy —
+// and reaches its picker through the resolver's address attributes.
 //
 // The chain IS the whole selection lifecycle here, exactly as for the other
 // client starters: governance refresh rebuilds the chain's inner generation
 // (balancer, tracker, filters) whole, and the pick path — [connState.Pick],
 // [connState.Complete] — talks to the chain, never to a generation directly.
 // There is no Subscribe callback to keep in step: registering the chain with the
-// manager (see [Client.Dial]) is the entire wiring.
+// manager at construction is the entire wiring.
 type connState struct {
 	// chain is the connection's outward load-balancing surface, stable for the
 	// connection's life. A governance push swaps the generation INSIDE it; this
@@ -120,11 +122,17 @@ type connState struct {
 	// chain's source is the closure below reading this snapshot — the one bridge
 	// between gRPC's address list and the chain's filter pipeline.
 	eps atomic.Pointer[[]discovery.Endpoint]
+
+	// resolved is the resolver's latest full snapshot, keyed by address. gRPC's
+	// resolver.Address attributes cannot carry a map (attributes.Equal compares
+	// values directly), so the picker reads each READY address's complete
+	// Endpoint from here instead of reconstructing it from the attributes.
+	resolved atomic.Pointer[map[string]discovery.Endpoint]
 }
 
-// newConnState builds a connection's selection state: a chain over the
-// READY-snapshot source, following label. mgr must be non-nil — the container
-// injects the manager bean.
+// newConnState builds an entry's selection state: a chain over the READY-snapshot
+// source, following label. It registers the chain with mgr, so it must be called
+// during wiring; mgr must be non-nil — the container injects the manager bean.
 func newConnState(label string, mgr *loadbalance.Manager) (*connState, error) {
 	s := &connState{}
 	src := func(context.Context) ([]discovery.Endpoint, error) {
@@ -152,6 +160,27 @@ func (s *connState) Pick(info balancer.PickInfo) (chain.Peer, error) {
 // picker build path, which runs on gRPC's own serialized balancer goroutine.
 func (s *connState) publish(eps []discovery.Endpoint) {
 	s.eps.Store(&eps)
+}
+
+// resolve records the resolver's latest full snapshot, keyed by address, for
+// the picker to read complete Endpoints from.
+func (s *connState) resolve(eps []discovery.Endpoint) {
+	byAddr := make(map[string]discovery.Endpoint, len(eps))
+	for _, ep := range eps {
+		byAddr[ep.Addr] = ep
+	}
+	s.resolved.Store(&byAddr)
+}
+
+// resolvedEndpoint returns the full Endpoint for addr from the latest resolver
+// snapshot, if the snapshot still contains it.
+func (s *connState) resolvedEndpoint(addr string) (discovery.Endpoint, bool) {
+	snap := s.resolved.Load()
+	if snap == nil {
+		return discovery.Endpoint{}, false
+	}
+	ep, ok := (*snap)[addr]
+	return ep, ok
 }
 
 // ---------------------------------------------------------------------------
@@ -197,45 +226,20 @@ func pickInfoFrom(info balancer.PickInfo) lb.PickInfo {
 type addrAttrKey struct{}
 
 // addrAttr is what this package attaches to every [resolver.Address] it
-// publishes: the routing-relevant fields of the discovery [discovery.Endpoint]
-// it came from, plus the connection's selection state.
-//
-// Both travel together because a gRPC address carries exactly one attribute
-// value in this version, and because they belong together: the endpoint is what
-// the address IS, the selection is which connection asked for it — that second
-// half is how a stateless picker learns whose policy to apply, and it is exactly
-// the connection's own state, never another's.
-//
-// It is deliberately free of maps so that resolver.Address.Equal (which compares
-// Attributes) stays panic-free. The selection pointer is compared by identity,
-// which is what it is: two connections are never the same selection.
+// publishes: the connection's selection state. The discovery Endpoint itself
+// stays in the connection's resolved snapshot (connState.resolved) because a
+// gRPC address carries exactly one attribute value and attributes.Equal compares
+// values directly, which a Metadata map cannot survive; the picker looks the
+// full Endpoint up by address.
 type addrAttr struct {
-	weight  int
-	zone    string
-	healthy bool
-	sel     *connState
+	sel *connState
 }
 
 func addrFromEndpoint(ep discovery.Endpoint, sel *connState) resolver.Address {
 	return resolver.Address{
-		Addr: ep.Addr,
-		Attributes: attributes.New(addrAttrKey{}, addrAttr{
-			weight:  ep.Weight,
-			healthy: ep.Healthy,
-			zone:    ep.Zone,
-			sel:     sel,
-		}),
+		Addr:       ep.Addr,
+		Attributes: attributes.New(addrAttrKey{}, addrAttr{sel: sel}),
 	}
-}
-
-func endpointFromAddr(a resolver.Address) discovery.Endpoint {
-	ep := discovery.Endpoint{Addr: a.Addr}
-	if v, ok := addrAttrOf(a); ok {
-		ep.Weight = v.weight
-		ep.Healthy = v.healthy
-		ep.Zone = v.zone
-	}
-	return ep
 }
 
 // selectionFromAddr recovers the connection state the resolver attached. It
@@ -270,21 +274,27 @@ func (gsPickerBuilder) Build(info base.PickerBuildInfo) balancer.Picker {
 	if len(info.ReadySCs) == 0 {
 		return base.NewErrPicker(balancer.ErrNoSubConnAvailable)
 	}
-	eps := make([]discovery.Endpoint, 0, len(info.ReadySCs))
-	byAddr := make(map[string]balancer.SubConn, len(info.ReadySCs))
 	var sel *connState
-	for sc, sci := range info.ReadySCs {
-		ep := endpointFromAddr(sci.Address)
-		eps = append(eps, ep)
-		byAddr[ep.Addr] = sc
-		if sel == nil {
-			sel = selectionFromAddr(sci.Address)
+	for _, sci := range info.ReadySCs {
+		if sel = selectionFromAddr(sci.Address); sel != nil {
+			break
 		}
 	}
 	if sel == nil {
 		// Addresses not produced by this package's resolver: there is no
 		// selection to apply, so refuse rather than pick blind.
 		return base.NewErrPicker(errNoSelection)
+	}
+	eps := make([]discovery.Endpoint, 0, len(info.ReadySCs))
+	byAddr := make(map[string]balancer.SubConn, len(info.ReadySCs))
+	for sc, sci := range info.ReadySCs {
+		addr := sci.Address.Addr
+		ep, ok := sel.resolvedEndpoint(addr)
+		if !ok {
+			ep = discovery.Endpoint{Addr: addr}
+		}
+		eps = append(eps, ep)
+		byAddr[ep.Addr] = sc
 	}
 	// The candidate snapshot the chain's source reads: published once per picker
 	// build, so a pick between two builds may see the newer set — never a stale
@@ -296,7 +306,7 @@ func (gsPickerBuilder) Build(info base.PickerBuildInfo) balancer.Picker {
 // errNoSelection reports addresses that carry no connection selection — a
 // connection whose resolver is not this package's (a hand-built target, or a
 // builder registered without the state attribute).
-var errNoSelection = fmt.Errorf("starter-grpc/client: addresses carry no endpoint selection (dial through Client.Dial)")
+var errNoSelection = errors.New("starter-grpc/client: addresses carry no endpoint selection (dial through the configured grpc-client entry)")
 
 type gsPicker struct {
 	sel    *connState
@@ -329,11 +339,9 @@ func (p *gsPicker) Pick(info balancer.PickInfo) (balancer.PickResult, error) {
 // ---------------------------------------------------------------------------
 
 // resolverBuilder resolves "gsdiscovery://<backend>/<service>" targets against a
-// discovery directory it HOLDS, rather than against a package-level one: [Client]
-// builds it per connection and registers it with [grpc.WithResolvers], so two
-// connections may resolve through different directories (and a connection built
-// outside the container is simply one whose builder was given a directory
-// explicitly).
+// discovery directory it HOLDS, rather than against a package-level one: the
+// driver builds it per entry and registers it with [grpc.WithResolvers], so two
+// entries may resolve through different backends.
 type resolverBuilder struct {
 	dir *discovery.Manager
 	sel *connState
@@ -344,7 +352,7 @@ func (resolverBuilder) Scheme() string { return Scheme }
 func (b resolverBuilder) Build(target resolver.Target, cc resolver.ClientConn, _ resolver.BuildOptions) (resolver.Resolver, error) {
 	backend := target.URL.Host
 	if backend == "" {
-		backend = "default"
+		return nil, errutil.Explain(nil, "grpc: target %q names no discovery backend", target.String())
 	}
 	service := target.Endpoint()
 
@@ -364,7 +372,7 @@ func (b resolverBuilder) Build(target resolver.Target, cc resolver.ClientConn, _
 		return nil, errutil.Explain(err, "grpc: resolve %q via %q", service, backend)
 	}
 	r.push(eps)
-	go r.pollLoop(eps)
+	goutil.Go(r.ctx, func(ctx context.Context) { r.pollLoop(eps) }, goutil.InheritCancel)
 	return r, nil
 }
 
@@ -382,6 +390,7 @@ type discoveryResolver struct {
 // push converts a discovery snapshot into a gRPC resolver state update, tagging
 // every address with the connection's selection so the picker can find it.
 func (r *discoveryResolver) push(eps []discovery.Endpoint) {
+	r.sel.resolve(eps)
 	addrs := make([]resolver.Address, 0, len(eps))
 	for _, ep := range eps {
 		addrs = append(addrs, addrFromEndpoint(ep, r.sel))
@@ -423,11 +432,36 @@ func (r *discoveryResolver) pollLoop(seed []discovery.Endpoint) {
 	}
 }
 
-// epsKey renders a snapshot as a comparable string for change detection.
+// epsKey renders a snapshot as a comparable string for change detection. Every
+// routable field participates, Metadata included with sorted keys, so a change
+// in weight, health, zone, disabled, scheme or metadata pushes a new address
+// state even when the address itself is unchanged.
 func epsKey(eps []discovery.Endpoint) string {
 	var b strings.Builder
 	for _, e := range eps {
-		b.WriteString(e.Addr)
+		b.WriteString(strconv.Quote(e.Addr))
+		b.WriteByte('|')
+		b.WriteString(strconv.Itoa(e.Weight))
+		b.WriteByte('|')
+		b.WriteString(strconv.FormatBool(e.Healthy))
+		b.WriteByte('|')
+		b.WriteString(strconv.Quote(e.Zone))
+		b.WriteByte('|')
+		b.WriteString(strconv.Quote(e.Scheme))
+		b.WriteByte('|')
+		b.WriteString(strconv.FormatBool(e.Disabled))
+		b.WriteByte('|')
+		keys := make([]string, 0, len(e.Metadata))
+		for k := range e.Metadata {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		for _, k := range keys {
+			b.WriteString(strconv.Quote(k))
+			b.WriteByte('=')
+			b.WriteString(strconv.Quote(e.Metadata[k]))
+			b.WriteByte(',')
+		}
 		b.WriteByte(';')
 	}
 	return b.String()

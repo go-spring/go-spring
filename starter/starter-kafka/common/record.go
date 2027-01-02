@@ -30,7 +30,6 @@ import (
 	"go-spring.org/cloud/messaging"
 	"go-spring.org/cloud/propagate"
 	"go-spring.org/log"
-	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/propagation"
 )
 
@@ -53,14 +52,14 @@ func toRecordHeaders(h map[string]string) []kgo.RecordHeader {
 	return hs
 }
 
-// ToRecord encodes an envelope into a kgo record and injects the current trace
-// context into its headers, so the consumer can continue the trace.
+// ToRecord encodes an envelope into a kgo record. Trace context is injected
+// by the produce chain on the attempt context, so a retry carries its own
+// producer span; ctx is kept for callers that build a record ahead of produce.
 func ToRecord(ctx context.Context, topic string, msg *messaging.Message) *kgo.Record {
 	rec := &kgo.Record{Topic: topic, Value: msg.Payload, Headers: toRecordHeaders(msg.Headers)}
 	if msg.Key != "" {
 		rec.Key = []byte(msg.Key)
 	}
-	otel.GetTextMapPropagator().Inject(ctx, NewRecordCarrier(rec))
 	return rec
 }
 

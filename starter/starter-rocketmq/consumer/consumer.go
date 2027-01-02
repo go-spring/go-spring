@@ -60,6 +60,12 @@ type Consumer struct {
 
 	mu       sync.Mutex
 	cancel   context.CancelFunc
+	started  bool
+	stopping bool
+
+	// wg counts the batches the SDK callback is still handling; Stop waits
+	// for it, the SDK's Shutdown does not.
+	wg       sync.WaitGroup
 	stopOnce sync.Once
 	stopErr  error
 }
@@ -76,15 +82,14 @@ func NewConsumer(ctx context.Context, name string, c ConsumerConfig, d Driver,
 		return nil, err
 	}
 	// The startup probe belongs to the direction bean, not the driver: it runs
-	// only after the driver has returned the complete client. A failed probe
-	// closes the client the driver just created.
+	// only after the driver has returned the complete client. The push consumer
+	// has not been started yet, and its Shutdown panics on an unstarted
+	// consumer, so a failure here simply drops the unstarted consumer.
 	if err := common.Probe(ctx, c.ConnConfig); err != nil {
-		_ = pc.Shutdown()
 		return nil, err
 	}
 	inb, err := runtime.InboundFor(common.System, common.ServiceLabel(c.NameServers))
 	if err != nil {
-		_ = pc.Shutdown()
 		return nil, err
 	}
 	return &Consumer{
@@ -122,6 +127,19 @@ func (c *Consumer) Run(ctx context.Context, sig gs.ReadySignal) error {
 			Type:       consumer.TAG,
 			Expression: "*",
 		}, func(_ context.Context, exts ...*primitive.MessageExt) (consumer.ConsumeResult, error) {
+			// The gate and the count sit under one lock with Stop's stopping
+			// flag, so a batch is either counted before Stop waits for it or
+			// handed back unhandled.
+			c.mu.Lock()
+			stopping := c.stopping
+			if !stopping {
+				c.wg.Add(1)
+			}
+			c.mu.Unlock()
+			if stopping {
+				return consumer.ConsumeRetryLater, nil
+			}
+			defer c.wg.Done()
 			// Derive from loopCtx, not the SDK callback's ctx: consumer stop
 			// owns cancellation of the handler chain.
 			return c.handleBatch(loopCtx, topic, exts)
@@ -136,6 +154,9 @@ func (c *Consumer) Run(ctx context.Context, sig gs.ReadySignal) error {
 		return nil
 	}
 	err := c.pc.Start()
+	if err == nil {
+		c.started = true
+	}
 	c.mu.Unlock()
 	if err != nil {
 		return errutil.Explain(err, "rocketmq: start push consumer")
@@ -199,23 +220,31 @@ func (c *Consumer) inboundMiddleware(topic string) inbound.Middleware {
 // reachability, not a broker round trip.
 func (c *Consumer) Ping(ctx context.Context) error { return common.Ping(ctx, c.cfg) }
 
-// Stop stops and shuts the push consumer down. It is idempotent: repeated calls
-// after the first cleanup only return. It implements [gs.Server].
+// Stop stops and shuts the push consumer down, then waits for the batches the
+// SDK callback is still handling. It is idempotent: repeated calls after the
+// first cleanup only return. It implements [gs.Server].
 func (c *Consumer) Stop(context.Context) error {
 	c.close()
 	return c.stopErr
 }
 
-// close runs the Stop cleanup: cancel the wait and shut the push consumer
-// down. Run only starts and blocks; teardown belongs to Stop.
+// close runs the Stop cleanup: cancel the wait, shut the push consumer down,
+// then wait for the handlers in flight. Shutdown is only called when Start
+// succeeded, since the SDK panics on an unstarted push consumer. The SDK's
+// Shutdown does not wait for the callbacks it has already handed out, and a
+// batch delivered after it is handed back for redelivery. Run only starts and
+// blocks; teardown belongs to Stop.
 func (c *Consumer) close() {
 	c.stopOnce.Do(func() {
 		c.mu.Lock()
-		defer c.mu.Unlock()
-		if c.cancel != nil {
-			c.cancel()
+		c.stopping = true
+		c.cancel()
+		started := c.started
+		c.mu.Unlock()
+		if started {
+			c.stopErr = c.pc.Shutdown()
 		}
-		c.stopErr = c.pc.Shutdown()
+		c.wg.Wait()
 	})
 }
 

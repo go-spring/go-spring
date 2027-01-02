@@ -25,6 +25,7 @@ import (
 	"go-spring.org/cloud/lock"
 	gredis "go-spring.org/cloud/redis"
 	"go-spring.org/log"
+	"go-spring.org/stdlib/goutil"
 )
 
 // unlockScript releases the key only when it still carries the caller's token
@@ -136,9 +137,11 @@ func (l *redisLocker) TryAcquire(ctx context.Context, key string, opts ...lock.O
 		lost:     make(chan struct{}),
 		done:     make(chan struct{}),
 	}
+	l.wg.Add(1)
 	if o.RenewInterval > 0 {
-		l.wg.Add(1)
-		go l.renewLoop(h, o.TTL, o.RenewInterval)
+		goutil.Go(ctx, func(ctx context.Context) { l.renewLoop(h, o.TTL, o.RenewInterval) }, goutil.InheritCancel)
+	} else {
+		goutil.Go(ctx, func(ctx context.Context) { l.expireLoop(h, o.TTL) }, goutil.InheritCancel)
 	}
 	return h, true, nil
 }
@@ -225,7 +228,7 @@ func (l *redisLocker) renewLoop(h *redisLock, ttl, every time.Duration) {
 				if time.Since(lastRenew) >= ttl {
 					log.Warn(l.ctx, log.TagAppDef,
 						"redis lock lost: renewal failed past ttl",
-						log.String("lock_key", h.key), log.Err(err))
+						log.String("lock.key", h.key), log.Err(err))
 					h.markLost()
 					return
 				}
@@ -239,12 +242,30 @@ func (l *redisLocker) renewLoop(h *redisLock, ttl, every time.Duration) {
 				// the lock. Fire Lost() so the critical section can bail.
 				log.Warn(l.ctx, log.TagAppDef,
 					"redis lock lost: key released or taken over",
-					log.String("lock_key", h.key))
+					log.String("lock.key", h.key))
 				h.markLost()
 				return
 			}
 			lastRenew = time.Now()
 		}
+	}
+}
+
+// expireLoop fires Lost when auto-renew is disabled: the key expires in Redis
+// after ttl and nothing else in this process watches it. On Unlock or Close the
+// goroutine exits without firing, since a voluntary release is not a loss.
+func (l *redisLocker) expireLoop(h *redisLock, ttl time.Duration) {
+	defer l.wg.Done()
+	timer := time.NewTimer(ttl)
+	defer timer.Stop()
+	select {
+	case <-h.done:
+	case <-l.stop:
+	case <-timer.C:
+		log.Warn(l.ctx, log.TagAppDef,
+			"redis lock lost: lease expired (auto-renew disabled)",
+			log.String("lock.key", h.key))
+		h.markLost()
 	}
 }
 

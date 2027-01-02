@@ -194,14 +194,11 @@ func TestEndpointPoolSeedOutsideRound(t *testing.T) {
 // TestEndpointPoolSweepClosesDeparted proves a republished endpoint set reclaims
 // the pools that left: the 1s throttle is shrunk for the test.
 func TestEndpointPoolSweepClosesDeparted(t *testing.T) {
-	old := endpointSweepInterval
-	endpointSweepInterval = 0
-	t.Cleanup(func() { endpointSweepInterval = old })
-
 	h := newHits()
 	r := &fakeResolver{}
 	r.set("seed:1", "gone:3")
 	p := newTestPool(h, "seed:1", &fakePicker{}, r)
+	p.sweepInterval = 0
 
 	_, err := p.ExecContext(withRoundPeer(context.Background(), "gone:3"), "select 1")
 	assert.Error(t, err).Nil()

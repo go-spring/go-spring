@@ -23,9 +23,13 @@ import (
 
 // PublisherConfig configures one outbound instance. The embedded Governance
 // block is this instance's STATIC timeout/retry baseline, seeded into the
-// governance channel at construction. It stays nested under `governance`
-// because [resilience.TimeoutRetry] also owns a `connect-timeout` key, which
-// the MQTT dial option already uses at the top level.
+// governance channel at construction. It is [resilience.TimeoutRetryBase]
+// (timeout and retry.* only — no connect-timeout, because the publish path has
+// no dial site reading chain.RoundFrom), kept nested under `governance` beside
+// the top-level MQTT dial options.
+//
+// Publishes are guarded no-retry by default: a publish is not idempotent, so a
+// governance retry.* rule sends a second message unless retry-writes is set.
 type PublisherConfig struct {
 	common.ConnConfig
 
@@ -39,5 +43,11 @@ type PublisherConfig struct {
 	// not exist fails construction.
 	Driver string `value:"${driver:=${spring.mqtt.producer.default-driver:=}}"`
 
-	Governance resilience.TimeoutRetry `value:"${governance}"`
+	// RetryWrites lifts the no-retry guard on publishes. Off by default: a
+	// publish is not idempotent, so a governance retry sends a second message.
+	// Turn it on only for publishes made idempotent by the caller, and own that
+	// guarantee.
+	RetryWrites bool `value:"${retry-writes:=false}"`
+
+	Governance resilience.TimeoutRetryBase `value:"${governance}"`
 }

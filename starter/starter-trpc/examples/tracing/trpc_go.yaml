@@ -33,9 +33,9 @@ client:
 plugins:
   telemetry:
     opentelemetry:
-      # Traces are exported over OTLP, the OpenTelemetry protocol: any
-      # collector that speaks it works. Jaeger's collector is addressed
-      # directly here.
+      # Traces are exported over OTLP, the OpenTelemetry protocol. The
+      # example points them at a receiver it starts in its own process; any
+      # collector that speaks the protocol, Jaeger's for one, works here too.
       addr: 127.0.0.1:4317
       tenant_id: default
       # Every call is sampled; production would sample a fraction.

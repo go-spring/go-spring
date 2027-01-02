@@ -26,7 +26,7 @@
 //   - this Go file, which pins the Java-style interface name and method
 //     names (used for etcd registration and RPCInvocation dispatch), and
 //   - the rest_config.RestServiceConfig maps registered on both the
-//     provider and consumer sides (see provider/rest_service.go and
+//     provider and consumer sides (see provider/handler.go and
 //     consumer/main.go) which pin every method's HTTP verb, path, and
 //     parameter source (path / query / header / body).
 //

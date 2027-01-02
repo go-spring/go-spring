@@ -28,6 +28,7 @@ import (
 	"database/sql"
 	"net"
 	"strconv"
+	"strings"
 
 	mssql "github.com/microsoft/go-mssqldb"
 	"github.com/microsoft/go-mssqldb/msdsn"
@@ -49,8 +50,8 @@ import (
 // through a helper, so a reader of this file sees exactly which beans it
 // contributes: one *DB named after its entry plus a paired health.Indicator, per
 // "spring.gorm" entry whose backend is sqlserver. The construction those beans
-// run — build → [gormcore.NewDB] (open, observe, governance, startup ping) — is
-// shared in starter-gorm.
+// run — build → [gormcore.Open] (open, observe, governance) and the startup ping in
+// newClient — is shared in starter-gorm.
 func init() {
 	// Component declares what this starter contributes: the sqlserver share of
 	// the "spring.gorm" capability family.
@@ -110,7 +111,7 @@ func newClient(ctx context.Context, name string, c Config, d Driver, runtime *ou
 }
 
 // build constructs the driver-specific dialector for a Config, handling service
-// discovery, and returns the Spec [gormcore.NewDB] assembles.
+// discovery, and returns the Spec [DefaultDriver.CreateClient] hands to [gormcore.Open].
 //
 // When in-process discovery applies (a service name is set and the process is
 // not in mesh mode), the client is opened over the first live endpoint and armed
@@ -135,7 +136,11 @@ func build(ctx context.Context, c Config, runtime *outbound.Runtime) (gormcore.S
 		return []log.Field{log.String("host", c.Host), log.String("db", c.DB)}
 	})
 
-	service := label.ServiceLabel("gorm:sqlserver", c.ServiceName, c.Host)
+	labelAddr := c.Host
+	if labelAddr != "" && !strings.HasPrefix(labelAddr, "/") {
+		labelAddr = net.JoinHostPort(labelAddr, c.Port)
+	}
+	service := label.ServiceLabel("gorm:sqlserver", c.ServiceName, labelAddr)
 
 	var (
 		dialector gorm.Dialector
@@ -180,6 +185,14 @@ func build(ctx context.Context, c Config, runtime *outbound.Runtime) (gormcore.S
 			epCfg := msCfg
 			epCfg.Host = host
 			epCfg.Port = p
+			// The parsed DSN pins TLSConfig.ServerName to the seed host; when the
+			// user did not name tls.server-name, verify each endpoint's certificate
+			// against that endpoint's own host.
+			if !msCfg.HostInCertificateProvided && epCfg.TLSConfig != nil {
+				tc := epCfg.TLSConfig.Clone()
+				tc.ServerName = host
+				epCfg.TLSConfig = tc
+			}
 			epConnector := mssql.NewConnectorConfig(epCfg)
 			epConnector.Dialer = roundDialer{}
 			return sql.OpenDB(epConnector), nil
@@ -190,11 +203,12 @@ func build(ctx context.Context, c Config, runtime *outbound.Runtime) (gormcore.S
 	}
 
 	return gormcore.Spec{
-		Engine:    "microsoft.sql_server",
-		Dialector: dialector,
-		Discovery: disc,
-		Pool:      c.Pool(),
-		Service:   service,
+		RetryWrites: c.RetryWrites,
+		Engine:      "microsoft.sql_server",
+		Dialector:   dialector,
+		Discovery:   disc,
+		Pool:        c.Pool(),
+		Service:     service,
 	}, nil
 }
 

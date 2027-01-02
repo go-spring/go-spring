@@ -29,6 +29,7 @@ import (
 	"go-spring.org/cloud/governance/controlplane/registration"
 	"go-spring.org/log"
 	"go-spring.org/stdlib/errutil"
+	"go-spring.org/stdlib/goutil"
 )
 
 // instanceValue is THIS backend's stored JSON payload; a discovery reader of
@@ -94,8 +95,7 @@ type zkRegistry struct {
 }
 
 // Close stops the session monitor. It is idempotent. It does NOT close the
-// ensemble connection — the owner (zkCenter, or the fallback connection built
-// by NewServer) does.
+// ensemble connection — the owner (zkBackend) does.
 func (r *zkRegistry) Close() {
 	r.doneOnce.Do(func() {
 		close(r.done)
@@ -103,8 +103,8 @@ func (r *zkRegistry) Close() {
 }
 
 // newZookeeperRegistry returns a registry writing through conn (the shared
-// center connection; the ensemble was already probed when conn was built)
-// with c's base path. events is the connection's event channel (the second
+// center connection; any startup probe is newZkBackend's opt-in ping, not part
+// of connectZookeeper) with c's base path. events is the connection's event channel (the second
 // return of zk.Connect), the session-change signal monitorSession waits on.
 // It does NOT close conn — the backend's bean destructor does.
 func newZookeeperRegistry(bgCtx context.Context, c ZookeeperConfig, conn *zk.Conn, events <-chan zk.Event, obs registration.Observer) (*zkRegistry, error) {
@@ -121,7 +121,7 @@ func newZookeeperRegistry(bgCtx context.Context, c ZookeeperConfig, conn *zk.Con
 	}
 	r.state = r.conn.State
 	r.reRegister = func(reg discovery.Instance) error { return r.createNode(reg) }
-	go r.monitorSession()
+	goutil.Go(r.bgCtx, func(ctx context.Context) { r.monitorSession() }, goutil.InheritCancel)
 	return r, nil
 }
 
@@ -139,27 +139,12 @@ func (r *zkRegistry) pathFor(reg discovery.Instance) string {
 	return r.basePath + "/" + reg.ServiceName + "/" + instanceID(reg)
 }
 
-// normalizeWeight clamps a misconfigured negative weight to 1 at write time.
-// 0 passes through as the drain signal; an unset weight is expressed by the
-// ${spring.registration.weight} default, not by this clamp. Register and
-// UpdateWeight share it so both write paths agree on the contract.
-func normalizeWeight(w int) int {
-	if w < 0 {
-		return 1
-	}
-	return w
-}
-
 // Register writes reg as an ephemeral znode, creating the persistent parent
 // directories on demand. Re-registering the same instance replaces the node so
 // the entry is refreshed rather than duplicated. The advertised value is also
 // remembered so the session monitor can re-create the node (with its latest
 // weight) after a session loss.
 func (r *zkRegistry) Register(ctx context.Context, reg discovery.Instance) error {
-	if reg.Addr == "" {
-		return errutil.Explain(nil, "discovery-zookeeper: addr is required")
-	}
-	reg.Weight = normalizeWeight(reg.Weight)
 	if err := registration.RegisterAttempt(ctx, r.obs, reg.ServiceName, registration.ReasonInitial, func(context.Context) error {
 		return r.createNode(reg)
 	}); err != nil {
@@ -214,7 +199,7 @@ func (r *zkRegistry) createNode(reg discovery.Instance) error {
 // of 0 is the drain signal: it serializes as an omitted weight field, which
 // readers reconstruct as 0 and exclude from picking.
 func (r *zkRegistry) UpdateWeight(ctx context.Context, reg discovery.Instance, weight int) error {
-	weight = normalizeWeight(weight)
+
 	val, err := json.Marshal(instanceValue{
 		ServiceName: reg.ServiceName,
 		Addr:        reg.Addr,
@@ -336,11 +321,6 @@ func (r *zkRegistry) healAll() {
 		default:
 		}
 		if service, err := r.reRegisterAll(); err == nil {
-			log.Info(r.bgCtx, starterTag, "re-created registered zookeeper node(s) after session recovery",
-				log.String("system", r.obs.System()),
-				log.String("center", r.obs.Center()),
-				log.String("operation", "register"),
-				log.String("reason", registration.ReasonSelfHeal))
 			return
 		} else {
 			log.Error(r.bgCtx, starterTag, err, "re-create zookeeper node(s) failed; retrying",
@@ -389,6 +369,13 @@ func (r *zkRegistry) reRegisterAll() (string, error) {
 		}); err != nil {
 			return reg.ServiceName, err
 		}
+		log.Info(r.bgCtx, starterTag, "re-created zookeeper node after session recovery",
+			log.String("system", r.obs.System()),
+			log.String("center", r.obs.Center()),
+			log.String("operation", "register"),
+			log.String("reason", registration.ReasonSelfHeal),
+			log.String("service", reg.ServiceName),
+			log.String("status", discovery.StatusOf(nil)))
 	}
 	return "", nil
 }

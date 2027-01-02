@@ -6,7 +6,8 @@ One instance instrumented with OpenTelemetry. Observability is **configured once
 `spring.observability`: `starter-otel` builds the tracer and meter providers and installs them
 as the OpenTelemetry process globals, and `starter-actuator` serves the Prometheus `/metrics`
 scrape endpoint on its management port. The application's own line is the HTTP instrumentation —
-one `otelhttp` middleware on the engine, which reads those globals. No collector or docker is
+a middleware chain on the engine (custom span naming, the `otelhttp` middleware
+and the `traceparent` response header), which reads those globals. No collector or docker is
 needed: traces go to stdout and metrics are scraped in the process.
 
 ## Verification

@@ -188,7 +188,7 @@ Per entry, outermost → innermost (assembled in `assembleTransport`, starter.go
 ```
 custom driver wrap (outermost: embed DefaultDriver and wrap the assembled transport)
   → trafficTransport        (injects the X-Traffic marker header per request)
-  → resilience roundTripper (executor: observe( fault( rawExec ) ) per call)
+  → resilience roundTripper (executor: observe( resilience( loadbalance( fault( rawExec ) ) ) ) per call)
   → balancedTransport | fixedHostTransport   (LB pick + host rewrite | pin to addr)
   → otelhttp.NewTransport(http.DefaultTransport | TLS-configured clone when tls.enabled)
   → the wire
@@ -204,7 +204,7 @@ Rationale (from the source comments, verified):
   on the logical service name (the resilience step of `NewTransport`, transport.go:227). The
   breaker therefore counts logical calls, and a retry lands on a different instance after an
   instance-level failure.
-- **resilience wraps the balanced transport**: `resilience.NewRoundTripper(base, exec, service, prop, nil)`
+- **resilience wraps the balanced transport**: `resilience.NewRoundTripper(base, exec, service, prop, func(req *http.Request) chain.Operation { return callFor(req, prop) })`
   — the service label is `label.ServiceLabel("http", ServiceName, Addr)` (transport.go:341-346),
   the same label the policy is resolved under, so limiter/breaker state and the driver's rule names
   agree with the governance rule that armed them. One label per client: the host rewrite to a picked
@@ -212,10 +212,12 @@ Rationale (from the source comments, verified):
 - **traffic above resilience**: each retry attempt carries the marker (the header is set on the
   original request, which the retry loop reuses); below user middleware so a wrapper can still
   override it (transport.go:291-298).
-- **executor stack order `observe(fault(rawExec))`** (transport.go, the default wrap): fault injects *inside*
+- **executor stack order `observe(resilience(loadbalance(fault(rawExec))))`** (transport.go, the default wrap): fault injects *inside*
   the real executor's retry loop — "a fault flows through retry/breaker/timeout/Fallback exactly
   as a real downstream failure would" (fault/executor.go:28-34) — and observe records the final
-  outcome outside it.
+  outcome outside it. Because otelhttp already opens the call span below the executor, the observe
+  layer here runs through `ExecutorFor(..., WithTransportSpan())`: it emits the metrics and access
+  log without opening a second span.
 - **Breaker counting is per logical call, not per attempt** (the historically fixed bug): the
   executor records the breaker outcome once per `Execute`, after the retry loop, "rather than once
   per attempt … which would trip the circuit far faster than the configured ErrorThreshold …
@@ -245,8 +247,9 @@ Rationale (from the source comments, verified):
    and rewrites `URL.Host`/`Host` to the instance address, reports the outcome back to
    the chain so least-conn accounting and outlier suspension see every call (`loadbalance.Wrap`, transport.go:278).
 6. otelhttp transport opens the client span, injects `traceparent`, dials.
-7. The response unwinds: span ends (with `resilience.error_type` if the executor wrapped it),
-   `resilience.client.calls{outcome=...}` counted, access log emitted per `observability.level`.
+7. The response unwinds: the otelhttp span ends, the observe layer records the call and attempt
+   metrics (`http.client.*`, `resilience.client.calls{...}`) and emits the access log
+   (Warn on failure, Debug on success — the HTTP operation declares quiet success).
 8. In direct mode step 5 is `fixedHostTransport` pinning every request to `addr` — same spot in
    the chain, so resilience and call sites behave identically in both modes (transport.go:213-222).
 
@@ -272,11 +275,18 @@ func init() {
 }
 ```
 
+The contract is the family shape `CreateTransport(ctx, name, config, runtime) (*Transport, error)`:
+the ${discovery} label rides on `config.Discovery` and the driver resolves it against
+`runtime.Directory`; `*Transport` is the assembled `http.RoundTripper` plus `Close()`, which the
+starter registers as the route bean's destroy hook.
+
 - **ADD to the default**: the custom driver embeds `DefaultDriver` (which delegates to
-  `NewTransport`) and wraps the returned `RoundTripper` — auth headers, custom metrics,
-  request filters.
+  `NewTransport`) and wraps the returned `Transport.RoundTripper` — auth headers, custom metrics,
+  request filters; `Close` keeps working.
 - **REPLACE**: build the transport entirely your own way — e.g. `StarterHTTPClient.NewTransport` with a
-  custom `Base` (proxy, pool tuning). You own the returned teardown.
+  custom `Base` (proxy, pool tuning); its `Close` is the returned teardown. A transport built
+  outside `NewTransport` is returned as `&StarterHTTPClient.Transport{RoundTripper: rt}`; give
+  the RoundTripper a `Close() error` (implement `io.Closer`) when it holds resources to release.
 
 ---
 
@@ -292,7 +302,7 @@ Keys under `spring.http-client.<name>.*` (cross-checked with
 | `addr` | string | "" | Direct mode: `fixedHostTransport` pins every request to this host:port. Used only when `service-name` does not route (empty, or ignored in mesh mode); an `addr` set alongside a routing `service-name` is ignored with a warning — the family-wide rule (discovery.Addressing). | Neither set → fail fast "one of addr or service-name is required". |
 | `service-name` | string | "" | Discovery mode: logical name resolved via the named backend — an addressing choice, not a label: whenever set (outside mesh mode) it routes the entry. ALWAYS the governance service label when set. | Neither set → fail fast; set without a resolvable `discovery` → fail fast at the discovery arm (`NewTransport`, mesh-aware). |
 | `oauth2` | string | "" | Names an `oauth2.TokenSource` bean (one per `starter-oauth2-client` registration, named by registration id). The entry attaches that bearer token as its outermost layer: the token is fetched once per call (refreshed by the token source on expiry) and every retry of the transport beneath is a complete, authenticated request. | Unknown name → wiring-time error listing the registered token sources (starter.go newRoute). |
-| `discovery` | string | "" | Names a discovery backend bean (bean name = label, registered by a discovery starter). The entry names it directly — there is no family-wide fallback. Required iff `service-name` routes — i.e. set outside mesh mode (`NewTransport`'s discovery arm). | Missing → fail fast. Unknown name → wiring-time error listing the registered beans (starter.go newRoute). |
+| `discovery` | string | "" | Names a discovery backend bean (bean name = label, registered by a discovery starter). The entry names it directly — there is no family-wide fallback. Required iff `service-name` routes — i.e. set outside mesh mode (`NewTransport`'s discovery arm). | Missing → fail fast. Unknown name → wiring-time error listing the registered beans (`DefaultDriver.CreateTransport` resolves it from `runtime.Directory`). |
 | `observability.level` | string | brief | Access-log gate for the executor wrap: off / brief / detailed (observe/config.go:50). | brief is ON by default — expect one log record per protected call. |
 | `observability.maxArgBytes` | int | 512 | Argument truncation in those logs. | Large bodies silently truncated. |
 | `observability.skipOps` | []string | "" | Ops excluded from access logging. | |
@@ -389,18 +399,21 @@ whole stack, not just the injector.
 
 ### 4.5 Observables
 
-- Metrics (starter-otel's prometheus exporter, e.g. `/metrics` on `:9464`):
-  `resilience.client.calls` counter with attributes `resilience.system="http"`,
-  `resilience.service="http:greet-svc"`, `status` ∈ {ok, error}, plus a total
-  `resilience.error_type` ∈ {rate_limited, circuit_open, bulkhead_full, retry_exceeded,
+- Metrics (starter-otel's prometheus exporter, e.g. `/metrics` on `:9464`), from the shared observe
+  layer (`cloud/governance/dataplane/outbound/observe`):
+  `http.client.operation.duration`, `http.client.attempt.duration`,
+  `http.client.active_requests`, and the `resilience.client.calls` counter. Attributes are
+  `system="http"`, `service="http:greet-svc"`, `status` ∈ {ok, error}, plus, where protection
+  intervened, `resilience.error_type` ∈ {rate_limited, circuit_open, bulkhead_full, retry_exceeded,
   call_timeout, no_endpoints, connect_failed, resource_exhausted, context_canceled, unknown}. The unclassified (non-gate) failure rate is
   `rate(resilience.client.calls{status="error", resilience.error_type="unknown"})`.
-- Access log: gated by `observability.level` (default brief = on), tag `_app_http_resilience`
-  (`log.RegisterAppTag("http", "resilience")`).
-- Traces: client span per request from the built-in otelhttp layer (`GET /greet`-style naming per
-  [otelhttp semantics](https://pkg.go.dev/go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp))
-  plus an internal executor span carrying `resilience.error_type`. With no OTel provider installed
-  both are silent no-ops. The observability example prints them to stdout.
+- Access log: one line per call from the observe emitter (failed calls at `Warn`; successful calls at
+  `Info`, or `Debug` when the operation sets quiet success), tag `_app_resilience`
+  (`cloud/observability/instrument` registers `log.RegisterAppTag("resilience", "")`).
+- Traces: one client span per request from the built-in otelhttp layer (`GET /greet`-style naming per
+  [otelhttp semantics](https://pkg.go.dev/go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp));
+  the observe layer adds none of its own. With no OTel provider installed it is a silent no-op.
+  The observability example prints it to stdout.
 
 ---
 

@@ -82,7 +82,7 @@ func (e *recordingExecutor) Close() error { e.closed = true; return nil }
 // tail still sends exactly once.
 func TestGovernedProducerReleaseClosesExecutor(t *testing.T) {
 	exec := &recordingExecutor{}
-	g := newGovernedProducer(&fakeProducerTail{}, exec, traffic.NewDefaultPropagator(traffic.DefaultBinding()), "rocketmq:ns1")
+	g := newGovernedProducer(&fakeProducerTail{}, exec, traffic.NewDefaultPropagator(traffic.DefaultBinding()), "rocketmq:ns1", false)
 
 	assert.Error(t, g.Release()).Nil()
 	assert.That(t, exec.closed).True()
@@ -91,7 +91,7 @@ func TestGovernedProducerReleaseClosesExecutor(t *testing.T) {
 func TestGovernedProducerRunsThroughExecutor(t *testing.T) {
 	exec := &recordingExecutor{}
 	tail := &fakeProducerTail{}
-	p := newGovernedProducer(tail, exec, traffic.NewDefaultPropagator(traffic.DefaultBinding()), "rocketmq:ns1")
+	p := newGovernedProducer(tail, exec, traffic.NewDefaultPropagator(traffic.DefaultBinding()), "rocketmq:ns1", false)
 
 	_, err := p.SendSync(context.Background(), primitive.NewMessage("orders", []byte("x")))
 
@@ -108,7 +108,7 @@ func TestGovernedProducerRunsThroughExecutor(t *testing.T) {
 func TestGovernedProducerRejectionSkipsSend(t *testing.T) {
 	exec := &recordingExecutor{reject: chain.ErrRateLimited}
 	tail := &fakeProducerTail{}
-	p := newGovernedProducer(tail, exec, traffic.NewDefaultPropagator(traffic.DefaultBinding()), "rocketmq:ns1")
+	p := newGovernedProducer(tail, exec, traffic.NewDefaultPropagator(traffic.DefaultBinding()), "rocketmq:ns1", false)
 
 	_, err := p.SendSync(context.Background(), primitive.NewMessage("orders", []byte("x")))
 
@@ -122,7 +122,7 @@ func TestGovernedProducerRejectionSkipsSend(t *testing.T) {
 func TestPublishWrapperReorganize(t *testing.T) {
 	fake := &fakeProducerTail{}
 	pub := &Publisher{chain: newGovernedProducer(fake, nil,
-		traffic.NewDefaultPropagator(traffic.DefaultBinding()), "")}
+		traffic.NewDefaultPropagator(traffic.DefaultBinding()), "", false)}
 	pub.SetPublishWrapper(func(head InnerPublisher) InnerPublisher {
 		return topicLayer{InnerPublisher: head, prefix: "tenant."}
 	})

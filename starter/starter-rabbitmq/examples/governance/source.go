@@ -21,6 +21,7 @@ import (
 
 	"go-spring.org/cloud/governance/capability/source"
 	_ "go-spring.org/cloud/governance/controlplane/circuitbreaker"
+	faultplane "go-spring.org/cloud/governance/controlplane/fault"
 	_ "go-spring.org/cloud/governance/controlplane/ratelimit"
 	_ "go-spring.org/cloud/governance/controlplane/timeoutretry"
 	"go-spring.org/cloud/governance/dataplane/outbound/resilience"
@@ -28,7 +29,9 @@ import (
 )
 
 // This example wires one file source per control-plane root: the roots are
-// isolated, so each reads its own file and its keys carry no capability prefix.
+// isolated, so each reads its own file. The three resilience roots carry
+// unprefixed keys; the fault document carries its own spring.fault.* root
+// (bound through fault.Document's tags).
 func init() {
 	gs.Provide(func(ctx context.Context) (*source.FileSource[resilience.TimeoutRetrySettings], error) {
 		return source.NewFileSource[resilience.TimeoutRetrySettings](ctx, "conf/timeoutretry.properties")
@@ -50,4 +53,15 @@ func init() {
 		Name("example.ratelimit.source").
 		Destroy((*source.FileSource[resilience.RateLimitSettings]).Close).
 		As[source.Source[resilience.RateLimitSettings]]().As[gs.Runner]()
+
+	// Fault rules have their own root: the document lives in conf/fault.properties
+	// and is pushed into the outbound fault manager, which wraps the publish
+	// executor (inside the retry/breaker loop, so a fired error is counted by
+	// the breaker like a real downstream failure).
+	gs.Provide(func(ctx context.Context) (*source.FileSource[faultplane.Document], error) {
+		return source.NewFileSource[faultplane.Document](ctx, "conf/fault.properties")
+	}, gs.IndexArg(0, gs.ContextArg())).
+		Name("example.fault.source").
+		Destroy((*source.FileSource[faultplane.Document]).Close).
+		As[source.Source[faultplane.Document]]().As[gs.Runner]()
 }

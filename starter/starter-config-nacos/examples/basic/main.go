@@ -32,7 +32,6 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/nacos-group/nacos-sdk-go/v2/vo"
 	"go-spring.org/cloud/smoke"
 	"go-spring.org/spring/gs"
 
@@ -40,7 +39,6 @@ import (
 	// spring.config.import with live hot-reload.
 	_ "go-spring.org/starter-config-nacos"
 	StarterNacos "go-spring.org/starter-nacos"
-	"go-spring.org/stdlib/errutil"
 )
 
 const (
@@ -79,22 +77,7 @@ func runTest(ctx context.Context, ts *struct {
 	}
 	defer func() { _ = cli.Close() }()
 
-	runPoolTest(ts.Pool, func(cfg PoolConfig) error { return publish(ctx, cli, cfg) })
-}
-
-// publish writes the pool.* properties to the Nacos data id through the SDK's
-// gRPC publish path (POST /nacos/v1/cs/configs is gone in Nacos 3.2+).
-func publish(ctx context.Context, cli *StarterNacos.ConfigClient, cfg PoolConfig) error {
-	ok, err := cli.PublishConfig(ctx, vo.ConfigParam{
-		DataId:  dataID,
-		Group:   group,
-		Content: poolProperties(cfg),
+	runPoolTest(ts.Pool, func(cfg PoolConfig) error {
+		return cli.Publish(ctx, dataID, group, poolProperties(cfg))
 	})
-	if err != nil {
-		return err
-	}
-	if !ok {
-		return errutil.Explain(nil, "nacos publish returned false")
-	}
-	return nil
 }

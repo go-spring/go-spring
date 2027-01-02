@@ -15,8 +15,8 @@ can browse the registered instance in its built-in console at
 
 This example lives under [`starter-dubbo`](../../README.md) next to the other
 runnable examples. The discovery examples (etcd / nacos / polaris / zookeeper)
-share the same application shape; only the registry in `provider/conf/dubbogo.yaml`
-and `consumer/main.go` and the application name in `conf/app.properties` differ.
+share the same application shape; only the registry configuration and application
+name in `provider/conf/dubbogo.yaml` and `consumer/conf/dubbogo.yaml` differ.
 
 ## Verification
 
@@ -34,12 +34,12 @@ examples/discovery-nacos/
 │   └── proto/
 │       ├── greet.pb.go             # protoc-generated messages (DO NOT EDIT)
 │       └── greet.triple.go         # Triple-generated stubs (DO NOT EDIT)
-├── provider/handler.go      # GreetProvider + Server bean (service registration; registry comes from conf/dubbogo.yaml)
-├── provider/main.go         # gs.Run(); long-lived, registers into Nacos
-├── provider/conf/app.properties  # provider config (listen address + native config file)
+├── provider/handler.go      # GreetProvider
+├── provider/main.go         # Server bean (service registration) + smoke.Run(); long-lived, registers into Nacos
+├── provider/conf/app.properties  # provider config (server entry + native config file pointer)
 ├── provider/conf/dubbogo.yaml    # application name + Nacos registry
 ├── consumer/main.go         # gs-wired consumer: starter's client + one reference bean; asserts and exits
-├── consumer/conf/app.properties  # consumer config (HTTP server off + native config file)
+├── consumer/conf/app.properties  # consumer config (native config file pointer)
 ├── consumer/conf/dubbogo.yaml    # application name + Nacos registry
 ├── docker-compose.yml       # local Nacos (standalone)
 └── scripts/smoke-test.sh    # smoke test: up nacos+provider, run consumer, tear down

@@ -26,6 +26,8 @@ package StarterTRPC
 type Config struct {
 	// Conf is the path of the framework file trpc_go.yaml, the same one
 	// trpc.NewServer reads. The default is tRPC-Go's own, relative to the
-	// working directory.
-	Conf string `value:"${conf:=trpc_go.yaml}"`
+	// working directory. It cannot be empty: tRPC-Go reads the file from the
+	// path as given, so an empty path has no meaning and is rejected at bind
+	// time.
+	Conf string `value:"${conf:=trpc_go.yaml}" expr:"$ != ''"`
 }

@@ -62,7 +62,6 @@ Query parameters:
 | `username`   | (empty)         | Auth username                            |
 | `password`   | (empty)         | Auth password                            |
 | `timeoutMs` | `5000`          | Per-call timeout in milliseconds         |
-| `retryMs`   | `2000`          | Retry interval for installing the change listener (ms); also paces the alarm |
 
 The host part also takes a comma-separated cluster list (e.g.
 `nacos:10.0.0.1:8848,10.0.0.2:8848/app.yaml`) — the same shorthand the `server`
@@ -70,6 +69,10 @@ property key accepts.
 
 Prefix with `optional:` so the application still starts when the data id does
 not exist yet; the value is filled in once it is published.
+
+When the `spring.config.nacos.*` block is present, the import path is the data
+id alone and must not keep the `host:port/` form; a path containing `:` or `/`
+fails at parse time.
 
 ### 3. Bind a dynamic field
 
@@ -124,11 +127,9 @@ carries no instrumentation.
   `_app_config_nacos`. A consumer that needs an instrumented client builds its
   own — [starter-governance-nacos](../starter-governance-nacos) does exactly
   that; don't add an interceptor in this layer.
-- **Connection settings are static.** `timeoutMs` and `retryMs` are fixed at
-  startup from the import source string; only the dataId's content changes at
-  runtime (it triggers a property refresh), not the connection behavior.
-  `retryMs` paces re-installing the listener and throttles its alarm; it does
-  not change the per-call timeout.
+- **Connection settings are static.** `timeoutMs` is fixed at startup from the
+  import source string; only the dataId's content changes at runtime (it
+  triggers a property refresh), not the connection behavior.
 
 ### Log tag
 

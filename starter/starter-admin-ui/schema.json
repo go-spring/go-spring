@@ -6,11 +6,6 @@
       "minLength": 1,
       "type": "string"
     },
-    "enabled": {
-      "default": true,
-      "description": "Enabled gates the starter (spring.admin-ui.enabled, default true) — the starter convention: the switch opts OUT, the addr key below opts IN.",
-      "type": "boolean"
-    },
     "instances": {
       "description": "Instances is the list of actuator base URLs the UI polls, e.g. \"http://10.0.0.1:9370\". Empty is intentionally allowed: an operator may configure instances later without redeploying, and the UI degrades to a \"no instances configured\" state rather than failing to start.",
       "items": {
@@ -53,6 +48,41 @@
       "default": "Go-Spring Admin",
       "description": "Title is rendered in the page \u003ctitle\u003e and header. Configurable so the same binary shipped to multiple environments can label the dashboard with the environment name (\"prod cluster\", \"staging\", ...).",
       "type": "string"
+    },
+    "tls": {
+      "description": "TLS is the shared security block, applied to both sides: when enabled the dashboard listener serves HTTPS (cert-file/key-file required), and outbound polling uses ca-file/server-name/insecure-skip-verify to verify https instances (plus cert-file/key-file as a client certificate when set).",
+      "properties": {
+        "ca-file": {
+          "default": "",
+          "description": "CAFile is a PEM bundle of root CAs used to verify the peer certificate. When empty the host's default root set is used.",
+          "type": "string"
+        },
+        "cert-file": {
+          "default": "",
+          "description": "CertFile and KeyFile are the PEM key pair this side presents. Leave both empty when no client/peer certificate is required.",
+          "type": "string"
+        },
+        "enabled": {
+          "default": false,
+          "description": "Enabled turns TLS on. It defaults to false so a starter never negotiates TLS unless the operator asks for it. A starter that selects TLS another way — e.g. from the broker URL or endpoint URI scheme — may ignore this key or use it only to decide whether the custom TLS fields below load.",
+          "type": "boolean"
+        },
+        "insecure-skip-verify": {
+          "default": false,
+          "description": "InsecureSkipVerify disables peer certificate verification. Intended for local testing only - never enable it in production.",
+          "type": "boolean"
+        },
+        "key-file": {
+          "default": "",
+          "type": "string"
+        },
+        "server-name": {
+          "default": "",
+          "description": "ServerName overrides the name checked against the peer certificate, useful when dialing by IP or through a service-discovery label.",
+          "type": "string"
+        }
+      },
+      "type": "object"
     },
     "token": {
       "default": "",

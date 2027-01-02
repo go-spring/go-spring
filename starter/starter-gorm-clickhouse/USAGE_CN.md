@@ -2,8 +2,9 @@
 
 详细使用文档。概览见 [README_CN.md](README_CN.md)。所有行为声明均已对照源码
 （`starter.go`、`config.go`、`starter_test.go`）与可运行示例
-[examples/load/](examples/load/)、[examples/governance/source.go](examples/governance/source.go)、[example-otel/](example-otel/)
-（docker 门控 `check.sh`）核实。**ClickHouse 连接语义以驱动为准** ——
+[examples/basic/](examples/basic/)、[examples/discovery/](examples/discovery/)、
+[examples/governance/](examples/governance/)、[examples/observability/](examples/observability/)、
+[examples/load/](examples/load/)（docker 门控 `check.sh`）核实。**ClickHouse 连接语义以驱动为准** ——
 [ClickHouse/clickhouse-go/v2](https://github.com/ClickHouse/clickhouse-go/v2)，经
 [gorm.io/driver/clickhouse](https://github.com/go-gorm/clickhouse)；GORM 语义见
 [gorm 文档](https://gorm.io/docs/)。共享的 wrapper 生命周期、连接池/observe/health
@@ -16,27 +17,28 @@
 
 ## 1. 完整工程示例
 
-一个带直连实例和 discovery 实例的服务，对接单节点 ClickHouse。文件树（与
-[examples/load/](examples/load/) 同构）：
+一个直连 ClickHouse 的服务（`primary` 实例），跑 AutoMigrate（MergeTree）/CRUD/批量插入冒烟；
+发现、治理、可观测与压测各在兄弟示例中（`examples/discovery/` 等）。文件树（与
+[examples/basic/](examples/basic/) 同构）：
 
 ```
 demo/
 ├── go.mod
 ├── main.go
-├── discovery.go
 ├── conf/
 │   └── app.properties
-├── docker-compose.yml   # 取自 examples/load/docker-compose.yml（clickhouse-server:24）
-└── check.sh             # 取自 examples/load/check.sh
+├── docker-compose.yml   # 取自 examples/basic/docker-compose.yml（clickhouse-server:24）
+└── check.sh             # 取自 examples/basic/check.sh
 ```
 
 **go.mod**（关键依赖）：
 
 ```
 require (
-    go-spring.org/spring               v1.3.x
-    go-spring.org/starter-gorm-clickhouse latest
-    gorm.io/gorm                       v1.31.x
+    go-spring.org/cloud                 v0.0.0
+    go-spring.org/spring                v1.3.4
+    go-spring.org/starter-gorm          v0.0.0
+    go-spring.org/starter-gorm-clickhouse v0.0.0
 )
 ```
 
@@ -46,13 +48,12 @@ require (
 package main
 
 import (
-    "flag"
-    "net/http"
-    "syscall"
-    "time"
+    "context"
+    "fmt"
 
+    "go-spring.org/cloud/smoke"
     "go-spring.org/spring/gs"
-    "go-spring.org/starter-gorm"
+    gormcore "go-spring.org/starter-gorm"
     _ "go-spring.org/starter-gorm-clickhouse"
 )
 
@@ -63,65 +64,59 @@ type KV struct {
     Key   string `gorm:"column:kkey"`
     Value string `gorm:"column:vvalue"`
 }
+
 func (KV) TableName() string { return "kv" }
 
 type Service struct {
-    DB          *gormcore.DB `autowire:"primary"`
-    DiscoveryDB *gormcore.DB `autowire:"discovery"`
+    DB *gormcore.DB `autowire:"primary"`
 }
-
-var manual = flag.Bool("manual", false, "保持服务运行")
 
 func main() {
-    flag.Parse()
-    svrBean := gs.Provide(&Service{}).As[gs.Rooter]()
-    http.HandleFunc("/clickhouse_version", func(w http.ResponseWriter, r *http.Request) {
-        s := svrBean.Interface().(*Service)
-        var version string
-        if err := s.DB.Raw("SELECT version()").Scan(&version).Error; err != nil {
-            _, _ = w.Write([]byte(err.Error()))
-            return
-        }
-        _, _ = w.Write([]byte(version))
-    })
-    if !*manual {
-        go func() {
-            time.Sleep(500 * time.Millisecond)
-            runTest(svrBean.Interface().(*Service))
-        }()
+    gs.Provide(&Service{}).As[gs.Rooter]()
+
+    smoke.Run(runTest)
+}
+
+func runTest(ctx context.Context, ts *struct {
+    Service *Service `autowire:""`
+}) {
+    clickhouseCRUD(ts.Service.DB)
+}
+
+func clickhouseCRUD(db *gormcore.DB) {
+    var version string
+    if err := db.Raw("SELECT version()").Scan(&version).Error; err != nil {
+        smoke.Fail("query version: %v", err)
     }
-    gs.Run()
-}
-
-func runTest(s *Service) {
-    // AutoMigrate 需要引擎：经 table_options 给 MergeTree + ORDER BY。
-    _ = s.DB.Set("gorm:table_options", "ENGINE=MergeTree ORDER BY (id)").AutoMigrate(&KV{})
-    _ = s.DB.Create(&KV{ID: 1, Key: "key", Value: "value"}).Error
-    // ClickHouse 无多语句事务 —— 用批量插入 + Count 代替 s.DB.Transaction(...)，
-    // 与 examples/load/ 的演示一致。
-    batch := []KV{{ID: 2, Key: "k2", Value: "v2"}, {ID: 3, Key: "k3", Value: "v3"}}
-    _ = s.DB.Create(&batch).Error
-    var discVersion string
-    _ = s.DiscoveryDB.Raw("SELECT version()").Scan(&discVersion).Error // 验证 discovery
-    syscall.Kill(syscall.Getpid(), syscall.SIGTERM)
-}
-```
-
-**discovery.go** —— 注册 `discovery` 实例所解析的 backend：
-
-```go
-package main
-
-import "go-spring.org/cloud/discovery"
-
-func init() {
-    gs.Provide(func() (discovery.Discovery, error) {
-        return discovery.NewStaticDiscovery(    discovery.Endpoint{Addr: "127.0.0.1:9000", Healthy: true}), nil
-    }).Name("default")
+    if err := db.Migrator().DropTable(&KV{}); err != nil {
+        smoke.Fail("drop table: %v", err)
+    }
+    if err := db.Set("gorm:table_options", "ENGINE=MergeTree ORDER BY (id)").AutoMigrate(&KV{}); err != nil {
+        smoke.Fail("auto migrate: %v", err)
+    }
+    if err := db.Create(&KV{ID: 1, Key: "key", Value: "value"}).Error; err != nil {
+        smoke.Fail("create: %v", err)
+    }
+    var got KV
+    if err := db.First(&got, "kkey = ?", "key").Error; err != nil {
+        smoke.Fail("first: %v", err)
+    }
+    batch := []KV{
+        {ID: 2, Key: "k2", Value: "v2"},
+        {ID: 3, Key: "k3", Value: "v3"},
+    }
+    if err := db.Create(&batch).Error; err != nil {
+        smoke.Fail("batch create: %v", err)
+    }
+    var count int64
+    if err := db.Model(&KV{}).Count(&count).Error; err != nil {
+        smoke.Fail("count: %v", err)
+    }
+    fmt.Printf("gorm-clickhouse: version=%s count=%d (AutoMigrate/CRUD/Batch OK)\n", version, count)
 }
 ```
 
-**conf/app.properties**（复制自 `examples/load/conf/app.properties`）：
+**conf/app.properties**（复制自 `examples/basic/conf/app.properties`）：
 
 ```properties
 spring.gorm.primary.backend=clickhouse
@@ -141,14 +136,6 @@ spring.gorm.primary.slow-threshold=200ms
 # spring.gorm.primary.tls.ca-file=/path/ca.pem
 # spring.gorm.primary.tls.cert-file=/path/client-cert.pem   # 支持 mTLS
 # spring.gorm.primary.tls.key-file=/path/client-key.pem
-
-# discovery 实例：不配 addr —— 由 service-name 路由，地址来自 discovery backend
-# （这里配了 addr 也会被忽略并告警）。
-spring.gorm.discovery.backend=clickhouse
-spring.gorm.discovery.user=default
-spring.gorm.discovery.password=
-spring.gorm.discovery.db=default
-spring.gorm.discovery.service-name=clickhouse-cluster
 ```
 
 **docker-compose.yml** —— 双端口 + 健康检查的 ClickHouse 24：
@@ -168,9 +155,8 @@ services:
 **验证**：
 
 ```bash
-docker compose up -d && wait-healthy     # 或直接 ./check.sh
-go run .                                  # 打印 "gorm-clickhouse: ..." 与 "discovery: clickhouse resolved via backend -> ..."
-go run . -manual & curl http://127.0.0.1:9090/clickhouse_version
+./check.sh                                # 起 compose + 冒烟（自断言，打印 SMOKE OK）
+# 或：docker compose up -d && go run .    # 打印 "gorm-clickhouse: version=... count=3 (... OK)" 与 "SMOKE OK"
 ```
 
 ---
@@ -183,23 +169,26 @@ go run . -manual & curl http://127.0.0.1:9090/clickhouse_version
 import starter-gorm-clickhouse
   └─ init(): gs.Module(gs.OnProperty("spring.gorm"), ...)   —— 注册在 starter.go
 gs.Run()
-  ├─ conf.BindByBackend 绑定 backend 指向本方言的条目，每个条目一份 Config
-  ├─ build()                                        — starter.go:61-131
-  │    ├─ 守卫：addr 或 service-name 必须有一个（快速失败）
-  │    ├─ useDiscovery = service-name != "" && !mesh.Enabled()
+  ├─ conf.BindByBackend 绑定 backend 指向本方言的条目，每个条目一份 Config，
+  │    并调用 Config.Validate（addr 或 service-name 必须设其一）
+  ├─ newClient（注入 *outbound.Runtime；按 ${driver} 选 Driver）→ DefaultDriver.CreateClient：
+  │    build(ctx, c, runtime)
+  │    ├─ useDiscovery = runtime.UsesDiscovery(c.ServiceName)
   │    ├─ useNative = useDiscovery || TLS.Enabled
   │    │    native: ch.Options{Addr, Auth, Dial/ReadTimeout}
   │    │      + opts.TLS = security.BuildClient()          （TLS 开启时）
   │    │      + seed = 首个存活端点；Addr = [seed]     （discovery 时）
-  │    │      + DialContext 只承载本轮 connect 预算
+  │    │      + DialContext 承载本轮 connect 预算；discovery+TLS 时由 tls.Dialer 完成握手
   │    │      + OpenEndpoint(addr)：Options 拷贝、Addr=[addr] → ch.OpenDB
-  │    │      → clickhouse.New(Config{Conn: ch.OpenDB(opts)})
-  │    └─ 直连路径：clickhouse.Open(DSN)              （无 TLS、无 discovery）
-  ├─ DefaultDriver.CreateClient（按 ${driver} 选择）: gorm.Open → applyPoolSQL（连接池旋钮）→ observe
-  │      插件（db.system=clickhouse）+ resilience 回调（resource
-  │      "gorm:clickhouse" + service-name/addr）→ *DB bean，名为 <entry>
-  ├─ ping 时启动探测：gormcore.HealthCheck（受 ping-timeout 约束）
-  └─ SIGTERM → DB.Close(): executor → closers → 关闭所有端点池
+  │    │      → clickhouse.New(Config{Conn: ch.OpenDB(opts), SkipInitializeWithVersion: true})
+  │    └─ 直连路径：clickhouse.New(Config{DSN, SkipInitializeWithVersion: true})（无 TLS、无 discovery）
+  │    gormcore.Open：gorm.Open → applyPoolSQL（连接池旋钮）→ observe 插件
+  │      （db.system=clickhouse）+ resilience 回调（服务标签
+  │      "gorm:clickhouse:<service-name|addr>"）→ *DB bean，名为 <entry>
+  ├─ ping 时启动探测：gormcore.StartupPing（HealthCheck → Ping，受 ping-timeout 约束）
+  ├─ Provide *DB .Name(<entry>).Destroy((*DB).Close)；health=true 时
+  │    Provide health.Indicator "gorm:clickhouse:<name>"
+  └─ SIGTERM → DB.Close(): 关 exec.Close（发现条目还有 txExec.Close）→ closers → 关闭所有端点池
 ```
 
 为什么有两条路径（源码注释）：URL 风格 DSN 既表达不了自定义
@@ -214,10 +203,11 @@ gorm 自动 ping 已关闭，驱动 `SELECT version()` 探测已跳过），并�
 gormcore：把 `Addr = [addr]` 的 `Options` 拷贝喂给 `ch.OpenDB`。治理 executor 每轮选
 一个 peer，路由 `gorm.ConnPool` 在该 peer 自己的 `*sql.DB` 上执行语句 —— 重试重新选点、
 端点重发布被跟随、离开端点的池被回收。`ch.Options.DialContext` 不再选点，只把本轮的
-connect 预算带到拨号上。
+connect 预算带到拨号上；discovery+TLS 时它同时用 `tls.Dialer` 完成握手（clickhouse-go
+在 `DialContext` 与 `Options.TLS` 都设时优先前者）。
 
-设置 `service-name` 后配置的 `addr` 永远不会被拨号 —— 但 `build` 仍要求 `addr` **或**
-`service-name` 非空；与路由中的 `service-name` 同配的 `addr` 会被忽略并告警（家族统一规则,
+设置 `service-name` 后配置的 `addr` 永远不会被拨号 —— `addr`/`service-name` 二选一在绑定期
+`Validate` 校验；与路由中的 `service-name` 同配的 `addr` 会被忽略并告警（家族统一规则
 `discovery.Addressing`），所以 examples/discovery/ 的 discovery 实例不配 addr。mesh 模式下
 直接使用配置的 Addr（sidecar 负责 discovery+LB），但 TLS 仍可能强制走 native 路径。
 
@@ -225,39 +215,43 @@ connect 预算带到拨号上。
 
 `db.WithContext(ctx).Raw("SELECT version()").Scan(&v)`：
 
-1. observe 插件的 before 回调在 statement 的 ctx 上声明本次操作（名称、
-   `db.system=clickhouse`、`db.operation`、SQL）。
-2. `gorm:raw` processor —— 已被 gormcore 的 executor 包装替换（治理规则 `spring.governance.*` 的
-   timeout/retry/breaker，放火时含 fault 注入器；`gorm.ErrRecordNotFound` 视为成功）——
-   从 ctx 读回声明的操作。
-3. 原 processor：路由 ConnPool 选中本轮端点池 → native 协议握手（设了 `opts.TLS`
-   则加密）→ 查询。
-4. resilience 层从声明的操作发射信号：call span（db.system=clickhouse）、call 级
-   `db.client.operation.duration`、attempt 级 `db.client.attempt.duration`、
-   `db.client.active_requests`，以及那一条访问日志。
+1. gormcore 的 `ApplyCallbacks` 已把 `gorm:raw` processor 替换为 resilience 回调。回调调用
+   observe 插件的 `Plugin.Operation(tx, "raw")` 构造 `chain.Operation`（名称、
+   `db.system=clickhouse`、`db.operation`、SQL 与访问 tag；插件在共享 statement 的
+   dry-run session 上空跑方言 processor 取 SQL），并把它显式传给 `chain.Run`（不挂在
+   ctx 上）。
+2. `runtime.ExecutorFor` 组装的 executor 链运行该操作：治理的 timeout/retry/breaker，放火时
+   含 fault 注入器；`gorm.ErrRecordNotFound` 视为成功。
+3. 原 processor：路由 ConnPool 选中本轮端点池 → native 协议握手（设了 `opts.TLS` 或
+   discovery+TLS 的 `DialContext` 则加密）→ 查询。
+4. executor 链最外层的 outbound observe 层发射信号：call span（db.system=clickhouse）、
+   call 级 `db.client.operation.duration`、attempt 级 `db.client.attempt.duration`、
+   `db.client.active_requests`，以及那一条访问日志（错误 → Warn；无 SQL 的成功 → Info；
+   带 SQL 的成功 → Debug）。
 
 ---
 
 ## 3. 逐 key 行为参考
 
-key 位于 `spring.gorm.<name>.*`。Common keys（10 个）与 wrapper 级
-`observability` 见 [gormcore](../starter-gorm/USAGE_CN.md#2-配置参考)。
+key 位于 `spring.gorm.<name>.*`。共享 key 见
+[gormcore USAGE §3](../starter-gorm/USAGE_CN.md) 的逐 key 表。
 
-### 3.1 连接 key（config.go:31-45）
+### 3.1 连接 key（`config.go`）
 
 | Key | 类型 | 默认值 | 行为 / 联动 | 配错后果 |
 |-----|------|--------|------------|---------|
+| `driver` | string | `""` | 按 bean 名选择 `Driver`；空 = 容器中的默认 `DefaultDriver`。 | 指定不存在的 bean → 构造失败。 |
 | `addr` | string | "" | **native** 协议的 host:port（通常 9000 —— 不是 HTTP 的 8123）。⚠ `addr`/`service-name` 二选一强制（绑定校验）。 | 填了 HTTP 端口 → 握手乱码 / 首次查询（或 `ping=true` 时启动探测）失败。两者皆空 → "one of addr or service-name must be set"。 |
 | `user` | string | "default" | DSN userinfo / `ch.Auth.Username`。 | 用户错 → 首次查询（或 `ping=true` 时启动探测）认证失败。 |
 | `password` | string | "" | DSN userinfo / `ch.Auth.Password`。 | — |
 | `db` | string | "default" | DSN path / `ch.Auth.Database`。 | 库不存在 → 首次查询（或 `ping=true` 时启动探测）失败。 |
-| `dial-timeout` | duration | 0 | DSN `dial_timeout=2s`（Go duration 字符串，不截断）/ `ch.Options.DialTimeout`。 | 太小 → 冷集群拨号超时。 |
-| `read-timeout` | duration | 0 | DSN `read_timeout=30s` / `ch.Options.ReadTimeout`。⚠ 长分析查询需要足够大或不设。 | 太小 → 大 SELECT 中途中断。 |
+| `dial-timeout` | duration | 0 | DSN `dial_timeout=2s`（Go duration 字符串，不截断）/ `ch.Options.DialTimeout`。 负值在绑定期报错。 | 太小 → 冷集群拨号超时。 |
+| `read-timeout` | duration | 0 | DSN `read_timeout=30s` / `ch.Options.ReadTimeout`。⚠ 长分析查询需要足够大或不设。 负值在绑定期报错。 | 太小 → 大 SELECT 中途中断。 |
 
-### 3.2 TLS 块（`tls.*`，共享 security.TLSConfig 绑定于 config.go:45）
+### 3.2 TLS 块（`tls.*`，共享 security.TLSConfig，config.go:52）
 
 与 sqlserver（DSN 参数）不同，ClickHouse 的 TLS 是真正的 `*tls.Config`：开启后
-**把 starter 切到 native 驱动路径**（`useNative`，starter.go:78），设置
+**把 starter 切到 native 驱动路径**（`useNative`，starter.go:157），设置
 `opts.TLS = c.TLS.BuildClient()` —— **从不发出 `secure_connection` / `https` DSN 参数**。
 此处六个 key 全部有效：
 
@@ -266,20 +260,20 @@ key 位于 `spring.gorm.<name>.*`。Common keys（10 个）与 wrapper 级
 | `tls.enabled` | false | 开 → native 路径 + `opts.TLS`。不可读的 `ca-file` 在任何拨号*之前*就让 build 失败（starter_test.go 钉死）。 |
 | `tls.ca-file` | "" | 验证服务端的根 CA 包（`RootCAs`）。 |
 | `tls.cert-file` + `tls.key-file` | "" | 客户端密钥对 —— 本方言**可表达 mTLS**（security `Build()` 两者都加载）。 |
-| `tls.server-name` | "" | 覆盖对服务器证书校验的名字 —— 按 IP 拨号时有用。 |
+| `tls.server-name` | "" | 覆盖对服务器证书校验的名字 —— 按 IP 拨号时有用；未设时由拨号地址主机推断。 |
 | `tls.insecure-skip-verify` | false | 仅限开发的逃生门。 |
 
 ### 3.3 Discovery keys（来自 Common）
 
-`service-name`（激活 resolver 拨号器）、`scheme`、`discovery`（backend bean 名）。⚠ 设了 `service-name` 后 `addr` 不参与 —— `opts.Addr` 由种子端点填充；仍配了 `addr` 会被忽略并告警。
+`service-name`（激活 resolver 拨号器）、`scheme`、`discovery`（backend bean 名）—— 见 gormcore 的逐 key 表。⚠ 设了 `service-name` 后 `addr` 不参与 —— `opts.Addr` 由种子端点填充；仍配了 `addr` 会被忽略并告警。
 
 ### 3.4 方言陷阱（ClickHouse 是 OLAP）
 
 - 无多语句事务 —— `db.Transaction(...)` 不是正确的工具；批量写入 + 引擎自身的异步
   语义才是（见 [文档](https://clickhouse.com/docs)）。
-- 不强制唯一索引；`uniqueIndex` tag 只是装饰（examples/load/ 特意省略）。
+- 不强制唯一索引；`uniqueIndex` tag 只是装饰（examples/basic/ 特意省略）。
 - `AutoMigrate` 需要引擎：传 `gorm:table_options`（如
-  `ENGINE=MergeTree ORDER BY (id)`），照 examples/load/ 做。
+  `ENGINE=MergeTree ORDER BY (id)`），照 examples/basic/ 做。
 
 ---
 
@@ -304,29 +298,35 @@ spring.gorm.primary.tls.enabled=true
 
 ### 4.2 验证 discovery 寻址
 
-examples/discovery/ 的 `discovery` 实例不配 `addr`；`Response from discovered server:`
-打印即证明地址来自 backend。扩容 backend 端点后，后续治理轮会落在新端点
+`examples/discovery/` 的 `discovery` 实例不配 `addr`；冒烟打印
+`discovery: clickhouse resolved via backend -> version=...` 与
+`discovery switch: endpoint republished ... gorm followed live`，证明地址来自 backend，
+且运行中重发布端点会被下一条语句跟随。扩容 backend 端点后，后续治理轮会落在新端点
 （每轮 Pick 一次，并在该端点自己的池上执行）。
 
-### 4.3 Resilience / 放火演练（examples/governance/source.go）
+### 4.3 Resilience 热加载演练（examples/governance/）
+
+示例用三个 `source.FileSource` 读 `conf/{timeoutretry,breaker,ratelimit}.properties`，
+运行中改写规则文件验证 timeout/retry、熔断与限流热加载：
 
 ```bash
-cd examples/governance/source.go && docker compose up -d
-go run . -duration=10s                        # SELECT 1 基线
-# 放火（各策略根 热加载）：
-#   spring.fault.client.rate=0.5  spring.fault.client.error=generic
-go run . -duration=10s                        # 错误分布显示 ~50% 注入
+./check.sh                                   # 起 compose + 冒烟（自断言，打印 SMOKE OK）
+# 或：cd examples/governance && docker compose up -d && go run .
 ```
 
-操作故意保持纯读往返 —— ClickHouse 的列存 schema 模型让逐次迭代的插入/迁移很脆弱
-（examples/governance/source.go 注释）。
+冒烟先把慢查询（`SELECT sleep(0.5)`）在 20ms 超时规则下打成 `ErrCallTimeout`/`DeadlineExceeded`，
+再用阈值 1 的熔断规则让下一次调用以 `ErrCircuitOpen` 快速失败，最后用 rate-limit=2 的规则
+打出一部分 `ErrRateLimited`；每条规则都靠改写 `conf/*.properties` 生效，不用重启。
+（`examples/load/` 是独立的压测示例，操作保持纯读 `SELECT 1`，理由见其 `load/main.go` 注释。）
 
-### 4.4 可观测（example-otel）
+### 4.4 可观测（examples/observability/）
 
-运行 `example-otel`（Jaeger 经 compose 启动）：每查询一个 `db.system=clickhouse` 的
-span（含 SQL 语句）、:9464/metrics 上的 call 级 `db.client.operation.duration` 与
-attempt 级 `db.client.attempt.duration`、`db.client.active_requests`，以及按
-`observability` 级别的访问日志。
+`examples/observability/` 引入 `starter-otel` + `starter-actuator`：配置
+`spring.observability.trace.exporter=stdout`、`spring.observability.metrics.port=0`，
+actuator 在 `127.0.0.1:9370` 暴露 `/metrics`。冒烟执行一次 Create（带 MergeTree 表引擎）
+后自断言并打印 `observability OK: db metrics + pool stats ...`：`/metrics` 上有
+`db_client_operation_duration_seconds_count{db_system="clickhouse",db_operation="create"}`，
+stdout 有 `db.system=clickhouse` 的 span，输出里有 `_app_gorm_access` 访问日志。
 
 ---
 
@@ -342,18 +342,19 @@ attempt 级 `db.client.attempt.duration`、`db.client.active_requests`，以及�
 | 事务代码报错 / 无效果 | ClickHouse 无多语句事务 | 批量写入；见 §3.4。 |
 | 有 uniqueIndex tag 仍出现重复行 | ClickHouse 不强制唯一索引 | 在写入/模型层去重。 |
 | discovery 实例连不上 | backend 标签不匹配 / 服务未注册 | 核对 bean 名与 `discovery` key。 |
-| TLS 通但证书主机名不匹配 | 按 IP 拨号 | 设 `tls.server-name`（本方言有效）。 |
+| TLS 通但证书主机名不匹配 | 按 IP 拨号（`tls.server-name` 未设时按拨号地址主机推断） | 设 `tls.server-name`（本方言有效）。 |
 
 ## 6. 设计体检表
 
 | 指标 | 数值 |
 |------|------|
-| 方言特有 key | 连接 6 + tls 6 = 12（+10 Common，+1 wrapper） |
-| 必填 | 0 硬性（addr 或 service-name 由 绑定校验） |
+| 方言特有 key | 8 个 value tag（7 个连接 key + `tls` 块；块内 6 个 key；共享 key 见 gormcore USAGE） |
+| 必填 | 0 硬性（`addr` 或 `service-name` 由绑定期 `Validate` 校验） |
 | quickstart 外部依赖 | 1（ClickHouse，docker） |
 | 死绑定 key | 0 |
 | "注意/坑" 条数 | 5 |
 
 设计嫌疑：DSN 与 native 双构造路径使 TLS/discovery 行为与纯 DSN 方言分叉 —— 在配置
-面上不可见；discovery 路径上哑 `addr` 仍填充 `opts.Addr`；同一 `read-timeout` key 在
-两条路径上语义不同（DSN 字符串 vs `ch.Options`）。
+面上不可见。"discovery 路径上哑 `addr` 仍填充 `opts.Addr`"已关闭：发现臂用种子端点填
+`opt.Addr`，examples/discovery/ 因此不配 `addr`；同一 `read-timeout` key 在两条路径上都
+解析为 Go duration，语义相同。

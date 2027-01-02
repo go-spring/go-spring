@@ -21,16 +21,19 @@
 //
 // # Configuration
 //
-// Each entry supplies the listen address; the name has a default:
+// Each entry supplies the listen address; the name defaults to
+// "goframe-http.<entry>":
 //
 //	spring.goframe-http.api.addr=127.0.0.1:8000
 //
-// [Config] carries the listen address and the goframe server name. The name
-// must be unique among the goframe HTTP servers in the process, because
-// goframe keeps its *ghttp.Server instances in one named registry and two
-// entries sharing a name are the same server. TLS and every other transport
-// setting are native goframe code, set on [Instance.HTTP] by the
-// application's Server bean; the starter adds no keys for them.
+// [Config] carries the listen address and the goframe server name. An unset
+// name derives `goframe-http.<entry>` at binding, so entries need no name to
+// stay distinct; an explicit name is used as written and must be unique among
+// the goframe HTTP servers in the process, because goframe keeps its
+// *ghttp.Server instances in one named registry and two servers sharing a
+// name are the same server. TLS and every other transport setting are native
+// goframe code, set on [Instance.HTTP] by the application's Server bean; the
+// starter adds no keys for them.
 //
 // Every entry requires exactly one [Server] bean, named after the entry:
 // spring.goframe-http.api is served by the bean named "api", and an entry
@@ -71,18 +74,19 @@
 // # Lifecycle
 //
 // An error from the [Server] bean fails at construction. [ServerStarter.Run]
-// starts the server after the readiness signal; ghttp binds its listener
-// there, not at construction. A bind failure is not a Run error: ghttp
-// reports it from its own goroutine through its logger's Fatalf, which exits
-// the process (status 1), so the starter cannot intercept it.
-// [ServerStarter.Stop] calls the native Shutdown, draining in-flight
+// binds its listener before the readiness signal (via ghttp's SetListener) so
+// a port conflict is a Run error, then starts the server after the readiness
+// signal. [ServerStarter.Stop] calls the native Shutdown, draining in-flight
 // requests, and Run then returns nil.
 //
 // # Limits worth knowing
 //
-//   - name is a process-wide key. goframe keeps every *ghttp.Server in one
-//     named registry, so two entries (or an http and a ws entry) sharing
-//     name are the same server. Give each entry a distinct name.
+//   - name is a process-wide key shared with the ws sub-package: goframe
+//     keeps every *ghttp.Server in one named registry, so two servers sharing
+//     an explicit name are the same server. The starter-derived default
+//     `goframe-http.<entry>` is unique per entry and does not collide with
+//     ws defaults; an explicit collision is the user's configuration and is
+//     not checked.
 //   - No policy is built in. Recovery, CORS, auth, health and tracing
 //     configuration belong to the application's Server bean, which means them.
 //   - The response envelope is the application's. The starter wraps nothing;
@@ -114,6 +118,7 @@ func init() {
 	// name.
 	gs.Module(gs.OnProperty("spring.goframe-http"), func(ctx context.Context, provider gs.BeanProvider, storage flatten.Storage) error {
 		return conf.BindEach(storage, "${spring.goframe-http}", func(name string, config Config) error {
+			config.Name = serverName(name, config.Name)
 			provider.Provide(newServer, gs.ContextArg(),
 				gs.ValueArg(name),
 				gs.ValueArg(config),
@@ -122,6 +127,17 @@ func init() {
 			return nil
 		})
 	})
+}
+
+// serverName returns the configured goframe server name, deriving
+// "goframe-http.<entry>" when the entry leaves it unset. The derived name is
+// unique per entry and across the http and ws families, so entries without an
+// explicit name never share one goframe *ghttp.Server.
+func serverName(entry, configured string) string {
+	if configured != "" {
+		return configured
+	}
+	return "goframe-http." + entry
 }
 
 // newServer builds the entry's gs.Server through the [Server] bean named after

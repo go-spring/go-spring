@@ -121,20 +121,24 @@ err = s.Table.Query(ctx, "SELECT temperature FROM readings", func(rows *StarterI
   bean 类型和一套生命周期；实例的 `model` 在构建后固定。
 - **多实例客户端** — 每个 `spring.iotdb.<name>` 都是独立 bean，各自拥有地址、凭据、
   数据库和连接池配置。
-- **原生会话池** — 每实例一个 `TableSessionPool` 或 `SessionPool`，支持容量、连接超时、
-  等待超时和 RPC 压缩。
+- **原生会话池** — 每实例一个 `TableSessionPool` 或 `SessionPool`，支持容量、单机拨号
+  连接超时（集群路径不接收该预算）、等待超时和 RPC 压缩。
 - **Driver 扩展点** — 内置 `DefaultDriver` 按 `model` 构建会话池；应用可以贡献自己的
   `Driver` bean，逐条目用 `driver` 选择，或用 `spring.iotdb.default-driver` 统一选择。
-- **fail-fast 启动探针 + 健康指示器** — 可选启动探针（`ping=true`，默认关闭）和供
-  `starter-actuator` 使用的 `iotdb:<name>` 指示器（`health=false` 可跳过）。
+- **启动探针 + 健康指示器** — 可选启动探针（`ping=true`，默认关闭）和供
+  `starter-actuator` 使用的 `iotdb:<name>` 指示器（`health=false` 可跳过）。starter 自己
+  按 `ping-timeout` 墙钟限定探活：到期即返回超时，不依赖驱动是否遵守 context；底层原生
+  调用仍会继续（见 `USAGE_CN.md` §3.3）。
 - **受治理的调用** — `Insert`、`Exec`、`Query` 及其 `Rows.Next` 页拉取都经 resilience
   执行器运行，限流、熔断、故障注入和重试由共享治理规则配置。传输异常是可重试类别；
   服务端错误是服务端答复，不计为端点故障。写操作（`Insert`/`Exec`）默认不重试，除非
   设置 `retry-writes=true`。
 - **TLS** — 共享的 `tls` 配置块启用客户端 TLS 和可选双向 TLS。
 - **集群地址** — `node-urls` 把一组 RPC 端点交给客户端的集群/双活模式。
-- **服务发现种子地址** — `service-name` + `discovery` 在构造时解析一次存活的 RPC
-  端点，作为原生会话池的初始节点；mesh 模式下忽略服务名、直连固定地址。
+- **服务发现种子地址** — `service-name` + `discovery` 在构造时解析一次端点快照，按
+  Endpoint 资格分层排序（非 disabled、健康且未 drain 的优先，其次其它健康端点；没有
+  健康端点时先列未 drain 端点，再列其余非 disabled 端点），作为原生会话池的初始节点；
+  mesh 模式下忽略服务名、直连固定地址。
 
 ## 可观测
 
@@ -158,9 +162,12 @@ SQL 明细，因为客户端库的公开 Tablet API 不暴露目标名。
 * **一次操作一个会话。** 每个 `Insert`、`Exec` 和 `Query` 都借用一个会话并在本次尝试
   结束时归还；重试会借用新会话。
 * **context 边界。** 客户端库的插入和非查询方法不接受 context，starter 在开始前检查
-  context。查询和树模型的 Ping 会收到由 context 截止时间换算的超时。等待空闲会话受连接池
-  的等待超时约束，单机连接受连接超时约束；集群 `node-urls` 路径使用客户端库自己的连接
-  行为。context 不会取消已经在途的原生调用。
+  context。`Query` 把 context 截止时间换算成查询请求里的毫秒超时，只有服务端限时，
+  客户端读没有 deadline；树模型 `Ping` 虽然接收 context，但上游 thrift 不消费它且无
+  socket 超时，截止时间不生效。等待空闲会话受连接池等待超时约束；单机连接受
+  `pool.connection-timeout` 约束，但该预算只覆盖拨号与 TLS 握手，`OpenSession` 不受其
+  约束；集群 `node-urls`（含 discovery 种子）路径的连接超时为 0。context 与治理
+  `timeout` 都不会取消已经在途的原生调用。
 * **拒绝 `USE`。** `Exec` 和 `Query` 会在任意语句边界拒绝会话级 `USE`，包括被 SQL
   注释屏蔽后或分号后的语句；注释和引号内的 `use` 不算语句。会话只为一次操作借用后
   归还，会话级 `USE` 不会作用于下一次调用，还可能泄漏给其他借用者。请在实例上配置
@@ -172,8 +179,10 @@ SQL 明细，因为客户端库的公开 Tablet API 不暴露目标名。
 * **树模型结果列名。** 树模型查询结果包含客户端加的 `Time` 列，服务端的测点名是完整
   路径。请使用 `rows.GetColumnNames()` 返回的名字，或使用按下标读取的方法。
 * **服务发现是构造期种子，不上报连接池指标。** 设置 `service-name` 时，Driver 在
-  构造期解析一次存活的端点快照，把 RPC 端点作为节点列表交给原生会话池；后续端点选择由
-  客户端库负责，所以重新发布地址不会重新刷新已运行的连接池。未设置 `service-name` 时
+  构造期解析一次端点快照，按 Endpoint 资格分层排序（非 disabled、健康且 Weight != 0
+  优先，其次其它健康端点；没有健康端点时降级为非 disabled 且 Weight != 0，再其余非
+  disabled 端点），把 RPC 端点作为节点列表交给原生会话池；后续端点选择由客户端库负责，
+  所以重新发布地址不会重新刷新已运行的连接池。未设置 `service-name` 时
   使用配置的 `host`/`port` 或 `node-urls`。原生会话池不暴露统计数据，因此 starter
   不注册 `connpool` 指标。
 * **支持的操作面。** Tablet 插入和结果读取由 `iotdb-client-go` v2 的 API 决定；该模块

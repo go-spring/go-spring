@@ -30,11 +30,15 @@ import (
 	"go-spring.org/stdlib/goutil"
 )
 
-// panics counts task panics reported through the shared goutil panic chain,
-// proving the starter bridges pool-task panics into it.
-var panics atomic.Int64
+type Service struct {
+	IO  *gopool.Pool `autowire:"io"`
+	CPU *gopool.Pool `autowire:"cpu"`
+}
 
-func init() {
+func main() {
+	// panics counts task panics reported through the shared goutil panic chain,
+	// proving the starter bridges pool-task panics into it.
+	panics := &atomic.Int64{}
 	// Observe the shared panic chain: pool-task panics are bridged into
 	// goutil.ReportPanic by the pool's task wrapper, so every recover site
 	// (goroutines, handlers, pool tasks) lands in one stream.
@@ -44,24 +48,18 @@ func init() {
 		log.Warn(ctx, log.TagAppDef, "recovered panic", log.Any("panic", info.Panic))
 		prev(ctx, info)
 	}
-}
+	gs.Provide(&Service{})
 
-type Service struct {
-	IO  *gopool.Pool `autowire:"io"`
-	CPU *gopool.Pool `autowire:"cpu"`
-}
-
-func main() {
-	// Service is not referenced by any other object,
-	// so we need to register it as a root object.
-	gs.Provide(&Service{}).As[gs.Rooter]()
-
-	smoke.Run(runTest)
+	smoke.Run(func(ctx context.Context, ts *struct {
+		Service *Service `autowire:""`
+	}) {
+		runTest(ctx, ts, panics)
+	})
 }
 
 func runTest(ctx context.Context, ts *struct {
 	Service *Service `autowire:""`
-}) {
+}, panics *atomic.Int64) {
 	s := ts.Service
 
 	// Feature 1: Submit mirrors goutil.Go — the task receives ctx and the

@@ -34,8 +34,8 @@
       }
     },
     "required": [
-      "backend",
-      "client"
+      "client",
+      "backend"
     ],
     "type": "object"
   },

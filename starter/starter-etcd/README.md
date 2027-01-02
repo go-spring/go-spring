@@ -30,11 +30,13 @@ only where omitting the key is a valid configuration.
 |---|---|---|
 | `endpoints` | (required) | etcd node addresses: one `host:port`, or a comma-separated cluster list (Go-Spring's list binding for `[]string`, each entry trimmed). |
 | `username` / `password` | (empty) | Auth credentials; empty for anonymous clusters. |
-| `dial-timeout` | `5s` | Connection-establishment timeout. The key keeps the SDK's native `DialTimeout` name; it is not a probe budget. |
-| `ping` | `false` | Startup connectivity probe: one `Status` against the first endpoint, run by the capability constructor. Off by default so a cluster that is not up yet does not block boot. |
-| `ping-timeout` | `1500ms` | Budget of the `ping` startup probe. |
-| `health` | `true` | Whether the capability contributes a `health.Indicator` for this block (readiness/startup via starter-actuator). |
+| `dial-timeout` | `5s` | Connection-establishment timeout. The key keeps the SDK's native `DialTimeout` name; it is not a probe budget (a startup probe's budget is the capability `Config`'s `ping-timeout`). |
 | `tls.*` | off | Shared TLS block (`enabled` / `ca-file` / `cert-file` / `key-file` / `insecure-skip-verify` / `server-name`). |
+
+The probe and health switches (`ping` / `ping-timeout` / `health`) are not in
+`Settings`: they are capability policy, declared by each capability starter in
+its own `Config` beside the lease TTL and key prefix; the bound keys are
+unchanged (`spring.<capability>.<instance>.ping`, ...).
 
 A missing or empty `endpoints` fails at **binding time** (`expr:"len($) > 0"`,
 fail-loud — never a silent localhost).
@@ -68,8 +70,11 @@ import (
 )
 
 type etcdConfig struct {
-	StarterEtcd.Settings                     // connection keys + ping/health, flat — see the table above
+	StarterEtcd.Settings                     // connection keys, flat — see the table above
 	TTL time.Duration `value:"${ttl:=30s}"`  // capability policy stays local
+	Ping        bool          `value:"${ping:=false}"`
+	PingTimeout time.Duration `value:"${ping-timeout:=1500ms}" expr:"int($) > 0"`
+	Health      bool          `value:"${health:=true}"`
 }
 
 cli, err := StarterEtcd.New(c.Settings)
@@ -81,7 +86,7 @@ defer cli.Close() // the capability starter owns and closes the client
 if c.Ping {
 	ctx, cancel := context.WithTimeout(context.Background(), c.PingTimeout)
 	defer cancel()
-	if err := cli.Probe(ctx, c.Endpoints[0]); err != nil {
+	if err := cli.Probe(ctx); err != nil {
 		return err
 	}
 }
@@ -89,21 +94,20 @@ if c.Ping {
 
 ## For maintainers: adding an etcd-backed capability
 
-1. Embed `Settings` anonymously in the capability config; keep lease TTLs and
-   key prefixes in the capability's own struct. The `ping` / `health` switches
-   are shared and live in `Settings`.
+1. Embed `Settings` anonymously in the capability config; keep lease TTLs, key
+   prefixes and the `ping` / `ping-timeout` / `health` probe switches in the
+   capability's own struct.
 2. Call `New` from the constructor; the capability starter owns the client and
    closes it on bean Destroy.
-3. When `ping` is on, use `Probe(ctx, endpoint)` as the startup check — one
+3. When `ping` is on, use `Probe(ctx)` as the startup check — one
    `Status` call against a node, which also proves the credentials and TLS
    material; it is a direct call, outside any governance chain. `Probe` sets no
    timeout of its own: the budget travels in the caller's ctx, taken from the
-   shared `ping-timeout` key — the convention every ping-enabled starter
-   follows.
+   capability's own `ping-timeout` key — the convention every ping-enabled
+   starter follows.
 4. A new **connection-level** knob (address, timeout, TLS, ...) goes into
    `Settings` + `ClientParam`, so every etcd capability inherits it; never a
-   capability semantic. The same holds for a knob that is identical for every
-   capability, like the `ping` / `health` switches.
+   capability semantic.
 5. **Semantic** observability (register, resolve, ...) is emitted in the
    capability layer; this layer emits nothing and grows no interceptor.
 

@@ -56,6 +56,13 @@ type Config struct {
 	ConfigFile string `value:"${config-file:=}"`
 }
 
+// Validate checks Addr at bind time through hostPort, so a malformed address
+// fails before the Server bean is constructed.
+func (c Config) Validate() error {
+	_, _, err := c.hostPort()
+	return err
+}
+
 // hostPort splits Addr into the host and port go-zero's RestConf expects. An
 // empty host means all interfaces, which go-zero spells 0.0.0.0.
 func (c Config) hostPort() (string, int, error) {

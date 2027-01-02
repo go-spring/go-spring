@@ -26,7 +26,6 @@ package common
 
 import (
 	"context"
-	"errors"
 	"net/url"
 	"time"
 
@@ -45,9 +44,6 @@ const (
 	connConnectError = "connect_error"
 )
 
-// ErrNotConnected is returned by a call made before the first connection.
-var ErrNotConnected = errors.New("mqtt: client is not connected")
-
 // Dial starts one connection from the connection-level configuration and
 // installs the direction's callbacks. It only constructs: the opt-in startup
 // probe (Config.Ping) is the starter's lifecycle concern, run by the
@@ -61,7 +57,7 @@ func Dial(ctx context.Context, name string, c ConnConfig, observe connstate.Obse
 	onUp func(cm *autopaho.ConnectionManager)) (*autopaho.ConnectionManager, error) {
 	displayBroker := netutil.RedactURL(c.Broker)
 	log.Debug(ctx, log.TagAppDef, "creating mqtt client", func() []log.Field {
-		return []log.Field{log.String("broker", displayBroker), log.String("name", c.ClientID)}
+		return []log.Field{log.String("broker", displayBroker), log.String("client_id", c.ClientID)}
 	})
 	u, err := url.Parse(c.Broker)
 	if err != nil {
@@ -143,9 +139,6 @@ func Probe(ctx context.Context, cm probeConn, c ConnConfig) error {
 	if !c.Ping {
 		return nil
 	}
-	if cm == nil {
-		return ErrNotConnected
-	}
 	if err := awaitConnected(ctx, cm, c.PingTimeout); err != nil {
 		displayBroker := netutil.RedactURL(c.Broker)
 		dctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Second)
@@ -175,12 +168,8 @@ func awaitConnected(ctx context.Context, cm probeConn, timeout time.Duration) er
 // immediately while the connection is up (the manager's connUp channel is
 // already closed); while the connection is down it blocks until autopaho
 // re-establishes it or the budget runs out. Without a deadline the budget is
-// one second, matching the other client starters. A nil manager (a standalone
-// consumer before its first connection) reports ErrNotConnected.
+// one second, matching the other client starters.
 func Ping(ctx context.Context, cm *autopaho.ConnectionManager) error {
-	if cm == nil {
-		return ErrNotConnected
-	}
 	timeout := time.Second
 	if deadline, ok := ctx.Deadline(); ok {
 		timeout = time.Until(deadline)

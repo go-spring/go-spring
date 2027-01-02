@@ -83,7 +83,7 @@ func main() {
 }
 
 // appAddr is where the self-test reaches the spring.goframe-tcp.api entry; the
-// entry itself binds :18003. It stays a constant because it is also used after
+// entry itself binds 127.0.0.1:18003. It stays a constant because it is also used after
 // smoke.Run returns, where the test parameter is no longer available.
 const appAddr = "127.0.0.1:18003"
 

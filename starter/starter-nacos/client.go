@@ -78,8 +78,11 @@ func ClientParam(s Settings) (vo.NacosClientParam, error) {
 		constant.WithUsername(s.Username),
 		constant.WithPassword(s.Password),
 		// Start from the server's truth, never from a snapshot a previous
-		// process may have left behind.
+		// process may have left behind: NotLoadCacheAtStart skips cached
+		// naming data at startup, DisableUseSnapShot makes a failed remote
+		// config read an error instead of falling back to the local snapshot.
 		constant.WithNotLoadCacheAtStart(true),
+		constant.WithDisableUseSnapShot(true),
 	}
 	if s.Timeout > 0 {
 		opts = append(opts, constant.WithTimeoutMs(uint64(s.Timeout/time.Millisecond)))
@@ -147,6 +150,21 @@ func (c *ConfigClient) GetConfig(_ context.Context, param vo.ConfigParam) (strin
 // so it works on both Nacos 2.x and 3.x (3.2+ removed the v1 HTTP API).
 func (c *ConfigClient) PublishConfig(_ context.Context, param vo.ConfigParam) (bool, error) {
 	return c.raw.PublishConfig(param)
+}
+
+// Publish writes one dataId's content and fails when the server reports the
+// write was not applied. It is [ConfigClient.PublishConfig] for callers that
+// touch nothing else of the SDK, such as the examples: the data id, the group
+// and the content go in as plain strings.
+func (c *ConfigClient) Publish(_ context.Context, dataID, group, content string) error {
+	ok, err := c.raw.PublishConfig(vo.ConfigParam{DataId: dataID, Group: group, Content: content})
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return errutil.Explain(nil, "nacos: publish %s returned false", dataID)
+	}
+	return nil
 }
 
 // DeleteConfig removes one dataId.

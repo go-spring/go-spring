@@ -48,13 +48,9 @@ var _ greet.GreetService = (*greetService)(nil)
 // Greet returns "Hello, <name>!"; with verbose the name is repeated once.
 func (greetService) Greet(_ context.Context, req *greet.GreetReq) *greet.GreetResp {
 	resp := greet.NewGreetResp()
-	name := "Hi"
-	if req.Name != "" {
-		name = req.Name
-	}
-	greeting := "Hello, " + name + "!"
+	greeting := "Hello, " + req.Name + "!"
 	if req.Verbose != nil && *req.Verbose {
-		greeting = "Hello, " + name + ", " + name + "!"
+		greeting = "Hello, " + req.Name + ", " + req.Name + "!"
 	}
 	resp.Greeting = &greeting
 	return resp

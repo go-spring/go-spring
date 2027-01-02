@@ -88,6 +88,6 @@ GOWORK=off ./check.sh
 
 ## 需要知道的边界
 
-- **一个进程只能有一个真正服务的 server。** 与其他示例相同的 dubbo-go 限制：服务注册是进程级的，
-  本示例只服务一个 server 条目。
-- **流式不改变生命周期。** dubbo-go 的 `Serve` 仍然阻塞，排水归它的信号处理器；关闭契约见 starter README。
+- **同一协议种类最多一个被服务的 server。** 与其他示例相同的 dubbo-go 限制：内部 health/reflection
+  服务按协议种类名全局存放，本示例只服务一个 `tri` server 条目；不同协议种类可以并存。
+- **流式不改变生命周期。** dubbo-go 的 `Serve` 仍然阻塞；信号与关闭由 Go-Spring 负责（starter 关掉了 dubbo-go 的内部信号处理器），关闭契约见 starter README。

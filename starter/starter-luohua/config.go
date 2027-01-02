@@ -17,8 +17,8 @@
 package StarterLuohua
 
 // Config is the luohua baseline's process-wide knobs, bound from ${spring.luohua.*}.
-// It carries only what is process-wide — the master switch and the two value
-// re-basing capabilities (propagate/observability). The keyed bean capabilities
+// It carries only the two value re-basing capabilities
+// (propagate/observability). The keyed bean capabilities
 // (identity/i18n/redis/lock) each bind their OWN config from their
 // ${spring.luohua.<cap>} prefix in their module and are armed independently; they
 // are deliberately NOT nested here, because binding a required field (identity's
@@ -26,13 +26,9 @@ package StarterLuohua
 // identity even when unused.
 //
 // Arming: this module is gated on the "spring.luohua" property *prefix*, so any
-// spring.luohua.* key arms it; Enabled (default true) is the master switch to
-// silence the whole baseline while leaving the config in place.
+// spring.luohua.* key arms it; there is no enabled switch, removing the keys
+// turns luohua off.
 type Config struct {
-	// Enabled is the master switch. Set false to import the starter but apply
-	// none of the luohua baseline.
-	Enabled bool `value:"${enabled:=true}"`
-
 	// Propagate re-bases go-spring's wire vocabulary (which headers/metadata
 	// ride the fleet and which header marks synthetic load) onto luohua's.
 	Propagate PropagateConfig `value:"${propagate:=}"`
@@ -84,7 +80,8 @@ type PropagateConfig struct {
 // ObservabilityConfig sets which context fields luohua surfaces on every span,
 // under ${spring.luohua.observability}.
 type ObservabilityConfig struct {
-	// Fields are the context keys luohua attaches to each span (e.g. tenant,
-	// user). An empty list leaves them to whatever else is configured.
+	// Fields are the header names luohua surfaces as span attributes (e.g.
+	// X-Tenant, X-User). An empty list leaves them to whatever else is
+	// configured.
 	Fields []string `value:"${fields:=}"`
 }

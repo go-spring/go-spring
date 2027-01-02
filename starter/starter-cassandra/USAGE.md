@@ -5,15 +5,16 @@ against the starter source (`starter.go`, `config.go`, `client.go`, `driver.go`,
 `health.go`) and the runnable [examples/basic/](examples/basic/) (self-asserting smoke via
 `examples/basic/check.sh`) — file:line spot-checks in brackets below. **CQL semantics and the gocql API
 are [gocql's own documentation](https://pkg.go.dev/github.com/gocql/gocql)** (ScyllaDB speaks the
-same native protocol, so one starter covers both [config.go:26-28]) — everything below is
+same native protocol, so one starter covers both [config.go:28-31]) — everything below is
 go-spring's increment.
 
 **Activation**: any `spring.cassandra` key (the module is `OnProperty("spring.cassandra")`, a
-prefix check [starter.go:35]). The prefix names the implementation, so every
+prefix check [starter.go:81]). The prefix names the implementation, so every
 `spring.cassandra.<name>` entry is bound directly by `conf.BindEach` — no `backend`
 discriminator. Each entry creates one
-`*StarterCassandra.Client` bean named `<name>` (holding the `*gocql.Session` privately), plus a
-health indicator named `cassandra:<name>` [starter.go:46-61].
+`*StarterCassandra.Client` bean named `<name>` (holding the `*gocql.Session` privately)
+[starter.go:91-97], plus a health indicator named `cassandra:<name>` when `health` is true
+[starter.go:102-108].
 
 ---
 
@@ -133,32 +134,35 @@ docker exec -it cassandra-example cqlsh -e "SELECT * FROM demo.greetings"
 
 ```
 import starter-cassandra
-  └─ gs.Module(OnProperty("spring.cassandra")) fires when any spring.cassandra key exists
+  └─ gs.Module(OnProperty("spring.cassandra")) fires when any spring.cassandra key exists [starter.go:81]
         └─ conf.BindEach(p, "${spring.cassandra}", ...)
               → one Config per <name> entry
-              ├─ Provide(newClient, IndexArg(1, ValueArg(name)),
-              │            IndexArg(2, ValueArg(c)),
-              │            IndexArg(3, TagArg(c.Driver))).Name(<name>)
+              ├─ Provide(newClient, gs.ContextArg(),
+              │            gs.ValueArg(name),
+              │            gs.ValueArg(c),
+              │            gs.TagArg(c.Driver)).Name(<name>)
               │       (*outbound.Runtime is the 4th param, injected by type)
-              │       .Destroy((*Client).Close)
-              └─ Provide health.Indicator named "cassandra:<name>",
-                      injecting the client by name (TagArg) [starter.go:59-62]
+              │       .Destroy((*Client).Close) [starter.go:91-97]
+              └─ when health=true, Provide health.Indicator named "cassandra:<name>",
+                      injecting the client by name (TagArg) [starter.go:102-108]
 
 gs.Run()
-  ├─ ctor newClient [starter.go:74]:
+  ├─ ctor newClient [starter.go:132]:
   │     the Driver bean the entry resolves to:
   │     ${driver} on the entry, else spring.cassandra.default-driver, else the
   │     single Driver bean in the container (the bundled DefaultDriver is always
-  │     registered; "single" holds only while it is the only one — once the app
+  │     registered [starter.go:71]; "single" holds only while it is the only one — once the app
   │     registers its own and neither key names one → "found 2 beans" boot error;
   │     a name that matches no bean fails startup)
   │     → driver.CreateClient(ctx, name, c, runtime) returns the *Client
-  │       (session + identity + governance): NewClient sets exec = runtime.ExecutorFor("cassandra", service),
-  │       which builds runtime.FaultClient().WrapClientExecutor(runtime.ResilienceClient().ExecutorFor("cassandra", service))
-  │       over the authorities the injected *outbound.Runtime hands out — exec chain complete at construction
-  ├─ ping=true only: fail-fast probe — newClient calls HealthCheck [starter.go:100], one system.local scan to the raw session
-  ├─ readiness: indicator delegates to HealthCheck, which queries system.local [health.go:34]
-  └─ SIGTERM → Close [client.go]: exec.Close → session.Close
+  │       (session + identity + governance): NewClient sets
+  │       exec = runtime.ExecutorFor("cassandra", serviceLabel, nil, cfg.TimeoutRetry)
+  │       (serviceLabel prefers service-name, else hosts[0] [client.go:122-139]),
+  │       composed by the injected *outbound.Runtime (observe, resilience and
+  │       fault layers) — exec chain complete at construction
+  ├─ ping=true only: fail-fast probe — newClient calls HealthCheck [starter.go:168-176], one system.local scan to the raw session
+  ├─ readiness: indicator delegates to HealthCheck, which queries system.local [health.go:30-33]
+  └─ SIGTERM → Close [client.go:197-201]: exec.Close → session.Close
 ```
 
 There is no `Init` hook: `NewClient` fixes the client's identity and applies the
@@ -166,23 +170,26 @@ governance from `runtime` as part of driver assembly, so the bean is complete th
 returns. Because governance is applied inside the constructor — before the probe — a probe
 failure tears down an already-governed client (`Close`) rather than leaking the executor.
 
-An unknown consistency value or an unreachable cluster fails the boot — the process never reaches
-"serving" with a dead Cassandra.
+An invalid consistency value is rejected by the binding expression, and an unreachable
+cluster fails construction — the process never reaches "serving" with a dead Cassandra.
 
 ### 2.2 Fail-fast probe semantics
 
-`newClient` ends with a one-shot probe — `HealthCheck` (`health.go:34`), the module's single health
+When `ping=true`, `newClient` ends with a one-shot probe — `HealthCheck` (`health.go:30-33`), the module's single health
 implementation: on the raw session (`client.session`) it runs
 `SELECT release_version FROM system.local` scanned into a throwaway string, invoked from
-`newClient` at [starter.go:100]. The Actuator indicator's probe delegates to the same `HealthCheck`. The probe goes to the raw session on purpose — it is a connectivity check, not
+`newClient` at [starter.go:168-176] and bounded only by `ping-timeout` (`timeout` is the
+governance budget and does not bound the probe). The Actuator indicator's probe delegates to the same `HealthCheck`. The probe goes to the raw session on purpose — it is a connectivity check, not
 business traffic, so it opens no span and spends no limiter/breaker budget. On failure the client
-is destroyed and the boot aborts with "failed to reach cassandra cluster …". The probe verifies protocol version,
+is destroyed and the boot aborts with `failed to reach cassandra cluster 127.0.0.1`
+(or `failed to reach cassandra service <name>` when routed through discovery; no brackets). The probe verifies protocol version,
 auth, and cluster state in one round trip — the same query the health indicator uses at runtime.
 There is no retry, and the probe is opt-in: only an instance with `ping=true` runs it. It
-does not make boot connectivity optional — gocql's `NewSession` already connects and discovers
-the protocol in `CreateSession`, bounded by `ConnectTimeout`, so an unreachable cluster fails
-or delays construction regardless. `ping=true` adds this explicit, starter-owned
-`HealthCheck` bounded by `PingTimeout` on top of that.
+does not make boot connectivity optional — gocql connects and discovers the protocol in
+`CreateSession` using its default 11s connect timeout (a configured `connect-timeout` is
+mapped statically onto gocql's `ConnectTimeout` by the starter), so an unreachable cluster
+fails or delays construction regardless. `ping=true` adds this explicit, starter-owned
+`HealthCheck` bounded by `ping-timeout` on top of that.
 
 ### 2.3 What IS and IS NOT instrumented — per-operation walkthrough
 
@@ -206,17 +213,22 @@ executor still runs underneath.
 2. `GuardQuery` then asks the governance executor for a permit — limiter/
    breaker scoped to the service label `cassandra:<service-name>` when the entry
    resolves through discovery, otherwise `cassandra:<hosts[0]>` (per instance
-   [client.go]). On rejection the statement is **never attempted**.
+   [client.go:122-139]). On rejection the statement is **never attempted**.
    The resilience manager is required — the container always supplies it, so a client is
    never assembled without governance: there is no unmanaged/observe-only fallback.
 3. The driver statement executes with the call's ctx (via the wrapper's private
    `*gocql.Query`) — prepared-statement caching and the instance's default consistency; the
    driver's own retry policy is left unset, because retries belong to the governance layer.
-4. Once the call returns, the resilience layer — the single emitter on the chain — records the
-   call-level duration histogram, emits the attempt-level `db.client.attempt.duration` per try,
-   balances the in-flight gauge, ends the span, and writes the access-log line (ok/error status;
-   errors keep gocql's error verbatim — there is no nil-as-success carve-out here, unlike
-   No-op span/metric without starter-otel's globals; the access log always emits.
+   Whether the governance layer may retry is decided by the wrapper per terminal: read terminals
+   (`Iter`/`Scan`/`MapScan`) follow the configured policy; `Exec` writes are never retried
+   unless explicitly marked `Idempotent(true)`; CAS (`ScanCAS`/`MapScanCAS`) and batches are
+   never retried.
+4. Once the call returns, the observe layer (`observe.WrapClientExecutor`, the single emitter on
+   the chain) records the call-level duration histogram, emits the attempt-level
+   `db.client.attempt.duration` per try, balances the in-flight gauge, ends the span, and writes
+   the access-log line (ok/error status; errors keep gocql's error verbatim — there is no
+   nil-as-success carve-out here). Span/metric are no-ops without starter-otel's globals; the
+   access log always emits.
 
 Batches (`Client.NewBatch(...).Query(...).Exec(ctx)` / `ExecCAS` / `MapExecCAS`) ride the same
 executor as one governed call: op `batch`, empty statement (a batch is several statements and no
@@ -227,7 +239,9 @@ layer is configured once on the client (`Client.SetBatchWrapper`, a
 `func(InnerBatch) InnerBatch`) and applied to every batch chain that client assembles — the
 chain itself is private and cannot be replaced afterwards. The wrapper's configurators (`Consistency`,
 `SerialConsistency`, `PageSize`, `PageState`, `WithTimestamp`, `Idempotent`) each return the
-wrapper, so a chained statement stays guarded. Nothing beyond that curated set is forwarded and
+wrapper, so a chained statement stays guarded. `Idempotent(true)` is the switch that allows the
+governance layer to retry `Exec`; batches have no idempotency switch and none of their terminals
+are retried. Nothing beyond that curated set is forwarded and
 the driver statement is private: there is no ungoverned escape hatch.
 
 `Iter` returns `(*Iterator, error)`: the first page goes through the chain like any statement,
@@ -242,21 +256,24 @@ response, not a stream.
 Reads, writes and batches all get breaker/limiter/metrics/access-log as long as they start from
 `Client.Query`/`Client.Bind`/`Client.Exec`/`Client.NewBatch`.
 
-Layer order on `Exec` (outside-in): fault injector (`clientfault.Manager.WrapClientExecutor` over the executor the
-injected manager resolves) → resilience emitter (`resilience.WrapClientExecutor`: the statement's
-span, the call/attempt histograms, the in-flight gauge, the outcome counters and the access log —
-it reads the operation the guard declared) → resilience executor (limiter/breaker/retry core) →
-gocql. The fault injector wraps the operation fn that core runs, so injected faults and breaker
-rejections both flow through retry/breaker/timeout and are counted and logged.
+Layer order on `Exec` (outside-in): observe layer (`observe.WrapClientExecutor`: the statement's
+span, the call/attempt histograms, the outcome counters and the access log — it reads the
+operation the guard declared) → resilience executor (`resilience.Manager.Wrap`: limiter/breaker/
+retry core, receiving the instance's static `TimeoutRetry` baseline) → fault injector
+(`fault.Manager.WrapClientExecutor`; cassandra passes a nil picker) → gocql. The fault injector
+wraps the operation fn that core runs, so injected faults and breaker rejections both flow
+through retry/breaker/timeout and are counted and logged.
 
 ### 2.4 Driver seam
 
 `Driver.CreateClient(ctx, name string, Config, runtime *outbound.Runtime) (*Client, error)` owns full session
-assembly — hosts, PasswordAuthenticator, consistency, timeouts, CQL version, TLS [driver.go:63-95] —
+assembly — hosts, proxy address translation, PasswordAuthenticator, consistency, CQL version, TLS [driver.go:86-153] —
 and applies the governance from `runtime` while building, returning the exported `*Client` wrapper complete
-(identity and governance both fixed via `NewClient` [driver.go:95]); only the startup probe stays in
-the starter's lifecycle (`newClient`). Session
-assembly is a **container bean**: the starter registers its bundled `DefaultDriver` (`driver.go:56`)
+(identity and governance both fixed via `NewClient` [driver.go:148-153]); only the startup probe stays in
+the starter's lifecycle (`newClient`). The bundled `DefaultDriver` sets `HostSelectionPolicy` to
+`TokenAwareHostPolicy(RoundRobinHostPolicy())` (token-aware with a RoundRobin fallback);
+a custom Driver may replace it. Session
+assembly is a **container bean**: the starter registers its bundled `DefaultDriver` (`starter.go:71`)
 unconditionally — nothing is optional and nothing falls back to it. A company or umbrella starter
 may provide its own `Driver` bean too (a `gs.Provide(func() StarterCassandra.Driver{...})`, so it
 can inject config bound from the properties file at wiring time); it must give that bean a name
@@ -285,28 +302,37 @@ absolute-property starter-Pool rule. There is no `backend` discriminator.
 |-----|------|---------|-------------------------|------------------------------|
 | `driver` | string | `""` | Names the Driver bean to assemble this instance through. Empty falls back to `spring.cassandra.default-driver`; when that is empty too, the single `Driver` bean in the container — fine while the bundled `DefaultDriver` is the only one; once the application registers its own `Driver`, an empty key is an ambiguity error, so name the bean to use. | Typo → boot error. Several `Driver` beans and both keys empty → startup ambiguity error (`found 2 beans for tag "" and type ...`). |
 | `spring.cassandra.default-driver` | string | `""` | Family-level key beside the entries (an instance cannot be named `default-driver`): the Driver bean every entry with an empty `driver` is built through. Set it once in the organization's baseline instead of on every entry. | Typo → the first entry that inherits it fails at boot. A map under this key → boot error (`not a simple value`). |
-| `service-name` | string | `""` | Routes the entry through in-process service discovery: resolved at construction into the session's contact points (disabled endpoints skipped); gocql then owns topology from gossip. This is seed resolution, not load balancing: direct-mode contact points are fixed at construction and node churn is the ring's business; a changing entry address is proxy mode's job. There the entry is re-resolved on every topology refresh. Mesh mode ignores it (the sidecar owns discovery). | Set alongside a discovery backend that does not exist, or resolving no eligible endpoint → boot error. |
+| `service-name` | string | `""` | Routes the entry through in-process service discovery: resolved at construction into the session's contact points (only disabled endpoints are skipped; health and weight belong to the gocql ring); gocql then owns topology from gossip. This is seed resolution, not load balancing: direct-mode contact points are fixed at construction and node churn is the ring's business; a changing entry address is proxy mode's job. There the entry is re-resolved on every topology refresh. Mesh mode ignores it (the sidecar owns discovery). | Set alongside a discovery backend that does not exist, or resolving no eligible endpoint → boot error. |
 | `discovery` | string | `""` | Bean name of the discovery backend that resolves `service-name` (registered by a discovery starter, e.g. `static`). Required when `service-name` is set; there is no family-wide fallback. | `service-name` set without it → boot error. |
 | `scheme` | string | `""` | Narrows discovery to endpoints of one transport scheme (e.g. `tls`). Only consulted when `service-name` is set. | Scheme matches no endpoint → resolves empty → boot error. |
 | `hosts` | list | — | Initial contact points; entries may carry `:port` (a missing port uses `port`); the driver discovers the rest of the cluster from these. Required unless `service-name` is set (with both, discovery wins and `hosts` is ignored with a warning; in mesh mode the reverse). | Neither source set → bind validation error at boot. |
 | `port` | int | `9042` | Port for entries that omit one, in both `hosts` and the proxy entry; handed to gocql's `ClusterConfig.Port`. An explicit `host:port` always wins. | Outside 1..65535 → bind error. |
-| `proxy` | bool | `false` | Declares that the single contact point is a proxy (VIP/gateway/Stargate), not a node: every address gocql discovers through gossip is rewritten to it. Static, never changes at runtime. Exactly one contact point is required — one `hosts` entry or one resolved endpoint. The entry is re-resolved on every topology refresh — a discovery snapshot read, or a DNS name through the `proxy-dns-ttl` cache (no per-host lookup fan-out) — so a runtime change converges without rebuilding the session. |
+| `proxy` | bool | `false` | Declares that the single contact point is a proxy (VIP/gateway/Stargate), not a node: every address gocql discovers through gossip is rewritten to it. Static, never changes at runtime. Exactly one contact point is required — one `hosts` entry or one resolved endpoint. The entry is re-resolved on every topology refresh — a discovery snapshot read, or a DNS name through the `proxy-dns-ttl` cache (no per-host lookup fan-out) — so a runtime change converges without rebuilding the session. Node selection follows the Driver's `HostSelectionPolicy` (token-aware with a RoundRobin fallback by default); proxy mode does not change the policy. |
 | `proxy-dns-ttl` | duration | `30s` | TTL of a resolved proxy NAME; bounds both DNS load per refresh and how fast a DNS switch converges. The discovery source is not cached here — its freshness belongs to the backend. `0` disables caching (re-resolve on every translation). | Negative → bind error. |
 | `proxy-resolve-timeout` | duration | `1s` | Budget of one proxy-entry resolution (DNS lookup or discovery snapshot read). Runs on gocql's topology refresh, never on the statement path. | `0` or negative → bind error. | More than one contact point in proxy mode → boot error. |
 | `keyspace` | string | — | Default keyspace for the session. Leave empty to connect without one (e.g. to run `CREATE KEYSPACE` first). | Wrong name → every keyed statement errors "Keyspace … does not exist". |
-| `username` / `password` | string | — | Both set → `gocql.PasswordAuthenticator` (driver.go:74-76); both empty → no auth. ⚠ Pairing enforced: exactly one set → boot error "username and password must be set together" (config.go `Validate`). | Only one set → boot error. |
-| `consistency` | string | `local-quorum` | Default consistency for the session; exact-match enum `any\|one\|two\|three\|quorum\|all\|local-quorum\|each-quorum\|local-one` (driver.go:99-120). No kebab/camel variants. | Typo → boot error naming the wanted set. |
-| `timeout` | duration | `11s` | gocql per-query timeout — also bounds the probe's query round trip when `ping=true`. | Too low → slow queries aborted client-side. |
-| `connect-timeout` | duration | `11s` | gocql connection-setup timeout. | Too low → boot probe fails on slow networks. |
+| `username` / `password` | string | — | Both set → `gocql.PasswordAuthenticator` ([driver.go:104-106]); both empty → no auth. ⚠ Pairing enforced: exactly one set → boot error "username and password must be set together" ([config.go:184-195]). | Only one set → boot error. |
+| `consistency` | string | `local-quorum` | Default consistency for the session; bound by an expr that exact-matches the enum `any\|one\|two\|three\|quorum\|all\|local-quorum\|each-quorum\|local-one` ([config.go:130]), with no kebab/camel variants; valid values map to gocql constants in `parseConsistency` ([driver.go:207-231]). | Typo → bind validation error naming the allowed values (never reaches the driver's `unknown consistency` branch). |
+| `timeout` | duration | `0` | Governance budget: wall time of one governed call (retries and backoff included), passed to gocql as the ctx deadline; `0` adopts the conservative 3s floor. Actual queries are also capped by gocql's own default 11s query timer (a budget shorter than 11s wins); this budget does not apply to the `ping` probe. | Too low → slow queries fail at the governance budget. |
+| `connect-timeout` | duration | `0` | Governance connect budget for clients whose dial site reads the round ctx. gocql's dial does not read `RoundFrom`, so when it is `> 0` `DefaultDriver` maps it statically onto `cfg.ConnectTimeout`, bounding gocql's session setup and later dial/reconnect connection establishment; `0` leaves gocql's default 11s (the conservative 1s governance floor for `0` does not affect gocql's dial). | `> 0` bounds gocql connection setup with that value (too small → boot fails on a slow handshake); `0` keeps gocql's default 11s. |
+| `retry.max-retries` | int | `0` | Extra attempts after the first failure; `0` means no retry; applies only to retry-eligible calls (read queries, `Idempotent(true)` `Exec`). | — |
+| `retry.initial-interval` | duration | `0` | Backoff before the first retry; `0` disables backoff. | — |
+| `retry.multiplier` | float | `0` | Exponential growth factor of the backoff; `0` and `1` both mean a constant interval. | — |
+| `retry.max-interval` | duration | `0` | Upper cap on the grown backoff; `0` means no cap. | — |
+| `retry.randomization-factor` | float | `0` | Jitter fraction in `[0,1)`; `0` means no jitter. | — |
+| `retry.retry-budget` | int | `0` | Cap on retry attempts in flight for one executor; `0` means unlimited. | — |
 | `cql-version` | string | `3.0.0` | CQL dialect version passed to gocql. | Mismatch vs server → handshake errors. |
-| `tls.enabled` | bool | false | Gates the whole `tls.*` group; maps onto `gocql.SslOptions` [driver.go:77-88]. | — |
+| `tls.enabled` | bool | false | Gates the whole `tls.*` group; maps onto `gocql.SslOptions` [driver.go:132-143]. | — |
 | `tls.ca-file` | string | — | CA path (`CaPath`). ⚠ Required for verification unless `insecure-skip-verify=true`. | Missing CA + verification on → handshake failure at boot. |
 | `tls.cert-file` / `tls.key-file` | string | — | Client cert/key paths (mutual TLS). ⚠ Both together. | One-sided → handshake failure. |
 | `tls.server-name` | string | — | SNI/verification name when it differs from the host. | Verification fails on IP+differing cert CN. |
-| `tls.insecure-skip-verify` | bool | false | Skips host verification (`EnableHostVerification = !value`, driver.go:86). | true in prod = MITM-open TLS. |
+| `tls.insecure-skip-verify` | bool | false | Skips host verification (`EnableHostVerification = !value`, [driver.go:141]). | true in prod = MITM-open TLS. |
 | `ping` | bool | `false` | Explicit startup connectivity probe: when true the ctor scans `system.local` once (`HealthCheck`) and fails the boot if unreachable. Off by default, but gocql's session construction already connects and discovers the protocol; `ping` adds a bounded, starter-owned probe on top of that. | `ping=true` against a down cluster → boot error "failed to reach cassandra cluster …". |
-| `ping-timeout` | duration | `1500ms` | Budget of the `ping` startup probe: a TLS handshake, auth and a trivial request. Raise it only for a genuinely slow handshake; it does not widen the session's own `connect-timeout`. | Too small → boot fails on a slow handshake; huge → slow boot when the server is down. |
+| `ping-timeout` | duration | `1500ms` | Budget of the `ping` startup probe: a TLS handshake, auth and a trivial request. Raise it only for a genuinely slow handshake; the probe is bounded by this key only (`timeout` does not bound it), and it does not widen gocql's own connect timeout. | Too small → boot fails on a slow handshake; huge → slow boot when the server is down. |
+| `retry-writes` | bool | `false` | Lets `Exec` follow the retry policy without a per-statement `Idempotent(true)`; CAS and batches are never retried regardless. | Off: `Exec` is not retried. On: duplicates are the configurer's responsibility. |
 | `health` | bool | `true` | Whether this instance contributes a `health.Indicator` (name `cassandra:<name>`) for the actuator's readiness/startup probes. Set false to keep the instance out of the aggregated health report. | `health=false` → no `cassandra:<name>` component in `/readyz`. |
+
+`timeout`, `connect-timeout` and `retry.*` come from the embedded `resilience.TimeoutRetry` and form this instance's static governance baseline; pushed rules win, and unset timeout/connect-timeout adopt the field-wise conservative floor of 3s / 1s. A positive `connect-timeout` is also mapped statically by `DefaultDriver` onto gocql's `ConnectTimeout` (gocql's dial does not read the governance round ctx). `retry.*` is the only source of retries (gocql's own RetryPolicy is left unset): once configured it applies only to calls that opt in — read terminals (`Iter`/`Scan`/`MapScan`) and `Exec` explicitly marked `Idempotent(true)` or covered by the instance's `retry-writes=true` — retrying transient CQL protocol errors (unavailable, overloaded, bootstrapping, read/write timeout, read/write failure) and transport errors; default `Exec` writes, CAS and batches are never retried (`resilience.NoRetry`; CAS and batches stay no-retry even with `retry-writes=true`), and client verdicts, CAS write unknown and `ErrNotFound` are not retried either.
 
 ### 3.2 Instrumentation
 
@@ -358,17 +384,18 @@ every page is a governed call (§2.3).
 Configure a breaker or limiter for service `cassandra:127.0.0.1` under `spring.governance.*`, hammer
 `Exec` inserts, and watch rejections surface as fast errors WITHOUT the statement executing
 (no Cassandra-side rows), plus outcome counters from the resilience emitter. Flip the policy
-at runtime — the executor hot-reloads without restart. Note the service label uses hosts[0]
-only: instance `b` with the same first host shares instance `a`'s breaker bucket.
+at runtime — the executor hot-reloads without restart. Note the service label uses
+`service-name` when set, otherwise `hosts[0]`: instance `b` with the same first host shares
+instance `a`'s breaker bucket, and discovery-routed entries share the service name.
 
 ### 4.4 Fail-fast probe drill (`ping=true`)
 
 ```bash
 docker stop cassandra-example && go run .   # with the instance's ping=true
-# boot aborts: "failed to reach cassandra cluster [127.0.0.1]" — the process
+# boot aborts: "failed to reach cassandra cluster 127.0.0.1" — the process
 # never reaches serving. Restart the container and the same config boots clean.
 # gocql also connects in CreateSession, so ping=false still fails or blocks at
-# boot; the difference is the explicit, PingTimeout-bounded HealthCheck.
+# boot; the difference is the explicit HealthCheck bounded by ping-timeout.
 ```
 
 ---
@@ -379,7 +406,7 @@ docker stop cassandra-example && go run .   # with the instance's ping=true
 |---------|--------------|-----|
 | Boot fails "failed to reach cassandra cluster" | Unreachable hosts / wrong credentials / TLS mismatch | gocql connects in `CreateSession`; the `ping` probe runs only when `ping=true` (default off, §2.2). Fix connectivity or auth; wait for full CQL readiness (Cassandra 5 boots slowly — check.sh allows 240s). |
 | Boot fails "username and password must be set together" | Only one of the pair configured | Set both or neither [config.go]. |
-| Boot fails "unknown consistency" | Typo in `consistency`; enum is exact-match | Use one of the nine listed values [driver.go:120]. |
+| Bind validation rejects `consistency` | Typo in `consistency`; the binding expr checks the exact-match enum first | Use one of the nine listed values [config.go:130]; startup never reaches the driver's `unknown consistency` branch. |
 | No spans/metrics from Exec | starter-otel not imported | The emitted signals ride the OTel globals; import starter-otel (access log still emits). |
 | No access-log lines at all | The logger's level filter drops Debug/Info, or the `_app_cassandra_access` tag is filtered | Check the logger's level and its tag filter for `_app_cassandra_access`. |
 | Breaker/limiter never triggers | The call went through a `*gocql.Session` obtained elsewhere, which bypasses the wrapper (the wrapper's driver statement is private) | Start statements and batches from `Client.Query`/`Client.Bind`/`Client.Exec`/`Client.NewBatch` (§2.3). |
@@ -390,7 +417,7 @@ docker stop cassandra-example && go run .   # with the instance's ping=true
 
 | Metric | Value |
 |--------|-------|
-| Config keys | 20 instance keys + tls group (6) |
+| Config keys | 21 top-level keys (including the `tls` group of 6 and the `retry.*` group of 6) |
 | Required | 0 fixed — at least one of `hosts` / `service-name` |
 | Quickstart external deps | 1 (Cassandra) |
 | "Watch out" entries | 4 |

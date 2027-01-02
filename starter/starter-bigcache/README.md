@@ -46,9 +46,9 @@ The bean is the starter's `*Cache` wrapper. Get/Set/Delete run through a private
 `InnerCache` chain — the observability layer over a raw adapter — so every business
 operation emits its metrics itself; the remaining raw methods (Stats, Len, Close, …) are
 re-exposed as plain delegations, and the raw `*bigcache.BigCache` stays private; a custom
-layer is installed with `SetCacheWrapper`. Nothing rate-limits or breaks these calls, and no
-access log is written: an in-process cache has no external dependency to protect and no
-external call to record. See [Design Notes](README.md#design-notes).
+layer is installed with `SetCacheWrapper`. Nothing rate-limits or breaks these calls — an
+in-process cache has no external dependency to protect — but each call still emits its span,
+metrics and one access-log line. See [Design Notes](README.md#design-notes).
 
 ### 4. Use the BigCache Instance
 
@@ -74,8 +74,8 @@ The [examples/basic/](examples/basic/) self-asserts the wiring and the whole com
 * **Cache abstraction** — the same instance through `cloud/cache`, including the ignored per-call TTL.
 * **HTTP handlers** — driven and asserted, not merely documented.
 
-See [examples/basic/README.md](examples/basic/README.md) for the list, and
-[example-otel/](example-otel/) for the observability side (gauges, per-operation metrics and spans).
+See [examples/basic/README.md](examples/basic/README.md) for the list; the observability side (gauges, per-operation metrics and spans) is exercised in
+[examples/basic/observability.go](examples/basic/observability.go).
 
 ## Advanced Features
 
@@ -84,9 +84,11 @@ See [examples/basic/README.md](examples/basic/README.md) for the list, and
   Name your Driver bean (`gs.Provide(...).Name("corp")`) and select it per instance:
   `spring.bigcache.<name>.driver = <bean-name>` (empty = the single `Driver` bean in the container,
   valid only while the bundled `DefaultDriver` is the only one; naming a missing bean fails startup).
-* **Observability**: Get/Set/Delete emit a `get`/`set`/`delete` span and the `bigcache.operation.total`
-  counter and `bigcache.operation.duration` histogram, labelled `operation` × `status` × `instance`.
-  The key rides the span as `bigcache.key`, never a metric label.
+* **Observability**: Get/Set/Delete emit a `get`/`set`/`delete` span (`bigcache.instance`,
+  `bigcache.operation`, `status`), the `bigcache.operation.total` counter labelled
+  `operation` × `status` × `instance`, and one access-log line (tag `_app_bigcache_access`,
+  fields `instance`, `operation`, `status`, `duration_ms`, `error`). The cache key never becomes a
+  metric label.
 * **Hit/miss statistics**: on by default (`stats-enabled`) — read `cache.Stats()` for the
   hit/miss/collision counters, or scrape the OTel observable gauges the starter exports. Set
   `stats-enabled=false` to drop the per-key bookkeeping bigcache keeps while it is on.
@@ -128,7 +130,7 @@ See [examples/basic/README.md](examples/basic/README.md) for the list, and
   `*outbound.Runtime`, nothing that a rule could arm. A rate limit or a breaker would be
   wrong here — the dependency is in this process, so "the downstream is down" cannot
   happen, while a breaker tripped by a transient `ErrEntryTooLarge` would reject
-  `Get`s that would have hit. It writes no access log either: a cache call is
-  high-frequency and reaches nothing outside the process. The one thing it shares with
-  the rest of the framework is the span-attribute carrier — its span picks up whatever
-  a layer above contributed, with no cooperation from either side.
+  `Get`s that would have hit. It still emits the standard per-call signals itself — a span,
+  the operation counter and an access-log line — and shares with the rest of the framework the
+  span-attribute carrier: its span picks up whatever a layer above contributed, with no
+  cooperation from either side.

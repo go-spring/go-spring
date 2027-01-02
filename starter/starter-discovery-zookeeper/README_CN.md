@@ -150,3 +150,12 @@ spring.http-client.instances.users.discovery=main
 **每一个**中心重新宣告：消费端（loadbalance 池）在下一个发现快照（一个 watch 推送周期）
 生效。权重 0 即摘流（不接流量但保持注册），是下线前零损失轮转的标准一步。运维也可以直接
 改某个注册中心里的权重值，效果等同。
+### 日志 tag
+
+本模块的运行期日志使用 tag `_app_discovery_zookeeper`（zookeeper 注册中心）。如需与主日志分开单独调整，可为该 tag 绑定独立的 logger：
+
+```properties
+logger.discovery_zookeeper.type=Logger
+logger.discovery_zookeeper.level=WARN
+logger.discovery_zookeeper.tag=_app_discovery_zookeeper
+```

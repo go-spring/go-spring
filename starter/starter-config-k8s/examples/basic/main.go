@@ -21,17 +21,18 @@
 //     spring.config.import=optional:k8s:configmap/app-config?...
 //  2. A connection pool binds the whole pool.* subtree to a single
 //     gs.Dync[PoolConfig] field (see pool.go).
-//  3. In a cluster the ConfigMap is read at startup and watched by an informer,
-//     so an edit triggers a property refresh and the pool's bound field updates
-//     without a restart; connections dialed under an older config are retired
-//     on their next use. Outside a cluster the import is "optional:", so the
-//     read is skipped, the pool runs on the field defaults, and the example
-//     self-terminates cleanly.
+//  3. By default the import reads a ConfigMap from the mock Kubernetes API this
+//     example starts locally (conf/kubeconfig); in a cluster set
+//     K8S_KUBECONFIG to empty to use the ServiceAccount instead. The ConfigMap
+//     is read at startup and watched by an informer, so an edit triggers a
+//     property refresh and the pool's bound field updates without a restart;
+//     connections dialed under an older config are retired on their next use.
 package main
 
 import (
 	"context"
 	"fmt"
+	"os"
 
 	"go-spring.org/cloud/smoke"
 	"go-spring.org/log"
@@ -43,6 +44,12 @@ import (
 )
 
 func main() {
+	// Start the mock API unless the import points at a real cluster (a
+	// non-default K8S_KUBECONFIG) or at the in-cluster ServiceAccount (empty).
+	if v, ok := os.LookupEnv("K8S_KUBECONFIG"); !ok || v == "conf/kubeconfig" {
+		startMockK8sAPI()
+	}
+
 	pool := &Pool{}
 	// Print on every change so a manual run (-manual) can watch the hot-reload
 	// happen; the self-test reads the field directly.
@@ -57,10 +64,9 @@ func main() {
 }
 
 // runTest dials a connection under whatever config is bound and self-terminates.
-// Outside a cluster that is the field defaults; in a cluster it is whatever the
-// ConfigMap holds, and a subsequent `kubectl edit configmap app-config` would
-// hot-reload it (the next Get then retires connections dialed under the old
-// config, see pool.go).
+// The pool config comes from the mock (or real) ConfigMap; a subsequent
+// `kubectl edit configmap app-config` would hot-reload it (the next Get then
+// retires connections dialed under the old config, see pool.go).
 func runTest(ctx context.Context, ts *struct {
 	Pool *Pool `autowire:""`
 }) {

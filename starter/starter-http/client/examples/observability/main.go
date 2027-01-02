@@ -27,8 +27,10 @@ import (
 	"strings"
 
 	"go-spring.org/cloud/smoke"
+	"go-spring.org/log"
 	_ "go-spring.org/starter-http/client"
 	"go-spring.org/starter-http/client/examples/basic/proto"
+	"go-spring.org/stdlib/goutil"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/propagation"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
@@ -50,9 +52,9 @@ func main() {
 			`{"message":"Hello, %s!","servedBy":"backend","traceParent":%q}`,
 			r.URL.Query().Get("name"), r.Header.Get("traceparent"))
 	})
-	go func() {
+	goutil.Go(log.RootFields(), func(ctx context.Context) {
 		_ = http.ListenAndServe(addrBackend, mux)
-	}()
+	}, goutil.InheritCancel)
 
 	smoke.Run(runTest)
 }

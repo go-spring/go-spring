@@ -22,6 +22,8 @@ import (
 
 	"go-spring.org/cloud/governance/dataplane/outbound/connpool"
 	"go-spring.org/cloud/security"
+	"go-spring.org/spring/conf"
+	"go-spring.org/stdlib/flatten"
 )
 
 func validConfig() Config {
@@ -56,13 +58,6 @@ func TestConfigValidate(t *testing.T) {
 				c.Host = ""
 				c.NodeURLs = []string{"127.0.0.1:6667", "[::1]:6667"}
 			},
-		},
-		{
-			name: "unknown model",
-			mutate: func(c *Config) {
-				c.Model = "graph"
-			},
-			wantError: true,
 		},
 		{
 			name: "no address",
@@ -155,34 +150,6 @@ func TestConfigValidate(t *testing.T) {
 			wantError: true,
 		},
 		{
-			name: "fetch size zero",
-			mutate: func(c *Config) {
-				c.FetchSize = 0
-			},
-			wantError: true,
-		},
-		{
-			name: "connect retry zero",
-			mutate: func(c *Config) {
-				c.ConnectRetryMax = 0
-			},
-			wantError: true,
-		},
-		{
-			name: "fetch size too large",
-			mutate: func(c *Config) {
-				c.FetchSize = 1 << 31
-			},
-			wantError: true,
-		},
-		{
-			name: "ping timeout zero",
-			mutate: func(c *Config) {
-				c.PingTimeout = 0
-			},
-			wantError: true,
-		},
-		{
 			name: "pool max active zero",
 			mutate: func(c *Config) {
 				c.Pool.MaxActive = 0
@@ -204,20 +171,6 @@ func TestConfigValidate(t *testing.T) {
 			},
 			wantError: true,
 		},
-		{
-			name: "pool connection timeout zero",
-			mutate: func(c *Config) {
-				c.Pool.ConnectionTimeout = 0
-			},
-			wantError: true,
-		},
-		{
-			name: "pool wait timeout zero",
-			mutate: func(c *Config) {
-				c.Pool.WaitTimeout = 0
-			},
-			wantError: true,
-		},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -228,6 +181,36 @@ func TestConfigValidate(t *testing.T) {
 			err := c.Validate()
 			if (err != nil) != tc.wantError {
 				t.Fatalf("error=%v, wantError=%v", err, tc.wantError)
+			}
+		})
+	}
+}
+
+func TestConfigBindingRejectsSingleFieldViolations(t *testing.T) {
+	tests := []struct {
+		name  string
+		key   string
+		value string
+	}{
+		{name: "unknown model", key: "model", value: "graph"},
+		{name: "fetch size zero", key: "fetch-size", value: "0"},
+		{name: "fetch size too large", key: "fetch-size", value: "2147483648"},
+		{name: "connect retry zero", key: "connect-retry-max", value: "0"},
+		{name: "ping timeout zero", key: "ping-timeout", value: "0s"},
+		{name: "pool connection timeout zero", key: "pool.connection-timeout", value: "0s"},
+		{name: "pool wait timeout zero", key: "pool.wait-timeout", value: "0s"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			p := flatten.NewProperties(map[string]string{
+				"spring.iotdb.main.host":      "127.0.0.1",
+				"spring.iotdb.main." + tc.key: tc.value,
+			})
+			err := conf.BindEach(p, "${spring.iotdb}", func(_ string, _ Config) error {
+				return nil
+			})
+			if err == nil {
+				t.Fatalf("BindEach accepted %s=%s", tc.key, tc.value)
 			}
 		})
 	}

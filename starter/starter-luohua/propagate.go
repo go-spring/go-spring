@@ -19,9 +19,10 @@ package StarterLuohua
 import (
 	"context"
 	"strings"
-	"sync"
 
 	"go-spring.org/cloud/traffic"
+	"go-spring.org/spring/conf"
+	"go-spring.org/stdlib/flatten"
 	"go.opentelemetry.io/otel/propagation"
 )
 
@@ -48,32 +49,32 @@ func putCarriedHeader(ctx context.Context, name, value string) context.Context {
 	return context.WithValue(ctx, headerKey(name), value)
 }
 
-// luohuaHeaders is the configured set of business headers the propagator
-// carries, read live per request because configuration arrives at module-run
-// time (after package init, where RegisterPropagator must run).
-var luohuaHeaders = struct {
-	sync.RWMutex
-	names []string
-}{}
-
-func setCarriedHeaders(names []string) {
-	luohuaHeaders.Lock()
-	luohuaHeaders.names = names
-	luohuaHeaders.Unlock()
-}
-
 // luohuaPropagator implements propagation.TextMapPropagator for luohua's named
 // business headers. It stores each carried value in the context under
 // [headerKey] and injects/extracts through the configured header names, so the
 // company's vocabulary rides the OTel global propagator across http-client / gin /
-// echo / grpc without any per-transport code.
-type luohuaPropagator struct{}
+// echo / grpc without any per-transport code. The configured headers and the
+// fields surfaced as span attributes are fixed at construction from the bound
+// config, so the propagator holds no package-level state.
+type luohuaPropagator struct {
+	headers []string
+	fields  []string
+}
+
+// newLuohuaPropagator builds the named-header propagator from the configuration
+// storage, so the headers it carries and the fields it surfaces are read when
+// the process propagator is assembled rather than from package globals.
+func newLuohuaPropagator(p flatten.Storage) (propagation.TextMapPropagator, error) {
+	var c Config
+	if err := conf.Bind(p, &c, "${spring.luohua:=}"); err != nil {
+		return nil, err
+	}
+	return luohuaPropagator{headers: c.Propagate.Headers, fields: c.Observability.Fields}, nil
+}
 
 // Inject writes every carried header value from ctx onto carrier.
-func (luohuaPropagator) Inject(ctx context.Context, carrier propagation.TextMapCarrier) {
-	luohuaHeaders.RLock()
-	defer luohuaHeaders.RUnlock()
-	for _, name := range luohuaHeaders.names {
+func (p luohuaPropagator) Inject(ctx context.Context, carrier propagation.TextMapCarrier) {
+	for _, name := range p.headers {
 		if v := carryHeader(ctx, name); v != "" {
 			carrier.Set(name, v)
 		}
@@ -85,25 +86,19 @@ func (luohuaPropagator) Inject(ctx context.Context, carrier propagation.TextMapC
 // (see [annotate]). Extraction is the point where these values enter the
 // process, so it is also the point where the rest of the call tree can be given
 // them -- no global hook and no per-instrumentation cooperation.
-func (luohuaPropagator) Extract(ctx context.Context, carrier propagation.TextMapCarrier) context.Context {
-	luohuaHeaders.RLock()
-	defer luohuaHeaders.RUnlock()
-	for _, name := range luohuaHeaders.names {
+func (p luohuaPropagator) Extract(ctx context.Context, carrier propagation.TextMapCarrier) context.Context {
+	for _, name := range p.headers {
 		if v := carrier.Get(name); v != "" {
 			ctx = putCarriedHeader(ctx, name, v)
 		}
 	}
-	return annotate(ctx)
+	return annotate(ctx, p.fields)
 }
 
 // Fields reports the configured header names, so trace tooling knows what the
 // propagator touches.
-func (luohuaPropagator) Fields() []string {
-	luohuaHeaders.RLock()
-	defer luohuaHeaders.RUnlock()
-	out := make([]string, len(luohuaHeaders.names))
-	copy(out, luohuaHeaders.names)
-	return out
+func (p luohuaPropagator) Fields() []string {
+	return p.headers
 }
 
 // loadTestPropagator builds luohua's load-test convention when the config
@@ -117,14 +112,4 @@ func loadTestPropagator(c PropagateConfig) (traffic.Propagator, error) {
 	binding := traffic.DefaultBinding()
 	binding.Key = strings.ToLower(c.LoadTestHeader)
 	return traffic.NewDefaultPropagator(binding), nil
-}
-
-// applyPropagate re-bases the wire vocabulary onto luohua's: it arms the named
-// business headers the propagator carries. The load-test marker (the G1 seam)
-// is contributed as a bean by [apply], which has the provider.
-func applyPropagate(c PropagateConfig) error {
-	if len(c.Headers) > 0 {
-		setCarriedHeaders(c.Headers)
-	}
-	return nil
 }

@@ -20,10 +20,10 @@ import _ "go-spring.org/starter-governance-sentinel"
 
 ```properties
 spring.governance.rate-limit.services[0].service=orders
-spring.governance.rate-limit.services[0].action=-
-spring.governance.rate-limit.services[0].limiter=sentinel:flow
-spring.governance.rate-limit.services[0].rate-limit=100
-spring.governance.rate-limit.services[0].window=1s
+spring.governance.rate-limit.services[0].rules[0].action=-
+spring.governance.rate-limit.services[0].rules[0].limiter=sentinel:flow
+spring.governance.rate-limit.services[0].rules[0].rate-limit=100
+spring.governance.rate-limit.services[0].rules[0].window=1s
 ```
 
 `limiter` 就是算法名。进程里任何 provider 都可以导出它；本模块增加的是 `sentinel:flow`。

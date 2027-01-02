@@ -31,30 +31,11 @@ import (
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/metric"
-	"go.opentelemetry.io/otel/trace"
 )
 
 var tag = log.RegisterBizTag("example", "")
 
-// installLogCorrelation stamps every log record written with a span context
-// with the active trace_id/span_id, so logs and traces correlate in every
-// backend stack.
-func installLogCorrelation() {
-	log.FieldsFromContext = func(ctx context.Context) []log.Field {
-		sc := trace.SpanContextFromContext(ctx)
-		if !sc.IsValid() {
-			return nil
-		}
-		return []log.Field{
-			log.String("trace_id", sc.TraceID().String()),
-			log.String("span_id", sc.SpanID().String()),
-		}
-	}
-}
-
 func main() {
-	installLogCorrelation()
-
 	smoke.Run(func(ctx context.Context) {
 		ctx, span := otel.Tracer("otel-stack-demo").Start(ctx, "otel-stack-demo-request")
 

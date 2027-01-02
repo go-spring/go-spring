@@ -18,8 +18,8 @@ go run . -concurrency=32 -duration=10s       # or run directly against a SQL Ser
   The load-test targets client-side overhead (resilience / observability
   callbacks in the gorm processor chain), not raw DB throughput, so a trivial
   query isolates the client path cleanly.
-- The `SA_PASSWORD=RootRoot1` meets the SQL Server 2022 complexity policy
-  (upper + lower + digit). The `db=master` uses the built-in system database so
+- The `MSSQL_SA_PASSWORD=Str0ng!Passw0rd` is the password the other sqlserver
+  examples use too. The `db=master` uses the built-in system database so
   no extra CREATE DATABASE step is needed.
 - Connection keys (`spring.gorm.load.*`) live under the instance
   prefix.

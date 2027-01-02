@@ -20,19 +20,15 @@
 // key-file are the server pair, and ca-file makes the server require and
 // verify client certificates.
 //
-// The certificates are generated at startup (certs.go), so nothing secret is
+// The certificates are generated at startup (cloud/smoke/certs), so nothing secret is
 // committed and nothing expires. The app self-asserts against the running
 // server and exits non-zero on failure.
 package main
 
 import (
 	"context"
-	"crypto/tls"
-	"crypto/x509"
-	"fmt"
 	"io"
 	"net/http"
-	"os"
 	"strings"
 	"time"
 
@@ -42,6 +38,7 @@ import (
 	"go-spring.org/cloud/smoke/certs"
 	"go-spring.org/spring/gs"
 	StarterHertz "go-spring.org/starter-hertz"
+	"go-spring.org/stdlib/errutil"
 )
 
 func init() {
@@ -81,21 +78,10 @@ func runTest(ctx context.Context, ts *struct {
 	Addr  string       `value:"${spring.hertz.tls.addr}"`
 	Files *certs.Files `autowire:"certFiles"`
 }) {
-	pool := readPool(*ts.Files)
-
 	// (a) Mutual TLS: the client presents the client pair and verifies the
 	// server against the CA. The server serves once the container is ready,
 	// so retry until it answers, bounded to 5s.
-	pair, err := tls.LoadX509KeyPair(ts.Files.ClientCert, ts.Files.ClientKey)
-	if err != nil {
-		smoke.Fail("load client pair: %v", err)
-	}
-	withCert := &http.Client{
-		Transport: &http.Transport{
-			TLSClientConfig: &tls.Config{RootCAs: pool, Certificates: []tls.Certificate{pair}},
-		},
-		Timeout: 5 * time.Second,
-	}
+	withCert := certs.Client(*ts.Files)
 	var body string
 	smoke.Retry(func() error {
 		var err error
@@ -105,44 +91,21 @@ func runTest(ctx context.Context, ts *struct {
 	if want := "pong"; body != want {
 		smoke.Fail("mutual TLS reply: got %q want %q", body, want)
 	}
-	fmt.Println("mutual TLS call succeeded:", body)
-
 	// (b) Without a client certificate the server rejects the handshake: its
 	// ca-file requires one. One attempt, on a client of its own, so the
 	// failure is the handshake and not a reused connection.
-	noCert := &http.Client{
-		Transport: &http.Transport{TLSClientConfig: &tls.Config{RootCAs: pool}},
-		Timeout:   5 * time.Second,
-	}
+	noCert := certs.Client(certs.Files{CA: ts.Files.CA})
 	if _, err := get(noCert, "https://"+ts.Addr+"/ping"); err == nil {
 		smoke.Fail("call without a client certificate succeeded; the server requires one")
-	} else {
-		fmt.Println("call without a client certificate rejected:", err)
 	}
 
 	// (c) The listener speaks TLS only: hertz's TLS listener closes the
 	// connection on a plaintext request without any reply, so the client gets
 	// an EOF and a handler is never reached.
-	plain := &http.Client{Timeout: 5 * time.Second}
+	plain := certs.Client(certs.Files{CA: ts.Files.CA})
 	if _, err := get(plain, "http://"+ts.Addr+"/ping"); err == nil {
 		smoke.Fail("plaintext HTTP call succeeded; the server serves TLS only")
-	} else {
-		fmt.Println("plaintext HTTP call rejected:", err)
 	}
-}
-
-// readPool returns the CA the generated certificates chain to; the clients
-// trust the server through it instead of the host's root set.
-func readPool(files certs.Files) *x509.CertPool {
-	caPEM, err := os.ReadFile(files.CA)
-	if err != nil {
-		smoke.Fail("read CA: %v", err)
-	}
-	pool := x509.NewCertPool()
-	if !pool.AppendCertsFromPEM(caPEM) {
-		smoke.Fail("no certificate in %s", files.CA)
-	}
-	return pool
 }
 
 // get performs the request on client and returns the trimmed body; it fails
@@ -155,7 +118,7 @@ func get(client *http.Client, url string) (string, error) {
 	defer resp.Body.Close()
 	body, _ := io.ReadAll(resp.Body)
 	if resp.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("status %d for %s", resp.StatusCode, url)
+		return "", errutil.Explain(nil, "status %d for %s", resp.StatusCode, url)
 	}
 	return strings.TrimSpace(string(body)), nil
 }

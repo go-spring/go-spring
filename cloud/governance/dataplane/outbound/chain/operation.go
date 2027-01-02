@@ -277,6 +277,20 @@ type Operation struct {
 	// facts the chain measures as the call runs are written into the [Recorder]
 	// the caller passes beside this Operation, not here. See [Observe].
 	Observe Observe
+
+	// NoRetry forbids the governance layer from opening another round on this
+	// call: it runs ONCE and its error comes back verbatim, even when the error
+	// is retryable and the policy allows retries. It is the adapter's
+	// declaration that repeating the call is a second side effect — a
+	// non-idempotent write or publish whose reply was lost may already have
+	// executed — set unless the instance opted in with `retry-writes`.
+	//
+	// It is the static, per-operation form of [resilience.NoRetry], the
+	// per-call context mark used for a narrower call-time condition (an
+	// in-transaction statement, a CAS). Everything else the executor does —
+	// timeout, rate limit, breaker, fault rules — still applies to the one
+	// round that runs.
+	NoRetry bool
 }
 
 // maxDetail bounds a value captured as an open-set detail attribute. A topic, a

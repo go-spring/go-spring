@@ -105,7 +105,7 @@ curl -fsS -X POST 'http://127.0.0.1:8848/nacos/v1/cs/configs' \
      -d 'dataId=gs-config-demo&group=DEFAULT_GROUP&content=demo.message=hello-v1'
 # must print: true
 
-go run .          # app starts; logs "loaded nacos config from DEFAULT_GROUP/gs-config-demo keys=1"
+go run .          # app starts; logs "load nacos config success" (data_id=gs-config-demo group=DEFAULT_GROUP)
 
 # hot-reload: publish a new version; the app's gs.Dync field updates WITHOUT restart
 curl -fsS -X POST 'http://127.0.0.1:8848/nacos/v1/cs/configs' \
@@ -132,11 +132,11 @@ gs.Run()
   │         └─ conf.Load("optional:nacos:...")                        provider.go:74
   │              ├─ cut "optional:" prefix → optional=true            provider.go:85
   │              ├─ cut "nacos:" prefix → provider lookup             provider.go:89
-  │              └─ nacosCtrl.Load(optional, source)                  starter.go:244
-  │                   ├─ parseSource → configSource                   starter.go:149
-  │                   ├─ clientFor (cached per server|ns|user|pass)   starter.go:211
-  │                   ├─ registerListener (deduped)                   starter.go:323
-  │                   ├─ GetConfig → reader.Read(format) → flatten    starter.go:244
+  │              └─ nacosCtrl.Load(optional, source)                  starter.go:263
+  │                   ├─ parseSource → configSource                   starter.go:142
+  │                   ├─ clientFor (cached per server|ns|user|pass)   starter.go:237
+  │                   ├─ registerWatch (deduped; installed before read) watch.go:96
+  │                   ├─ GetConfig → reader.Read(format) → flatten    starter.go:303
   │                   └─ keys merged into the layered property storage
   ├─ IoC container wiring
   ├─ Runners → Servers → ready
@@ -147,15 +147,15 @@ against the *merged* property storage — remote keys must already be present fo
 them. Consequence: the provider itself cannot be an injected bean; it is a package-level
 controller registered in `init()`, and on a change it reaches the refresh through the
 process-level `gs.RefreshProperties(ctx)` facade (no bean wiring at all). The facade returns an
-error before the app has started, so an early `TriggerRefresh` is a safe no-op.
+error before the app has started, so an early refresh trigger is a safe no-op.
 
 ### 2.2 Watch / hot-reload path
 
 ```
 Nacos push on dataId
-  └─ SDK OnChange (installed by registerListener, deduped per client+group+dataId)
-       └─ nacosCtrl.TriggerRefresh                                     starter.go:129
-            └─ gs.RefreshProperties(ctx)  (returns error before the app starts)
+  └─ SDK OnChange (installed by registerWatch, deduped per client+group+dataId)
+       └─ listen's OnChange callback                                   watch.go:117
+            └─ conf.Refresh → gs.RefreshProperties(ctx)  (returns error before the app starts)
                  └─ App.RefreshProperties(ctx)                            app.go:247
                       ├─ reloads ALL sources: files, env, cmd args, and re-runs every
                       │   spring.config.import entry (→ nacosCtrl.Load again — this is why
@@ -174,9 +174,8 @@ were only installed after a successful `GetConfig`, an `optional:` import agains
 data id that does not exist yet would return early and never install the listener —
 a later publish would never trigger a refresh. This ordering is why `optional:`
 imports still hot-reload once the data id appears (starter.go:323). A failed
-`ListenConfig` is then retried in the background every `retryMs` until it
-succeeds — a one-shot attempt would otherwise leave hot-reload off until some
-unrelated refresh re-ran the import.
+`ListenConfig` logs one Error and gives up hot-reload for that source, the same
+way the file provider does; it is not retried.
 
 ### 2.3 Governance rules-push path (moved out)
 
@@ -199,15 +198,14 @@ When the loaded configuration has the fixed `spring.config.nacos.*` block, the p
 
 | Part / param | Type | Default | Behavior / interactions | Misconfiguration consequence |
 |---|---|---|---|---|
-| `optional:` | prefix | absent (required) | Prefix of the **whole** source string, before `nacos:`. Skips the source on fetch error **or empty content** (warn log), letting startup proceed (starter.go:244). | Without it, a missing dataId or a down server aborts startup — usually what you want in prod, wrong for boostrap configs. |
-| `host:port` | string | — | **Required.** Exactly `host:port`; one server only (no cluster list). The port is validated when the client is created, not at parse (starter.go:221). | Missing or non-numeric port (`nohost/dataId`, `1.2.3.4:x/dataId`) → startup error `create nacos config client ... failed: address ... must be host:port`. ⚠ Nacos cluster users must front a VIP or accept single-server. |
+| `optional:` | prefix | absent (required) | Prefix of the **whole** source string, before `nacos:`. Skips the source when the dataId is missing **or content is empty** (warn log), letting startup proceed; a fetch failure (unreachable, auth failure, server error) fails startup whether or not `optional:` is set (starter.go:303). | Without it, a missing dataId or a down server aborts startup — usually what you want in prod, wrong for boostrap configs. |
+| `host:port` | string | — | **Required.** `host:port`, or a comma-separated address list (same shape as the shared `server` key); the port is validated when the client is created. | Missing or non-numeric port (`nohost/dataId`, `1.2.3.4:x/dataId`) → startup error `create nacos config client ... failed: address ... must be host:port`. |
 | `dataId` | string | — | **Required.** Path segment after the first `/`; also drives format inference. | Missing (`...8848` with no path) → startup error `missing data id`. |
-| `group` | string | `DEFAULT_GROUP` | Query param (starter.go:166). Nacos group semantics: official docs. | Wrong group → "config not found"; with `optional:` this degrades to a silent skip — verify with the startup `loaded nacos config` log. |
+| `group` | string | `DEFAULT_GROUP` | Query param (starter.go:166). Nacos group semantics: official docs. | Wrong group → "config not found"; with `optional:` this degrades to a silent skip — verify with the startup `load nacos config success` log. |
 | `namespace` | string | empty (public) | Namespace **id**, not name. Part of the client cache key, so different namespaces get different clients. | Name-instead-of-id → empty config (same failure mode as wrong group). |
-| `username` / `password` | string | empty | Server auth; also part of the client cache key. | Missing on an auth-enabled server → GetConfig error at startup (or skip if optional). |
+| `username` / `password` | string | empty | Server auth; also part of the client cache key. | Missing on an auth-enabled server → GetConfig error at startup (`optional:` does not waive it). |
 | `format` | string | dataId extension, else `properties` | One of the reader's formats: `properties` / `yaml` / `toml` / `json`. Extension-less dataIds default to properties (starter.go:179). | Content/format mismatch → startup error `parse nacos config ... as <fmt> failed` (pinned by `TestLoadParseErrorPropagates`). |
 | `timeoutMs` | uint64 | `5000` | SDK request timeout per source (starter.go:183). Non-numeric rejected at parse. | Too low → flaky startup against a slow Nacos. |
-| `retryMs` | int | `2000` | Install-retry interval after a failed `ListenConfig` (starter.go:167), in ms and ≥ 1. Non-numeric or ≤ 0 rejected at parse. | Too large → a transient install failure keeps hot-reload off for longer. |
 
 In the legacy URL form there is **no** `endpoint` query param and the authority is a single
 `host:port`; the `spring.config.nacos.*` block is how cluster addresses, TLS, and the other
@@ -230,7 +228,7 @@ All drills use the open-API publish from §1 and the log tag `_app_config_nacos`
 ```bash
 # before starting: dataId exists with demo.message=hello-v1
 go run . 2>&1 | grep config_nacos
-# → "loaded nacos config from DEFAULT_GROUP/gs-config-demo keys=1" (Info)
+# → "load nacos config success" (Info, data_id=gs-config-demo group=DEFAULT_GROUP)
 ```
 
 ### 4.2 Watch push (hot reload)
@@ -257,16 +255,16 @@ Governance rule sourcing from Nacos now lives in its own module,
 | `nacos:/app.yaml` (no host) | startup error `missing nacos server address` |
 | `nacos:127.0.0.1:8848` (no dataId) | startup error `missing data id` |
 | `...?timeoutMs=abc` | startup error `invalid timeoutMs` (parse-time rejection) |
-| `...?retryMs=abc` | startup error `invalid retryMs` (parse-time rejection) |
+| `spring.config.nacos.*` block + `nacos:127.0.0.1:8848/app` | startup error `invalid nacos data id ...` (block mode takes the data id alone) |
 | required import, dataId absent | startup error `get nacos config ... failed` / `is empty` |
-| `optional:` + any of the above fetch failures | warn log, app starts without those keys |
+| `optional:` + dataId absent or empty | warn log, app starts without those keys |
+| `optional:` + fetch failure (server down, auth failure) | startup error `get nacos config ... failed` — `optional:` does not waive it |
 
 ### 4.5 Nacos server down
 
 - **At startup, required import** → startup aborts (GetConfig error).
-- **At startup, optional import** → warn `optional config get ... failed (skipped)`; app runs
-  with defaults; when the server returns, the next publish fires OnChange and back-fills the
-  keys via a full refresh.
+- **At startup, optional import** → startup aborts the same way (GetConfig error): `optional:`
+  waives only a missing/empty dataId, never a fetch failure.
 - **After startup** → the SDK keeps reconnecting; no refresh fires; `gs.Dync` values hold their
   last good values (stale-config risk — see §5). There is no health indicator or metric for the
   listener state: staleness is only visible as absence of `config_nacos` activity.

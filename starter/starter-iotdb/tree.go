@@ -58,9 +58,7 @@ func (p *treePool) acquire() (session, error) {
 
 // close closes the pool.
 func (p *treePool) close() {
-	if p.pool != nil {
-		p.pool.Close()
-	}
+	p.pool.Close()
 }
 
 // treeSession drives one borrowed tree session.
@@ -91,7 +89,10 @@ func (s *treeSession) query(ctx context.Context, sql string) (dataSet, error) {
 	return &clientDataSet{ds: ds}, nil
 }
 
-// ping uses the tree session's own connection check, which accepts a context.
+// ping calls the tree session's own connection check with the context. The
+// starter checks the context before starting; the upstream thrift call does
+// not consume the context deadline and the client sets no socket timeout, so
+// the context does not interrupt a Ping already in flight.
 func (s *treeSession) ping(ctx context.Context) error {
 	if err := ctx.Err(); err != nil {
 		return err
@@ -101,8 +102,5 @@ func (s *treeSession) ping(ctx context.Context) error {
 
 // release returns the borrowed tree session to the pool.
 func (s *treeSession) release() error {
-	if s.releaseFn == nil {
-		return nil
-	}
 	return s.releaseFn()
 }

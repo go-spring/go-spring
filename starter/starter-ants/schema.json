@@ -15,6 +15,7 @@
     "expiry-duration": {
       "default": "1s",
       "description": "ExpiryDuration is how long an idle worker may live before the periodic purger reclaims it. Ignored when DisablePurge is true.",
+      "minimum": 0,
       "type": "string"
     },
     "max-blocking-tasks": {

@@ -122,7 +122,7 @@ func TestWalkConfigTree_SymlinkLeafFollowed(t *testing.T) {
 		t.Fatalf("symlink: %v", err)
 	}
 
-	m, err := walkConfigTree(root, nil)
+	m, err := walkConfigTree(root, func(string) {})
 	if err != nil {
 		t.Fatalf("walkConfigTree: %v", err)
 	}

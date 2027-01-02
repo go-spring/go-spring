@@ -28,7 +28,7 @@ blank-import + `gs.Run()`。注册器用 TTL 心跳保活;`PreStop` 反注册。
 
 ## 2. 全量配置参考
 
-### `spring.discovery.<name>.*`(连接,每条目 8 key)
+### `spring.discovery.<name>.*`(连接,每条目 11 key)
 
 条目名自选,成为后端 bean `<name>`。模块以 `OnProperty("spring.discovery")` 为条件——表存在即运行,
 但只有 `backend=consul` 的条目会产出 bean;缺 `backend` 的条目启动时报 `backend is required`。
@@ -41,9 +41,9 @@ blank-import + `gs.Run()`。注册器用 TTL 心跳保活;`PreStop` 反注册。
 | `datacenter` | string | ""(用 agent 的) | |
 | `token` | string | "" | |
 | `namespace` | string | ""(Enterprise) | |
-| `ttl` | duration | 15s | 心跳间隔 |
+| `ttl` | duration | 15s | TTL check 间隔；心跳在 `ttl/2`（默认 7.5s） |
 | `deregister-critical-after` | duration | 1m | 0 = 关闭;agent 卡死时可见性很快消失 |
-| `ping` | bool | false | 构造期对 agent 探活一次(`Catalog().Services`,5s),不可达即启动失败;默认关,尚未就绪的 agent 不阻塞启动 |
+| `ping` | bool | false | 构造期对 agent 探活一次(`Catalog().Services`,预算取自 `ping-timeout`),不可达即启动失败;默认关,尚未就绪的 agent 不阻塞启动 |
 | `ping-timeout` | duration | `1500ms` | `ping` 启动探测的预算（一次拨号 + TLS 握手 + 鉴权 + 一个最简请求）；只在握手确实慢时调大。 |
 | `health` | bool | true | 贡献名为 `discovery-consul:<name>` 的 `health.Indicator` bean,探针用一次 catalog 列表探 agent(与启动探活同一检查)。仅当有采集方(如 starter-actuator)注入时才实例化。 |
 
@@ -79,14 +79,14 @@ query(index 长轮询)保鲜,后续 Resolve 读缓存;`Meta["scheme"]` → `Endp
 - 运行期日志带专属 tag `_app_discovery_consul`（`log.RegisterAppTag("discovery", "consul")`），
   经 `logger.<name>.tag=_app_discovery_consul` 单独调级（与 discovery-etcd/nacos 一致）。
 - 可观测性：注册与发现经 OTel 全局产出指标——未引入 `starter-otel` 时全部 no-op。`register`、`deregister`、`update_weight` 各有一个 client span 与一条 `discovery.operation.duration`（标签 `system`/`operation`/`service`/`status`）；`discovery.registration.attempts_total` 按 `reason` 与 `status` 计数；`discovery.instance.registered` gauge 在发布中为 1、否则为 0——自愈失败会落在这里，而不只是出现在日志里。发现半边把每次后台缓存同步上报到 `discovery.sync_total`，并维持 `discovery.cache.age_seconds`（距上次确认新鲜的秒数），watch 死掉时表现为持续爬升，而不是静默返回陈旧地址。 `reason` 取 `initial`（初次发布）与 `self_heal`（后台重注册）。
-- 启动探测(`ping=true`):每条目构建时 `Catalog().Services`(5s 超时),`address` 配错启动即失败。
+- 启动探测(`ping=true`):每条目构建时 `Catalog().Services`(预算取 `ping-timeout`,默认 1500ms),`address` 配错启动即失败。
 - 心跳 `UpdateTTL` 失败会升级:连续失败记日志并重注册(upsert)自愈。
 
 ## 4. 设计体检表
 
 | 指标 | 数值 |
 |------|------|
-| 配置 key | 每条目 8(连接,含 `backend`)+ 实例 5(`spring.registration.*`) |
+| 配置 key | 每条目 11(连接,含 `backend`)+ 实例 5(`spring.registration.*`) |
 | 必填 | 每条目 2(`backend`、`address`)+ Run 期 2(`service-name`、`addr`,仅注册需要) |
 | quickstart 前置外部依赖 | 1(consul;docker 门控) |
 | "注意/坑"条数 | 5 |

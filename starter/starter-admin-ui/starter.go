@@ -16,7 +16,7 @@
 
 // Package StarterAdminUI is the "Spring Boot Admin equivalent" for Go-Spring:
 // a lightweight, self-contained HTML dashboard that periodically polls the
-// starter-actuator endpoints (/health, /readiness, /startup, /info, /components)
+// starter-actuator endpoints (/healthz, /readyz, /startupz, /info, /components)
 // of a configured list of application instances and renders an aggregated status
 // table.
 //
@@ -33,11 +33,12 @@
 // Form: Server. The starter self-hosts its own HTTP listener on a dedicated
 // port (activated by spring.admin-ui.addr) and exports a gs.Server bean; it
 // participates in the framework's ready signal and graceful shutdown just like
-// starter-actuator and starter-pprof. See starter/DESIGN_CN.md §2.1.
+// starter-actuator and starter-pprof. See starter/DESIGN_CN.md §2.3.
 package StarterAdminUI
 
 import (
 	"context"
+	"crypto/tls"
 	"encoding/json"
 	"html/template"
 	"io"
@@ -48,11 +49,15 @@ import (
 	"sync"
 	"time"
 
+	"go-spring.org/cloud/actuator/components"
+	"go-spring.org/cloud/actuator/health"
+	"go-spring.org/cloud/actuator/info"
 	"go-spring.org/cloud/security"
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	"go-spring.org/spring/starter"
 	"go-spring.org/stdlib/errutil"
+	"go-spring.org/stdlib/goutil"
 	"go-spring.org/stdlib/netutil"
 )
 
@@ -75,14 +80,11 @@ func init() {
 
 	// Register the Admin UI as a distinct gs.Server so it coexists with the
 	// main HTTP server, the actuator, and pprof. Activation follows the
-	// starter-actuator contract: enabled defaults to true (opts OUT), while
-	// spring.admin-ui.addr must be configured (opts IN).
+	// starter-actuator contract: configuring spring.admin-ui.addr activates the
+	// starter, removing it turns the server off. There is no enabled switch.
 	gs.Provide(NewServer, gs.TagArg("${spring.admin-ui}")).
 		Name("admin-ui").
-		Condition(gs.And(
-			gs.OnProperty("spring.admin-ui.enabled").HavingValue("true").MatchIfMissing(),
-			gs.OnProperty("spring.admin-ui.addr"),
-		)).
+		Condition(gs.OnProperty("spring.admin-ui.addr")).
 		As[gs.Server]()
 }
 
@@ -107,25 +109,30 @@ type Server struct {
 }
 
 // NewServer assembles an Admin UI server from its validated configuration.
-func NewServer(cfg Config) *Server {
+func NewServer(cfg Config) (*Server, error) {
+	clientTLS, err := cfg.TLS.BuildClient()
+	if err != nil {
+		return nil, errutil.Explain(err, "admin-ui: tls")
+	}
 	// One HTTP client shared across polls: connection reuse matters when the
 	// same actuators are polled every Interval. The per-request timeout is
 	// enforced through context, not Client.Timeout, so shutdown cancels
-	// in-flight sweeps cleanly.
+	// in-flight sweeps cleanly. The transport is a clone of
+	// http.DefaultTransport — it owns its connection pool but keeps the
+	// default proxy and dial behavior.
 	maxIdle := len(cfg.Instances) * endpointsPerInstance
 	if maxIdle == 0 {
 		maxIdle = endpointsPerInstance
 	}
+	tr := http.DefaultTransport.(*http.Transport).Clone()
+	tr.MaxIdleConns = maxIdle
+	tr.MaxIdleConnsPerHost = endpointsPerInstance
+	tr.IdleConnTimeout = 90 * time.Second
+	tr.TLSClientConfig = clientTLS
 	return &Server{
-		cfg: cfg,
-		client: &http.Client{
-			Transport: &http.Transport{
-				MaxIdleConns:        maxIdle,
-				MaxIdleConnsPerHost: endpointsPerInstance,
-				IdleConnTimeout:     90 * time.Second,
-			},
-		},
-	}
+		cfg:    cfg,
+		client: &http.Client{Transport: tr},
+	}, nil
 }
 
 // Run binds the listener, seeds the initial snapshot, starts the poller, and
@@ -136,9 +143,16 @@ func NewServer(cfg Config) *Server {
 // every other gs.Server, then Serve. Once Serve returns gracefully via Stop,
 // ErrServerClosed is swallowed.
 func (s *Server) Run(ctx context.Context, sig gs.ReadySignal) error {
+	tlsCfg, err := s.cfg.TLS.BuildServer()
+	if err != nil {
+		return errutil.Explain(err, "admin-ui: tls")
+	}
 	ln, err := net.Listen("tcp", s.cfg.Addr)
 	if err != nil {
 		return errutil.Explain(err, "admin-ui: failed to listen on %s", s.cfg.Addr)
+	}
+	if tlsCfg != nil {
+		ln = tls.NewListener(ln, tlsCfg)
 	}
 
 	pollCtx, cancel := context.WithCancel(ctx)
@@ -161,7 +175,7 @@ func (s *Server) Run(ctx context.Context, sig gs.ReadySignal) error {
 	s.refresh(seedCtx)
 	seedCancel()
 
-	go s.pollLoop(pollCtx)
+	goutil.Go(pollCtx, func(ctx context.Context) { s.pollLoop(pollCtx) }, goutil.InheritCancel)
 
 	err = s.svr.Serve(ln)
 	cancel()
@@ -258,7 +272,8 @@ type instanceStatus struct {
 	Error      string            `json:"error,omitempty"`
 }
 
-// componentStatus mirrors the per-indicator entry returned by /readiness.
+// componentStatus is one per-indicator row the template renders, built from
+// the readiness response's health.ComponentStatus.
 type componentStatus struct {
 	Name   string `json:"name"`
 	Status string `json:"status"`
@@ -276,139 +291,127 @@ type catalogEntry struct {
 
 // pollOne fetches the five actuator endpoints for a single instance in
 // parallel. Each call is independent — a broken /info doesn't mask a working
-// /health — and concurrency keeps worst-case latency at one Timeout rather than
+// /healthz — and concurrency keeps worst-case latency at one Timeout rather than
 // 5*Timeout when an instance is unreachable.
 func (s *Server) pollOne(ctx context.Context, base string, timeout time.Duration) instanceStatus {
 	base = strings.TrimRight(strings.TrimSpace(base), "/")
 	out := instanceStatus{Base: base}
 
 	var (
-		healthBody, readyBody, startupBody, infoBody, compBody map[string]any
-		healthErr, readyErr, startupErr, infoErr, compErr      error
+		healthBody  health.ProbeResponse
+		readyBody   health.ProbeResponse
+		startupBody health.ProbeResponse
+		infoBody    info.Response
+		compBody    components.Response
+		healthErr   error
+		readyErr    error
+		startupErr  error
+		infoErr     error
+		compErr     error
 	)
 
 	var wg sync.WaitGroup
-	fetch := func(path string, probe bool, body *map[string]any, errOut *error) {
+	fetch := func(path string, probe bool, out any, errOut *error) {
 		wg.Go(func() {
-			*body, *errOut = s.getJSON(ctx, base+path, timeout, probe)
+			*errOut = s.getJSON(ctx, base+path, timeout, probe, out)
 		})
 	}
-	fetch("/health", true, &healthBody, &healthErr)
-	fetch("/readiness", true, &readyBody, &readyErr)
-	fetch("/startup", true, &startupBody, &startupErr)
+	fetch("/healthz", true, &healthBody, &healthErr)
+	fetch("/readyz", true, &readyBody, &readyErr)
+	fetch("/startupz", true, &startupBody, &startupErr)
 	fetch("/info", false, &infoBody, &infoErr)
 	fetch("/components", false, &compBody, &compErr)
 	wg.Wait()
 
-	// /health — liveness. Failure here is the primary unreachable signal.
+	// /healthz — liveness. Failure here is the primary unreachable signal.
 	if healthErr != nil {
 		out.Health = "DOWN"
 		out.Error = healthErr.Error()
 	} else {
-		out.Health = statusOf(healthBody)
+		out.Health = statusOf(healthBody.Status)
 	}
 
-	// /readiness — aggregate status plus per-indicator breakdown when present.
+	// /readyz — aggregate status plus per-indicator breakdown when present.
 	if readyErr != nil {
 		out.Readiness = "DOWN"
 		if out.Error == "" {
 			out.Error = "readiness: " + readyErr.Error()
 		}
 	} else {
-		out.Readiness = statusOf(readyBody)
-		if raw, ok := readyBody["components"].(map[string]any); ok {
-			names := make([]string, 0, len(raw))
-			for name := range raw {
-				names = append(names, name)
-			}
-			sort.Strings(names)
-			for _, name := range names {
-				entry, _ := raw[name].(map[string]any)
-				comp := componentStatus{Name: name, Status: statusOf(entry)}
-				if e, _ := entry["error"].(string); e != "" {
-					comp.Error = e
-				}
-				out.Components = append(out.Components, comp)
-			}
+		out.Readiness = statusOf(readyBody.Status)
+		names := make([]string, 0, len(readyBody.Components))
+		for name := range readyBody.Components {
+			names = append(names, name)
+		}
+		sort.Strings(names)
+		for _, name := range names {
+			cs := readyBody.Components[name]
+			out.Components = append(out.Components, componentStatus{
+				Name:   name,
+				Status: statusOf(cs.Status),
+				Error:  cs.Error,
+			})
 		}
 	}
 
-	// /startup — signals startup-probe completion.
+	// /startupz — signals startup-probe completion.
 	if startupErr != nil {
 		out.Startup = "DOWN"
 	} else {
-		out.Startup = statusOf(startupBody)
+		out.Startup = statusOf(startupBody.Status)
 	}
 
 	// /info — build metadata produced by starter-actuator (go, module, vcs).
 	// Best-effort: an error here does not mark the instance down.
 	if infoErr == nil {
-		if v, ok := infoBody["go"].(string); ok {
-			out.GoVersion = v
+		out.GoVersion = infoBody.Go
+		if infoBody.Module != nil {
+			out.Module = infoBody.Module.Path
+			out.Version = infoBody.Module.Version
 		}
-		if m, ok := infoBody["module"].(map[string]any); ok {
-			if v, ok := m["path"].(string); ok {
-				out.Module = v
-			}
-			if v, ok := m["version"].(string); ok {
-				out.Version = v
-			}
-		}
-		if vcs, ok := infoBody["vcs"].(map[string]any); ok {
-			if v, ok := vcs["vcs.revision"].(string); ok {
-				out.Revision = v
-			}
-			if v, ok := vcs["vcs.time"].(string); ok {
-				out.BuildTime = v
-			}
+		if infoBody.VCS != nil {
+			out.Revision = infoBody.VCS.Revision
+			out.BuildTime = infoBody.VCS.Time
 		}
 	}
 
 	// /components — the starter.Component catalog. Best-effort like /info.
 	if compErr == nil {
-		if raw, ok := compBody["components"].([]any); ok {
-			for _, item := range raw {
-				m, _ := item.(map[string]any)
-				name, _ := m["name"].(string)
-				if name == "" {
+		for _, c := range compBody.Components {
+			if c.Name == "" {
+				continue
+			}
+			e := catalogEntry{Name: c.Name, Kind: c.Kind}
+			for _, cl := range c.Claims {
+				if cl.Prefix == "" {
 					continue
 				}
-				e := catalogEntry{Name: name}
-				e.Kind, _ = m["kind"].(string)
-				if claims, ok := m["claims"].([]any); ok {
-					for _, c := range claims {
-						cm, _ := c.(map[string]any)
-						prefix, _ := cm["prefix"].(string)
-						if prefix == "" {
-							continue
-						}
-						if backend, _ := cm["backend"].(string); backend != "" {
-							e.Claims = append(e.Claims, prefix+" (backend="+backend+")")
-						} else {
-							e.Claims = append(e.Claims, prefix)
-						}
-					}
+				if cl.Backend != "" {
+					e.Claims = append(e.Claims, cl.Prefix+" (backend="+cl.Backend+")")
+				} else {
+					e.Claims = append(e.Claims, cl.Prefix)
 				}
-				out.Catalog = append(out.Catalog, e)
 			}
-			sort.Slice(out.Catalog, func(i, j int) bool { return out.Catalog[i].Name < out.Catalog[j].Name })
+			out.Catalog = append(out.Catalog, e)
 		}
+		sort.Slice(out.Catalog, func(i, j int) bool { return out.Catalog[i].Name < out.Catalog[j].Name })
 	}
 
 	return out
 }
 
 // getJSON GETs targetURL with a per-request timeout derived from ctx and
-// decodes the JSON object body. Probe endpoints accept 200 and 503 (actuator
-// probes return 503 with a status body when DOWN or OUT_OF_SERVICE); other
-// endpoints require 2xx. Unexpected status codes such as 401 or 404 are
-// surfaced directly instead of being silently treated as UNKNOWN.
-func (s *Server) getJSON(ctx context.Context, targetURL string, timeout time.Duration, probe bool) (map[string]any, error) {
+// decodes the JSON body into out (a pointer to an actuator response type).
+// Probe endpoints accept 200 and 503 (actuator probes return 503 with a status
+// body when DOWN or OUT_OF_SERVICE); other endpoints require 2xx. Unexpected
+// status codes such as 401 or 404 are surfaced directly instead of being
+// silently treated as UNKNOWN.
+func (s *Server) getJSON(ctx context.Context, targetURL string, timeout time.Duration, probe bool, out any) error {
 	reqCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	req, err := http.NewRequestWithContext(reqCtx, http.MethodGet, targetURL, nil)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	if s.cfg.PollToken != "" {
 		req.Header.Set("Authorization", "Bearer "+s.cfg.PollToken)
@@ -418,7 +421,7 @@ func (s *Server) getJSON(ctx context.Context, targetURL string, timeout time.Dur
 
 	resp, err := s.client.Do(req)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	defer func() {
 		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
@@ -427,30 +430,25 @@ func (s *Server) getJSON(ctx context.Context, targetURL string, timeout time.Dur
 
 	if probe {
 		if resp.StatusCode != http.StatusOK && resp.StatusCode != http.StatusServiceUnavailable {
-			return nil, errutil.Explain(nil, "HTTP %d from %s", resp.StatusCode, targetURL)
+			return errutil.Explain(nil, "HTTP %d from %s", resp.StatusCode, targetURL)
 		}
 	} else if resp.StatusCode < http.StatusOK || resp.StatusCode >= http.StatusMultipleChoices {
-		return nil, errutil.Explain(nil, "HTTP %d from %s", resp.StatusCode, targetURL)
+		return errutil.Explain(nil, "HTTP %d from %s", resp.StatusCode, targetURL)
 	}
 
-	body := make(map[string]any)
 	dec := json.NewDecoder(io.LimitReader(resp.Body, maxResponseBytes))
-	if err := dec.Decode(&body); err != nil {
-		return nil, errutil.Explain(err, "decode %s (HTTP %d)", targetURL, resp.StatusCode)
+	if err := dec.Decode(out); err != nil {
+		return errutil.Explain(err, "decode %s (HTTP %d)", targetURL, resp.StatusCode)
 	}
-	return body, nil
+	return nil
 }
 
-// statusOf extracts the "status" field, returning "UNKNOWN" when missing or
-// non-string.
-func statusOf(body map[string]any) string {
-	if body == nil {
+// statusOf renders a probe status, returning "UNKNOWN" when it is missing.
+func statusOf(status health.Status) string {
+	if status == "" {
 		return "UNKNOWN"
 	}
-	if v, ok := body["status"].(string); ok && v != "" {
-		return v
-	}
-	return "UNKNOWN"
+	return string(status)
 }
 
 // newHandler builds the HTTP handler for the dashboard and JSON API, wrapped

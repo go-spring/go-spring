@@ -72,8 +72,8 @@ type Config struct {
 
 	// RefreshInterval is how often the dns-mode watcher re-resolves the Service
 	// to detect endpoint changes (DNS has no push channel). Ignored in
-	// endpointslice mode, which is driven by informer events.
-	RefreshInterval time.Duration `value:"${refresh-interval:=10s}"`
+	// endpointslice mode, which is driven by informer events. Must be positive.
+	RefreshInterval time.Duration `value:"${refresh-interval:=10s}" expr:"int($) > 0"`
 
 	// Settings carries `kubeconfig` (path to a kubeconfig file; empty uses the
 	// in-cluster ServiceAccount config), bound flat. Ignored in dns mode.
@@ -102,8 +102,6 @@ func (c Config) Validate() error {
 		// No hard requirement: PortName/Port narrow port selection, and empty
 		// Kubeconfig means in-cluster. Port selection falls back to the slice's
 		// sole port at resolve time.
-	default:
-		return errutil.Explain(nil, "discovery-k8s: invalid mode %q (want %q or %q)", c.Mode, ModeDNS, ModeEndpointSlice)
 	}
 	return nil
 }

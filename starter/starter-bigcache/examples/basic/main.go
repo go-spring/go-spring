@@ -21,6 +21,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"sync/atomic"
 	"time"
 
 	"github.com/allegro/bigcache/v3"
@@ -67,7 +68,18 @@ func init() {
 func main() {
 	// Here `s` is not referenced by any other object,
 	// so we need to register it as a root object.
-	svrBean := gs.Provide(&Service{}).As[gs.Rooter]()
+	svrBean := gs.Provide(&Service{})
+	// One Driver BEAN, so no gs.Module / conf.Bind is needed. Every instance under
+	// ${spring.bigcache} names it in its ${driver} key: the starter's bundled
+	// DefaultDriver is registered alongside it and is used only by an entry that
+	// names nothing else — with both present, an empty key is an ambiguity error.
+	// The Observer is injected from the container, the same way DefaultDriver gets
+	// it. main creates the driver bean, because it owns the counter the driver
+	// reports into.
+	removals := &atomic.Int64{}
+	gs.Provide(func(obs StarterBigCache.Observer) StarterBigCache.Driver {
+		return HookingBigCacheDriver{obs: obs, removals: removals}
+	}).Name("hook")
 
 	// The HTTP surface: a ServeMux with the two handlers, mounted by the
 	// net/http server's Server bean (httpsvr.go) on ${spring.http.api}.
@@ -93,7 +105,13 @@ func main() {
 		}
 		_, _ = w.Write([]byte("OK"))
 	})
-	smoke.Run(runTest)
+	smoke.Run(func(ctx context.Context, ts *struct {
+		Svc          *Service `autowire:""`
+		Addr         string   `value:"${spring.http.api.addr}"`
+		ActuatorAddr string   `value:"${spring.actuator.addr}"`
+	}) {
+		runTest(ctx, ts, removals)
+	})
 
 	// Example usage:
 	//
@@ -109,7 +127,7 @@ func runTest(ctx context.Context, ts *struct {
 	Svc          *Service `autowire:""`
 	Addr         string   `value:"${spring.http.api.addr}"`
 	ActuatorAddr string   `value:"${spring.actuator.addr}"`
-}) {
+}, removals *atomic.Int64) {
 	s := ts.Svc
 
 	// Feature 1: SET/GET on the hot cache.

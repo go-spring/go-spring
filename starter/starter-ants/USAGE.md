@@ -160,7 +160,9 @@ handler fired.
 import starter-ants
   └─ init():
        starter.Component("ants", ...)
-       gs.Provide(gopool.NewOTelObserver).Condition(gs.OnMissingBean[gopool.Observer]())
+       gs.Provide(gopool.NewOTelObserver).Name("ants.observer").
+          As[gopool.Observer]().As[gs.PreStopper]().
+          Condition(gs.OnMissingBean[gopool.Observer]())
        // optional custom metrics observer: gs.Provide(NewMyObserver) (replaces default OTel)
 gs.Run()
   ├─ gs.Module(gs.OnProperty("spring.ants")) fires (prefix check: any spring.ants.* key)
@@ -178,8 +180,9 @@ gs.Run()
   │     (ants.NewPool with WithLogger(antsLogger) behind the ants Terminal; NewPool
   │     registers the stats gauges); createPool does not wrap the pool
   ├─ readiness: pools usable from Init/Run hooks
-  └─ on shutdown: the Destroy hook calls Release() → unregisters the OTel gauge
-        callback, stops the purge goroutine; queued tasks are dropped
+  └─ on shutdown: the observer's PreStop unregisters every pool's OTel gauge
+        callback when shutdown begins; the Destroy hook calls Release() → stops
+        the purge goroutine and reclaims workers; queued tasks are dropped
 ```
 
 Design note: the starter uses `gs.Module` so the pool's bean name
@@ -202,10 +205,12 @@ or supplies a Terminal of its own through `gopool.NewPool`.
    `Terminal`. The ants Terminal (`driver.go`) translates ants' native overload / closed
    errors onto `gopool.ErrPoolOverload` / `gopool.ErrPoolClosed`, so callers never
    import the ants package. A rejected task returns a nil handle together with the error.
-2. `gopool.Pool.Submit` reports the outcome to `Observer.Submit(instance, status)`
-   (`ok`, `overload`, `closed`, or `error`) — lock-free. The per-pool OTel state gauges
-   are registered by `gopool.NewPool` at construction via `Observer.ObserveStats`; a
-   refused registration fails the construction. A nil `Observer` means no metrics.
+2. `gopool.Pool.Submit` reports the outcome to `Observer.Submit(ctx, instance, status)`
+   (`ok`, `overload`, `closed`, or `error`, where `ctx` is the submitting call's context) — lock-free.
+   The per-pool OTel state gauges are registered by `gopool.NewPool` at construction via
+   `Observer.ObserveStats` (returns error; a refused registration fails the construction); a nil
+   `Observer` means no metrics. The observer unregisters every pool's callback when shutdown begins
+   (its `PreStop`).
 3. On the worker goroutine: `task(ctx)` runs; a panic is recovered by `goutil.Task` and
    reported through `goutil.OnPanic` before the handle completes (see §2.4).
 
@@ -217,7 +222,7 @@ caller-side `WaitGroup`.
 
 | Seam | Signature | Registered by | Purpose |
 |------|-----------|---------------|---------|
-| `Observer` | `Submit(instance, status string)` / `ObserveStats(instance string, read func() Stats) (off func(), err error)` | Built-in `NewOTelObserver` under `OnMissingBean[Observer]()` (0..1) | Export pool metrics. Provide your own `Observer` bean to replace OTel. |
+| `Observer` | `Submit(ctx context.Context, instance, status string)` / `ObserveStats(instance string, read func() Stats) error` | Built-in `NewOTelObserver` (bean `ants.observer`, `OnMissingBean[Observer]()`, exported as `Observer` and `gs.PreStopper`) | Export pool metrics. Provide your own `Observer` bean to replace OTel. |
 
 Built-in OTel instruments (`go-spring.org/starter-ants` meter scope):
 
@@ -231,7 +236,10 @@ Built-in OTel instruments (`go-spring.org/starter-ants` meter scope):
 
 Because ants is purely in-process (no external dependency), it does not route through the
 resilience executor chain and emits no per-submit span or access log. Each pool registers
-its own gauge callback via `meter.RegisterCallback` and unregisters it on `Release()` so destroyed pools are never reported or pinned in memory.
+its own gauge callback via `meter.RegisterCallback`; the pool does not unregister it, and the
+default `otelObserver` unregisters every callback at once from its `PreStop` (when shutdown begins,
+before any server stops), so a pool being torn down is never reported or pinned in memory. A later
+registration under the same instance replaces the previous callback.
 
 ### 2.4 Panic & log bridging
 
@@ -247,11 +255,12 @@ A process needing custom panic handling wraps `goutil.OnPanic`.
 
 ### 2.5 Shutdown
 
-The Destroy hook calls `pool.Release()`, which unregisters the pool's metrics callback,
-stops the background purge goroutine and closes the pool immediately. Tasks still queued
-are dropped by ants — drain business work in your own Stop hooks before returning. The
-pool offers no shutdown wait: a bounded wait (`release-timeout`) was dropped because the
-timeout error was unactionable at destroy time.
+When shutdown begins, the observer's `PreStop` first unregisters every pool's gauge callback at
+once; the Destroy hook then calls `pool.Release()`, which stops the background purge goroutine and
+closes the pool immediately (`gopool.Pool.Release` calls only `terminal.Release`; it does not
+unregister gauges). Tasks still queued are dropped by ants — drain business work in your own Stop
+hooks before returning. The pool offers no shutdown wait: a bounded wait (`release-timeout`) does
+not exist, because its timeout error was unactionable at destroy time.
 
 ---
 
@@ -329,18 +338,16 @@ observe `ants.submit.total` and `ants.pool.{cap,running,free,waiting}` labelled 
 | Config keys | 7 |
 | Required | 0 |
 | Quickstart external deps | 0 |
-| Unit tests | `config_test.go`, `driver_test.go`, `observer_test.go`, `starter_test.go` |
+| Unit tests | `config_test.go`, `driver_default_test.go`, `driver_test.go`, `starter_test.go` |
 
-Resolved historical suspects:
+Design notes:
 
-1. ~~(fixed)~~ `MetricsObserver.Snapshot()` returned half-empty stats requiring manual
-   `Enrich` and took an `RLock` on every `Submit` — replaced with the standard `Observer`
-   seam (`NewOTelObserver` under `OnMissingBean[Observer]()`) aligned with
-   `starter-bigcache`: lock-free submit counter + per-pool observable gauges unregistered
-   on destroy.
-2. ~~(fixed)~~ per-pool driver selection — supported via `Config.Driver` (`${driver:=}`).
-3. ~~(fixed)~~ package-level `SetPanicHandler` global — removed; panics bridge into
-   `goutil.ReportPanic`, custom handling goes through a `Driver` bean.
-4. ~~(removed)~~ package-level `RegisterObserver` global, later container-collected
-   `PoolObserver` task wrappers — dropped: no real consumer, and task wrapping is not
-   an observability concern.
+1. Metrics use the standard `Observer` seam (default `NewOTelObserver` under
+   `OnMissingBean[Observer]()`, bean `ants.observer` exported as `Observer` and `gs.PreStopper`):
+   a lock-free submit counter on the hot path plus one OTel observable gauge callback per pool,
+   unregistered together by the observer's `PreStop` when shutdown begins.
+2. Per-pool driver selection is supported via `Config.Driver` (`${driver:=}`); the family-level
+   selection key is `spring.ants.default-driver`.
+3. Panics flow into the shared `goutil.OnPanic` chain; custom handling wraps `goutil.OnPanic`.
+4. The provider observer parameter uses `gs.TagArg("?")`: explicitly supplying nil disables metrics
+   observation for that pool.

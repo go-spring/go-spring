@@ -17,7 +17,7 @@
 package StarterGovernanceEtcd
 
 import (
-	"strings"
+	"time"
 
 	StarterEtcd "go-spring.org/starter-etcd"
 )
@@ -49,24 +49,40 @@ type locators struct {
 	Fault string `value:"${fault:=}"`
 }
 
-// transportConfig binds ${spring.governance.source}: which backend serves the
-// governance documents, etcd's connection block, and one document address per
-// root. There is ONE transport per process — but not necessarily one document.
+// transportConfig binds ${spring.governance.source}: etcd's connection block
+// and one document address per root. There is ONE transport per process — but
+// not necessarily one document. The backend key is arbitrated by the module
+// before binding.
 type transportConfig struct {
-	// Backend is the arbiter: more than one source starter may be imported, and
-	// only the named one binds (and therefore validates) the rest of the block.
-	Backend string `value:"${backend}" expr:"$ != ''"`
-
 	// AppName is the application identity used to derive a root's document
 	// location when that root has no explicit entry: /<app-name>/governance/
 	// <root>.yaml. It is required only when at least one root is defaulted; an
 	// explicit `key.<root>` entry always wins.
 	AppName string `value:"${app-name:=}"`
 
-	// Settings carries endpoints / username / password / dial-timeout / tls.*
-	// plus the ping / ping-timeout startup probe, bound flat beside the source's
-	// own keys.
+	// Settings carries endpoints / username / password / dial-timeout / tls.*,
+	// bound flat beside the source's own keys.
 	StarterEtcd.Settings
+
+	// Ping enables the startup connectivity probe: when true the constructor
+	// performs one Status against the first endpoint — the shared check every
+	// etcd-backed starter runs — and fails startup on error, so an unreachable
+	// cluster or rejected credentials surface early. It deliberately does not
+	// exercise the capability's own path. Default is false: a cluster that is
+	// not up yet must not block the application from starting.
+	Ping bool `value:"${ping:=false}"`
+
+	// PingTimeout bounds the startup probe run by Ping. The 1500ms default
+	// covers one Status call, so raise it only for a genuinely slow cluster; a
+	// cluster that is not up yet is a reason to leave Ping off, not a longer
+	// wait.
+	PingTimeout time.Duration `value:"${ping-timeout:=1500ms}" expr:"int($) > 0"`
+
+	// Health controls whether the capability starter contributes a
+	// health.Indicator bean for this block (readiness/startup probes via
+	// starter-actuator). On by default; set false to keep it out of the
+	// aggregated health report.
+	Health bool `value:"${health:=true}"`
 
 	// Format overrides document-format detection for every root; by default it
 	// is inferred from each key's extension, else properties.
@@ -83,18 +99,4 @@ type transportConfig struct {
 // startup.
 func defaultKey(app, root string) string {
 	return "/" + app + "/governance/" + root + ".yaml"
-}
-
-// sourceFormat resolves one rule document's format: an explicit format wins,
-// else the key's extension, else properties.
-func sourceFormat(explicit, key string) string {
-	if explicit != "" {
-		return explicit
-	}
-	if i := strings.LastIndexByte(key, '.'); i >= 0 {
-		if ext := key[i+1:]; ext != "" {
-			return ext
-		}
-	}
-	return "properties"
 }

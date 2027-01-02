@@ -19,10 +19,10 @@
 // into the OTel process globals.
 //
 // Metric backends are pluggable via a driver registry: the built-in exporters
-// (otlp-grpc, otlp-http, prometheus, stdout) live in subpackages and
-// self-register at init, and an application can add its own by calling
-// RegisterMeterExporter from an init. NewMeterProvider looks the configured
-// exporter up by name.
+// (otlp-grpc, otlp-http, prometheus, stdout) live in subpackages whose Register
+// functions the starter's init calls, and an application can add its own by
+// calling RegisterMeterExporter from an init. NewMeterProvider looks the
+// configured exporter up by name.
 package metric
 
 import (
@@ -63,7 +63,7 @@ type RuntimeMetricsConfig struct {
 	Enable bool `value:"${enable:=true}"`
 	// MinReadMemStatsInterval caps how often runtime.ReadMemStats is called,
 	// which is stop-the-world; zero keeps the instrumentation's own default.
-	MinReadMemStatsInterval time.Duration `value:"${min-read-mem-stats-interval:=15s}"`
+	MinReadMemStatsInterval time.Duration `value:"${min-read-mem-stats-interval:=0}"`
 }
 
 // PromServe carries the pull-based Prometheus artifacts produced by the

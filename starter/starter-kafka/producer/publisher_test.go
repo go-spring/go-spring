@@ -75,7 +75,7 @@ func (e *recordingExec) Close() error { e.closed = true; return nil }
 func TestGovernedKafkaRunsThroughExecutor(t *testing.T) {
 	exec := &recordingExec{}
 	tail := &fakeTail{}
-	c := &Publisher{chain: newGovernedKafka(tail, exec, testProp, "kafka:brokers")}
+	c := &Publisher{chain: newGovernedKafka(tail, exec, testProp, "kafka:brokers", false)}
 
 	results := c.chain.ProduceSync(context.Background(), &kgo.Record{Topic: "orders"})
 	if err := results.FirstErr(); err != nil {
@@ -100,7 +100,7 @@ func TestGovernedKafkaRunsThroughExecutor(t *testing.T) {
 func TestGovernedKafkaRejectionMarksResults(t *testing.T) {
 	exec := &recordingExec{reject: chain.ErrRateLimited}
 	tail := &fakeTail{}
-	c := &Publisher{chain: newGovernedKafka(tail, exec, testProp, "kafka:brokers")}
+	c := &Publisher{chain: newGovernedKafka(tail, exec, testProp, "kafka:brokers", false)}
 
 	results := c.chain.ProduceSync(context.Background(), &kgo.Record{Topic: "orders"})
 	if err := results.FirstErr(); !errors.Is(err, chain.ErrRateLimited) {
@@ -144,7 +144,7 @@ func (l releaseLayer) Release() error {
 func TestCloseReleasesThroughChain(t *testing.T) {
 	tail := &fakeTail{}
 	exec := &recordingExec{}
-	p := &Publisher{chain: newGovernedKafka(tail, exec, testProp, "")}
+	p := &Publisher{chain: newGovernedKafka(tail, exec, testProp, "", false)}
 	called := false
 	p.SetPublishWrapper(func(head InnerPublisher) InnerPublisher {
 		return releaseLayer{InnerPublisher: head, called: &called}
@@ -169,7 +169,7 @@ func TestCloseReleasesThroughChain(t *testing.T) {
 // tail sees the rewritten topic.
 func TestPublishWrapperReorganize(t *testing.T) {
 	tail := &fakeTail{}
-	cl := &Publisher{chain: newGovernedKafka(tail, nil, testProp, "")}
+	cl := &Publisher{chain: newGovernedKafka(tail, nil, testProp, "", false)}
 	cl.SetPublishWrapper(func(head InnerPublisher) InnerPublisher {
 		return topicLayer{InnerPublisher: head, prefix: "tenant."}
 	})

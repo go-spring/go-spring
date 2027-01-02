@@ -28,13 +28,16 @@
 //
 // [PublisherConfig] embeds [common.ConnConfig] and adds driver (falling back
 // to spring.rabbitmq.producer.default-driver) and the top-level
-// [resilience.TimeoutRetry] keys. A [Publisher] owns its AMQP connection,
-// exported as [Publisher.Conn], declares the queue and opens one channel
+// [resilience.TimeoutRetryBase] keys (timeout, retry.*). A [Publisher] owns its AMQP connection,
+// reachable as [Publisher.Conn], declares the queue and opens one channel
 // lazily per topic, and publishes to it through the default exchange through
 // an [InnerPublisher] chain (identity over governance over the raw
-// connection), reorganizable with [Publisher.SetPublishWrapper]. The [Driver]
-// bean named by ${driver} dials the connection; the shared connection helpers
-// and identity values live in go-spring.org/starter-rabbitmq/common.
+// connection), reorganizable with [Publisher.SetPublishWrapper]. A background
+// supervisor reconnects through the [Driver] bean (fixed 1s retry interval)
+// when the broker drops the connection and drops the channels cached on the
+// dead one. The [Driver] bean named by ${driver} dials the connection; the
+// shared connection helpers and identity values live in
+// go-spring.org/starter-rabbitmq/common.
 package StarterRabbitMQProducer
 
 import (

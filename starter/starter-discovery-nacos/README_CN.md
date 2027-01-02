@@ -79,8 +79,8 @@ spring.registration.metadata.zone=cn-north
 spring.registration.metadata.version=v1
 ```
 
-到此即可：启动时把实例注册为每个已配置条目中的**临时（ephemeral）实例**，由 SDK 自身的
-心跳保活；停机时处处注销。
+到此即可：启动时把实例注册为每个已配置条目中的**临时（ephemeral）实例**，SDK 经 gRPC
+连接维持注册，连接断开后 Nacos 自动摘除；停机时处处注销。
 
 ## 发现
 
@@ -129,7 +129,7 @@ spring.http-client.instances.users.discovery=main
 | --- | --- | --- |
 | `service-name` | （空） | 要发布的逻辑名；设置它即表达注册意图（同时激活 `discoveryServer` bean）。 |
 | `addr` | （注册时必填） | 对外通告的可连 `host:port`。Nacos 按 ip:port 识别实例，因此没有 id key。 |
-| `weight` | `100` | 负载均衡权重；写入时负值归一为 `1`，`0` 即摘流。 |
+| `weight` | `100` | 负载均衡权重；`0` 即摘流，负值在绑定期被拒绝。 |
 | `metadata.*` | （无） | 随实例存储的任意键值属性。 |
 
 ## 工作原理
@@ -137,8 +137,8 @@ spring.http-client.instances.users.discovery=main
 - 每个条目的后端 bean 立即构造：构建 naming client，`ping=true` 时探测服务端（列举服务），
   配置错误或不可达的 Nacos 会让启动失败，每条目一次。
 - cloud/governance/controlplane/registration 核心的 `discoveryServer` 收集每个后端的 registry，等待就绪，然后把实例
-  作为**临时实例**注册进每个中心。Nacos SDK 以后台心跳保活；若进程未注销就退出，Nacos
-  会自动摘除。
+  作为**临时实例**注册进每个中心。实例的存活由 SDK 的 gRPC 连接维持；若进程未注销就退出，
+  连接断开后 Nacos 会自动摘除。
 - 停机时 `PreStop` 在 pre-stop 延迟之前向每个中心注销，让发现体系在在途请求仍被服务时就
   摘掉它。`Stop` 作为幂等兜底再次注销。
 

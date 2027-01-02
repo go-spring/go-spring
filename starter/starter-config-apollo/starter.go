@@ -22,15 +22,23 @@
 package StarterConfigApollo
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
 	"net/url"
 	"path/filepath"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/apolloconfig/agollo/v4"
 	agconfig "github.com/apolloconfig/agollo/v4/env/config"
+	agextension "github.com/apolloconfig/agollo/v4/extension"
 	agstorage "github.com/apolloconfig/agollo/v4/storage"
+	agutils "github.com/apolloconfig/agollo/v4/utils"
 	"go-spring.org/cloud/actuator/refresh"
 	obsconf "go-spring.org/cloud/observability/conf"
 	"go-spring.org/log"
@@ -60,7 +68,7 @@ func init() {
 
 	ctrl := newApolloCtrl()
 	conf.RegisterProvider("apollo", ctrl)
-	gs.Provide(func() refresh.Reporter { return ctrl }).Name("configApolloRefreshReporter")
+	gs.Provide(func() refresh.Reporter { return ctrl }).Name("config.apollo.refresh-reporter")
 }
 
 // apolloClient is the subset of agollo.Client the controller uses.
@@ -205,6 +213,10 @@ func (c *apolloCtrl) clientFor(ctx context.Context, cs configSource) (apolloClie
 		return cli, nil
 	}
 
+	// MustStart stays false: the client is created even when the first sync
+	// fails, so a listener can always be attached and a namespace created
+	// later is picked up. Load classifies an empty namespace with the server
+	// instead of trusting this call's outcome.
 	cli, err := agollo.StartWithConfig(func() (*agconfig.AppConfig, error) {
 		return &agconfig.AppConfig{
 			AppID:          cs.appID,
@@ -213,7 +225,7 @@ func (c *apolloCtrl) clientFor(ctx context.Context, cs configSource) (apolloClie
 			IP:             "http://" + cs.server,
 			Secret:         cs.secret,
 			IsBackupConfig: false,
-			MustStart:      true,
+			MustStart:      false,
 		}, nil
 	})
 	if err != nil {
@@ -224,7 +236,6 @@ func (c *apolloCtrl) clientFor(ctx context.Context, cs configSource) (apolloClie
 		log.String("server", cs.server),
 		log.String("app_id", cs.appID),
 		log.String("cluster", cs.cluster),
-		log.String("format", cs.format),
 	)
 	c.clients[key] = agolloClientAdapter{Client: cli}
 	return c.clients[key], nil
@@ -244,29 +255,12 @@ func (c *apolloCtrl) Load(ctx context.Context, optional bool, source string, _ f
 
 	cli, err := c.clientFor(ctx, cs)
 	if err != nil {
-		// The first sync failed (server unreachable or namespace missing).
-		// An optional import skips the namespace instead of failing startup,
-		// but the error is still logged — an unreachable config server is
-		// never silently ignored.
-		if optional {
-			c.tracker.Record(display, "", nil)
-			log.Warn(ctx, starterTag, "skip optional apollo import when create apollo client failed",
-				log.String("namespace", cs.namespace),
-				log.String("server", cs.server),
-				log.String("app_id", cs.appID),
-				log.String("cluster", cs.cluster),
-				log.String("format", cs.format),
-				log.Err(err),
-			)
-			return nil, nil
-		}
 		c.tracker.Record(display, "", err)
 		log.Error(ctx, starterTag, err, "create apollo client failed",
 			log.String("namespace", cs.namespace),
 			log.String("server", cs.server),
 			log.String("app_id", cs.appID),
 			log.String("cluster", cs.cluster),
-			log.String("format", cs.format),
 		)
 		return nil, err
 	}
@@ -277,7 +271,6 @@ func (c *apolloCtrl) Load(ctx context.Context, optional bool, source string, _ f
 			log.String("server", cs.server),
 			log.String("app_id", cs.appID),
 			log.String("cluster", cs.cluster),
-			log.String("format", cs.format),
 		}
 	})
 
@@ -294,17 +287,49 @@ func (c *apolloCtrl) Load(ctx context.Context, optional bool, source string, _ f
 func loadFromClient(ctx context.Context, cli apolloClient, cs configSource, optional bool) (map[string]string, error) {
 	content := cli.GetConfigContent(cs.namespace)
 	if content == "" {
+		// An empty cache has two very different causes: the namespace really
+		// does not exist or is empty (optional may skip it), or the server
+		// could not be read (always a startup error). agollo swallows the sync
+		// error, so ask the server directly which one it is.
+		res, err := probeNamespace(ctx, cs)
+		if err != nil {
+			log.Error(ctx, starterTag, err, "probe apollo namespace failed",
+				log.String("namespace", cs.namespace),
+				log.String("server", cs.server),
+				log.String("app_id", cs.appID),
+				log.String("cluster", cs.cluster),
+			)
+			return nil, err
+		}
+		if res == probeHasContent {
+			// The server has content the client did not sync; treating it as
+			// empty would start the app without its configuration.
+			err := errutil.Explain(nil, "apollo namespace %s did not sync", cs.namespace)
+			log.Error(ctx, starterTag, err, "apollo namespace has content but client did not sync it",
+				log.String("namespace", cs.namespace),
+				log.String("server", cs.server),
+				log.String("app_id", cs.appID),
+				log.String("cluster", cs.cluster),
+			)
+			return nil, err
+		}
 		if optional {
 			log.Warn(ctx, starterTag, "skip empty optional apollo namespace",
 				log.String("namespace", cs.namespace),
 				log.String("server", cs.server),
 				log.String("app_id", cs.appID),
 				log.String("cluster", cs.cluster),
-				log.String("format", cs.format),
 			)
 			return nil, nil
 		}
-		return nil, errutil.Explain(nil, "apollo namespace %s is empty", cs.namespace)
+		err = errutil.Explain(nil, "apollo namespace %s is empty", cs.namespace)
+		log.Error(ctx, starterTag, err, "apollo namespace is empty",
+			log.String("namespace", cs.namespace),
+			log.String("server", cs.server),
+			log.String("app_id", cs.appID),
+			log.String("cluster", cs.cluster),
+		)
+		return nil, err
 	}
 
 	m, err := reader.Read(cs.format, []byte(content))
@@ -323,9 +348,85 @@ func loadFromClient(ctx context.Context, cli apolloClient, cs configSource, opti
 		log.String("server", cs.server),
 		log.String("app_id", cs.appID),
 		log.String("cluster", cs.cluster),
-		log.String("format", cs.format),
 	)
 	return flatten.Flatten(m), nil
+}
+
+// probeResult classifies what the Apollo config server reports for one
+// namespace when the agollo client cache is empty.
+type probeResult int
+
+const (
+	probeNotFound   probeResult = iota // HTTP 404: the namespace does not exist
+	probeEmpty                         // HTTP 200 with no configuration content
+	probeHasContent                    // HTTP 200 with configuration content
+)
+
+// probeNamespace asks the Apollo config server directly whether cs.namespace
+// exists and has content. agollo swallows the sync error (with MustStart false
+// StartWithConfig returns a client either way), so this is the only way to
+// tell "not found or empty" (optional may skip) from "could not be read" (a
+// startup error). It mirrors the configfiles request agollo makes, including
+// the access-key signature.
+func probeNamespace(ctx context.Context, cs configSource) (probeResult, error) {
+	u := fmt.Sprintf("http://%s/configfiles/json/%s/%s/%s?&ip=%s&label=",
+		cs.server,
+		url.QueryEscape(cs.appID),
+		url.QueryEscape(cs.cluster),
+		url.QueryEscape(cs.namespace),
+		url.QueryEscape(agutils.GetInternal()))
+
+	reqCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(reqCtx, http.MethodGet, u, nil)
+	if err != nil {
+		return 0, errutil.Explain(err, "probe apollo namespace %s: build request failed", cs.namespace)
+	}
+	if auth := agextension.GetHTTPAuth(); auth != nil {
+		if headers := auth.HTTPHeaders(u, cs.appID, cs.secret); len(headers) > 0 {
+			req.Header = headers
+		}
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return 0, errutil.Explain(err, "probe apollo namespace %s at %s failed", cs.namespace, cs.server)
+	}
+	defer resp.Body.Close()
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	if err != nil {
+		return 0, errutil.Explain(err, "probe apollo namespace %s: read response failed", cs.namespace)
+	}
+	switch resp.StatusCode {
+	case http.StatusOK:
+		if emptyConfigBody(body) {
+			return probeEmpty, nil
+		}
+		return probeHasContent, nil
+	case http.StatusNotFound:
+		return probeNotFound, nil
+	default:
+		return 0, errutil.Explain(nil, "probe apollo namespace %s at %s failed: status %d", cs.namespace, cs.server, resp.StatusCode)
+	}
+}
+
+// emptyConfigBody reports whether a configfiles/json response carries no
+// configuration, e.g. an empty body, {} or {"content": ""}.
+func emptyConfigBody(body []byte) bool {
+	body = bytes.TrimSpace(body)
+	if len(body) == 0 {
+		return true
+	}
+	var m map[string]any
+	if err := json.Unmarshal(body, &m); err != nil {
+		return false
+	}
+	for _, v := range m {
+		if s, ok := v.(string); ok && s == "" {
+			continue
+		}
+		return false
+	}
+	return true
 }
 
 // registerListener installs an agollo change listener for the client,
@@ -347,7 +448,6 @@ func (c *apolloCtrl) registerListener(ctx context.Context, cli apolloClient, cs 
 		log.String("server", cs.server),
 		log.String("app_id", cs.appID),
 		log.String("cluster", cs.cluster),
-		log.String("format", cs.format),
 	)
 	cli.AddChangeListener(&apolloListener{ctx: genCtx, tracker: c.tracker, source: display})
 }

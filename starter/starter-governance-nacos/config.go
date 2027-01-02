@@ -17,8 +17,6 @@
 package StarterGovernanceNacos
 
 import (
-	"strings"
-
 	StarterNacos "go-spring.org/starter-nacos"
 )
 
@@ -52,14 +50,11 @@ type locators struct {
 	Fault string `value:"${fault:=}"`
 }
 
-// transportConfig binds ${spring.governance.source}: which backend serves the
-// governance documents, Nacos's connection block, and one document address per
-// root. There is ONE transport per process — but not necessarily one document.
+// transportConfig binds ${spring.governance.source}: Nacos's connection block
+// and one document address per root. There is ONE transport per process — but
+// not necessarily one document. The backend key is arbitrated by the module
+// before binding.
 type transportConfig struct {
-	// Backend is the arbiter: more than one source starter may be imported, and
-	// only the named one binds (and therefore validates) the rest of the block.
-	Backend string `value:"${backend}" expr:"$ != ''"`
-
 	// AppName is the application identity used to derive a root's document
 	// dataId when that root has no explicit entry:
 	// <app-name>-governance-<root>.yaml. It is required only when at least one
@@ -90,18 +85,4 @@ type transportConfig struct {
 // failing startup.
 func defaultDataID(app, root string) string {
 	return app + "-governance-" + root + ".yaml"
-}
-
-// sourceFormat resolves one rule document's format: an explicit format wins,
-// else the dataId's extension, else properties.
-func sourceFormat(explicit, dataID string) string {
-	if explicit != "" {
-		return explicit
-	}
-	if i := strings.LastIndexByte(dataID, '.'); i >= 0 {
-		if ext := dataID[i+1:]; ext != "" {
-			return ext
-		}
-	}
-	return "properties"
 }

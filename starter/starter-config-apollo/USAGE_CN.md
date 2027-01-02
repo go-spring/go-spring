@@ -44,9 +44,11 @@ require (
 package main
 
 import (
+    "context"
     "net/http"
 
     "github.com/labstack/echo/v4"
+    "go-spring.org/cloud/governance/dataplane/inbound"
     "go-spring.org/spring/gs"
     StarterEcho "go-spring.org/starter-echo"
     _ "go-spring.org/starter-config-apollo" // 注册 "apollo" provider
@@ -59,25 +61,31 @@ type Demo struct {
     Message gs.Dync[string] `value:"${demo.message:=none}"`
 }
 
-func init() {
-    demo := gs.Provide(&Demo{}).As[gs.Rooter]()
-
-    // starter-echo is a plain library: export the gs.Server, gated on the
-    // address; NewServer receives the Demo bean through the container.
-    gs.Provide(NewServer, gs.IndexArg(0, gs.TagArg("${spring.echo.server}"))).
-        As[gs.Server]().Condition(gs.OnProperty("spring.echo.server.addr"))
-
-// NewServer 从 ${spring.echo.server} 构造 echo server 并挂载路由。
-func NewServer(cfg StarterEcho.Config, demo *Demo) (*StarterEcho.Server, error) {
-    return StarterEcho.NewServer(cfg, func(e *echo.Echo) {
-            // .Value() 始终返回最新刷新值。
-            e.GET("/message", func(c echo.Context) error {
-                return c.JSON(http.StatusOK, map[string]string{
-                    "message": demo.Interface().(*Demo).Message.Value(),
-                })
-            })
-    })
+// apiServer 是条目 spring.echo.server 的 Server bean：用 NewInstance 标准装配并挂路由。
+type apiServer struct {
+    demo *Demo
 }
+
+func newAPIServer(demo *Demo) StarterEcho.Server { return &apiServer{demo: demo} }
+
+func (s *apiServer) Build(ctx context.Context, name string, cfg StarterEcho.Config,
+    runtime *inbound.Runtime) (*StarterEcho.Instance, error) {
+    inst, err := StarterEcho.NewInstance(cfg)
+    if err != nil {
+        return nil, err
+    }
+    // .Value() 始终返回最新刷新值。
+    inst.Echo.GET("/message", func(c echo.Context) error {
+        return c.JSON(http.StatusOK, map[string]string{
+            "message": s.demo.Message.Value(),
+        })
+    })
+    return inst, nil
+}
+
+func init() {
+    gs.Provide(newAPIServer).Name("server")
+    gs.Provide(&Demo{}).As[gs.Rooter]()
 }
 
 func main() { gs.Run() }
@@ -105,7 +113,7 @@ spring.echo.server.addr=:8002
 **前置依赖**（一个外部系统）：import 字符串所指地址可达的 Apollo config service，
 含 app `demo`、cluster `default`、已发布 namespace `application`。本地最快的起法是
 Apollo 官方 [Quick Start docker-compose](https://www.apolloconfig.com/#/zh/deployment/quick-start-docker)；
-CI/离线场景可用 starter examples/basic/ 内置的 mock Apollo（`main.go`），它实现 agollo
+CI/离线场景可用 starter examples/basic/ 内置的 mock Apollo（`apollo.go`），它实现 agollo
 驱动的端点：`/services/config`、`/configfiles/json/{appId}/{cluster}/{namespace}`
 （冷加载）、`/notifications/v2`（长轮询）、`/configs/{appId}/{cluster}/{namespace}`
 （收到通知后的回拉）——冷加载与热更新都能覆盖，且免 docker。
@@ -115,7 +123,7 @@ CI/离线场景可用 starter examples/basic/ 内置的 mock Apollo（`main.go`�
 ```bash
 go run . &
 curl -s :8002/message            # {"message":"hello-from-apollo"}（或你发布的值）
-grep 'loaded apollo namespace' <日志流>   # msg="loaded apollo namespace" namespace=.. keys=N
+grep 'load apollo namespace success' <日志流>   # msg="load apollo namespace success" namespace=..
 ```
 
 **验证（热加载）**：在 Apollo portal 修改 `application` namespace 的 `demo.message`
@@ -128,7 +136,7 @@ curl -s :8002/message            # 新值，进程未动
 examples/basic/ 自带的冒烟门（与 `examples/basic/check.sh` 同构）：
 
 ```bash
-cd examples/basic/ && ./check.sh && echo SMOKE-OK   # 断言输出含 "Apollo cold-load OK:" 与 "hot-reload observed:"
+cd examples/basic/ && ./check.sh && echo SMOKE-OK   # 示例自检（poolflow.go）通过后打印 == OK ==
 ```
 
 ---
@@ -181,7 +189,7 @@ agollo 自带配置变更通知 long-poll（`/notifications/v2`，见
 ```
 Apollo 发布 → agollo long-poll 触发 ChangeEvent / FullChangeEvent
   → apolloListener.OnChange（OnNewestChange 为空实现）          starter.go
-    → apolloCtrl.TriggerRefresh                                 starter.go
+    → obsconf.Refresh / gs.RefreshProperties                    starter.go
       → gs.RefreshProperties(ctx)                                  gs_app/app.go
         → App.RefreshProperties：先 guard "app not started yet"，随后
           重载全部 source（文件、env、cmd args、所有 import）、按层优先级
@@ -211,11 +219,14 @@ Apollo 发布 → agollo long-poll 触发 ChangeEvent / FullChangeEvent
    （`starter.go`）。
 3. `clientFor` 构造缓存 key `server|appId|cluster|secret|namespace`；未命中则
    `agollo.StartWithConfig` 创建 client，`IsBackupConfig: false`（不落本地缓存文件）、
+   `MustStart: false`（首次同步失败也返回 client，监听总挂得上）、
    指向 `http://<server>`（`starter.go`）。scheme 是固定的：import 字符串只贡献 host，
    agollo v4.4.0 没有证书选项——URL scheme 为 `https` 时它自己设 `InsecureSkipVerify`
    （`protocol/http/request.go`）——所以 starter 不提供 https，也没有 TLS key。
-4. 先注册 change listener，再 `GetConfigContent` 取内容；内容为空且 optional →
-   warn 跳过；为空且 required → 报错（`starter.go`）。
+4. 先注册 change listener，再 `GetConfigContent` 取内容；内容为空时向服务端
+   `configfiles/json` 端点探测一次：服务端明确回答不存在/为空（404 或 200 空内容）才按空
+   处理（optional 跳过、required 报错），探测失败（连不上、鉴权失败、5xx 等）一律报错
+   （`starter.go`）。
 5. `reader.Read(format, content)` 解析、`flatten.Flatten` 把嵌套格式拍平成 dotted key，
    该 map 作为 app 层 source 并入分层存储（`starter.go`、
    `gs_conf/conf.go`）。
@@ -236,13 +247,13 @@ Apollo 发布 → agollo long-poll 触发 ChangeEvent / FullChangeEvent
 
 | 组成 | 类型 | 默认值 | 行为 / 联动 | 配错后果 |
 |------|------|--------|-------------|----------|
-| `optional:` | flag | 缺省 | namespace 为空*或从未同步*时打 warn（`optional apollo namespace %s is empty (skipped)`，`starter.go`）且不贡献任何 key。 | 不加时同样情况是启动错误——预期中的 fail-fast；若 namespace 会晚些创建则反直觉。 |
+| `optional:` | flag | 缺省 | 服务端明确回答 namespace 不存在或为空时打 warn `skip empty optional apollo namespace` 并跳过，不贡献任何 key；拉取失败（连不上、鉴权失败、服务端报错）和 client 创建失败一律报错，`optional:` 不豁免。 | 不加时不存在/为空也是启动错误——预期中的 fail-fast；若 namespace 会晚些创建则反直觉。 |
 | `apollo` | 名字 | — | starter init 注册的 provider key。 | 拼错 → 启动报 `unsupported provider type ...`（`provider.go`）。 |
-| host[:port] | string | — | Apollo meta/config server；以 `http://<host>` 传给 agollo——裸 HTTP，没有 TLS key（见 §2.3）。占位符（`${APOLLO_ADDR}`）先行解析。 | 缺失（source 以 `/` 开头）→ `missing apollo server address in ...`（`starter.go`）。地址错 → agollo 拉取失败（required 启动失败 / optional 静默跳过）。 |
-| namespace | string | — | 每个 import 条目恰好一个 namespace。其文件扩展名决定默认 format。 | 缺失 → `missing namespace in ...`（`starter.go`）。访问非公开 namespace 未带 `secret` 得到空内容 → 后果取决于 `optional:`。 |
+| host[:port] | string | — | Apollo meta/config server；以 `http://<host>` 传给 agollo——裸 HTTP，没有 TLS key（见 §2.3）。占位符（`${APOLLO_ADDR}`）先行解析。 | 缺失（source 以 `/` 开头）→ `missing apollo server address in ...`（`starter.go`）。地址错 → 拉取失败，无论 required 还是 `optional:` 都启动失败。 |
+| namespace | string | — | 每个 import 条目恰好一个 namespace。其文件扩展名决定默认 format。 | 缺失 → `missing namespace in ...`（`starter.go`）。访问非公开 namespace 鉴权失败 → 拉取失败，`optional:` 不豁免。 |
 | `appId` | string | — | 必填，无默认。 | 缺失 → `missing appId in ...`（`starter.go`）。 |
-| `cluster` | string | `default` | 参与client 缓存 key——同 appId+namespace 在两个 cluster 是两个 client、两个 import，不去重。 | 拼错会静默读到另一个（可能为空的）cluster；叠加 `optional:` 时*安静地*失败。 |
-| `secret` | string | 空 | 受保护 namespace 的 access key。⚠ 落进 import 字符串，随之进入配置文件与加载层日志。 | 受保护 namespace 缺失/错误 → 空内容 → required 启动报错或 optional 跳过。 |
+| `cluster` | string | `default` | 参与client 缓存 key——同 appId+namespace 在两个 cluster 是两个 client、两个 import，不去重。 | 拼错会读到另一个（可能为空的）cluster；它不存在/为空且带 `optional:` 时安静跳过，否则启动报错。 |
+| `secret` | string | 空 | 受保护 namespace 的 access key。⚠ 落进 import 字符串，随之进入配置文件与加载层日志。 | 受保护 namespace 缺失/错误 → 鉴权失败 → 启动报错，`optional:` 不豁免。 |
 | `format` | string | namespace 扩展名，否则 `properties` | 显式解析器覆盖（`properties`/`yaml`/`yml`/`json`/`toml`，`reader.Read` 所支持者）。`TestParseSourceFormatOverride` 钉死。 | 与实际内容不符 → `parse apollo namespace %s as %s failed`（`starter.go`）；即使 `optional:` 也启动报错（parse 失败永不 optional）。 |
 
 支持的格式以 `spring/conf/reader` 为准；未知值在 `reader.Read` 内报错。
@@ -255,7 +266,7 @@ starter 模块自身绑定的属性 key 为**零**——没有 `apollo.*` 前缀
 | key | 类型 | 默认值 | 行为 / 联动 | 配错后果 |
 |-----|------|--------|-------------|----------|
 | `spring.config.import` | list | 空 | 声明于 `app.properties`/profile 文件；逗号分隔；只展开一层；支持占位符。整个 starter 由它驱动。 | 缺失 → starter 完全不生效。Apollo namespace 内嵌套声明的 import 被静默忽略。 |
-| `demo.message`（examples/basic/） | string | `none` | 仅 examples/basic/：从 namespace 内容拍平出的顶层绝对 key `demo.message`，演示 Dync 绑定。 | — |
+| `pool.*`（examples/basic/） | string | — | 仅 examples/basic/：namespace 文档里的 `pool.max-idle` / `pool.max-conn-age` 经 `Pool` 的 `gs.Dync[PoolConfig]`（`value:"${pool}"`）整体绑定，演示 Dync 绑定。 | — |
 
 从 namespace 导入的 key 是**顶层绝对 key**——namespace 条目 `demo.message=hi` 直接
 绑定 `${demo.message}`；没有实例前缀，且（依 no-relaxed-binding 拍板）匹配是精确的。
@@ -271,14 +282,14 @@ starter 模块自身绑定的属性 key 为**零**——没有 `apollo.*` 前缀
 ```bash
 go run . &
 curl -s :8002/message                          # 已发布的值
-grep -E 'loaded apollo namespace' <log>        # msg= 带 namespace=.. keys=N（N 为拍平后的 key 数）
+grep -E 'load apollo namespace success' <log>  # msg= 带 namespace=..
 cd examples/basic/ && ./check.sh                       # CI 门：冷加载 + 热更新标记
 ```
 
-examples/basic/ 自包含：在 `127.0.0.1:18080` 起 mock Apollo、导入
-`optional:apollo:127.0.0.1:18080/application?appId=demo&format=properties`，若
-`demo.message` 未冷加载为 `hello-from-apollo`、或未热更新为示例自己发布的新值，
-则非零退出（`main.go`）。mock 的 `/notifications/v2` 会持有每次长轮询，直到自己的
+examples/basic/ 自包含：在 `127.0.0.1:18080` 起 mock Apollo（`apollo.go`）、导入
+`optional:apollo:127.0.0.1:18080/application?appId=demo&format=properties`，用
+`poolflow.go` 的五步场景验证 `pool.max-idle` / `pool.max-conn-age` 的冷加载与热更新，
+失败非零退出（`main.go`）。mock 的 `/notifications/v2` 会持有每次长轮询，直到自己的
 notification id 前进，因此「发布 → 通知 → 回拉 → 刷新」这条链与演练 4.2 所依赖的
 机制完全一致。
 
@@ -298,28 +309,34 @@ spring.config.import=apollo:127.0.0.1:8080/app.json?appId=demo
 
 在 `app.json` 发布非 JSON 内容 → 启动失败
 `parse apollo namespace app.json as json failed`（`TestLoadParseErrorPropagates`，
-`starter_test.go`）。注意 `optional:` 不能软化 parse 错误——只有空/缺失
-namespace 是 optional 的（`starter.go`）。
+`starter_test.go`）。注意 `optional:` 不能软化 parse 错误，也不能软化拉取失败——
+只有服务端明确回答不存在或内容为空的 namespace 是 optional 的（`starter.go`）。
 
 ### 4.4 optional 与 required 对比
 
 - required、namespace 缺失/为空：启动中止，`apollo namespace %s is empty`。
-- 同一 source 加 `optional:`：warn 一行 `optional apollo namespace ... is empty
-  (skipped)`，启动继续，字段落在 `:=` 默认值（demo 中为 `none`）——由
-  `TestLoadOptionalSkipsOnMissingNamespace` 钉死（`starter_test.go`）。
+- 同一 source 加 `optional:`：warn 一行 `skip empty optional apollo namespace`，
+  启动继续，字段落在 `:=` 默认值（demo 中为 `none`）——由
+  `TestLoadOptionalSkipsOnMissingOrEmptyNamespace` 钉死（`starter_test.go`）。
+  监听器在判断之前已装好，之后 namespace 建出来并发布会触发刷新
+  （`TestOptionalMissingNamespaceStillWatchesWithRealClient`）。
+- 拉取失败（server 不可达、鉴权失败、服务端报错、内容已存在但 client 没同步上）
+  无论 `optional:` 与否都启动失败（`TestLoadFetchFailureIsNotSkippedByOptional`）；
+  client 创建失败同样不豁免。
 - 语法错误（缺 appId / host / namespace）无论 `optional:` 与否都失败
   （`TestParseSourceMissingAppID`）。
 
 ### 4.5 Apollo server 宕机
 
-- **启动期、required import**：agollo client 创建/拉取失败 → 启动报错
-  （`create apollo client for ... failed` 或空 namespace 错误）。这是 fail-fast
-  契约；starter 没有重试循环。
+- **启动期**：agollo client 创建或拉取失败 → 启动报错（`create apollo client for ... failed`
+  或探测/空 namespace 错误），`optional:` 不豁免。这是 fail-fast 契约；starter 没有重试
+  循环。agollo client 以 `MustStart: false` 创建，启动后后台继续重试，server 恢复后下一次
+  成功 poll 会触发 listener。
 - **运行期**：agollo 按自身节奏重试（其日志，非 gs 的）；gs 侧症状就是*配置滞留*
   ——Dync 值不再移动。没有健康指示器、没有指标、连接丢失不产生 gs 日志（见 §6）。
   server 恢复后下一次成功 poll 触发 listener，值追平。
 - `IsBackupConfig: false`（`starter.go`）意味着没有本地缓存文件桥接宕机期重启：
-  宕机中重启且 import 为 required 会失败。
+  宕机中重启会失败。
 
 ---
 
@@ -329,12 +346,14 @@ namespace 是 optional 的（`starter.go`）。
 |------|----------|------|
 | 启动报 `unsupported provider type apollo` | 未 blank-import starter | 加 `_ "go-spring.org/starter-config-apollo"`。 |
 | `missing appId in ...` / `missing namespace in ...` / `missing apollo server address` | import 字符串语法错误 | 修 source 字符串；语法见 §3.1。 |
-| 启动失败 `apollo namespace X is empty` | namespace 不存在、未发布、或受保护但缺 `secret` | 发布 namespace / 加 `secret`；若预期晚创建则标 `optional:`。 |
+| 启动失败 `apollo namespace X is empty` | namespace 不存在或未发布 | 发布 namespace；若预期晚创建则标 `optional:`。 |
+| 启动失败 `probe apollo namespace X ... failed` | server 不可达、鉴权失败（`secret` 错/缺）、服务端报错 | 检查地址、`secret` 与 Apollo 服务端状态；`optional:` 不豁免拉取失败。 |
+| 启动失败 `apollo namespace X did not sync` | 服务端有内容但 agollo 首次同步没落地 | 查 agollo 日志与网络；重启重试。 |
 | 启动失败 `parse apollo namespace X as Y failed` | `format`（或 namespace 扩展名）与内容不符 | 修 `format=` 或 namespace 名；`optional:` 不覆盖 parse 错误。 |
-| 字段停在 `:=` 默认值，日志有 `optional ... empty (skipped)` | appId/cluster 拼错指向空 namespace 且带 `optional:` | 核对 appId/cluster；`optional:` 下拼错就是安静失败。 |
+| 字段停在 `:=` 默认值，日志有 `optional ... empty (skipped)` | appId/cluster 拼错指向不存在或空的 namespace 且带 `optional:` | 核对 appId/cluster；`optional:` 下拼错就是安静失败。 |
 | 热刷新不达 | (a) 字段不是 `gs.Dync[T]`；(b) agollo long-poll 未达 server；(c) 事件发生在装配前 | 只有 Dync 会刷新；查 agollo 自身日志的 poll 错误；装配前事件被有意丢弃（§2.2）。 |
 | 本地文件的值被覆盖 | import 层优先级：后导入覆盖先导入；app 文件与 import 分层见 `gs_conf/conf.go` | 调整 import 顺序 / 改名冲突 key。 |
-| Apollo 宕机中重启失败（required import） | 无本地备份（`IsBackupConfig: false`） | 恢复 Apollo，或改 `optional:` + 本地默认值做降级启动。 |
+| Apollo 宕机中重启失败 | 无本地备份（`IsBackupConfig: false`），`optional:` 不豁免拉取失败 | 恢复 Apollo 后重启。 |
 | 第二个 namespace 的值缺失 | 一个 import 条目一个 namespace | 再加一条逗号分隔的 import 条目。 |
 
 ## 6. 设计体检表
@@ -356,7 +375,7 @@ namespace 是 optional 的（`starter.go`）。
 - 每个 (server, appId, cluster, secret, namespace) 元组一个 agollo client
   （`starter.go`）——namespace 多则 long-poll 连接多；agollo 本身支持多
   namespace client → 候选合并。
-- `optional:` 语义把"尚未同步"与"合法为空"混为一谈——发布为*空*的 namespace 与
-  appId/cluster 拼错无法区分。
+- `optional:` 只豁免「服务端确认不存在或为空」，不再把拉取失败当成空；空内容的判定依靠
+  一次额外的 `configfiles/json` 探测（`probeNamespace`），正常有内容的路径不多发请求。
 - 每次 namespace 变更刷新整个属性集（任意 key、任意 source）——粗粒度但简单；
   低变更频率下无碍，值得观察。

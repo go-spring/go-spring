@@ -21,24 +21,30 @@ import (
 	"strings"
 	"time"
 
+	"go-spring.org/cloud/security"
 	"go-spring.org/stdlib/errutil"
 	"go-spring.org/stdlib/netutil"
 )
 
 // Config carries the settings bound from the "spring.admin-ui.*" property tree.
 // It is bound via gs.TagArg("${spring.admin-ui}") on NewServer and held by
-// Server as unexported state.
+// Server as unexported state. There is no enabled switch: configuring
+// spring.admin-ui.addr is what activates the starter, and removing it turns
+// the server off.
 type Config struct {
-	// Enabled gates the starter (spring.admin-ui.enabled, default true) — the
-	// starter convention: the switch opts OUT, the addr key below opts IN.
-	Enabled bool `value:"${enabled:=true}"`
-
 	// Addr is the listen address for the Admin UI HTTP server. There is no
 	// default: setting this key is what activates the starter (matching
 	// starter-actuator's spring.actuator.addr contract). Documented layout:
 	// main HTTP server (:9090), actuator (:9370), admin UI (:9280), pprof
 	// (127.0.0.1:9981), so all four can coexist in a single process.
 	Addr string `value:"${addr}" expr:"$ != ''"`
+
+	// TLS is the shared security block, applied to both sides: when enabled
+	// the dashboard listener serves HTTPS (cert-file/key-file required), and
+	// outbound polling uses ca-file/server-name/insecure-skip-verify to verify
+	// https instances (plus cert-file/key-file as a client certificate when
+	// set).
+	TLS security.TLSConfig `value:"${tls}"`
 
 	// Token, when set, requires each request to present it as an
 	// "Authorization: Bearer <token>" header. Takes precedence over

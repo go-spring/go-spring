@@ -40,8 +40,10 @@ import (
 	"github.com/zeromicro/go-zero/rest/httpx"
 	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/cloud/smoke"
+	"go-spring.org/cloud/smoke/telemetry"
 	"go-spring.org/spring/gs"
 	StarterGoZeroREST "go-spring.org/starter-go-zero/rest"
+	"go-spring.org/stdlib/errutil"
 )
 
 const (
@@ -97,16 +99,19 @@ func runTest(ctx context.Context, ts *struct {
 	fmt.Println("calls: 3 GET /greet succeeded")
 
 	// ---- metrics: the native Prometheus middleware counted the calls ----
-	body := smoke.Get("http://" + metricsAddr + metricsPath).AssertStatus(http.StatusOK).Body
+	url := "http://" + metricsAddr + metricsPath
+	if err := telemetry.AssertMetrics(url, "http_server_requests_code_total{"); err != nil {
+		smoke.Fail("metrics: %v", err)
+	}
+	body := smoke.Get(url).Body
 	for _, want := range []string{
-		"http_server_requests_code_total{",
 		`method="GET"`,
 		`path="/greet"`,
 		`code="200"`,
 		"http_server_requests_duration_ms_bucket{",
 	} {
 		if !strings.Contains(body, want) {
-			smoke.Fail("metrics: %s does not contain %q", metricsAddr+metricsPath, want)
+			smoke.Fail("metrics: %s does not contain %q", url, want)
 		}
 	}
 	fmt.Println("metrics: native Prometheus middleware counted GET /greet 200")
@@ -145,6 +150,6 @@ func checkTrace() {
 				return nil
 			}
 		}
-		return fmt.Errorf("no /greet server span yet")
+		return errutil.Explain(nil, "no /greet server span yet")
 	}, 15*time.Second, "tracing: /greet server span in "+traceFile)
 }

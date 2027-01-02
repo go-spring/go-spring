@@ -26,10 +26,6 @@ import "time"
 // from the per-acquire [lock.Option] values; memory has no starter-level `ttl`
 // key, unlike etcd, consul and redis.
 type Config struct {
-	// Backend names this instance's implementation; only backend=memory entries
-	// are claimed by this starter.
-	Backend string `value:"${backend}" expr:"$ == 'memory'"`
-
 	// Health controls whether this starter contributes a health.Indicator
 	// bean for this instance (readiness/startup probes via starter-actuator).
 	// On by default; set false to keep it out of the aggregated health

@@ -2,8 +2,8 @@
 
 One Kitex call observed two ways, both installed by the `Server` bean as native options: Prometheus
 metrics from `kitex-contrib/monitor-prometheus`, and OpenTelemetry tracing from
-`kitex-contrib/obs-opentelemetry` exported over OTLP to Jaeger. The starter and the service code
-know nothing about either backend.
+`kitex-contrib/obs-opentelemetry` exported to stdout with the standard stdout exporter. The example
+is fully self-contained; the starter and the service code know nothing about either backend.
 
 [English](README.md) | [中文](README_CN.md)
 
@@ -43,26 +43,23 @@ returns a `stats.Tracer`, starts an HTTP server on `addr`, and registers `path` 
 `status` is `succeed` or `error`. With `WithEnableGoCollector(true)` the endpoint also carries the
 Go runtime metrics, for example `go_goroutines`.
 
-**3. The provider owns the exporter, the suites own the hooks.** `provider.NewOpenTelemetryProvider`
-installs the global tracer provider and the OTLP gRPC exporter; `tracing.NewServerSuite()` and
-`tracing.NewClientSuite()` each return native options that add the OpenTelemetry middleware and the
-TTHeader/HTTP2 meta handlers. Both sides must install the suite: the client span and the server span
-join only when the span context travels in the request.
+**3. The example installs the exporter; the suites own the hooks.** `main` installs the global
+tracer provider with `stdouttrace` and `sdktrace.NewTracerProvider`, and sets the global propagator
+to `propagation.TraceContext{}`. `tracing.NewServerSuite()` and `tracing.NewClientSuite()` each
+return native options that add the OpenTelemetry middleware and the TTHeader/HTTP2 meta handlers.
+Both sides must install the suite: the client span and the server span join only when the span
+context travels in the request.
 
 ```go
-p := provider.NewOpenTelemetryProvider(
-    provider.WithServiceName("starter-kitex-examples/observability"),
-    provider.WithExportEndpoint("127.0.0.1:4317"),
-    provider.WithEnableTracing(true),
-    provider.WithEnableMetrics(false), // metrics come from the Prometheus tracer
-    provider.WithInsecure(),
-)
+exp, err := stdouttrace.New(stdouttrace.WithPrettyPrint())
+tp := sdktrace.NewTracerProvider(sdktrace.WithSyncer(exp))
+otel.SetTracerProvider(tp)
+otel.SetTextMapPropagator(propagation.TraceContext{})
 ```
 
 **4. The exported span is the generated invocation.** The server span is named
 `<thrift namespace>.<service>/<method>` — `echo.EchoService/Echo` here — and carries
-`rpc.system=kitex`, `rpc.service` and `rpc.method`. Jaeger indexes it under the configured
-`service.name`.
+`rpc.system=kitex`, `rpc.service` and `rpc.method`. The in-process stdout exporter prints it.
 
 **5. The suites need a compatible unary middleware chain.** The starter builds the native server
 itself instead of calling the generated `NewServer`, so the config enables
@@ -72,8 +69,8 @@ itself instead of calling the generated `NewServer`, so the config enables
 
 - `idl/echo.thrift`: the service
 - `kitex_gen/`: the generated stubs
-- `main.go`: the Server bean, the handler and the self-test
-- `docker-compose.yml`: Jaeger 1.76 with its OTLP gRPC collector on 4317
+- `main.go`: the Server bean, the handler, the stdout exporter and the self-test
+- `conf/app.properties`: the server's addr, name and `compatible-unary-middleware`
 
 ## Configuration
 
@@ -83,8 +80,7 @@ spring.kitex.name=echo-observability
 spring.kitex.compatible-unary-middleware=true
 ```
 
-The example runs on the host; `JAEGER_OTLP_ADDR` (default `127.0.0.1:4317`) points it at the
-collector. The self-test reads Jaeger at `jaeger.addr`, `http://127.0.0.1:16686` unless it is set.
+The example is fully self-contained; it needs no external service or docker.
 
 ## What the self-test asserts
 
@@ -93,33 +89,26 @@ collector. The self-test reads Jaeger at `jaeger.addr`, `http://127.0.0.1:16686`
   `method="Echo"` and `status="succeed"` labels, `kitex_server_latency_us_bucket`, and
   `go_goroutines`, and the successful throughput counter is at least 4 (the readiness call plus
   the three assertions);
-- Jaeger's `/api/traces?service=starter-kitex-examples/observability` returns a non-empty `data`
-  array holding the `echo.EchoService/Echo` server span (`span.kind=server`), after polling the
-  batch exporter's flush.
+- `check.sh` additionally asserts that stdout holds the `echo.EchoService/Echo` server span and
+  the `_app_kitex_access` access log line.
 
 ## Manual Testing
 
-Terminal 1, start Jaeger and keep it running:
-
-```bash
-docker-compose -p starter-kitex-observability -f docker-compose.yml up -d jaeger
-```
-
-Terminal 2, start the example:
+Start the example from its directory:
 
 ```bash
 cd starter/starter-kitex/examples/observability
 go run . -manual
 ```
 
-In a third terminal:
+Stdout shows the server span and the access log line; while the service runs, inspect the metrics
+from another terminal:
 
 ```bash
 curl 127.0.0.1:9090/metrics | grep kitex_server
-open http://127.0.0.1:16686          # select starter-kitex-examples/observability
 ```
 
-Press `Ctrl+C` to stop the service, then `docker-compose -p starter-kitex-observability -f docker-compose.yml down -v`.
+Press `Ctrl+C` to stop the service.
 
 ## Smoke Test
 
@@ -127,9 +116,9 @@ Press `Ctrl+C` to stop the service, then `docker-compose -p starter-kitex-observ
 ./check.sh
 ```
 
-`check.sh` starts Jaeger through `scripts/smoke/lib.sh`, waits for the UI port, runs the example,
-and lets the lib remove the compose project. The example self-asserts metrics and tracing and exits
-non-zero on failure. Needs docker; skipped gracefully without it.
+`check.sh` runs the example through `scripts/smoke/lib.sh`, then greps stdout for the server span
+and the access log line; the example self-asserts metrics and exits non-zero on failure. No
+external service is needed.
 
 ## Regenerating the Thrift stubs
 

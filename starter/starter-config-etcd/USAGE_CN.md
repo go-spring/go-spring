@@ -104,8 +104,9 @@ gs.Run() → App.Start()
      → conf.Resolve（解析 source 串中的 ${...} 占位符）
      → provider.Load 解析 [optional:]etcd:<path> → etcdCtrl.Load：
         parseSource → clientFor（按 endpoint|user|pass 缓存）
-        → registerWatcher（按 client+key 去重） ← watch 先于 get 装上
-        → Get（5s ctx 超时）→ reader.Read(format) → flatten
+        → Get（5s ctx 超时）拿到 revision
+        → registerWatcher（按 client+key 去重，用 revision 做种子）
+        → reader.Read(format) → flatten
   3. 初始化日志
   4. IoC 容器装配（App 为根）；所有 bean 的 value tag 此时对合并后的属性求值
   5. Runners → Servers → 就绪
@@ -122,9 +123,9 @@ key 可以喂给任意 bean 的配置。etcd Get 本身发生在第 2 步——�
 - **顺序**：import 的 source 与文件进同一分层存储；后加载的覆盖先加载的（同上注释）。
 - **占位符解析**：import source 字符串先过 `conf.Resolve`，因此
   `etcd:${etcd.addr:=127.0.0.1:2379}/key` 可用。
-- **watch 为何先于 Get**：先装 watcher 封掉了"初始拉取为空与 watch 建立之间 key 被写入"
-  的竞态——`optional:` 导入一个尚不存在的 key 时，首次 PUT 仍能热加载：PUT 被观测到并
-  触发刷新，刷新重读该 key 即取到值。
+- **先读后注册 watch，为什么仍不漏**：读取拿到 revision，watcher 以它为种子，
+  读与注册之间发生的变更会被 watch 重放出来。不论读取结果如何都会注册 watcher：
+  `optional:` 导入一个尚不存在的 key 时，首次 PUT 仍能热加载。
 
 ### 2.2 watch → 刷新路径，逐步走读
 
@@ -162,16 +163,16 @@ etcd 治理规则源现已独立为 `go-spring.org/starter-governance-etcd` 模�
 
 | 组成 | 类型 | 默认值 | 行为/联动 | 配错后果 |
 |------|------|--------|-----------|----------|
-| `optional:` | 标志 | 缺省 | Get 失败**或** key 为空时跳过该 source（Warn 日志）。不豁免：source 串本身格式错误、取回内容解析失败、`dialTimeout` 值非法。 | 省略 + key 缺失 → 启动失败（符合预期）；滥用会把真实故障掩盖成"空配置"。 |
+| `optional:` | 标志 | 缺省 | key 缺失**或**为空时跳过该 source（Warn 日志）；Get 失败（连不上、鉴权失败、服务端报错）无论是否 optional 都启动失败。不豁免：source 串本身格式错误、取回内容解析失败、`dialTimeout` 值非法。 | 省略 + key 缺失 → 启动失败（符合预期）。 |
 | host:port | string | —（**必填**） | 每个 source 单 endpoint；同时是客户端缓存 key 的组成部分。 | 缺失（`etcd:/key`）→ `missing etcd server address`。无集群地址列表 ⚠（见第 6 节）。 |
 | key（path） | string | —（**必填**） | 去掉前导 `/`；精确单 key，无前缀/区间。扩展名参与 format 推断。 | 缺失 → `missing etcd key`。写成目录式前缀会静默读不到、也 watch 不到任何东西。 |
 | `format` | string | key 扩展名，否则 `properties` | reader 注册表中的任意格式（`properties`/`yaml`/`toml`/`json`……），带不带点等价。 | 未注册格式 → 加载期 `unsupported config format`。格式对但写错 → 加载期解析错误。 |
-| `username` / `password` | string | 空 | 缓存客户端上的 etcd [鉴权](https://etcd.io/docs/v3.5/op-guide/authentication/)凭证；参与客户端缓存 key，不同凭证得到不同客户端。 | 开鉴权的集群缺凭证 → Get 失败 → 启动失败（optional 则跳过）。⚠ 明文出现在 import 串里，日志/sources 可见。 |
+| `username` / `password` | string | 空 | 缓存客户端上的 etcd [鉴权](https://etcd.io/docs/v3.5/op-guide/authentication/)凭证；参与客户端缓存 key，不同凭证得到不同客户端。 | 开鉴权的集群缺凭证 → Get 失败 → 启动失败（`optional:` 不豁免）。⚠ 明文出现在 import 串里，日志/sources 可见。 |
 | `dialTimeout` | duration | `5s` | `time.ParseDuration` 语法（`2s`、`500ms`）。仅客户端拨号超时——Get 本身固定用 5s context。 | 非 duration → 加载期 `invalid dialTimeout`。过低 → 慢网络下建客户端失败。 |
 
 多条 import 组合：`spring.config.import` 接受列表；重叠 key 后者覆盖前者。加载的配置里存在固定的
 `spring.config.etcd.*` 块时，path 只写 key，共享 `Settings`（集群 `endpoints` 列表、`tls.*`、
-`dial-timeout`、`ping`/`ping-timeout` 等）从该前缀平铺绑定；显式查询参数仍覆盖对应字段。
+`dial-timeout` 等）从该前缀平铺绑定；显式查询参数仍覆盖对应字段。
 每条 import 各拿客户端（按完整 Settings）与各自的 watcher（按 client+key 去重）。
 
 ### 3.2 治理属性面——已移出
@@ -181,7 +182,7 @@ etcd 治理规则源现已独立为 `go-spring.org/starter-governance-etcd` 模�
 ### 3.3 本 starter 没有的 key
 
 无 `enabled` 开关（激活即 import 条目的存在性）、无 watch 前缀、无刷新间隔（刷新是事件驱动的）。
-老式 URL 形态没有 TLS key 与 endpoints 列表；完整共享 `Settings`（集群 endpoints、`tls.*`、ping 等）
+老式 URL 形态没有 TLS key 与 endpoints 列表；完整共享 `Settings`（集群 endpoints、`tls.*` 等）
 在存在 `spring.config.etcd.*` 块时从该固定前缀绑定。见第 6 节。
 
 ---
@@ -224,14 +225,15 @@ etcdctl put gs-config-demo "demo.message=v2"    # 不重启；gs.Dync 字段翻�
 | 必填 + key 缺失 | 启动错误 `etcd key ... is empty` |
 | optional + key 缺失 | 正常启动，Warn 日志，`:=` 默认值生效 |
 | 必填 + etcd 宕机 | 启动错误 `get etcd key ... failed` |
-| optional + etcd 宕机 | 正常启动，Warn `optional config get key ... failed (skipped)` |
+| optional + etcd 宕机 | 同样启动错误 `get etcd key ... failed`——`optional:` 不豁免拉取失败 |
 | optional + source 串拼写错误 | 仍是硬性启动错误——optional 从不豁免笔误 |
 
 ### 4.5 启动后连接中断
 
-停掉 etcd（`docker compose stop`）：watcher 的 channel 静默关闭；无日志、无指标、无健康翻转。
-重启 etcd：clientv3 透明重连、watch 恢复投递（etcd clientv3 语义）；宕机期间的 PUT **不会**
-补播为刷新触发——用一次新的 `etcdctl put` 验证刷新是否恢复。此演练即第 6 节记录的可观测性缺口。
+停掉 etcd（`docker compose stop`）：watcher 的 channel/错误会打 WARN（`etcd watch returned an error` /
+`etcd watch channel closed, resubscribing`；首次与之后每约 5 分钟一条），随后自动重订阅；无指标、
+无健康翻转。重启 etcd：clientv3 透明重连、watch 恢复投递（etcd clientv3 语义）；宕机期间的 PUT
+**不会**补播为刷新触发——用一次新的 `etcdctl put` 验证刷新是否恢复。此演练即第 6 节记录的可观测性缺口。
 
 ---
 
@@ -261,10 +263,10 @@ etcdctl put gs-config-demo "demo.message=v2"    # 不重启；gs.Dync 字段翻�
 设计嫌疑清单：
 
 - 老式 URL 形态只支持单 endpoint、无 TLS 选项；生产 etcd 集群请设置 `spring.config.etcd.*` 的
-  共享 `Settings`（endpoints 列表、`tls.*`、ping）→ 集群
+  共享 `Settings`（endpoints 列表、`tls.*`）→ 集群
   source 支持候选。
-- watch 错误不上报：watch 断掉即静默配置滞留，无指标与健康信号（4.5 演练可复现）→
-  可观测性增量候选。
+- watch 出错只有节流 WARN 日志（首次与之后每约 5 分钟一条，并自动重订阅），没有指标与健康信号
+  （4.5 演练可复现）→ 可观测性增量候选。
 - 必填 import key 被删除后仍保留旧属性（语义不变），但现已可见：WARN 点名被删 key，且每次刷新失败各打一条 WARN（此前完全静默）。
 - 凭证以明文出现在 import 串 / 属性以及客户端缓存 key 字符串里；本 starter 无 ENC()/KMS
   专门指引。

@@ -48,13 +48,15 @@ type Config struct {
 	// Default is empty (driver negotiates automatically).
 	AuthMechanism string `value:"${auth-mechanism:=}"`
 
-	// ConnectTimeout is the timeout for establishing the initial connection,
-	// 0 uses the driver default, e.g., "10s".
-	ConnectTimeout time.Duration `value:"${connect-timeout:=10s}"`
+	// DialTimeout is the timeout for establishing the initial connection (the
+	// driver's connect timeout and the dialer's timeout), 0 uses the driver
+	// default, e.g., "10s". Distinct from the embedded TimeoutRetry's
+	// connect-timeout, which is the per-round governance connect budget.
+	DialTimeout time.Duration `value:"${dial-timeout:=10s}" expr:"int($) >= 0"`
 
 	// ServerSelectionTimeout bounds how long the driver waits to find a suitable
 	// server before failing, 0 uses the driver default, e.g., "30s".
-	ServerSelectionTimeout time.Duration `value:"${server-selection-timeout:=0}"`
+	ServerSelectionTimeout time.Duration `value:"${server-selection-timeout:=0}" expr:"int($) >= 0"`
 
 	// MaxPoolSize is the maximum number of connections in the pool,
 	// 0 uses the driver default, e.g., "100".
@@ -65,7 +67,7 @@ type Config struct {
 
 	// MaxConnIdleTime is the maximum time a connection may remain idle in the
 	// pool before being closed, 0 means no limit, e.g., "5m".
-	MaxConnIdleTime time.Duration `value:"${max-conn-idle-time:=0}"`
+	MaxConnIdleTime time.Duration `value:"${max-conn-idle-time:=0}" expr:"int($) >= 0"`
 
 	// TLS configures transport encryption for the connection. It is the shared
 	// block from spring/cloud/security; leave TLS.Enabled=false to negotiate no

@@ -144,6 +144,9 @@ import starter-governance-nacos
 A delete of the dataId is not a publish the listener reports; the last good
 document keeps serving. To configure nothing, publish a document with no keys
 (or `balancer: ""`).
+⚠ Unlike the other three backends (consul/etcd/k8s keep the previous version),
+publishing **empty content** on Nacos parses to the zero value and is pushed —
+it really clears that root's rules; do not use an empty document as "pause updates".
 
 ---
 
@@ -225,8 +228,9 @@ No restart; the chain's next `Selection().Balancer` is `least_conn`.
 
 ### 4.3 Bad value keeps the last good snapshot
 
-Publish `balancer: no_such_strategy`. Expected: an Error log under
-`_app_governance_nacos`; the selection stays on the last good document; nothing
+Publish `balancer: no_such_strategy`. Expected: the root logs a
+`loadbalance: config apply failed` Error under `log.TagAppDef` (not the
+`_app_governance_nacos` tag); the selection stays on the last good document; nothing
 is pushed. `/governance` reports `state: failed`, `seen` = the bad content hash,
 `applied` = the last good hash.
 

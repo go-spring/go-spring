@@ -41,6 +41,7 @@ import (
 	"go-spring.org/cloud/smoke"
 	_ "go-spring.org/starter-trpc"
 	greetpb "go-spring.org/starter-trpc/examples/naming-polaris/idl/proto"
+	"go-spring.org/stdlib/errutil"
 	_ "trpc.group/trpc-go/trpc-naming-polarismesh"
 )
 
@@ -114,7 +115,7 @@ func recover(ctx context.Context, proxy greetpb.GreeterClientProxy) {
 		if seen["a"] > 0 && seen["b"] > 0 {
 			return nil
 		}
-		return fmt.Errorf("only %s answered, b never came back", counts(seen))
+		return errutil.Explain(nil, "only %s answered, b never came back", counts(seen))
 	}, 60*time.Second, "recover")
 	fmt.Println("both instances answer again:", counts(seen))
 }

@@ -45,9 +45,7 @@ func (p *tablePool) acquire() (session, error) {
 
 // close closes the pool.
 func (p *tablePool) close() {
-	if p.pool != nil {
-		p.pool.Close()
-	}
+	p.pool.Close()
 }
 
 // tableSession drives one borrowed table session.

@@ -9,8 +9,7 @@ interface and group through the registry, without ever naming the server's addre
 
 The provider registers into ZooKeeper from the native file; the consumer
 resolves interface + group back through the same registry. `check.sh` starts
-ZooKeeper and asserts the discovered call, and the exported URL shows the group
-supplied by the server entry.
+ZooKeeper and asserts the discovered call succeeds (zero exit).
 
 ## What it teaches
 
@@ -29,15 +28,28 @@ dubbo:
   consumer:
     request-timeout: 2s
     retries: 1
+    check: false
 ```
 
 The starter's only other configuration is the server entry; the service is registered by the
-`Server` bean named after it:
+`Server` bean named after it. The example's `Server` bean injects `*StarterDubbo.Assembly`, builds
+the entry's server with `asm.NewServer`, and registers the service on `instance.Native`:
 
 ```go
-func(name string, s *server.Server) error {
-    return greet.RegisterGreetServiceHandler(s, &GreetProvider{instance: name},
-        server.WithGroup("naming"))
+func init() {
+    gs.Provide(func(asm *StarterDubbo.Assembly) StarterDubbo.Server { return &apiServer{asm: asm} }).Name("naming")
+}
+
+func (s *apiServer) Build(ctx context.Context, name string, config StarterDubbo.ServerConfig, _ *inbound.Runtime) (*StarterDubbo.Instance, error) {
+    instance, err := s.asm.NewServer(name, config)
+    if err != nil {
+        return nil, err
+    }
+    if err := greet.RegisterGreetServiceHandler(instance.Native,
+        &GreetProvider{instance: name}, server.WithGroup("naming")); err != nil {
+        return nil, err
+    }
+    return instance, nil
 }
 ```
 
@@ -45,14 +57,13 @@ When the server starts serving, dubbo-go publishes the application instance into
 `/services/<application-name>/<ip:port>` and the interface metadata is served by the instance's
 metadata service. No starter code is involved.
 
-**2. The consumer is built on the same injected instance.** The example's `Server` bean takes
-the process-level `*dubbo.Instance` as a constructor parameter and captures it; the client is then
-created from it, so the file's `registries` and `consumer:` defaults apply with no second instance
-and no hard-coded registry:
+**2. The consumer is built on the same process-level instance.** The starter's `*client.Client`
+is built on that instance and injected into the container, so the file's `registries` and
+`consumer:` defaults apply with no second instance and no hard-coded registry:
 
 ```go
-// The starter's *client.Client is injected; the reference names the group.
-svc, _ := greet.NewGreetService(cli, client.WithGroup("naming"))
+// runTest's anonymous struct injects the starter's *client.Client; the reference names the group.
+svc, _ := greet.NewGreetService(ts.Client, client.WithGroup("naming"))
 ```
 
 `consumer.check: false` in `conf/dubbogo.yaml` lets the reference be dialed before the provider's
@@ -69,12 +80,14 @@ on the host and only ZooKeeper runs in docker, so the registered `127.0.0.1:2000
 the consumer dials. ZooKeeper does not probe providers, so there is no container-to-host health
 check to satisfy (unlike Consul/Nacos).
 
-## Limit: one served server, one application per process
+## Limit: one served server per protocol kind, one application per process
 
-dubbo-go serves at most one server per process, and its application-level metadata registry is
-keyed by registry id. This example therefore serves one provider and runs the consumer in the same
-process, under the same application name (`greeter-naming`). That name is what ZooKeeper lists the
-instance under, and what the reference's interface-to-application mapping resolves to.
+dubbo-go serves at most one server per protocol kind in a process (the internal health and
+reflection services are stored in process-global maps keyed by protocol kind), and its
+application-level metadata registry is keyed by registry id. This example therefore serves one
+tri provider and runs the consumer in the same process, under the same application name
+(`greeter-naming`). That name is what ZooKeeper lists the instance under, and what the reference's
+interface-to-application mapping resolves to.
 
 To demonstrate load balancing, run each provider in its own process (or module) with a distinct
 port and the same application name and group; the consumer code above stays unchanged and
@@ -86,7 +99,7 @@ already defined`.
 
 - `main.go`: the `Server` bean that registers the provider, and the self-asserting consumer
 - `conf/app.properties`: the one server entry
-- `conf/dubbogo.yaml`: the native dubbo-go config (application name and ZooKeeper registry)
+- `conf/dubbogo.yaml`: the native dubbo-go config (application name, ZooKeeper registry and consumer defaults)
 - `docker-compose.yml`: ZooKeeper only, with an `ruok` health check
 - `check.sh`: starts ZooKeeper through `scripts/smoke/lib.sh`, runs the example, requires a zero exit
 
@@ -101,7 +114,8 @@ spring.dubbo.server.naming.protocol=tri
 spring.dubbo.global.config-file=conf/dubbogo.yaml
 ```
 
-The ZooKeeper address is a dubbo-go option in `main.go`, not a starter key.
+The ZooKeeper address lives in `dubbo.registries` of `conf/dubbogo.yaml`; it is dubbo-go's own
+configuration, not a starter key.
 
 ## Manual Testing
 

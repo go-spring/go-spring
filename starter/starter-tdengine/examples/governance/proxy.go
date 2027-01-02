@@ -18,10 +18,14 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/binary"
 	"net"
 	"sync/atomic"
 	"time"
+
+	"go-spring.org/log"
+	"go-spring.org/stdlib/goutil"
 )
 
 const slowDelay = 600 * time.Millisecond
@@ -44,15 +48,15 @@ func startSlowProxy(listen, target, marker string) *slowProxy {
 		panic(err)
 	}
 	p := &slowProxy{target: target, marker: []byte(marker)}
-	go func() {
+	goutil.Go(log.RootFields(), func(ctx context.Context) {
 		for {
 			src, err := ln.Accept()
 			if err != nil {
 				return
 			}
-			go p.serve(src)
+			goutil.Go(log.RootFields(), func(ctx context.Context) { p.serve(src) }, goutil.InheritCancel)
 		}
-	}()
+	}, goutil.InheritCancel)
 	return p
 }
 
@@ -64,11 +68,11 @@ func (p *slowProxy) serve(src net.Conn) {
 		_ = src.Close()
 		return
 	}
-	go func() {
+	goutil.Go(log.RootFields(), func(ctx context.Context) {
 		defer src.Close()
 		defer dst.Close()
 		pipe(dst, src, &p.slow, p.marker)
-	}()
+	}, goutil.InheritCancel)
 	defer src.Close()
 	defer dst.Close()
 	pipe(src, dst, nil, nil)

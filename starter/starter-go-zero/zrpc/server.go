@@ -27,6 +27,7 @@ import (
 	"go-spring.org/spring/gs"
 	StarterGoZero "go-spring.org/starter-go-zero"
 	"go-spring.org/stdlib/errutil"
+	"go-spring.org/stdlib/goutil"
 	"google.golang.org/grpc"
 )
 
@@ -128,12 +129,10 @@ func NewServerStarter(name string, instance *Instance) *ServerStarter {
 
 // Run serves once Go-Spring signals readiness. zrpc's Start blocks until the
 // grpc server is stopped, so it runs in a goroutine while Run parks until Start
-// returns or Stop is called. go-zero binds the listener inside Start, so the
-// address is not probed at construction: one it cannot listen on panics out of
-// Start, and the panic escapes Run, because Go-Spring's recover only wraps Run
-// and not the goroutine. The process exits with the panic instead of following
-// Go-Spring's shutdown path; that is the native behaviour and it is left as
-// is.
+// returns, fails, or Stop is called. go-zero binds the listener inside Start,
+// so the address is not probed at construction: one it cannot listen on panics
+// out of Start, which the goroutine turns into a Run error through
+// goutil.SafeRun instead of letting the panic kill the process.
 //
 // zrpc runs the [ServiceRegistrar] inside Start, before serving, so its error
 // cannot fail construction; Run returns it as a start failure.
@@ -142,11 +141,13 @@ func (s *ServerStarter) Run(ctx context.Context, sig gs.ReadySignal) error {
 	log.Info(ctx, serverTag, "go-zero zrpc server starting",
 		log.String("name", s.instance.Name), log.String("addr", s.instance.Addr))
 
-	startDone := make(chan struct{})
-	go func() {
-		s.instance.RPC.Start()
-		close(startDone)
-	}()
+	errCh := make(chan error, 1)
+	goutil.Go(ctx, func(ctx context.Context) {
+		errCh <- goutil.SafeRun(ctx, func(context.Context) error {
+			s.instance.RPC.Start()
+			return nil
+		})
+	}, goutil.InheritCancel)
 	regDone := s.instance.regDone
 	for {
 		select {
@@ -157,7 +158,12 @@ func (s *ServerStarter) Run(ctx context.Context, sig gs.ReadySignal) error {
 			if err := s.instance.regErr; err != nil {
 				return errutil.Explain(err, "go-zero zrpc: register services on server %q", s.name)
 			}
-		case <-startDone:
+		case err := <-errCh:
+			if err != nil {
+				log.Error(ctx, serverTag, err, "go-zero zrpc server failed",
+					log.String("name", s.name), log.String("addr", s.instance.Addr))
+				return errutil.Explain(err, "go-zero zrpc: serve server %q", s.name)
+			}
 			return nil
 		case <-s.done:
 			return nil

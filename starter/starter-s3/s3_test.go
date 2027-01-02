@@ -99,13 +99,27 @@ func TestProbeUsesRawClient(t *testing.T) {
 // path is detail (Detail, as db.statement).
 func TestOperationDeclaresIdentity(t *testing.T) {
 	req := httptest.NewRequest(http.MethodPut, "http://127.0.0.1:9000/bucket/key", nil)
-	got := operation(context.Background(), testProp, req.Method, req.URL.Path)
+	got := operation(context.Background(), testProp, req.Method, req.URL.Path, false)
 	assert.That(t, got.Request.Action).Equal("PUT /bucket/key")
 	assert.That(t, got.Observe.Metric.Name).Equal("db.client")
 	assert.That(t, got.Observe.Log.Tag).Equal(accessTag)
 	assert.That(t, attrString(got.Observe.Metric.Attrs, "db.operation")).Equal("PUT")
 	assert.That(t, attrString(got.Observe.Metric.Attrs, "db.system")).Equal("s3")
 	assert.That(t, attrString(detailAttrs(got), "db.statement")).Equal("/bucket/key")
+	assert.That(t, got.NoRetry).True()
+}
+
+// TestOperationWriteRetryGuard pins the write default: PUT/POST/DELETE/PATCH are
+// NoRetry unless the instance sets retry-writes, while reads stay retryable.
+func TestOperationWriteRetryGuard(t *testing.T) {
+	ctx := context.Background()
+	for _, m := range []string{http.MethodPut, http.MethodPost, http.MethodDelete, http.MethodPatch} {
+		assert.That(t, operation(ctx, testProp, m, "/bucket/key", false).NoRetry).True()
+		assert.That(t, operation(ctx, testProp, m, "/bucket/key", true).NoRetry).False()
+	}
+	for _, m := range []string{http.MethodGet, http.MethodHead} {
+		assert.That(t, operation(ctx, testProp, m, "/bucket/key", false).NoRetry).False()
+	}
 }
 
 // attrString returns the string value of key in attrs, or "" when absent.

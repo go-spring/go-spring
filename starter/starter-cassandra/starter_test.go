@@ -17,8 +17,11 @@
 package StarterCassandra
 
 import (
+	"fmt"
 	"testing"
+	"time"
 
+	"github.com/gocql/gocql"
 	"go-spring.org/cloud/discovery"
 	"go-spring.org/spring/conf"
 	"go-spring.org/stdlib/flatten"
@@ -82,4 +85,24 @@ func TestDefaultDriver(t *testing.T) {
 func TestContactTarget(t *testing.T) {
 	assert.String(t, contactTarget(Config{Hosts: []string{"a:9042", "b:9042"}})).Equal("cluster a:9042,b:9042")
 	assert.String(t, contactTarget(Config{Addressing: discovery.Addressing{ServiceName: "cassandra"}, Hosts: []string{"leftover"}})).Equal("service cassandra")
+}
+
+// TestApplyConnectTimeout pins the static mapping: a positive connect-timeout
+// reaches gocql's ClusterConfig.ConnectTimeout, while zero leaves gocql's
+// default untouched.
+func TestApplyConnectTimeout(t *testing.T) {
+	cfg := gocql.NewCluster("127.0.0.1")
+	applyConnectTimeout(cfg, 0)
+	assert.That(t, cfg.ConnectTimeout).Equal(11 * time.Second)
+	cfg = gocql.NewCluster("127.0.0.1")
+	applyConnectTimeout(cfg, 2*time.Second)
+	assert.That(t, cfg.ConnectTimeout).Equal(2 * time.Second)
+}
+
+// TestApplyHostSelectionPolicy pins the default policy: gocql's token-aware
+// policy wrapped around RoundRobin as the fallback.
+func TestApplyHostSelectionPolicy(t *testing.T) {
+	cfg := gocql.NewCluster("127.0.0.1")
+	applyHostSelectionPolicy(cfg)
+	assert.String(t, fmt.Sprintf("%T", cfg.PoolConfig.HostSelectionPolicy)).Contains("tokenAwareHostPolicy")
 }

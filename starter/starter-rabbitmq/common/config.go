@@ -20,13 +20,14 @@
 
 // Package common holds what the rabbitmq producer and consumer packages share.
 // [ConnConfig] is the connection block both direction configs embed by
-// property name (backend, url, vhost, heartbeat, tls, ping, health; there is
-// no ping-timeout because the SDK channel open takes no context), so an entry
-// keeps its keys when it switches to backend=rabbitmq; the two sides never
-// share a bean. [Dial] opens the *amqp.Connection, with TLS when the URL is
-// amqps://, and bridges its close and blocked events into the log and the
-// connection-state counter; [Probe] and [Ping] are the opt-in startup channel
-// open and the runtime health round trip. [HeaderMsgKey] is the reserved
+// property name (url, vhost, heartbeat, tls, ping, health; there is no
+// ping-timeout because the SDK channel open takes no context); the two sides
+// never share a bean. [Dial] opens the *amqp.Connection, with TLS when the URL
+// is amqps://, bounds its TCP dial by the caller's ctx, and bridges its close
+// and blocked events into the log and the connection-state counter; the
+// direction beans call it again to redial after a connection drop. [Probe] and
+// [Ping] are the opt-in startup channel open and the runtime health round
+// trip. [HeaderMsgKey] is the reserved
 // header the envelope key travels in. [System], [AccessTag] and [ServiceLabel]
 // fix the identity every operation declares. The package declares no init and
 // registers no bean; the Driver interface and the direction beans, with their
@@ -43,26 +44,27 @@ import (
 // outbound (publisher) and inbound (consumer) sides. The two sides never share
 // a bean: each declared instance dials its own connection over these keys.
 type ConnConfig struct {
-	// Backend names this instance's implementation; only backend=rabbitmq entries
-	// are claimed by this starter.
-	Backend string `value:"${backend}" expr:"$ == 'rabbitmq'"`
-
 	// URL is the AMQP connection URL,
 	// e.g., "amqp://guest:guest@127.0.0.1:5672/".
-	// Use the "amqps://" scheme (or set TLS.Enabled) to negotiate TLS.
+	// The URL scheme selects the transport: "amqps://" negotiates TLS,
+	// "amqp://" is plaintext.
 	URL string `value:"${url}" expr:"$ != ''"`
 
 	// Vhost overrides the virtual host parsed from the URL, default is empty.
 	Vhost string `value:"${vhost:=}"`
 
-	// Heartbeat is the interval for connection heartbeats,
-	// 0 uses the URL/server default, e.g., "10s".
-	Heartbeat time.Duration `value:"${heartbeat:=10s}"`
+	// Heartbeat is the interval for connection heartbeats. Default is 10s;
+	// 0 falls back to the SDK's 10s DialConfig default (not the server's
+	// interval). A negative value is rejected at bind time.
+	Heartbeat time.Duration `value:"${heartbeat:=10s}" expr:"int($) >= 0"`
 
-	// TLS configures transport encryption. It is activated either explicitly by
-	// TLS.Enabled=true or implicitly when the URL uses the "amqps://" scheme;
-	// the certificate files are optional and only needed for a custom CA or
-	// mTLS.
+	// TLS supplies an optional custom TLS configuration. Whether the connection
+	// uses TLS is chosen by the URL scheme ("amqps://" negotiates TLS,
+	// "amqp://" is always plaintext); TLS.Enabled only decides whether this
+	// block (ca-file/cert-file/key-file/server-name/insecure-skip-verify) is
+	// built and loaded. With "amqps://" and TLS.Enabled=false the SDK uses the
+	// TLS settings from the URI query or the system roots and the keys in this
+	// block are ignored; with "amqp://" TLS.Enabled=true does not add TLS.
 	TLS security.TLSConfig `value:"${tls}"`
 
 	// Ping enables the startup connectivity probe: when true the constructor

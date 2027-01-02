@@ -6,7 +6,7 @@
 [Dubbo-go](https://dubbo.apache.org/zh-cn/overview/mannual/golang-sdk/)
 `GreetService` 示例,并通过可复用的 **starter-dubbo** 库以 Go-Spring 的方式装配:
 `spring.dubbo.global.config-file` 指向原生 `dubbogo.yaml`(应用身份、注册中心、metrics 与
-tracing 都在文件里配置),provider 提供 `Server` bean,`gs.Run()` 驱动条目对应的
+tracing 都在文件里配置),provider 提供 `Server` bean,`smoke.Run()` 驱动条目对应的
 `gs.Server` bean 的生命周期。
 
 与 [`../observability-stack`](../observability-stack) 中的 Triple 版本不同:经典 Dubbo 协议在 dubbo-go v3
@@ -23,9 +23,9 @@ provider 的 host:port,而是从同一 etcd 解析出可用地址再发起调用
 
 ## 验证
 
-smoke 脚本拉起 etcd 与可观测后端，启动 provider 和 consumer，断言经 etcd 发现后的 Hessian2 往返、
-provider 的 `/metrics` 能输出 dubbo 指标、后端容器保持运行。它验证的是"端点 + 存活性"，
-而不是数据在 Prometheus/Jaeger/Loki 里可查。
+smoke 脚本只拉起 etcd，启动 provider 和 consumer，断言经 etcd 发现后的 Hessian2 往返、
+provider 的 `/metrics` 能输出 dubbo 指标且请求计数随批量调用增长、日志文件写入 `logs/`、
+trace span 输出到 provider 的 stdout。
 
 ## 拓扑
 
@@ -49,15 +49,14 @@ provider 的 `/metrics` 能输出 dubbo 指标、后端容器保持运行。它�
 starter/starter-dubbo/examples/classic-dubbo/
 ├── idl/greet.go             # 「IDL」:接口名与方法名常量
 ├── idl/gen.sh               # no-op —— 经典 Dubbo 无 IDL codegen
-├── provider/handler.go      # GreetProvider + Server bean(服务注册;registry/metrics/tracing 来自 conf/dubbogo.yaml)
-├── provider/main.go         # gs.Run(),长驻并注册到 etcd
-├── provider/conf/app.properties  # provider 配置(server 角色 + 注册中心 + 可观测,metrics :9090)
+├── provider/handler.go      # GreetProvider
+├── provider/main.go         # Server bean(服务注册)+ smoke.Run(),长驻并注册到 etcd
+├── provider/conf/app.properties  # provider 配置(server 条目、日志文件、原生文件指针)
 ├── consumer/main.go         # gs 装配的消费方:starter 的 *client.Client + 一个 reference bean;断言后退出
-├── consumer/conf/app.properties  # consumer 配置(关闭 HTTP server + 日志文件 + 原生配置文件)
+├── consumer/conf/app.properties  # consumer 配置(日志文件 + 原生文件指针)
 ├── consumer/conf/dubbogo.yaml    # 应用名 + etcd 注册中心 + consumer 协议/metrics/tracing
-├── docker/                  # 后端栈的 Prometheus 与 Promtail 配置
-├── docker-compose.yml       # 本地 etcd + Prometheus + Jaeger + Loki + Promtail
-└── scripts/smoke-test.sh    # 冒烟脚本:起后端+provider,跑 consumer,断言后自动清理
+├── docker-compose.yml       # 本地 etcd
+└── scripts/smoke-test.sh    # 冒烟脚本:起 etcd+provider,跑 consumer,断言后自动清理
 ```
 
 ## 如何生成
@@ -133,7 +132,7 @@ consumer 预期输出:
 Response from discovered provider: Hello, Dubbo-Go!
 ```
 
-或一键冒烟(自动起后端 + provider、跑 consumer、断言、清理):
+或一键冒烟(自动起 etcd + provider、跑 consumer、断言、清理):
 
 ```bash
 bash scripts/smoke-test.sh
@@ -141,123 +140,92 @@ bash scripts/smoke-test.sh
 
 ## 可观测
 
-本示例把 dubbo-go 的 **metrics 与 tracing 打开**:provider 与 consumer 各自构建的
-instance 上传原生 `dubbo.WithMetrics` / `dubbo.WithTracing` option,并在
-`docker-compose.yml` 里配好一整套本地后端栈,让 metrics、traces、logs 三种信号都能
-端到端看到。只有日志文件是配置。
+本示例只通过 dubbo-go 原生的 `conf/dubbogo.yaml` 打开 **metrics 与 tracing**,不依赖任何外部
+可观测后端:`docker-compose.yml` 里只有 etcd。provider 与 consumer 各自在自己的 `dubbogo.yaml`
+里配置 `metrics:` 与 `otel:` 块;日志文件则是 `conf/app.properties` 里的 go-spring `log` 配置。
 
-| 信号    | 产生方                                       | 后端            | 在哪看                                             |
-| ------- | -------------------------------------------- | --------------- | ------------------------------------------------- |
-| Metrics | dubbo-go Prometheus exporter,端口 `:9090`    | Prometheus      | UI http://127.0.0.1:9099(查 `up`、`dubbo_*`)     |
-| Traces  | dubbo-go OTel → OTLP/HTTP `127.0.0.1:4318`   | Jaeger          | UI http://127.0.0.1:16686(服务 `dubbo-demo`)     |
-| Logs    | go-spring `log` → `logs/` 下 JSON 文件        | Loki(Promtail) | Loki HTTP API,端口 `:3100`(见下方查询)          |
+| 信号    | 产生方                                                  | 在哪看                                                     |
+| ------- | ------------------------------------------------------- | ---------------------------------------------------------- |
+| Metrics | dubbo-go Prometheus exporter,provider `:9090`、consumer `:9091` | `curl http://127.0.0.1:9090/metrics`(查 `dubbo_*`)       |
+| Traces  | dubbo-go OTel,export 到 stdout                          | provider / consumer 的 stdout(`"Name": "Greet"` span)      |
+| Logs    | go-spring `log` → `logs/provider.log`、`logs/consumer.log` | 本地 `logs/` 目录下的结构化 JSON 行                      |
 
-### 架构与原理
+### 配置与原理
 
-provider 与 consumer 跑在**宿主机**上(由 scripts/smoke-test.sh 构建并运行);所有后端跑在
-**容器**里(docker-compose.yml)。正是这条宿主机↔容器的边界,让三种信号各自走了
-略微不同的路径:
+provider 与 consumer 的 `conf/dubbogo.yaml` 里对应配置如下(consumer 的 `port` 是 `9091`,
+`consumer:` 块里声明 `protocol: dubbo`):
 
-```
-        宿主机 (provider + consumer)             DOCKER (docker-compose.yml)
-  ┌────────────────────────────────┐        ┌──────────────────────────────┐
-  │ provider                       │  注册/ │ etcd            :2379         │
-  │   dubbo/Hessian2   :20001      │◀─发现─▶│   服务注册中心                 │
-  │   /metrics (HTTP)  :9090       │        │                               │
-  │   OTel SDK ─┐                  │        │ Prometheus      :9099 (UI)    │
-  │   日志文件  │ ─┐               │        │ Jaeger    :4318 / :16686 (UI) │
-  │ consumer    │  │               │        │ Loki            :3100         │
-  │   /metrics  │  │    :9091      │        │ Promtail (采集 /var/log/app)  │
-  │   OTel SDK ─┤  │               │        └──────────────────────────────┘
-  │   日志文件  │  │               │
-  └─────────────┼──┼───────────────┘
-                │  │
-   (1) METRICS — 拉:   Prometheus ──每 5s GET /metrics──▶ provider :9090
-                       (经 host.docker.internal 访问宿主机)
-   (2) TRACES  — 推:   OTel SDK ──OTLP/HTTP 上报 span──▶ Jaeger :4318 ─▶ :16686 UI
-   (3) LOGS    — 采集+推: 进程 ─写▶ ../logs/*.log ◀─bind-mount─ Promtail
-                       Promtail ──HTTP push──▶ Loki :3100 ─▶ 查询 API
-```
-
-**(1) Metrics —— 拉(pull)模型。** dubbo-go 的 Prometheus
-registry(`dubbo.WithMetrics(metrics.WithEnabled(), metrics.WithPrometheus(), ...)`)起了一个
-纯 HTTP 端点,按需渲染当前的 counter/gauge 值 —— 它自己**不主动推**。provider 在 `:9090` 提供,consumer 在
-`:9091`。主动方是 Prometheus:按 `scrape_interval`(这里 5s)发 `GET /metrics`,
-解析文本格式响应,给每个样本打上时间戳存下来。因为 Prometheus 在容器里而目标在
-宿主机上,`docker/prometheus.yml` 把目标写成 `host.docker.internal:9090`
-(Linux 经 `extra_hosts` 映射,macOS/Windows 原生支持)。指标是**懒注册**的,
-`dubbo_*` 只有在首次 RPC **之后**才出现 —— 所以冒烟脚本先调用再断言。
-
-**(2) Traces —— 推(push)模型。** dubbo-go 的 OTel 集成
-(`dubbo.WithTracing(trace.WithEnabled(), ...)`)给每次 RPC 包一个 span。进程内的 batch span
-processor 缓冲后,经 **OTLP/HTTP** 上报到 `dubbo.WithTracing` 传入的 endpoint(`127.0.0.1:4318`),
-也就是 Jaeger 映射出来的 OTLP/HTTP collector 端口。这里主动方是**应用** —— 它把 span 推给
-collector;Jaeger 存下并在 `:16686` UI 以服务 `dubbo-demo` 展示。
-`mode=always`/`ratio=1.0` 对每个 span 全采样,单次调用也能看到。
-
-> **为什么用 OTLP/HTTP 而不是 OTLP/gRPC?** dubbo-go v3.3.1 的 otlp-grpc 导出器
-> (`otel/trace/otlp/exporter.go` 的 `newGrpcExporter`)**忽略了 `insecure` 配置**,
-> 总是以 TLS 拨号,而 Jaeger all-in-one 的 collector 是明文的 —— 握手会被判为
-> "bogus greeting" 而断开,span 永远送不到。otlp-http 导出器正确处理 `insecure`,
-> 所以本示例走 OTLP/HTTP(`:4318`)。另外,若你的 shell 导出了
-> `OTEL_EXPORTER_OTLP_ENDPOINT`,OTel SDK 会把它并入导出 URL(可能得到 404),
-> 跑之前请先 `unset` 它。
-
-**(3) Logs —— 先采集再推。** 应用侧的日志**从不走网络**。go-spring 的 `log`
-模块(`FileLogger` + `JSONLayout`)把结构化 JSON 行写到宿主机的
-`../logs/<role>.log`。这个 `logs/` 目录被**只读 bind-mount**进 Promtail 容器的
-`/var/log/app`(docker-compose.yml)。Promtail(`docker/promtail-config.yml`)
-采集 `*.log`,用 positions 文件记录读取偏移,给每行打上 `job="dubbo-demo"` 和来源
-`filename` 标签,再把批次**推**给 Loki 的 `:3100` HTTP API。Loki 只索引标签;
-JSON 正文通过手动步骤里展示的标签选择器可查。
-
-没有任何应用代码直接碰 Prometheus、OTel 或 Loki:metrics 与 tracing 是 dubbo-go instance option
-(provider 的 `dubbogo.yaml` 配置,consumer 的 `NewConsumer` 传入),
-
-```go
-dubbo.WithMetrics(metrics.WithEnabled(), metrics.WithPrometheus(), metrics.WithPrometheusExporterEnabled(),
-    metrics.WithPort(9090), metrics.WithPath("/metrics")),
-dubbo.WithTracing(trace.WithEnabled(), trace.WithOtlpHttpExporter(), trace.WithEndpoint("127.0.0.1:4318"),
-    trace.WithInsecure(), trace.WithW3cPropagator(), trace.WithAlwaysMode(), trace.WithRatio(1.0)),
+```yaml
+dubbo:
+  application:
+    name: dubbo-demo
+  registries:
+    etcdv3:
+      protocol: etcdv3
+      address: 127.0.0.1:2379
+  metrics:
+    enable: true
+    protocol: prometheus
+    port: "9090"
+    path: /metrics
+    prometheus:
+      exporter:
+        enabled: true
+  otel:
+    tracing:
+      enable: true
+      exporter: stdout
+      propagator: w3c
+      sample-mode: always
 ```
 
-只有日志文件是配置:
+**(1) Metrics —— 应用自己暴露的 HTTP 端点。** `metrics:` 打开 dubbo-go 内置的 Prometheus
+exporter,provider 在 `:9090`、consumer 在 `:9091` 提供 `/metrics`,按需渲染当前的
+counter/gauge 值,不需要外部 Prometheus 抓取。指标是**懒注册**的,`dubbo_*` 只有在首次 RPC
+**之后**才出现 —— 所以冒烟脚本先调用再断言。没有应用代码直接碰 metrics:`metrics:` 由 dubbo-go
+按配置自动给 provider 与 consumer 追加 filter。
+
+**(2) Traces —— 写到 stdout。** `otel.tracing.exporter: stdout` 把每次 RPC 的 span 以 JSON 写到
+进程 stdout;`sample-mode: always` 全采样,`propagator: w3c` 传递上下文。进程内的 batch span
+processor 缓冲后定期 flush,因此在发起调用后等约 5 秒,终端 A(provider)的输出里能看到 `"Name": "Greet"` 的 server span。
+冒烟脚本在 consumer 结束后 `sleep 6`,再在 provider 的 stdout 里 grep span。
+
+**(3) Logs —— 本地 JSON 文件。** go-spring 的 `log` 模块(`FileLogger` + `JSONLayout`)把结构化
+JSON 行写到 `../logs/<role>.log`:
 
 ```properties
-# logging —— 结构化 JSON 写到 logs/provider.log,由 Promtail 采集进 Loki
+# logging —— 结构化 JSON 写到 logs/provider.log
 logging.logger.root.type=FileLogger
 logging.logger.root.layout.type=JSONLayout
 logging.logger.root.dir=../logs
 logging.logger.root.file=provider.log
 ```
 
-**两个进程、两份配置。** provider 与 consumer 各读**自己**的
-`conf/app.properties`(分别在 `provider/`、`consumer/` 下),因此会冲突的值直接
-写成不同字面量即可:provider 的 metrics 在 `:9090`、日志写 `provider.log`,
-consumer 的 metrics 在 `:9091`、日志写 `consumer.log`,两者都写进同一个模块根
-`logs/`(经 `../logs`)供 Promtail 采集。无需任何环境变量覆盖,直接跑即可:
-
-```bash
-go run ./consumer
-```
+**两个进程、两份配置。** provider 与 consumer 各读**自己**的 `conf/app.properties`(分别在
+`provider/`、`consumer/` 下;`smoke.Run` 会 chdir 到调用方所在目录,因此 `../logs` 解析为模块根
+下的 `logs/`)。两者都写进同一个模块根 `logs/`:provider 的 metrics 在 `:9090`、日志写
+`provider.log`;consumer 的 metrics 在 `:9091`、日志写 `consumer.log`,批量调用时
+`consumer/main.go` 还会为每次调用记一条 `greet ok` INFO 日志。无需任何环境变量覆盖。
 
 ### 手动验证(逐步)
 
-`scripts/smoke-test.sh` 只断言**端点存活**(provider 暴露 `dubbo_*` 指标、RPC 打通、无后端
-容器崩溃),并**不**等待数据真正落到 Prometheus/Jaeger/Loki。下面的步骤让你逐个
-信号手动复核,并写清每一步应当看到什么。请在**栈仍运行**且**至少发起过一次
-RPC**之后执行。
+`scripts/smoke-test.sh` 覆盖了完整链路:等 etcd 健康、启动 provider、断言 `/metrics` 有
+`dubbo_*`、运行 consumer 断言回显、断言 Greet 计数 ≥ 10、`sleep 6` 后断言 `logs/` 里有日志文件
+且 provider stdout 里有 `Greet` span。下面的步骤让你手动复核每种信号。请在**至少发起过一次
+RPC**之后执行;curl 目标是 `127.0.0.1`,若 shell 导出了 HTTP 代理,先把 `127.0.0.1,localhost`
+加进 `no_proxy`/`NO_PROXY`。
 
-> 所有 `curl`/`open` 目标都是 `127.0.0.1`。若你的 shell 导出了 HTTP 代理,请先把
-> `127.0.0.1,localhost` 加进 `no_proxy`/`NO_PROXY`,否则本地请求会被路由到代理而
-> 返回空。
-
-**Step 0 —— 起栈并发起调用。**
+**Step 0 —— 起 etcd 并发起调用。** 终端 A 保持前台输出,span 会写到它的 stdout。
 
 ```bash
 docker compose up -d          # 或 docker-compose up -d
-go run ./provider &           # 终端 A:长驻
-go run ./consumer             # 终端 B:发起 21 次 Greet 调用(1 次规范 + 20 次批量)
+go run ./provider             # 终端 A:长驻,stdout 有 provider span
+```
+
+终端 B:
+
+```bash
+go run ./consumer             # 发起 21 次 Greet 调用(1 次规范 + 20 次批量)
 ```
 
 预期:consumer 先打印规范行,再打印批量汇总,然后退出。
@@ -280,103 +248,40 @@ curl -s http://127.0.0.1:9090/metrics | grep '^dubbo_provider_requests_total{'
 dubbo_provider_requests_total{application_name="dubbo-demo",group="",interface="com.example.GreetService",method="Greet",version="",...} 21
 ```
 
-**Step 2 —— Prometheus 已抓到 provider。** 查 Prometheus 的 HTTP API(UI 在
-`:9099`,其容器端口 `9090` 被重映射以避免与 provider 的 `:9090` 冲突)。
+**Step 2 —— span 已输出到 stdout。** 等 batch exporter flush(约 5 秒),在终端 A 的输出里找
+provider 侧 span(consumer 是一次性进程,它的 client span 不保证在退出前刷出)。每个 span 含
+`"Name": "Greet"`、`rpc.system=apache_dubbo`、`rpc.service=com.example.GreetService`。
+若用脚本方式运行,可查看 `scripts/smoke-test.sh` 捕获的 provider stdout。
 
-```bash
-# a) 抓取目标健康(值 "1" = up)
-curl -s -G 'http://127.0.0.1:9099/api/v1/query' \
-  --data-urlencode 'query=up{job="dubbo-provider"}'
-
-# b) dubbo 指标已进入 Prometheus
-curl -s -G 'http://127.0.0.1:9099/api/v1/query' \
-  --data-urlencode 'query=dubbo_provider_requests_total'
-```
-
-预期 —— `"status":"success"`,且结果的 `"value"` 以 `"21"` 结尾(`up` 查询则以
-`"1"` 结尾,即健康):
-
-```json
-{"status":"success","data":{"resultType":"vector","result":[{"metric":{"__name__":"up","job":"dubbo-provider","instance":"host.docker.internal:9090","role":"provider","service":"dubbo-demo"},"value":[...,"1"]}]}}
-```
-
-或打开 UI 查 `up` / `dubbo_*`:
-
-```bash
-open http://127.0.0.1:9099
-```
-
-**Step 3 —— trace 已到达 Jaeger。**
-
-```bash
-# a) 服务已注册
-curl -s 'http://127.0.0.1:16686/api/services'
-
-# b) 现在存在多条 trace,每条含一个 "Greet" span
-curl -s 'http://127.0.0.1:16686/api/traces?service=dubbo-demo&limit=30'
-```
-
-预期 —— 服务列表含 `dubbo-demo`,traces 载荷里有多条 trace(每次 RPC 一条),
-每条含一个 `operationName` 为 `Greet` 的 span:
-
-```json
-{"data":["dubbo-demo"],"total":1,"limit":0,"offset":0,"errors":null}
-```
-
-或打开 Jaeger UI,选服务 `dubbo-demo`,点 *Find Traces*:
-
-```bash
-open http://127.0.0.1:16686
-```
-
-**Step 4 —— 日志已到达 Loki(经 Promtail)。**
-
-```bash
-# a) Promtail 正在采集两个文件
-curl -s -G 'http://127.0.0.1:3100/loki/api/v1/label/filename/values'
-
-# b) 查询最近一小时的实际 JSON 日志行
-END=$(date +%s)000000000; START=$(($(date +%s)-3600))000000000
-curl -s -G 'http://127.0.0.1:3100/loki/api/v1/query_range' \
-  --data-urlencode 'query={job="dubbo-demo"}' \
-  --data-urlencode "start=$START" --data-urlencode "end=$END" \
-  --data-urlencode 'limit=5'
-```
-
-预期 —— (a) 列出两个文件,(b) 返回 `"status":"success"`,含一条或多条 JSON 日志
-行的 stream:
-
-```json
-{"status":"success","data":["/var/log/app/consumer.log","/var/log/app/provider.log"]}
-```
-
-**Step 5 —— 日志文件在磁盘上存在。** 两个进程都写进共享的模块根 `logs/`(各自经
-`../logs`);这正是 Promtail 挂载的目录。
+**Step 3 —— 日志文件在磁盘上存在。**
 
 ```bash
 ls logs/
 head -1 logs/provider.log
+grep '"msg":"greet ok"' logs/consumer.log | head -1
 ```
 
-预期 —— 两个文件,以及结构化 JSON 行:
+预期 —— 两个文件(`consumer.log  provider.log`),以及结构化 JSON 行;
+`consumer.log` 里能看到 20 条 `greet ok` 日志:
 
 ```
 consumer.log  provider.log
 {"level":"info","time":"...","fileLine":"...","tag":"_app_def","msg":"ready",...}
+{"level":"info","time":"...","fileLine":"...","tag":"_app_def","msg":"greet ok","i":1,"body":"Dubbo-Go caller #1"}
 ```
 
-**Step 6 —— 无后端崩溃。**
+**Step 4 —— 后端容器无异常。**
 
 ```bash
 docker compose ps        # 或 docker-compose ps
 ```
 
-预期 —— 五个容器全部 `Up`:
+预期 —— 只有 etcd 一个容器 `Up`:
 
 ```
 starter-dubbo-classic-dubbo-etcd         Up
-starter-dubbo-classic-dubbo-jaeger       Up
-starter-dubbo-classic-dubbo-loki         Up
-starter-dubbo-classic-dubbo-prometheus   Up
-starter-dubbo-classic-dubbo-promtail     Up
 ```
+
+需要接真实 trace 后端(Jaeger、OTLP collector 等)时,把 `otel.tracing.exporter` 改成对应
+exporter 并在 `conf/dubbogo.yaml` 里配置 endpoint 即可;本示例刻意只保留核心配置,真实后端栈见
+[starter-otel/examples/observability-stack](../../../starter-otel/examples/observability-stack/)。

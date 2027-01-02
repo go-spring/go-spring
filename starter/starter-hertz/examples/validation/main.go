@@ -199,9 +199,6 @@ func runTest(ctx context.Context, ts *struct {
 
 // assertNames checks that the 400 body is the validation shape and that field
 // is among the fields it names.
-
-// assertNames checks that the 400 body is the validation shape and that field
-// is among the fields it names.
 func assertNames(resp smoke.Resp, field string) {
 	if !strings.Contains(resp.Body, `"error":"validation failed"`) || !strings.Contains(resp.Body, `"field":"`+field+`"`) {
 		smoke.Fail("body %s does not name field %q", resp.Body, field)

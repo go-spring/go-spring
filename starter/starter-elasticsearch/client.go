@@ -24,16 +24,22 @@
 package StarterElasticsearch
 
 import (
+	"bytes"
 	"context"
+	"crypto/sha256"
+	"crypto/tls"
+	"encoding/hex"
+	"fmt"
+	"net"
 	"net/http"
 	"net/url"
 	"sync"
+	"time"
 
 	"github.com/elastic/go-elasticsearch/v8"
 	"go-spring.org/cloud/governance/capability/label"
 	"go-spring.org/cloud/governance/dataplane/outbound"
 	"go-spring.org/cloud/governance/dataplane/outbound/chain"
-	"go-spring.org/cloud/governance/dataplane/outbound/connpool"
 	"go-spring.org/cloud/governance/dataplane/outbound/loadbalance"
 	"go-spring.org/cloud/governance/dataplane/outbound/resilience"
 	balancer "go-spring.org/cloud/loadbalance"
@@ -180,9 +186,15 @@ func NewClient(ctx context.Context, client *elasticsearch.Client, transport http
 	// The instance's own pool carries both roads. The driver's indirection
 	// already sits on the one it built; a custom driver that installed no
 	// indirection gets a fresh one here.
-	base := newPool(cfg.Pool)
+	var base *http.Transport
 	if c.dyn != nil {
 		base = c.dyn.pool
+	} else {
+		var err error
+		base, err = newPool(cfg)
+		if err != nil {
+			return nil, err
+		}
 	}
 	c.pool = base
 	// The probe goes straight to the pool through its own client: same
@@ -308,11 +320,75 @@ func (c *Client) Close() error {
 // so the settings would apply to everybody and the other users' traffic would
 // run through this client's ceiling and shutdown. The upstream transport
 // clones the default per client for the same reason.
-func newPool(s connpool.Settings) *http.Transport {
+//
+// The TLS surface also lives here: [Config.TLS] is mapped onto the pool's
+// TLSClientConfig, and [Config.CertificateFingerprint] installs a DialTLSContext
+// that pins the peer certificate's SHA-256 digest. The library's own CACert /
+// CertificateFingerprint options are not used because it applies them only when
+// it owns an *http.Transport, while this starter hands it the swappable
+// dynamicTransport over this pool.
+func newPool(cfg Config) (*http.Transport, error) {
 	t := http.DefaultTransport.(*http.Transport).Clone()
-	t.MaxConnsPerHost = s.MaxActive
-	t.MaxIdleConnsPerHost = idlePerHost(s.MaxIdle)
-	return t
+	t.MaxConnsPerHost = cfg.Pool.MaxActive
+	t.MaxIdleConnsPerHost = idlePerHost(cfg.Pool.MaxIdle)
+	if t.DialContext != nil {
+		inner := t.DialContext
+		t.DialContext = func(ctx context.Context, network, addr string) (net.Conn, error) {
+			if rd, has := chain.RoundFrom(ctx); has && rd.ConnectTimeout > 0 {
+				var cancel context.CancelFunc
+				ctx, cancel = context.WithTimeout(ctx, rd.ConnectTimeout)
+				defer cancel()
+			}
+			return inner(ctx, network, addr)
+		}
+	}
+	if cfg.CertificateFingerprint != "" {
+		fp, err := hex.DecodeString(cfg.CertificateFingerprint)
+		if err != nil || len(fp) != sha256.Size {
+			return nil, errutil.Explain(nil, "elasticsearch: certificate-fingerprint must be a SHA256 hex digest")
+		}
+		t.DialTLSContext = fingerprintDialer(fp)
+		return t, nil
+	}
+	tlsCfg, err := cfg.TLS.BuildClient()
+	if err != nil {
+		return nil, errutil.Explain(err, "elasticsearch: tls")
+	}
+	if tlsCfg != nil {
+		t.TLSClientConfig = tlsCfg
+	}
+	return t, nil
+}
+
+// fingerprintDialer returns a DialTLSContext that completes the TLS handshake
+// and accepts the peer only when one of the certificates it presented has the
+// SHA-256 digest fp. The handshake skips CA verification because the digest
+// pin itself is the verification — the same contract as the library's
+// CertificateFingerprint option.
+func fingerprintDialer(fp []byte) func(ctx context.Context, network, addr string) (net.Conn, error) {
+	return func(ctx context.Context, network, addr string) (net.Conn, error) {
+		if rd, has := chain.RoundFrom(ctx); has && rd.ConnectTimeout > 0 {
+			var cancel context.CancelFunc
+			ctx, cancel = context.WithTimeout(ctx, rd.ConnectTimeout)
+			defer cancel()
+		}
+		d := &tls.Dialer{
+			NetDialer: &net.Dialer{Timeout: 30 * time.Second, KeepAlive: 30 * time.Second},
+			Config:    &tls.Config{InsecureSkipVerify: true},
+		}
+		conn, err := d.DialContext(ctx, network, addr)
+		if err != nil {
+			return nil, err
+		}
+		for _, cert := range conn.(*tls.Conn).ConnectionState().PeerCertificates {
+			sum := sha256.Sum256(cert.Raw)
+			if bytes.Equal(sum[:], fp) {
+				return conn, nil
+			}
+		}
+		_ = conn.Close()
+		return nil, fmt.Errorf("elasticsearch: certificate fingerprint mismatch, provided: %x", fp)
+	}
 }
 
 // idlePerHost maps the shared idle depth onto net/http's knob: 0 parks

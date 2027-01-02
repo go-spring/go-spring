@@ -254,22 +254,16 @@ func liveRouterAddresses(ctx context.Context, resolve discovery.Resolver) neo4j.
 	}
 }
 
-// applyTLS configures the encryption-related fields of conf from the shared TLS
-// settings. The CA certificate (if any) is loaded into conf.TlsConfig, and a
-// client certificate (if any) is installed as a static certificate provider for
-// mutual TLS. Both only take effect for the "+s"/"+ssc" URI schemes — Enabled
-// does not control encryption here (the URI scheme does), it is a placeholder
-// kept for config-shape parity.
+// applyTLS configures the certificate-related fields of conf from the shared
+// TLS settings. The CA certificate (if any) is loaded into conf.TlsConfig, and
+// a client certificate (if any) is installed as a static certificate provider
+// for mutual TLS. Both only take effect for the "+s"/"+ssc" URI schemes.
+// Encryption and peer verification are decided by the URI scheme and the dialed
+// host: the driver rewrites ServerName and InsecureSkipVerify on every
+// connection, so tls.enabled is a placeholder and tls.server-name /
+// tls.insecure-skip-verify are rejected by [Config.Validate] ("+ssc" is the way
+// to skip verification).
 func applyTLS(t security.TLSConfig, conf *neo4j.Config) error {
-	if t.CAFile != "" || t.ServerName != "" || t.InsecureSkipVerify {
-		conf.TlsConfig = &tls.Config{}
-	}
-	if t.ServerName != "" {
-		conf.TlsConfig.ServerName = t.ServerName
-	}
-	if t.InsecureSkipVerify {
-		conf.TlsConfig.InsecureSkipVerify = true
-	}
 	if t.CAFile != "" {
 		pem, err := os.ReadFile(t.CAFile)
 		if err != nil {
@@ -279,7 +273,7 @@ func applyTLS(t security.TLSConfig, conf *neo4j.Config) error {
 		if !pool.AppendCertsFromPEM(pem) {
 			return errutil.Explain(nil, "neo4j: no certificates parsed from %s", t.CAFile)
 		}
-		conf.TlsConfig.RootCAs = pool
+		conf.TlsConfig = &tls.Config{RootCAs: pool}
 	}
 	if t.CertFile != "" || t.KeyFile != "" {
 		provider, err := auth.NewStaticClientCertificateProvider(

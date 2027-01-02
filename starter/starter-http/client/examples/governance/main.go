@@ -30,8 +30,11 @@ import (
 
 	"go-spring.org/cloud/governance/dataplane/outbound/chain"
 	"go-spring.org/cloud/smoke"
+	"go-spring.org/log"
 	_ "go-spring.org/starter-http/client"
 	"go-spring.org/starter-http/client/examples/basic/proto"
+	"go-spring.org/stdlib/errutil"
+	"go-spring.org/stdlib/goutil"
 )
 
 const (
@@ -70,9 +73,9 @@ func (b *backend) handler(w http.ResponseWriter, r *http.Request) {
 func main() {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/greet", srv.handler)
-	go func() {
+	goutil.Go(log.RootFields(), func(ctx context.Context) {
 		_ = http.ListenAndServe(addrGuarded, mux)
-	}()
+	}, goutil.InheritCancel)
 
 	smoke.Run(runTest)
 }
@@ -108,7 +111,7 @@ func runTest(ctx context.Context) {
 	if err := applyAndWait("conf/timeoutretry.properties", tinyTimeoutRule, func() error {
 		err := slowCall()
 		if !errors.Is(err, chain.ErrCallTimeout) && !errors.Is(err, context.DeadlineExceeded) {
-			return fmt.Errorf("want timeout, got %v", err)
+			return errutil.Explain(nil, "want timeout, got %v", err)
 		}
 		return nil
 	}); err != nil {
@@ -124,7 +127,7 @@ func runTest(ctx context.Context) {
 	// retry the same failure recovers on the second attempt.
 	if err := applyAndWait("conf/timeoutretry.properties", noRetryRule, func() error {
 		if err := failOnce(); err == nil {
-			return fmt.Errorf("call unexpectedly succeeded with retries disabled")
+			return errutil.Explain(nil, "call unexpectedly succeeded with retries disabled")
 		}
 		return nil
 	}); err != nil {
@@ -132,7 +135,7 @@ func runTest(ctx context.Context) {
 	}
 	if err := applyAndWait("conf/timeoutretry.properties", retryOnceRule, func() error {
 		if err := failOnce(); err != nil {
-			return fmt.Errorf("retry did not recover: %v", err)
+			return errutil.Explain(nil, "retry did not recover: %v", err)
 		}
 		return nil
 	}); err != nil {
@@ -144,7 +147,7 @@ func runTest(ctx context.Context) {
 	if err := applyAndWait("conf/timeoutretry.properties", tinyTimeoutRule, func() error {
 		err := slowCall()
 		if !errors.Is(err, chain.ErrCallTimeout) && !errors.Is(err, context.DeadlineExceeded) {
-			return fmt.Errorf("want timeout, got %v", err)
+			return errutil.Explain(nil, "want timeout, got %v", err)
 		}
 		return nil
 	}); err != nil {
@@ -157,7 +160,7 @@ func runTest(ctx context.Context) {
 		if err := slowCall(); errors.Is(err, chain.ErrCircuitOpen) {
 			return nil
 		}
-		return fmt.Errorf("breaker did not open on timeout failure")
+		return errutil.Explain(nil, "breaker did not open on timeout failure")
 	}); err != nil {
 		fail("breaker hot rule opens the circuit: %v", err)
 	}
@@ -184,11 +187,11 @@ func runTest(ctx context.Context) {
 			if errors.Is(err, chain.ErrRateLimited) {
 				rejected++
 			} else if err != nil {
-				return fmt.Errorf("unexpected error: %v", err)
+				return errutil.Explain(nil, "unexpected error: %v", err)
 			}
 		}
 		if rejected == 0 {
-			return fmt.Errorf("rate limit did not reject any call")
+			return errutil.Explain(nil, "rate limit did not reject any call")
 		}
 		return nil
 	}); err != nil {
@@ -215,7 +218,7 @@ func applyAndWait(path, body string, cond func() error) error {
 		}
 		time.Sleep(150 * time.Millisecond)
 	}
-	return fmt.Errorf("deadline exceeded: %v", last)
+	return errutil.Explain(nil, "deadline exceeded: %v", last)
 }
 
 func snapshotRules() map[string][]byte {

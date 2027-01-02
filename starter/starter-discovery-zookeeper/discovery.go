@@ -17,8 +17,8 @@
 // This file is the CONSUMER half of ZooKeeper service discovery: the
 // cloud/discovery Discovery backend serving snapshots of the instances the
 // registry (registry.go) publishes. It is derived from the
-// ${spring.discovery} center (starter.go) under the fixed label
-// "zookeeper" — there is no separate discovery config block. Freshness is
+// ${spring.discovery.<name>} entry (starter.go), bean named after the entry —
+// there is no separate discovery config block. Freshness is
 // internal: each resolved service gets a background watcher that keeps the
 // cached snapshot current, so Resolve is a cheap read after the first call.
 //
@@ -41,6 +41,7 @@ import (
 	"go-spring.org/cloud/discovery"
 	"go-spring.org/log"
 	"go-spring.org/stdlib/errutil"
+	"go-spring.org/stdlib/goutil"
 )
 
 // normalizeBasePath trims trailing slashes so the service path has exactly one
@@ -143,7 +144,7 @@ func (d *zkDiscovery) Resolve(ctx context.Context, name string) ([]discovery.End
 		// The seed is this service's first confirmed snapshot; reporting it
 		// starts the freshness clock before any watch event arrives.
 		d.obs.Synced(ctx, name, nil)
-		go d.watchLoop(name, e)
+		goutil.Go(d.bgCtx, func(ctx context.Context) { d.watchLoop(name, e) }, goutil.InheritCancel)
 	}
 	eps := e.eps
 	return eps, nil
@@ -305,14 +306,14 @@ func firstEvent(evs []<-chan zk.Event) <-chan zk.Event {
 	}
 	out := make(chan zk.Event, 1)
 	for _, ev := range evs {
-		go func(src <-chan zk.Event) {
-			if e, ok := <-src; ok {
+		goutil.Go(log.RootFields(), func(ctx context.Context) {
+			if e, ok := <-ev; ok {
 				select {
 				case out <- e:
 				default:
 				}
 			}
-		}(ev)
+		}, goutil.InheritCancel)
 	}
 	return out
 }

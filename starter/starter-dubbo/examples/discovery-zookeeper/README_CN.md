@@ -8,7 +8,7 @@
 ## 验证
 
 provider 按原生文件配置把服务注册进 ZooKeeper，consumer 按 interface + group 从同一注册中心解析；
-`check.sh` 启动 ZooKeeper 后断言发现调用成功，并确认导出 URL 带 server 条目指定的 group。
+`check.sh` 启动 ZooKeeper 后断言发现调用成功（退出码为 0）。
 
 ## 演示什么
 
@@ -26,27 +26,41 @@ dubbo:
   consumer:
     request-timeout: 2s
     retries: 1
+    check: false
 ```
 
-starter 侧只剩 server 条目；服务由与条目同名的 `Server` bean 注册：
+starter 侧只剩 server 条目；服务由与条目同名的 `Server` bean 注册。示例的 `Server` bean 注入
+`*StarterDubbo.Assembly`，用 `asm.NewServer` 建出本条目的 server，再在 `instance.Native` 上注册
+服务：
 
 ```go
-func(name string, s *server.Server) error {
-    return greet.RegisterGreetServiceHandler(s, &GreetProvider{instance: name},
-        server.WithGroup("naming"))
+func init() {
+    gs.Provide(func(asm *StarterDubbo.Assembly) StarterDubbo.Server { return &apiServer{asm: asm} }).Name("naming")
+}
+
+func (s *apiServer) Build(ctx context.Context, name string, config StarterDubbo.ServerConfig, _ *inbound.Runtime) (*StarterDubbo.Instance, error) {
+    instance, err := s.asm.NewServer(name, config)
+    if err != nil {
+        return nil, err
+    }
+    if err := greet.RegisterGreetServiceHandler(instance.Native,
+        &GreetProvider{instance: name}, server.WithGroup("naming")); err != nil {
+        return nil, err
+    }
+    return instance, nil
 }
 ```
 
 server 开始服务时，dubbo-go 把应用实例发布到 `/services/<应用名>/<ip:port>`，接口元数据由该实例的
 metadata service 提供。starter 不参与这些。
 
-**2. 消费方建在同一个注入的 instance 上。** 示例的 `Server` bean 构造时注入进程级
-`*dubbo.Instance` 并捕获它，客户端再从该 instance 创建——文件的 `registries` 与 `consumer:`
-默认值直接生效，不需要第二个 instance，也没有硬编码注册中心：
+**2. 消费方建在同一个进程级 instance 上。** starter 的 `*client.Client` 建在该 instance 上并由容器
+注入，文件的 `registries` 与 `consumer:` 默认值直接生效，不需要第二个 instance，也没有硬编码
+注册中心：
 
 ```go
-// starter 的 *client.Client 由容器注入；reference 只指定 group。
-svc, _ := greet.NewGreetService(cli, client.WithGroup("naming"))
+// runTest 的匿名结构体注入 starter 的 *client.Client；reference 只指定 group。
+svc, _ := greet.NewGreetService(ts.Client, client.WithGroup("naming"))
 ```
 
 `conf/dubbogo.yaml` 里的 `consumer.check: false` 让 reference 在 provider 注册传播完成前也能 dial；
@@ -60,10 +74,11 @@ svc, _ := greet.NewGreetService(cli, client.WithGroup("naming"))
 因此注册的 `127.0.0.1:20003` 正是消费方拨号的地址。ZooKeeper 不主动探测 provider，所以不存在
 Consul/Nacos 那种容器到宿主的健康检查问题。
 
-## 边界：一个进程一个 served server、一个应用
+## 边界：同一协议种类至多一个 served server、一个应用
 
-dubbo-go 一个进程只服务一个 server，且应用级元数据注册表按 registry id 存放。因此本示例只服务一个
-provider，并把消费方放在同一进程、同一应用名（`greeter-naming`）下：ZooKeeper 用该应用名列出实例，
+dubbo-go 对同一协议种类在每个进程只服务一个 server（内部 health/reflection 服务按协议种类名全局
+存放），且应用级元数据注册表按 registry id 存放。因此本示例只服务一个 tri provider，并把消费方放在
+同一进程、同一应用名（`greeter-naming`）下：ZooKeeper 用该应用名列出实例，
 引用的 interface→application 映射也解析到它。
 
 要演示负载均衡，请让每个 provider 各自独立进程（或 module），使用不同端口、相同应用名与 group；
@@ -74,7 +89,7 @@ provider，并把消费方放在同一进程、同一应用名（`greeter-naming
 
 - `main.go`：注册 provider 的 `Server` bean，以及自断言的消费方
 - `conf/app.properties`：一个 server 条目
-- `conf/dubbogo.yaml`：原生 dubbo-go 配置（应用名与 ZooKeeper 注册中心）
+- `conf/dubbogo.yaml`：原生 dubbo-go 配置（应用名、ZooKeeper 注册中心与 consumer 默认值）
 - `docker-compose.yml`：只有 ZooKeeper，带 `ruok` 健康检查
 - `check.sh`：经 `scripts/smoke/lib.sh` 启动 ZooKeeper、运行示例、要求退出码为 0
 
@@ -89,7 +104,8 @@ spring.dubbo.server.naming.protocol=tri
 spring.dubbo.global.config-file=conf/dubbogo.yaml
 ```
 
-ZooKeeper 地址是 `main.go` 里的 dubbo-go option，不是 starter 配置键。
+ZooKeeper 地址在 `conf/dubbogo.yaml` 的 `dubbo.registries` 里，是 dubbo-go 原生配置，不是 starter
+配置键。
 
 ## 手动验证
 

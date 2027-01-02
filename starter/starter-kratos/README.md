@@ -79,7 +79,7 @@ servers.
 | `spring.kratos-grpc.<name>.addr` | — (required) | gRPC listen address |
 | `spring.kratos-grpc.<name>.name` | `kratos-grpc` | kratos app name |
 | `spring.kratos-grpc.<name>.network` | | listen network; empty means kratos' default (`tcp`) |
-| `spring.kratos-grpc.<name>.timeout` | `1s` | transport per-request timeout |
+| `spring.kratos-grpc.<name>.timeout` | `1s` | transport per-request timeout; `0` turns it off |
 | `spring.kratos-grpc.<name>.tls.enabled` | `false` | serve gRPC over TLS |
 | `spring.kratos-grpc.<name>.tls.cert-file` | | server certificate |
 | `spring.kratos-grpc.<name>.tls.key-file` | | server private key |
@@ -92,7 +92,7 @@ servers.
 | `spring.kratos-http.<name>.addr` | — (required) | HTTP listen address |
 | `spring.kratos-http.<name>.name` | `kratos-http` | kratos app name |
 | `spring.kratos-http.<name>.network` | | listen network; empty means kratos' default (`tcp`) |
-| `spring.kratos-http.<name>.timeout` | `1s` | transport per-request timeout |
+| `spring.kratos-http.<name>.timeout` | `1s` | transport per-request timeout; `0` turns it off |
 | `spring.kratos-http.<name>.tls.enabled` | `false` | serve HTTP over TLS |
 | `spring.kratos-http.<name>.tls.cert-file` | | server certificate |
 | `spring.kratos-http.<name>.tls.key-file` | | server private key |
@@ -195,8 +195,8 @@ bean — `scripts/check-driver-name.sh` rejects it.
 it the options and registers on the result. An error from the `Server`, or a `tls` block that
 cannot be built, fails construction.
 `Run` starts `app.Run()` after the readiness signal; kratos binds the listener there, so a
-port conflict surfaces at `Run`. `Stop` signals `Run`, which tears the App down with
-`app.Stop()`.
+port conflict surfaces at `Run`. `Stop` tears the App down with `app.Stop()` directly,
+and `Run` returns as a result.
 
 ## Limits worth knowing
 

@@ -28,7 +28,6 @@ package StarterRocketMQProducer
 
 import (
 	"context"
-	"time"
 
 	"github.com/apache/rocketmq-client-go/v2"
 	"github.com/apache/rocketmq-client-go/v2/primitive"
@@ -37,14 +36,6 @@ import (
 	"go-spring.org/log"
 	"go-spring.org/starter-rocketmq/common"
 	"go-spring.org/stdlib/errutil"
-)
-
-// Internal producer defaults. The SDK's send timeout and internal retry count
-// are implementation details of "publish", not messaging capabilities, so they
-// are not configurable.
-const (
-	producerSendTimeout = 3 * time.Second
-	producerSendRetries = 2
 )
 
 // Driver defines how to create a RocketMQ producer. It is a CONTAINER BEAN: the
@@ -75,14 +66,19 @@ type Driver interface {
 type DefaultDriver struct{}
 
 // ProducerOptions assembles the common producer options from the connection
-// config. A custom driver appends its own options after these and calls
+// config. The SDK's own retry is pinned to 0: retries belong to the governance
+// executor, and the SDK's default would silently re-send. No WithSendMsgTimeout
+// is passed either — the SDK's synchronous send hard-codes a 3-second timeout
+// per round, so the option would only affect async, transaction and one-way
+// sends, none of which this starter exposes.
+//
+// A custom driver appends its own options after these and calls
 // [DefaultDriver.DialProducer]; the caller's per-producer options are appended
 // last, so they win on conflict.
 func (d DefaultDriver) ProducerOptions(c common.ConnConfig) []producer.Option {
 	opts := []producer.Option{
 		producer.WithNameServer(primitive.NamesrvAddr(c.NameServers)),
-		producer.WithSendMsgTimeout(producerSendTimeout),
-		producer.WithRetry(producerSendRetries),
+		producer.WithRetry(0),
 	}
 	if c.InstanceName != "" {
 		opts = append(opts, producer.WithInstanceName(c.InstanceName))
@@ -102,9 +98,7 @@ func (d DefaultDriver) ProducerOptions(c common.ConnConfig) []producer.Option {
 //		return d.DefaultDriver.DialProducer(ctx, name, config, append([]producer.Option{producer.WithCredentials(...)}, opts...)...)
 //	}
 func (d DefaultDriver) DialProducer(ctx context.Context, name string, c common.ConnConfig, opts ...producer.Option) (rocketmq.Producer, error) {
-	if err := common.Prepare(ctx, name, c); err != nil {
-		return nil, err
-	}
+	common.Prepare(ctx, name, c)
 	p, err := rocketmq.NewProducer(append(d.ProducerOptions(c), opts...)...)
 	if err != nil {
 		log.Error(ctx, log.TagAppDef, err, "rocketmq: create producer failed")

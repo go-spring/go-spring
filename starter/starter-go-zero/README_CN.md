@@ -179,19 +179,23 @@ gs.Provide(func(shared *service.ServiceConf) StarterGoZeroREST.Server { return &
 
 ## 生命周期
 
-配置坏文件、坏地址或 `Server` 返回错误都在构造期失败，只有一个例外：zrpc 的
+坏地址在配置绑定期失败，坏配置文件或 `Server` 返回错误在构造期失败，只有一个例外：zrpc 的
 register 回调在 `Start` 内才运行（此时 `*grpc.Server` 才存在），starter
 从 `Run` 返回该错误。`Run` 在 readiness 信号之后开始服务。go-zero 在 `Start`
-内绑定 listener，绑定失败表现为 panic，这是它的原生行为。go-zero 没有单
-server 的 stop，因此 `Stop` 执行进程级 shutdown（`proc.Shutdown`），与它自己的
-信号处理器相同。
+内绑定 listener，绑定失败表现为 panic，starter 在 `Run` 的 goroutine 里把它 recover 成
+`Run` 返回错误。go-zero 没有单 server 的 stop，因此 `Stop` 执行进程级 shutdown
+（`proc.Shutdown`），与它自己的信号处理器相同。
 
 ## 需要知道的边界
 
 - **每个 family 每进程一个 server。** go-zero 的 `proc.Shutdown`、`logx` 和
   agent 都是进程级的。横向扩展靠进程，不靠配置项。
-- **端口冲突发现得晚，且是 panic。** 构造期不探测地址；go-zero 对无法监听的
-  地址会从 `Start` panic，Go-Spring 运行时把它变成启动失败。
+- **端口冲突发现得晚（就绪信号之后）。** 构造期不探测地址；go-zero 对无法监听的
+  地址会从 `Start` panic，starter 把它 recover 成 `Run` 返回错误，走统一关停。
+- **go-zero 自带信号处理器。** 导入 starter 时 `core/proc` 在包 init 安装
+  SIGTERM/SIGINT/SIGUSR1/SIGUSR2 处理器：SIGTERM 先约 1s wrapUp 再关闭监听器，
+  约 5.5s 后再次发同一信号（默认动作杀进程），优雅关停超过这个窗口会被截断；可在共享
+  `service.yaml` 的 `Shutdown.WrapUpTime` / `WaitTime` 调大。
 - **原生文件必须完整。** 因为 `conf.Load` 会做必填校验，即使 `addr` 会覆盖，
   文件里仍必须写 `Host`/`Port`（rest）和 `ListenOn`（zrpc）。
 - **两套日志。** go-zero 的 `logx` 与 Go-Spring logger 各自输出到控制台。

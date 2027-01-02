@@ -73,7 +73,7 @@ func (c Config) DSN() string {
 	sb.WriteString("host=")
 	sb.WriteString(quoteDSNValue(c.Host))
 	sb.WriteString(" port=")
-	sb.WriteString(c.Port)
+	sb.WriteString(quoteDSNValue(c.Port))
 	sb.WriteString(" user=")
 	sb.WriteString(quoteDSNValue(c.User))
 	sb.WriteString(" password=")
@@ -132,10 +132,24 @@ func ceilSeconds(d time.Duration) int {
 }
 
 // Validate is the conf.Validator hook: an entry needs a fixed host or a
-// service-name to resolve through discovery.
+// service-name to resolve through discovery, TLS.* and sslmode must agree, and
+// certificate material comes from one key set only.
 func (c Config) Validate() error {
 	if c.Host == "" && c.ServiceName == "" {
 		return errutil.Explain(nil, "gorm postgresql: one of host or service-name must be set")
+	}
+	if c.TLS.Enabled && c.SSLMode == "disable" {
+		return errutil.Explain(nil,
+			"gorm postgresql: tls.enabled=true conflicts with sslmode=disable; set sslmode to require (or a verifying mode) or turn tls off")
+	}
+	if c.TLS.Enabled && (c.SSLRootCert != "" || c.SSLCert != "" || c.SSLKey != "") {
+		return errutil.Explain(nil,
+			"gorm postgresql: tls.enabled=true conflicts with sslrootcert/sslcert/sslkey; configure certificates through the tls block only")
+	}
+	if (c.TLS.CAFile != "" || c.TLS.CertFile != "" || c.TLS.KeyFile != "") &&
+		(c.SSLRootCert != "" || c.SSLCert != "" || c.SSLKey != "") {
+		return errutil.Explain(nil,
+			"gorm postgresql: tls certificate keys (tls.ca-file/tls.cert-file/tls.key-file) conflict with sslrootcert/sslcert/sslkey; configure certificates through one key set only")
 	}
 	return nil
 }

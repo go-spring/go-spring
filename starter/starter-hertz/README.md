@@ -36,7 +36,7 @@ spring.hertz.api.addr=127.0.0.1:8000
 
 | Key | Default | Description |
 | --- | --- | --- |
-| `spring.hertz.<name>.addr` | — (required) | listen address; the server does not exist without it |
+| `spring.hertz.<name>.addr` | — (required) | listen address; an entry with an empty addr fails at bind (`expr:"$ != ''"`) |
 | `spring.hertz.<name>.read-timeout` | `5s` | HTTP read timeout (also bounds header reads) |
 | `spring.hertz.<name>.write-timeout` | `5s` | HTTP write timeout |
 | `spring.hertz.<name>.idle-timeout` | `60s` | idle keep-alive timeout |
@@ -91,8 +91,8 @@ Per-server differences live in `Config`; a server with different routes is a dif
 | [`examples/tls`](examples/tls/) | mutual TLS from configuration alone: the entry's `tls` block, with `ca-file` requiring client certificates; certificates are generated at startup, and a client without one is rejected |
 | [`examples/multi-server-shared-routes`](examples/multi-server-shared-routes/) | two servers with the same routes: one server type registered under both entry names, since the bean must carry the entry's name; `api` and `admin` differ only in `addr` |
 | [`examples/multi-server-different-routes`](examples/multi-server-different-routes/) | two servers with different routes, each built by the server bean that carries its own name; a bean only ever serves the entry it is named after |
-| [`examples/validation`](examples/validation/) | binding and validation are the framework's: `BindAndValidate` with `vd` tags, with a 400 JSON body naming the failed field; the starter validates nothing |
-| [`examples/observability`](examples/observability/) | OpenTelemetry configured once in `spring.observability`: trace propagation, spans on stdout and Prometheus `/metrics` on the actuator port; hertz is not a net/http server, so the application's line is a hand-written middleware against the OTel globals, emitting the same span and `http.server.request.duration` series `otelhttp` would |
+| [`examples/validation`](examples/validation/) | binding and validation are the framework's: `Bind` then `Validate` with `vd` tags, with a 400 JSON body naming the failed field; the starter validates nothing |
+| [`examples/observability`](examples/observability/) | OpenTelemetry configured once in `spring.observability`: trace propagation, spans on stdout and Prometheus `/metrics` on the actuator port; the application's HTTP instrumentation is `otelhttp.NewHandler` wrapped by `adaptor.HertzHandler`, the same shape gin and echo use |
 | [`examples/stream`](examples/stream/) | server-sent events through `SetBodyStream`: events forwarded as they are produced, then the response ends; shows why a streaming instance raises `write-timeout`, which bounds the whole response |
 | [`examples/idl`](examples/idl/) | an API defined in `idl/greet.idl` and served through `gs-http-gen`: generated binding, validation and OpenAPI document, mounted through a bridge between hertz's request world and the handlers' net/http one — SSE included; `check.sh` proves the committed generated code is current |
 
@@ -108,8 +108,9 @@ engine after the readiness signal, and the engine binds its port there, not at c
   health routes and governance belong to the application's `Server`, which means them.
 - **Two server starters in one process must not share a port.** The application assigns
   non-conflicting addresses.
-- **A port conflict is found late, and as a panic.** The address is not probed at construction;
-  an address the engine cannot listen on is reported by a panic out of `Run`, which Go-Spring's
-  runtime recovers into a failed startup.
+- **A port conflict is found late, after the readiness signal.** The address is not probed at
+  construction; with the default netpoll transport the engine panics out of `Run`, which
+  Go-Spring's runtime recovers into a failed startup (the readiness signal has already been
+  sent), while with the standard transport `Run` returns the error.
 - **Timeouts are engine-wide.** They are construction options of the engine the standard
   assembly builds; a server that builds its own engine owns them.

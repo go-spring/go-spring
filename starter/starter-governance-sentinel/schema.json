@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "spring.governance.ratelimit.sentinel",
+  "title": "spring.governance.rate-limit",
   "description": "Blank-import only; initializes sentinel and registers the 'sentinel:flow' rate-limit algorithm, selected per rule with limiter: sentinel:flow. It declares no configuration keys of its own.",
   "type": "object",
   "properties": {}

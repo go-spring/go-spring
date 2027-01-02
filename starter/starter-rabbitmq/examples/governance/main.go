@@ -22,7 +22,6 @@ package main
 import (
 	"context"
 	"errors"
-	"fmt"
 	"os"
 	"time"
 
@@ -31,6 +30,7 @@ import (
 	"go-spring.org/cloud/smoke"
 	"go-spring.org/spring/gs"
 	StarterRabbitMQProducer "go-spring.org/starter-rabbitmq/producer"
+	"go-spring.org/stdlib/errutil"
 )
 
 const queueName = "hello"
@@ -40,7 +40,7 @@ type Service struct {
 }
 
 func main() {
-	gs.Provide(&Service{}).As[gs.Rooter]()
+	gs.Provide(&Service{})
 
 	smoke.Run(runTest)
 }
@@ -49,7 +49,7 @@ func runTest(ctx context.Context, ts *struct {
 	Service *Service `autowire:""`
 }) {
 	s := ts.Service
-	if ch, err := s.Pub.Conn.Channel(); err == nil {
+	if ch, err := s.Pub.Conn().Channel(); err == nil {
 		_, _ = ch.QueueDeclare(queueName, false, false, false, false, nil)
 		_ = ch.Close()
 	}
@@ -77,11 +77,11 @@ func runTest(ctx context.Context, ts *struct {
 			if errors.Is(err, chain.ErrRateLimited) {
 				rejected++
 			} else if err != nil {
-				return fmt.Errorf("unexpected error: %v", err)
+				return errutil.Explain(nil, "unexpected error: %v", err)
 			}
 		}
 		if rejected == 0 {
-			return fmt.Errorf("rate limit did not reject any call")
+			return errutil.Explain(nil, "rate limit did not reject any call")
 		}
 		return nil
 	}); err != nil {
@@ -90,25 +90,22 @@ func runTest(ctx context.Context, ts *struct {
 
 	// RabbitMQ publish is a fire-and-forget hand-off: PublishWithContext ignores
 	// the context, so a timeout cannot fail a publish synchronously (the
-	// timeout/retry rule file is still wired and hot-reloaded). A closed
-	// connection does fail synchronously, which lets the breaker rule be proven:
-	// hot-loading threshold 1 makes the first failure count and the next call
+	// timeout/retry rule file is still wired and hot-reloaded). The breaker is
+	// proven by arming a fault rule that fails the publish attempt inside the
+	// executor: threshold 1 makes that first failure count and the next call
 	// fast-fail with ErrCircuitOpen.
-	// Close only the raw connection: the cached channel stays in the publisher
-	// map, so the next Publish reaches the executor's call and fails there (a
-	// full Publisher.Close would fail in channel() before the chain).
-	if err := s.Pub.Conn.Close(); err != nil {
-		fail("close connection: %v", err)
-	}
-	if err := applyRules(map[string]string{"conf/breaker.properties": tripBreakerRule}, func() error {
+	if err := applyRules(map[string]string{
+		"conf/breaker.properties": tripBreakerRule,
+		"conf/fault.properties":   breakerFaultRule,
+	}, func() error {
 		err := pub()
 		if errors.Is(err, chain.ErrCircuitOpen) {
 			return nil
 		}
 		if err == nil {
-			return fmt.Errorf("publish on closed connection unexpectedly succeeded")
+			return errutil.Explain(nil, "publish unexpectedly succeeded while the fault rule was armed")
 		}
-		return fmt.Errorf("want ErrCircuitOpen, got %v", err)
+		return errutil.Explain(nil, "want ErrCircuitOpen, got %v", err)
 	}); err != nil {
 		fail("breaker hot rule opens the circuit: %v", err)
 	}
@@ -135,11 +132,11 @@ func applyRules(files map[string]string, cond func() error) error {
 		}
 		time.Sleep(200 * time.Millisecond)
 	}
-	return fmt.Errorf("deadline exceeded: %v", last)
+	return errutil.Explain(nil, "deadline exceeded: %v", last)
 }
 
 func snapshotRules() map[string][]byte {
-	paths := []string{"conf/timeoutretry.properties", "conf/breaker.properties", "conf/ratelimit.properties"}
+	paths := []string{"conf/timeoutretry.properties", "conf/breaker.properties", "conf/ratelimit.properties", "conf/fault.properties"}
 	out := make(map[string][]byte, len(paths))
 	for _, path := range paths {
 		data, err := os.ReadFile(path)
@@ -173,6 +170,17 @@ const tripBreakerRule = `services[0].service=rabbitmq:amqp://guest:xxxxx@127.0.0
 services[0].rules[0].action.exact=-
 services[0].rules[0].error-threshold=1
 services[0].rules[0].open-duration=30s
+`
+
+// breakerFaultRule arms one outbound fault rule that fails every publish
+// attempt deterministically (rate=1), so the breaker sees a failure through
+// the normal governed path.
+const breakerFaultRule = `spring.fault.run-id=breaker-drill
+spring.fault.client.rules[0].name=breaker-publish-error
+spring.fault.client.rules[0].service=rabbitmq:amqp://guest:xxxxx@127.0.0.1:5672/
+spring.fault.client.rules[0].error=generic
+spring.fault.client.rules[0].class=permanent
+spring.fault.client.rules[0].rate=1
 `
 
 const noTripBreakerRule = `services[0].service=rabbitmq:amqp://guest:xxxxx@127.0.0.1:5672/

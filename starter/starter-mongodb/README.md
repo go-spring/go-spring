@@ -99,16 +99,20 @@ The [main.go](examples/basic/main.go) exercises three core MongoDB operations en
 
 * **Service discovery**: set `service-name` on an instance to resolve its address
   through a registered discovery backend instead of the URI hosts. A
-  Resolver-backed dialer is injected as the client's dialer, so each new
-  connection reaches a currently-live instance and address changes take effect
-  without rebuilding the client. Select the backend with `discovery` (required —
-  there is no default backend); a company registers its naming service once via
-  `discovery.Register`. In mesh mode (`mesh.Enabled()`) the sidecar owns
-  discovery+LB, so `service-name` is skipped and the URI hosts are dialed
-  directly.
+  Resolver-backed dialer (the governance `loadbalance.Chain` picks on each new
+  connection) is injected as the client's dialer, so each new connection reaches
+  a currently-live instance and address changes take effect without rebuilding
+  the client. Select the backend with `discovery` (required — there is no default
+  backend); the value is the bean name of a registered `discovery.Discovery`
+  bean. A company registers its naming service by providing that bean, e.g.
+  `gs.Provide(func() (discovery.Discovery, error) { ... }).Name("default")`,
+  and the instance sets `discovery=default`. In mesh mode (`mesh.Enabled()`) the
+  sidecar owns discovery+LB, so `service-name` is skipped and the URI hosts are
+  dialed directly.
 
   ```properties
-  spring.mongodb.disc.uri=mongodb://0.0.0.0:0/?directConnection=true
+  spring.mongodb.disc.uri=mongodb://nonexistent.invalid:27017/?directConnection=true
+  spring.mongodb.disc.discovery=default
   spring.mongodb.disc.service-name=mongo-cluster
   ```
 

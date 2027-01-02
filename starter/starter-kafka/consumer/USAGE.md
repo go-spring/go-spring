@@ -8,7 +8,7 @@ through [../common](../common).
 **Activation**: importing the package and declaring at least one
 `spring.messaging.consumer.<name>` property. The module is
 `gs.Module(gs.OnProperty("spring.messaging.consumer"))`; only entries whose
-`backend` is `kafka` are claimed. Each entry becomes one `gs.Server`. The
+`backend` is `kafka` are claimed. Each entry becomes one `gs.Server`.
 Each instance also registers a readiness/startup health indicator (named
 `kafka-consumer:<name>`, probe = `(*Consumer).Ping`) by default; set
 `health=false` to keep it out of the aggregated report. The raw client stays
@@ -22,11 +22,11 @@ import _ "go-spring.org/starter-kafka/consumer"
   └─ gs.Module(OnProperty("spring.messaging.consumer")) fires
         └─ conf.BindByBackend("${spring.messaging.consumer}", "kafka")
               └─ Provide(NewConsumer, IndexArg name/config/driver/middleware)
-                   .Name(name).As[gs.Server]()
+                   .Name("messaging.consumer." + name).As[gs.Server]()
 
 NewConsumer
   1. bundled DefaultDriver bean, registered unconditionally — the entry's `driver` key selects it or a company bean by name
-  2. d.CreateConsumerClient: seeds + kotel hooks + SASL/TLS + consumer group,
+  2. d.CreateConsumerClient: seeds + kotel broker-level meter hooks + SASL/TLS + consumer group,
      topics and AutoCommitMarks — group/topics are fixed at construction
   3. common.Probe when ping=true; a failed probe closes the client and fails boot
   4. build the inbound handle (observe → admission → handler); wrap the single
@@ -42,22 +42,27 @@ Run  — waits for the readiness signal, then polls until ctx is cancelled or
 
 Each polled record is processed synchronously on the poll loop:
 
-1. The OTel propagator extracts the trace context from record headers; the
-   traffic propagator restores the load-test marker.
+1. The configured OTel propagator extracts the trace context from record
+   headers; the traffic propagator restores the load-test marker.
 2. The delivery runs through the inbound handle: observe → admission (rate
    limit / bulkhead / fault) → handler.
 3. On success the record is **marked** for commit (`AutoCommitMarks`). Only
-   marked records advance the offset.
+   marked records advance the offset, and only along the contiguous-success
+   prefix: once a record on a partition fails, the records after it are no
+   longer marked even when handled, so the commit point stops at the first
+   failure.
 4. A governance refusal holds and retries the same record in place, with a wait
    bounded between 500ms and 5s; it is never committed.
-5. A handler error leaves the record unmarked, so it is redelivered on the next
-   rebalance/restart. Bounding a poison record (retry / dead-letter) is the
-   handler's job — silently dropping it would make the same handler behave
-   differently here than on every other broker.
+5. A handler error leaves that record unmarked, and the records processed after
+   it on the same partition are not marked either, so both are redelivered on
+   the next rebalance/restart (at-least-once, duplicates possible). Bounding a
+   poison record (retry / dead-letter) is the handler's job — silently dropping
+   it would make the same handler behave differently here than on every other
+   broker.
 
 The record mapping preserves Key, Payload, Headers and the broker-stamped
-timestamp. A header colliding with the W3C trace keys or the load-test marker is
-overwritten during extraction.
+timestamp. A header colliding with the configured propagator's trace keys or
+the load-test marker is overwritten during extraction.
 
 Group and topics are fixed at client construction, so one consumer bean is one
 group; use one entry per logical consumer.
@@ -105,15 +110,17 @@ All keys live under `spring.messaging.consumer.<name>.`.
 
 ## 4. Governance and observability
 
-- The service label is `kafka:<brokers>` — exactly the `brokers` string. All
-  consumer instances over the same broker list share limiter/breaker state.
+- The service label is `kafka:<brokers>` — exactly the `brokers` string. It is
+  the label inbound governance rules match on. Inbound admission applies rate
+  limiting, bulkhead and fault injection; circuit breaking is outbound-only.
 - Each delivered record declares the operation (`messaging.system=kafka`,
   `messaging.operation=process`, topic as detail) and runs under the inbound
   handle, which emits the span, duration metrics, active-request gauge and the
   access log.
 - The access log tag is `kafka.access`.
-- kotel additionally emits broker/client-level spans and
-  `messaging.kafka.*` metrics inside the client.
+- kotel's meter emits broker-level connection metrics only (connects,
+  disconnects and bytes read/written on the wire). Its tracer and per-record
+  counters are disabled, so each record emits exactly one framework span.
 
 ## 5. Troubleshooting
 
@@ -123,7 +130,7 @@ All keys live under `spring.messaging.consumer.<name>.`.
 | Boot fails `unsupported kafka sasl mechanism` | Enum typo | Use `plain`, `scram-sha-256` or `scram-sha-512`. |
 | Same record redelivered forever | Handler always fails | Bound retries in the handler (`messaging.Retry` / `messaging.DeadLetter`). |
 | Records never committed | Handler returned an error | Only successful handling marks the record for commit. |
-| No traces/metrics | `starter-otel` not imported | kotel and the inbound handle ride the OTel globals. |
+| No traces/metrics | `starter-otel` not imported | The inbound handle and kotel broker metrics ride the OTel globals. |
 
 ## 6. Design Notes
 

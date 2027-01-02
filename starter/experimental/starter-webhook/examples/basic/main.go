@@ -29,8 +29,10 @@ import (
 	"time"
 
 	"go-spring.org/cloud/smoke"
+	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	StarterWebhook "go-spring.org/starter-webhook"
+	"go-spring.org/stdlib/goutil"
 )
 
 const receiverAddr = "127.0.0.1:18080"
@@ -57,7 +59,7 @@ func main() {
 		w.WriteHeader(http.StatusOK)
 	})
 	srv := &http.Server{Addr: receiverAddr, Handler: mux, ReadHeaderTimeout: 5 * time.Second}
-	go func() { _ = srv.ListenAndServe() }()
+	goutil.Go(log.RootFields(), func(ctx context.Context) { _ = srv.ListenAndServe() }, goutil.InheritCancel)
 
 	// Service is not referenced by any other object,
 	// so we need to register it as a root object.

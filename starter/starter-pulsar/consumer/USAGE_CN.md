@@ -17,7 +17,7 @@ import _ "go-spring.org/starter-pulsar/consumer"
   └─ gs.Module(OnProperty("spring.messaging.consumer")) 触发
         └─ conf.BindByBackend("${spring.messaging.consumer}", "pulsar")
               └─ Provide(NewConsumer, IndexArg name/config/driver/middleware)
-                   .Name(name).As[gs.Server]()
+                   .Name("messaging.consumer." + name).As[gs.Server]()
 
 NewConsumer
   1. 内置 DefaultDriver bean，无条件注册——条目的 `driver` key 按名选它或公司 bean
@@ -36,8 +36,11 @@ Run —— 就绪信号后按 shared subscription 订阅每个 topic，每个 to
 
 1. traffic propagator 恢复压测标记；从消息 properties 提取 W3C trace context。
 2. 投递经过 inbound handle：observe → admission（限流/隔离/放火）→ handler。
-3. 处理成功 ack。治理拒绝或 handler 报错会 nack，Pulsar 按订阅的重投策略重新
-   投递。重试兜底（或死信策略）由订阅负责。
+3. 处理成功 ack。治理拒绝或 handler 报错会 nack；starter 固定创建 shared
+   subscription（`pulsar.Shared`），未暴露订阅类型、重投策略或 DeadLetterPolicy
+   配置，nack 后按 SDK 默认的 negative-ack 重投间隔（1 分钟）重新投递。需要重试
+   上限或死信时在 handler 内处理（如 `messaging.Retry` / `messaging.DeadLetter`），
+   或改用原生 client。
 
 消息映射保留 Key、Payload、Headers 与 PublishTime；消息来源 topic 作为 topic
 传给 handler。
@@ -59,18 +62,21 @@ Run —— 就绪信号后按 shared subscription 订阅每个 topic，每个 to
 | `url` | string | — | **必填**；Pulsar 服务 URL，如 `pulsar://127.0.0.1:6650`。 |
 | `operation-timeout` | duration | `30s` | 订阅、查询 topic 的超时。 |
 | `connection-timeout` | duration | `5s` | TCP 连接预算。 |
-| `token` | string | "" | JWT token；`token-from-file=true` 时为 token 文件路径。 |
-| `token-from-file` | bool | false | 把 `token` 解释为文件路径。 |
+| `token` | string | "" | JWT token；`token-from-file=true` 时必须非空，写 token 文件路径。 |
+| `token-from-file` | bool | false | 把 `token` 解释为文件路径；`token` 为空时绑定期失败。 |
 | `ping` | bool | false | 启动连通性检查：driver 返回后查询 `health-check-topic`；失败会关闭 client 并让启动失败。 |
 | `health-check-topic` | string | `persistent://public/default/__health_check` | 启动探针与运行时健康探针使用的 topic。 |
 | `health` | bool | true | 注册 readiness/startup indicator（`pulsar-consumer:<name>`，探针为 `(*Consumer).Ping`）。 |
+
+配置绑定时调用 `ConnConfig.Validate()`：`token-from-file=true` 且 `token` 为空，
+或 `tls-cert-file`/`tls-key-file` 只设一边，都会在绑定期失败。
 
 ### 3.2 TLS
 
 | Key | 类型 | 默认 | 行为 |
 |---|---|---|---|
 | `tls-trust-certs-file` | string | "" | 受信 CA 证书 PEM 包。 |
-| `tls-cert-file` / `tls-key-file` | string | "" | mTLS 客户端证书对；两者都设置时还会作为 TLS 认证 provider。 |
+| `tls-cert-file` / `tls-key-file` | string | "" | mTLS 客户端证书对，必须成对设置（单边在绑定期失败）；两者都设置时还会作为 TLS 认证 provider。 |
 | `tls-allow-insecure` | bool | false | 关闭服务器证书校验（禁止用于生产）。 |
 | `tls-validate-hostname` | bool | false | 用证书校验 broker 主机名。 |
 
@@ -83,7 +89,7 @@ Run —— 就绪信号后按 shared subscription 订阅每个 topic，每个 to
 
 ## 4. 治理与可观测
 
-- 服务标签为 `pulsar:<url>`——就是 `url` 字符串。同一 URL 上的所有 consumer
+- 服务标签为 `pulsar:<经 RedactURL 脱敏的 url>`。同一 URL 上的所有 consumer
   实例共享限流/熔断状态。
 - 每次投递声明 operation（`messaging.system=pulsar`、
   `messaging.operation=process`，topic 作为 detail），由 inbound handle 发出
@@ -95,7 +101,7 @@ Run —— 就绪信号后按 shared subscription 订阅每个 topic，每个 to
 | 现象 | 可能原因 | 处理 |
 |---|---|---|
 | 启动失败 `pulsar broker probe failed` | broker 不可达或认证/TLS 错误 | 修正连通性或凭据；探针只在 `ping=true` 时运行。 |
-| 消息反复重投 | handler 持续失败或 admission 持续拒绝 | 修复 handler；调整限额；使用订阅的重投/死信策略。 |
+| 消息反复重投 | handler 持续失败或 admission 持续拒绝 | 修复 handler；调整限额；starter 未暴露订阅的重投/死信策略（Nack 按 SDK 默认约 1 分钟重投），毒消息在 handler 内限制（如 `messaging.Retry` / `messaging.DeadLetter`）。 |
 | 应用已启动但收不到消息 | 未等到就绪信号，或 `topics` 不匹配 | 只在就绪信号后运行；检查 topic 名。 |
 | 没有 trace/指标 | 未引入 `starter-otel` | inbound handle 依赖 OTel 全局设施。 |
 

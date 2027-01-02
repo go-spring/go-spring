@@ -121,7 +121,8 @@
 - Kafka sarama 版：已删，只保留 franz-go，并拆成 producer/consumer 两个 starter。
 - `starter-memcached`：已删；复活需先有 Dapr 式 state-store 抽象。
 - `cloud/websocket` 与 gorilla/coder starter：已删。
-- 旧版出站 `PoolObserver` 与 connpool 事件缝（与现行的 `outbound.Runtime.PoolObserver` / `connpool.Observer` 指标缝无关）、- `resilience` server 侧 Driver：已删，不复活。
+- 旧版出站 `PoolObserver` 与 connpool 事件缝（与现行的 `outbound.Runtime.PoolObserver` / `connpool.Observer` 指标缝无关）：已删，不复活。
+- `resilience` server 侧 Driver：已删，不复活。
 - `actuator/endpoint` 的 `serving` 全局信号，也就是 `MarkServing()` 和 `IsServing()`，已经整体删除（2026-10-03）。没有人收集的 `*endpoint.Endpoint` bean 就是不被装配、保持静默，不要再以「启动检测」的名义加回来。
 - dubbo 原有的出站 timeout、retries 桥接、`fault` 过滤器和 consumer 封装，已经在 2026-12-08 随 client 侧一起删除了，不要恢复。
 
@@ -144,7 +145,7 @@ Go-Spring 的存在意义是服务所有团队的全场景，它没办法交付�
 - **扩展是一层封装，不是表里一行。** 尽量用洋葱模型，包住你要扩展的东西，比如 `Manager.WrapClientExecutor(inner)`、`Observe(inner Driver, ...)`，或者一条中间件链。不要往全局 map 里注册一个名字，也不要让所有调用点都去写同一个包级状态对象。层是靠**嵌套**来组合的，retry → 熔断 → 隔离 → 观测，每一层只认识它包住的那个接口，状态跟着被包对象走（§6.12）。注册表仍然有它的位置，它是**选择**机制，由配置值挑一个实现。但它交出来的必须是一层携带行为与状态的封装，而不是一个让行为往里写的全局物。这条规则在客户端侧的落地，就是掏空的客户端链条：库交付的是无 hook 的具体类型时，客户端嵌入一个 `Inner*` 接口，身份层套治理层，治理层再套原生适配层，而不是把原始实例私藏起来。可以看 [starter/DESIGN_CN.md §2.2](starter/DESIGN_CN.md)。
 - **一层只能看见穿过它所包之缝的东西，所以要包住所有路径都经过的最低那层。** 如果某条路径绕过了接口，比如库内部的自动重试，或者一次不再进入 `Register` 的自愈重注册，那么在接口外面包的这一层会静默漏掉它，而「静默漏掉覆盖」比没有这一层更糟。遇到这种情况，要么包住两条路径共同的漏斗，要么把这次绕过当作「缝的位置不对」的证据。判据和上面那句「若某个内置功能无法经由公开缝表达，那是缝错了，不是内置错了」是同一个。
 - **这是框架层的职责，不是普适要求。** 下游的业务代码，也就是 `layout/` stamp 出来的应用以及 `contrib/`，反而遵循 YAGNI：只有当真实的第二个场景越过了判断线，才留缝。可以看 [CODING_GUIDELINES_CN.md §1.1](CODING_GUIDELINES_CN.md)。框架的判断线几乎天生就被跨过了，业务应用的判断线则很少被跨过。
-- **聚合 starter 是让这条保持诚实的消费者。** 公司基线 starter，也就是 `starter-luohua`（DESIGN §2.6），通过*同样的这些缝*去组合其它 starter，把整支舰队再基线到一家组织的约定。它是每条缝的第一个外部消费者，所以「只有内置能用、外部接不进」的缝，在聚合 starter 需要它的那一刻就会被发现。
+- **聚合 starter 是让这条保持诚实的消费者。** 公司基线 starter，也就是 `starter-luohua`（DESIGN §2.5），通过*同样的这些缝*去组合其它 starter，把整支舰队再基线到一家组织的约定。它是每条缝的第一个外部消费者，所以「只有内置能用、外部接不进」的缝，在聚合 starter 需要它的那一刻就会被发现。
 
 具体的扩展点形态，也就是 driver 注册表、seam 接口、Provider/Contributor 和函数式钩子，以及「抽象放 `cloud`、后端放 `starter`」这条规则，已经在上文 §2–§3 和 [starter/DESIGN_CN.md §2](starter/DESIGN_CN.md) 里登记过了。
 
@@ -157,6 +158,8 @@ Go-Spring 的存在意义是服务所有团队的全场景，它没办法交付�
 IoC 容器只做装配，不做裁决。评估一个扩展点的时候可以问一句，它解决的是**使用者**的真问题，还是前面某个设计决定制造出来的问题？拿三级缓存解循环依赖来说，它解决的是按类型注入自己造出来的问题，所以不正当。家族收集点解决的是真问题，所以正当。
 
 - **不支持 `@Primary` 和优先级标记。** 多候选的情况用「注入按名优先」加条件来表达，条件就是 `OnMissingBean`、`OnSingleBean`、`OnProperty` 这些。它们决定的是「bean 存不存在」，而不是「已有的几个里面谁赢」。不要再提议容器级的 `@Primary`，也不要提议「按类型注入多个 bean 的时候自动选一个」，答案就是注入的时候点名，或者加条件。
+- **条件在绑定之前求值，比较的是文本。** 模块和 bean 还在解析阶段时条件就已经求值了，所以 `Condition` 能问某个属性或某个 bean 存不存在，也能读某个属性的文本，但读不到绑定好的 `Config` 结构体。需要看结构体的检查写进字段的 `expr` 或 `Validate()`，它们在结构体绑定的时候运行。`HavingValue` 拿属性的文本和给定的字符串做精确比较，只有以 `expr:` 开头的值才会当表达式求值，所以 `HavingValue("true")` 匹配不上 `True`。
+- **构造函数没填的形参按类型注入。** 注册构造函数时给的实参少于形参，容器就按类型把剩下的形参填上，效果和 `TagArg("")` 一样。hertz 的 server starter 靠的就是这一点：`newServer` 注册时给四个实参，第五个形参 `*inbound.Runtime` 由容器注入。
 - **同一立场直接否决了下面这些：运行时扫描、编译期 DI、隐式接口索引。** 它们都是「容器只做装配、不做裁决」的反例。
 - **不使用 `autoconfig.exclude`。** starter 一律按配置键条件注册，默认不启用，不配置就等于不装配。没有 exclude、黑名单或者禁用清单这样的机制。新 starter 的注册必须挂上配置键条件，禁止在 `init()` 里无条件 `Provide`。`starter.Component` 只声明元数据，不注册 bean，不算在这里。要默认启用的组件，需要用户明确认可，并且带一个显式的 `enabled` 开关，pprof 就是先例。starter 唯一可以无条件注册的东西，是由配置键选用的默认实现，也就是下一条的 Driver 规则，因为在条目的键选中它之前，它不产生任何东西。
 - **默认 bean 要么挂条件，要么由配置键选用。** 配置里没有键来选用某个实现的时候，比如观测器和存储，默认 bean 就挂 `OnMissingBean` 让步，再加上 `OnProperty` 门控。已经有键指名该实现的时候，模块就无条件注册自己的默认实现，用哪个由键决定，这就是 Driver 规则。Driver 规则从 2026-12-10 起在出向 client 上生效：每个 client starter 都注册内置的 `DefaultDriver`；`${driver}` 键留空，表示容器中唯一的那个 Driver bean；应用自己注册了 Driver 之后再留空，就是歧义，这时候报错并列出候选。入向 server 根本不注册默认实现：每个条目由与自己同名的 `Server` bean 构建，没有这个 bean 就构造失败（`starter/DESIGN.md` §2.1）。没有任何东西会被隐式顶替，用哪个由应用写明。
@@ -174,7 +177,7 @@ IoC 容器只做装配，不做裁决。评估一个扩展点的时候可以问�
 方法级横切，也就是事务、安全这类「包住业务方法」的 concern，不建共享的拦截器协议包。各家族自带一个最小的装饰器形状，组合靠普通函数嵌套，也就是中间件模式。`cloud/experimental/aspect` 就是为这条删除的。
 
 - **治理运行时的目录按平面分。** `cloud/governance/` 下，`controlplane/` 放控制面，`dataplane/` 放出站、入站两棵方向树，`capability/` 放两个平面都消费、都不拥有的中立机制；归属判据见 §6.12。依赖只能向下：控制面可以 import 数据面与能力层，数据面可以 import 能力层，反向绝不行——数据面 import 控制面根包是该分层唯一可能造环的方式。平面之外的消费者需要的包（`discovery`、`traffic`、`observability/attrs`、`observability/conf`）上浮到 `cloud/` 顶层。两处耦合刻意保留：控制面文档嵌入它负责的数据面策略类型；`registration.Instance` 与 `discovery.Endpoint` 两套词汇由后端 starter 同步。细节见 [cloud/governance/README_CN.md](cloud/governance/README_CN.md)。
-- **client 与 server 是两个独立职权，不再共用形状。** 出站走 `chain.Executor`，它是单一环绕函数、N 次重试、`Operation` 声明加 `Recorder` 写回。入站走 `cloud/governance/dataplane/inbound/admission`，它是一个绑定 server 实例的 `Guard`，一次判断（`Admit`）加一次完成（`Done`），没有重试，也不碰 `chain` 类型；adapter 用 `admission.Manager.GuardFor` 为每个 server 实例取一个 Guard。`outbound.Runtime` 与 `inbound.Runtime` 各持一个方向的数据面对象，刻意不合并。`resilience.Driver` 只答出站，`starter-governance-sentinel` 和 `starter-luohua` 只贡献出站行为。在别处新增合并入站与出站的 manager 视为回归。
+- **client 与 server 是两个独立职权，不再共用形状。** 出站走 `chain.Executor`，它是单一环绕函数、N 次重试、`Operation` 声明加 `Recorder` 写回。入站走 `cloud/governance/dataplane/inbound/admission`，它是一个绑定 server 实例的 `Guard`，一次判断（`Admit`）加一次完成（`Done`），没有重试，也不碰 `chain` 类型；adapter 用 `admission.Manager.GuardFor` 为每个 server 实例取一个 Guard。`outbound.Runtime` 与 `inbound.Runtime` 各持一个方向的数据面对象，刻意不合并。`starter-luohua` 只贡献出站行为；`starter-governance-sentinel` 贡献的是限流算法 `ratelimit.Provider`，不分方向。在别处新增合并入站与出站的 manager 视为回归。
 - **服务 label 是治理约定，不是各 starter 的私有 helper。** 两个方向和所有协议适配器都必须用 `cloud/governance/capability/label.ServiceLabel` 拼接。starter 不得自己实现拼接逻辑，因为 client 规则与入站 admission 匹配的是同一个字符串。
 - 别再提议任何「统一拦截器链 / AOP 协议」包，包括未来出现的方法级治理、幂等、方法级锁这类场景。出现了就让那个家族自带装饰器。
 - 新写方法级横切的时候，照抄 `GlobalTransactional` 的形状与文档措辞。它的 doc 里明确写着 "deliberately no shared interceptor-chain protocol"。

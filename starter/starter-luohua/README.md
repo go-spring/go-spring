@@ -26,7 +26,6 @@ is wrong.
 
 | Key | Default | Meaning |
 | --- | --- | --- |
-| `enabled` | `true` | Master switch for the whole baseline. |
 | `propagate.load-test-header` | (empty) | Override the propagator's header name so load-test detection/injection uses luohua's own header (the G1 seam). The gRPC metadata key is derived by lower-casing. |
 | `propagate.headers` | (empty) | Business headers a luohua named-header propagator carries across every hop (`X-Tenant`, `X-User`, …). They ride the OTel global propagator, so http-client / gin / echo / grpc all honour them. |
 | `observability.fields` | (empty) | Context fields luohua surfaces on every span (same names as `propagate.headers`, e.g. `X-Tenant`). Attached to the request context when the headers are extracted. |
@@ -93,15 +92,17 @@ chain node around the manager, exactly like any other client layer.
 
 ## Arming
 
-The module arms on any `spring.luohua.*` key; `spring.luohua.enabled=false`
-silences the whole baseline. Capabilities compose existing starters and step
+The module arms on any `spring.luohua.*` key; there is no master switch — removing the
+keys turns it off. The name-selected pieces (the balancer provider, the `luohua` cache
+bean, the `luohua` propagator) are always registered and only act when named. Capabilities compose existing starters and step
 aside (`OnMissingBean`) when an application provides its own — luohua never
 fights a company bean.
 
 ## Customization points you keep
 
-Everything luohua touches stays overridable: the traffic header is a package
-variable you may re-bind; the propagator list is config; the context fields it
+Everything luohua touches stays overridable: the load-test header is set by the
+`spring.luohua.propagate.load-test-header` config key (through the
+`traffic.Propagator` bean); the propagator list is config; the context fields it
 surfaces cannot collide with anything else, because luohua does not occupy the
 global `log.FieldsFromContext` slot at all — it attaches them to the request
 context at extraction time. Your own hook, if you install one, is untouched.
@@ -109,7 +110,7 @@ context at extraction time. Your own hook, if you install one, is untouched.
 ## Full baseline (`app.properties`)
 
 A service blank-imports `starter-luohua` **and** `starter-otel` (the otel starter
-owns the Tracer/Meter providers and the propagator the examples/basic/security_gin.go composed into),
+owns the Tracer/Meter providers and the propagator composed from the config above),
 then arms the whole baseline with one config block:
 
 ```properties
@@ -119,7 +120,6 @@ spring.observability.metrics.enable=false
 spring.observability.trace.propagator=w3c,luohua
 
 # luohua baseline
-spring.luohua.enabled=true
 spring.luohua.identity.secret=replace-me
 spring.luohua.identity.issuer=luohua
 spring.luohua.i18n.default-locale=zh

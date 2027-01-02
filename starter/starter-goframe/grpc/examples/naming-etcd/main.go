@@ -44,7 +44,6 @@ import (
 	"go-spring.org/spring/gs"
 	StarterGoFrameGRPC "go-spring.org/starter-goframe/grpc"
 	"go-spring.org/starter-goframe/grpc/examples/naming-etcd/idl/echo"
-	"go-spring.org/starter-goframe/registry"
 )
 
 const (
@@ -55,15 +54,28 @@ const (
 	callDeadline = 15 * time.Second
 )
 
+// addrA and addrB are the two instances' addresses (spring.goframe-grpc.instance-a
+// and instance-b). They stay constants because they are also used after
+// smoke.Run returns, where the test parameter is no longer available.
+const (
+	addrA = "127.0.0.1:18101"
+	addrB = "127.0.0.1:18102"
+)
+
+// init installs the etcd registry before anything constructs a server. It
+// must run first: grpcx.Server.New captures gsvc.GetRegistry() at construction
+// time.
 func init() {
-	// This must run before Go-Spring constructs the two servers: grpcx.Server.New
-	// captures gsvc.GetRegistry() at construction time.
 	registry := etcd.New(etcdAddr())
 	gsvc.SetRegistry(registry)
 	// grpcx's resolver builder was registered at package init with whatever
 	// registry existed then (none), so it would not resolve service names. Re-register
 	// it with the etcd registry; this also calls gsvc.SetRegistry again.
 	grpcx.Resolver.Register(registry)
+	// One server type for both instances, registered under both entry names:
+	// a Server bean only ever serves the entry it is named after.
+	gs.Provide(func() StarterGoFrameGRPC.Server { return appServer{} }).Name(instanceA)
+	gs.Provide(func() StarterGoFrameGRPC.Server { return appServer{} }).Name(instanceB)
 }
 
 func etcdAddr() string {
@@ -71,13 +83,6 @@ func etcdAddr() string {
 		return addr
 	}
 	return defaultEtcd
-}
-
-func init() {
-	// One server type for both instances, registered under both entry names:
-	// a Server bean only ever serves the entry it is named after.
-	gs.Provide(func() StarterGoFrameGRPC.Server { return appServer{} }).Name(instanceA)
-	gs.Provide(func() StarterGoFrameGRPC.Server { return appServer{} }).Name(instanceB)
 }
 
 // appServer registers this example's service on a server built by NewInstance.
@@ -108,16 +113,16 @@ func main() {
 	smoke.Run(runTest)
 
 	// smoke.Run has stopped both servers, which deregisters them.
-	registry.AssertDeregistered(serviceName)
-	smoke.AssertPortClosed("127.0.0.1:18101")
-	smoke.AssertPortClosed("127.0.0.1:18102")
+	assertDeregistered(serviceName)
+	smoke.AssertPortClosed(addrA)
+	smoke.AssertPortClosed(addrB)
 	fmt.Println("both instances deregistered and both listeners are closed after shutdown")
 }
 
 // runTest waits until both instances are registered, then calls the service by
 // name until both have answered.
 func runTest(ctx context.Context) {
-	registry.WaitRegistered(serviceName, 2, callDeadline)
+	waitRegistered(serviceName, 2, callDeadline)
 
 	conn, err := grpcx.Client.NewGrpcClientConn(serviceName)
 	if err != nil {

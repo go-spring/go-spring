@@ -1,8 +1,8 @@
 # starter-grpc/client basic 示例
 
-gRPC 客户端 starter 的最小用法：启动一个进程内 Echo 后端，注入的
-`*starter-grpc/client.Client` 通过单端点静态发现后端拨号 `echo` 服务，发起
-一次直接调用。
+gRPC 客户端 starter 的最小用法：启动一个进程内 Echo 后端，配置一条
+`spring.grpc-client.echo` 条目（经静态发现后端 `default` 解析 `echo`），注入它
+注册的 `*starter-grpc/client.Client` 后发起一次直接调用。
 
 IDL 与生成代码位于 `idl/echo.proto` 与 `idl/proto`，兄弟示例直接导入该包而不
 各自复制一份。

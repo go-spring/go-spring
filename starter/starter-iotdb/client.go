@@ -23,6 +23,7 @@ package StarterIoTDB
 
 import (
 	"context"
+	"sync"
 	"time"
 
 	"github.com/apache/iotdb-client-go/v2/client"
@@ -44,6 +45,9 @@ type Client struct {
 	prop        traffic.Propagator
 	pingTimeout time.Duration
 	retryWrites bool
+
+	closeOnce sync.Once
+	closeErr  error
 }
 
 // NewTableClient wraps a table-model session pool. It is the constructor for a
@@ -183,9 +187,6 @@ func (o *Client) Query(ctx context.Context, sql string, fn func(*Rows) error) er
 	if err != nil {
 		return err
 	}
-	if result.session == nil || result.dataSet == nil {
-		return errutil.Explain(nil, "iotdb: query completed without a result set")
-	}
 	defer func() {
 		_ = result.dataSet.Close()
 		_ = result.session.release()
@@ -201,9 +202,12 @@ func (o *Client) Query(ctx context.Context, sql string, fn func(*Rows) error) er
 }
 
 // Close releases the governance executor and closes the pool. It is the gs
-// destroy method.
+// destroy method and is idempotent: repeated calls return the first result
+// without touching the pool again.
 func (o *Client) Close() error {
-	err := o.chain.Release()
-	o.pool.close()
-	return err
+	o.closeOnce.Do(func() {
+		o.closeErr = o.chain.Release()
+		o.pool.close()
+	})
+	return o.closeErr
 }

@@ -1,23 +1,18 @@
 #!/usr/bin/env bash
 #
-# Smoke test for the dubbo-go REST (HTTP/1.1 + go-restful) example, extended to
-# exercise the built-in observability stack. Brings up etcd plus the
-# observability backends (Prometheus, Jaeger, Loki, Promtail) via docker
-# compose, starts the provider (registers com.example.GreetService into etcd,
-# serves REST on :20003, exposes Prometheus metrics on :9090, exports traces to
-# Jaeger, writes JSON logs to logs/), runs the consumer (builds its own
-# dubbo-go client, discovers the provider through etcd, calls it, self-asserts,
-# and exits non-zero on failure), then
-# tears everything down. Skipped gracefully when docker is unavailable.
+# Smoke test for the dubbo-go REST (HTTP/1.1 + go-restful) example. Brings up
+# etcd via docker compose, starts the provider (registers com.example.GreetService
+# into etcd, serves REST on :20003, exposes Prometheus metrics on :9090, writes
+# JSON logs to logs/ and stdout spans via the stdout OTel exporter), runs the
+# consumer (discovers the provider through etcd, calls it, self-asserts, and
+# exits non-zero on failure), then tears everything down. Skipped gracefully
+# when docker is unavailable.
 #
 # Unlike the Triple/Dubbo/JSON-RPC sibling smoke tests, the consumer here makes
 # only ONE call (no batch), so the request-volume assertion those siblings make
-# is intentionally omitted; we assert the RPC round-tripped and the metrics
-# endpoint served dubbo_* metrics.
-#
-# Verification is "endpoint + liveness" (not "data landed"): confirming the
-# metrics/traces/logs are actually queryable in Prometheus/Jaeger/Loki is a
-# manual step documented in the README.
+# is intentionally omitted; we assert the RPC round-tripped, the metrics
+# endpoint served dubbo_* metrics, logs were written under logs/, and after
+# `sleep 6` (batch span flush) the provider's stdout holds a Greet span.
 #
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
@@ -36,17 +31,15 @@ smoke_cleanup() {
     [ -z "${SMOKE_COMPOSE_DOWN:-}" ] || compose down -v >/dev/null 2>&1 || true
 }
 
-# Create the log dir up front so Promtail's bind-mount attaches to a
-# host-created directory (not one docker fabricates as root).
+# Create the log dir up front so the file logger can write into it.
 mkdir -p ./logs
 
 compose up -d
 
-# Wait for etcd (registry) and Jaeger's OTLP endpoint (trace export target).
-# Loki is best-effort: Promtail buffers, and log delivery is not asserted here.
+# Wait for etcd (registry).
 smoke_wait_healthy starter-dubbo-rest-etcd 60
 
-# Start the provider; it chdirs into the module root, loads conf/app.properties,
+# Start the provider; smoke.Run chdirs into provider/, loads conf/app.properties,
 # registers into etcd, serves REST on :20003 and exposes Prometheus metrics on
 # :9090. Build to a temp binary and run it directly — "go run ./provider" would
 # leave the compiled child orphaned when killed (the signal hits the go-run
@@ -94,7 +87,8 @@ fi
 rm -f "${consumer_out}"
 echo "OK: consumer discovered the provider and got the expected greeting"
 
-# Assertion: logs are written and spans are exported to stdout.
+# Assertion: logs are written and spans are exported to stdout. The batch span
+# processor flushes periodically, so give it time before grepping stdout.
 sleep 6
 ls ./logs/*.log >/dev/null 2>&1 || { echo "FAIL: logs dir holds no log file"; exit 1; }
 grep -q 'Greet' ./logs/provider.out || { echo "FAIL: provider stdout holds no trace span"; exit 1; }

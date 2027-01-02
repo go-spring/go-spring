@@ -24,6 +24,7 @@ import (
 	"time"
 
 	"go-spring.org/stdlib/errutil"
+	"go-spring.org/stdlib/goutil"
 )
 
 // healthQuery is the read-only statement the table model uses for health.
@@ -31,7 +32,8 @@ import (
 // round trip that still verifies authentication and server reachability.
 const healthQuery = "SHOW DATABASES"
 
-// defaultHealthTimeout bounds a health probe that arrives without a deadline.
+// defaultHealthTimeout is the wall-clock bound HealthCheck applies when the
+// Client carries no ping-timeout.
 const defaultHealthTimeout = 1500 * time.Millisecond
 
 // HealthCheck probes one client through its raw pool. It bypasses the
@@ -40,9 +42,14 @@ const defaultHealthTimeout = 1500 * time.Millisecond
 // breaker statistics. The tree model uses the session's own Ping; the table
 // model runs a read-only query because its session interface has no Ping.
 //
-// Context cancellation reaches the tree Ping and the table query through the
-// query timeout. Acquisition from the pool is bounded by the pool's connection
-// and wait timeouts, which the library does not take from a context.
+// The starter enforces ping-timeout on its own wall clock: the pool acquire
+// and the model's ping run in the background and HealthCheck returns when they
+// answer or when the budget expires, whichever comes first. The upstream
+// driver does not enforce it: the tree Ping ignores the context and sets no
+// socket timeout, the table query only sends the deadline as a server-side
+// timeout while the client read has no deadline, and pool acquisition does not
+// take a context. A driver call behind a timed-out probe keeps running (and
+// holds the borrowed session) until the driver returns.
 func HealthCheck(ctx context.Context, c *Client) error {
 	if c == nil || c.pool == nil {
 		return errutil.Explain(nil, "iotdb: nil client")
@@ -50,15 +57,29 @@ func HealthCheck(ctx context.Context, c *Client) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if _, ok := ctx.Deadline(); !ok {
-		timeout := c.pingTimeout
-		if timeout <= 0 {
-			timeout = defaultHealthTimeout
-		}
-		var cancel context.CancelFunc
-		ctx, cancel = context.WithTimeout(ctx, timeout)
-		defer cancel()
+	timeout := c.pingTimeout
+	if timeout <= 0 {
+		timeout = defaultHealthTimeout
 	}
+	pctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	done := make(chan error, 1)
+	goutil.Go(pctx, func(context.Context) { done <- c.probe(pctx) }, goutil.InheritCancel)
+	select {
+	case err := <-done:
+		return err
+	case <-pctx.Done():
+		if ctx.Err() != nil {
+			return errutil.Explain(ctx.Err(), "iotdb: health check canceled")
+		}
+		return errutil.Explain(nil, "iotdb: health check timed out after %s", timeout)
+	}
+}
+
+// probe acquires one session and runs the model's ping. It owns the release of
+// the session it borrowed; the result channel in HealthCheck is buffered so
+// this always drains even after the timeout path returned.
+func (c *Client) probe(ctx context.Context) error {
 	sess, err := c.pool.acquire()
 	if err != nil {
 		return err

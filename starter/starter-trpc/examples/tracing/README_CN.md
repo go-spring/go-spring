@@ -1,7 +1,7 @@
 # starter-trpc 链路追踪示例
 
-每次 tRPC 调用都由官方的 `opentelemetry` filter 自动埋点，经 OTLP 导出到 Jaeger；handler 里再开一个自己的 span，
-在同一个 trace 里同时看到框架视角和应用视角。
+每次 tRPC 调用都由官方的 `opentelemetry` filter 自动埋点，经 OTLP 导出到示例自己在进程内起的接收器；handler 里再开一个自己的
+span，在同一个 trace 里同时看到框架视角和应用视角。
 
 [English](README.md) | [中文](README_CN.md)
 
@@ -11,11 +11,12 @@
 `server.filter` 和 `client.filter` 各点一次名。本进程既是服务端又是客户端，所以一次调用在同一个 trace 里留下
 一个 server span 和一个 client span。
 
-**2. trace 经 OTLP 导出，`addr` 指向任何讲这个协议的后端都行。** 示例直接指向 Jaeger 自带的 collector（4317 端口），
-中间不需要再放一层 OpenTelemetry Collector。
+**2. trace 经 OTLP 导出，`addr` 指向任何讲这个协议的后端都行。** 示例指向 `127.0.0.1:4317`，`main.go` 在应用启动之前
+在这个地址起了一个 OTLP 接收器，所以示例不需要 Jaeger，也不需要 OpenTelemetry Collector。把 `addr` 改指向 Jaeger
+自带的 collector 也可以，代码不用动。
 
 **3. 服务名取自 `trpc_go.yaml` 的 `app` 加 `server`，用点号拼接**，示例里是 `go-spring.starter-trpc-example-tracing`。
-Jaeger 里按这个名字查。
+`addr` 指向一个能查询的后端以后，按这个名字去找。
 
 **4. 应用自己的 span 用标准的 OTel API。** `otel.Tracer("greet").Start(ctx, "greet.compose")`，
 tracer 来自插件安装的全局 provider，业务代码不写任何后端。
@@ -44,28 +45,22 @@ tracer 来自插件安装的全局 provider，业务代码不写任何后端。
 ## 代码结构
 
 - `idl/greet.proto`：服务定义。改完后运行 `./idl/gen.sh`
-- `main.go`：服务实现（含应用自己的 span）和自断言
+- `main.go`：服务实现（含应用自己的 span）、进程内的 OTLP 接收器和自断言
 - `trpc_go.yaml`：filter、插件和采样配置
-- `docker-compose.yml`：Jaeger，同时开查询端口和 OTLP 端口
-
-自断言从 `jaeger.addr` 读 Jaeger，未设置时是 `http://127.0.0.1:16686`。
 
 ## 手动验证
 
 ```bash
 cd starter/starter-trpc/examples/tracing
-docker-compose up -d          # 先起 Jaeger
 go run . -manual
 ```
 
-另开一个终端发几次请求，然后打开 <http://127.0.0.1:16686> ，服务选 `go-spring.starter-trpc-example-tracing`，
-就能看到由 client span、server span 和 `greet.compose` 组成的 trace。也可以直接查 API：
+手动模式只是把服务拉起来。那两次带 trace 的调用是自断言发的，自断言只在 `./check.sh` 里跑，
+所以除非用 tRPC 客户端调这个服务，这里看不到东西。`Ctrl+C` 退出服务。
 
-```bash
-curl 'http://127.0.0.1:16686/api/traces?service=go-spring.starter-trpc-example-tracing&limit=5'
-```
-
-验证完成后 `Ctrl+C` 退出服务，`docker-compose down -v` 关掉 Jaeger。
+想在后端里看 trace，可以把 `trpc_go.yaml` 的 `addr` 指向 Jaeger 的 collector（4317 端口），
+再自己起一个 Jaeger。服务名是 `go-spring.starter-trpc-example-tracing`，一个 trace 里有
+client span、server span 和 `greet.compose`。
 
 ## 冒烟测试
 
@@ -73,6 +68,5 @@ curl 'http://127.0.0.1:16686/api/traces?service=go-spring.starter-trpc-example-t
 ./check.sh
 ```
 
-脚本起一个 Jaeger，示例自己发两次调用（一次成功、一次失败），再从 Jaeger 把 trace 查回来，
-断言同一个 trace 里有 client span、server span、handler 的 span，且失败的那次被标记为错误。
-需要 docker，没有 docker 时自动跳过，退出码 0 表示通过。
+脚本跑示例。示例自己发两次调用（一次成功、一次失败），断言同一个 trace 里有 client span、server span、
+handler 的 span，且失败的那次被标记为错误。不需要外部服务，退出码 0 表示通过。

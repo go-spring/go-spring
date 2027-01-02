@@ -96,9 +96,10 @@ func init() {
 }
 
 // newClient builds the client through the selected Driver and, when c.Ping is
-// set, probes it once so that misconfiguration or an unreachable server fails
-// startup. The probe is off by default so a server that is not up yet does not
-// block startup.
+// set, probes it once. The probe is off by default so a server that is not up
+// yet does not block startup. HealthCheck enforces ping-timeout on the
+// starter's own wall clock; the driver call behind a timed-out probe keeps
+// running until the driver returns.
 func newClient(ctx context.Context, name string, c Config, d Driver, runtime *outbound.Runtime) (*Client, error) {
 	address := clientTarget(c, runtime)
 	if runtime != nil && runtime.UsesDiscovery(c.ServiceName) && (c.Host != "" || len(c.NodeURLs) > 0) {
@@ -120,9 +121,7 @@ func newClient(ctx context.Context, name string, c Config, d Driver, runtime *ou
 		return nil, errutil.Explain(err, "failed to create iotdb client")
 	}
 	if c.Ping {
-		pctx, cancel := context.WithTimeout(ctx, c.PingTimeout)
-		defer cancel()
-		if err := HealthCheck(pctx, cl); err != nil {
+		if err := HealthCheck(ctx, cl); err != nil {
 			log.Error(ctx, log.TagAppDef, err, "iotdb: startup probe failed", log.String("address", address))
 			_ = cl.Close()
 			return nil, errutil.Explain(err, "failed to reach iotdb at %s", address)

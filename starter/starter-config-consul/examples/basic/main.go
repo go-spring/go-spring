@@ -31,9 +31,9 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/hashicorp/consul/api"
 	"go-spring.org/cloud/smoke"
 	"go-spring.org/spring/gs"
+	StarterConsul "go-spring.org/starter-consul"
 
 	// Blank-import registers the "consul" config provider, consumable via
 	// spring.config.import with live hot-reload.
@@ -64,18 +64,15 @@ func main() {
 func runTest(ctx context.Context, ts *struct {
 	Pool *Pool `autowire:""`
 }) {
-	runPoolTest(ts.Pool, publish)
+	runPoolTest(ts.Pool, func(cfg PoolConfig) error { return publish(ctx, cfg) })
 }
 
 // publish writes the pool.* properties to the Consul KV path.
-func publish(cfg PoolConfig) error {
-	cli, err := api.NewClient(&api.Config{Address: consulAddr, Scheme: "http"})
+func publish(ctx context.Context, cfg PoolConfig) error {
+	cli, err := StarterConsul.New(StarterConsul.Settings{Address: consulAddr})
 	if err != nil {
 		return err
 	}
-	_, err = cli.KV().Put(&api.KVPair{
-		Key:   kvKey,
-		Value: []byte(poolProperties(cfg)),
-	}, nil)
+	_, err = cli.Put(ctx, kvKey, []byte(poolProperties(cfg)))
 	return err
 }

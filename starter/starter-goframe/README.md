@@ -91,7 +91,7 @@ All four families bind the same keys under their own prefix.
 | Key | Default | Description |
 | --- | --- | --- |
 | `spring.goframe-<proto>.<name>.addr` | — (required) | listen `host:port` |
-| `spring.goframe-<proto>.<name>.name` | `goframe` | native server/service name. For `http` and `ws` it must be unique among the process's goframe HTTP servers |
+| `spring.goframe-<proto>.<name>.name` | `<family>.<entry>` for `http`/`ws`; `goframe-<proto>` for `grpc`/`tcp` | native server/service name. For `http`/`ws` an unset name derives `<family>.<entry>`, unique per entry; an explicit name must be unique among the process's goframe HTTP servers |
 
 `<proto>` is `http`, `grpc`, `tcp` or `ws`. The application's `Server` bean is
 named `<name>`, and the entry's `gs.Server` bean is named `<family>.<name>`,

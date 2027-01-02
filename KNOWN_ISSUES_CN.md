@@ -25,7 +25,6 @@
 
 ### 存量失败（不是回归，2026-12-18 登记）
 
-- `starter-grpc/client` 的 `TestPicker_RotatesAndEvictsFailingInstance`。
 - `scripts/versions.sh check`：这个门禁已经年久失修，2026-12-30 定先搁置、以后再说。它到处报版本漂移（2026-12-30 实测 1495 处，2026-12-25 是 290 个 module 共 1151 处；例如 otel 1.45.0 高于基线 1.43.0），结果说明不了手上的改动有没有问题。验证时不跑它，它的输出也不报。`check-all.sh` 里还留着这一项，所以那一行会是红的，略过即可。
 - 可观测门禁 `scripts/check-observability.sh` 不在 `check-all.sh` 里，见下面「可观测门禁」一节。
 - `scripts/gofmt-all.sh --check` 报 9 个文件（2026-12-30 实跑）：`starter/starter-dubbo/examples/{discovery-etcd,discovery-nacos,discovery-polaris,observability-stack}/idl/proto` 下生成的 `greet.pb.go` 和 `greet.triple.go`，以及 `gs/gs-http-gen/lib/pathidl/parser_test.go`。生成文件要重新跑生成器来修，不手改。
@@ -51,7 +50,7 @@
 
 ### 结构性坑与端口
 
-- 治理 `ExecutorFor` 首次调用若早于 GoLive(provider 注册)会落 noop(懒解析),测试要等就绪。`spring.resilience.driver` 现为静态 gs 属性(启动期经 `gs.TagArg` 按 bean 名注入 Driver),`app.Property` 与 conf 文件均可设置。
+- 治理 `ExecutorFor` 首次调用若早于 GoLive(provider 注册)会落 noop(懒解析),测试要等就绪。
 - dubbo 示例的端口被占用时仍报启动成功(2026-12-30 实跑:`starter-dubbo/examples/stream` 和 `basic` 同时起,都用 20000)。驱动打了 `server serve failed with err: listen tcp 127.0.0.1:20000: bind: address already in use`,应用照样打印 `application started successfully`,进程不退。冒烟失败是因为打到了另一个示例的服务上报 `unimplemented: HTTP status 404 Not Found`,而不是绑定错误。只实跑了这一对,其它 RPC starter 是否同样没有核实。未修。
 
 ### 待补跑

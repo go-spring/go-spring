@@ -2,14 +2,14 @@
 
 [English](README.md) | [中文](README_CN.md)
 
-`starter-lock-k8s` 为 Go-Spring 提供**基于 Kubernetes Lease 的分布式锁与选主**能力,
+`starter-lock-k8s` 为 Go-Spring 提供**基于 Kubernetes Lease 的分布式锁与选主**能力，
 **无需任何外部中间件**。它用 `coordination.k8s.io/Lease` 对象为 `cloud/lock` 提供后端
 ——正是 `kube-controller-manager --leader-elect` 与 spring-cloud-kubernetes 所用的机制
 ——因此集群内应用只依赖控制面本身即可完成选主或守护独占逻辑。
 
-空导入本 starter 并声明一条 `spring.lock.<name>` 配置,即注册一个名为 `<name>` 的
-`lock.Locker` bean(来自 `cloud/lock`)。业务代码只注入 `lock.Locker` / 构建
-`lock.Election`,从不感知本包;因此在共用 `spring.lock` 前缀下切换到 etcd/consul/redis
+空导入本 starter 并声明一条 `spring.lock.<name>` 配置，即注册一个名为 `<name>` 的
+`lock.Locker` bean（来自 `cloud/lock`）。业务代码只注入 `lock.Locker` / 构建
+`lock.Election`，从不感知本包；因此在共用 `spring.lock` 前缀下切换到 etcd/consul/redis
 后端只需改一行空导入。
 
 ## 安装
@@ -43,11 +43,14 @@ type Worker struct {
 }
 
 func (w *Worker) Elect(ctx context.Context) {
-    e := lock.NewElection(lock.ElectionConfig{
+    e, err := lock.NewElection(lock.ElectionConfig{
         Locker:    w.Locker,
         Key:       "example-leader",
         OnStartedLeading: func(ctx context.Context) { /* 仅 leader 执行 */ },
     })
+    if err != nil {
+        panic(err)
+    }
     _ = e.Run(ctx) // 阻塞,通常作为后台 runner
 }
 ```
@@ -73,7 +76,7 @@ if err == nil {
 | `key-prefix` | (空) | 拼在锁 key 前构成 Lease 名;结果须为合法的 DNS-1123 名称。 |
 
 锁的时序参数(`TTL`、续约、重试)不在此处配置,而是由每次获取时的 `lock.Option` 及其
-默认值携带,使各后端的调节旋钮完全一致。
+默认值携带;各后端实际采纳的 option 集合不完全相同,见各后端文档。
 
 ## 工作原理
 

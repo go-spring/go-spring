@@ -42,6 +42,7 @@ import (
 
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
+	"go-spring.org/stdlib/goutil"
 )
 
 // exit ends the process; a test swaps it.
@@ -130,14 +131,14 @@ func (s *Smoke) start(test any) {
 		fmt.Println("Press Ctrl+C to stop.")
 	} else {
 		fn, args := testCall(test, file, line)
-		go func() {
+		goutil.Go(log.RootFields(), func(ctx context.Context) {
 			time.Sleep(bootDelay)
 			fn.Call(args)
 			fmt.Println("SMOKE OK")
 			// Through Run's signal handler, so the application shuts down
 			// gracefully instead of being killed.
 			_ = syscall.Kill(os.Getpid(), syscall.SIGTERM)
-		}()
+		}, goutil.InheritCancel)
 	}
 	if s.configure != nil {
 		gs.Configure(s.configure).Run()

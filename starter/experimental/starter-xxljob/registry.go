@@ -31,6 +31,7 @@ import (
 	"time"
 
 	"go-spring.org/log"
+	"go-spring.org/stdlib/goutil"
 )
 
 // startRegistry starts the periodic registration/heartbeat loop. It reports
@@ -47,7 +48,7 @@ func (e *Executor) startRegistry(ctx context.Context) bool {
 	e.regStop = stop
 	e.regDone = done
 	e.mu.Unlock()
-	go func() {
+	goutil.Go(ctx, func(ctx context.Context) {
 		defer close(done)
 		tick := time.NewTicker(e.cfg.RegistryInterval)
 		defer tick.Stop()
@@ -64,7 +65,7 @@ func (e *Executor) startRegistry(ctx context.Context) bool {
 				return
 			}
 		}
-	}()
+	}, goutil.InheritCancel)
 	return true
 }
 

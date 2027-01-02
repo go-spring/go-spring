@@ -22,10 +22,11 @@ import (
 
 	dubbo "dubbo.apache.org/dubbo-go/v3"
 
-	// The imports package registers dubbo-go's protocol/registry plugins; the
-	// library owns it so the configured protocol works without the application
-	// knowing about it. The application's registry choice still needs the
-	// matching plugin, which the native config file selects.
+	// The imports package registers dubbo-go's built-in protocol, registry and
+	// filter plugins (etcdv3, nacos, polaris, zookeeper and the rest); the
+	// library owns it so the configured protocol and built-in registries work
+	// without the application knowing about them. Only a custom plugin must be
+	// imported or registered by the application.
 	"dubbo.apache.org/dubbo-go/v3/global"
 	_ "dubbo.apache.org/dubbo-go/v3/imports"
 	"dubbo.apache.org/dubbo-go/v3/server"
@@ -33,6 +34,7 @@ import (
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	"go-spring.org/stdlib/errutil"
+	"go-spring.org/stdlib/goutil"
 )
 
 // serverTag tags this starter's server logs.
@@ -82,17 +84,24 @@ func (a *Assembly) NewServer(name string, c ServerConfig, opts ...server.ServerO
 	}
 	// One protocol per server: the file may declare several protocol configs,
 	// but each server serves only the kind its entry names.
+	// The protocols map is keyed by the protocol kind, matching what
+	// dubbogo.yaml writes in provider.protocol-ids / services.<svc>.protocol-ids
+	// (dubbo-go matches protocol-ids against the map key, not ProtocolConfig.Name).
+	// At most one served server per kind is allowed, so the key cannot collide.
 	srvOpts := []server.ServerOption{
-		server.SetServerProtocols(map[string]*global.ProtocolConfig{name: proto}),
+		server.SetServerProtocols(map[string]*global.ProtocolConfig{c.Protocol: proto}),
 	}
 	// Instance.NewServer forwards application, registries, protocols and the
 	// observability blocks, but not provider. Without this the file's
 	// provider: defaults — including provider.filter, provider.services and
 	// the retry/cluster defaults — would be silently dropped.
-	if b.opts != nil && b.opts.Provider != nil {
-		srvOpts = append(srvOpts, server.SetServerProvider(b.opts.Provider.Clone()))
-	}
-	svr, err := b.ins.NewServer(append(srvOpts, opts...)...)
+	srvOpts = append(srvOpts, server.SetServerProvider(b.opts.Provider.Clone()))
+	// Go-Spring owns process signals; turn dubbo-go's internal signal handler
+	// off unconditionally, after any caller option so it cannot be re-enabled
+	// through the native file or an option.
+	srvOpts = append(srvOpts, opts...)
+	srvOpts = append(srvOpts, server.SetServerShutdown(b.shutdownConfig()))
+	svr, err := b.ins.NewServer(srvOpts...)
 	if err != nil {
 		return nil, errutil.Explain(err, "dubbo: create server %q", name)
 	}
@@ -108,7 +117,10 @@ func (a *Assembly) NewServer(name string, c ServerConfig, opts ...server.ServerO
 // endpoint and the protocol id overridden by the entry. Without a matching
 // entry (or without a file) it starts from dubbo-go's defaults.
 func serverProtocol(c ServerConfig, opts *dubbo.InstanceOptions) (*global.ProtocolConfig, error) {
-	host, port, _ := splitServerAddr(c.Addr)
+	host, port, err := splitServerAddr(c.Addr)
+	if err != nil {
+		return nil, err
+	}
 
 	var base *global.ProtocolConfig
 	if opts != nil {
@@ -165,7 +177,8 @@ func NewServerStarter(name string, instance *Instance) *ServerStarter {
 
 // Run serves after Go-Spring signals readiness and blocks until Serve fails or
 // Stop is called. dubbo-go's Serve never returns on its own, so an error here
-// means the export or the listener failed.
+// means the export or the listener failed; a bind-failure panic from the
+// dubbo/grpc protocols is recovered in the goroutine and returned the same way.
 func (s *ServerStarter) Run(ctx context.Context, sig gs.ReadySignal) error {
 	<-sig.TriggerAndWait()
 
@@ -173,15 +186,17 @@ func (s *ServerStarter) Run(ctx context.Context, sig gs.ReadySignal) error {
 		log.String("name", s.name), log.String("addr", s.instance.Addr))
 
 	errCh := make(chan error, 1)
-	go func() {
-		errCh <- s.instance.Native.Serve()
-	}()
+	goutil.Go(ctx, func(ctx context.Context) {
+		errCh <- goutil.SafeRun(ctx, func(context.Context) error {
+			s.instance.Native.Serve()
+			return nil
+		})
+	}, goutil.InheritCancel)
 
 	select {
 	case err := <-errCh:
-		if err == nil {
-			return nil
-		}
+		// Serve either blocks forever or returns an error; reaching here means
+		// it failed (including a recovered bind-failure panic).
 		log.Error(ctx, serverTag, err, "dubbo server failed",
 			log.String("name", s.name), log.String("addr", s.instance.Addr))
 		return errutil.Explain(err, "dubbo: serve server %q", s.name)
@@ -196,8 +211,9 @@ func (s *ServerStarter) Run(ctx context.Context, sig gs.ReadySignal) error {
 // dubbo-go's *server.Server exposes no Stop: Serve blocks on an unbounded
 // select, and graceful shutdown in dubbo-go is driven by its own OS signal
 // handler, not by a method. The listener is therefore released when the
-// process exits, and in-flight requests are bounded by that handler's
-// configuration. ctx is only used for logging.
+// process exits; dubbo-go's handler drains on its own signal path, but
+// Go-Spring's SIGTERM path returns here without waiting for it, so in-flight
+// requests are not waited for on this path. ctx is only used for logging.
 func (s *ServerStarter) Stop(ctx context.Context) error {
 	log.Info(ctx, serverTag, "dubbo server shutting down",
 		log.String("name", s.name), log.String("addr", s.instance.Addr))

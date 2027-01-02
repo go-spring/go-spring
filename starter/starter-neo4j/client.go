@@ -73,7 +73,7 @@ func NewClient(raw neo4j.DriverWithContext, cfg Config, runtime *outbound.Runtim
 		raw: raw,
 		chain: NewGuardCall(NewRawCall(),
 			runtime.ExecutorFor(neo4jSystem, service, nil, cfg.TimeoutRetry),
-			service, runtime.Traffic),
+			service, runtime.Traffic, cfg.RetryWrites),
 	}
 }
 

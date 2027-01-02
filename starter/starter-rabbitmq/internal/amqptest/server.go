@@ -22,14 +22,28 @@ package amqptest
 
 import (
 	"bytes"
+	"context"
 	"encoding/binary"
 	"io"
 	"net"
+	"sync"
+	"sync/atomic"
+
+	"go-spring.org/log"
+	"go-spring.org/stdlib/goutil"
 )
 
-// Server is a minimal AMQP peer listening on an ephemeral loopback port.
+// Server is a minimal AMQP peer listening on an ephemeral loopback port. It
+// also exposes the connection and consumer counters a reconnect test asserts on,
+// and DropClients to simulate the broker dropping every open connection while
+// the listener stays up.
 type Server struct {
 	ln net.Listener
+
+	mu       sync.Mutex
+	conns    map[net.Conn]struct{}
+	accepted atomic.Int64
+	consumes atomic.Int64
 }
 
 // Start starts a peer on 127.0.0.1:0.
@@ -38,8 +52,8 @@ func Start() (*Server, error) {
 	if err != nil {
 		return nil, err
 	}
-	s := &Server{ln: ln}
-	go s.accept()
+	s := &Server{ln: ln, conns: make(map[net.Conn]struct{})}
+	goutil.Go(log.RootFields(), func(ctx context.Context) { s.accept() }, goutil.InheritCancel)
 	return s, nil
 }
 
@@ -49,8 +63,32 @@ func (s *Server) Addr() string { return s.ln.Addr().String() }
 // URL returns an AMQP URL for the peer.
 func (s *Server) URL() string { return "amqp://guest:guest@" + s.Addr() + "/" }
 
-// Close stops the listener.
-func (s *Server) Close() error { return s.ln.Close() }
+// DropClients closes every currently accepted client connection, simulating a
+// broker-side connection loss; the listener keeps accepting reconnects.
+func (s *Server) DropClients() {
+	s.mu.Lock()
+	conns := make([]net.Conn, 0, len(s.conns))
+	for c := range s.conns {
+		conns = append(conns, c)
+	}
+	s.mu.Unlock()
+	for _, c := range conns {
+		_ = c.Close()
+	}
+}
+
+// Accepted reports how many connections the peer has accepted.
+func (s *Server) Accepted() int64 { return s.accepted.Load() }
+
+// Consumes reports how many Basic.Consume requests the peer has served.
+func (s *Server) Consumes() int64 { return s.consumes.Load() }
+
+// Close stops the listener and drops the connected clients.
+func (s *Server) Close() error {
+	err := s.ln.Close()
+	s.DropClients()
+	return err
+}
 
 func (s *Server) accept() {
 	for {
@@ -58,11 +96,22 @@ func (s *Server) accept() {
 		if err != nil {
 			return
 		}
-		go handle(conn)
+		s.accepted.Add(1)
+		s.mu.Lock()
+		s.conns[conn] = struct{}{}
+		s.mu.Unlock()
+		goutil.Go(log.RootFields(), func(ctx context.Context) {
+			defer func() {
+				s.mu.Lock()
+				delete(s.conns, conn)
+				s.mu.Unlock()
+			}()
+			s.handle(conn)
+		}, goutil.InheritCancel)
 	}
 }
 
-func handle(conn net.Conn) {
+func (s *Server) handle(conn net.Conn) {
 	defer conn.Close()
 
 	// Protocol header: "AMQP\x00\x00\x09\x01".
@@ -131,6 +180,7 @@ func handle(conn net.Conn) {
 			b.Write([]byte{0, 0, 0, 0, 0, 0, 0, 0}) // message count + consumer count
 			_ = writeMethod(conn, ch, 50, 11, b.Bytes())
 		case class == 60 && method == 20: // Basic.Consume
+			s.consumes.Add(1)
 			_ = writeMethod(conn, ch, 60, 21, shortstr("ctag"))
 		}
 	}

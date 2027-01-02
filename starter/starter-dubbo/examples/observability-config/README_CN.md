@@ -19,19 +19,22 @@ Prometheus 格式的 RPC 指标，以及 stdout OpenTelemetry exporter 写出的
 dubbo-go 再把能力克隆进它创建的每个 server。没有代码级的 option 钩子：文件是唯一路径。
 
 **2. 打开指标会自动给两侧加 filter。** 指标启用后，metrics filter 会被自动追加到 provider 与 consumer 的
-filter 链：
+filter 链；在 `conf/dubbogo.yaml` 里对应 `metrics:` 块：
 
-```go
-dubbo.WithMetrics(
-    metrics.WithEnabled(),
-    metrics.WithPrometheus(),
-    metrics.WithPrometheusExporterEnabled(),
-    metrics.WithPort(9091),
-)
+```yaml
+metrics:
+  enable: true
+  protocol: prometheus
+  port: 9091
+  path: /metrics
+  prometheus:
+    exporter:
+      enabled: true
 ```
 
-v3.3.1 里 `WithPrometheusExporterEnabled()` 不带参数（部分旧片段传 `true`）。exporter 自己起 HTTP server，
-在 `127.0.0.1:9091/metrics` 提供服务；它绑定的是 `":<port>"`，所以端口对所有网卡可见。
+v3.3.1 里 prometheus exporter 就由 `prometheus.exporter.enabled: true` 打开（没有额外参数）。
+dubbo-go 为 exporter 起 HTTP server，在 `127.0.0.1:9091/metrics` 提供服务；它绑定的是 `":<port>"`，
+所以端口对所有网卡可见。
 
 **3. 指标名是 dubbo-go 自带的 RPC 指标。** 一次调用带有 `application_name`、`interface`、`method`、
 `group`、`version` 等标签：
@@ -47,18 +50,19 @@ dubbo_consumer_requests_total{...}
 `requests_failed_total`。示例发起四次调用（三次成功、一次被拒），然后断言指标名与
 `interface="greet.GreetService"` 标签。
 
-**4. 打开追踪会自动加两个 trace filter。** `dubbo.WithTracing` 会自动追加 server 与 client 的 trace filter：
+**4. 打开追踪会自动加两个 trace filter。** 在 `conf/dubbogo.yaml` 里打开 `otel.tracing:` 后，
+dubbo-go 会自动追加 server 与 client 的 trace filter：
 
-```go
-dubbo.WithTracing(
-    trace.WithEnabled(),
-    trace.WithStdoutExporter(),
-    trace.WithAlwaysMode(),
-    trace.WithW3cPropagator(),
-)
+```yaml
+otel:
+  tracing:
+    enable: true
+    exporter: stdout
+    propagator: w3c
+    sample-mode: always
 ```
 
-v3.3.1 里 `WithStdoutExporter()` 同样不带参数。`always` 模式保留每一次调用；默认的 `ratio` 模式只采样一半。
+`exporter: stdout` 选择 stdout exporter。`always` 模式保留每一次调用；默认的 `ratio` 模式只采样一半。
 
 **5. stdout exporter 为每个 span 写一份格式化 JSON。** span 名就是方法名（`"Name": "Greet"`），并带有
 `rpc.system=apache_dubbo`、`rpc.service=greet.GreetService`、`rpc.method=Greet`，以及 client 或 server 的
@@ -77,8 +81,9 @@ exporter。不需要任何 client 级 `SetClientMetrics` / `SetClientOtel`。
 - **stdout 不是追踪后端。** 它只是让离线冒烟可以断言。要接 Jaeger、Zipkin 或 OTLP，换成对应 exporter
   option 并指向 collector，这些路径需要真实后端。
 - **指标 exporter 没有 host 选项。** v3.3.1 绑定 `":<port>"`；生产环境请用网络策略隔离，或放在私有网卡上。
-- **一个进程只能有一个真正服务的 server。** dubbo-go 全局存放导出服务，所以本示例只服务一个
-  `${spring.dubbo.*}` 条目；完整边界见 starter README。
+- **同一协议种类最多一个被服务的 server。** dubbo-go 把内部 health/reflection 服务存放在按协议种类
+  名索引的进程级全局 map 里，所以本示例只服务一个 `tri` server；不同协议种类可以并存，完整边界见
+  starter README。
 
 ## 代码结构
 

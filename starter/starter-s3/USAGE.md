@@ -146,19 +146,22 @@ mc ls local/go-spring-example                              # via the compose net
 
 ```
 import starter-s3
-  └─ init(): gs.Provide(DefaultDriver), unconditional — the bundled Driver
-        bean, never overridden; an application Driver bean coexists with it
-     gs.Module(gs.OnProperty("spring.s3"), ...) — a Module so each
-        instance's *Client can be PAIRED with a health.Indicator under the same name
+  └─ init(): gs.Provide(func() Driver { return DefaultDriver{} }).Name("DefaultDriver")
+        — the bundled Driver bean, registered unconditionally; an application Driver bean coexists
+     gs.Module(gs.OnProperty("spring.s3"), ...) — a Module so each instance's
+        *Client can be paired with a same-named health.Indicator and registration diagnostics
 
 gs.Run()
-  ├─ conf.BindEach over spring.s3.* → one Config per instance name (the prefix
-  │     names the implementation; every entry is an instance)
+  ├─ flatten.WithoutMapKeys(p, "spring.s3", []string{"default-driver"})
+  ├─ conf.BindEach(p, "${spring.s3}", func(name, c)) → one Config per instance name
   ├─ per instance:
-  │    ├─ r.Provide(newClient, IndexArg(1, ValueArg(c)), IndexArg(2, TagArg(c.Driver)))
-  │    │      .Name(name).Destroy((*Client).Close).Caller(1)
-  │    ├─ r.Provide(health indicator).Name("s3:"+name).As[health.Indicator]()
-  │    │      — .Name is what keeps multi-instance (Name,Type) keys unique
+  │    ├─ r.Provide(newClient, gs.ContextArg(), gs.ValueArg(name), gs.ValueArg(c), gs.TagArg(c.Driver))
+  │    │      .Name(name).Destroy((*Client).Close)
+  │    │      — the *outbound.Runtime is injected by type
+  │    ├─ when c.Health is true:
+  │    │    r.Provide(func(w *Client) *health.Indicator {
+  │    │        return &health.Indicator{Name: "s3:" + name, Probe: w.Probe}
+  │    │    }, gs.TagArg(name)).Name("s3:" + name)
   │    ├─ newClient: the Driver bean (required — always present; the entry selects
   │    │      it by name: spring.s3.<name>.driver = <bean-name>; empty means the
   │    │      single Driver bean in the container, fine only while the bundled
@@ -166,37 +169,39 @@ gs.Run()
   │    │      and selected explicitly, else boot fails as ambiguous; naming a
   │    │      missing bean fails startup)
   │    │      → d.CreateClient(ctx, name, cfg, runtime):
-  │    │        static creds + region + bucket-lookup + a dynamicTransport over the
-  │    │        connection pool (NewTransport, from the entry's pool block) inside minio.Options
-  │    │      → NewClient builds the *Client wrapper: identity, exec =
-  │    │        runtime.ExecutorFor("s3", "s3:<endpoint>"), pool stats registered with
-  │    │        runtime.PoolObserver (runtime is the injected
-  │    │        *outbound.Runtime, holding the *resilience.Manager /
-  │    │        *clientfault.Manager beans), then installs the transport —
-  │    │        declaration outermost, resilience inside
-  │    ├─ ping=true only: fail-fast probe client.Probe(ctx) — one ListBuckets
-  │    │      straight to the pool (no executor); unreachable endpoint or rejected credentials
-  │    │      abort startup and release the client (Close)
+  │    │        static creds + region + bucket-lookup + a DynamicTransport(NewTransport(pool))
+  │    │        as minio.Options.Transport (the pool comes from the entry's pool block)
+  │    │      → NewClient builds the *Client wrapper:
+  │    │        serviceLabel = "s3:<endpoint>"; exec =
+  │    │        runtime.ExecutorFor("s3", serviceLabel, nil, cfg.TimeoutRetry);
+  │    │        NewTransport's PoolStats registered via runtime.PoolObserver (pool=<label>);
+  │    │        resilience.NewRoundTripper builds request identity through operation, then
+  │    │        runs the executor; a raw probe client is also built over the same base pool;
+  │    │        finally Swap installs the transport
+  │    ├─ ping=true only: context.WithTimeout(cp, PingTimeout), then client.Probe(ctx) —
+  │    │      ListBuckets on the retained raw client straight to the pool (no executor);
+  │    │      failure calls client.Close() and aborts startup
   ├─ Run / serve: readyz folds in every s3:<name> indicator (needs starter-actuator)
-  └─ SIGTERM: the pool observer's PreStop unregisters every pool metric at once;
-        Close() then closes idle connections and the resilience executor;
+  └─ SIGTERM: the pool observer's PreStop unregisters every pool metric at once; Close()
+        closes idle connections and releases the resilience executor;
         minio holds no session to close
 ```
 
-### 2.2 Why the dynamicTransport exists (rationale from source)
+### 2.2 Why DynamicTransport exists (rationale from source)
 
 minio-go fixes the `http.Transport` inside `minio.Options` at construction and exposes no
 setter, while the real transport (declaration + resilience) is assembled by the wrapper
 **after** the client exists.
-`DefaultDriver.CreateClient` therefore installs a thin `dynamicTransport` — an atomic
-RoundTripper indirection (RWMutex-guarded, not atomic.Value, because the active tripper is
-one of several concrete types) — and returns the `*Client` wrapper built over it:
-`NewClient` swaps the declaration+resilience stack in (its executor comes from the
-`*outbound.Runtime` the ctor passes down). Until the swap happens, requests pass
-straight through to the connection pool underneath (`Transport`, built by
-`DefaultDriver` from the entry's `pool` block — net/http's own pool, its live
-counters reported in the family's `connpool.PoolStats` and registered with the
-runtime's pool observer).
+`DefaultDriver.CreateClient` therefore installs a thin `DynamicTransport` — an atomic
+RoundTripper indirection based on `atomic.Pointer[roundTripperBox]` (an interface cannot be
+stored in `atomic.Pointer` directly, so it sits behind a box; the active tripper is one of several
+concrete types and is read lock-free on every request) — and returns the `*Client` wrapper built
+over it: `NewClient` swaps the declaration + resilience stack in (`resilience.NewRoundTripper`,
+whose executor comes from `runtime.ExecutorFor("s3", "s3:<endpoint>", nil, cfg.TimeoutRetry)`
+on the injected `*outbound.Runtime`). Until the swap happens, requests pass straight through to
+the connection pool underneath (`Transport`, built by `DefaultDriver` from the entry's `pool`
+block — net/http's own pool, its live counters reported in the family's `connpool.PoolStats`
+and registered with the runtime's pool observer).
 
 ### 2.3 One upload, layer by layer
 
@@ -221,6 +226,14 @@ runtime's pool observer).
    emitter: it opens the call span, records the call-level `db.client.operation.duration`,
    the attempt-level `db.client.attempt.duration` per retry, and writes one access log —
    covering the whole call, retries included (minio-go ships no OTel hooks of its own).
+   minio-go retries request errors internally by default: `minio.MaxRetry` is a
+   package-level var (10 by default) with no per-client switch, and its retry loop wraps
+   this governed transport — left on, a governance rejection (rate limit, open circuit,
+   call timeout) is retried inside minio up to 10 times, each attempt re-entering the
+   resilience stack. Retries belong to the governance configuration, so the starter sets
+   `minio.MaxRetry = 1` in `init()`; this is process-wide and also applies to other minio
+   clients in the process, and code needing another value can set it in a later init or
+   in `main`.
 4. The response unwinds: the emitter writes the span attributes, the metrics and the
    access-log line via the `_app_s3_access` tag at the log package's native levels — an error
    at Warn, a success carrying detail (the URL path) at Debug, a plain success at Info;
@@ -249,19 +262,27 @@ Prefix `spring.s3.<name>.*` for the ctor-bound `Config` keys (config.go).
 |-----|------|---------|-------------------------|------------------------------|
 | `driver` | string | — | Names the `Driver` bean that assembles the client. Empty inherits `spring.s3.default-driver`; when that is empty too, the single `Driver` bean in the container — fine while the bundled `DefaultDriver` is the only one; once the application registers its own `Driver`, an empty key is an ambiguity error, so name the bean to use. | Naming a missing bean → startup error. |
 | `spring.s3.default-driver` | string | `""` | | Family-level key beside the entries (an instance cannot be named `default-driver`): the Driver bean every entry with an empty `driver` is built through. Set it once in the organization's baseline instead of on every entry; an entry's own `driver` overrides. | Typo → the first entry that inherits it fails at boot. A map under this key → boot error. |
-| `endpoint` | string | — | **Required** (`expr:"$ != ''"`). `host:port` without scheme. | Missing/empty → bind-time validation error at startup. |
+| `endpoint` | string | — | **Required** (`expr:"$ != ''"`). `host:port` without scheme; a path, a scheme or an empty host is rejected at bind time. | Missing/empty → bind-time validation error at startup. |
 | `access-key-id` | string | — | **Required**; static SigV4 credential. | Missing → startup error; wrong → error on first use (or the ListBuckets probe rejects boot when `ping=true`). |
 | `secret-access-key` | string | — | **Required**; static SigV4 credential. | Same as above. |
 | `session-token` | string | — | Optional third element (temporary credentials). | Permanent creds + stale token → signature rejected on first use (or at the boot probe when `ping=true`). |
 | `region` | string | us-east-1 | Bucket region passed to minio.Options. | Wrong region → signature/redirect errors on region-aware endpoints (may pass the probe against region-agnostic MinIO, then fail per-bucket). |
-| `use-ssl` | bool | false | HTTPS towards the endpoint (`Secure` in `minio.Options`). It is the only TLS key: the transport built in `transport.go` sets no `TLSClientConfig`, so a custom CA, a client certificate, a server-name override and skip-verify cannot be configured; the host's root store verifies the server. | false against an TLS-only endpoint (or true against plaintext) → boot probe fails. A server certificate not signed by a host root → handshake failure on every request, with no key to fix it. |
+| `use-ssl` | bool | false | HTTPS towards the endpoint (`Secure` in `minio.Options`) — decides whether TLS is used. Pair it with the `tls` block for certificate verification; without `tls` the host's root store verifies the server. | false against an TLS-only endpoint (or true against plaintext) → boot probe fails. |
+| `tls.*` | block | `tls.enabled=false` | Shared `security.TLSConfig` block: `tls.enabled`, `tls.cert-file`/`tls.key-file`, `tls.ca-file`, `tls.server-name`, `tls.insecure-skip-verify`. When enabled it is mapped onto the pool's `TLSClientConfig` (set in `driver.go` on the freshly built pool), covering a private CA, mTLS, a peer-name override and skip-verify; whether HTTPS is used still follows `use-ssl`. `tls.enabled=true` conflicts with `use-ssl=false` and `Config.Validate` rejects the pair at bind time. | Unreadable/unparsable cert or CA file → boot error `s3: tls`; `tls.enabled=true` with `use-ssl=false` → bind error. |
 | `bucket-lookup` | string | auto | `auto` \| `virtual-host`/`dns` (aliases, `BucketLookupDNS`) \| `path`. | Some S3-compatible clouds only serve path style → wrong style yields per-request addressing failures. Unknown value → startup error listing valid values. |
-| `ping` | bool | `false` | Startup connectivity probe: when true the ctor runs `HealthCheck` (a `ListBuckets`) once and fails the boot if it errors, restoring fail-fast. Off by default so an endpoint that is not up yet does not block startup. | `ping=true` against a wrong endpoint / rejected credentials → boot error "failed to reach s3 endpoint …". |
+| `ping` | bool | `false` | Startup connectivity probe: when true the ctor calls `Client.Probe` within the `ping-timeout` budget (one `ListBuckets` on the retained raw client straight to the same base pool, bypassing the governed executor) and fails the boot if it errors, closing the client; restores fail-fast. Off by default so an endpoint that is not up yet does not block startup. | `ping=true` against a wrong endpoint / rejected credentials → boot error "failed to reach s3 endpoint …". |
 | `ping-timeout` | duration | `1500ms` | Budget of the `ping` startup probe: one dial, TLS handshake, auth and a trivial request. Raise it only for a genuinely slow handshake; a server that is not up yet is a reason to leave `ping` off. | Too small → boot fails on a slow handshake; huge → slow boot when the server is down. |
 | `pool.max-active` | int | `10` | Per-host ceiling on connections in flight (`MaxConnsPerHost`); a request beyond it waits for the next release. | Large uploads holding many connections starve small ones; the ceiling queues rather than refusing. |
 | `pool.max-idle` | int | `5` | Keep-alive depth per host (`MaxIdleConnsPerHost`); parked beyond it are closed. `0` parks nothing — every request dials afresh. | `0` under load → a dial per request; the `connpool.acquire.total{outcome="dialed"}` counter climbs. |
 | `pool.max-lifetime` | duration | `2m` | Accepted and **dropped**: net/http retires a connection by how long it has sat idle (90s), never by total age. | No effect here; rotating connections is the idle timeout's job. |
+| `timeout` | duration | `0` | Wall-time budget of the whole `Execute` (retries and backoff included) as one context deadline covering every stage; when 0, the static baseline adopts `Conservative`'s 3s; a pushed rule wins. | Too small → the call is cut off with `chain.ErrCallTimeout`. |
+| `connect-timeout` | duration | `0` | Per-round **connection establishment** budget: read by `Transport`'s `DialContext` via `chain.RoundFrom` and applied as `min(connect-timeout, 30s static dial cap, remaining round budget)`; when 0, adopts `Conservative`'s 1s; it can only tighten. The TLS handshake has its own 10s static cap. | Too small → slow healthy establishments fail; blackholed endpoints fast-fail as intended. |
+| `retry-writes` | bool | `false` | Lifts the no-retry guard on write requests: HTTP PUT/POST/DELETE/PATCH (PutObject, DeleteObject, multipart upload, bucket changes) then follow the retry policy; reads (GET/HEAD) are unaffected. A request whose body is a one-shot stream (no `GetBody`) is still never replayed by the HTTP adapter, whatever this key says. | Off: writes are not retried. On: duplicated side effects are the configurer's responsibility. |
+| `retry.*` | group | all 0 | Static retry baseline: `max-retries` (extra attempts; 0 = no retry), `initial-interval`, `multiplier`, `max-interval`, `randomization-factor`, `retry-budget` (label-level rules only; caps in-flight retries per executor). Applies only to retryable calls: reads (GET/HEAD) follow the schedule, writes (PUT/POST/DELETE/PATCH) require `retry-writes=true`, and a `NoRetry` call runs once. A pushed rule wins. | Retry rules with `retry-writes=true` on writes → duplicated requests. |
 | `health` | bool | `true` | Whether this instance contributes a `health.Indicator` (name `s3:<name>`) for the actuator's readiness/startup probes. Set false to keep the instance out of the aggregated health report. | `health=false` → no `s3:<name>` component in `/readiness`. |
+
+> minio-go's internal retry is turned into one attempt at starter assembly (process-wide
+> `minio.MaxRetry = 1`, see §2.3); it is not a config key and cannot be set per instance.
 
 ---
 
@@ -313,8 +334,10 @@ Applies per endpoint service label `s3:127.0.0.1:9000`: a governance rule with
 `fault.rules[]` whose `service` names that label (and a `rate`) makes a fraction of
 uploads fail through the executor —
 observable as outcome-tagged spans/counters from the resilience layer. Flip the rule
-file to withdraw (hot-reload through the governance source). ⚠ note the retry policy retries
-per round-trip, not per stream: uploads with large bodies may re-send the body.
+file to withdraw (hot-reload through the governance source). Write requests (PUT/POST/DELETE/PATCH) are `NoRetry` by default and follow the governance
+`retry.*` schedule only with `retry-writes=true`; even then the HTTP adapter does not replay a
+request whose body is a one-shot stream (no `GetBody`, as with streamed `PutObject` /
+`UploadPart` bodies), so such uploads still run once.
 
 ---
 
@@ -333,7 +356,7 @@ per round-trip, not per stream: uploads with large bodies may re-send the body.
 
 | Metric | Value |
 |--------|-------|
-| Config keys | 13 |
+| Config keys | 17 top-level keys (including the `pool` / `tls` / `retry` blocks) + 6 `retry` subkeys |
 | Required | 3 (endpoint, access-key-id, secret-access-key) |
 | Quickstart external deps | 1 (MinIO / any S3 endpoint) |
 | "Watch out" entries | 5 |
@@ -344,8 +367,6 @@ Design suspects (for the audit ledger; first two carried over from the previous 
   the dynamicTransport handshake between driver and wrapper is implicit.
 - `bucket-lookup` accepts both "virtual-host" and "dns" aliases for one mode — mild config
   surface redundancy.
-- NEW: service label is `s3:<endpoint>` only — two instances on one endpoint (like the
-  examples/basic/'s `a`/`b`) share one resilience scope; no per-instance disambiguation.
 - The health probe and the fail-fast probe are the same ListBuckets call, now defined once in
   `Client.Probe`; the health indicator and the `newClient` startup probe both delegate to it,
   and the probe's exemption lives in its retained raw client (`Client.raw`) over the base pool.

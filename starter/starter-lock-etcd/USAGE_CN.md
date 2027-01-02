@@ -71,7 +71,7 @@ import (
 
 type Batch struct {
     // 实例名下的 bean 默认已带 observe 包装（trace span + metric + 访问日志）；
-    // 无开关：始终用 observe-lock 包装（见 §6）。
+    // 无开关：始终用 `lock.ObservedLocker` 包装（见 §6）。
     Locker lock.Locker `autowire:"main"`
 }
 
@@ -111,7 +111,7 @@ spring.observability.service-name=demo
 spring.observability.trace.exporter=otlp-grpc
 spring.observability.trace.endpoint=127.0.0.1:4317
 
-# observe-lock 适配器的访问日志粒度（以下为默认值）。
+# `lock.ObservedLocker` 的访问日志粒度（以下为默认值）。
 ```
 
 **验证**（本地 etcd，可用 `examples/basic/docker-compose.yml`）：
@@ -139,7 +139,7 @@ import starter-lock-etcd
              │  endpoints 缺失在此失败并点名实例）
              ├─ Provide newLocker  → bean "<name>"           （Export lock.Locker，
              │                                                        Destroy → Close）
-             └─ newLocker 始终用 observe-lock 包装
+             └─ newLocker 始终用 `lock.ObservedLocker` 包装
   ├─ newEtcdLocker：
   │    clientv3.New（DialTimeout，tls 时经 security.Build）
   │    + 就绪探针：DialTimeout 内对 endpoints[0] 执行 cli.Status——
@@ -155,7 +155,7 @@ import starter-lock-etcd
 
 ### 2.2 三层时序解析（所有锁后端共享）
 
-TTL / renew / retry 经 `lock.Resolve`（cloud/lock/resolve.go）解析，高层优先：
+TTL / renew / retry 经 `lock.Resolve`（cloud/lock/lock.go）解析，高层优先：
 
 | 层 | 来源 | 本后端 |
 |----|------|--------|
@@ -206,8 +206,7 @@ TTL / renew / retry 经 `lock.Resolve`（cloud/lock/resolve.go）解析，高层
 ⚠ 本 starter **没有** `renew-interval`/`retry-interval` key：etcd concurrency 包以服务端
 TTL/3 的节奏自动维持 lease（§2.2 第 2 层），这正是锁包默认语义，因此正数的 per-call
 `RenewInterval` 是无操作。`lock.WithRenewInterval(<0)` 表达的是"不续约"，concurrency 包
-无法表达，因此会被**显式拒绝**，而不是静默地继续续约。实例权重（`Weight=0` 摘流）是
-注册中心/负载均衡概念，与锁后端无关。
+无法表达，因此会被**显式拒绝**，而不是静默地继续续约。
 
 ---
 
@@ -242,7 +241,8 @@ client——配置错的应用到不了 `Acquire`。
 注入 `autowire:"main"`，配置 starter-otel 后制造锁流量：
 
 - span 名 `acquire` / `try_acquire`，属性 `lock.system="etcd"`、`lock.operation`、
-  `lock.key`（detailed 级别）；竞争失败带 `lock.acquired=false`。
+  `lock.key`（detailed 级别）与 `status`；竞争失败的状态是 `missed`（访问日志同字段，另有
+  `duration_ms`）。
 - 指标直方图 `lock.operation.duration`，属性同上——流量后到采集端查看。
 
 未 import starter-otel 时包装器近乎无感的 no-op。
@@ -275,7 +275,7 @@ cd examples/basic/ && ./check.sh    # docker 门控：compose 起 etcd，跑自�
 | 指标 | 数值 |
 |------|------|
 | 配置 key 总数（含 tls/observer） | 15 |
-| 其中必填 | 1（`endpoints`） |
+| 其中必填 | 2（`backend`、`endpoints`） |
 | quickstart 前置外部依赖 | 1（etcd） |
 | "注意/坑"条数 | 3 |
 

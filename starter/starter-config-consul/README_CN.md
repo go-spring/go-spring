@@ -36,7 +36,7 @@ import _ "go-spring.org/starter-config-consul"
 spring.config.import=optional:consul:127.0.0.1:8500/gs-config-demo?format=properties
 ```
 
-完整的共享 `Settings`（地址、`tls.*`、`namespace`、`ping`/`ping-timeout` 等）从固定的
+完整的共享 `Settings`（地址、`tls.*`、`namespace` 等）从固定的
 `spring.config.consul.*` 属性平铺绑定；存在该块时 import URL 只写 KV 路径：
 
 ```properties

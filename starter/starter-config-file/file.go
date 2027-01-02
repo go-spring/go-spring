@@ -68,6 +68,16 @@ func (c *fileWatchCtrl) Load(ctx context.Context, optional bool, source string, 
 		return []log.Field{log.String("dir", path)}
 	})
 
+	// Watch the parent directory, never the file itself: Kubernetes updates a
+	// ConfigMap/Secret mount by writing a fresh timestamped directory and
+	// atomically renaming the "..data" symlink, and common editors save by
+	// atomic rename too. In both cases the file's inode changes, so a per-file
+	// inotify watch would be left on a stale inode after the first update.
+	// Watching the directory keeps hot-reload working across the swap. Install
+	// the watcher before the stat so a missing optional file that appears later
+	// still triggers a refresh.
+	c.ensureWatch(ctx, filepath.Dir(path), path)
+
 	info, err := os.Stat(path)
 	if err != nil {
 		if os.IsNotExist(err) && optional {
@@ -88,13 +98,6 @@ func (c *fileWatchCtrl) Load(ctx context.Context, optional bool, source string, 
 		return nil, err
 	}
 
-	// Watch the parent directory, never the file itself: Kubernetes updates a
-	// ConfigMap/Secret mount by writing a fresh timestamped directory and
-	// atomically renaming the "..data" symlink, and common editors save by
-	// atomic rename too. In both cases the file's inode changes, so a per-file
-	// inotify watch would be left on a stale inode after the first update.
-	// Watching the directory keeps hot-reload working across the swap.
-	c.ensureWatch(ctx, filepath.Dir(path), path)
 	m, err := loadFromFile(ctx, path)
 	c.tracker.Record(path, refresh.MapVersion(m), err)
 	return m, err

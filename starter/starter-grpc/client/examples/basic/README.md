@@ -1,8 +1,9 @@
 # starter-grpc/client basic example
 
 The smallest usage of the gRPC client starter: start one in-process Echo
-backend, let the injected `*starter-grpc/client.Client` dial the `echo` service
-through a single-endpoint static discovery backend, and make one direct call.
+backend, configure one `spring.grpc-client.echo` entry (resolving `echo` through
+the static discovery backend `default`), inject the `*starter-grpc/client.Client`
+bean it registers and make one direct call.
 
 The IDL and generated code live in `idl/echo.proto` and `idl/proto`; the sibling
 examples import that package instead of carrying their own copy.

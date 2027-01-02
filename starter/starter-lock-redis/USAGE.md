@@ -115,7 +115,7 @@ spring.observability.service-name=demo
 spring.observability.trace.exporter=otlp-grpc
 spring.observability.trace.endpoint=127.0.0.1:4317
 
-# Access-log verbosity of the observe-lock adapter (defaults shown).
+# Access-log verbosity of the `lock.ObservedLocker` wrapper (defaults shown).
 ```
 
 **Verify** (with a local Redis, e.g. `examples/basic/docker-compose.yml`):
@@ -147,7 +147,7 @@ import starter-redigo + starter-lock-redis
              │  a missing client fails here, naming the instance)
              ├─ Provide newLocker → bean "<name>"           (Export lock.Locker,
              │              gs.ValueArg(c), gs.TagArg(c.Client)    Destroy → Close)
-             └─ newLocker wraps it with observe-lock (always on)
+             └─ newLocker wraps it with `lock.ObservedLocker` (always on)
 gs.Run()
   ├─ config bind: ${spring.lock.<name>} → Config (value tags)
   ├─ newRedisLocker: no dialing — the *gredis.Client bean is injected ready-made;
@@ -164,7 +164,7 @@ transparent default inside `newLocker`.
 
 ### 2.2 Three-layer timing resolution (all lock backends)
 
-TTL / renew / retry resolve through `lock.Resolve` (cloud/lock/resolve.go), higher
+TTL / renew / retry resolve through `lock.Resolve` (cloud/lock/lock.go), higher
 layer wins — this starter feeds **all three** knobs:
 
 | Layer | Source | Keys |
@@ -178,8 +178,6 @@ Special semantics that survive the layering:
 - `renew-interval = 0` (the starter default) means "no opinion" → falls through to TTL/3.
 - A **negative** `renew-interval` (per call or starter) is non-zero and therefore preserved: it
   **disables auto-renew** — the lock expires strictly after TTL regardless of work duration.
-- Instance weight (`Weight=0` drain) is a registry/loadbalance concept and does not apply to lock
-  backends.
 
 ### 2.3 One lock, layer by layer (acquire → renew → release)
 
@@ -269,8 +267,8 @@ next renew returns `0`, `Lost()` fires, and a later `Unlock` returns `ErrNotHeld
 Inject `autowire:"jobs"` and generate lock traffic with starter-otel configured:
 
 - Spans named `acquire` / `try_acquire` with attributes `lock.system="redis"`,
-  `lock.operation`, `lock.key` (detailed level); a lost contention carries
-  `lock.acquired=false`.
+  `lock.operation`, `lock.key` (detailed level) and `status`; a lost contention has
+  `status=missed` (same field in the access log, plus `duration_ms`).
 - Metric histogram `lock.operation.duration` with the same attributes — check your collector
   after traffic.
 
@@ -309,7 +307,7 @@ lost-signal, blocking Acquire, and the concurrent single-winner race.
 | Metric | Value |
 |--------|-------|
 | Config keys (incl. observer) | 9 |
-| Required | 1 (`client`) |
+| Required | 2 (`backend`, `client`) |
 | Quickstart external deps | 1 (Redis) |
 | "Watch out" entries | 4 |
 

@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"go-spring.org/cloud/security"
+	"go-spring.org/stdlib/errutil"
 )
 
 // Config is one Thrift server instance's listen and wire settings, bound
@@ -39,4 +40,14 @@ type Config struct {
 	Transport     string             `value:"${transport:=none}" expr:"$ in ['none', 'buffered', 'framed']"`
 	BufferSize    int                `value:"${buffer-size:=4096}"`
 	TLS           security.TLSConfig `value:"${tls}"`
+}
+
+// Validate is the conf.Validator hook. The header protocol frames its
+// messages itself, so it cannot sit on the framed transport: that would frame
+// every message a second time and corrupt the wire.
+func (c Config) Validate() error {
+	if c.Protocol == "header" && c.Transport == "framed" {
+		return errutil.Explain(nil, "thrift: protocol header frames by itself and cannot be paired with transport framed; set transport to none")
+	}
+	return nil
 }

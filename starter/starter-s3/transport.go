@@ -29,6 +29,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"go-spring.org/cloud/governance/dataplane/outbound/chain"
 	"go-spring.org/cloud/governance/dataplane/outbound/connpool"
 )
 
@@ -82,10 +83,22 @@ func NewTransport(pool connpool.Settings) *Transport {
 		Timeout:   30 * time.Second,
 		KeepAlive: 30 * time.Second,
 	}
+	// The governed dial honors the round's connection budget: a blackholed
+	// endpoint fails at connect-timeout instead of the 30s static dial cap
+	// (which still applies when no budget is staged).
+	dial := dialer.DialContext
+	dialContext := func(ctx context.Context, network, addr string) (net.Conn, error) {
+		if rd, has := chain.RoundFrom(ctx); has && rd.ConnectTimeout > 0 {
+			var cancel context.CancelFunc
+			ctx, cancel = context.WithTimeout(ctx, rd.ConnectTimeout)
+			defer cancel()
+		}
+		return dial(ctx, network, addr)
+	}
 	t := &Transport{
 		Transport: &http.Transport{
 			Proxy:                 http.ProxyFromEnvironment,
-			DialContext:           dialer.DialContext,
+			DialContext:           dialContext,
 			TLSHandshakeTimeout:   10 * time.Second,
 			IdleConnTimeout:       90 * time.Second,
 			ExpectContinueTimeout: time.Second,

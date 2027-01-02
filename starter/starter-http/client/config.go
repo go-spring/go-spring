@@ -52,22 +52,12 @@ type Config struct {
 	// (see discovery.Addressing).
 	Addr string `value:"${addr:=}"`
 
-	// ServiceName routes through service discovery and load balancing. It is an
-	// addressing choice, not a label: whenever set (outside mesh mode) it is
-	// what the entry dials through, and it must cite a Discovery backend. It is
-	// also the governance service label whenever set — the label follows the
-	// routing identity, so a rule keyed on http:<service-name> keeps matching
-	// the entry whichever arm serves it.
-	ServiceName string `value:"${service-name:=}"`
-
-	// Discovery is the label of the discovery backend that resolves ServiceName,
-	// as registered in the container (and therefore in the center's discovery
-	// directory). Required when ServiceName routes — the discovery arm fails
-	// loud without it; mesh mode ignores ServiceName and never asks. The starter
-	// wiring resolves this label against that directory and hands the result to
-	// the driver as the Discovery argument of CreateTransport. There is no
-	// family-wide fallback: the entry names its backend directly.
-	Discovery string `value:"${discovery:=}"`
+	// Addressing carries the shared service-name / discovery keys: ServiceName
+	// routes through discovery and load balancing, and Discovery names the
+	// backend that resolves it (resolved against the runtime's discovery
+	// directory and handed to the driver by the starter; there is no family-wide
+	// fallback).
+	discovery.Addressing
 
 	// TLS configures the certificate surface for https targets: a client key
 	// pair (tls.cert-file/key-file), a CA bundle (tls.ca-file), the expected

@@ -35,6 +35,7 @@ import (
 	"go-spring.org/spring/gs"
 	StarterKratosGRPC "go-spring.org/starter-kratos/grpc"
 	"go-spring.org/starter-kratos/grpc/helloworld"
+	"go-spring.org/stdlib/errutil"
 	clientv3 "go.etcd.io/etcd/client/v3"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
@@ -110,7 +111,7 @@ func runTest(ctx context.Context, ts *struct {
 			return err
 		}
 		if len(insts) == 0 {
-			return fmt.Errorf("no instance registered")
+			return errutil.Explain(nil, "no instance registered")
 		}
 		inst = insts[0]
 		return nil

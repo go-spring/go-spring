@@ -22,12 +22,14 @@ package StarterRocketMQProducer
 
 import (
 	"context"
+	"sync"
 
 	"github.com/apache/rocketmq-client-go/v2"
 	"github.com/apache/rocketmq-client-go/v2/primitive"
 	"github.com/apache/rocketmq-client-go/v2/producer"
 	"go-spring.org/cloud/governance/dataplane/outbound"
 	"go-spring.org/cloud/governance/dataplane/outbound/chain"
+	"go-spring.org/cloud/governance/dataplane/outbound/resilience"
 	"go-spring.org/cloud/messaging"
 	"go-spring.org/cloud/traffic"
 	"go-spring.org/starter-rocketmq/common"
@@ -45,6 +47,9 @@ type Publisher struct {
 	// it with [Publisher.SetPublishWrapper]; build-time only.
 	chain   InnerPublisher
 	publish messaging.PublishFunc
+
+	closeOnce sync.Once
+	closeErr  error
 }
 
 // SetPublishWrapper installs wrap over the publisher's chain from now on. wrap
@@ -78,7 +83,7 @@ func NewPublisher(ctx context.Context, name string, c PublisherConfig, d Driver,
 	pub := &Publisher{
 		cfg: c.ConnConfig,
 		chain: newGovernedProducer(&rawProducer{p: p},
-			runtime.ExecutorFor(common.System, serviceLabel, nil, c.TimeoutRetry), prop, serviceLabel),
+			runtime.ExecutorFor(common.System, serviceLabel, nil, resilience.TimeoutRetry{Retry: c.Retry, Timeout: c.Timeout}), prop, serviceLabel, c.RetryWrites),
 	}
 	pub.publish = messaging.PublishChain(pub.sendSync, messaging.EnsureID, messaging.LoadTest(prop))
 	return pub, nil
@@ -113,8 +118,14 @@ func (p *Publisher) Publish(ctx context.Context, topic string, msg *messaging.Me
 func (p *Publisher) Ping(ctx context.Context) error { return common.Ping(ctx, p.cfg) }
 
 // Close tears the publish chain down — the head's Release(): the producer
-// shuts down at the raw tail. It is the gs destroy method.
-func (p *Publisher) Close() error { return p.chain.Release() }
+// shuts down at the raw tail. It is the gs destroy method and is idempotent:
+// repeated calls return the first result without releasing the chain again.
+func (p *Publisher) Close() error {
+	p.closeOnce.Do(func() {
+		p.closeErr = p.chain.Release()
+	})
+	return p.closeErr
+}
 
 // -----------------------------------------------------------------------------
 // Resilience guard
@@ -165,15 +176,16 @@ func (r *rawProducer) Release() error {
 // from the declared operation, retries included. [newGovernedProducer] builds
 // it.
 type governedProducer struct {
-	next    InnerPublisher
-	exec    chain.Executor
-	prop    traffic.Propagator
-	service string
+	next        InnerPublisher
+	exec        chain.Executor
+	prop        traffic.Propagator
+	service     string
+	retryWrites bool
 }
 
 // newGovernedProducer builds the governed head over next.
-func newGovernedProducer(next InnerPublisher, exec chain.Executor, prop traffic.Propagator, service string) *governedProducer {
-	return &governedProducer{next: next, exec: exec, prop: prop, service: service}
+func newGovernedProducer(next InnerPublisher, exec chain.Executor, prop traffic.Propagator, service string, retryWrites bool) *governedProducer {
+	return &governedProducer{next: next, exec: exec, prop: prop, service: service, retryWrites: retryWrites}
 }
 
 func (g *governedProducer) SendSync(ctx context.Context, msg *primitive.Message) (*primitive.SendResult, error) {
@@ -183,6 +195,8 @@ func (g *governedProducer) SendSync(ctx context.Context, msg *primitive.Message)
 	// Service is the identity a governance rule matches on; it is the label
 	// the connection reports under.
 	op.Service = g.service
+	// A send is not idempotent: a governance retry sends a second message.
+	op.NoRetry = !g.retryWrites
 	return chain.Run(ctx, g.exec, op, func(callCtx context.Context, _ chain.Peer) (*primitive.SendResult, error) {
 		return g.next.SendSync(callCtx, msg)
 	})

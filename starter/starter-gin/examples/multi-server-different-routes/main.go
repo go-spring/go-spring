@@ -27,7 +27,6 @@ package main
 
 import (
 	"context"
-	"fmt"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
@@ -79,13 +78,8 @@ func runTest(ctx context.Context, ts *struct {
 	APIAddr   string `value:"${spring.gin.api.addr}"`
 	AdminAddr string `value:"${spring.gin.admin.addr}"`
 }) {
-	assertWhoami("http://"+ts.APIAddr+"/whoami", "api")
-	assertWhoami("http://"+ts.AdminAddr+"/whoami", "admin")
-}
-
-// assertWhoami fails unless url answers want: the Server bean named after the
-// entry built that instance, so a server can only answer with its own name.
-func assertWhoami(url, want string) {
-	smoke.Get(url).AssertStatus(http.StatusOK).AssertBody(want)
-	fmt.Printf("%s -> %s\n", url, want)
+	// Each instance answers with its own name: the Server bean named after the
+	// entry built that instance.
+	smoke.Get("http://" + ts.APIAddr + "/whoami").AssertStatus(http.StatusOK).AssertBody("api")
+	smoke.Get("http://" + ts.AdminAddr + "/whoami").AssertStatus(http.StatusOK).AssertBody("admin")
 }

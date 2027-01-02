@@ -39,9 +39,9 @@ func NewHandler() *Handler {
 }
 
 func (*Handler) ServeHTTP(w http.ResponseWriter, _ *http.Request) {
-	out := response{Components: make([]componentView, 0)}
+	out := Response{Components: make([]ComponentView, 0)}
 	for _, c := range starter.Descriptors() {
-		out.Components = append(out.Components, componentView{
+		out.Components = append(out.Components, ComponentView{
 			Name:    c.Name,
 			Kind:    c.Kind,
 			Claims:  claimsOf(c.Claims),
@@ -53,27 +53,30 @@ func (*Handler) ServeHTTP(w http.ResponseWriter, _ *http.Request) {
 	_ = json.NewEncoder(w).Encode(out)
 }
 
-type response struct {
-	Components []componentView `json:"components"`
+// Response is the JSON body of the /components endpoint.
+type Response struct {
+	Components []ComponentView `json:"components"`
 }
 
-type componentView struct {
+// ComponentView is one starter.Component declaration in the response.
+type ComponentView struct {
 	Name    string          `json:"name"`
 	Kind    string          `json:"kind"`
-	Claims  []claimView     `json:"claims"`
+	Claims  []ClaimView     `json:"claims"`
 	Configs []string        `json:"configs"`
 	Schema  *starter.Schema `json:"schema,omitempty"`
 }
 
-type claimView struct {
+// ClaimView is one configuration prefix a component claims.
+type ClaimView struct {
 	Prefix  string `json:"prefix"`
 	Backend string `json:"backend,omitempty"`
 }
 
-func claimsOf(claims []starter.Claim) []claimView {
-	out := make([]claimView, 0, len(claims))
+func claimsOf(claims []starter.Claim) []ClaimView {
+	out := make([]ClaimView, 0, len(claims))
 	for _, c := range claims {
-		out = append(out, claimView{Prefix: c.Prefix, Backend: c.Backend})
+		out = append(out, ClaimView{Prefix: c.Prefix, Backend: c.Backend})
 	}
 	return out
 }

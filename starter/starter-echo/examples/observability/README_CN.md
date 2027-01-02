@@ -4,8 +4,8 @@
 
 一个接了 OpenTelemetry 的实例。可观测性**只配置一次**，在 `spring.observability` 里：`starter-otel`
 构建 tracer 与 meter provider，并把它们装成 OpenTelemetry 的进程级全局对象；`starter-actuator`
-在自己的运维端口上提供 Prometheus 的 `/metrics` 抓取端点。应用要写的只有 HTTP 埋点——引擎上的一个
-`otelhttp` 中间件，它读取这些全局对象。不需要 collector 或 docker：trace 输出到 stdout，指标在进程内
+在自己的运维端口上提供 Prometheus 的 `/metrics` 抓取端点。应用要写的只有 HTTP 埋点——引擎上的一段中间件链（自定义 span 名、
+`otelhttp` 中间件与 `traceparent` 响应头），它们读取这些全局对象。不需要 collector 或 docker：trace 输出到 stdout，指标在进程内
 抓取。
 
 ## 验证

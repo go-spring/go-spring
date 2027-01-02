@@ -62,7 +62,8 @@ MQTT 没有应用级 nack：治理拒绝会记日志并丢弃消息；handler �
 
 MQTT broker 同一 client id 只允许一条活跃会话。若同一进程内的 producer 与
 consumer（或两个副本）使用相同的 `client-id`，broker 会驱逐其中一条连接，双方
-反复抢占该 id。建议留空让库自动生成，或为每个实例分配不同的 id。
+反复抢占该 id。留空则由 MQTT 5 broker 分配一个 id（CONNACK 返回
+`AssignedClientID`），或为每个实例分配不同的 id。
 
 ## 进阶能力
 

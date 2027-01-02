@@ -91,7 +91,7 @@ type Config struct {
 	Database string `value:"${database:=}"`
 
 	// FetchSize is the number of rows fetched per round trip.
-	FetchSize int `value:"${fetch-size:=1024}" expr:"$ > 0"`
+	FetchSize int `value:"${fetch-size:=1024}" expr:"$ > 0 && $ <= 2147483647"`
 
 	// TimeZone is the session time zone. Set UTC for time-zone-neutral
 	// deployments.
@@ -108,13 +108,16 @@ type Config struct {
 	TLS security.TLSConfig `value:"${tls}"`
 
 	// Ping enables the startup connectivity probe: when true the constructor
-	// probes the backend once and fails startup when it is unreachable. The
-	// probe is off by default so a backend that is not up yet does not block
+	// probes the backend once and fails startup when the probe returns an error.
+	// The probe is off by default so a backend that is not up yet does not block
 	// startup; connectivity problems surface on first use.
 	Ping bool `value:"${ping:=false}"`
 
-	// PingTimeout bounds the startup probe run by Ping. The default covers one
-	// connect, authentication and a trivial probe.
+	// PingTimeout bounds the starter's own health probe (the startup ping and
+	// the health indicator), enforced on the starter's wall clock: the probe
+	// returns within this budget even though the upstream driver does not
+	// enforce a client-side cutoff. The driver call behind a timed-out probe
+	// keeps running (and holds the borrowed session) until the driver returns.
 	PingTimeout time.Duration `value:"${ping-timeout:=1500ms}" expr:"int($) > 0"`
 
 	// Health controls whether the starter contributes a health.Indicator bean
@@ -145,9 +148,11 @@ type Config struct {
 type PoolSettings struct {
 	connpool.Settings
 
-	// ConnectionTimeout is the transport connection timeout the client library
-	// applies when it opens a standalone session. The cluster (node-urls) session
-	// path does not receive this budget.
+	// ConnectionTimeout is the transport connection budget (dial and TLS
+	// handshake) the client library applies when opening a standalone session.
+	// It does not bound the OpenSession step that follows the transport
+	// connect, and the cluster (node-urls and discovery-seeded) session path
+	// does not receive this budget at all (its connection timeout is 0).
 	ConnectionTimeout time.Duration `value:"${connection-timeout:=5s}" expr:"int($) > 0"`
 
 	// WaitTimeout bounds waiting for a free session when the pool is exhausted.
@@ -157,16 +162,10 @@ type PoolSettings struct {
 	Compression bool `value:"${compression:=false}"`
 }
 
-// Validate enforces the cross-field rules the tag expressions cannot express,
-// and mirrors the single-field bounds in the expr tags so a hand-built Config
-// (which skips the binder) gets the same checks. It is the conf.Validator
-// hook, so conf.BindEach runs it as the entry binds.
+// Validate enforces the cross-field rules the tag expressions cannot express.
+// Single-field bounds live in the expr tags and run when the entry binds. It
+// is the conf.Validator hook, so conf.BindEach runs it as the entry binds.
 func (c Config) Validate() error {
-	switch c.Model {
-	case ModelTable, ModelTree:
-	default:
-		return errutil.Explain(nil, "iotdb: model must be %q or %q, got %q", ModelTable, ModelTree, c.Model)
-	}
 	if c.Host == "" && len(c.NodeURLs) == 0 && c.ServiceName == "" {
 		return errutil.Explain(nil, "iotdb: address is required: set host/port, node-urls or service-name")
 	}
@@ -200,26 +199,8 @@ func (c Config) Validate() error {
 	if (c.Username == "") != (c.Password == "") {
 		return errutil.Explain(nil, "iotdb: username and password must be set together")
 	}
-	if c.FetchSize <= 0 {
-		return errutil.Explain(nil, "iotdb: fetch-size must be positive, got %d", c.FetchSize)
-	}
-	if c.FetchSize > 1<<31-1 {
-		return errutil.Explain(nil, "iotdb: fetch-size %d is too large", c.FetchSize)
-	}
-	if c.ConnectRetryMax <= 0 {
-		return errutil.Explain(nil, "iotdb: connect-retry-max must be positive, got %d", c.ConnectRetryMax)
-	}
-	if c.PingTimeout <= 0 {
-		return errutil.Explain(nil, "iotdb: ping-timeout must be positive")
-	}
 	if c.Pool.MaxActive <= 0 {
 		return errutil.Explain(nil, "iotdb: pool.max-active must be positive, got %d", c.Pool.MaxActive)
-	}
-	if c.Pool.ConnectionTimeout <= 0 {
-		return errutil.Explain(nil, "iotdb: pool.connection-timeout must be positive")
-	}
-	if c.Pool.WaitTimeout <= 0 {
-		return errutil.Explain(nil, "iotdb: pool.wait-timeout must be positive")
 	}
 	return nil
 }

@@ -219,7 +219,7 @@ func (b *zkBackend) Resolve(ctx context.Context, name string) ([]discovery.Endpo
 // probe reports this ensemble's health for the entry's health.Indicator: one
 // Exists call, the same check the startup probe runs, repeated on demand.
 func (b *zkBackend) probe(ctx context.Context) error {
-	if _, _, err := b.reg.conn.Exists("/"); err != nil {
+	if _, _, err := b.conn.Exists("/"); err != nil {
 		return errutil.Explain(err, "discovery-zookeeper: probe ensemble")
 	}
 	return nil

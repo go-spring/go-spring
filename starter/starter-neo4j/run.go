@@ -43,9 +43,10 @@ type OpKind int
 
 const (
 	// AutoCommit is a call that stands on its own — a statement run outside
-	// any transaction, a connectivity check. The governance layer may re-run
-	// it per the configured retry policy. (A page of a statement's result is
-	// never re-run; see [pull].)
+	// any transaction, a connectivity check. It may write, so the governance
+	// layer re-runs it per the configured retry policy only when the instance
+	// set retry-writes. (A page of a statement's result is never re-run; see
+	// [pull].)
 	AutoCommit OpKind = iota
 
 	// InTransaction is a call that is not re-run: a managed transaction
@@ -101,21 +102,27 @@ func (r *RawCall) Run(ctx context.Context, _ OpKind, _, _ string, fn func(contex
 // transaction retry guard, and runs the call under the client's executor. It
 // owns the executor, so its Release closes it.
 type GuardCall struct {
-	next    InnerCall
-	exec    chain.Executor
-	service string
-	prop    traffic.Propagator
+	next        InnerCall
+	exec        chain.Executor
+	service     string
+	prop        traffic.Propagator
+	retryWrites bool
 }
 
 // NewGuardCall builds the guarded layer over next.
-func NewGuardCall(next InnerCall, exec chain.Executor, service string, prop traffic.Propagator) *GuardCall {
-	return &GuardCall{next: next, exec: exec, service: service, prop: prop}
+func NewGuardCall(next InnerCall, exec chain.Executor, service string, prop traffic.Propagator, retryWrites bool) *GuardCall {
+	return &GuardCall{next: next, exec: exec, service: service, prop: prop, retryWrites: retryWrites}
 }
 
 // Run declares and executes one call.
 func (g *GuardCall) Run(ctx context.Context, kind OpKind, op, cypher string, fn func(context.Context) error) error {
 	o := operation(ctx, g.prop, op, cypher)
 	o.Service = g.service
+	// A transaction is never re-run; an auto-commit statement may write, so it
+	// is never re-run either unless the instance opted in with retry-writes.
+	if kind == InTransaction || !g.retryWrites {
+		o.NoRetry = true
+	}
 	if kind == InTransaction {
 		ctx = resilience.NoRetry(ctx)
 	}

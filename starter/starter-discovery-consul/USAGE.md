@@ -125,7 +125,7 @@ Timeline (`starter.go`, `registry.go`, and the cloud/governance/controlplane/reg
    exists — and binds `conf.BindByBackend[ConsulConfig](p, "${spring.discovery}", "consul")`, so
    only entries with `backend=consul` are bound (an entry lacking `backend` fails startup with
    `backend is required`). For each such `${spring.discovery.<name>}` entry the module builds ONE `*api.Client` and, when `ping=true`, probes the agent
-   (`Catalog().Services`, 5s timeout) so a bad address fails startup here, once per entry. The bean
+   (`Catalog().Services`, budget `ping-timeout`, default 1500ms) so a bad address fails startup here, once per entry. The bean
    named `<name>` exports BOTH `registration.Registry` and `discovery.Discovery` (lazy read half) on that client.
 2. The cloud/governance/controlplane/registration core provides `gs.Provide(NewServer).Name("discoveryServer")` conditioned
    on `spring.registration.service-name`; its `Registries []registration.Registry` field slice-collects
@@ -195,7 +195,7 @@ instance (cloud/discovery `config.go`), shared by every center.
 | `spring.discovery.<name>.namespace` | string | `` | Consul Enterprise namespace | silently wrong partition on CE |
 | `spring.discovery.<name>.ttl` | duration | `15s` | TTL check interval; heartbeat at `ttl/2` | ⚠ too long delays crash detection to ~TTL + `deregister-critical-after` |
 | `spring.discovery.<name>.deregister-critical-after` | duration | `1m` | auto-drop after check critical this long; `0` disables | ⚠ must exceed `ttl` or Consul may drop live instances on a hiccup |
-| `spring.discovery.<name>.ping` | bool | `false` | Probes the agent once at construction (`Catalog().Services`, 5s) and fails startup if unreachable. Off by default so an agent that is not up yet does not block boot; connectivity surfaces on first use. | — |
+| `spring.discovery.<name>.ping` | bool | `false` | Probes the agent once at construction (`Catalog().Services`, budget `ping-timeout`, default 1500ms) and fails startup if unreachable. Off by default so an agent that is not up yet does not block boot; connectivity surfaces on first use. | — |
 | `spring.discovery.<name>.health` | bool | `true` | Contributes a `health.Indicator` bean named `discovery-consul:<name>` probing the agent with a catalog listing (same check as the startup probe). Only instantiated when a collector (e.g. starter-actuator) autowires it. | `false` → the agent's health is invisible to readiness probes |
 | `spring.registration.service-name` | string | `` | logical service name clients resolve; **its presence is the registration intent signal** | empty: pure consumer; set with no consul entry: Run error `... no discovery center is configured` |
 | `spring.registration.addr` | string | `` (required when registering) | advertised `host:port` | empty with service-name set: startup error; malformed: Register error (`registry.go`) |
@@ -271,7 +271,7 @@ Observability: registration and discovery emit OTel metrics through the global p
 
 | metric | value |
 |--------|-------|
-| config keys | 8 per entry (agent, incl. `backend`) + 5 instance (`spring.registration.*`) |
+| config keys | 11 per entry (agent, incl. `backend`) + 5 instance (`spring.registration.*`) |
 | required | 2 per entry (`backend`, `address`) + 2 at Run (`service-name`, `addr`) — registration only |
 | quickstart external deps | 1 (Consul agent, docker) |
 | "notes/gotchas" | 4 |

@@ -64,33 +64,10 @@ func TestAssemblesDefaultBeans(t *testing.T) {
 	})
 }
 
-// TestEnabledFalseSilencesKeyedCapabilities locks F-3: spring.luohua.enabled
-// (documented as "apply none of the luohua baseline") must silence the keyed
-// bean capabilities too — not just the apply() re-basing — even when their
-// sub-keys (spring.luohua.identity/.i18n) are present.
-func TestEnabledFalseSilencesKeyedCapabilities(t *testing.T) {
-	gs.Configure(func(app gs.App) {
-		app.Property("spring.luohua.enabled", "false")
-		app.Property("spring.luohua.identity.secret", "s3cret")
-		app.Property("spring.luohua.identity.issuer", "luohua")
-		app.Property("spring.luohua.i18n.default-locale", "zh")
-	}).RunTest(t, func(ts *struct {
-		Validator security.TokenValidator `autowire:"?"`
-		Messages  i18n.MessageSource      `autowire:"?"`
-	}) {
-		if ts.Validator != nil {
-			t.Fatal("enabled=false must silence luohua.identity even with its sub-key present")
-		}
-		if ts.Messages != nil {
-			t.Fatal("enabled=false must silence luohua.i18n even with its sub-key present")
-		}
-	})
-}
-
 // TestLockBaselineStandalone verifies the lock capability is independently
 // armable: spring.luohua.lock=true alone (no identity.secret) wires an in-process
-// lock.Locker baseline. This is the F-9 regression — the master Config no longer
-// forces identity.secret when only a non-identity capability is armed.
+// lock.Locker baseline — the Config carries no required field that would force
+// identity.secret when only a non-identity capability is armed.
 func TestLockBaselineStandalone(t *testing.T) {
 	gs.Configure(func(app gs.App) {
 		app.Property("spring.luohua.lock", "true")

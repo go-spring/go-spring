@@ -28,7 +28,6 @@ import (
 	"io"
 	"net/http"
 
-	"go-spring.org/cloud/discovery"
 	"go-spring.org/cloud/governance/dataplane/outbound"
 	"go-spring.org/log"
 	"go-spring.org/spring/conf"
@@ -116,19 +115,11 @@ func init() {
 //
 // runtime is the runtime bean — the family's sole injection point, which
 // also carries the discovery directory and the resilience/fault/loadbalance
-// authorities (all nil-safe). It is threaded to the driver, which hands it to the
-// transport assembler. Neither the entry's own config nor its service label
+// authorities (required; the container always supplies them). It is threaded
+// to the driver, which hands it to the transport assembler. Neither the entry's own config nor its service label
 // carries the authorities: they are beans, not bound values.
 func newRoute(ctx context.Context, name string, c Config, d Driver, runtime *outbound.Runtime, tokens map[string]oauth2.TokenSource) (*route, error) {
-	var backend discovery.Discovery
-	if c.Discovery != "" {
-		b, ok := runtime.Directory.Get(c.Discovery)
-		if !ok {
-			return nil, errutil.Explain(nil, "http-client: entry %q cites discovery backend %q but no such backend exists (registered: %v)", name, c.Discovery, runtime.Directory.Names())
-		}
-		backend = b
-	}
-	rt, closeFn, err := assembleTransport(ctx, name, c, backend, d, runtime)
+	transport, err := assembleTransport(ctx, name, c, d, runtime)
 	if err != nil {
 		return nil, err
 	}
@@ -139,22 +130,20 @@ func newRoute(ctx context.Context, name string, c Config, d Driver, runtime *out
 	if c.OAuth2 != "" {
 		ts, ok := tokens[c.OAuth2]
 		if !ok {
-			if closeFn != nil {
-				_ = closeFn()
-			}
+			_ = transport.Close()
 			return nil, errutil.Explain(nil, "http-client: entry %q cites oauth2 token source %q but no such bean exists (registered: %v)", name, c.OAuth2, tokenSourceNames(tokens))
 		}
-		rt = &oauth2.Transport{Source: ts, Base: rt}
+		transport.RoundTripper = &oauth2.Transport{Source: ts, Base: transport.RoundTripper}
 	}
-	return &route{target: routeKey(c), rt: rt, closeFn: closeFn}, nil
+	return &route{target: routeKey(c), transport: transport}, nil
 }
 
 // Close releases the discovery watch and resilience executor behind this route.
 func (r *route) Close() error {
-	if r.closeFn == nil {
+	if r.transport == nil {
 		return nil
 	}
-	return r.closeFn()
+	return r.transport.Close()
 }
 
 // newDispatchTransport collects every route bean into the process-wide route
@@ -169,19 +158,16 @@ func newDispatchTransport(ctx context.Context, routes []*route) (*dispatchTransp
 		if _, dup := dt.routes[r.target]; dup {
 			return nil, errutil.Explain(nil, "http-client: two entries resolve to the same target %q; targets must be unique", r.target)
 		}
-		dt.routes[r.target] = r.rt
+		dt.routes[r.target] = r.transport
 	}
 	dt.install()
 	log.Info(ctx, log.TagAppDef, "init http client success", log.Int("routes", len(dt.routes)))
 	return dt, nil
 }
 
-// assembleTransport assembles one entry's RoundTripper through the Driver bean
-// the entry selected. backend is the
-// entry's already-resolved discovery backend (nil when it cites none). closeFn
-// (when non-nil) releases the discovery watch and resilience executor behind it.
-// runtime is the runtime, forwarded to the driver unchanged.
-func assembleTransport(ctx context.Context, name string, c Config, backend discovery.Discovery, d Driver, runtime *outbound.Runtime) (rt http.RoundTripper, closeFn func() error, err error) {
+// assembleTransport assembles one entry's Transport through the Driver bean the
+// entry selected. runtime is the runtime, forwarded to the driver unchanged.
+func assembleTransport(ctx context.Context, name string, c Config, d Driver, runtime *outbound.Runtime) (*Transport, error) {
 	gctx := ctx
 	// When in-process discovery owns the address, a configured addr can never
 	// take effect — say so instead of dropping it silently. (In mesh mode the
@@ -195,18 +181,20 @@ func assembleTransport(ctx context.Context, name string, c Config, backend disco
 	log.Debug(gctx, log.TagAppDef, "assembling http transport", func() []log.Field {
 		return []log.Field{log.String("addr", c.Addr), log.String("service_name", c.ServiceName)}
 	})
-	rt, closeFn, err = d.CreateTransport(gctx, name, c, backend, runtime)
+	transport, err := d.CreateTransport(gctx, name, c, runtime)
 	if err != nil {
 		log.Error(gctx, log.TagAppDef, err, "http-client create transport failed")
-		return nil, nil, err
+		return nil, err
 	}
-	return rt, closeFn, nil
+	return transport, nil
 }
 
 // routeKey returns the dispatch key for an entry: its service name when set,
-// else its direct address — the entry's routing identity, the same precedence
-// the transport applies (see discovery.Addressing). This is the Target a call
-// declares, and the value dispatchTransport matches against.
+// else its direct address — the entry's routing identity, matching
+// discovery.Addressing's precedence outside mesh mode (in mesh mode the
+// transport dials the fixed addr while the route key stays the service name).
+// This is the Target a call declares, and the value dispatchTransport matches
+// against.
 func routeKey(c Config) string {
 	if c.ServiceName != "" {
 		return c.ServiceName
@@ -221,8 +209,7 @@ type route struct {
 	// addr. It is what a call declares as its Target.
 	target string
 
-	rt      http.RoundTripper
-	closeFn func() error
+	transport *Transport
 }
 
 // dispatchTransport is the process-wide route table: one assembled transport per

@@ -14,7 +14,7 @@ around it. Design notes live in the package docs (`go doc go-spring.org/starter-
 type apiServer struct{ repo *Repo }
 
 func (s *apiServer) Build(ctx context.Context, name string, config StarterTRPC.Config, runtime *inbound.Runtime) (*StarterTRPC.Instance, error) {
-	instance, err := StarterTRPC.NewInstance(config)
+	instance, err := StarterTRPC.NewInstance()
 	if err != nil {
 		return nil, err
 	}
@@ -58,7 +58,7 @@ name it in `filter`.
 
 | Key | Default | Description |
 | --- | --- | --- |
-| `spring.trpc.conf` | `trpc_go.yaml` | Path of the framework file `trpc_go.yaml`. Everything else is configured there, in tRPC-Go's own keys; TLS included — the service and client entries' `tls_cert`, `tls_key`, `ca_cert` and `tls_server_name`, so there is no `spring.trpc.*.tls` key |
+| `spring.trpc.conf` | `trpc_go.yaml` | Path of the framework file `trpc_go.yaml`. Everything else is configured there, in tRPC-Go's own keys; TLS included — the service and client entries' `tls_cert`, `tls_key`, `ca_cert` and `tls_server_name`, so there is no `spring.trpc.*.tls` key It cannot be empty; an empty value is rejected at bind time. |
 
 The server bean is named `trpc`. It exists only when the application provides a `Server` bean with
 that name; the starter alone starts nothing.
@@ -83,7 +83,7 @@ Two customization shapes:
 - **ADD to the default.** Call `NewInstance`, then register services on the embedded
   `*server.Server` of `Instance`. This is the quick-start shape.
 - **REPLACE.** Server options that override the file (`WithMaxRoutines`, `WithTLS`, ...) have no
-  configuration key: a `Server` bean that needs some calls `NewInstance(c, opts...)`, then registers
+  configuration key: a `Server` bean that needs some calls `NewInstance(opts...)`, then registers
   its services on the result.
 
 Never branch on `name` inside a `Server` bean — `scripts/check-driver-name.sh` rejects it.
@@ -98,10 +98,10 @@ Never branch on `name` inside a `Server` bean — `scripts/check-driver-name.sh`
 | [`examples/retry/`](examples/retry/) | retry and hedging from the `slime` plugin: error-code retry, and a second attempt before the first answers |
 | [`examples/stream/`](examples/stream/) | server, client and bidirectional streaming, with stream filters on both sides |
 | [`examples/restful/`](examples/restful/) | one protobuf service served over the tRPC protocol, generic HTTP RPC and RESTful at once, plus a standard HTTP handler |
-| [`examples/tracing/`](examples/tracing/) | distributed tracing with the OpenTelemetry filter, exported to Jaeger over OTLP |
+| [`examples/tracing/`](examples/tracing/) | distributed tracing with the OpenTelemetry filter, exported over OTLP to a receiver the example starts in-process |
 | [`examples/observability/`](examples/observability/) | call metrics in the Prometheus format, a business counter, rpcz and the debuglog filter |
 | [`examples/naming-consul/`](examples/naming-consul/) | two instances registered in Consul, reached by name and load balanced; deregistration on stop |
-| [`examples/naming-polaris/provider/trpc_go.yaml`](examples/naming-polaris/provider/trpc_go.yaml/) | Polaris as a naming service: weighted balancing and a circuit breaker, on a fork of the Polaris Go SDK |
+| [`examples/naming-polaris/provider/trpc_go.yaml`](examples/naming-polaris/provider/trpc_go.yaml) | Polaris as a naming service: weighted balancing and a circuit breaker, on a fork of the Polaris Go SDK |
 
 Each is its own module with its own `trpc_go.yaml`, `check.sh` and README written as a lesson.
 
@@ -128,8 +128,14 @@ none leaves it a caller.
 - **One process, one file.** tRPC-Go holds a single global `Config` per process, and the starter
   follows it: there is one server per process. A process that serves several tRPC services lists
   them under the one file's `server.service`.
-- **No hot restart.** `SIGUSR2` makes `Serve` fork a new process, which does not fit a
-  Go-Spring container; leave that signal alone.
+- **Two signal paths, and they cannot be turned off.** tRPC-Go's `Serve` installs
+  SIGINT/SIGTERM/SIGSEGV/SIGUSR2 handlers every time and never removes them: SIGTERM reaches
+  both Go-Spring and tRPC-Go, and tRPC-Go starts draining at once (possibly before Go-Spring's
+  PreStop); `SIGUSR2` makes `Serve` fork a new process (graceful restart), which does not fit a
+  Go-Spring container; `SIGSEGV` is in its shutdown signal table too. Do not send `SIGUSR2`.
+- **The listener cannot be bound early.** Upstream `server.WithListener` is only accepted at
+  construction and applies to every service (admin included), so the starter cannot bind before
+  the readiness signal; a port conflict surfaces as a `Run` error after readiness.
 - **Two log systems.** tRPC-Go's own logger (which the ecosystem filters write through) and
   Go-Spring's are separate; the output of both appears on the console.
 

@@ -180,7 +180,7 @@ gs.Run()
 ```
 自定义 driver 包裹(最外层:嵌 DefaultDriver 后包裹装配产物)
   → trafficTransport        (逐请求注入 X-Traffic 标记 header)
-  → resilience roundTripper (executor:每次调用 observe( fault( rawExec ) ))
+  → resilience roundTripper (executor:每次调用 observe( resilience( loadbalance( fault( rawExec ) ) ) ))
   → balancedTransport | fixedHostTransport   (LB 选点 + host 改写 | 钉到 addr)
   → otelhttp.NewTransport(http.DefaultTransport | tls.enabled 时为配置过 TLS 的克隆)
   → 网络
@@ -194,16 +194,17 @@ gs.Run()
 - **discovery/LB 在 resilience 之下**:重试重新挑端点、熔断按逻辑服务名归键
   (`NewTransport` 的 resilience 一步,transport.go:227)。熔断按逻辑调用计数,重试在实例级
   失败后会换实例。
-- **resilience 包住 balanced transport**:`resilience.NewRoundTripper(base, exec, service, prop, nil)`
+- **resilience 包住 balanced transport**:`resilience.NewRoundTripper(base, exec, service, prop, func(req *http.Request) chain.Operation { return callFor(req, prop) })`
   ——service 标签是 `label.ServiceLabel("http", ServiceName, Addr)`(transport.go:341-346),
   与策略解析用的是同一个标签,所以限流/熔断状态和 driver 的规则名同武装它的 governance 规则一致。
   每个 client 一个标签:改写 host 换实例发生在更下一层(transport.go:180-221),不会泄进标签。
 - **traffic 在 resilience 之上**:每次重试尝试都携带标记(header 设在原始请求上,重试
   循环复用它);在用户 middleware 之下以便 wrapper 仍可覆盖(transport.go:291-298)。
-- **executor 栈序 `observe(fault(rawExec))`**(transport.go 默认包装):fault 注入在真实
+- **executor 栈序 `observe(resilience(loadbalance(fault(rawExec))))`**(transport.go 默认包装):fault 注入在真实
   executor 重试循环**之内**——"a fault flows through retry/breaker/timeout/Fallback
   exactly as a real downstream failure would"(fault/executor.go:28-34)——observe 在外层
-  记录最终结果。
+  记录最终结果。因为 otelhttp 已经在 executor 之下打开调用 span,这一层的 observe 经
+  `ExecutorFor(..., WithTransportSpan())` 装配:只发指标和访问日志,不再开第二个 span。
 - **熔断按逻辑调用计数而非按尝试**(历史 bug 已修):executor 在重试循环结束后对整个
   `Execute` 只记录一次熔断结果,"rather than once per attempt … which would trip the
   circuit far faster than the configured ErrorThreshold … implies (the 'resilience on =>
@@ -230,8 +231,9 @@ gs.Run()
    `URL.Host`/`Host` 改写为实例地址,把结果回报给链——least-conn 统计与
    outlier suspension 因此能看到每次调用(`loadbalance.Wrap`,transport.go:278)。
 6. otelhttp transport 打开 client span、注入 `traceparent`、建连。
-7. 响应回卷:span 结束(executor 包过则带 `resilience.error_type`)、计数
-   `resilience.client.calls{outcome=...}`、按 `observability.level` 出访问日志。
+7. 响应回卷:otelhttp 的 span 结束,observe 层记录调用与尝试指标(`http.client.*`、
+   `resilience.client.calls{...}`),并出访问日志(失败 `Warn`,成功 `Debug`——HTTP 操作声明了
+   静默成功)。
 8. 直连模式下第 5 步换成 `fixedHostTransport` 把每个请求钉到 `addr`——链上同一位置,
    两种寻址模式下 resilience 与调用侧行为完全一致(transport.go:213-222)。
 
@@ -254,10 +256,17 @@ func init() {
 }
 ```
 
+契约是家族形状 `CreateTransport(ctx, name, config, runtime) (*Transport, error)`:
+`${discovery}` 标签挂在 `config.Discovery` 上,由 driver 从 `runtime.Directory` 解析;
+`*Transport` 是装配好的 `http.RoundTripper` 加 `Close()`,starter 把 `Close` 注册为 route bean 的
+destroy 钩子。
+
 - **增强默认**:自定义 driver 嵌 `DefaultDriver`(其内委托 `NewTransport`),包裹返回的
-  `RoundTripper`——加 auth header、自定义 metric、请求过滤。
+  `Transport.RoundTripper`——加 auth header、自定义 metric、请求过滤;`Close` 照常生效。
 - **整体替换**:完全自建 transport——如带自定义 `Base` 的 `StarterHTTPClient.NewTransport`(代理、
-  连接池调优)。返回的 teardown 归你管。
+  连接池调优),它的 `Close` 就是返回的 teardown。绕过 `NewTransport` 自建的 transport 用
+  `&StarterHTTPClient.Transport{RoundTripper: rt}` 返回;持有需要释放的资源时让 RoundTripper 实现
+  `io.Closer`。
 
 ---
 
@@ -273,7 +282,7 @@ func init() {
 | `addr` | string | "" | 直连模式:`fixedHostTransport` 把每个请求钉到该 host:port。仅在 `service-name` 未路由时使用(为空,或 mesh 模式下被忽略);与路由中的 `service-name` 同配的 `addr` 会被忽略并告警——家族统一规则(discovery.Addressing)。 | 都不配 → 快速失败 "one of addr or service-name is required"。 |
 | `service-name` | string | "" | 发现模式:经指定后端解析的逻辑名——是寻址选择而非标签:只要设置(非 mesh 模式)就由它路由。只要设置了就同时是治理 service label。 | 都不配 → 快速失败;配了却解析不到 `discovery` → 在 `NewTransport` 发现臂快速失败(感知 mesh)。 |
 | `oauth2` | string | "" | 按名引用 `oauth2.TokenSource` bean(`starter-oauth2-client` 每个 registration 导出一个,名为注册 id)。该实例的调用在最外层附上 Bearer token:每次调用取一次 token(到期由 token source 刷新),下面 transport 的每次重试都是完整的已认证请求。 | 名字未知 → 装配期报错并列出已注册的 token source(starter.go newRoute)。 |
-| `discovery` | string | "" | 发现后端 bean 名(bean 名=标签，由 discovery starter 注册)。条目直接指名后端，没有家族级回退。`service-name` 路由时必填——即非 mesh 模式下设置了它(`NewTransport` 发现臂)。 | 缺失 → 快速失败。名字未知 → 装配期报错并列出已注册 bean(starter.go newRoute)。 |
+| `discovery` | string | "" | 发现后端 bean 名(bean 名=标签，由 discovery starter 注册)。条目直接指名后端，没有家族级回退。`service-name` 路由时必填——即非 mesh 模式下设置了它(`NewTransport` 发现臂)。 | 缺失 → 快速失败。名字未知 → 装配期报错并列出已注册 bean(`DefaultDriver.CreateTransport` 从 `runtime.Directory` 解析)。 |
 | `observability.level` | string | brief | executor 包裹层的访问日志开关:off / brief / detailed(observe/config.go:50)。 | brief 默认**开**——预期每次受保护调用一条日志。 |
 | `observability.maxArgBytes` | int | 512 | 日志中参数截断长度。 | 大 body 被静默截断。 |
 | `observability.skipOps` | []string | "" | 不记访问日志的操作名。 | |
@@ -364,18 +373,21 @@ spring.fault.client.error=timeout    # 或 generic / reset
 
 ### 4.5 观测项
 
-- 指标(starter-otel 的 prometheus exporter,如 `:9464/metrics`):
-  `resilience.client.calls` 计数器,属性 `resilience.system="http"`、
-  `resilience.service="http:greet-svc"`、`status` ∈ {ok, error},以及完备的
+- 指标(starter-otel 的 prometheus exporter,如 `:9464/metrics`),由共享 observe 层
+  (`cloud/governance/dataplane/outbound/observe`)发出:
+  `http.client.operation.duration`、`http.client.attempt.duration`、
+  `http.client.active_requests`,以及 `resilience.client.calls` 计数器。属性为
+  `system="http"`、`service="http:greet-svc"`、`status` ∈ {ok, error},受保护介入时再加
   `resilience.error_type` ∈ {rate_limited, circuit_open, bulkhead_full, retry_exceeded,
   call_timeout, no_endpoints, connect_failed, resource_exhausted, context_canceled, unknown}。非门禁(未分类)失败率为
   `rate(resilience.client.calls{status="error", resilience.error_type="unknown"})`。
-- 访问日志:由 `observability.level` 门控(默认 brief = 开),tag
-  `_app_http_resilience`(`log.RegisterAppTag("http", "resilience")`)。
+- 访问日志:observe 发射点每调用一行(失败 `Warn`;成功 `Info`,操作声明了静默成功时为
+  `Debug`),tag `_app_resilience`(`cloud/observability/instrument` 注册的是
+  `log.RegisterAppTag("resilience", "")`)。
 - trace:内置的 otelhttp 层每请求一个 client span(命名遵循
-  [otelhttp 语义](https://pkg.go.dev/go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp)),
-  外加一个带 `resilience.error_type` 的内部 executor span。未装 OTel provider 时均为静默
-  no-op。observability 示例会把它们输出到 stdout。
+  [otelhttp 语义](https://pkg.go.dev/go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp));
+  observe 层不再另开 span。未装 OTel provider 时是静默 no-op。observability 示例会把它输出到
+  stdout。
 
 ---
 
