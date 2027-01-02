@@ -1,0 +1,29 @@
+ARCHITECTURE.md
+  s_9bda50ce5af6e4::t_e5e046e10f0021 325-338
+ARCHITECTURE_CN.md
+  s_9bda50ce5af6e4::t_3a59b16de76aea 161-162
+ENVIRONMENT.md
+  s_9bda50ce5af6e4::t_361724dd651868 51
+ENVIRONMENT_CN.md
+  s_9bda50ce5af6e4::t_d5913b5f141051 51
+cloud/governance/dataplane/outbound/resilience/executor.go
+  s_9bda50ce5af6e4::t_16d0c0f2fd8d62 182-185
+cloud/security/tls.go
+  s_9bda50ce5af6e4::t_0f239fbf6b1072 70-76
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.10",
+  "base_commit_sha": "657448aa00ac2946c781658bc0da32ca62fc4444",
+  "prompts": {},
+  "sessions": {
+    "s_9bda50ce5af6e4": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b9bf4d60-6786-4f62-a4ef-9915924f6fbf",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
